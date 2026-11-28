@@ -205,8 +205,12 @@ public static partial class SimAdapter
         }
         var gaps = stepsWhole ? new List<string>() : null;
         var actions = MoveOf(monster, hitsPerAttack, idOf, combat, gaps, given: move);
+        // One attack whose hit count adds a property of its own (decision #418: Multi Claw's ExtraMultiClawCount), read with its value now.
+        var hitsFrom = move.Intents.OfType<AttackIntent>().ToList() is [var only] ? HitsField(monster.GetType(), only) : null;
         return new ProjectedMove(move.Id)
         {
+            HitsFrom = hitsFrom?.Key,
+            HitsFieldAtRead = hitsFrom is { } from ? Convert.ToInt32(from.Property.GetValue(monster)) : 0,
             Intent = intent.Count > 0 ? intent : null,
             Actions = gaps is { Count: > 0 } ? null : actions,
             OnlyAttacks = move.Intents.All(each => each is AttackIntent),

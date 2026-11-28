@@ -19,6 +19,7 @@ internal static class IntentCorner
     private const int IconSize = 20;
     private const int FontSize = 15;
     private const int Outline = 5;
+    private const int ChipDrop = 8;
     private static bool _layoutLogged;
 
     /// <summary>Each power with the index of the intent it goes on: the move's buff intent for a buff, its debuff intent for a debuff, else its last.</summary>
@@ -85,8 +86,10 @@ internal static class IntentCorner
         row.Size = size;
         // The holder's top-left corner, on every intent (decision #409): the game prints an intent's number (an attack's damage, a status count) in
         // its %Value box along the holder's foot, Intent Details' block number and Play Preview's new damage sit there too, so the top is the one
-        // corner no number reaches. Just above the %Value box, a 9×5 multi-hit's number still ran under the chip (a dev review).
-        row.Position = Vector2.Zero;
+        // corner no number reaches. Just above the %Value box, a 9×5 multi-hit's number still ran under the chip (a dev review). At the very top, it
+        // met the number of the intent above it in the Intent Forecast's column (a dev review): ChipDrop down, its foot still clear of the %Value box
+        // (y 40 of the holder's 64).
+        row.Position = new Vector2(0, ChipDrop);
         var value = intent.GetNodeOrNull<RichTextLabel>(GodotNames.Path("%Value"));
         if (!_layoutLogged && value is { Visible: true } && !string.IsNullOrWhiteSpace(value.Text))
         {

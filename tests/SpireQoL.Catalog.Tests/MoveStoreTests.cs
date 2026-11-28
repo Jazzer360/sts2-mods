@@ -98,4 +98,39 @@ public class MoveStoreTests
         var lands = projection.Of(turn: 0, input.Ids[creature], "DREAD")!.AtYourTurnStart!;
         Assert.True(lands[0] > now, $"Dread after Miasma {string.Join(",", lands)}, read now {now}");
     }
+
+    [Fact]
+    public void TheMultiClawAfterAMultiClawHitsOnceMore()
+    {
+        // A dev review (2.0.1, report 20261126-172132-491835): Multi Claw's hits are () => MultiClawTotalCount, BaseMultiClawCount + ExtraMultiClawCount,
+        // and TestSubject.MultiClawMove adds one to ExtraMultiClawCount after its attack; its follow-up is itself. The projection showed the next Multi Claw
+        // with the hits it has now (8×4) where the game's intent then said 8×5.
+        // Its title counts your Test Subject kills from SaveManager.Instance, whose default (and constructor) needs the engine; an empty one in its place
+        // throws a managed exception instead, which reading the title (TurnEndModel.SafeTitle) catches.
+        MegaCrit.Sts2.Core.Saves.SaveManager.MockInstanceForTesting(
+            (MegaCrit.Sts2.Core.Saves.SaveManager)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(MegaCrit.Sts2.Core.Saves.SaveManager)));
+        try
+        {
+        var fight = new GameFight();
+        var creature = fight.Combat.CreateCreature(ModelDb.Monster<TestSubject>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(creature);
+        var monster = creature.Monster!;
+        monster.SetUpForCombat();
+        var claw = (MoveState)monster.MoveStateMachine!.States["MULTI_CLAW_MOVE"];
+        typeof(MonsterModel).GetProperty(nameof(MonsterModel.NextMove))!.SetValue(monster, claw);
+        monster.MoveStateMachine.ForceCurrentState(claw);
+        var hitsNow = claw.Intents.OfType<MegaCrit.Sts2.Core.MonsterMoves.Intents.MultiAttackIntent>().Single().Repeats;
+        Assert.Equal("Monster.TestSubject.ExtraMultiClawCount", SimAdapter.HitsField(typeof(TestSubject), claw.Intents.OfType<MegaCrit.Sts2.Core.MonsterMoves.Intents.MultiAttackIntent>().Single())?.Key);
+        var input = SimAdapter.ProjectionStart(fight.Me, fight.Combat)!;
+        var projection = SimEngine.Project(input.State, input.Turns, input.Rules);
+        var next = projection.Of(turn: 0, input.Ids[creature], "MULTI_CLAW_MOVE")!;
+        var moveRead = input.State.Enemy(input.Ids[creature])!.Move;
+        Assert.True(next.AtYourTurnStart != null, $"unknown: {next.Unknown}; move {string.Join(", ", moveRead ?? new List<SimAction>())}");
+        Assert.Equal(hitsNow + 1, next.AtYourTurnStart!.Count);
+        }
+        finally
+        {
+            MegaCrit.Sts2.Core.Saves.SaveManager.ClearInstanceForTesting();
+        }
+    }
 }

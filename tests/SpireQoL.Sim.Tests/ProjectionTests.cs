@@ -132,6 +132,25 @@ public class ProjectionTests
     }
 
     [Fact]
+    public void AStoreToWhatAHitCountAddsGivesTheNextMoveMoreHits()
+    {
+        // Decision #418: Multi Claw's hits are BaseMultiClawCount + ExtraMultiClawCount, and its move adds 1 to ExtraMultiClawCount after its
+        // attack; read with 3 hits and the property at 0, the next Multi Claw hits 4 times, the one after 5.
+        const string extra = "Monster.TestSubject.ExtraMultiClawCount";
+        var claw = new ProjectedMove("MULTI_CLAW_MOVE")
+        {
+            Intent = new[] { new IntentHit(Base: 8), new IntentHit(Base: 8), new IntentHit(Base: 8) },
+            Actions = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 3), new MoveStoreAction(extra, Amount: 1, Adds: true, Now: 0) },
+            OnlyAttacks = true,
+            HitsFrom = extra,
+            HitsFieldAtRead = 0,
+        };
+        var projection = SimEngine.Project(Fight(Attacker(id: 0, hp: 200, hit: 0)), Turns(new[] { Certain(enemyId: 0, claw) }, new[] { Certain(enemyId: 0, claw) }));
+        Assert.Equal(new[] { 8, 8, 8 }, projection.Of(turn: 0, enemyId: 0, move: "MULTI_CLAW_MOVE")!.Lands);
+        Assert.Equal(new[] { 8, 8, 8, 8 }, projection.Of(turn: 1, enemyId: 0, move: "MULTI_CLAW_MOVE")!.Lands);
+    }
+
+    [Fact]
     public void AStoreItCantReadLeavesTheProjectionUnknown()
     {
         var state = AboutToBlow(steam: 41);

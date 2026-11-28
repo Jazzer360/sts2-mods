@@ -37,6 +37,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Cosmic Indifference and Photon Cut: a card you put on top of your draw pile could be I Am Invincible, which plays itself from there as your turn ends; the preview shows `?` when one is where the pick takes from, instead of leaving its block out.
 - The play audit no longer reports the cards Purity exhausts as unexplained.
 - The play audit no longer reports your Vigor spent when a skill's discard sets off an attack you picked (Hidden Daggers discarding a Sly Ricochet, which plays itself).
+- Intent Forecast: the Test Subject's Multi Claw after a Multi Claw hits once more, as the game's does (8×4 then 8×5, where the forecast said 8×4 both times).
+- Intent Details and Intent Forecast: the buffs and debuffs in an intent's corner sit a little lower, clear of the number of the intent above them in the forecast's column.
 
 ### Spire QoL 2.0.1
 #### Changed

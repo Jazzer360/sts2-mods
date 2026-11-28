@@ -546,17 +546,64 @@ public static partial class SimAdapter
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, IReadOnlySet<string>> DamageFieldsByMonster = new();
 
     /// <summary>
-    /// The properties of its own that a monster's attack intents' damage is (each its DamageCalc returning one: Waterfall Giant's SteamEruptionDamage
-    /// and CurrentPressureGunDamage), by their keys in an enemy's fields (DamageField); read once per monster class.
+    /// The properties of its own that a monster's attack intents read: the damage each is (its DamageCalc returning one: Waterfall Giant's
+    /// SteamEruptionDamage and CurrentPressureGunDamage) and the one a hit count adds (HitsField: Test Subject's ExtraMultiClawCount), by their keys in
+    /// an enemy's fields; read once per monster class. A move's store to one is kept for the projection's later turns.
     /// </summary>
     private static IReadOnlySet<string> DamageFields(MonsterModel monster) => DamageFieldsByMonster.GetOrAdd(monster.GetType(), _ =>
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var move in monster.MoveStateMachine?.States.Values.OfType<MoveState>() ?? Enumerable.Empty<MoveState>())
             foreach (var attack in move.Intents.OfType<AttackIntent>())
+            {
                 if (DamageField(monster.GetType(), attack) is { } key) keys.Add(key);
+                if (HitsField(monster.GetType(), attack) is { } hits) keys.Add(hits.Key);
+            }
         return keys;
     });
+
+    /// <summary>
+    /// The monster's own property (with a setter) that a multi-attack intent's hit count adds (decision #418): its count a lambda on the monster
+    /// returning a getter of its own that is that property, or a sum with it one term and the others reading no power and no other property with a
+    /// setter (Test Subject's MultiClawTotalCount: BaseMultiClawCount + ExtraMultiClawCount). Its key in an enemy's fields and the property; null for
+    /// any other count. Read once per monster class and getter.
+    /// </summary>
+    internal static (string Key, System.Reflection.PropertyInfo Property)? HitsField(Type monster, AttackIntent attack)
+    {
+        if (attack is not MultiAttackIntent || RepeatCalcField?.GetValue(attack) is not Func<int> { Method: var calc } || calc.IsStatic
+            || calc.DeclaringType is not { } declaring || !declaring.IsAssignableFrom(monster)) return null;
+        var ops = RuntimeCode.Read(calc).Where(instruction => instruction.OpCode != System.Reflection.Emit.OpCodes.Nop).ToList();
+        if (ops.Count != 3 || ops[0].OpCode != System.Reflection.Emit.OpCodes.Ldarg_0 || ops[^1].OpCode != System.Reflection.Emit.OpCodes.Ret) return null;
+        if (ops[1] is not { IsCall: true, Member: { Kind: CodeMemberKind.Method, Name: var getter } } || !getter.StartsWith("get_", StringComparison.Ordinal)) return null;
+        return HitsFields.GetOrAdd((monster, getter), key =>
+        {
+            const System.Reflection.BindingFlags Own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            if (key.Monster.GetProperty(key.Getter[4..], Own) is not { GetMethod: { } method, DeclaringType: { } owner } property) return null;
+            if (property.CanWrite) return DamageFieldKey(key.Monster, property.Name) is { } itself ? (itself, property) : null;
+            try
+            {
+                if (ProgramReader.ReadReturnedValue(owner, method, RuntimeCode.Read) is not { } returned) return null;
+                var terms = new List<ProgramValue>();
+                void Terms(ProgramValue value)
+                {
+                    if (StepValues.Unstored(value) is ArithmeticValue { Op: "add" } sum) { Terms(sum.Left); Terms(sum.Right); }
+                    else terms.Add(StepValues.Unstored(value)!);
+                }
+                Terms(returned);
+                var written = terms.Where(term => term is QueryValue { Of: NamedValue { Name: "this" }, Name: var name } && key.Monster.GetProperty(name, Own) is { CanWrite: true })
+                    .Cast<QueryValue>().ToList();
+                if (written is not [{ Name: var field }] || terms.Any(ReadsAPower)) return null;
+                return DamageFieldKey(key.Monster, field) is { } fieldKey ? (fieldKey, key.Monster.GetProperty(field, Own)!) : null;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException) { return null; }
+        });
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Monster, string Getter), (string Key, System.Reflection.PropertyInfo Property)?> HitsFields = new();
+
+    /// <summary>MultiAttackIntent's hit count worked out when asked (its _repeatCalc: the game gives it no public reader), on both branches.</summary>
+    private static readonly System.Reflection.FieldInfo? RepeatCalcField =
+        typeof(MultiAttackIntent).GetField("_repeatCalc", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 
     /// <summary>
     /// The key in an enemy's fields of the monster's own property an attack intent's damage is (its DamageCalc a lambda on the monster returning
@@ -631,8 +678,9 @@ public static partial class SimAdapter
         if (value is QueryValue { Name: "GetPowerAmount", GenericArguments: [var powerName], Of: QueryValue { Name: "Creature", Of: NamedValue { Name: "this" } } }
             && PowerType(powerName) is { } powerType)
             return new MoveStoreAction(key, Amount: 0, OwnPower: PowerId.Of(SimPowerName(powerType)));
-        if (value is ArithmeticValue { Op: "add" or "sub" } arithmetic && arithmetic.Left is QueryValue { Name: var name, Of: NamedValue { Name: "this" } } itself && name == store.Field
-            && !ReadsAPower(arithmetic.Right) && Number(Value(arithmetic.Right, context, each: null)) is { } more && Number(Value(itself, context, each: null)) is { } now)
+        // Its own value read first, kept in a local for an increment (x = this.T; this.T = x + 1: Multi Claw's ExtraMultiClawCount++), as a counter's.
+        if (value is ArithmeticValue { Op: "add" or "sub" } arithmetic && (arithmetic.Left is StoredValue kept ? kept.Value : arithmetic.Left) is QueryValue { Name: var name, Of: NamedValue { Name: "this" } } itself
+            && name == store.Field && !ReadsAPower(arithmetic.Right) && Number(Value(arithmetic.Right, context, each: null)) is { } more && Number(Value(itself, context, each: null)) is { } now)
             return new MoveStoreAction(key, (int)(arithmetic.Op == "sub" ? -more : more), Adds: true, Now: (int)now);
         if (!ReadsAPower(value) && !value.Parts().Any(part => part is QueryValue { Name: var read, Of: NamedValue { Name: "this" } } && read == store.Field)
             && Number(Value(value, context, each: null)) is { } amount)

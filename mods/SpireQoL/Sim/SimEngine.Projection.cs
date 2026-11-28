@@ -15,6 +15,16 @@ public sealed record ProjectedMove(string Id)
 
     /// <summary>Every intent it shows is an attack: unread, it's its hits alone.</summary>
     public bool OnlyAttacks { get; init; }
+
+    /// <summary>
+    /// The monster's own property its one attack's hit count adds (decision #418: Test Subject's Multi Claw, BaseMultiClawCount + ExtraMultiClawCount),
+    /// by its key in an enemy's fields; null: its hits are as read. Once a move of its own set it in the projection (MoveStoreAction), its hits are
+    /// <see cref="Intent"/>'s count less <see cref="HitsFieldAtRead"/> plus what it holds then.
+    /// </summary>
+    public string? HitsFrom { get; init; }
+
+    /// <summary>That property's value as the move was read.</summary>
+    public int HitsFieldAtRead { get; init; }
 }
 
 /// <summary>An enemy's moves in a projected turn: each it can make, with its chance (one at 1 when its rules make it certain: IntentForecast).</summary>
@@ -505,7 +515,7 @@ public static partial class SimEngine
 
     /// <summary>Each hit of a move on you as its intent reads on <paramref name="state"/> (what the game shows as your turn starts).</summary>
     private static IReadOnlyList<int> HitsOnYou(SimState state, int enemyId, ProjectedMove move) =>
-        (move.Intent ?? Array.Empty<IntentHit>()).Select(hit => HitOnYou(state, enemyId, hit)).ToList();
+        ((state.Enemy(enemyId) is { } enemy ? HitsOf(enemy, move) : move.Intent) ?? (IReadOnlyList<IntentHit>)Array.Empty<IntentHit>()).Select(hit => HitOnYou(state, enemyId, hit)).ToList();
 
     /// <summary>One hit of a move on you through the damage math now (a Move from the enemy: its Strength and Weak, your Vulnerable...), as IntentDamage.</summary>
     private static int HitOnYou(SimState state, int enemyId, IntentHit hit) =>
@@ -550,8 +560,8 @@ public static partial class SimEngine
         enemy.ProjectedMove = move.Id;
         enemy.MoveUnknown = move.Actions == null && !move.OnlyAttacks ? $"{enemy.Name}'s {move.Id} isn't read from its code" : null;
         enemy.MoveNotForecast = false;
-        enemy.Intent = move.Intent?.ToList();
-        enemy.Hits = new List<int>(new int[move.Intent?.Count ?? 0]);
+        enemy.Intent = HitsOf(enemy, move);
+        enemy.Hits = new List<int>(new int[enemy.Intent?.Count ?? 0]);
         enemy.TeammateHits = new();
         enemy.Move = move.Actions;
         enemy.IntendsToAttack = move.Intent is { Count: > 0 };
@@ -559,6 +569,17 @@ public static partial class SimEngine
         (enemy.StunnedMove, enemy.NextAfterStun) = (null, null);
         enemy.MoveBlock = 0;
         (enemy.LandedOnYou, enemy.LandedUnknown) = (null, false);
+    }
+
+    /// <summary>
+    /// A projected move's hits: as read, or, when its hit count adds a property of its own a move of its set since (ProjectedMove.HitsFrom, decision
+    /// #418), that many more or fewer of the same hit (none below one, as AttackIntent's hits).
+    /// </summary>
+    private static List<IntentHit>? HitsOf(SimEnemy enemy, ProjectedMove move)
+    {
+        if (move.Intent is not { Count: > 0 } read || move.HitsFrom is not { } field || !enemy.Fields.Has(field)) return move.Intent?.ToList();
+        var count = Math.Max(1, read.Count - move.HitsFieldAtRead + enemy.Fields[field]);
+        return Enumerable.Repeat(read[0], count).ToList();
     }
 
     /// <summary>A projected move's hit on you, as it lands (EnemyTurn's Attack, before your block): kept on the enemy, with whether the branch was known then.</summary>
@@ -585,7 +606,8 @@ public static partial class SimEngine
             foreach (var (move, _) in choice.Options)
             {
                 if (!moves.TryGetValue(move.Id, out var hits) || hits.Unknown != null) continue;
-                var count = move.Intent?.Count ?? 0;
+                // Its hits as it makes them (HitsOf: a count a move of its own changed since it was read).
+                var count = states.Select(branch => branch.Enemy(choice.EnemyId)).FirstOrDefault(enemy => enemy?.ProjectedMove == move.Id)?.Intent?.Count ?? move.Intent?.Count ?? 0;
                 int[]? agreed = null;
                 string? unknown = null, uncertain = null;
                 var made = false;
