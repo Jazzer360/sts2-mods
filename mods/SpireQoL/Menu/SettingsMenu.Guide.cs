@@ -174,6 +174,13 @@ public sealed partial class SettingsMenu
             "A limit: Velvet Choker's plays left this turn, red at the last one, then LIMIT.");
         CounterRow(RelicOf<Pocketwatch>(), filled: 2, total: 3, RelicCountersFeature.Shade.Good, "2/3 ok", flash: false,
             "Stay under: green while you're within Pocketwatch's limit, red (missed) once you go over.");
+        CounterRow(RelicOf<RedSkull>(), filled: 0, total: 1, RelicCountersFeature.Shade.Relic, Sim.HpToActivation.Strength(hp: 32, threshold: 20).Label, flash: false,
+            "HP to activation: the HP you still need to lose to reach Red Skull's threshold (half your max HP), so you can let damage through to land on it. "
+            + "Green and active once you're at or below it.");
+        CounterRow(RelicOf<MeatOnTheBone>(), filled: 0, total: 1, RelicCountersFeature.Shade.Relic,
+            Sim.HpToActivation.Heal(hp: 46, maxHp: 80, threshold: 40, heal: 12)!.Value.Label, flash: false,
+            "Meat on the Bone: the HP to lose to reach its threshold, and its heal after the fight. Shown only while that ends the fight higher than you are now "
+            + "(here 40 + 12 = 52, above 46); green once you're at or below it and it will heal.");
         CounterRow(PowerOf<PanachePower>(), filled: 3, total: 5, RelicCountersFeature.Shade.Power, "2 cards left", flash: false,
             "Blue: a power of yours counting down to its next trigger (Panache: 2 more cards this turn).");
         CounterRow(PowerOf<WitheringPresencePower>(), filled: 4, total: 6, RelicCountersFeature.Shade.Warning, "2 cards left", flash: false,

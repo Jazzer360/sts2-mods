@@ -20,7 +20,6 @@ internal static class RelicTracking
         ["FakeSneckoEye"] = "none: BeforeCombatStart Confused",
         ["SneckoEye"] = "none: BeforeCombatStart Confused, bigger hand draw",
         ["FurCoat"] = "none: enemies in marked rooms start at 1 HP",
-        ["MeatOnTheBone"] = "none: heals after combat when low (its status shows it)",
         ["Pantograph"] = "none: BeforeCombatStart heal in boss fights (Rest Preview shows the HP the boss fight starts with at the last rest site)",
         ["PetrifiedToad"] = "none: BeforeCombatStartLate potion",
         ["PhilosophersStone"] = "none: max energy; Strength to enemies as they enter (intents show it)",

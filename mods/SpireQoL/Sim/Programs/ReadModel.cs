@@ -980,7 +980,7 @@ public sealed class ReadModel : SimModel
     /// <summary>
     /// The HP at or below which its AfterCurrentHpChanged gives its owner its power (HookOutcome.GivesAtLowHp: Red Skull's MaxHp × HpThreshold / 100, its
     /// floor, HP being whole), worked out from its code on <paramref name="start"/> (your max HP as it stands, its own values); null for a model of another
-    /// outcome, a teammate, or where your HP or max HP isn't known.
+    /// outcome, a teammate, or where your HP or max HP isn't known. What Relic Counters' HP to activation row counts down to too (decision #433).
     /// </summary>
     public int? LowHpThreshold(SimState start, int owner)
     {

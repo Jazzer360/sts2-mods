@@ -16,6 +16,16 @@ public enum CounterKind
     OneShot,
     /// <summary>Pael's Tears: good while you still have energy to carry over to next turn.</summary>
     KeepEnergy,
+    /// <summary>
+    /// Red Skull: the HP you still need to lose to reach its threshold (its Strength), active at or below it (decision #433: Sim.HpToActivation, the
+    /// threshold read from its code, ReadModel.LowHpThreshold).
+    /// </summary>
+    HpToStrength,
+    /// <summary>
+    /// Meat on the Bone: the HP you still need to lose to reach its threshold and the heal it gives after the fight, only while that ends the fight
+    /// higher than now; active at or below it (decision #433: Sim.HpToActivation, its HpThreshold and Heal vars).
+    /// </summary>
+    HpToHeal,
 }
 
 /// <param name="TypeName">The power's class name (e.g. "PanachePower").</param>
@@ -99,6 +109,10 @@ public static class RelicSpecs
         new RelicCounterSpec(nameof(VelvetChoker), CounterKind.Limit, "Cards"),
         new RelicCounterSpec(nameof(PaelsTears), CounterKind.KeepEnergy, "Energy", InTray: false), // crossed tab on cards instead
         new RelicCounterSpec(nameof(Pocketwatch), CounterKind.StayUnder, "CardThreshold"),
+
+        // HP to activation (decision #433): the HP you still need to lose to reach a threshold, in fights.
+        new RelicCounterSpec(nameof(RedSkull), CounterKind.HpToStrength),
+        new RelicCounterSpec(nameof(MeatOnTheBone), CounterKind.HpToHeal, "HpThreshold"),
 
         // Fire on a specific turn.
         new RelicCounterSpec(nameof(HornCleat), CounterKind.OnTurn, Fixed: 2, TurnTimer: true),

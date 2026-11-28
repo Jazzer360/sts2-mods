@@ -381,6 +381,20 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
                 var armed = IsArmed(relic);
                 return new RowState(armed ? 1 : 0, Total: 1, Flash: false, armed ? Ok : Fill, armed ? "ready" : "used");
             }
+            case CounterKind.HpToStrength:
+            {
+                // Its threshold read from its code on the board the forecast reads (decision #433); none until the models are read.
+                if (!Sts2State.InCombat || !Sim.SimModels.Loaded || Sim.SimModels.Get(Sim.SimReaders.ModelName(relic)) is not Sim.ReadModel read
+                    || TurnEndModel.Begin() is not { State: var start } || read.LowHpThreshold(start, Sim.Who.You) is not { } bound) return null;
+                return HpRow(Sim.HpToActivation.Strength(me.Creature.CurrentHp, bound));
+            }
+            case CounterKind.HpToHeal:
+            {
+                // Its HpThreshold (a percent of your max HP) and its HealVar, as its code reads them (MeatOnTheBone.WillHealOnCombatFinished, AfterCombatVictoryEarly).
+                if (!Sts2State.InCombat || me.Creature.IsDead || threshold <= 0) return null;
+                var bound = Sim.HpToActivation.HealThreshold(me.Creature.MaxHp, hpThresholdPercent: threshold);
+                return Sim.HpToActivation.Heal(me.Creature.CurrentHp, me.Creature.MaxHp, bound, Sts2State.Var(relic, "Heal")) is { } row ? HpRow(row) : null;
+            }
             case CounterKind.KeepEnergy:
             {
                 // Pael's Tears: end your turn with energy left → +N energy next turn.
@@ -393,6 +407,10 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
         }
         return null;
     }
+
+    /// <summary>An HP to activation row (decision #433): green and full while active, as the tray shows a ready relic; gold and empty while you'd still lose HP.</summary>
+    private static RowState HpRow(Sim.HpToActivation.Row row) =>
+        row.Active ? new RowState(Filled: 1, Total: 1, Flash: false, Ok, row.Label) : new RowState(Filled: 0, Total: 1, Flash: false, Fill, row.Label);
 
     /// <summary>Whether a one-shot relic is still unused. Most expose it as Status == Active.</summary>
     public static bool IsArmed(RelicModel relic)
