@@ -106,8 +106,7 @@
   },
   {
     "Name": "Pendulum",
-    "Why": "Pendulum acts as your turn starts and isn\u0027t simulated there: BeforeHandDraw (gap: sets RelicModel.Status where the reader reads no store)",
-    "ActsForAnEnemy": true,
+    "Why": "Pendulum acts as your turn starts and isn\u0027t simulated there: BeforeHandDraw, its other hooks not read (ModifyHandDraw: gap: the simulator runs no read model\u0027s ModifyHandDraw)",
     "ActsForAPlayer": true,
     "ForecastIgnores": true
   },

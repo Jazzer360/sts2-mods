@@ -20,11 +20,10 @@ public class SimModelOwnerScanTests
         ["CardEvent.ArrowDislodged, Who.You"] = "ImpaledPower is your arrows: they come back to you",
         ["play.Owner != Who.You"] = "Withering Presence counts its Target's cards; the adapter loads only the one aimed at you (SimReaders.Powers)",
         ["if (owner != Who.You) return null;"] = "a tab judged on how your turn ends, on your cards: your relic's or power's (as before the rules moved to the models; a teammate's shows on their Incoming Damage)",
-        ["var hp = start.You.Hp;"] = "Red Skull's outcome tab is yours only (the line before returns for anyone else): your HP",
-        ["var threshold = Threshold(start, owner, start.You);"] = "Red Skull's outcome tab is yours only: its threshold on your max HP",
         // The read models (Sim/Programs/ReadModel.cs): every class read from its code runs through it.
         ["Owner = Who.You, Hook = HookName.OnPlay, Card = card"] = "an enchantment's OnPlay draws counted outside a simulation (the Return tags' hand size): the card in your hand, yours",
         ["HookOutcome.KillsOne => owner == Who.You ||"] = "a tab judged on how your turn ends, on your cards: yours, or any player's whose death code rewards each player on its side (Compost: decision #277)",
+        ["if (owner != Who.You || start.Player(owner) is not { Died: false, Hp: not int.MaxValue and var hp"] = "a power its owner gets at low HP, judged on how your turn ends, on your cards: the play's HP loss is its own player's (Red Skull: decision #425)",
         ["HookOutcome.BreaksBlock => owner == Who.You"] = "Hand Drill's tab judged on the outcome, on your cards: the play's breaks are its own player's (a teammate's Hand Drill isn't set off by your play: decision #285)",
         ["if (owner == Who.You)"] = "a reaction to its owner losing HP, on your cards: the play's HP loss is its own player's (a teammate's tab would be judged on HP your play doesn't cost them)",
         ["query.Whose == HistoryWhose.Anyone ? Who.You : Who.None"] = "an enemy's model asking the fight's log for anyone's entries: every player's ledger holds them, yours among them",

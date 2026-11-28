@@ -610,6 +610,8 @@ public static class HookReader
         if (programs.Where(program => program.Hook == HookName.AfterBlockBroken).SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps()).ToList() is { Count: > 0 } broken
             && broken.All(step => EveryWayNeeds(step.When, NamesBreaker)))
             return HookOutcome.BreaksBlock;
+        // A power its owner gets as its HP falls to a bound its code works out (Red Skull's Strength at half your max HP: decision #425).
+        if (HookOutcomes.LowHpBound(programs) != null) return HookOutcome.GivesAtLowHp;
         return ReactsToHpLoss(programs) ? HookOutcome.ReactsToHpLoss : null;
     }
 
@@ -1559,7 +1561,8 @@ public static class HookReader
             try { program = ProgramReader.Read(_type, _read, setter.Name); }
             catch (InvalidOperationException) { return given; }
             static bool IsGiven(ProgramValue part) => part is ParameterValue { Name: "value" } or NamedValue { Name: "value" };
-            var kept = program.All().OfType<StoreStep>().Where(store => store.Value.Parts().Any(IsGiven)).ToList();
+            // Its relic's Status set from it too (Venerable Tea Set's glow: base.Status = (_gainEnergyInNextCombat ? Active : Normal)) is only what the game shows.
+            var kept = program.All().OfType<StoreStep>().Where(store => store.Field != StatusField && store.Value.Parts().Any(IsGiven)).ToList();
             if (kept.Count == 0) return given;
             // Kept only when it changes (if (_skillsPlayed != value) _skillsPlayed = value: Tuning Fork's, Centennial Puzzle's): the value given either way.
             static bool OnlyWhenItChanges(ProgramCondition? condition) => condition?.Terms.All(term => term.All(literal =>
@@ -3176,6 +3179,9 @@ public static class HookReader
             // AfterBlockBroken(target, breaker): the creature whose block broke, and who broke it.
             if (_hook == nameof(HookName.AfterBlockBroken) && value is ParameterValue { Name: "target" } or NamedValue { Name: "target" }) return new HookCreature(HookWho.Target);
             if (_hook == nameof(HookName.AfterBlockBroken) && value is ParameterValue { Name: "breaker" } or NamedValue { Name: "breaker" }) return new HookCreature(HookWho.Breaker);
+            // The creature whose HP changed (AfterCurrentHpChanged(creature, delta): decision #425).
+            // (A local of that name in a method the hook calls is a stored value, read above: Red Skull's ModifyStrengthIfNecessary keeps its owner's.)
+            if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" } && _hook == nameof(HookName.AfterCurrentHpChanged)) return new HookCreature(HookWho.Asked);
             // The creature a Should hook asks about.
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" }
                 && _hook is nameof(HookName.ShouldAllowHitting) or nameof(HookName.ShouldCreatureBeRemovedFromCombatAfterDeath) or nameof(HookName.ShouldClearBlock) or nameof(HookName.AfterCreatureAddedToCombat))
@@ -3584,6 +3590,12 @@ public static class HookReader
                 // A creature's HP (target.CurrentHp: Shriek's threshold), the creature one the hook's code names.
                 case QueryValue { Name: "CurrentHp", Of: { } hpOf } when CreatureOf(hpOf) is { } withHp:
                     return CreatureFact(HookFact.CreatureHp, withHp);
+                // A creature's max HP as it stands (base.Owner.Creature.MaxHp: Red Skull's threshold), the creature one the hook's code names.
+                case QueryValue { Name: "MaxHp", Of: { } maxHpOf } when CreatureOf(maxHpOf) is { } withMaxHp:
+                    return CreatureFact(HookFact.CreatureMaxHp, withMaxHp);
+                // The change AfterCurrentHpChanged is told (its delta).
+                case ParameterValue { Name: "delta" } or NamedValue { Name: "delta" } when _hook == nameof(HookName.AfterCurrentHpChanged):
+                    return new HookFactValue(HookFact.HpChange);
                 // What a hit's block took (result.BlockedDamage: Reflect's damage back).
                 case QueryValue { Name: "BlockedDamage", Of: ParameterValue { Name: "result" } or NamedValue { Name: "result" } } when _hook is "AfterDamageGiven" or "AfterDamageReceived":
                     return new HookFactValue(HookFact.HitBlocked);
@@ -4239,6 +4251,8 @@ public static class HookReader
         /// </summary>
         private static bool IsOwner(ProgramValue value) => value switch
         {
+            // A local the code keeps it in (Red Skull's creature = base.Owner.Creature): what was stored.
+            StoredValue stored => IsOwner(stored.Value),
             QueryValue { Name: "Owner", Of: NamedValue { Name: "this" }, Type: "PowerModel" or "RelicModel" or "AbstractModel" or "PotionModel" or "OrbModel" } => true,
             QueryValue { Name: "Owner", Of: QueryValue { Name: "Card", Of: NamedValue { Name: "this" }, Type: "EnchantmentModel" or "AfflictionModel" } } => true,
             // AfterRemoved's oldOwner: the creature it came off (PowerCmd.Remove passes power.Owner; the one parameter of the game's by that name).

@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 36 engine rules naming 197 game methods; 3 adapter rules; 32 hand-written models.
+# 36 engine rules naming 197 game methods; 3 adapter rules; 30 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -143,8 +143,6 @@ ImpaledPowerOther: no game class by its name (the simulator's own)
   model: AfterDeath
 LostLutePower: LostLutePower.AfterCardPlayed (beta only)
   model: AfterCardPlayed
-NecroMasteryPower: NecroMasteryPower.AfterCurrentHpChanged
-  model: AfterCurrentHpChanged
 PaelsEye: PaelsEye.AfterCombatEnd, PaelsEye.AfterObtained, PaelsEye.AfterSideTurnStart, PaelsEye.AfterTakingExtraTurn, PaelsEye.BeforeCardPlayed, PaelsEye.BeforeSideTurnEndEarly, PaelsEye.ShouldTakeExtraTurnEarly (beta only)
   model: BeforeCardPlayed, BeforeSideTurnEndEarly, MayActOnTheEnemiesSide, ShouldTakeExtraTurnEarly
 PaelsTears: PaelsTears.AfterCombatEnd, PaelsTears.AfterSideTurnStart, PaelsTears.BeforeSideTurnEnd
@@ -159,8 +157,6 @@ PossessSpeedPower: PossessSpeedPower.AfterDeath, PossessSpeedPower.AfterPowerAmo
   model: nothing it overrides
 PossessStrengthPower: PossessStrengthPower.AfterDeath, PossessStrengthPower.AfterPowerAmountChanged, PossessStrengthPower.InitInternalData
   model: nothing it overrides
-RedSkull: RedSkull.AfterCombatEnd, RedSkull.AfterCurrentHpChanged, RedSkull.AfterRoomEntered
-  model: AfterCurrentHpChanged, OutcomeTab
 Regret: no game class by its name (the simulator's own)
   model: BeforeSideTurnEnd, MayActOnTheEnemiesSide
 SandpitPower: SandpitPower.AfterApplied, SandpitPower.AfterCreatureAddedToCombat, SandpitPower.AfterOstyRevived, SandpitPower.AfterPowerAmountChanged, SandpitPower.AfterRemoved, SandpitPower.AfterSideTurnStartLate, SandpitPower.BeforeSideTurnEnd

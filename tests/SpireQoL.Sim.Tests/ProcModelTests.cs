@@ -194,17 +194,19 @@ public class ProcModelTests
     {
         // A dev review report: Hemokinesis at 42/80 (Red Skull's threshold 40) costs 2 HP, Red Skull gives 3 Strength, and the attack after
         // it has it (RedSkull.AfterCurrentHpChanged). Once: with its Strength already given, nothing more.
-        SimState Board(int given)
+        SimState Board(bool given)
         {
-            var state = Relic(State(), RelicId.RedSkull, amount: 40, data: given, vars: ("StrengthPower", 3));
+            var state = Relic(State(), RelicId.RedSkull, amount: 0, data: 0, vars: ("StrengthPower", 3));
             state.You.Hp = 42;
+            state.You.MaxHp = 80;
+            if (given) state = Field(state, RelicId.RedSkull, "StrengthApplied", value: 1);
             return state;
         }
         SimScript Hemokinesis() => Play(Card("Hemokinesis"), target: 0, plays: 1, new LoseHpAction(Amount: 2), Attack(baseDamage: 15));
-        var after = One(Board(given: 0), Hemokinesis());
+        var after = One(Board(given: false), Hemokinesis());
         Assert.Equal(82, after.Enemy(id: 0)!.Hp);
         Assert.Equal(3, after.You.Powers[PowerId.Strength]);
-        Assert.Equal(85, One(Board(given: Models.RedSkull.StrengthGiven), Hemokinesis()).Enemy(id: 0)!.Hp);
+        Assert.Equal(85, One(Board(given: true), Hemokinesis()).Enemy(id: 0)!.Hp);
     }
 
     [Fact]

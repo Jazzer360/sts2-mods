@@ -207,6 +207,12 @@ public enum HookName
     /// told to every listener; the creature added is HookWho.Asked and HookTarget.Added.
     /// </summary>
     AfterCreatureAddedToCombat,
+    /// <summary>
+    /// Hook.AfterCurrentHpChanged(creature, delta) (decision #425): a creature's HP changed, told to every listener wherever the game tells it
+    /// (SimEngine.TellHpChanged, decision #424: a damage result's HP lost, a kill's, a heal's amount asked, an HP set); the creature is
+    /// HookWho.Asked, the change HookFact.HpChange. Runs on the state given (inside a hit, a kill or a heal).
+    /// </summary>
+    AfterCurrentHpChanged,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>
@@ -570,6 +576,13 @@ public enum HookFact
     CreaturePowerTest,
     /// <summary>The potions in the owner's belt (base.Owner.Potions.Count(); Any() is this above 0): SimPlayer.Potions (decision #313).</summary>
     OwnerPotionCount,
+    /// <summary>The change AfterCurrentHpChanged is told (its delta: the HP gained, less than 0 for HP lost; decision #425).</summary>
+    HpChange,
+    /// <summary>
+    /// The max HP of the creature named in Creature (creature.MaxHp: Red Skull's threshold), as it stands in the simulation (a max HP lost or gained
+    /// moves it); a player's, an enemy's or a pet's the simulation doesn't know makes it unknown.
+    /// </summary>
+    CreatureMaxHp,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>
@@ -1132,6 +1145,46 @@ public enum HookOutcome
     /// Drill's Vulnerable on it, which the rest of the play's hits meet). Only your play's breaks are yours: a teammate's is no tab.
     /// </summary>
     BreaksBlock,
+    /// <summary>
+    /// Its AfterCurrentHpChanged gives its owner a power on its owner's HP at or below a bound its code works out (a step to its owner waiting on
+    /// !(base.Owner.Creature.CurrentHp &gt; bound): Red Skull's Strength at half your max HP; decision #425): on you, from above the bound as the play
+    /// starts, a bonus on a play that takes your HP to it or below in every outcome (the least HP the play takes in any outcome). Its other steps
+    /// (the power taken back above the bound) show nothing: a heal past it is no tab.
+    /// </summary>
+    GivesAtLowHp,
+}
+
+/// <summary>What a model's outcome tab is judged on, read from its steps.</summary>
+public static class HookOutcomes
+{
+    /// <summary>
+    /// The bound of HookOutcome.GivesAtLowHp: a step of its AfterCurrentHpChanged that gives its owner a power, waiting on every way on its owner's HP
+    /// being at or below a value (!(CurrentHp &gt; bound), or CurrentHp &lt;= bound: Red Skull's MaxHp × HpThreshold / 100); that value, or null.
+    /// </summary>
+    public static HookValue? LowHpBound(IEnumerable<HookProgram> programs)
+    {
+        foreach (var program in programs)
+        {
+            if (program.Hook != HookName.AfterCurrentHpChanged) continue;
+            foreach (var step in new ModelSpec("", ModelKind.Relic, new[] { program }).Steps())
+                if (step is ApplyPowerStep { Target: HookTarget.Owner } && AtMostOnEveryWay(step.When) is { } bound) return bound;
+        }
+        return null;
+    }
+
+    /// <summary>The value the condition holds its owner's HP at or below on every way it holds (one of its ands; the same on each of its ors), or null.</summary>
+    private static HookValue? AtMostOnEveryWay(HookValue? when) => when switch
+    {
+        HookTest test => AtMostOnEveryWay(test.Test),
+        HookNot { Inner: HookTest inner } => AtMostOnEveryWay(new HookNot(inner.Test)),
+        HookNot { Inner: HookMath { Operation: HookOperation.Greater, Left: var hp, Right: var bound } } when IsOwnersHp(hp) => bound,
+        HookMath { Operation: HookOperation.LessOrEqual, Left: var hp, Right: var bound } when IsOwnersHp(hp) => bound,
+        HookMath { Operation: HookOperation.And, Left: var left, Right: var right } => AtMostOnEveryWay(left) ?? AtMostOnEveryWay(right),
+        HookMath { Operation: HookOperation.Or, Left: var left, Right: var right } => AtMostOnEveryWay(left) is { } either && Equals(either, AtMostOnEveryWay(right)) ? either : null,
+        _ => null,
+    };
+
+    private static bool IsOwnersHp(HookValue value) => value is HookFactValue { Fact: HookFact.CreatureHp, Creature: { Who: HookWho.Owner, PetOwner: false } };
 }
 
 /// <summary>

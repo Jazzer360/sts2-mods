@@ -15741,12 +15741,60 @@
         "Hook": "BeforeSideTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "FakeHappyFlower\u0027s BeforeSideTurnStart isn\u0027t read (gap: sets RelicModel.Status where the reader reads no store)",
-            "ForecastIgnores": true,
+            "$kind": "StoreFieldStep",
+            "Field": "TurnsSeen",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Remainder",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "Add",
+                "Left": {
+                  "$kind": "HookField",
+                  "Field": "TurnsSeen"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                }
+              },
+              "Right": {
+                "$kind": "HookVar",
+                "Key": "Turns",
+                "Canonical": 5
+              }
+            },
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookTest",
+              "At": "FakeHappyFlower.BeforeSideTurnStart:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "GrantEnergyThisTurn",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Equal",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "TurnsSeen"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "FakeHappyFlower.BeforeSideTurnStart:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
             }
           }
         ]
@@ -21914,12 +21962,60 @@
         "Hook": "BeforeSideTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "HappyFlower\u0027s BeforeSideTurnStart isn\u0027t read (gap: sets RelicModel.Status where the reader reads no store)",
-            "ForecastIgnores": true,
+            "$kind": "StoreFieldStep",
+            "Field": "TurnsSeen",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Remainder",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "Add",
+                "Left": {
+                  "$kind": "HookField",
+                  "Field": "TurnsSeen"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                }
+              },
+              "Right": {
+                "$kind": "HookVar",
+                "Key": "Turns",
+                "Canonical": 3
+              }
+            },
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookTest",
+              "At": "HappyFlower.BeforeSideTurnStart:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "GrantEnergyThisTurn",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Equal",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "TurnsSeen"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "HappyFlower.BeforeSideTurnStart:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
             }
           }
         ]
@@ -31605,6 +31701,103 @@
     "HelpsOwner": false
   },
   {
+    "Name": "NecroMasteryPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterCurrentHpChanged",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "AllEnemies",
+            "Amount": {
+              "$kind": "HookMath",
+              "Operation": "Multiply",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "Multiply",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "HpChange"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": -1
+                }
+              },
+              "Right": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              }
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 6
+            },
+            "NoDealer": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCurrentHpChanged\u003Ed__4.MoveNext:0024",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "GreaterOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "HpChange"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCurrentHpChanged\u003Ed__4.MoveNext:003B",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureIsPet",
+                    "Creature": {
+                      "Who": "Asked",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCurrentHpChanged\u003Ed__4.MoveNext:0058",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "SameCreature",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": true
+                  },
+                  "Other": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tab": "Damage",
+    "HelpsOwner": false
+  },
+  {
     "Name": "NemesisPower",
     "Kind": "Power",
     "Hooks": [
@@ -41019,6 +41212,883 @@
       }
     ],
     "HelpsOwner": false
+  },
+  {
+    "Name": "RedSkull",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterCurrentHpChanged",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0089",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Greater",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHp",
+                    "Creature": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "Multiply",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureMaxHp",
+                      "Creature": {
+                        "Who": "Owner",
+                        "PetOwner": false
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookMath",
+                      "Operation": "Divide",
+                      "Left": {
+                        "$kind": "HookVar",
+                        "Key": "HpThreshold",
+                        "Canonical": 50
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 100
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0094",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "StrengthApplied"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "StrengthPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookMath",
+              "Operation": "Multiply",
+              "Left": {
+                "$kind": "HookVar",
+                "Key": "StrengthPower",
+                "Canonical": 3
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": -1
+              }
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0089",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Greater",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHp",
+                    "Creature": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "Multiply",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureMaxHp",
+                      "Creature": {
+                        "Who": "Owner",
+                        "PetOwner": false
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookMath",
+                      "Operation": "Divide",
+                      "Left": {
+                        "$kind": "HookVar",
+                        "Key": "HpThreshold",
+                        "Canonical": 50
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 100
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0094",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "StrengthApplied"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "StrengthApplied",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0089",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Greater",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHp",
+                    "Creature": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "Multiply",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureMaxHp",
+                      "Creature": {
+                        "Who": "Owner",
+                        "PetOwner": false
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookMath",
+                      "Operation": "Divide",
+                      "Left": {
+                        "$kind": "HookVar",
+                        "Key": "HpThreshold",
+                        "Canonical": 50
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 100
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0094",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "StrengthApplied"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "Or",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0089",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0114",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:011C",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "StrengthApplied"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0094",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "StrengthApplied"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0114",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:011C",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "StrengthApplied"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "StrengthPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "StrengthPower",
+              "Canonical": 3
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "Or",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0089",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0114",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:011C",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "StrengthApplied"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0094",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "StrengthApplied"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0114",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:011C",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "StrengthApplied"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "StrengthApplied",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "Or",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0089",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0114",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:011C",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "StrengthApplied"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0094",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "StrengthApplied"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:0114",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHp",
+                          "Creature": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Multiply",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Divide",
+                            "Left": {
+                              "$kind": "HookVar",
+                              "Key": "HpThreshold",
+                              "Canonical": 50
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CModifyStrengthIfNecessary\u003Ed__14.MoveNext:011C",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "StrengthApplied"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false,
+    "Outcome": "GivesAtLowHp"
   },
   {
     "Name": "ReflectPower",

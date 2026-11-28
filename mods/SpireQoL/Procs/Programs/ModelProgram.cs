@@ -1583,13 +1583,15 @@ public static class ProgramReader
                 if (AsCondition(value.Value, $"{_site}:{Ops[source].Offset:X4}:value") is { } holds) merged = merged.Or(reached.And(holds));
                 else truths = false;
             }
-            // The expression starts where its first test's operand does (a && b: a's code, before the jump past b).
+            // The expression starts where its first test's operand does (a && b: a's code, before the jump past b; c ? x : y: c's, the test just before
+            // x that jumps to y).
             for (var changed = true; changed;)
             {
                 changed = false;
-                for (var i = start; i < at; i++)
+                for (var i = Math.Max(0, start - 1); i < at; i++)
                 {
                     if (Ops[i].OpCode.FlowControl != FlowControl.Cond_Branch || CodeDecoder.StackEffect(Ops[i]) is not var (pops, _)) continue;
+                    if (i < start && !JumpsInto(i, start, at)) continue;
                     var cursor = i;
                     for (var operand = 0; operand < pops && cursor >= 0; operand++) cursor = ReadBack(cursor, depth + 1).Start;
                     if (cursor < 0 || cursor >= start) continue;
@@ -1598,6 +1600,14 @@ public static class ProgramReader
                 }
             }
             return (truths ? new ConditionValue(merged) : new WaysValue(each), start);
+        }
+
+        /// <summary>The jump at <paramref name="jump"/> lands after <paramref name="from"/> and no later than <paramref name="to"/>.</summary>
+        private bool JumpsInto(int jump, int from, int to)
+        {
+            foreach (var (target, sources) in _jumpsTo)
+                if (target > from && target <= to && sources.Contains(jump)) return true;
+            return false;
         }
 
         /// <summary>A true-or-false value as a condition (a constant, a comparison, a test the code made, a bool property); null otherwise.</summary>

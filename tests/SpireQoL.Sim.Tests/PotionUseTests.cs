@@ -290,11 +290,19 @@ public class PotionUseTests
     {
         var state = Fight();
         state.You.Hp = hp;
-        var given = hp <= 25;
-        state.You.Relics = state.You.Relics.With(RelicId.RedSkull, amount: 25, data: given ? Models.RedSkull.StrengthGiven : 0);
-        if (given) state.You.Powers = state.You.Powers.With(PowerId.Strength, amount: 3);
+        state.You.Relics = state.You.Relics.With(RelicId.RedSkull, amount: 0);
+        if (hp <= 25) GiveRedSkullsStrength(state);
         return state;
     }
+
+    /// <summary>Red Skull's own StrengthApplied (read from its code, decision #425), set, with the Strength it gave.</summary>
+    private static void GiveRedSkullsStrength(SimState state)
+    {
+        state.You.Fields = state.You.Fields.With(StrengthApplied, 1);
+        state.You.Powers = state.You.Powers.With(PowerId.Strength, amount: 3);
+    }
+
+    private static string StrengthApplied => Assert.IsType<ReadModel>(SimModels.Get(RelicId.RedSkull.Name)).FieldKey("StrengthApplied");
 
     [Fact]
     public void AHealAboveRedSkullsThresholdTakesItsStrengthBack()
@@ -305,13 +313,13 @@ public class PotionUseTests
         var branch = Assert.Single(after);
         Assert.Equal(30, branch.You.Hp);
         Assert.Equal(0, branch.You.Powers[PowerId.Strength]);
-        Assert.Equal(0, branch.You.Relics.DataOf(RelicId.RedSkull));
+        Assert.Equal(0, branch.You.Fields[StrengthApplied]);
 
         SimEngine.ApplyPlayTo(WithRedSkull(hp: 10), Potion("BloodPotion", Who.You, new HealAction(Amount: 10)), out var still, out _);
         Assert.Equal(3, Assert.Single(still).You.Powers[PowerId.Strength]);
 
-        // A max HP gain's heal tells it too (CreatureCmd.GainMaxHp: SetMaxHp, then Heal).
-        SimEngine.ApplyPlayTo(WithRedSkull(hp: 22), Potion("FruitJuice", Who.You, new GainMaxHpAction(Amount: 5)), out var raised, out _);
+        // A max HP gain's heal tells it too (CreatureCmd.GainMaxHp: SetMaxHp, then Heal): 24 + 5 of 55, above 27.5.
+        SimEngine.ApplyPlayTo(WithRedSkull(hp: 24), Potion("FruitJuice", Who.You, new GainMaxHpAction(Amount: 5)), out var raised, out _);
         Assert.Equal(0, Assert.Single(raised).You.Powers[PowerId.Strength]);
     }
 
@@ -335,8 +343,7 @@ public class PotionUseTests
         // CreatureCmd.Heal of Osty ends with Hook.AfterCurrentHpChanged (his gain): Red Skull asks its owner's HP on any creature's change, so with its
         // Strength given and you above its threshold it takes the Strength back.
         var state = WithRedSkull(hp: 30);
-        state.You.Relics = state.You.Relics.With(RelicId.RedSkull, amount: 25, data: Models.RedSkull.StrengthGiven);
-        state.You.Powers = state.You.Powers.With(PowerId.Strength, amount: 3);
+        GiveRedSkullsStrength(state);
         state.You.OstyShields = true;
         state.You.OstyHp = 4;
         state.You.OstyMaxHp = 10;

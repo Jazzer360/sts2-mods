@@ -252,19 +252,7 @@ public sealed class WitheringPresencePower : ProcModel
 
 // Personal Hive is read from its code (ReadModel, decision #257).
 
-/// <summary>
-/// NecroMasteryPower.AfterCurrentHpChanged: when its owner's Osty loses HP (a hit for them, Thorns on his attack, his death), every
-/// hittable enemy takes that much times its amount (unblockable, unpowered).
-/// </summary>
-public sealed class NecroMasteryPower : ProcModel
-{
-    public override TabKind? Tab => TabKind.Damage;
-    public override void AfterCurrentHpChanged(SimState state, int owner, int creature, int delta)
-    {
-        if (delta >= 0 || creature != Who.OstyOf(owner)) return;
-        SimEngine.ProcDamageAll(state, owner, Name, -delta * Amount(state, owner), SimProps.Unblockable | Unpowered);
-    }
-}
+// Necro Mastery is read from its code (ReadModel, decision #425).
 
 /// <summary>
 /// Teammates' Impaled on an enemy ("ImpaledPowerOther": Data holds each teammate's arrows in it, 4 bits per teammate index). Your

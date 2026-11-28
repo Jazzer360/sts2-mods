@@ -9,7 +9,7 @@ namespace SpireQoL.Sim.Tests;
 /// them: 300 generated fights each, simulated, read into their tabs by the rules the game shows them by (CardTabs: every tab's key, crossing, number,
 /// chance, and what the play check holds the play to), with every branch's HP, Strength and what each model keeps written out. Recorded with the
 /// hand-written models (Cases/red-skull-parity.txt, Cases/necro-mastery-parity.txt; SPIREQOL_RECORD_HP_CHANGED=folder writes both): read from their
-/// code they must show and give the same; the engine telling every HP change (decision #424) gives the same with them.
+/// code (decision #425) they must show and give the same; the engine telling every HP change (decision #424) gives the same with them.
 /// </summary>
 public class HpChangedParityTests
 {
@@ -21,10 +21,23 @@ public class HpChangedParityTests
     public void RedSkullIsWhatTheHandWrittenModelGave() => HeldTo("red-skull-parity.txt", RedSkull);
 
     [Fact]
-    public void NecroMasteryIsWhatTheHandWrittenModelGave() => HeldTo("necro-mastery-parity.txt", NecroMastery);
-
-    private static void HeldTo(string file, Func<int, string> scenarioLine)
+    public void NecroMasteryIsWhatTheHandWrittenModelGave()
     {
+        // What the play check holds the play to is a read model's flash log (decision #199), its acting log for the hand-written one: Necro Mastery's code
+        // calls no Flash(), so the game shows none and the check expects none where the hand-written model's acting log expected one. Every other part
+        // is held as recorded.
+        HeldTo("necro-mastery-parity.txt", NecroMastery, withoutTheCheck: true);
+        Assert.All(Enumerable.Range(0, Scenarios).Select(NecroMastery), line => Assert.DoesNotContain('1', Checked(line)));
+    }
+
+    /// <summary>A line's "checked" part: what the play check holds each source to.</summary>
+    private static string Checked(string line) => line[(line.IndexOf("| checked ", StringComparison.Ordinal) + "| checked ".Length)..line.IndexOf("| ends ", StringComparison.Ordinal)];
+
+    private static string WithoutTheCheck(string line) => Checked(line) is { Length: > 0 } check ? line.Replace(check, "", StringComparison.Ordinal) : line;
+
+    private static void HeldTo(string file, Func<int, string> scenarioLine, bool withoutTheCheck = false)
+    {
+        bool Same(string recorded, string now) => withoutTheCheck ? HpChangedParityTests.Same(WithoutTheCheck(recorded), WithoutTheCheck(now)) : HpChangedParityTests.Same(recorded, now);
         var actual = Enumerable.Range(0, Scenarios).Select(scenario => $"{scenario} {scenarioLine(scenario)}").ToList();
         if (Environment.GetEnvironmentVariable("SPIREQOL_RECORD_HP_CHANGED") is { Length: > 0 } folder)
         {

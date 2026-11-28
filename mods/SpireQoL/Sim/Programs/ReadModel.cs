@@ -51,6 +51,8 @@ internal readonly struct HookArgs
     public AttackInfo? Attack { get; init; }
     /// <summary>The creatures the hook is told (AfterDiedToDoom's: the list a Doom kill killed), HookItems.Told.</summary>
     public int[]? Told { get; init; }
+    /// <summary>The change AfterCurrentHpChanged is told (its delta: HookFact.HpChange).</summary>
+    public int HpChange { get; init; }
 
     /// <summary>
     /// The answers of the code's tests this hook run has asked (HookTest, by its slot: 0 not yet, 1 held, 2 didn't), for a program that stores to
@@ -604,6 +606,7 @@ public sealed class ReadModel : SimModel
         HookName.AfterPotionProcured => nameof(AfterPotionProcured),
         HookName.AfterGoldGained => nameof(AfterGoldGained),
         HookName.AfterCreatureAddedToCombat => nameof(AfterCreatureAddedToCombat),
+        HookName.AfterCurrentHpChanged => nameof(AfterCurrentHpChanged),
         HookName.ModifyHpLostBeforeOsty => nameof(ModifyHpLostBeforeOsty),
         HookName.ModifyHpLostBeforeOstyLate => nameof(ModifyHpLostBeforeOstyLate),
         HookName.ModifyHpLostAfterOsty => nameof(ModifyHpLostAfterOsty),
@@ -877,7 +880,18 @@ public sealed class ReadModel : SimModel
     }
 
     /// <summary>A hook told inside a hit or a death (on the state given: its run can't branch).</summary>
-    private static bool InHit(HookName hook) => hook is HookName.AfterDamageGiven or HookName.AfterDamageReceived or HookName.AfterDeath or HookName.BeforeDamageReceived;
+    private static bool InHit(HookName hook) => hook is HookName.AfterDamageGiven or HookName.AfterDamageReceived or HookName.AfterDeath or HookName.BeforeDamageReceived
+        or HookName.AfterCurrentHpChanged;
+
+    /// <summary>
+    /// A creature's HP changed (Hook.AfterCurrentHpChanged, SimEngine.TellHpChanged: inside a hit, a kill, a heal or an HP set, decision #424):
+    /// deterministic, on the state given, the creature its HookWho.Asked and the change its HookFact.HpChange.
+    /// </summary>
+    public override void AfterCurrentHpChanged(SimState state, int owner, int creature, int delta)
+    {
+        foreach (var branch in Run(HookName.AfterCurrentHpChanged, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = creature, HpChange = delta }))
+            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterCurrentHpChanged branched");
+    }
 
     private void InDamage(HookName hook, SimState state, int owner, DamageEvent hit)
     {
@@ -923,8 +937,26 @@ public sealed class ReadModel : SimModel
         HookOutcome.KillsItself => Who.IsEnemy(owner) && !now.KilledByItsPowerInAll(owner) ? new(Harmful: false, outcome => outcome.KilledByItsPowerInAll(owner)) : null,
         // A block its owner breaks: your play's breaks are yours (every step waits on the breaker), a bonus when every outcome breaks some enemy's.
         HookOutcome.BreaksBlock => owner == Who.You ? new(Harmful: false, outcome => outcome.PlayBreaksBlockInAll) : null,
+        HookOutcome.GivesAtLowHp => GivesAtLowHp(start, owner),
         _ => _paidWhere.Count > 0 ? PaidWhere(now, owner) : null,
     };
+
+    /// <summary>
+    /// A power its owner gets at or below a bound of its HP (HookOutcome.GivesAtLowHp, decision #425: Red Skull's Strength at half your max HP), the
+    /// bound worked out from its code on the state the play starts from (your max HP as it stands, its own values): on you, from above it, a bonus
+    /// on a play that takes your HP to it or below in every outcome (the least HP the play takes, PlayHpLostMin). None at or below it already, nor
+    /// where your HP or max HP isn't known, nor a teammate's: the play's HP loss is its own player's.
+    /// </summary>
+    private OutcomeRule? GivesAtLowHp(SimState start, int owner)
+    {
+        if (owner != Who.You || start.Player(owner) is not { Died: false, Hp: not int.MaxValue and var hp, MaxHp: not int.MaxValue }) return null;
+        var bound = _lowHpBound ??= Compile(HookOutcomes.LowHpBound(Spec.Hooks) ?? throw new InvalidOperationException($"{Name}: no HP bound"));
+        // HP is whole: above the bound is above its floor.
+        var threshold = (int)Math.Floor(bound(new HookArgs { State = start, Owner = owner, Hook = HookName.AfterCurrentHpChanged, Play = start.CurrentPlay }));
+        return hp > threshold ? new OutcomeRule(Harmful: false, outcome => outcome.PlayHpLostMin > 0 && hp - outcome.PlayHpLostMin <= threshold) : null;
+    }
+
+    private Evaluate? _lowHpBound;
 
     /// <summary>Its stun names the move after it (StunStep.NextMove: Asleep's "SLASH_MOVE", Slumber's "ROLL_OUT_MOVE"): read from its code.</summary>
     private bool StunNamesNextMove => _stunNamesNextMove ??= Spec.Steps().OfType<StunStep>().Any(stun => stun.NextMove != null);
@@ -2868,6 +2900,24 @@ public sealed class ReadModel : SimModel
                 };
             }
             case HookFact.HitTotal: return (in HookArgs args) => args.Hit?.Total ?? 0;
+            case HookFact.HpChange: return (in HookArgs args) => args.HpChange;
+            case HookFact.CreatureMaxHp:
+            {
+                var creature = CreatureNamed(fact);
+                return (in HookArgs args) =>
+                {
+                    var id = CreatureOf(in args, creature);
+                    if (Who.IsPlayer(id))
+                    {
+                        if (args.State.Player(id) is { MaxHp: not int.MaxValue } player) return player.MaxHp;
+                        args.State.Unmodelled ??= $"{Name} asks a player's max HP, which isn't known";
+                        return 0m;
+                    }
+                    if (Who.IsEnemy(id) && args.State.Enemy(id) is { MaxHp: { } maxHp }) return maxHp;
+                    args.State.Unmodelled ??= $"{Name} asks a creature's max HP, which isn't known";
+                    return 0m;
+                };
+            }
             case HookFact.PlayCountSoFar: return (in HookArgs args) => args.PlayCount;
             case HookFact.ResultLocationSoFar: return (in HookArgs args) => (int)args.Location;
             case HookFact.OwnerBlock: return (in HookArgs args) => args.State.Player(args.Owner)?.Block ?? args.State.Enemy(args.Owner)?.Block ?? 0;

@@ -62,6 +62,7 @@ public class ReadModelParityTests
     /// </summary>
     private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
     {
+        ["RedSkull.AfterCurrentHpChanged"] = "its Strength given or taken back logs it acting (an ApplyPowerStep fires), where the hand-written model logged nothing; it shows nothing: its tab is judged on the outcome (HookOutcome.GivesAtLowHp), and the play check holds it to its code's Flash(). HpChangedParityTests holds the two to the same tabs and outcomes on 300 generated fights (decision #425)",
         // The players' next turn's start, which only a projection runs (decision #306): the hand-written models never ran it (it was past the turns a
         // simulation covered); the read ones run their code there.
         ["PlatingPower.BeforeSideTurnStart"] = "side == CombatSide.Player, its owner an enemy, the fight's first round: CreatureCmd.GainBlock(base.Owner, base.Amount) as the players' turn starts (a projection's, decision #306), which the hand-written model never ran. The enemies' turn starting differs by AfterSideTurnStart's reviewed difference, which this scenario runs too",
@@ -216,6 +217,8 @@ public class ReadModelParityTests
         [RelicId.BeatingRemnant.Name] = (6, "DamageReceivedThisTurn"),
         // Joss Paper: the Ethereal exhausts its turn end counted (its EtherealCount; the hand-written model's Data).
         [RelicId.JossPaper.Name] = (1, "EtherealCount"),
+        // Red Skull: its Strength given (the hand-written model's Data 1, RedSkull.StrengthGiven), the read model's StrengthApplied.
+        [RelicId.RedSkull.Name] = (1, "StrengthApplied"),
         // Pael's Legion: off cooldown and no play kept (the hand-written model's Data 0; its amount the cooldown, 0), the read model's Cooldown 0.
         [RelicId.PaelsLegion.Name] = (0, "Cooldown"),
     };
@@ -344,6 +347,7 @@ public class ReadModelParityTests
         nameof(SimModel.AfterEnergyReset), nameof(SimModel.AfterEnergyResetLate), nameof(SimModel.BeforeHandDraw), nameof(SimModel.BeforeHandDrawLate),
         nameof(SimModel.AfterPlayerTurnStartEarly), nameof(SimModel.AfterPlayerTurnStart), nameof(SimModel.AfterPlayerTurnStartLate),
         nameof(SimModel.AfterDiedToDoom), nameof(SimModel.BeforePotionUsed), nameof(SimModel.AfterPotionUsed), nameof(SimModel.AfterPotionProcured), nameof(SimModel.AfterGoldGained),
+        nameof(SimModel.AfterCurrentHpChanged),
     };
 
     [Fact]
@@ -798,6 +802,19 @@ public class ReadModelParityTests
                         model.AfterDeath(state, owner, dead);
                         return Branches(new[] { state }) + " // " + Sequence(state, TurnEndHooks, (branch, turnEndHook) => turnEndHook(model, branch, owner));
                     });
+                break;
+            case nameof(SimModel.AfterCurrentHpChanged):
+                // Every creature's HP changed (SimEngine.TellHpChanged, decision #424): a player's, a pet's, an enemy's, by a big loss, a small one and
+                // a gain, a player's HP moved by it first (as the engine tells it after the change).
+                foreach (var creature in new[] { owner, Who.You, Who.YourOsty, Who.Teammate(0), Who.OstyOf(Who.Teammate(0)), 0, 1 }.Distinct())
+                    foreach (var delta in new[] { -30, -5, 5 })
+                        yield return ($"{creature}'s HP changes by {delta}", (model, state) =>
+                        {
+                            if (Who.IsPlayer(creature) && state.Player(creature) is { } player)
+                                state.MutablePlayer(creature).Hp = Math.Clamp(player.Hp + delta, 1, player.MaxHp);
+                            model.AfterCurrentHpChanged(state, owner, creature, delta);
+                            return Branches(new[] { state });
+                        });
                 break;
             case nameof(SimModel.AfterDiedToDoom):
                 // A Doom kill took one enemy, or both (DoomPower.DoomKill tells the list it killed).

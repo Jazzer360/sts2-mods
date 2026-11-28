@@ -136,7 +136,7 @@ power MonarchsGazePower: AfterDamageGiven: read
 power MonologuePower: AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power MotifPower: AfterCardPlayed: read
 power MythicFormPower: BeforeHandDraw: unknown where it runs: gap: makes combatState.CreateCard(player.RunState.Rng.CombatCardSelection.NextItem<CardModel>(Where(All, {player == this.Owner.Player and <>9__0: <>9__0; player == this.Owner.Player and not <>9__0: c => c.IsAllowedInRun(player.RunState)})), player)
-power NecroMasteryPower: AfterCurrentHpChanged: gap: the simulator runs no read model's AfterCurrentHpChanged
+power NecroMasteryPower: AfterCurrentHpChanged: read
 power NemesisPower: AfterSideTurnEnd: read
 power NeurosurgePower: AfterSideTurnStart: read
 power NightmarePower: BeforeHandDraw: unknown where it runs: gap: makes card=this.GetInternalData<Data>().selectedCard().CreateClone() | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
@@ -302,7 +302,7 @@ relic Ectoplasm: AfterModifyingGoldGained: not run: it acts outside fights (Diag
 relic EmotionChip: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterDamageReceived: read | AfterPlayerTurnStart: unknown where it runs: gap: a loop
 relic ExerciseMat: AfterSideTurnStart: read
 relic FakeBloodVial: AfterPlayerTurnStartLate: read
-relic FakeHappyFlower: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterPlayerTurnStartEarly: read | BeforeSideTurnStart: unknown where it runs: gap: sets RelicModel.Status where the reader reads no store
+relic FakeHappyFlower: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterPlayerTurnStartEarly: read | BeforeSideTurnStart: read
 relic FakeOrichalcum: BeforeSideTurnEnd: read | BeforeSideTurnEndVeryEarly: read | BeforeSideTurnStart: read
 relic FakeVenerableTeaSet: AfterEnergyReset: read | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic FencingManual: AfterSideTurnStart: unknown where it runs: gap: ForgeCmd.Forge isn't translated
@@ -319,7 +319,7 @@ relic GhostSeed: AfterCardEnteredCombat: gap: the simulator runs no read model's
 relic GoldPlatedCables: AfterModifyingOrbPassiveTriggerCount: read | ModifyOrbPassiveTriggerCounts: read
 relic GremlinHorn: AfterDeath: read
 relic HandDrill: AfterBlockBroken: read
-relic HappyFlower: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterPlayerTurnStartEarly: read | BeforeSideTurnStart: unknown where it runs: gap: sets RelicModel.Status where the reader reads no store
+relic HappyFlower: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterPlayerTurnStartEarly: read | BeforeSideTurnStart: read
 relic HelicalDart: AfterCardPlayed: read
 relic HistoryCourse: AfterAutoPrePlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEntered
 relic HornCleat: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
@@ -339,7 +339,7 @@ relic LizardTail: AfterPreventingDeath: gap: the simulator runs no read model's 
 relic LostWisp: AfterCardPlayed: read
 relic LuckyFysh: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic LunarPastry: AfterSideTurnEnd: read
-relic MeatOnTheBone: AfterCombatVictoryEarly: not run: after the fight: no prediction reaches it | AfterCurrentHpChanged: gap: the simulator runs no read model's AfterCurrentHpChanged | BeforeCombatStart: not run: before the fight: the state is read after it
+relic MeatOnTheBone: AfterCombatVictoryEarly: not run: after the fight: no prediction reaches it | AfterCurrentHpChanged: read | BeforeCombatStart: not run: before the fight: the state is read after it
 relic MercuryHourglass: AfterPlayerTurnStart: read
 relic Metronome: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterOrbChanneled: read | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic MightyWings: AfterDamageGiven: read
@@ -361,11 +361,11 @@ relic PaelsLegion: AfterCardPlayed: read | AfterCombatEnd: not run: after the fi
 relic PaelsTears: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterSideTurnStart: read | BeforeSideTurnEnd: gap: the value this.Owner.PlayerCombatState.Energy
 relic ParryingShield: AfterSideTurnEnd: read
 relic PenNib: AfterCardPlayed: read | BeforeCardPlayed: read | ModifyDamageMultiplicative: read
-relic Pendulum: AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeHandDraw: unknown where it runs: gap: sets RelicModel.Status where the reader reads no store | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic Pendulum: AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeHandDraw: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 relic Permafrost: AfterCardPlayed: read | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic PhilosophersStone: AfterCreatureAddedToCombat: read | AfterRoomEntered: not run: entering a room: outside the fight's turns | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic PhylacteryUnbound: AfterSideTurnStart: read | BeforeCombatStart: not run: before the fight: the state is read after it
-relic Pocketwatch: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | AfterSideTurnStart: not run: nothing in its body acts | BeforeSideTurnStart: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic Pocketwatch: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | AfterSideTurnStart: read | BeforeSideTurnStart: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 relic PollinousCore: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | BeforeHandDraw: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 relic PowerCell: BeforeSideTurnStart: unknown where it runs: gap: CardPileCmd.Add isn't translated
 relic PrismaticGem: ModifyCardRewardCreationOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
@@ -374,7 +374,7 @@ relic RadiantPearl: BeforeHandDraw: unknown where it runs: gap: makes a Luminesc
 relic RainbowRing: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read
 relic RazorTooth: AfterCardPlayed: read
 relic RedMask: BeforeSideTurnStart: read
-relic RedSkull: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterCurrentHpChanged: gap: the simulator runs no read model's AfterCurrentHpChanged | AfterRoomEntered: not run: entering a room: outside the fight's turns
+relic RedSkull: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterCurrentHpChanged: read | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic Regalite: AfterCardGeneratedForCombat: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read
 relic ReptileTrinket: AfterPotionUsed: read
 relic RingOfTheDrake: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
@@ -420,4 +420,4 @@ relic VeryHotCocoa: AfterSideTurnStart: read
 relic VexingPuzzlebox: AfterPlayerTurnStart: unknown where it runs: gap: changes First(GetDistinctForCombat(this.Owner, this.Owner.Character.CardPool.GetUnlockedCards(this.Owner.UnlockState, this.Owner.RunState.CardMultiplayerConstraint), 1, this.Owner.RunState.Rng.CombatCardGeneration)) (CardModel.SetToFreeThisTurn)
 relic WhisperingEarring: AfterAutoPrePlayPhaseEnteredLate: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEnteredLate | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic WhittlingKnife: AfterShuffle: read
-relic Wuppy: AfterCurrentHpChanged: gap: the simulator runs no read model's AfterCurrentHpChanged | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
+relic Wuppy: AfterCurrentHpChanged: gap: CurrentHp's setter keeps what it's given on a condition or in several fields | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)

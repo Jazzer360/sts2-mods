@@ -43,14 +43,22 @@ public class OutcomeTabTests
     [Fact]
     public void RedSkullShowsWhenThePlayTakesYouToItsThresholdFromAbove()
     {
-        // At 30 HP with the threshold at 20: losing 10 or more in every branch of an aim gives the Strength.
-        var rule = Model("RedSkull").OutcomeTab(You(hp: 30, RelicId.RedSkull, amount: 20), Ended(), Who.You)!;
+        // At 30 HP of 41 with the threshold at 20 (RedSkull.ModifyStrengthIfNecessary: above it while CurrentHp > MaxHp × 50 / 100, 20.5, read from its
+        // code: HookOutcome.GivesAtLowHp): losing 10 or more in every branch of an aim gives the Strength.
+        static SimState At(int hp)
+        {
+            var state = You(hp, RelicId.RedSkull);
+            state.You.MaxHp = 41;
+            return state;
+        }
+        var rule = Model("RedSkull").OutcomeTab(At(hp: 30), Ended(), Who.You)!;
         Assert.False(rule.Harmful);
         Assert.True(rule.SetOff(new SimOutcome { PlayHpLostMin = 10 }));
         Assert.False(rule.SetOff(new SimOutcome { PlayHpLostMin = 9 }));
-        // Already at the threshold: no tab (nothing changes), and never a teammate's.
-        Assert.Null(Model("RedSkull").OutcomeTab(You(hp: 20, RelicId.RedSkull, amount: 20), Ended(), Who.You));
-        Assert.Null(Model("RedSkull").OutcomeTab(You(hp: 30, RelicId.RedSkull, amount: 20), Ended(), Who.Teammate(teammateIndex: 0)));
+        // Already at the threshold: no tab (nothing changes), and never a teammate's; none with your max HP not known.
+        Assert.Null(Model("RedSkull").OutcomeTab(At(hp: 20), Ended(), Who.You));
+        Assert.Null(Model("RedSkull").OutcomeTab(At(hp: 30), Ended(), Who.Teammate(teammateIndex: 0)));
+        Assert.Null(Model("RedSkull").OutcomeTab(You(hp: 30, RelicId.RedSkull), Ended(), Who.You));
     }
 
     [Fact]
