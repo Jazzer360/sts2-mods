@@ -52,8 +52,11 @@ public static partial class SimAdapter
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> MoveStepGaps = new Dictionary<string, string>
     {
-        ["on a condition"] = "a step the move runs only on a condition the simulator doesn't ask of it yet (Pheromone Spit's by its Personal Hive, Dampen on a target without it; a stun of itself on its own state is asked: decision #271, and a power or block on a test of its own powers, Plow's Strength while it has Plow); none of them comes before a later hit this turn",
+        ["on a condition"] = "a step the move runs only on a condition the simulator doesn't ask of it yet (Pheromone Spit's by its Personal Hive, Dampen on a target without it; a stun of itself on its own state is asked: decision #271, and any translated step on a test of its own powers, Plow's Strength while it has Plow); none of them comes before a later hit this turn",
         ["a power made first"] = "PowerCmd.Apply of a power the move makes and sets up first (Sandpit, Dampen, Swipe, Thievery): its own amounts and targets aren't read",
+        ["a power not named"] = "PowerCmd.Remove of a power it isn't told the class of (a loop over a creature's powers): which one leaves isn't read",
+        ["another creature stunned"] = "CreatureCmd.Stun of a creature other than its own, or in a loop: only a monster stunning itself is followed (MoveStunAction)",
+        ["an HP among several"] = "CreatureCmd.Add of a monster whose HP is among several (decision #416): a roll the enemy turn after a play doesn't branch on; followed in the projection only",
         ["unread value"] = "a target or an amount the evaluator can't work out on the board",
         ["a monster picked"] = "CreatureCmd.Add of a monster the move picks or makes first (Fabricator's random bot: a model given, not a type argument): which one isn't read",
         ["in a loop"] = "CreatureCmd.Add in a loop (Ovicopter's eggs, Living Fog's Gas Bombs): how many join isn't read",
@@ -186,9 +189,10 @@ public static partial class SimAdapter
     }
 
     /// <summary>
-    /// The steps of a move that change the fight's creatures (a power, block) but can't be built whatever the board (MoveStepGaps: on a
-    /// condition, a power made first), each with its gap: what the scan holds to a reviewed list (MonsterProgramTests). With the <paramref name="monster"/>
-    /// class, a power or block on a condition of its own state the simulator asks (MoveConditions.OfStep: Plow's Strength while it has Plow) is built.
+    /// The steps of a move that change the fight's creatures (every translated command: StepCommands, and the add) but can't be built whatever the board
+    /// (MoveStepGaps: on a condition, a power made first, another creature stunned...), each with its gap: what the scan holds to a reviewed list
+    /// (EnemyMoveTests), so no translated step is skipped silently. With the <paramref name="monster"/> class, a step on a condition of its own state the
+    /// simulator asks (MoveConditions.OfStep: Plow's Strength while it has Plow) is built.
     /// </summary>
     internal static IEnumerable<(CommandStep Step, string Gap)> MoveGaps(ModelProgram program, Type? monster = null)
     {
@@ -214,15 +218,51 @@ public static partial class SimAdapter
                     if (gap != null) yield return (spawn, gap);
                     continue;
                 }
-                if (step is not CommandStep { Command.FullName: "PowerCmd.Apply" or "CreatureCmd.GainBlock" } command) continue;
+                if (step is not CommandStep command || !StepCommands.Contains(command.Command.FullName)) continue;
                 // A power on the creature an add just made, with that add followed (decision #379: Fabricator's Minion on its bot): it lands as it joins.
                 if (!inLoop && AddedBy(command, program) is { } made && MoveSpawnGap(made, program) == null && AfterJoinGap(command) == null) continue;
+                // A stun of its own creature, outside a loop, on a condition of its own state the simulator asks (decision #271); a stun of anything else is a gap.
+                if (command.Command.FullName == "CreatureCmd.Stun")
+                {
+                    if (inLoop || !StunsItself(command)) yield return (command, "another creature stunned");
+                    else if (conditional || command.Condition != null && (self == null || MoveConditions.OfStep(self, command.Condition) == null)) yield return (command, "on a condition");
+                    continue;
+                }
+                // A kill on its creature not being dead yet (Gas Bomb's): the test is the kill's own (decision #417).
+                if (!conditional && IsGuardedKill(command)) continue;
                 if (!conditional && Asked(command)) continue;
                 if (conditional || command.Condition != null) yield return (command, "on a condition");
                 else if (command.Command.FullName == "PowerCmd.Apply" && command.Command.GenericArguments.Count == 0) yield return (command, "a power made first");
+                else if (command.Command.FullName == "PowerCmd.Remove" && RemovedPower(command) == null) yield return (command, "a power not named");
             }
         }
         return Of(program.Steps, conditional: false, inLoop: false);
+    }
+
+    /// <summary>
+    /// The translated commands a move's step is built from on its own (MoveStep): every one but the attack (placed against its intent: AttackPlacementGap)
+    /// and the add (its own gaps: MoveSpawnGap). Each one that can't be built is a named gap of MoveGaps, never a silent skip.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> StepCommands = MoveCommandsTranslated.Keys.Where(command => command is not ("DamageCmd.Attack" or "CreatureCmd.Add")).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>A stun given its own creature (base.Creature): the only stun the enemy turn builds (MoveStunAction).</summary>
+    private static bool StunsItself(CommandStep stun) =>
+        stun.Values.Count > 0 && StepValues.Unstored(stun.Values[0]) is QueryValue { Name: nameof(MonsterModel.Creature), Of: NamedValue { Name: "this" } };
+
+    /// <summary>CreatureCmd.Kill on its creature not being dead yet (Gas Bomb's !base.Creature.IsDead): the kill is of a living creature only, so the test is its own.</summary>
+    private static bool IsGuardedKill(CommandStep kill) =>
+        kill.Command.FullName == "CreatureCmd.Kill" && kill.Values.Count > 0 && kill.Condition is { Terms: [[{ Test: QueryValue { Name: "IsDead", Of: { } dying }, Holds: false }]] }
+        && dying.ToString() == kill.Values[0].ToString();
+
+    /// <summary>
+    /// The power PowerCmd.Remove takes off and the value naming whom from: its type argument and its first argument, or the GetPower&lt;T&gt;() it's given and
+    /// that call's creature (Slumbering Beetle's Plating). Null for a power it isn't told the class of (one a loop goes over).
+    /// </summary>
+    private static (string Power, ProgramValue Holder)? RemovedPower(CommandStep remove)
+    {
+        if (remove.Command.GenericArguments is [var named] && remove.Values.Count > 0) return (named, remove.Values[0]);
+        if (remove.Values.Count > 0 && StepValues.Unstored(remove.Values[0]) is QueryValue { Name: "GetPower", GenericArguments: [var fetched], Of: { } of }) return (fetched, of);
+        return null;
     }
 
     /// <summary>
@@ -398,14 +438,13 @@ public static partial class SimAdapter
             return new SimAction[] { counterOfEach };
         // CreatureCmd.Kill on its creature not being dead yet (Gas Bomb's !base.Creature.IsDead): the kill is of a living creature only (KillEach), so the
         // test is the kill's own (decision #417).
-        if (step is CommandStep { Command.FullName: "CreatureCmd.Kill" } guardedKill && guardedKill.Values.Count > 0 && step.Condition is { Terms: [[{ Test: QueryValue { Name: "IsDead", Of: { } dying }, Holds: false }]] }
-            && dying.ToString() == guardedKill.Values[0].ToString())
+        if (step is CommandStep guardedKill && IsGuardedKill(guardedKill))
             return MoveKill(guardedKill with { Condition = null }, context, each);
         if (step.Condition != null)
         {
-            // A power or block on a condition of the monster's own state (Plow's Strength while it still has Plow: this.Creature.HasPower<PlowPower>()),
+            // A step on a condition of the monster's own state (Plow's Strength while it still has Plow: this.Creature.HasPower<PlowPower>()),
             // asked as its stun's is (MoveConditions.OfStep): the projection's later turns carry what it gives (2.0.0's audit: the next Plow hit 2 more).
-            if (step is CommandStep { Command.FullName: "PowerCmd.Apply" or "CreatureCmd.GainBlock" } && each == null && context.Board.Self is MonsterModel self
+            if (step is CommandStep { Command.FullName: var conditioned } && StepCommands.Contains(conditioned) && each == null && context.Board.Self is MonsterModel self
                 && OnItsPowers(step.Condition) && MoveConditions.OfStep(self, step.Condition) is { } asked)
             {
                 var gapsBefore = context.Gaps.Count;
@@ -418,14 +457,14 @@ public static partial class SimAdapter
                 if (context.Gaps.Count == gapsBefore) return then.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new WhenAction(asked, then) { AskedAtMoveStart = changedFirst } };
                 return Array.Empty<SimAction>();
             }
-            if (step is CommandStep { Command.FullName: "PowerCmd.Apply" or "CreatureCmd.GainBlock" } or LoopStep) context.Gaps.Add("on a condition");
+            if (step is CommandStep { Command.FullName: var skipped } && StepCommands.Contains(skipped) || step is LoopStep) context.Gaps.Add("on a condition");
             return Array.Empty<SimAction>();
         }
         if (step is LoopStep loop)
         {
             if (loop.Items is not { } items || Value(items, context, each) is not IEnumerable<object?> over)
             {
-                if (loop.Body.Any(inner => inner is CommandStep { Command.FullName: "PowerCmd.Apply" or "CreatureCmd.GainBlock" })) context.Gaps.Add("unread value");
+                if (loop.Body.Any(inner => inner is CommandStep { Command.FullName: var inLoop } && StepCommands.Contains(inLoop))) context.Gaps.Add("unread value");
                 return Array.Empty<SimAction>();
             }
             var actions = new List<SimAction>();
@@ -443,8 +482,16 @@ public static partial class SimAdapter
             "CreatureCmd.Kill" => MoveKill(command, context, each),
             "CreatureCmd.Escape" => MoveEscape(command, context, each),
             "PowerCmd.Remove" => MoveRemovePower(command, context, each),
+            "CreatureCmd.Stun" => Gap("another creature stunned", context),
             _ => Array.Empty<SimAction>(),
         };
+    }
+
+    /// <summary>A step that can't be built: its gap, and no action.</summary>
+    private static IEnumerable<SimAction> Gap(string gap, MoveContext context)
+    {
+        context.Gaps.Add(gap);
+        return Array.Empty<SimAction>();
     }
 
     /// <summary>The simulator ids of the creatures a command's first argument names (a creature, a list of them), or null where it can't be read.</summary>
@@ -501,12 +548,9 @@ public static partial class SimAdapter
     /// </summary>
     private static IEnumerable<SimAction> MoveRemovePower(CommandStep command, MoveContext context, Creature? each)
     {
-        string? powerName = null;
-        ProgramValue? holder = null;
-        if (command.Command.GenericArguments is [var named] && command.Values.Count > 0) (powerName, holder) = (named, command.Values[0]);
-        else if (command.Values.Count > 0 && StepValues.Unstored(command.Values[0]) is QueryValue { Name: "GetPower", GenericArguments: [var fetched], Of: { } of }) (powerName, holder) = (fetched, of);
-        var powerType = powerName == null ? null : PowerType(powerName);
-        if (powerType == null || holder == null || Creatures(Value(holder, context, each)) is not { } creatures)
+        var removed = RemovedPower(command);
+        var powerType = removed is { Power: var powerName } ? PowerType(powerName) : null;
+        if (powerType == null || removed is not { Holder: var holder } || Creatures(Value(holder, context, each)) is not { } creatures)
         {
             context.Gaps.Add("unread value");
             return Array.Empty<SimAction>();

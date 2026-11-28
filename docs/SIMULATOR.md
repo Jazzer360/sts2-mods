@@ -200,8 +200,8 @@ block math when read). The enemy turn runs each enemy's move in turn order (Comb
 Thorns killed it mid-attack (MonsterModel.PerformMove has no check; PowerCmd.Apply asks only that the fight isn't ending), so Vulnerable an
 earlier enemy puts on you raises a later enemy's hit, and Strength given to an ally raises its hits. A move behind a hidden intent, one whose
 attacks can't be placed against its intent, or one the reader couldn't follow is its intent's hits alone, as before. A command with no
-action yet is a named gap (`SimAdapter.MoveCommandsNotTranslated`), and a power or block step that can't be built (on a condition, a power
-made first) is reviewed in `EnemyMoveTests` as unable to change a later hit.
+action yet is a named gap (`SimAdapter.MoveCommandsNotTranslated`), and a step of any translated command that can't be built (on a condition, a power
+made first, another creature stunned: decision #419) is reviewed in `EnemyMoveTests` as unable to change a later hit.
 
 ### Outputs
 `SimOutcome` keeps every field consumers read today (kills, block breaks, stuns, HP, taken, Death Skull chances...). New:
