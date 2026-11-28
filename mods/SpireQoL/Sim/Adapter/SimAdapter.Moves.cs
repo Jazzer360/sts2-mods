@@ -40,9 +40,9 @@ public static partial class SimAdapter
         ["CardPileCmd.AddToCombatAndPreview"] = "status cards put into your piles (Dazed, Slimed, Burn...): your next turn's, not this enemy turn's; needs the enemy turn's cards for your piles (the made card's profile)",
         ["CardPileCmd.AddGeneratedCardToCombat"] = "cards put into your piles (Dazed, Beckon, Frantic Escape): your next turn's, not this enemy turn's; needs the enemy turn's cards for your piles (the made card's profile)",
         ["CardPileCmd.RemoveFromCombat"] = "cards a move steals from your piles (Thieving Hopper): your next turn's, not this enemy turn's; needs the enemy turn's cards for your piles (which card it picks)",
-        ["ThieveryPower.Steal"] = "gold stolen (Gremlin Merc): not a fight's number; needs a power's own method read as a step of the move",
-        ["SwipePower.Steal"] = "a card stolen (Thieving Hopper): your next turn's, not this enemy turn's; needs a power's own method read as a step of the move",
-        ["ReattachPower.DoReattach"] = "a Decimillipede segment coming back: its next turn's; needs a power's own method read as a step of the move",
+        // A power's own method a move calls is read as the move's steps (decision #420); these are what those methods do outside the fight's numbers.
+        ["CardPileCmd.RemoveFromDeck"] = "the card Swipe steals taken out of your deck (SwipePower.Steal, read as Thieving Hopper's move's steps): the run's deck, not the fight's piles (its card leaves those through RemoveFromCombat)",
+        ["PlayerCmd.LoseGold"] = "gold Thievery steals (ThieveryPower.Steal, read as Gremlin Merc's moves' steps): nothing in the enemy turn reads your gold, and your next turn's cards that do (My Shinies' hits) read it on the board then",
         ["MonsterModel.SetMoveImmediate"] = "a monster's move changed by a hook (Queen's Enrage when her Amalgam dies): needs a move switched in the middle of the enemy turn for a monster that hasn't acted",
     };
 

@@ -66,6 +66,44 @@ public class MonsterProgramTests
 
     [Theory]
     [MemberData(nameof(Branches))]
+    public void APowersOwnMethodAMoveCallsIsReadAsItsSteps(string branch)
+    {
+        // A power's own method a monster's move calls is read as the move's steps, its this the power the call is on (decision #420).
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        var monsters = MonsterCode.Monsters(code.Assembly.GetTypes()).ToDictionary(type => type.Name);
+        ModelProgram Read(string monster, string move) => ProgramReader.Read(monsters[monster], code.Read, move);
+        // Decimillipede's Reattach: ReattachPower.DoReattach on its own Reattach, a heal of that power's owner by its amount while another segment lives,
+        // and its own data's isReviving set back, on the move's live-fight test.
+        var reattach = Read("DecimillipedeSegment", "ReattachMove");
+        Assert.DoesNotContain(reattach.Commands, command => command.Command.FullName == "ReattachPower.DoReattach");
+        var heal = Assert.Single(reattach.Commands);
+        Assert.Equal("CreatureCmd.Heal", heal.Command.FullName);
+        Assert.Equal("this.Creature.GetPower<ReattachPower>().Owner", heal.Values[0].ToString());
+        Assert.Equal("this.Creature.GetPower<ReattachPower>().Amount", heal.Values[1].ToString());
+        Assert.Contains("GetOtherSegments", heal.Condition?.ToString());
+        Assert.Contains("IsLiveCombat", heal.Condition?.ToString());
+        Assert.Contains(reattach.All().OfType<StoreStep>(), store => store.Field == ProgramReader.OwnPowerPrefix + "ReattachPower.Data.isReviving");
+        // Gremlin Merc's Gimme: ThieveryPower.Steal on each Thievery it has, your gold lost (its amount, no more than you have) and its own Gold counted up.
+        var gimme = Read("GremlinMerc", "GimmeMove");
+        Assert.DoesNotContain(gimme.Commands, command => command.Command.FullName == "ThieveryPower.Steal");
+        var steals = Assert.Single(gimme.Steps.OfType<LoopStep>());
+        Assert.Contains("GetPowerInstances", steals.Items?.ToString());
+        var loseGold = Assert.Single(steals.Body.OfType<CommandStep>());
+        Assert.Equal("PlayerCmd.LoseGold", loseGold.Command.FullName);
+        Assert.Equal("each.Target.Player", loseGold.Values[1].ToString());
+        Assert.Contains(steals.Body.OfType<StoreStep>(), store => store.Field == ProgramReader.OwnPowerPrefix + "ThieveryPower.DynamicVars.Gold");
+        // Thieving Hopper's Thievery: SwipePower.Steal of each card it takes on the Swipe it makes, the card's owner its target, the card kept, and the card's
+        // deck version taken out of your deck; then the Swipe applied.
+        var thievery = Read("ThievingHopper", "ThieveryMove");
+        Assert.DoesNotContain(thievery.Commands, command => command.Command.FullName == "SwipePower.Steal");
+        var swipes = thievery.Steps.OfType<LoopStep>().Single(loop => loop.Body.OfType<CommandStep>().Any(command => command.Command.FullName == "PowerCmd.Apply"));
+        Assert.Equal(new[] { "Power.SwipePower.Target", "Power.SwipePower.StolenCard" }, swipes.Body.OfType<StoreStep>().Select(store => store.Field));
+        Assert.Equal(new[] { "CardPileCmd.RemoveFromDeck", "PowerCmd.Apply" }, swipes.Body.OfType<CommandStep>().Select(command => command.Command.FullName));
+    }
+
+    [Theory]
+    [MemberData(nameof(Branches))]
     public void AMovesProgramIsItsCode(string branch)
     {
         if (!File.Exists(PathOf(branch))) return;

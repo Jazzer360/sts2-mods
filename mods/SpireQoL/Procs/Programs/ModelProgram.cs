@@ -585,6 +585,12 @@ public static class ProgramReader
     /// <summary>The prefix of a property set on a monster the hook makes before it joins ("Made.Wriggler.StartStunned"), set up for its CreatureCmd.Add.</summary>
     public const string MadeMonsterPrefix = "Made.";
 
+    /// <summary>
+    /// The prefix of a store a power's own method makes to that power's state, read where a monster's code calls it ("Power.SwipePower.StolenCard":
+    /// decision #420), never the monster's own state.
+    /// </summary>
+    public const string OwnPowerPrefix = "Power.";
+
     /// <summary>The prefix of a property its owner's monster's method sets on its own creature ("Creature.HpDisplay").</summary>
     public const string OwnCreaturePrefix = "Creature.";
 
@@ -1032,6 +1038,23 @@ public static class ProgramReader
                     into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
                     continue;
                 }
+                // A power's own method a monster's code calls (Decimillipede's base.Creature.GetPower<ReattachPower>().DoReattach(), Gremlin Merc's Steal of each
+                // Thievery it has, Thieving Hopper's swipe.Steal(card)): its steps run here, its this the power the call is on, so its base.Owner is that
+                // power's owner and a store to its own state is that power's ("Power.ReattachPower.Data.isReviving": OwnPowerPrefix), never the monster's
+                // (decision #420). Each step is at the call, as a monster's method a power calls is read (decision #275).
+                if (IsMonsterModel && IsPowerAction(member) && PowerMethod(member) is { } powerMethod)
+                {
+                    if (depth >= MaxDepth) into.Add(new UnknownStep(instruction.Offset, $"{member.Name}: calls nested too deep") { Condition = condition });
+                    else
+                    {
+                        var receiver = flow.ReceiverValue(i, member.ParameterCount);
+                        var passed = PassedTo(powerMethod.Called, flow.ArgumentValues(i, member));
+                        var inner = new Reader(powerMethod.Owner, _read).Steps(powerMethod.Body, depth + 1)
+                            .Select(step => AsPowers(Bound(step, value => value is NamedValue { Name: "this" } ? receiver : passed(value)), powerMethod.Owner.Name) with { Offset = instruction.Offset });
+                        into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
+                    }
+                    continue;
+                }
                 // A power's action on itself (PoisonPower.AfterSideTurnStart's Trigger(), Black Hole's DealDamageToAllEnemies) is its own method, read
                 // where it's called below; another's (Outbreak's PoisonPower.Trigger on each enemy's poison) is a step named by its power and method.
                 if (IsCommand(member) || IsPowerAction(member) && (member.DeclaringType != _card.Name || OwnMethod(member) == null))
@@ -1291,6 +1314,39 @@ public static class ProgramReader
             LoopStep loop => loop with { Body = loop.Body.Select(inner => AsOwnersMonsters(inner, monsterClass)).ToList() },
             _ => step,
         };
+
+        /// <summary>
+        /// A power's own method (a task, not a question: IsPowerAction) of a power class of the game's, with its code: what a monster's code calls on a power
+        /// it has or makes, read as its steps (decision #420); else null.
+        /// </summary>
+        private (Type Owner, MethodBase Called, MethodBase Body)? PowerMethod(CodeMember member)
+        {
+            if (_card.Assembly.GetType(member.Namespace + "." + member.DeclaringType) is not { } power || Called(power.GetMethods(All), member) is not { } found) return null;
+            return (power, found, BodyOf(found));
+        }
+
+        /// <summary>
+        /// A step of a power's own method, as a monster's code runs it: a store to the power's own state is that power's ("Power." + its class + "." + the
+        /// member: OwnPowerPrefix), never the monster's.
+        /// </summary>
+        private static ProgramStep AsPowers(ProgramStep step, string powerClass) => step switch
+        {
+            StoreStep store => store with { Field = OwnPowerPrefix + powerClass + "." + store.Field },
+            DataStep data => data with { Data = OwnPowerPrefix + powerClass + "." + data.Data },
+            LoopStep loop => loop with { Body = loop.Body.Select(inner => AsPowers(inner, powerClass)).ToList() },
+            _ => step,
+        };
+
+        /// <summary>The model read is a monster (its moves and hooks).</summary>
+        private bool IsMonsterModel
+        {
+            get
+            {
+                for (var type = _card.BaseType; type != null; type = type.BaseType)
+                    if (type.Name == nameof(MegaCrit.Sts2.Core.Models.MonsterModel)) return true;
+                return false;
+            }
+        }
 
         /// <summary>The model read is a power or a relic (its own values are state its hooks keep; a card's are its play's numbers, read apart).</summary>
         private bool IsPowerOrRelic

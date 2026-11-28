@@ -454,6 +454,9 @@ The reader reads any game method, not only a card's play: a monster's moves and 
     branch, the model's next hook), so it isn't dropped as a non-command any more;
   - a monster's call into its base class that changes it (`MonsterModel.SetMoveImmediate`: Queen's Enrage when her Amalgam dies) is a
     step like a command (`ProgramReader.IsModelAction`); End of Days' `OnDieToDoom` on a monster it kills is named for cards;
+  - a power's own method a monster's code calls (Decimillipede's `GetPower<ReattachPower>().DoReattach()`, Gremlin Merc's `ThieveryPower.Steal`
+    on each Thievery it has, Thieving Hopper's `swipe.Steal(card)` on the Swipe it makes) is read as its steps there, its `this` the power the
+    call is on, a store to its own state that power's (`Power.SwipePower.StolenCard`: `ProgramReader.OwnPowerPrefix`; decision #420);
   - a call to the base class's own code of the hook being overridden (`base.AfterAddedToRoom()`, a non-dispatched call to a virtual
     method of a base class) is read as that code (MonsterModel's: nothing).
 - **The scan** (`MonsterProgramTests`, catalog tests, both branches): every monster's moves and hooks are read with nothing the reader
@@ -473,8 +476,8 @@ The reader reads any game method, not only a card's play: a monster's moves and 
 | `CreatureCmd.GainBlock` | `MoveBlockAction`: on each enemy its first argument names, through the game's block math when read |
 
 Values are worked out by the program evaluator on a model's board (`ProgramBoard.Of(monster)`: "this" the monster, no card). The other
-commands are named gaps (`MoveCommandsNotTranslated`); a power or block step on a condition or of a power made first is a reviewed gap
-(`MoveStepGaps`, `EnemyMoveTests.ReviewedGaps`: none changes a later hit). A hidden intent keeps its move hidden.
+commands are named gaps (`MoveCommandsNotTranslated`); a step of any translated command on a condition, of a power made first or of a
+power not named is a reviewed gap (`MoveStepGaps`, `EnemyMoveTests.ReviewedGaps`: none changes a later hit; decision #419). A hidden intent keeps its move hidden.
 
 ### C3. Spawns and starting powers
 
