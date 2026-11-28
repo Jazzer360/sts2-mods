@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 39 engine rules naming 214 game methods; 3 adapter rules; 30 hand-written models.
+# 40 engine rules naming 216 game methods; 3 adapter rules; 30 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -28,12 +28,15 @@ A hand card's live star cost (decision #386): its star cost before the listeners
 A card in a hand made free this turn: the game's random pick among the cards that cost, what a simulation reads of it (the cheapest card at the turn's end)
   game: CardModel.SetToFreeThisTurn, CardModel.CostsEnergyOrStars
   simulator: SimEngine.FreeInHand
+A pick of the player's inside a play where what follows reads which card it took (decision #437): a branch per card it could be, the pick recorded; the card picked from the hand the one every change the play makes to its pick lands on, a replay picking again
+  game: CardSelectCmd.FromHand, CardSelectCmd.FromCombatPile
+  simulator: SimEngine.Choose, SimEngine.PickInHand
 A player's hand checked for empty (decision #436): once their card's play or potion's use has resolved, Hook.AfterHandEmptied where the fight goes on, no card or potion of theirs is still being played and their hand holds nothing; the turn's phase as the simulation stands
   game: CombatManager.CheckForEmptyHand, CombatManager.IsExecutingCardOrPotionEffect, CardModel.OnPlayWrapper, PotionModel.OnUseWrapper, Hook.AfterHandEmptied
   simulator: SimEngine.HandEmptied, SimEngine.TurnPhaseOf
 Cards' energy cost changed by a play (decision #435): a local modifier after their others, absolute or relative, reduce-only or not, at least 0 once worked out, an X cost or one below 0 before any modifier keeping its own; what a simulation reads of it (the cheapest card at the turn's end, Mummified Hand's pick)
   game: CardEnergyCost.SetThisCombat, CardEnergyCost.SetThisTurnOrUntilPlayed, CardEnergyCost.SetThisTurn, CardEnergyCost.SetUntilPlayed, CardEnergyCost.AddThisCombat, CardEnergyCost.AddUntilPlayed, CardEnergyCost.AddThisTurn, CardEnergyCost.AddThisTurnOrUntilPlayed, CardEnergyCost.GetWithModifiers, LocalCostModifier.Modify, CardModel.SetToFreeThisTurn, CardModel.SetToFreeThisCombat, PlayerCombatState.EndOfTurnCleanup
-  simulator: SimEngine.ChangeCosts, SimEngine.ChangedCost
+  simulator: SimEngine.ChangeCosts, SimEngine.ChangedCost, SimEngine.ChangedPick, SimEngine.ChangeTaken
 Damage to a creature: the damage math, its results worked out then applied (beta; main tells Before Damage Received first: BranchRules.DamageWorkedOutFirst), block, the HP-loss pipeline, a death held back, the hit's reactions, a player's max HP lost (HP above it lost first as a damage); on a player the same landing for every damage (an enemy's attack, a card's HP cost, a hook's): the creature the redirect hooks name before block and past it (Wuppy's Loyalty, Die For You: read from their code), and its own result told
   game: CreatureCmd.Damage, CreatureCmd.LoseMaxHp, CreatureCmd.SetMaxHp, Hook.ModifyDamage, Hook.AfterModifyingDamageAmount, Hook.BeforeDamageReceived, Hook.ModifyHpLost, Hook.AfterModifyingHpLostBeforeOsty, Hook.AfterModifyingHpLostAfterOsty, Hook.ModifyPreBlockDamageTarget (beta only), Hook.ModifyUnblockedDamageTarget, Hook.AfterBlockBroken, Hook.AfterDamageGiven, Hook.AfterDamageReceived, Hook.ShouldDie, Hook.AfterPreventingDeath, Creature.DamageBlockInternal, Creature.LoseHpInternal, CreatureCmd.GetDamageResults (beta only), CreatureCmd.ApplyDamageResults (beta only)
   simulator: SimEngine.Damage, SimEngine.ModifiedDamage, SimEngine.CalcDamage, SimEngine.PlainDamage, SimEngine.AnyListensToDamage, SimEngine.HpLossPipeline, SimEngine.HpLossAmount, SimEngine.HpLossPhase, SimEngine.HpLossFor, SimEngine.TellHpLoss, SimEngine.ReceivedFirst, SimEngine.TellReceived, SimEngine.HpLossOnPlayer, SimEngine.PlayerDamaged, SimEngine.Lands, SimEngine.LandBlockable, SimEngine.LoseHp, SimEngine.Lose, SimEngine.AtZero, SimEngine.PlayHp, SimEngine.BiggestHit, SimEngine.HitOnce, SimEngine.HitDamage, SimEngine.AfterTheHit, SimEngine.TellDeferred, SimEngine.HitAll, SimEngine.HitRandom, SimEngine.RandomTarget, SimEngine.LeastHp, SimEngine.ProcHitOn, SimEngine.ProcDamageAll, SimEngine.ProcDamageRandom, SimEngine.ProcDamageOn, SimEngine.ProcDamagePlayer, SimEngine.LoseMaxHp, SimEngine.ProcDamageOsty, SimEngine.DamagePlayer, SimEngine.RunDamage, SimEngine.IntentDamage, SimEngine.WithoutEnchantment, SimEngine.DamageAllEnemies, SimEngine.RedirectTarget, SimEngine.PetDamaged, SimEngine.PetHp

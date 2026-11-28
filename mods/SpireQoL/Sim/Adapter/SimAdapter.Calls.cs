@@ -117,7 +117,7 @@ public static partial class SimAdapter
         }
         if (MadeClass(on, play) is { } made)
             return made.Length == 0 ? new List<SimAction>() : new List<SimAction> { new ChangeCostsAction(CostsOf.MadeOfAClass, change, amount) { ReduceOnly = reduceOnly, Made = made } };
-        if (IsPick(on)) return new List<SimAction> { new ChangeCostsAction(CostsOf.Picked, change, amount) };
+        if (IsPick(on)) return new List<SimAction> { new ChangeCostsAction(CostsOf.Picked, change, amount) { ReduceOnly = reduceOnly, FromPile = IsPick(on, fromPile: true), Player = PickerOf(on, play) } };
         return Unknown(play, OtherCallReason + call.Name + " on cards the translation doesn't name");
     }
 
@@ -148,11 +148,28 @@ public static partial class SimAdapter
     private static bool SameValue(ProgramValue? left, ProgramValue? right) =>
         StepValues.Unstored(left) is { } first && StepValues.Unstored(right) is { } second && first.ToString() == second.ToString();
 
-    /// <summary>A card the player picks: CardSelectCmd.FromHand's or FromCombatPile's result, or its first.</summary>
-    private static bool IsPick(ProgramValue? value) => StepValues.Unstored(value) switch
+    /// <summary>
+    /// The player whose card a pick takes (CardSelectCmd.FromHand's player, FromCombatPile's): a teammate the play aims at (a potion thrown at them:
+    /// Touch of Insanity's target.Player), else null (the play's player, the pick's own read).
+    /// </summary>
+    private static int? PickerOf(ProgramValue? value, StepPlay play)
     {
-        ResultValue { Command: "CardSelectCmd.FromHand" or "CardSelectCmd.FromCombatPile" } => true,
-        QueryValue { Name: "FirstOrDefault" or "First", Arguments: [var picked] } => IsPick(picked),
+        int? Whose(ProgramValue whose) => IsTargetsPlayer(whose) && play.AimsAtPlayer && Who.IsPlayer(play.AllyId) && play.AllyId != Who.You ? play.AllyId : null;
+        return StepValues.Unstored(value) switch
+        {
+            ResultValue { Command: "CardSelectCmd.FromHand", Arguments: [_, var whose, ..] } => Whose(whose),
+            ResultValue { Command: "CardSelectCmd.FromCombatPile", Arguments: [_, _, var whose, ..] } => Whose(whose),
+            QueryValue { Name: "FirstOrDefault" or "First", Arguments: [var picked] } => PickerOf(picked, play),
+            _ => null,
+        };
+    }
+
+    /// <summary>A card the player picks: CardSelectCmd.FromHand's or FromCombatPile's result, or its first; <paramref name="fromPile"/>: FromCombatPile's only.</summary>
+    private static bool IsPick(ProgramValue? value, bool fromPile = false) => StepValues.Unstored(value) switch
+    {
+        ResultValue { Command: "CardSelectCmd.FromCombatPile" } => true,
+        ResultValue { Command: "CardSelectCmd.FromHand" } => !fromPile,
+        QueryValue { Name: "FirstOrDefault" or "First", Arguments: [var picked] } => IsPick(picked, fromPile),
         _ => false,
     };
 

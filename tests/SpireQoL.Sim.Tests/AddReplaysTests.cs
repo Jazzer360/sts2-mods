@@ -7,7 +7,8 @@ namespace SpireQoL.Sim.Tests;
 /// A play that adds replays to other cards of yours (CardModel.BaseReplayCount, decision #434): Soldier's Stew's every Strike, Transfigure's pick from your
 /// hand, Hidden Gem's random card of your draw pile. What it changes this turn is what a later play of those cards in the turn does: an auto-play of
 /// your hand's (Stampede, Simpleton) plays the card once more for each replay added. Where nothing later in the turn can play or price them, it changes
-/// nothing the simulation follows; where something could and which card isn't known (your pick, a roll over your draw pile), the outcome is unknown.
+/// nothing the simulation follows; where something could, your pick is a branch per card it could be (decision #437), and a roll over your draw pile
+/// that could meet it is unknown.
 /// And Monologue's Strength set on the power it applied (decision #434): the power's copy gives what the card sets.
 /// </summary>
 public class AddReplaysTests
@@ -87,13 +88,16 @@ public class AddReplaysTests
     }
 
     [Fact]
-    public void AReplayOnACardALaterAutoPlayCouldPlayIsUnknownWhereWhichCardIsntKnown()
+    public void AReplayOnACardALaterAutoPlayCouldPlayIsUnknownWhereWhichCardIsARoll()
     {
-        // Transfigure's pick from your hand with Stampede on: which card is your later decision, and its extra play is the auto-play's.
+        // Transfigure's pick from your hand with Stampede on: which card is your later decision, a branch per card it could be (decision #437): the one
+        // Strike there, played twice by Stampede (PickBranchTests has the rest).
         var state = new SimState { Enemies = { Enemy(hp: 50) } };
         state.You.Stampede = 1;
         state.You.AutoHand = new() { StrikeCard(id: 11) };
-        Assert.True(SimEngine.Run(state, Play(Card("Transfigure", SimCardType.Skill), target: Who.None, plays: 1, new AddReplaysAction(ReplaysTo.PickedFromHand, Count: 1))).AnyUnmodelled);
+        var picked = SimEngine.Run(state, Play(Card("Transfigure", SimCardType.Skill), target: Who.None, plays: 1, new AddReplaysAction(ReplaysTo.PickedFromHand, Count: 1)));
+        Assert.False(picked.AnyUnmodelled);
+        Assert.Equal(38, picked.HpAtTurnEndMax(enemyId: 1));
         // Hidden Gem's roll over your draw pile while a card you could draw would auto-play (a Strike with Hellraiser up: its profile's Strike).
         var drawn = new SimState { Enemies = { Enemy(hp: 50) } };
         drawn.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("strike") { Strike = true }, Count: 2) } };

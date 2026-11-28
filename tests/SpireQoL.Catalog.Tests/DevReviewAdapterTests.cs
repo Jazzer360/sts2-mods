@@ -1,4 +1,4 @@
-using MegaCrit.Sts2.Core.Combat;
+﻿using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Models;
@@ -159,15 +159,19 @@ public class DevReviewAdapterTests
     public void APickOntoYourDrawPilesTopIsYoursWhenACardThereActsAsTheTurnEnds(bool invincibleInDiscard)
     {
         // The owner's Regent run: Cosmic Indifference put the I Am Invincible you picked from your discard pile on top of your draw pile, where it plays
-        // itself as your turn ends (10 block); the preview had the pick change nothing. Which card goes there is your later decision: with a card in the
-        // pile it picks from that acts from the top, unknown. Without one, the pick changes nothing the simulation follows.
+        // itself as your turn ends (10 block); the preview had the pick change nothing. Which card goes there is your later decision: each card it could
+        // be is a way of picking (decision #437), I Am Invincible's block in one of them. Without one, the pick changes nothing the simulation follows.
         var fight = new GameFight();
         var cosmic = fight.Add<CosmicIndifference>();
         fight.Add<StrikeRegent>(PileType.Discard);
         if (invincibleInDiscard) fight.Add<IAmInvincible>(PileType.Discard);
-        SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
         var play = SimAdapter.Play(cosmic, fight.Me, fight.Combat, ids, targetId: Who.None);
-        Assert.Equal(invincibleInDiscard, play.Body.OfType<NotModelledAction>().Any());
+        Assert.DoesNotContain(play.Body, action => action is NotModelledAction);
+        var outcome = SimEngine.Run(start, play);
+        Assert.Empty(outcome.UnmodelledReasons);
+        // Its own block in every way of picking; I Am Invincible's on top of it in one.
+        Assert.Equal(invincibleInDiscard, outcome.Most(branch => branch.BlockAtEnemyTurn) > outcome.Fewest(branch => branch.BlockAtEnemyTurn));
     }
 
     [Fact]

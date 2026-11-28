@@ -121,7 +121,7 @@ public static partial class SimEngine
                     case SimResultLocation.Exhaust: PlayedIntoExhaustPile(branch, cardPlayAction); break;
                 }
             branch.CurrentPlay = null; branch.PlayTaken = 0; branch.TakeMatching = NamedCounts.Empty; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty;
-            branch.PlayCountNow = 0; branch.PlayChanges = SimState.CardChanges.None;
+            branch.PlayCountNow = 0; branch.PlayChanges = SimState.CardChanges.None; branch.PlayPicked = null; branch.PlayPickedCost = null;
             if (!cardPlayAction.FromPile) branch.PlayResultLocation = SimResultLocation.Default;
         });
     }
@@ -176,7 +176,8 @@ public static partial class SimEngine
     {
         // The card play's serial: its first play's, kept by its later ones (a card play inside it has its own, and the frame gives this one back).
         branches.Do(branch => { branch.CurrentPlay = play with { Card = WithKeywords(play.Card, branch.PlayChanges.Keywords), PlayIndex = index, PlayCount = branch.PlayCountNow,
-            Serial = index > 0 && branch.CurrentPlay is { Serial: > 0 } earlier ? earlier.Serial : ++branch.CardPlaysStarted }; branch.PlayCardBlockGains = 0; branch.PlayEvents = CardEventCounts.None; branch.PlayTaken = 0; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty; });
+            Serial = index > 0 && branch.CurrentPlay is { Serial: > 0 } earlier ? earlier.Serial : ++branch.CardPlaysStarted }; branch.PlayCardBlockGains = 0; branch.PlayEvents = CardEventCounts.None; branch.PlayTaken = 0; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty;
+            branch.PlayPicked = null; branch.PlayPickedCost = null; });
         HookStep(branches, nameof(SimModel.BeforeCardPlayed), (model, owner, branch) => model.BeforeCardPlayed(branch, owner, branch.CurrentPlay!));
         branches.Do(branch => Count(branch, branch.CurrentPlay!, PlayStage.Started));
         foreach (var action in body) Run(branches, action);
@@ -569,21 +570,28 @@ public static partial class SimEngine
     /// <summary>
     /// A card you pick from your discard pile goes on top of your draw pile (Wah Ki, Cosmic Indifference), so a draw after it draws that card, not a
     /// shuffle. Which card is your later decision (decision #167): a plain one when the pile has one, else the one profile it holds; when its cards
-    /// differ and the simulation follows each, it's a card of unknown kind there (SimDrawCard.Unread: drawn, the branch is unknown), taken from the
-    /// discard pile's largest profile so its count is right. None to pick: nothing moves. With no pile read, nothing (only counts would move).
+    /// differ and the simulation follows each, a branch per profile (decision #437: Choose), each that card on top; one that plays itself from there as
+    /// your turn ends (I Am Invincible) is a way of picking beside the plain one. None to pick: nothing moves. With no pile read, nothing (only counts
+    /// would move).
     /// </summary>
-    private static void PickDiscardOntoDrawTop(SimState state)
+    private static IEnumerable<SimState> PickDiscardOntoDrawTop(SimState state)
     {
         var owner = state.CurrentPlay?.Owner ?? Who.You;
-        if (!DrawsFromPile(state, owner)) return;
+        if (!DrawsFromPile(state, owner)) return new[] { state };
         var pile = state.Player(owner)!.Draw!;
-        if (pile.Discard.Count == 0) return;
-        var (index, card) = PickedProfile(pile.Discard, othersMayBePicked: false, UnreadPick);
-        if (index < 0) index = pile.Discard.IndexOf(pile.Discard.MaxBy(group => group.Count)!);
-        state.MutablePlayer(owner).Draw = pile.WithoutOneDiscarded(index).WithTopAt(index: 0, card);
+        if (pile.Discard.Count == 0) return new[] { state };
+        var (index, _) = PickedProfile(pile.Discard, othersMayBePicked: false, unread: "");
+        var options = index >= 0 ? new List<int> { index } : Enumerable.Range(0, pile.Discard.Count).ToList();
+        // A card that plays itself from there as your turn ends (I Am Invincible: decision #410) is a way of picking too, beside a plain one.
+        for (var i = 0; i < pile.Discard.Count; i++)
+            if (pile.Discard[i].Card.InvincibleBlock > 0 && !options.Contains(i)) options.Add(i);
+        return Choose(state, options.Count, (branch, option) =>
+        {
+            var picked = options[option];
+            branch.MutablePlayer(owner).Draw = pile.WithoutOneDiscarded(picked).WithTopAt(index: 0, pile.Discard[picked].Card);
+            return new[] { branch };
+        });
     }
-
-    private const string UnreadPick = "you choose which card of your discard pile goes on top of your draw pile, and the simulation follows each of them";
 
     /// <summary>
     /// The card a pick takes among <paramref name="groups"/> (a pile's or a hand's cards by profile), as a choice inside a play takes one (decision #167):
@@ -1452,20 +1460,27 @@ public static partial class SimEngine
     /// A play's replays added to other cards of a player's (AddReplaysAction, decision #434: CardModel.BaseReplayCount, read from the code that sets it).
     /// They change the turn only through a later play of those cards in it: an auto-play from the hand (SimPlayer.AutoHand) plays each one Count times more,
     /// where which cards they are is known (every card with the tag: Soldier's Stew's Strikes); a card a later play could take from a pile (a profile
-    /// followed for a play: drawn into an auto-play, played from the pile, Hellraiser's Strike, I Am Invincible), or from your hand where which card is your
-    /// pick (Transfigure) or a roll (Hidden Gem's over your draw pile), makes the outcome unknown. Where nothing later in the turn can play or price them,
-    /// nothing the simulation follows changes: their extra plays are a later turn's.
+    /// followed for a play: drawn into an auto-play, played from the pile, Hellraiser's Strike, I Am Invincible) where which card is a roll (Hidden Gem's
+    /// over your draw pile) makes the outcome unknown. Your pick from your hand (Transfigure) is a branch per card it could be (decision
+    /// #437: SimEngine.PickInHand), the card an auto-play could play with its replays. Where nothing later in the turn can play or price them, nothing the
+    /// simulation follows changes: their extra plays are a later turn's.
     /// </summary>
-    private static void AddReplays(SimState state, AddReplaysAction action)
+    private static IEnumerable<SimState> AddReplays(SimState state, AddReplaysAction action)
     {
         var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
-        if (state.Player(player) is not { } holder) return;
+        if (state.Player(player) is not { } holder) return new[] { state };
         string? unknown = null;
         switch (action.To)
         {
             case ReplaysTo.PickedFromHand:
-                if (holder.AutoHand is { Count: > 0 } || holder.UnplayableHand is { Count: > 0 }) unknown = PickedReplaysUnknown;
-                break;
+                if (holder.AutoHand is not { Count: > 0 } && holder.UnplayableHand is not { Count: > 0 }) break;
+                return PickInHand(state, player, (branch, picked) =>
+                {
+                    // An Unplayable card's, or one the simulation doesn't follow: no play of it this turn.
+                    if (branch.Player(player)!.AutoHand is { } hand && hand.Any(card => card.Id == picked))
+                        branch.MutablePlayer(player).AutoHand = hand.Select(card => card.Id == picked ? card.WithReplays(action.Count) : card).ToList();
+                    return new[] { branch };
+                });
             case ReplaysTo.RandomInDrawPile:
                 if (holder.Draw is { Count: > 0 } draw && (draw.Top.Any(PlayedLater) || draw.Rest.Any(group => PlayedLater(group.Card)))) unknown = RolledReplaysUnknown;
                 break;
@@ -1483,13 +1498,13 @@ public static partial class SimEngine
                 break;
         }
         if (unknown != null) state.Unmodelled ??= unknown;
+        return new[] { state };
     }
 
     /// <summary>A card in a pile the simulation follows for a play later in the turn (drawn into an auto-play, played from its pile, Hellraiser's, I Am Invincible).</summary>
     private static bool PlayedLater(SimDrawCard card) =>
         card.Pickable || card.Auto != null || card.FromPile != null || card.FromPileUpgraded != null || card.Strike || card.InvincibleBlock > 0 || card.AutoPlayedBy != null;
 
-    internal const string PickedReplaysUnknown = "a replay added to the card you pick from your hand (your later decision), which an auto-play or a cost from your hand could meet this turn";
     internal const string RolledReplaysUnknown = "a replay added to a random card of your draw pile, which a play later this turn could take from there";
     internal const string TaggedReplaysUnknown = "a replay added to cards of a tag, which a play later this turn could take from where it can't tell their tags";
 

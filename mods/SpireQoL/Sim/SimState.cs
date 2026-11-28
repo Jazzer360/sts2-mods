@@ -922,6 +922,15 @@ public sealed record SimListedCards(IReadOnlyList<int> HandCards, IReadOnlyList<
 public sealed record SimPick(HandCardKey Card, [property: JsonConverter(typeof(CreatureIdJson))] int Target);
 
 /// <summary>
+/// A pick its player makes inside a play (decision #437: which card of their hand or a pile it takes, where what follows depends on it): the point it
+/// was made at (the branch's key just before it, so picks made from different states are different picks), the option this branch took, and how many
+/// options there were. Each option is followed as branches of its own (SimEngine.Choose) with an equal share of the branch's weight, so the shares add
+/// up as a roll's would; but the pick is the player's, never a roll: a chance over them is the least and the most any way of picking gives
+/// (SimOutcome.Chance), and branches of different options never merge.
+/// </summary>
+public readonly record struct SimChoice(long Point, int Option, int Options);
+
+/// <summary>
 /// What a hand card is to the simulator (SimHandCard.Key): its name, and a digest of everything else it holds. Two copies with one
 /// key play the same in every way the simulator follows (decision #140).
 /// </summary>
@@ -1110,6 +1119,11 @@ public sealed class SimState
     /// (shared between clones).
     /// </summary>
     public List<SimPick> AutoPicks = new();
+    /// <summary>
+    /// The picks made in this branch so far, in the order they were made (SimChoice, decision #437): empty where none was (a chance over the branches is
+    /// then a roll's). Part of the key, so branches of different options never merge. Never changed in place (shared between clones).
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<SimChoice> Choices = Array.Empty<SimChoice>();
     /// <summary>The biggest powered hit (blocked plus HP lost) of the play so far (Mighty Wings).</summary>
     public int PlayBiggestHit;
     /// <summary>
@@ -1425,17 +1439,28 @@ public sealed class SimState
     /// play as the code asks each once (decision #190); empty at each play's start.
     /// </summary>
     internal NamedCounts PlayTests = NamedCounts.Empty;
+    /// <summary>
+    /// The card the current play's pick from its player's hand took (decision #437: its id in SimPlayer.AutoHand or UnplayableHand; 0, a card there the
+    /// simulation doesn't follow), so every change its code makes to the picked card lands on the one card (Transfigure's cost and replay); null before
+    /// the play picks, and at each play's start (a replay picks again). Part of the key while set.
+    /// </summary>
+    internal int? PlayPicked;
+    /// <summary>
+    /// A cost change the current play made on its pick from a pile (ChangeCostsAction.FromPile: Liquid Memories' card free this turn), waiting for the take
+    /// that puts that card into the hand (SimEngine.TakeToHand: it changes the card as it joins); null otherwise, and at each play's start and end.
+    /// </summary>
+    internal ChangeCostsAction? PlayPickedCost;
 
     /// <summary>What a card play inside another (an auto-play) puts aside and gives back: the outer play's own scratch.</summary>
     internal readonly record struct PlayFrame(SimCardPlay? Play, CardEventCounts Events, int BlockGains, int Attack, int Taken, NamedCounts Matching, bool Killed, NamedCounts Tests,
-        int PlayCount, SimResultLocation Location, CardChanges Changes, AttackResult? Results);
+        int PlayCount, SimResultLocation Location, CardChanges Changes, AttackResult? Results, int? Picked);
 
     internal PlayFrame SaveFrame() =>
-        new(CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults);
+        new(CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults, PlayPicked);
 
     internal void RestoreFrame(PlayFrame frame) =>
-        (CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults) =
-        (frame.Play, frame.Events, frame.BlockGains, frame.Attack, frame.Taken, frame.Matching, frame.Killed, frame.Tests, frame.PlayCount, frame.Location, frame.Changes, frame.Results);
+        (CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults, PlayPicked) =
+        (frame.Play, frame.Events, frame.BlockGains, frame.Attack, frame.Taken, frame.Matching, frame.Killed, frame.Tests, frame.PlayCount, frame.Location, frame.Changes, frame.Results, frame.Picked);
 
     /// <summary>The listeners (SimEngine.Listeners) and the power and relic sets they were built from: rebuilt when one changes.</summary>
     internal List<(SimModel Model, int Owner)>? ListenerCache;
@@ -1648,11 +1673,21 @@ public sealed class SimState
         key.Add(AutoPlaysUnknown ? 1 : 0); key.Add(AutoPlayed); key.Add(DrawnTally); key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
+        HashChoices(ref key);
+        if (PlayPicked is { } picked) key.Add(-7_000_000 - picked);
         foreach (var enemy in Enemies) enemy.Hash(ref key);
         You.Hash(ref key);
         // Teammates (shared between branches until one changes them): a branch that differs only in a teammate stays apart.
         foreach (var player in Teammates) player.Hash(ref key);
         return key.Value;
+    }
+
+    /// <summary>The picks made (Choices: decision #437), each its point and option: branches of different options stay apart.</summary>
+    private void HashChoices(ref BranchKey key)
+    {
+        if (Choices.Count == 0) return;
+        key.Add(-91 - Choices.Count);
+        for (var i = 0; i < Choices.Count; i++) { key.Add(Choices[i].Point); key.Add(Choices[i].Option); }
     }
 
     /// <summary>
@@ -1666,6 +1701,7 @@ public sealed class SimState
         AttackResult.Hash(AttackResults, ref key);
         key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
+        HashChoices(ref key);
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);
         You.ForecastHash(ref key);
         foreach (var player in Teammates) player.ForecastHash(ref key);

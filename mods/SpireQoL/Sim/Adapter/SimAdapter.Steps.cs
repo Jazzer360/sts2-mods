@@ -2221,8 +2221,9 @@ public static partial class SimAdapter
     /// TakeFromHandAction.OntoDrawTop, so a draw after it draws them); a pick from your discard pile onto your draw pile's top (Wah Ki,
     /// Cosmic Indifference: PickDiscardOntoDrawTopAction, so a draw after it draws that card); your whole hand moved (Reboot: it leaves, setting
     /// off nothing). Anything else (into a teammate's hand) changes nothing simulated, except a pick
-    /// onto your draw pile's top from a pile holding a card that acts from there as your turn ends (I Am Invincible: Cosmic Indifference from your
-    /// discard pile, Photon Cut from your hand): which card goes there is your later decision, so what follows is unknown (PickOntoTopUnknown).
+    /// onto your draw pile's top from a pile holding a card that acts from there as your turn ends (I Am Invincible: Photon Cut from your hand, a pick
+    /// from your discard pile on a board whose piles weren't read): which card goes there is your later decision, so what follows is unknown
+    /// (PickOntoTopUnknown); from your discard pile with its cards read, the simulator follows each card it could be (decision #437).
     /// </summary>
     private static (List<SimAction> Actions, ProgramCondition? Guard) AddsFrom(CardEffects.Found found, StepPlay play)
     {
@@ -2241,9 +2242,12 @@ public static partial class SimAdapter
         }
         var pile = Argument(command, 1);
         var drawPile = ((int)PileType.Draw).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (pile == drawPile && found.Pick != null && PickMayTopWithACardActingThere(command, found, play)) actions.Add(new NotModelledAction(PickOntoTopUnknown));
-        if (pile == drawPile && found.Pick != null && OntoTop(command)
-            && new CardEffects.CardsTaken(command, found.Condition, CardEffects.TakeWay.Picked, Items: null, found.Pick).PickPile == PileType.Discard)
+        // A pick from your discard pile onto its top, the board's piles read: the simulator follows each card it could be (decision #437), I Am Invincible too.
+        var fromDiscard = pile == drawPile && found.Pick != null && OntoTop(command)
+            && new CardEffects.CardsTaken(command, found.Condition, CardEffects.TakeWay.Picked, Items: null, found.Pick).PickPile == PileType.Discard;
+        if (pile == drawPile && found.Pick != null && !(fromDiscard && DrawProfilesOf(play.Ids) != null) && PickMayTopWithACardActingThere(command, found, play))
+            actions.Add(new NotModelledAction(PickOntoTopUnknown));
+        if (fromDiscard)
         {
             // Its tests are the pick's (a card picked: the discard pile held one; Cosmic Indifference's, that it's in your draw or discard pile, which a
             // card just picked from your discard pile is), and the action asks the first itself (an empty discard pile moves nothing).

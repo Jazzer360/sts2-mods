@@ -212,28 +212,35 @@ public static partial class SimEngine
     /// hand card's cost in a simulation is the cheapest card an auto-play picks from the hand and Mummified Hand's pick (SimPlayer.AutoHand and
     /// UnplayableHand, kept while one could act): every card there the change goes to costs what the modifier leaves (LocalCostModifier.Modify on its
     /// cost before global modifiers, at least 0; an X cost or one below 0 before any modifier keeps its own, as CardEnergyCost.GetWithModifiers does);
-    /// where which card it is isn't known (your pick) or its new cost isn't (a roll, or a cost raised from 0, which may stand below 0 before the clamp),
-    /// unknown. A card the play makes of a class it names: where a draw later in the turn reads that class's cost from its profile (SimPlayer.MadeCards),
-    /// unknown; elsewhere a made card's cost is read nowhere (one joining a hand an auto-play could pick from makes those picks unknown: AddToHand).
-    /// Where nothing reads the hand's costs, nothing the simulation follows changes.
+    /// where its new cost isn't known (a roll, or a cost raised from 0, which may stand below 0 before the clamp), unknown. Your pick from your hand is a
+    /// branch per card it could be (decision #437: PickInHand); your pick from a pile goes to the card your play's take puts into your hand next
+    /// (SimState.PlayPickedCost: Liquid Memories' card free as it joins). A card the play makes of a class it names: where a draw later in the turn reads
+    /// that class's cost from its profile (SimPlayer.MadeCards), unknown; elsewhere a made card's cost is read nowhere (one joining a hand an auto-play
+    /// could pick from makes those picks unknown: AddToHand). Where nothing reads the hand's costs, nothing the simulation follows changes.
     /// </summary>
-    internal static void ChangeCosts(SimState state, ChangeCostsAction action)
+    internal static IEnumerable<SimState> ChangeCosts(SimState state, ChangeCostsAction action)
     {
         var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
-        if (state.Player(player) is not { } holder) return;
+        if (state.Player(player) is not { } holder) return new[] { state };
         if (action.Of == CostsOf.MadeOfAClass)
         {
             if (action.Made is { } made && holder.MadeCards?.TryGetValue(made, out var profile) == true && (profile.LocalCost != null || profile.Free != null))
                 state.Unmodelled ??= $"the cost of a {made} the play makes changed, which a draw later this turn reads";
-            return;
+            return new[] { state };
         }
         var hand = holder.AutoHand;
         var unplayable = holder.UnplayableHand;
-        if (hand is not { Count: > 0 } && unplayable is not { Count: > 0 }) return;
+        if (hand is not { Count: > 0 } && unplayable is not { Count: > 0 }) return new[] { state };
         if (action.Of == CostsOf.Picked)
         {
-            state.Unmodelled ??= PickedCostUnknown;
-            return;
+            if (action.FromPile)
+            {
+                state.PlayPickedCost = action;
+                return new[] { state };
+            }
+            // A card made free that costs nothing already changes nothing: not one the pick is offered (Touch of Insanity's filter, CostsEnergyOrStars).
+            return PickInHand(state, player, (branch, picked) => ChangedPick(branch, player, picked, action),
+                skip: action.Change == CostChange.Free ? card => ChangedCost(card, action) is { } changed && changed.Key == card.Key : null);
         }
         string? unknown = null;
         List<SimHandCard>? Changed(List<SimHandCard>? cards)
@@ -262,11 +269,61 @@ public static partial class SimEngine
         if (unknown != null)
         {
             state.Unmodelled ??= unknown;
-            return;
+            return new[] { state };
         }
         var changedPlayer = state.MutablePlayer(player);
         changedPlayer.AutoHand = newHand;
         changedPlayer.UnplayableHand = newUnplayable;
+        return new[] { state };
+    }
+
+    /// <summary>The cost change on the card picked from the hand (<paramref name="picked"/>, its id; 0: one the simulation doesn't follow, which changes nothing).</summary>
+    private static IEnumerable<SimState> ChangedPick(SimState state, int player, int picked, ChangeCostsAction action)
+    {
+        if (picked == 0) return new[] { state };
+        var holder = state.Player(player)!;
+        foreach (var unplayable in new[] { false, true })
+        {
+            var cards = unplayable ? holder.UnplayableHand : holder.AutoHand;
+            if (cards == null || cards.FindIndex(card => card.Id == picked) is not (>= 0 and var index)) continue;
+            if (ChangedCost(cards[index], action) is not { } changed)
+            {
+                state.Unmodelled ??= CostChangeUnknown;
+                return new[] { state };
+            }
+            var changedCards = new List<SimHandCard>(cards) { [index] = changed };
+            if (unplayable) state.MutablePlayer(player).UnplayableHand = changedCards;
+            else state.MutablePlayer(player).AutoHand = changedCards;
+        }
+        return new[] { state };
+    }
+
+    /// <summary>
+    /// The card a play's pick from its player's hand takes (CardSelectCmd.FromHand: Transfigure's, Touch of Insanity's), where what follows reads it: the
+    /// player's later decision (decision #167), followed as a branch per card it could be (decision #437: Choose), each card the simulation follows there
+    /// (SimPlayer.AutoHand, UnplayableHand; copies alike one option) and, when the hand holds others, one of those (0: what's done to it changes nothing
+    /// followed). <paramref name="skip"/>: cards the pick isn't offered, where another is. Every change the play's code makes to its pick lands on the one
+    /// card (SimState.PlayPicked: Transfigure's cost and replay), and a replay of the play picks again. No card to pick: nothing.
+    /// </summary>
+    internal static IEnumerable<SimState> PickInHand(SimState state, int player, Func<SimState, int, IEnumerable<SimState>> apply, Func<SimHandCard, bool>? skip = null)
+    {
+        if (state.PlayPicked is { } already) return apply(state, already);
+        var holder = state.Player(player)!;
+        var playing = state.CurrentPlay?.Card.HandId ?? 0;
+        var followed = new List<SimHandCard>();
+        if (holder.AutoHand != null) followed.AddRange(holder.AutoHand.Where(card => card.Id != playing));
+        if (holder.UnplayableHand != null) followed.AddRange(holder.UnplayableHand);
+        var others = Math.Max(0, holder.HandCount - holder.PlayingFromHand) > followed.Count;
+        var offered = skip == null ? followed : followed.Where(card => !skip(card)).ToList();
+        if (offered.Count == 0 && !others) offered = followed;
+        var options = offered.DistinctBy(card => card.Key).Select(card => card.Id).ToList();
+        if (others) options.Add(0);
+        if (options.Count == 0) return new[] { state };
+        return Choose(state, options.Count, (branch, option) =>
+        {
+            branch.PlayPicked = options[option];
+            return apply(branch, options[option]);
+        });
     }
 
     /// <summary>
@@ -291,7 +348,6 @@ public static partial class SimEngine
         }
     }
 
-    internal const string PickedCostUnknown = "a cost change on the card you pick (your later decision), which an auto-play or a cost from your hand could meet this turn";
     internal const string CostChangeUnknown = "a cost change on cards in your hand the simulator doesn't work out, which an auto-play or a cost from your hand could meet this turn";
 
     /// <summary>An X cost in a hand card's Cost (SimHandCard.Cost: SimpletonPower orders X costs last).</summary>

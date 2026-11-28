@@ -29,11 +29,72 @@ public sealed class SimOutcome
         if (Branches.Count == 0) return new SimChance(Low: 0, Truncated ? 1 : 0, Seen: false);
         bool Known(SimState state) => (state.Unmodelled == null && !Truncated) || (lasting && happens(state));
         var seen = Branches.Any(branch => Known(branch) && happens(branch));
-        var unknown = Branches.Where(branch => !Known(branch)).Sum(branch => branch.Weight);
         var total = Branches.Sum(branch => branch.Weight);
         if (total <= 0) return new SimChance(Low: 0, High: 0, seen);
+        if (AnyChoices(Branches))
+        {
+            // A pick of the player's among them (decision #437): the least any way of picking gives, up to the most (with every unknown branch).
+            var (least, most) = ChoiceBounds(Branches, branch => branch.Choices,
+                branch => Known(branch) && happens(branch) ? branch.Weight : 0, branch => !Known(branch) || happens(branch) ? branch.Weight : 0);
+            return new SimChance(Math.Min(1, least / total), Math.Min(1, most / total), seen);
+        }
+        var unknown = Branches.Where(branch => !Known(branch)).Sum(branch => branch.Weight);
         var chance = Branches.Where(branch => Known(branch) && happens(branch)).Sum(branch => branch.Weight) / total;
         return new SimChance(chance, Math.Min(1, chance + unknown / total), seen);
+    }
+
+    /// <summary>Some branch made a pick of the player's (SimState.Choices, decision #437). By index: no enumerator.</summary>
+    internal static bool AnyChoices(IReadOnlyList<SimState> branches)
+    {
+        for (var i = 0; i < branches.Count; i++)
+            if (branches[i].Choices.Count > 0) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The least and the most of a sum over branches where the player picks among some of them (decision #437: SimChoice): for each pick, every option's
+    /// branches summed on their own (the picks they make after it the same way), and the option that gives the least (<paramref name="low"/>) or the most
+    /// (<paramref name="high"/>) taken, times the options (each option's branches hold an equal share of the pick's weight). Branches with no pick add
+    /// what they hold. Exact where every way of picking gives the same.
+    /// </summary>
+    internal static (double Low, double High) ChoiceBounds<T>(IReadOnlyList<T> items, Func<T, IReadOnlyList<SimChoice>> choicesOf, Func<T, double> low,
+        Func<T, double> high) => ChoiceBounds(items, depth: 0, choicesOf, low, high);
+
+    private static (double Low, double High) ChoiceBounds<T>(IReadOnlyList<T> items, int depth, Func<T, IReadOnlyList<SimChoice>> choicesOf, Func<T, double> low,
+        Func<T, double> high)
+    {
+        double least = 0, most = 0;
+        Dictionary<long, (int Options, SortedDictionary<int, List<T>> ByOption)>? picks = null;
+        foreach (var item in items)
+        {
+            var choices = choicesOf(item);
+            if (choices.Count <= depth)
+            {
+                least += low(item);
+                most += high(item);
+                continue;
+            }
+            var choice = choices[depth];
+            picks ??= new();
+            if (!picks.TryGetValue(choice.Point, out var pick)) picks[choice.Point] = pick = (choice.Options, new SortedDictionary<int, List<T>>());
+            if (!pick.ByOption.TryGetValue(choice.Option, out var branches)) pick.ByOption[choice.Option] = branches = new List<T>();
+            branches.Add(item);
+        }
+        if (picks == null) return (least, most);
+        foreach (var (options, byOption) in picks.Values)
+        {
+            var pickLeast = double.MaxValue;
+            var pickMost = double.MinValue;
+            foreach (var branches in byOption.Values)
+            {
+                var (optionLeast, optionMost) = ChoiceBounds(branches, depth + 1, choicesOf, low, high);
+                pickLeast = Math.Min(pickLeast, optionLeast);
+                pickMost = Math.Max(pickMost, optionMost);
+            }
+            least += options * pickLeast;
+            most += options * pickMost;
+        }
+        return (least, most);
     }
 
     /// <summary>
@@ -175,7 +236,11 @@ public sealed class SimOutcome
     public IReadOnlyList<PlayEnd> PlayEnds = Array.Empty<PlayEnd>();
 
     /// <summary>One branch of the play as it leaves you (SimOutcome.PlayEnds).</summary>
-    public readonly record struct PlayEnd(int Hp, int MaxHp, double Weight, bool Known);
+    public readonly record struct PlayEnd(int Hp, int MaxHp, double Weight, bool Known)
+    {
+        /// <summary>The picks of the player's its branch made (SimState.Choices, decision #437).</summary>
+        public IReadOnlyList<SimChoice> Choices { get; init; } = Array.Empty<SimChoice>();
+    }
 
     /// <summary>
     /// The chance the play leaves you where <paramref name="holds"/> holds (PlayEnds), as Chance works one out: from the known branches up to those plus
@@ -193,6 +258,12 @@ public sealed class SimOutcome
             else if (holds(end)) { held += end.Weight; seen = true; }
         }
         if (total <= 0) return new SimChance(Low: 0, High: 0, seen);
+        if (PlayEnds.Any(end => end.Choices.Count > 0))
+        {
+            // A pick of the player's among them (decision #437): the least any way of picking gives, up to the most.
+            var (least, most) = ChoiceBounds(PlayEnds, end => end.Choices, end => end.Known && holds(end) ? end.Weight : 0, end => !end.Known || holds(end) ? end.Weight : 0);
+            return new SimChance(Math.Min(1, least / total), Math.Min(1, most / total), seen);
+        }
         return new SimChance(held / total, Math.Min(1, (held + unknown) / total), seen);
     }
     /// <summary>What fired during the play (its log): the counts in every branch (smallest), and in some branch (largest).</summary>
@@ -209,6 +280,8 @@ public sealed class SimOutcome
     public double DeadChance(int enemyId)
     {
         if (Truncated) return double.NaN;
+        // A pick of the player's (decision #437): a chance only where every way of picking gives the same.
+        if (AnyChoices(Branches)) return DeadChanceRange(enemyId) is { Exact: true } exact ? exact.Low : double.NaN;
         var total = Branches.Sum(branch => branch.Weight);
         return total <= 0 ? double.NaN : Branches.Where(branch => branch.Enemy(enemyId) is { DiedBeforeActing: true }).Sum(branch => branch.Weight) / total;
     }
@@ -330,7 +403,7 @@ public static partial class SimEngine
     {
         var ends = new SimOutcome.PlayEnd[states.Count];
         for (var i = 0; i < states.Count; i++)
-            ends[i] = new SimOutcome.PlayEnd(states[i].You.Hp, states[i].You.MaxHp, states[i].Weight, Known: states[i].Unmodelled == null);
+            ends[i] = new SimOutcome.PlayEnd(states[i].You.Hp, states[i].You.MaxHp, states[i].Weight, Known: states[i].Unmodelled == null) { Choices = states[i].Choices };
         return ends;
     }
 
@@ -410,6 +483,26 @@ public static partial class SimEngine
     }
 
     // ------------------------------------------------------------------ branching
+
+    /// <summary>
+    /// A pick its player makes (decision #437): each of <paramref name="options"/> followed as its own branches (<paramref name="each"/> on a copy, the
+    /// option's number given), each with an equal share of the state's weight and the pick recorded (SimState.Choices: the state's key as it was made, the
+    /// option), so a chance over them is the least and the most any way of picking gives, and their branches never merge. One option: no pick to make.
+    /// </summary>
+    internal static IEnumerable<SimState> Choose(SimState state, int options, Func<SimState, int, IEnumerable<SimState>> each)
+    {
+        if (options <= 1) return each(state, 0);
+        var point = state.Key();
+        var result = new List<SimState>();
+        for (var option = 0; option < options; option++)
+        {
+            var branch = option == options - 1 ? state : state.Clone();
+            branch.Weight = state.Weight / options;
+            branch.Choices = [..state.Choices, new SimChoice(point, option, options)];
+            result.AddRange(each(branch, option));
+        }
+        return result;
+    }
 
     /// <summary>
     /// Chains a branching effect inside one step (Juggernaut on each block gain Beacon of Hope shares,
@@ -1429,9 +1522,9 @@ public static partial class SimEngine
             case SummonAction summonAction: RunSummon(branches, summonAction); break;
             case HealAction healAction: RunHeal(branches, healAction); break;
             case GainMaxHpAction gainMaxHpAction: RunGainMaxHp(branches, gainMaxHpAction); break;
-            case AddReplaysAction addReplaysAction: branches.Do(branch => AddReplays(branch, addReplaysAction)); break;
+            case AddReplaysAction addReplaysAction: branches.Each(branch => AddReplays(branch, addReplaysAction)); break;
             case SetAppliedPowerVarAction setAppliedPowerVarAction: branches.Do(branch => SetAppliedPowerVar(branch, setAppliedPowerVarAction)); break;
-            case ChangeCostsAction changeCostsAction: branches.Do(branch => ChangeCosts(branch, changeCostsAction)); break;
+            case ChangeCostsAction changeCostsAction: branches.Each(branch => ChangeCosts(branch, changeCostsAction)); break;
             case CardPlayAction cardPlayAction: RunCardPlay(branches, cardPlayAction); break;
             case PotionUseAction potionUseAction: RunPotionUse(branches, potionUseAction); break;
             case AttackAction at: RunAttack(branches, at); break;
@@ -1462,7 +1555,7 @@ public static partial class SimEngine
             case TakeToHandAction takeToHandAction: branches.Each(branch => RunTakeToHand(branch, takeToHandAction)); break;
             case ExhaustFromHandAction exhaustFromHandAction: branches.Each(branch => RunExhaustFromHand(branch, exhaustFromHandAction)); break;
             case LeaveHandAction leaveHandAction: branches.Do(branch => RunLeaveHand(branch, leaveHandAction)); break;
-            case PickDiscardOntoDrawTopAction: branches.Do(PickDiscardOntoDrawTop); break;
+            case PickDiscardOntoDrawTopAction: branches.Each(PickDiscardOntoDrawTop); break;
             case TakeFromHandAction takeFromHandAction: RunTakeFromHand(branches, takeFromHandAction); break;
             case NotModelledAction notModelledAction: branches.Do(branch => branch.Unmodelled ??= notModelledAction.Reason); break;
             case KeepTargetDebuffsAction: branches.Do(KeepTargetDebuffs); break;

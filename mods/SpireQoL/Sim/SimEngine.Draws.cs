@@ -358,12 +358,19 @@ public static partial class SimEngine
         if (!take.Random)
         {
             // Your pick is your later decision (decision #167): a plain card when there is one, the same whichever you take when they're
-            // all one profile, else unknown.
+            // all one profile, else a branch per card it could be (decision #437).
             var plain = candidates.FindIndex(candidate => ProfileIn(pile, take.FromDiscard, candidate.Key) is { Plain: true });
-            if (plain < 0 && candidates.Count > 1) state.Unmodelled ??= "you choose which card it takes into your hand, and they differ in what the simulation follows";
-            var chosen = candidates[Math.Max(0, plain)].Key;
-            TakeOne(state, player, chosen, take.FromDiscard, take.JoinsHand);
-            return TakeToHand(state, player, take, Less(eligible, chosen), count - 1);
+            if (plain >= 0 || candidates.Count == 1)
+            {
+                var chosen = candidates[Math.Max(0, plain)].Key;
+                TakeOne(state, player, chosen, take.FromDiscard, take.JoinsHand);
+                return TakeToHand(state, player, take, Less(eligible, chosen), count - 1);
+            }
+            return Choose(state, candidates.Count, (branch, option) =>
+            {
+                TakeOne(branch, player, candidates[option].Key, take.FromDiscard, take.JoinsHand);
+                return TakeToHand(branch, player, take, Less(eligible, candidates[option].Key), count - 1);
+            });
         }
         var result = new List<SimState>();
         for (var i = 0; i < candidates.Count; i++)
@@ -417,6 +424,19 @@ public static partial class SimEngine
         }
         simPlayer.TakenToHand++;
         JoinHand(state, simPlayer, card, TakenId(simPlayer.TakenToHand));
+        if (state.PlayPickedCost is { } cost) ChangeTaken(state, simPlayer, TakenId(simPlayer.TakenToHand), cost);
+    }
+
+    /// <summary>
+    /// The cost change the play made on its pick from a pile (SimState.PlayPickedCost, decision #437: Liquid Memories' card free this turn) on the card its
+    /// take put into the hand (<paramref name="id"/>), where the simulation follows it there (SimPlayer.AutoHand); a new cost not known: unknown. Once.
+    /// </summary>
+    private static void ChangeTaken(SimState state, SimPlayer simPlayer, int id, ChangeCostsAction cost)
+    {
+        state.PlayPickedCost = null;
+        if (simPlayer.AutoHand is not { } hand || hand.FindIndex(card => card.Id == id) is not (>= 0 and var index)) return;
+        if (ChangedCost(hand[index], cost) is { } changed) simPlayer.AutoHand = new List<SimHandCard>(hand) { [index] = changed };
+        else state.Unmodelled ??= CostChangeUnknown;
     }
 
     /// <summary>

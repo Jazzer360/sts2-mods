@@ -45,6 +45,7 @@ public class SimKeyCoverageTests
         ["SimState.CurrentAttack"] = Scratch, ["SimState.CurrentHit"] = Scratch, ["SimState.EnemyTurnNow"] = Scratch, ["SimState.SideEnding"] = Scratch, ["SimState.SideStarting"] = Scratch,
         ["SimState.HandLeftOut"] = "the same in every branch of a search: set as a projection's next turn starts, never in a card's simulation (decision #306)",
         ["SimState.EndOfTurnNow"] = Scratch, ["SimState.Bound"] = Scratch, ["SimState.Pending"] = Scratch, ["SimState.PendingIntoDraw"] = Scratch, ["SimState.PendingSpawns"] = Scratch, ["SimState.PendingPowers"] = Scratch, ["SimState.AttackDealt"] = Scratch, ["SimState.ArrowAwayAt"] = Scratch,
+        ["SimState.PlayPickedCost"] = "the same on every branch of a play: its cost change on its pick from a pile, set before the take that uses it (decision #437)",
         ["SimState.EventCard"] = Scratch, ["SimState.PlayEvents"] = Scratch, ["SimState.PlayCardBlockGains"] = Scratch,
         ["SimState.DrawRecord"] = "in the key while it's set (as a set: decision #120); null between steps",
         ["SimState.OrbTargets"] = "in the key while it's set (an evoke's targets until AfterOrbEvoked); null between steps",
@@ -97,6 +98,7 @@ public class SimKeyCoverageTests
         if (type == typeof(SimState.CardChanges)) return (SimState.CardChanges)v! with { Upgrades = ((SimState.CardChanges)v!).Upgrades + 1 };
         if (type == typeof(List<int>)) return ((List<int>?)v ?? new()).Append(9).ToList();
         if (type == typeof(int[])) return ((int[]?)v ?? Array.Empty<int>()).Append(9).ToArray();
+        if (type == typeof(IReadOnlyList<SimChoice>)) return new List<SimChoice>((IReadOnlyList<SimChoice>)v!) { new(Point: 7, Option: 1, Options: 2) };
         if (type == typeof(List<SimPick>)) return new List<SimPick>((List<SimPick>)v!) { new(Card: new HandCardKey("Probe", Digest: 1), Target: 0) };
         if (type == typeof(List<ExhaustingCard>)) return new List<ExhaustingCard>((List<ExhaustingCard>)v!) { new(HandCard: 7, Energy: 2, SimCardType.Skill) };
         if (type == typeof(List<TurnEndCard>)) return new List<TurnEndCard>((List<TurnEndCard>)v!) { new("Burn", "Burn", Amount: 2) };

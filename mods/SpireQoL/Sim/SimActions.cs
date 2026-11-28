@@ -840,4 +840,9 @@ public sealed record ChangeCostsAction(CostsOf Of, CostChange Change, int Amount
     public string? Made { get; init; }
     /// <summary>The player whose cards they are (a potion thrown at a teammate); null: the play's player.</summary>
     public int? Player { get; init; }
+    /// <summary>
+    /// The pick (CostsOf.Picked) is from a pile, not the hand (CardSelectCmd.FromCombatPile: Liquid Memories' from your discard pile), so the card changed is
+    /// the one the play's take then puts into your hand (SimState.PlayPickedCost, decision #437).
+    /// </summary>
+    public bool FromPile { get; init; }
 }

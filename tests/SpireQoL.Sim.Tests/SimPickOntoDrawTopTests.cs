@@ -65,15 +65,18 @@ public class SimPickOntoDrawTopTests
     }
 
     [Fact]
-    public void AmongCardsTheSimulationFollowsEachThePickIsYoursAndItsDrawUnknown()
+    public void AmongCardsTheSimulationFollowsEachThePickIsYoursABranchPerCard()
     {
+        // Decision #437: each card it could be is followed, the pick recorded (PickBranchTests has what the draw does with each).
         var ethereal = new SimDrawCard("ethereal") { Fading = true };
         var outcome = SimEngine.Run(You((Burn, 1), (ethereal, 2)), WahKi(drawsAfter: 1));
-        Assert.All(outcome.Branches, branch => Assert.NotNull(branch.Unmodelled));
-        // Not drawn, its count is right and nothing is unknown.
-        var kept = Assert.Single(SimEngine.Run(You((Burn, 1), (ethereal, 2)), WahKi(drawsAfter: 0)).Branches);
-        Assert.Null(kept.Unmodelled);
-        Assert.Equal(1, kept.You.Draw!.Count);
-        Assert.Equal(2 + 1, kept.You.Draw.DiscardCount);
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(outcome.Branches, branch => Assert.Single(branch.Choices));
+        // Not drawn, its count is right in each and nothing is unknown.
+        var kept = SimEngine.Run(You((Burn, 1), (ethereal, 2)), WahKi(drawsAfter: 0)).Branches;
+        Assert.Equal(2, kept.Count);
+        Assert.Equal(new[] { "burn", "ethereal" }, kept.Select(branch => Assert.Single(branch.You.Draw!.Top).Key).Order());
+        Assert.All(kept, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(kept, branch => Assert.Equal(2 + 1, branch.You.Draw!.DiscardCount));
     }
 }
