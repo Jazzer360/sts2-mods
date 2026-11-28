@@ -17,6 +17,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed
+- Enlightenment, Bullet Time and Expect a Fight change the cost of the cards in your hand in the prediction too, so Simpleton's cheapest card at the turn's end is picked at the new costs. Transfigure's, Touch of Insanity's and Liquid Memories' cost change on the card you pick, and Snecko Oil's rolled costs, show `?` where Simpleton or Mummified Hand would pick from your hand this turn (they were predicted at the old costs).
+- Intent Forecast: Crimson Mantle and Inferno take 1 more HP at your next turn's start for each one played (a first one played this turn was forecast to take none).
 - Soldier's Stew's preview shows its outcome (it showed `?`): its Strikes play once more, so Stampede or Simpleton auto-playing one this turn plays it twice. Hidden Gem's and Transfigure's replays on another card are followed too, and Monologue's Strength on the power it applies.
 - Colorless, Attack, Skill and Power Potion, Discovery, Quasar and Splash: the card you pick counts as one you may skip taking, so a prediction that depends on your hand's size afterwards (Regret, a draw into a full hand) shows `?` instead of counting it as certain.
 - Rest Preview in multiplayer: your sum sits beside your character when you sit right of the fire (it showed off to the side, above it), and hovering a teammate there finds them.

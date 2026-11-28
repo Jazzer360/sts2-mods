@@ -1430,6 +1430,7 @@ public static partial class SimEngine
             case GainMaxHpAction gainMaxHpAction: RunGainMaxHp(branches, gainMaxHpAction); break;
             case AddReplaysAction addReplaysAction: branches.Do(branch => AddReplays(branch, addReplaysAction)); break;
             case SetAppliedPowerVarAction setAppliedPowerVarAction: branches.Do(branch => SetAppliedPowerVar(branch, setAppliedPowerVarAction)); break;
+            case ChangeCostsAction changeCostsAction: branches.Do(branch => ChangeCosts(branch, changeCostsAction)); break;
             case CardPlayAction cardPlayAction: RunCardPlay(branches, cardPlayAction); break;
             case PotionUseAction potionUseAction: RunPotionUse(branches, potionUseAction); break;
             case AttackAction at: RunAttack(branches, at); break;

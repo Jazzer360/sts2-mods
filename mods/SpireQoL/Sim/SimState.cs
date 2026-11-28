@@ -982,6 +982,17 @@ public sealed class SimHandCard
         CostsBeforeModifiers = CostsBeforeModifiers, Card = Card,
         AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.FreeCopy(), Plays = Plays };
 
+    /// <summary>
+    /// This card with its cost before global modifiers <paramref name="localCost"/> (a play's cost change on it: ChangeCostsAction, decision #435), the
+    /// rest the same. Its upgraded copy isn't kept (an upgrade lowers a set cost above its new base: CardEnergyCost.UpgradeBy), so an upgrade of it later
+    /// is one the simulation doesn't read (SimEngine.UpgradeInHand).
+    /// </summary>
+    public SimHandCard WithLocalCost(int localCost) => new()
+    {
+        Id = Id, Name = Name, IsAttack = IsAttack, Cost = localCost, LocalCost = localCost, LocalStarCost = LocalStarCost, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card,
+        AutoPlayedBy = AutoPlayedBy, Plays = Plays,
+    };
+
     public string Name = "";
     public bool IsAttack;
     /// <summary>Its cost as the game showed it when read (GetResolved; X costs: 999999999, as SimpletonPower orders them).</summary>

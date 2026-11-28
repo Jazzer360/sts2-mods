@@ -1441,15 +1441,23 @@ public sealed class ReadModel : SimModel
     /// <summary>
     /// One of its values set on its newest copy on <paramref name="owner"/>, or on its one instance (SetAppliedPowerVarAction, decision #434: Monologue's
     /// Strength on the power it just applied), where its code keeps that value as state (a copy's own values: its field). False where it isn't on its
-    /// owner, or its code keeps that value as no state (the board's value, the same in every branch: SimState.Vars).
+    /// owner, or its code keeps that value as no state (the board's value, the same in every branch: SimState.Vars). <paramref name="adds"/>: the value
+    /// is added to the one it has (Crimson Mantle's IncrementSelfDamage, decision #435): its state, or where a new instance starts (its canonical value).
     /// </summary>
-    public bool SetNewestVar(SimState state, int owner, string var, int value)
+    public bool SetNewestVar(SimState state, int owner, string var, int value, bool adds = false)
     {
         var field = HookField.VarPrefix + var;
         if (!SimEngine.PowersOf(state, owner).Has(ThisPower) || !Spec.Fields().Contains(field)) return false;
         var copies = HasCopies ? CopiesOrOne(state, owner) : AsOne;
         var newest = copies.Count == 0 ? 0 : copies.Max();
-        SimEngine.SetField(state, owner, newest > 0 ? CopyFieldKey(newest, field) : FieldKey(field), value);
+        var key = newest > 0 ? CopyFieldKey(newest, field) : FieldKey(field);
+        if (adds)
+        {
+            var fields = SimEngine.FieldsOf(state, owner);
+            var start = Spec.Values().OfType<HookField>().FirstOrDefault(stored => stored.Field == field)?.Canonical ?? 0m;
+            value += (int)(fields.Has(key) ? fields[key] : start);
+        }
+        SimEngine.SetField(state, owner, key, value);
         return true;
     }
 

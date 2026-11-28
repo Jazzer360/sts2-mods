@@ -794,4 +794,50 @@ public sealed record AddReplaysAction(ReplaysTo To, int Count) : SimAction
 /// A card's play setting one of the values of the power its PowerCmd.Apply just gave (decision #434: Monologue's monologuePower.DynamicVars.Strength.BaseValue =
 /// its Power): the newest copy of an instanced power's (each copy keeps its own values) on the play's player.
 /// </summary>
-public sealed record SetAppliedPowerVarAction(PowerId Power, string Var, int Value) : SimAction;
+public sealed record SetAppliedPowerVarAction(PowerId Power, string Var, int Value) : SimAction
+{
+    /// <summary>The value is added to the one the copy has (base.DynamicVars["SelfDamage"].BaseValue++: Crimson Mantle's), not set (decision #435).</summary>
+    public bool Adds { get; init; }
+}
+
+/// <summary>Which cards of a player's a play's cost change goes to (ChangeCostsAction, decision #435), as the code that changes their cost finds them.</summary>
+public enum CostsOf
+{
+    /// <summary>Every card in the player's hand its code's filter lets through (a loop over PileType.Hand's cards: Enlightenment, Bullet Time, Expect a Fight).</summary>
+    EveryInHand,
+    /// <summary>A card the player picks (CardSelectCmd.FromHand: Transfigure, Touch of Insanity; from a pile into the hand: Liquid Memories): their later decision.</summary>
+    Picked,
+    /// <summary>A card the play makes itself (a copy, a card made of a class it names: Adaptive Strike's clone).</summary>
+    MadeOfAClass,
+}
+
+/// <summary>How a play changes a card's cost (CardEnergyCost's local modifiers, decision #435), as the game's LocalCostModifier works it out.</summary>
+public enum CostChange
+{
+    /// <summary>Set to <see cref="ChangeCostsAction.Amount"/> (LocalCostType.Absolute: SetThisCombat, SetThisTurnOrUntilPlayed, SetUntilPlayed, SetThisTurn).</summary>
+    Set,
+    /// <summary><see cref="ChangeCostsAction.Amount"/> added (LocalCostType.Relative: AddThisCombat, AddUntilPlayed, AddThisTurn, AddThisTurnOrUntilPlayed).</summary>
+    Add,
+    /// <summary>Free: its energy cost 0 and its star cost 0 (CardModel.SetToFreeThisTurn, SetToFreeThisCombat).</summary>
+    Free,
+    /// <summary>Set to a value the translation doesn't read (Snecko Oil's roll of each card's cost): unknown wherever a cost of those cards is read.</summary>
+    NotRead,
+}
+
+/// <summary>
+/// A card's play or a potion's use changing other cards' energy cost (decision #435: CardEnergyCost's local modifiers, CardModel.SetToFreeThisTurn): each
+/// a modifier after the card's others, until it's played, the turn ends or the fight does. In the turn simulated those last alike until the card is played
+/// (the turn's end clears them after its auto-plays: PlayerCombatState.EndOfTurnCleanup), so what changes is a later read of those cards' cost in it: the
+/// cheapest card an auto-play from your hand picks, and Mummified Hand's pick (SimPlayer.AutoHand, UnplayableHand), as SimEngine.ChangeCosts follows it.
+/// </summary>
+public sealed record ChangeCostsAction(CostsOf Of, CostChange Change, int Amount) : SimAction
+{
+    /// <summary>The modifier counts only where it lowers the cost (LocalCostModifier.IsReduceOnly: Enlightenment's).</summary>
+    public bool ReduceOnly { get; init; }
+    /// <summary>Only the cards of this type (Expect a Fight's Attacks); null: every card.</summary>
+    public SimCardType? Type { get; init; }
+    /// <summary>The class of the card made (CostsOf.MadeOfAClass).</summary>
+    public string? Made { get; init; }
+    /// <summary>The player whose cards they are (a potion thrown at a teammate); null: the play's player.</summary>
+    public int? Player { get; init; }
+}

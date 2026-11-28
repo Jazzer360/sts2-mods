@@ -72,8 +72,8 @@ KingsCourage [you]: FirstPlayOnly { Actions = SpireQoL.Sim.SimAction[], LaterPla
 KingsCourage [teammate]: ? KingsCourage: ForgeCmd.Forge on a teammate's cards: not followed
 LiquidBronze [you]: ThornsPower 3 on You
 LiquidBronze [teammate]: ThornsPower 3 on teammate
-LiquidMemories [you]: nothing
-LiquidMemories [teammate]: ? LiquidMemories: CardPileCmd.Add on a teammate's cards: not followed
+LiquidMemories [you]: ChangeCostsAction { Of = Picked, Change = Free, Amount = 0, ReduceOnly = False, Type = , Made = , Player =  }
+LiquidMemories [teammate]: ChangeCostsAction { Of = Picked, Change = Free, Amount = 0, ReduceOnly = False, Type = , Made = , Player =  }; ? LiquidMemories: CardPileCmd.Add on a teammate's cards: not followed
 LuckyTonic [you]: BufferPower 1 on You
 LuckyTonic [teammate]: BufferPower 1 on teammate
 MazalethsGift [you]: RitualPower 1 on You
@@ -102,8 +102,8 @@ ShipInABottle [you]: block 10 Unpowered to you
 ShipInABottle [teammate]: block 10 Unpowered to teammate
 SkillPotion [you]: Generated 1
 SkillPotion [teammate]: ? SkillPotion: CardPileCmd.AddGeneratedCardToCombat on a teammate's cards: not followed
-SneckoOil [you]: Drawn 7
-SneckoOil [teammate]: nothing
+SneckoOil [you]: Drawn 7; ChangeCostsAction { Of = EveryInHand, Change = NotRead, Amount = 0, ReduceOnly = False, Type = , Made = , Player =  }
+SneckoOil [teammate]: ChangeCostsAction { Of = EveryInHand, Change = NotRead, Amount = 0, ReduceOnly = False, Type = , Made = , Player = -2 }
 SoldiersStew [you]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player =  }
 SoldiersStew [teammate]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player = -2 }
 SpeedPotion [you]: nothing
@@ -116,7 +116,7 @@ StrengthPotion [you]: StrengthPower 2 on You
 StrengthPotion [teammate]: StrengthPower 2 on teammate
 SwiftPotion [you]: Drawn 3
 SwiftPotion [teammate]: nothing
-TouchOfInsanity [you]: nothing
-TouchOfInsanity [teammate]: nothing
+TouchOfInsanity [you]: ChangeCostsAction { Of = Picked, Change = Free, Amount = 0, ReduceOnly = False, Type = , Made = , Player =  }
+TouchOfInsanity [teammate]: ChangeCostsAction { Of = Picked, Change = Free, Amount = 0, ReduceOnly = False, Type = , Made = , Player =  }
 VulnerablePotion [enemy]: VulnerablePower 3 on enemy
 WeakPotion [enemy]: WeakPower 3 on enemy

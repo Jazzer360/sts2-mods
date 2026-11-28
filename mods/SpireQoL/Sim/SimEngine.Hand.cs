@@ -207,6 +207,93 @@ public static partial class SimEngine
         return cheapest;
     }
 
+    /// <summary>
+    /// A play's change to other cards' energy cost (ChangeCostsAction, decision #435: a local modifier after their others, CardEnergyCost). What reads a
+    /// hand card's cost in a simulation is the cheapest card an auto-play picks from the hand and Mummified Hand's pick (SimPlayer.AutoHand and
+    /// UnplayableHand, kept while one could act): every card there the change goes to costs what the modifier leaves (LocalCostModifier.Modify on its
+    /// cost before global modifiers, at least 0; an X cost or one below 0 before any modifier keeps its own, as CardEnergyCost.GetWithModifiers does);
+    /// where which card it is isn't known (your pick) or its new cost isn't (a roll, or a cost raised from 0, which may stand below 0 before the clamp),
+    /// unknown. A card the play makes of a class it names: where a draw later in the turn reads that class's cost from its profile (SimPlayer.MadeCards),
+    /// unknown; elsewhere a made card's cost is read nowhere (one joining a hand an auto-play could pick from makes those picks unknown: AddToHand).
+    /// Where nothing reads the hand's costs, nothing the simulation follows changes.
+    /// </summary>
+    internal static void ChangeCosts(SimState state, ChangeCostsAction action)
+    {
+        var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
+        if (state.Player(player) is not { } holder) return;
+        if (action.Of == CostsOf.MadeOfAClass)
+        {
+            if (action.Made is { } made && holder.MadeCards?.TryGetValue(made, out var profile) == true && (profile.LocalCost != null || profile.Free != null))
+                state.Unmodelled ??= $"the cost of a {made} the play makes changed, which a draw later this turn reads";
+            return;
+        }
+        var hand = holder.AutoHand;
+        var unplayable = holder.UnplayableHand;
+        if (hand is not { Count: > 0 } && unplayable is not { Count: > 0 }) return;
+        if (action.Of == CostsOf.Picked)
+        {
+            state.Unmodelled ??= PickedCostUnknown;
+            return;
+        }
+        string? unknown = null;
+        List<SimHandCard>? Changed(List<SimHandCard>? cards)
+        {
+            if (cards == null || unknown != null) return cards;
+            var result = new List<SimHandCard>(cards.Count);
+            foreach (var card in cards)
+            {
+                if (action.Type is { } type && card.Card?.Type != type)
+                {
+                    if (card.Card == null) unknown = CostChangeUnknown;
+                    result.Add(card);
+                    continue;
+                }
+                if (ChangedCost(card, action) is not { } changed)
+                {
+                    unknown = CostChangeUnknown;
+                    return cards;
+                }
+                result.Add(changed);
+            }
+            return result;
+        }
+        var newHand = Changed(hand);
+        var newUnplayable = Changed(unplayable);
+        if (unknown != null)
+        {
+            state.Unmodelled ??= unknown;
+            return;
+        }
+        var changedPlayer = state.MutablePlayer(player);
+        changedPlayer.AutoHand = newHand;
+        changedPlayer.UnplayableHand = newUnplayable;
+    }
+
+    /// <summary>
+    /// A hand card with a cost change on it (LocalCostModifier.Modify after its other modifiers, then at least 0), or null where its new cost isn't known
+    /// (a roll, a card read before the rule with no cost before global modifiers, a cost raised from 0 that may stand below it before the clamp).
+    /// </summary>
+    private static SimHandCard? ChangedCost(SimHandCard card, ChangeCostsAction action)
+    {
+        if (card.Cost == XCost) return card;
+        if (card.LocalCost is not { } cost) return null;
+        // Its cost below 0 before any modifier (Unplayable): GetWithModifiers gives it whatever its modifiers are, and SetToFree adds none (Canonical < 0).
+        if (cost < 0) return card;
+        switch (action.Change)
+        {
+            case CostChange.Free: return card.FreeCopy();
+            case CostChange.Set: return card.WithLocalCost(Math.Max(0, action.ReduceOnly ? Math.Min(cost, action.Amount) : action.Amount));
+            case CostChange.Add:
+                // A cost of 0 may be one below 0 before the clamp (an earlier modifier took more than it had): raised, what's left isn't known.
+                if (action.Amount > 0 && cost == 0) return null;
+                return card.WithLocalCost(Math.Max(0, action.ReduceOnly ? Math.Min(cost, cost + action.Amount) : cost + action.Amount));
+            default: return null;
+        }
+    }
+
+    internal const string PickedCostUnknown = "a cost change on the card you pick (your later decision), which an auto-play or a cost from your hand could meet this turn";
+    internal const string CostChangeUnknown = "a cost change on cards in your hand the simulator doesn't work out, which an auto-play or a cost from your hand could meet this turn";
+
     /// <summary>An X cost in a hand card's Cost (SimHandCard.Cost: SimpletonPower orders X costs last).</summary>
     private const int XCost = 999999999;
 }

@@ -204,6 +204,10 @@ public static partial class SimAdapter
                 case OtherStoreStep store:
                     into.Add(OtherStoreFrom(store, play));
                     break;
+                // A method called on another of the game's objects that changes it (decision #435): its translation, or unknown where it runs.
+                case OtherCallStep call:
+                    into.AddRange(OtherCallFrom(call, play));
+                    break;
             }
     }
 

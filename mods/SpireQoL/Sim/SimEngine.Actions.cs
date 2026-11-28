@@ -1501,7 +1501,7 @@ public static partial class SimEngine
     {
         var player = state.CurrentPlay?.Owner ?? Who.You;
         if (!PowersOf(state, player).Has(action.Power)) return;
-        if (SimModels.Get(action.Power.Name) is ReadModel read && read.SetNewestVar(state, player, action.Var, action.Value)) return;
+        if (SimModels.Get(action.Power.Name) is ReadModel read && read.SetNewestVar(state, player, action.Var, action.Value, action.Adds)) return;
         state.Unmodelled ??= $"{action.Power.Name}'s {action.Var} set by the play that applied it, which its model doesn't keep";
     }
 }

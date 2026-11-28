@@ -158,6 +158,24 @@ public sealed record OtherStoreStep(int Offset, string Property, ProgramValue On
     public override string ToString() => $"store {On}.{Property[(Property.LastIndexOf('.') + 1)..]} = {Value}" + When;
 }
 
+/// <summary>
+/// A method a card's play or a potion's use calls on another of the game's objects that changes it (decision #435, as decision #434 holds their
+/// stores): the method (Transfigure's CardEnergyCost.AddThisCombat, Abundance's CardModel.SetToFreeThisTurn), what it's called on and its arguments.
+/// A step the translation reads, or makes unknown; never nothing.
+/// </summary>
+public sealed record OtherCallStep(int Offset, CodeMember Method, ProgramValue On) : ProgramStep(Offset)
+{
+    public IReadOnlyList<ProgramValue> Values { get; init; } = Array.Empty<ProgramValue>();
+    /// <summary>
+    /// A power's own method's steps, as its code runs them on the power the call is on (The Bomb's SetDamage on the power its PowerCmd.Apply gave:
+    /// a store to its own Damage), its parameters what the call passes; empty for any other method (the game's, not followed).
+    /// </summary>
+    public IReadOnlyList<ProgramStep> Inner { get; init; } = Array.Empty<ProgramStep>();
+    /// <summary>The method by its class and name ("CardEnergyCost.AddThisCombat").</summary>
+    public string Name => Method.DeclaringType + "." + Method.Name;
+    public override string ToString() => $"call {On}.{Method.Name}({string.Join(", ", Values)})" + When;
+}
+
 /// <summary>Something the reader couldn't follow: the steps it holds or stands for aren't known.</summary>
 public sealed record UnknownStep(int Offset, string Reason) : ProgramStep(Offset)
 {
@@ -280,6 +298,7 @@ public static class PotionPrograms
             CreateStep create => create with { Values = create.Values.Select(value => value.Map(Target)).ToList() },
             StoreStep store => store with { Value = store.Value.Map(Target) },
             OtherStoreStep other => other with { On = other.On.Map(Target), Value = other.Value.Map(Target) },
+            OtherCallStep call => call with { On = call.On.Map(Target), Values = call.Values.Select(value => value.Map(Target)).ToList() },
             CommandStep command => command with
             {
                 Arguments = command.Arguments.Select(Argument).ToList(), Values = command.Values.Select(value => value.Map(Target)).ToList(),
@@ -535,6 +554,31 @@ public static class ProgramReader
         member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal)
         && member.Namespace.StartsWith("MegaCrit.Sts2.Core", StringComparison.Ordinal) && !member.Namespace.Contains(".Nodes", StringComparison.Ordinal)
         && !member.Namespace.Contains(".Bindings", StringComparison.Ordinal) && !member.DeclaringType.StartsWith('<') && member.ParameterTypes is not ["String"];
+
+    /// <summary>The reason an unknown step gives for a delegate the code keeps and runs ("a call to a delegate it keeps: stunMove").</summary>
+    public const string HeldDelegateReason = "a call to a delegate it keeps: ";
+
+    /// <summary>
+    /// A delegate's Invoke that acts: an Action's, or a Func's whose task the code awaits (Func&lt;IReadOnlyList&lt;Creature&gt;, Task&gt;: a move's code, its
+    /// result's GetAwaiter next), not a question (a filter's Func&lt;CardModel, bool&gt;, its answer used).
+    /// </summary>
+    internal static bool IsDelegateRun(CodeMember member, List<CodeOp> ops, int at) =>
+        member is { Kind: CodeMemberKind.Method, HasThis: true, Name: nameof(Action.Invoke), Namespace: "System" }
+        && (member.DeclaringType.StartsWith("Action", StringComparison.Ordinal)
+            || member.DeclaringType.StartsWith("Func", StringComparison.Ordinal) && at + 1 < ops.Count && ops[at + 1] is { IsCall: true, Member.Name: "GetAwaiter" });
+
+    /// <summary>
+    /// The model itself or a part of it its code reaches through its own properties (base.EnergyCost, base.DynamicVars.Damage): its own state, not
+    /// another object's. Its owner, its fight and what they hold are other objects.
+    /// </summary>
+    private static bool IsOwnPart(ProgramValue? value) => value switch
+    {
+        NamedValue { Name: "this" } => true,
+        StoredValue kept => IsOwnPart(kept.Value),
+        QueryValue { IsProperty: true, Name: "EnergyCost" or "DynamicVars" or "Keywords", Of: { } part } => IsOwnPart(part),
+        QueryValue { Name: "Item", Of: { } indexed } => IsOwnPart(indexed),
+        _ => false,
+    };
 
     /// <summary>The reason an unknown step gives for a store on another of the game's objects ("a store on another object: ExtraRunFields.TestSubjectKills").</summary>
     public const string OtherStoreReason = "a store on another object: ";
@@ -1271,11 +1315,39 @@ public static class ProgramReader
                     if (Acts(inner)) into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     continue;
                 }
+                // A method a card's play or a potion's use calls on another of the game's objects that changes it (decision #435: Transfigure's
+                // item.EnergyCost.AddThisCombat(1), Abundance's SetToFreeThisTurn on the card it made): a step naming it, what it's on and its arguments,
+                // which the translation reads or makes unknown. On the card itself or a part of it (Frantic Escape's base.EnergyCost.AddThisCombat(1)), its
+                // own state, as its stores are; on a card the code makes itself (Adaptive Strike's clone), a step too: a cost change on it is read. A
+                // power's own method (The Bomb's SetDamage on the power its PowerCmd.Apply gave) holds its steps as that power's code runs them.
+                if (IsPlayOrUse && instruction.OpCode != OpCodes.Newobj && IsGameChange(member) && flow.ReceiverValue(i, member.ParameterCount) is var calledOn
+                    && !IsOwnPart(calledOn))
+                {
+                    var values = flow.ArgumentValues(i, member);
+                    IReadOnlyList<ProgramStep> powerSteps = Array.Empty<ProgramStep>();
+                    if (IsPowerChange(member) && depth < MaxDepth && PowerMethod(member) is { } calledPower)
+                    {
+                        var passed = PassedTo(calledPower.Called, values);
+                        powerSteps = new Reader(calledPower.Owner, _read).Steps(calledPower.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
+                    }
+                    into.Add(new OtherCallStep(instruction.Offset, member, calledOn) { Condition = condition, Values = values, Inner = powerSteps });
+                    continue;
+                }
                 // A change a monster's code makes to one of the game's objects that no reading above names (IsGameChange: Tough Egg's
                 // MoveStateMachine.ForceCurrentState, Aeonglass's Wither.FakeUpgrade): a step named by its class and method, never dropped.
                 if ((IsMonsterModel || ForMonster) && instruction.OpCode != OpCodes.Newobj && IsGameChange(member))
                 {
                     into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
+                    continue;
+                }
+                // A delegate the code keeps and calls (CreatureCmd.Stun's wrapper: await stunMove(c), the move the stun holds; an Action or a Func that
+                // gives a task, not a question): what it runs is whatever was put there, which the code read doesn't say. An unknown step naming it,
+                // never nothing (decision #435); the simulation reads the stunned move it holds where it's the monster's own (SimAdapter.Performer).
+                // The model's own event raised (an event model's StateChanged): its handlers are what subscribed to it, the screen's.
+                if (IsDelegateRun(member, ops, i) && flow.ReceiverValue(i, member.ParameterCount) is var delegateHeld && delegateHeld is not LambdaValue
+                    && !(delegateHeld is QueryValue { Of: NamedValue { Name: "this" }, Name: var raised } && RaisesOwnEvent(raised)))
+                {
+                    into.Add(new UnknownStep(instruction.Offset, HeldDelegateReason + delegateHeld) { Condition = condition });
                     continue;
                 }
                 // A delegate whose code calls commands: the next command it's given to runs it (its Inner steps). One left over, or
@@ -1518,6 +1590,14 @@ public static class ProgramReader
             LoopStep loop => loop with { Body = loop.Body.Select(inner => AsPowers(inner, powerClass)).ToList() },
             _ => step,
         };
+
+        /// <summary>The model read, or a class it derives from, declares an event by this name (an event model's StateChanged).</summary>
+        private bool RaisesOwnEvent(string name)
+        {
+            for (var type = _card; type != null; type = type.BaseType)
+                if (type.GetEvent(name, All) != null) return true;
+            return false;
+        }
 
         /// <summary>A class the model read derives from (by name: the game's types may be read apart from the ones the mod runs with).</summary>
         private bool IsBaseOfModel(string name)
