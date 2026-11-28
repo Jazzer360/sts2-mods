@@ -51,15 +51,16 @@ public class DeathListenerTests
     public void TheHitThatKillsIsntToldToItsTarget()
     {
         // Decision #402: CreatureCmd.Damage's results loop tells AfterDamageReceived only `if (!result.WasTargetKilled || !originalTarget.IsDead)`, else
-        // the target is among the killed (both branches): SkittishPower.AfterDamageReceived never notes the hit that killed its owner.
+        // the target is among the killed (both branches): CurlUpPower.AfterDamageReceived never keeps the card whose hit killed its owner.
+        var curlUp = Assert.IsType<ReadModel>(SimModels.Get(PowerId.CurlUp.Name));
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 5, hits: 4), Enemy(id: 2, hp: 30, hits: 8) } };
-        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Skittish, 3);
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.CurlUp, 3);
         SimEngine.ApplyPlayTo(state, Strike(target: 1, damage: 9), out var after, out _);
         var dead = after[0].Enemy(id: 1)!;
         Assert.False(dead.Alive);
-        Assert.Equal(0, dead.Powers.DataOf(PowerId.Skittish));
-        // One it doesn't kill is told.
+        Assert.All(curlUp.OwnFields, field => Assert.Equal(0, SimEngine.FieldsOf(after[0], id: 1)[field.Key]));
+        // One it doesn't kill is told: it keeps the card, and curls up as the card's play ends (its AfterCardPlayed's block).
         SimEngine.ApplyPlayTo(state, Strike(target: 1, damage: 2), out var survived, out _);
-        Assert.NotEqual(0, survived[0].Enemy(id: 1)!.Powers.DataOf(PowerId.Skittish));
+        Assert.Equal(3, survived[0].Enemy(id: 1)!.Block);
     }
 }

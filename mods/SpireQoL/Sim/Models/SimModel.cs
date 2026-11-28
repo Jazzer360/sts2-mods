@@ -184,6 +184,36 @@ public sealed record AttackInfo(int Id, int Dealer, SimProps Props, SimCard? Car
 /// </summary>
 public sealed record DamageEvent(int? Dealer, int Target, SimProps Props, SimCard? Card, int Total, int Blocked, int Unblocked, bool Killed, bool FullyBlocked = false);
 
+/// <summary>
+/// One damage result of the attack in progress (AttackCommand.Results: one list per hit, one result per creature the hit landed on), as SimState keeps
+/// them (decision #421): the hit it's of, whom it landed on, the HP it took past block, and the results before it (null: it's the first).
+/// </summary>
+internal sealed record AttackResult(int Hit, int Receiver, int Unblocked, AttackResult? Earlier)
+{
+    /// <summary>The first result on <paramref name="receiver"/> (FirstOrDefault(SelectMany(command.Results, r =&gt; r), r =&gt; r.Receiver == receiver)), or null: none.</summary>
+    internal static AttackResult? FirstOn(AttackResult? latest, int receiver)
+    {
+        AttackResult? first = null;
+        for (var result = latest; result != null; result = result.Earlier)
+            if (result.Receiver == receiver) first = result;
+        return first;
+    }
+
+    /// <summary>
+    /// Mixes into a branch's key what a model can ask of the results (HookFact.AttackResultOn, AttackUnblockedOn: each creature's first result and the HP
+    /// it took), in no order: branches whose hits landed in another order but leave every first result the same are one.
+    /// </summary>
+    internal static void Hash(AttackResult? latest, ref BranchKey key)
+    {
+        if (latest == null) return;
+        var mixed = 0;
+        for (var result = latest; result != null; result = result.Earlier)
+            if (ReferenceEquals(FirstOn(latest, result.Receiver), result)) mixed += HashCode.Combine(result.Receiver, result.Unblocked);
+        key.Add(-91);
+        key.Add(mixed);
+    }
+}
+
 /// <summary>What a creature id names (Who.KindOf); None: no creature (Who.None). Pet: a pet the simulator keeps other than your Osty (Who.PetOf).</summary>
 public enum CreatureKind { You, Teammate, YourOsty, Enemy, None, Pet }
 
@@ -291,6 +321,12 @@ public abstract class SimModel
     /// later plays (SimPlay.Upgraded).
     /// </summary>
     public virtual bool UpgradesCardInPlay => false;
+
+    /// <summary>
+    /// Its code asks the attack's results (decision #421: HookFact.AttackResultOn, AttackUnblockedOn): an attack keeps them (SimState.AttackResults) only
+    /// while a listener asks, so a fight with none keeps no record and merges its branches as before.
+    /// </summary>
+    public virtual bool ReadsAttackResults => false;
 
     /// <summary>
     /// A power each application of which is a copy of its own, with its own amount and values (PowerInstanceType.Instanced: each

@@ -191,7 +191,7 @@ power ShroudPower: AfterPowerAmountChanged: read
 power SicEmPower: AfterDamageGiven: read | AfterSideTurnEnd: read
 power SignalBoostPower: AfterModifyingCardPlayCount: read | ModifyCardPlayCount: read
 power SimpletonPower: AfterAutoPostPlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPostPlayPhaseEntered
-power SkittishPower: AfterAttack: gap: tests FirstOrDefault(SelectMany(command.Results, r => r), r => r.Receiver == this.Owner) | AfterSideTurnEnd: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
+power SkittishPower: AfterAttack: read | AfterSideTurnEnd: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power SleightOfFleshPower: AfterPowerAmountChanged: read
 power SlipperyPower: AfterDamageReceived: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | ModifyHpLostAfterOsty: read
 power SlothPower: BeforeCardPlayed: read | BeforeSideTurnStart: read | ShouldPlay: gap: the simulator runs no read model's ShouldPlay
@@ -215,7 +215,7 @@ power StranglePower: AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCard
 power StratagemPower: AfterShuffle: gap: a pick
 power StretchPower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyBlockAdditive: read
 power SubroutinePower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
-power SuckPower: AfterAttack: gap: the value command.TargetSide
+power SuckPower: AfterAttack: gap: tests Any(each, r => r.UnblockedDamage > 0)
 power SummonNextTurnPower: AfterPlayerTurnStart: unknown where it runs: gap: tests this.AmountOnTurnStart
 power SurprisePower: AfterDeath: gap: sets PowerModel.Target where the reader reads no store | ShouldStopCombatFromEnding: read
 power SurroundedPower: AfterDeath: gap: tests All(this.Owner.CombatState.HittableEnemies, e => e.HasPower<BackAttackLeftPower>()) | BeforeCardPlayed: gap: tests cardPlay.Target | BeforePotionUsed: gap: tests target | ModifyDamageMultiplicative: read

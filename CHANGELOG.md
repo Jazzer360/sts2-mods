@@ -39,6 +39,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The play audit no longer reports your Vigor spent when a skill's discard sets off an attack you picked (Hidden Daggers discarding a Sly Ricochet, which plays itself).
 - Intent Forecast: the Test Subject's Multi Claw after a Multi Claw hits once more, as the game's does (8×4 then 8×5, where the forecast said 8×4 both times).
 - Intent Details and Intent Forecast: the buffs and debuffs in an intent's corner sit a little lower, clear of the number of the intent above them in the forecast's column.
+- Proc Tags and the turn forecast work again from the board when an enemy's or your power changes only what it keeps to itself (Curl Up's card it waits on, a power's once-a-turn flag), where they kept the result from before.
+- The play audit no longer expects Skittish to flash when it gains its block: the game shows no flash for it.
 
 ### Spire QoL 2.0.1
 #### Changed

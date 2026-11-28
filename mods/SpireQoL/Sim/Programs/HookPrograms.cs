@@ -454,6 +454,13 @@ public enum HookFact
     SourceCardId,
     /// <summary>The attack is a card's (command.ModelSource is CardModel): the simulator's attacks are card plays', so whether it has a card.</summary>
     AttackFromCard,
+    /// <summary>
+    /// The attack has a result on the creature named in Creature (FirstOrDefault(SelectMany(command.Results, r =&gt; r), r =&gt; r.Receiver == creature) != null:
+    /// Skittish's): one of its hits landed on it (SimState.AttackResults, decision #421).
+    /// </summary>
+    AttackResultOn,
+    /// <summary>The HP the attack's first result on the creature named in Creature took past block (that result's UnblockedDamage), 0 for none.</summary>
+    AttackUnblockedOn,
     /// <summary>The id of a creature the code names (Creature), as a model keeps it (the attacker of the attack it keeps); Who.None for none.</summary>
     CreatureId,
     /// <summary>

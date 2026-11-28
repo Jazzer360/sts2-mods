@@ -103,6 +103,7 @@ public class SimKeyCoverageTests
         if (type == typeof(SimPileAutoPlays)) return v is SimPileAutoPlays { ExhaustCards: not null } ? null : new SimPileAutoPlays(new[] { "probe" }) { ExhaustCards = new List<SimDrawCard> { new("probe") } };
         if (type == typeof(SimDrawPile)) return new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("probe"), Count: 2) } };
         if (type == typeof(SimDrawCard)) return new SimDrawCard("probe");
+        if (type == typeof(AttackResult)) return new AttackResult(Hit: 0, Receiver: 0, Unblocked: 4, (AttackResult?)v);
         if (type == typeof(SimStunnedMove)) return new SimStunnedMove(((SimStunnedMove?)v)?.Name + "x", (state, _) => new[] { state });
         if (type == typeof(List<SimEnemy>) || type == typeof(List<SimPlayer>) || type == typeof(SimPlayer)) return null; // their fields are checked one by one
         return null;

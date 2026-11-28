@@ -569,6 +569,7 @@ public static partial class SimEngine
         // DamageResult.WasFullyBlocked (CreatureCmd.GetDamageResults): not Unblockable, block before it or block that took some, no HP past the pipeline.
         var fullyBlocked = !props.Has(SimProps.Unblockable) && (hadBlock || absorbed > 0) && toHp == 0;
         var hit = new DamageEvent(dealer, enemy.Id, props, card, absorbed + Math.Min(toHp, Math.Max(0, hpBefore)), absorbed, toHp, hpBefore > 0 && enemy.Hp <= 0, fullyBlocked);
+        RecordAttackResult(state, enemy.Id, toHp);
         if (props.IsPoweredAttack() && dealer is Who.You or Who.YourOsty) BiggestHit(state, hit.Total);
         var result = new DeferredHit(enemy, hit, blockBroken, dealer);
         if (deferred != null) deferred.Add(result);
@@ -620,8 +621,22 @@ public static partial class SimEngine
         }
         else toHp = 0;
         state.AttackDealt += absorbed + toHp;
+        RecordAttackResult(state, enemy.Id, toHp);
         if (props.IsPoweredAttack() && dealer is Who.You or Who.YourOsty) BiggestHit(state, absorbed + Math.Min(toHp, Math.Max(0, hpBefore)));
         return toHp;
+    }
+
+    /// <summary>
+    /// A damage result of the attack in progress (decision #421: AttackCommand.Results, what its AfterAttack listeners read), on <paramref name="receiver"/>
+    /// at its current hit, with the HP it took past block; none outside an attack, or while no listener asks them (SimModel.ReadsAttackResults).
+    /// </summary>
+    internal static void RecordAttackResult(SimState state, int receiver, int unblocked)
+    {
+        if (state.CurrentAttack == 0) return;
+        var asked = false;
+        foreach (var (model, _) in Listeners(state))
+            if (model.ReadsAttackResults) { asked = true; break; }
+        if (asked) state.AttackResults = new AttackResult(state.CurrentHit, receiver, unblocked, state.AttackResults);
     }
 
     /// <summary>
@@ -902,6 +917,7 @@ public static partial class SimEngine
     /// </summary>
     private static void PlayerDamaged(SimState state, int player, int? dealer, SimProps props, int blocked, int lost, SimCard? card, bool fullyBlocked)
     {
+        RecordAttackResult(state, player, lost);
         var listeners = Listeners(state);
         if (listeners.Count == 0) return;
         var hit = new DamageEvent(dealer, player, props, card, blocked + lost, blocked, lost, Killed: false, fullyBlocked);
@@ -1038,6 +1054,7 @@ public static partial class SimEngine
     /// </summary>
     private static void PetDamaged(SimState state, int pet, int? dealer, SimProps props, SimCard? card, int lost, bool killed)
     {
+        RecordAttackResult(state, pet, lost);
         if (Listeners(state).Count == 0) return;
         var hit = new DamageEvent(dealer, pet, props, card, lost, Blocked: 0, Unblocked: lost, Killed: killed);
         foreach (var (model, owner) in Listeners(state)) model.AfterDamageGiven(state, owner, hit);
@@ -1893,6 +1910,7 @@ public static partial class SimEngine
                 {
                     state.AttackSerial++;
                     state.CurrentAttack = state.AttackSerial;
+                    state.AttackResults = null;
                     attack = new AttackInfo(state.AttackSerial, enemy.Id, SimProps.Move, Card: null);
                     EnemyAttackHook(state, nameof(SimModel.BeforeAttack), attack);
                 }
@@ -1916,6 +1934,7 @@ public static partial class SimEngine
                 if (attack == null) return;
                 EnemyAttackHook(state, nameof(SimModel.AfterAttack), attack);
                 state.CurrentAttack = 0;
+                state.AttackResults = null;
             }
             if (enemy.Move == null) Attack(firstHit: 0, HitCount(enemy));
             else

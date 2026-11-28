@@ -39,6 +39,7 @@ public static partial class SimEngine
     private static void TellOstyHit(SimState state, int player, int? dealer, SimProps props, SimCard? card, int lost, bool killed)
     {
         if (lost > 0) foreach (var (model, o) in Listeners(state)) model.AfterOstyHpLost(state, o, player, lost);
+        RecordAttackResult(state, Who.OstyOf(player), lost);
         if (Listeners(state).Count > 0)
         {
             var hit = new DamageEvent(dealer, Who.OstyOf(player), props, card, lost, Blocked: 0, Unblocked: lost, Killed: killed);

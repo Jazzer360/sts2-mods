@@ -664,12 +664,14 @@ public static partial class SimEngine
             branch.CurrentAttack = branch.AttackSerial;
             branch.AttackDealt = 0;
             branch.AttackKilled = false;
+            branch.AttackResults = null;
         });
         AttackInfo Info(SimState state) => new(state.CurrentAttack, state.CurrentPlay?.Owner is { } playOwner && !at.ByOsty ? playOwner : dealer, at.Damage.Props, state.CurrentPlay?.Card);
         HookStep(branches, nameof(SimModel.BeforeAttack), (model, owner, branch) => model.BeforeAttack(branch, owner, Info(branch)));
         for (var i = 0; i < mostHits; i++)
         {
             var hit = i;
+            branches.Do(branch => branch.CurrentHit = hit);
             switch (at.Mode)
             {
                 case SimPlay.Target.Single:
@@ -698,7 +700,7 @@ public static partial class SimEngine
                 var owner = branch.CurrentPlay?.Owner ?? Who.You;
                 return branch.AttackDealt > 0 ? ApplyAndTell(branch, owner, owner, PowerId.Stretch, branch.AttackDealt, debuff: false) : new[] { branch };
             });
-        branches.Do(branch => branch.CurrentAttack = 0);
+        branches.Do(branch => { branch.CurrentAttack = 0; branch.AttackResults = null; });
 
         // One hit on every hittable enemy; with RepeatPerKill (Echoing Slash), one more round per enemy it killed.
         IEnumerable<SimState> HitAllRound(SimState state, int rounds)

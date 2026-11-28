@@ -111,6 +111,10 @@ public sealed class ReadModel : SimModel
     public override bool UpgradesCardInPlay => _upgradesCardInPlay;
     private readonly bool _upgradesCardInPlay;
 
+    /// <summary>Its code asks the attack's results (a HookFactValue of AttackResultOn or AttackUnblockedOn: decision #421).</summary>
+    public override bool ReadsAttackResults => _readsAttackResults ??= Spec.Values().OfType<HookFactValue>().Any(fact => fact.Fact is HookFact.AttackResultOn or HookFact.AttackUnblockedOn);
+    private bool? _readsAttackResults;
+
     /// <summary>The state its damage terms read (its Modify hooks' returns' fields: Slow's SlowAmount): a play that changes it acts on that play.</summary>
     private readonly HashSet<string> _termFields;
 
@@ -506,8 +510,7 @@ public sealed class ReadModel : SimModel
             // A power an attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play too (decision #228).
             // A play that changes the state its damage term reads (Slow's SlowAmount++ on every card) acts on that play too (decision #229).
             var acts = step is DrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or StunStep or MonsterStateStep or KillStep or KillEachStep
-                || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep
-                // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
+                || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep                // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
             // An enchantment's effects are its card's (no tab of its own, nothing in the play log: its card's play shows them).
             var fires = firstRound && acts && Spec.Kind != ModelKind.Enchantment && !firing.Any(earlier => Equals(earlier.When, step.When));
@@ -2672,6 +2675,13 @@ public sealed class ReadModel : SimModel
             case HookFact.AttackCardId: return (in HookArgs args) => args.Attack?.Card?.HandId ?? 0;
             case HookFact.SourceCardId: return (in HookArgs args) => (args.Damage?.Card ?? args.Hit?.Card)?.HandId ?? 0;
             case HookFact.AttackFromCard: return (in HookArgs args) => args.Attack?.Card != null ? 1m : 0m;
+            // The attack's first result on a creature (decision #421: SimState.AttackResults, what its hits left so far, the attack's own once it's done).
+            case HookFact.AttackResultOn or HookFact.AttackUnblockedOn:
+            {
+                var creature = CreatureNamed(fact);
+                var unblocked = fact.Fact == HookFact.AttackUnblockedOn;
+                return (in HookArgs args) => AttackResult.FirstOn(args.State.AttackResults, CreatureOf(in args, creature)) is { } first ? unblocked ? first.Unblocked : 1m : 0m;
+            }
             case HookFact.CreatureIsPet:
             {
                 var creature = CreatureNamed(fact);

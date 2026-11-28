@@ -296,6 +296,7 @@ public static partial class ReadModels
         RelicId.Shuriken.Name,
         PowerId.SicEm.Name,
         PowerId.SignalBoost.Name,
+        PowerId.Skittish.Name,
         PowerId.SleightOfFlesh.Name,
         PowerId.Slippery.Name,
         PowerId.Slow.Name,

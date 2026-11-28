@@ -836,7 +836,13 @@ public static class HookReader
     internal static bool HelpsOwnerOf(IReadOnlyList<HookProgram> programs) =>
         programs.Where(program => program.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed)
             .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps())
-            .Any(step => step is GainBlockStep or ApplyPowerStep { Target: HookTarget.Owner, Debuff: false } && !Needs(step.When, HookFact.PlayIsOwners));
+            .Any(step => step is GainBlockStep or ApplyPowerStep { Target: HookTarget.Owner, Debuff: false } && !Needs(step.When, HookFact.PlayIsOwners))
+        // An AfterAttack that helps its owner on an attack that hit it (decision #421: Skittish's block once a card's attack's first result on it took HP
+        // past block): the attack's results on its owner asked, so it's another's attack setting it off (Vigor's and Bone Flute's are their owner's own).
+        || programs.Where(program => program.Hook == HookName.AfterAttack)
+            .Any(program => new ModelSpec("", ModelKind.Power, new[] { program }) is var spec
+                && spec.Values().Any(value => value is HookFactValue { Fact: HookFact.AttackResultOn or HookFact.AttackUnblockedOn, Creature.Who: HookWho.Owner })
+                && spec.Steps().Any(step => step is GainBlockStep or ApplyPowerStep { Target: HookTarget.Owner, Debuff: false }));
 
     /// <summary>
     /// A play sets off something that hurts the model's owner: a play hook's debuff on its owner (Tender's Strength and Dexterity
@@ -1576,6 +1582,24 @@ public static class HookReader
         /// <summary>A field of its own data that holds an attack ("Data.commandToModify", its Data class's AttackCommand field).</summary>
         private bool HoldsAnAttack(string field) => field.StartsWith(ProgramReader.OwnDataPrefix, StringComparison.Ordinal)
             && Procs.CardCode.NestedTypes(_type).Any(nested => nested.GetField(field[ProgramReader.OwnDataPrefix.Length..], Declared)?.FieldType.Name == "AttackCommand");
+
+        /// <summary>
+        /// The creature whose first result of the attack a value is (decision #421): FirstOrDefault(SelectMany(command.Results, r =&gt; r), r =&gt; r.Receiver ==
+        /// creature), kept in a local or not, the creature one the code names (CreatureOf); null for anything else.
+        /// </summary>
+        private HookCreature? AttackResultOn(ProgramValue value)
+        {
+            if (Unstored(value) is not QueryValue { Type: "Enumerable", Name: "FirstOrDefault", Arguments: [var results, LambdaValue match] }
+                || Unstored(results) is not QueryValue { Type: "Enumerable", Name: "SelectMany", Arguments: [QueryValue { Name: "Results", Of: { } attackOf }, LambdaValue flatten] }
+                || !IsAttack(attackOf)) return null;
+            // Each hit's list of results, flattened as it is (r => r).
+            if (flatten.Body.Terms is not [[{ Holds: true, Test: ParameterValue { Name: var flattened } }]] || flattened != flatten.Parameter) return null;
+            // The result whose receiver is the creature (r => r.Receiver == creature, either way round).
+            if (match.Body.Terms is not [[{ Holds: true, Test: CompareValue { Op: Comparison.Equal } compare }]]) return null;
+            bool IsReceiver(ProgramValue side) => side is QueryValue { Name: "Receiver", Of: ParameterValue { Name: var result } } && result == match.Parameter;
+            var other = IsReceiver(compare.Left) ? compare.Right : IsReceiver(compare.Right) ? compare.Left : null;
+            return other == null ? null : CreatureOf(other);
+        }
 
         /// <summary>The attack's card (command.ModelSource, or it as a card: command.ModelSource is CardModel cardModel).</summary>
         private bool IsAttackCard(ProgramValue value) => Unstored(value) switch
@@ -2781,6 +2805,12 @@ public static class HookReader
                 // attacks are its plays', each a card's.
                 case var attackSource when IsAttackCard(attackSource):
                     return new HookFactValue(HookFact.AttackFromCard);
+                // The attack's first result on a creature the code names, tested as there (Skittish's damageResult != null: decision #421).
+                case var resultOn when AttackResultOn(resultOn) is { } receiver:
+                    return CreatureFact(HookFact.AttackResultOn, receiver);
+                // The HP that result took past block, tested as true or false (Skittish's damageResult.UnblockedDamage != 0).
+                case QueryValue { Name: "UnblockedDamage", Of: { } firstResult } when AttackResultOn(firstResult) is { } unblockedOn:
+                    return new HookMath(HookOperation.NotEqual, CreatureFact(HookFact.AttackUnblockedOn, unblockedOn), new HookConstant(0m));
                 case CompareValue compare:
                     return Compare(compare);
                 // An enchantment's status tested as true or false (Normal is 0: Swift's and Sown's status == Normal): its state, not 0.
@@ -3092,6 +3122,10 @@ public static class HookReader
                     holds = CreatureFact(HookFact.CreatureOnEndingSide, leftSide);
                 else if (compare.Right is ConstantValue side && EnumName(_type.Assembly, "CombatSide", side.Value) is { } sideName)
                     holds = sideName == "Player" ? CreatureFact(HookFact.CreatureOnPlayersSide, leftSide) : Not(CreatureFact(HookFact.CreatureOnPlayersSide, leftSide));
+                // The side an attack targets (command.TargetSide: decision #421): its single target's side, or its attacker's opponents' (AttackCommand's
+                // Targeting and TargetingAllOpponents). Every attack the simulator makes is at its attacker's opponents, so it's the side the attacker isn't on.
+                else if (compare.Right is QueryValue { Name: "TargetSide", Of: { } attackOf } && IsAttack(attackOf))
+                    holds = Not(CreatureFact(HookFact.SameSide, leftSide) with { Other = new HookCreature(HookWho.Attacker) });
             }
             else if (compare.Right is QueryValue { Name: "Side" } && compare.Left is not QueryValue { Name: "Side" })
                 return CreatureCompare(compare with { Left = compare.Right, Right = compare.Left });
@@ -3423,6 +3457,11 @@ public static class HookReader
                 // The HP a hit took past block (result.UnblockedDamage).
                 case QueryValue { Name: "UnblockedDamage", Of: ParameterValue { Name: "result" } or NamedValue { Name: "result" } } when _hook is "AfterDamageGiven" or "AfterDamageReceived":
                     return new HookFactValue(HookFact.HitUnblocked);
+                // The attack's first result on a creature the code names: there or not (compared with null), and the HP it took past block (decision #421).
+                case var resultThere when AttackResultOn(resultThere) is { } resultReceiver:
+                    return CreatureFact(HookFact.AttackResultOn, resultReceiver);
+                case QueryValue { Name: "UnblockedDamage", Of: { } resultOf } when AttackResultOn(resultOf) is { } unblockedReceiver:
+                    return CreatureFact(HookFact.AttackUnblockedOn, unblockedReceiver);
                 // A creature's HP (target.CurrentHp: Shriek's threshold), the creature one the hook's code names.
                 case QueryValue { Name: "CurrentHp", Of: { } hpOf } when CreatureOf(hpOf) is { } withHp:
                     return CreatureFact(HookFact.CreatureHp, withHp);

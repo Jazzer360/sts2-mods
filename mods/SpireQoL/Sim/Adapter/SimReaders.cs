@@ -78,7 +78,6 @@ public static class SimReaders
                 data = power.Applier is { } nextCreature && idOf(nextCreature) is { } taId && Who.TeammateIndex(taId) is var teammateIndex and >= 0 and < 7 ? Math.Min(15, amount) << (4 * teammateIndex) : 0;
                 amount = Math.Max(1, amount);
                 break;
-            case nameof(SkittishPower): data = Sts2State.Private(power, "HasGainedBlockThisTurn", fallback: false) ? Models.SkittishPower.UsedThisTurn : 0; break;
             case nameof(SurroundedPower): data = Sts2State.Private<object?>(power, "Facing", fallback: null)?.ToString() == "Left" ? Models.SurroundedPower.FacingLeft : Models.SurroundedPower.FacingRight; break;
             // The players covering it, over every copy (one per Intercept played on it): a bit each. A loop: a lambda here capturing idOf made a
             // closure on every read of every power (the board probe reads each power every frame: a dev review's steady garbage).
@@ -482,6 +481,58 @@ public static class SimReaders
         }
         return fields;
     }
+
+    /// <summary>
+    /// A read model's own field (OwnFields: "Data.hasGainedBlockThisTurn", a plain field or property of its own) as a number read with no allocation,
+    /// for the board probe's hash each frame (decision #421: a read model's state a change of which the probe must see, as it saw a hand-written model's
+    /// Data): a number or a flag as itself, anything else by its identity. Compiled once per class and field; null for a field it can't follow (a
+    /// path through another object, a member it doesn't find).
+    /// </summary>
+    internal static Func<AbstractModel, int>? FieldHasher(Type modelType, string field) => FieldHashers.GetOrAdd((modelType, field), key =>
+    {
+        try
+        {
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var model = System.Linq.Expressions.Expression.Parameter(typeof(AbstractModel), "model");
+            System.Linq.Expressions.Expression owner = System.Linq.Expressions.Expression.Convert(model, key.Model);
+            var name = key.Field;
+            if (name.StartsWith(Procs.Programs.ProgramReader.OwnDataPrefix, StringComparison.Ordinal))
+            {
+                name = name[Procs.Programs.ProgramReader.OwnDataPrefix.Length..];
+                if (name.Contains('.', StringComparison.Ordinal) || typeof(PowerModel).GetField("_internalData", members) is not { } dataField || !typeof(PowerModel).IsAssignableFrom(key.Model)) return null;
+                var dataType = Procs.CardCode.NestedTypes(key.Model).FirstOrDefault(nested => nested.GetField(name, members) != null);
+                if (dataType == null) return null;
+                var data = System.Linq.Expressions.Expression.Field(System.Linq.Expressions.Expression.Convert(model, typeof(PowerModel)), dataField);
+                var typed = System.Linq.Expressions.Expression.TypeAs(data, dataType);
+                var read = Number(System.Linq.Expressions.Expression.PropertyOrField(typed, name));
+                var body = System.Linq.Expressions.Expression.Condition(System.Linq.Expressions.Expression.Equal(typed, System.Linq.Expressions.Expression.Constant(null, dataType)),
+                    System.Linq.Expressions.Expression.Constant(0), read);
+                return System.Linq.Expressions.Expression.Lambda<Func<AbstractModel, int>>(body, model).Compile();
+            }
+            if (name.Contains('.', StringComparison.Ordinal) || name.StartsWith(HookReader.VarFieldPrefix, StringComparison.Ordinal)) return null;
+            if (key.Model.GetProperty(name, members) == null && key.Model.GetField(name, members) == null) return null;
+            return System.Linq.Expressions.Expression.Lambda<Func<AbstractModel, int>>(Number(System.Linq.Expressions.Expression.PropertyOrField(owner, name)), model).Compile();
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+
+        // A number or a flag as an int, an enum by its value, anything else by its identity (null: 0).
+        static System.Linq.Expressions.Expression Number(System.Linq.Expressions.Expression value)
+        {
+            var type = value.Type;
+            if (type == typeof(bool)) return System.Linq.Expressions.Expression.Condition(value, System.Linq.Expressions.Expression.Constant(1), System.Linq.Expressions.Expression.Constant(0));
+            if (type == typeof(int)) return value;
+            if (type.IsEnum || type == typeof(long) || type == typeof(short) || type == typeof(byte) || type == typeof(decimal)) return System.Linq.Expressions.Expression.Convert(value, typeof(int));
+            if (!type.IsValueType)
+                return System.Linq.Expressions.Expression.Call(typeof(System.Runtime.CompilerServices.RuntimeHelpers).GetMethod(nameof(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode), new[] { typeof(object) })!,
+                    System.Linq.Expressions.Expression.Convert(value, typeof(object)));
+            throw new InvalidOperationException($"a field of type {type.Name}");
+        }
+    });
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Model, string Field), Func<AbstractModel, int>?> FieldHashers = new();
 
     /// <summary>
     /// A read model's field on the game's object: its own, a plain field of its own data ("Data.etherealCount": its _internalData's), or one of

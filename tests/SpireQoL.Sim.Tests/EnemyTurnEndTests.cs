@@ -216,7 +216,10 @@ public class EnemyTurnEndTests
     {
         // SkittishPower.AfterSideTurnEnd: side != base.Owner.Side clears HasGainedBlockThisTurn as your turn ends, not as its own does.
         var state = Fight(Attacker(id: 0, hp: 40, hit: 4));
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Skittish, amount: 5, data: Models.SkittishPower.UsedThisTurn);
-        Assert.Equal(0, AfterTheTurn(state).Enemy(id: 0)!.Powers.DataOf(PowerId.Skittish) & Models.SkittishPower.UsedThisTurn);
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Skittish, amount: 5);
+        var skittish = Assert.IsType<ReadModel>(SimModels.Get(PowerId.Skittish.Name));
+        foreach (var (_, key) in skittish.OwnFields) SimEngine.SetField(state, id: 0, key, value: 1);
+        var after = AfterTheTurn(state);
+        Assert.All(skittish.OwnFields, field => Assert.Equal(0, SimEngine.FieldsOf(after, id: 0)[field.Key]));
     }
 }

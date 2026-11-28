@@ -1249,8 +1249,13 @@ public sealed class SimState
     /// <summary>The card play being resolved (its hooks and actions read it), and the attack in progress (Vigor, Aim...).</summary>
     internal SimCardPlay? CurrentPlay;
     internal int AttackSerial, CurrentAttack;
-    /// <summary>The hit of an enemy's attack being dealt (its index: every player takes it before the next), while the enemy turn runs it (Suck's hits).</summary>
+    /// <summary>The hit of the attack in progress being dealt (its index: every target takes it before the next), an enemy's or a card's (Suck's hits).</summary>
     internal int CurrentHit;
+    /// <summary>
+    /// The attack in progress's results so far (AttackCommand.Results: decision #421), the latest first: each damage result of its hits, whom it landed on
+    /// and the HP it took past block. Null outside an attack and before its first result; shared by copies (never changed, only added to).
+    /// </summary>
+    internal AttackResult? AttackResults;
     /// <summary>The enemy turn is under way (the players' side's turn is over: Inferno doesn't react).</summary>
     internal bool EnemyTurnNow;
     /// <summary>
@@ -1359,13 +1364,14 @@ public sealed class SimState
 
     /// <summary>What a card play inside another (an auto-play) puts aside and gives back: the outer play's own scratch.</summary>
     internal readonly record struct PlayFrame(SimCardPlay? Play, CardEventCounts Events, int BlockGains, int Attack, int Taken, NamedCounts Matching, bool Killed, NamedCounts Tests,
-        int PlayCount, SimResultLocation Location, CardChanges Changes);
+        int PlayCount, SimResultLocation Location, CardChanges Changes, AttackResult? Results);
 
-    internal PlayFrame SaveFrame() => new(CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges);
+    internal PlayFrame SaveFrame() =>
+        new(CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults);
 
     internal void RestoreFrame(PlayFrame frame) =>
-        (CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges) =
-        (frame.Play, frame.Events, frame.BlockGains, frame.Attack, frame.Taken, frame.Matching, frame.Killed, frame.Tests, frame.PlayCount, frame.Location, frame.Changes);
+        (CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults) =
+        (frame.Play, frame.Events, frame.BlockGains, frame.Attack, frame.Taken, frame.Matching, frame.Killed, frame.Tests, frame.PlayCount, frame.Location, frame.Changes, frame.Results);
 
     /// <summary>The listeners (SimEngine.Listeners) and the power and relic sets they were built from: rebuilt when one changes.</summary>
     internal List<(SimModel Model, int Owner)>? ListenerCache;
@@ -1565,6 +1571,8 @@ public sealed class SimState
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
         // Mid-evoke (before AfterOrbEvoked), branches whose evoke hit different enemies stay apart.
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
+        // Mid-attack (before AfterAttack), branches whose hits landed differently stay apart (decision #421: its results).
+        AttackResult.Hash(AttackResults, ref key);
         // What a take in the play took and what's left for the next (decision #189): a later play reads them.
         key.Add(PlayTaken); TakeMatching.Hash(ref key);
         // What the play's conditions read later (decision #190): the last attack's kill, the code's tests already asked.
@@ -1591,6 +1599,7 @@ public sealed class SimState
     {
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
+        AttackResult.Hash(AttackResults, ref key);
         key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);
