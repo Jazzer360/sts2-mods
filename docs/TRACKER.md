@@ -649,6 +649,7 @@ Decompiled and diffed against v0.111.0 (`~/git/sts2-decompiled`, one commit per 
 ---
 
 ## 17. Open display decisions (2026-11-10, from play testing)
+- [ ] A dead Decimillipede segment's later turns in the Intent Forecast (it revives, decision #431; the projection reads only living enemies): a column under the dead segment. The owner, 2026-11-28: not now.
 
 - [~] **Showing deaths that happen anyway** → Death Skull (in test). Example: Punch Construct at 2 HP with your orbs about to finish it at end of turn: no skull on your attacks (the lethal tab means "this card makes the kill happen"), but now a skull beside its HP. Branch weights in the simulator give the chance when a roll decides it.
 - [ ] Multiplayer: confirm in a co-op game that the end-of-turn check compares the last frame after every player has ended.
