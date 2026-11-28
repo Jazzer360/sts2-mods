@@ -931,6 +931,26 @@ public sealed record SimPick(HandCardKey Card, [property: JsonConverter(typeof(C
 public readonly record struct SimChoice(long Point, int Option, int Options);
 
 /// <summary>
+/// What one option of a pick is (SimEngine.Choose), so the play audit can tell which one you made once the game shows it (decision #438): cards of
+/// your hand by their ids (the copies the simulation follows alike, one option), or a card by its draw-pile profile (SimDrawCard.Key). In a pick's
+/// options, null is another card: one the simulation doesn't follow.
+/// </summary>
+public sealed record SimChoiceOption(IReadOnlyList<int>? HandIds, string? Profile)
+{
+    public static SimChoiceOption InHand(IReadOnlyList<int> handIds) => new(handIds, Profile: null);
+    public static SimChoiceOption OfProfile(string profile) => new(HandIds: null, profile);
+
+    /// <summary>The card picked is this option's.</summary>
+    internal bool Is(SimPickedCard card) => HandIds != null ? HandIds.Contains(card.HandId) : card.Profile != null && card.Profile == Profile;
+}
+
+/// <summary>
+/// A card the game shows you picked inside a play (the play audit's, from the game's log of each choice: decision #438): its id in your hand
+/// (SimAdapter.HandId) and its draw-pile profile as the board was read (null where it wasn't read: a card made during the play).
+/// </summary>
+public readonly record struct SimPickedCard(int HandId, string? Profile);
+
+/// <summary>
 /// What a hand card is to the simulator (SimHandCard.Key): its name, and a digest of everything else it holds. Two copies with one
 /// key play the same in every way the simulator follows (decision #140).
 /// </summary>
@@ -1124,6 +1144,15 @@ public sealed class SimState
     /// then a roll's). Part of the key, so branches of different options never merge. Never changed in place (shared between clones).
     /// </summary>
     [JsonIgnore] public IReadOnlyList<SimChoice> Choices = Array.Empty<SimChoice>();
+    /// <summary>
+    /// The picks the game shows you made inside the play, each the cards one choice took, in the order they were made: the play audit's (decision #438),
+    /// null in every prediction shown. Where they're known, a pick follows only the options they match (SimEngine.Choose), so the outcome is the play
+    /// as you picked it. Never changed in place (shared between clones).
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<IReadOnlyList<SimPickedCard>>? MadePicks;
+    /// <summary>How far this branch's picks have matched MadePicks: the choice its last option was found in, and that choice's cards matched (a bit each).</summary>
+    [JsonIgnore] public int MadePickAt;
+    [JsonIgnore] public long MadePickUsed;
     /// <summary>The biggest powered hit (blocked plus HP lost) of the play so far (Mighty Wings).</summary>
     public int PlayBiggestHit;
     /// <summary>
@@ -1511,6 +1540,20 @@ public sealed class SimState
     }
 
     /// <summary>
+    /// A copy of this start with the picks the game shows you made inside the play (decision #438: the play audit's), so its run follows only the options
+    /// they match; this one where there are none.
+    /// </summary>
+    public SimState WithMadePicks(IReadOnlyList<IReadOnlyList<SimPickedCard>> made)
+    {
+        if (made.Count == 0) return this;
+        var picked = Clone();
+        picked.MadePicks = made;
+        picked.MadePickAt = 0;
+        picked.MadePickUsed = 0;
+        return picked;
+    }
+
+    /// <summary>
     /// A copy without the cards in teammates' hands (decision #25: what's shown uses only what you can see).
     /// Their hand size stays (it's on screen: Cloak Clasp, Screaming Flagon, Regret's amount); the cards
     /// that act from their hand at end of turn (Burn, Decay, Regret) and their Ethereal cards (which exhaust: Feel No
@@ -1685,6 +1728,8 @@ public sealed class SimState
     /// <summary>The picks made (Choices: decision #437), each its point and option: branches of different options stay apart.</summary>
     private void HashChoices(ref BranchKey key)
     {
+        // Where the picks you made are known (the play audit's: decision #438), branches that matched them differently stay apart.
+        if (MadePickAt != 0 || MadePickUsed != 0) { key.Add(-97 - MadePickAt); key.Add(MadePickUsed); }
         if (Choices.Count == 0) return;
         key.Add(-91 - Choices.Count);
         for (var i = 0; i < Choices.Count; i++) { key.Add(Choices[i].Point); key.Add(Choices[i].Option); }

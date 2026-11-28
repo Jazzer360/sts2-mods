@@ -366,7 +366,7 @@ public static partial class SimEngine
                 TakeOne(state, player, chosen, take.FromDiscard, take.JoinsHand);
                 return TakeToHand(state, player, take, Less(eligible, chosen), count - 1);
             }
-            return Choose(state, candidates.Count, (branch, option) =>
+            return Choose(state, candidates.Select(candidate => (SimChoiceOption?)SimChoiceOption.OfProfile(candidate.Key)).ToList(), (branch, option) =>
             {
                 TakeOne(branch, player, candidates[option].Key, take.FromDiscard, take.JoinsHand);
                 return TakeToHand(branch, player, take, Less(eligible, candidates[option].Key), count - 1);

@@ -160,8 +160,8 @@ public sealed partial class ProcAudit
             model.Skip("state after the play", "no simulated play for its target");
             return;
         }
-        // Teammates' hands included (decision #25: the check uses everything that isn't a roll).
-        SimEngine.ApplyPlayTo(sim.FullStart ?? sim.Start, play, out var branches, out var truncated);
+        // Teammates' hands included (decision #25: the check uses everything that isn't a roll), and the play as you picked inside it (decision #438).
+        SimEngine.ApplyPlayTo((sim.FullStart ?? sim.Start).WithMadePicks(window.MadePicks), play, out var branches, out var truncated);
         if (truncated || branches.Count == 0)
         {
             model.Skip("state after the play", "its search stopped at a cap");

@@ -63,6 +63,25 @@ public sealed class CardPrediction
     /// </summary>
     public Func<bool, List<SpireQoL.Cards.TabSpec>?>? FinishLater { get; set; }
 
+    /// <summary>
+    /// For the play check's prediction (decision #438): the same prediction made again as you picked inside the play, from the start state it was
+    /// given with the picks the game shows (SimState.WithMadePicks: each pick follows only the options they match), on the board it was made on;
+    /// its tabs and the prediction, or null where it can't be (no simulation). Null outside the play check.
+    /// </summary>
+    public Func<IReadOnlyList<IReadOnlyList<SimPickedCard>>, (List<SpireQoL.Cards.TabSpec> Tabs, CardPrediction Prediction)?>? AsPicked { get; set; }
+
+    /// <summary>Some outcome of its simulations has a pick of yours among its branches (SimState.Choices: decision #437).</summary>
+    public bool HasPicks => OutcomeByAim?.Values.Any(outcome => SimOutcome.AnyChoices(outcome.Branches)) == true;
+
+    /// <summary>A copy to finish again (AsPicked): everything it holds, nothing left to finish later.</summary>
+    internal CardPrediction Copy()
+    {
+        var copy = (CardPrediction)MemberwiseClone();
+        copy.FinishLater = null;
+        copy.AsPicked = null;
+        return copy;
+    }
+
     /// <summary>Its tabs came from a simulation stopped at a cap (decision #107): what's shown carries the ?.</summary>
     public bool SimIncomplete { get; set; }
 

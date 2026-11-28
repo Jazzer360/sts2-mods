@@ -386,7 +386,7 @@ public static partial class SimEngine
         }
         state.PlayTaken = count;
         if (onTopOptions != null)
-            return TakenEvents(Choose(state, onTopOptions.Count, (branch, option) =>
+            return TakenEvents(Choose(state, ProfileOptions(onTopOptions), (branch, option) =>
             {
                 LeaveHandAs(branch, owner, onTopOptions[option]);
                 OnTop(branch, owner, onTopOptions[option]);
@@ -413,6 +413,9 @@ public static partial class SimEngine
             if (group.Card.InvincibleBlock > 0 && !options.Contains(group.Card)) options.Add(group.Card);
         return options.Count > 1 ? options : null;
     }
+
+    /// <summary>A pick's options that are cards by their draw-pile profiles, as Choose names them (decision #438).</summary>
+    internal static List<SimChoiceOption?> ProfileOptions(IReadOnlyList<SimDrawCard> cards) => cards.Select(card => (SimChoiceOption?)SimChoiceOption.OfProfile(card.Key)).ToList();
 
     /// <summary>
     /// A card of the hand by its draw-pile profile leaves it (the inverse of JoinHand): what the hand follows of it goes (its act as the turn ends, its act
@@ -651,7 +654,7 @@ public static partial class SimEngine
         // A card that plays itself from there as your turn ends (I Am Invincible: decision #410) is a way of picking too, beside a plain one.
         for (var i = 0; i < pile.Discard.Count; i++)
             if (pile.Discard[i].Card.InvincibleBlock > 0 && !options.Contains(i)) options.Add(i);
-        return Choose(state, options.Count, (branch, option) =>
+        return Choose(state, options.Select(index => (SimChoiceOption?)SimChoiceOption.OfProfile(pile.Discard[index].Card.Key)).ToList(), (branch, option) =>
         {
             var picked = options[option];
             branch.MutablePlayer(owner).Draw = pile.WithoutOneDiscarded(picked).WithTopAt(index: 0, pile.Discard[picked].Card);

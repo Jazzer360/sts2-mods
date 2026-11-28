@@ -319,7 +319,10 @@ public static partial class SimEngine
         var options = offered.DistinctBy(card => card.Key).Select(card => card.Id).ToList();
         if (others) options.Add(0);
         if (options.Count == 0) return new[] { state };
-        return Choose(state, options.Count, (branch, option) =>
+        // Each option the hand's cards it stands for (the copies alike), so the play audit can tell which one you picked (decision #438).
+        var kinds = options.Select(id => id == 0 ? null : SimChoiceOption.InHand(offered.Where(card => card.Key == offered.First(other => other.Id == id).Key)
+            .Select(card => card.Id).ToList())).ToList();
+        return Choose(state, kinds, (branch, option) =>
         {
             branch.PlayPicked = options[option];
             return apply(branch, options[option]);

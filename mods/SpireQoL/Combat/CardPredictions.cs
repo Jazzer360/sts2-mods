@@ -426,6 +426,8 @@ public sealed class CardPredictions
             if (self.Prepare(card, Sources(me, combat), record: false) is not { } prepared) return null;
             if (prepared.Sim is { IsCompleted: false } batch) SimWait.All(batch.Jobs, ownBudget: true);
             var tabs = self.Finish(card, prepared);
+            var picksBoard = (Me: me, Combat: combat, live.Model, live.Start);
+            prepared.F.AsPicked = made => self.FinishAsPicked(card, prepared, picksBoard, made, tabs);
             // Still running past its wait (decision #298): it goes on in the background, from the start state it was given, and the play check
             // reads it once it's done, with this board's objects and forecast, as any other.
             if (prepared.F.SimPending && prepared.Sim is { } running && self._uncached.Remove(running))
@@ -460,6 +462,39 @@ public sealed class CardPredictions
             self._uncached.Clear();
             self._noCache = false;
             (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame) = (savedMe, savedCs, savedTe, savedStart, savedFrame, savedStartFrame);
+        }
+    }
+
+    /// <summary>
+    /// The play check's prediction made again as you picked inside the play (decision #438: CardPrediction.AsPicked): each aim's simulation run again,
+    /// inline, from its start state with the picks the game shows (<paramref name="made"/>), and finished on the board the prediction was made on, into a
+    /// copy of the prediction, its free-card tabs the ones <paramref name="asPlayed"/> had. Null where it had no simulation.
+    /// </summary>
+    private (List<TabSpec> Tabs, CardPrediction Prediction)? FinishAsPicked(CardModel card, Prepared prepared,
+        (Player Me, ICombatState Combat, TurnEndModel Model, TurnEndModel.ForecastStart Start) board, IReadOnlyList<IReadOnlyList<SimPickedCard>> made, List<TabSpec> asPlayed)
+    {
+        if (prepared.F.Sim is not { } inputs || inputs.PlayByTarget.Count == 0) return null;
+        var start = inputs.Start.WithMadePicks(made);
+        var name = card.GetType().Name;
+        var batch = new SimBatch(inputs.PlayByTarget.Select(aimed => SimJob.Start(SimSearch.Of(start, aimed.Value), $"{name} (target {aimed.Key}, as picked)")).ToArray());
+        var saved = (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame);
+        (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame) = (board.Me, board.Combat, board.Model, board.Start, _ctx.Decor.Frame, _ctx.Decor.Frame);
+        _noCache = true;
+        try
+        {
+            SimWait.All(batch.Jobs, ownBudget: true);
+            var copy = prepared.F.Copy();
+            var tabs = Finish(card, prepared with { F = copy, Sim = batch });
+            // The free-card tabs read your powers as they stand (FreeCards.Uses), which the play has spent by now: the ones made as it began.
+            tabs.RemoveAll(tab => tab.Key.StartsWith(FreeCards.Prefix, StringComparison.Ordinal));
+            tabs.AddRange(asPlayed.Where(tab => tab.Key.StartsWith(FreeCards.Prefix, StringComparison.Ordinal)));
+            return (tabs, copy);
+        }
+        finally
+        {
+            batch.Cancel();
+            _noCache = false;
+            (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame) = saved;
         }
     }
 

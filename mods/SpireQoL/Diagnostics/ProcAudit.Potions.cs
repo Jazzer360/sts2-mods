@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions;
+using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Sim;
 using Sts2Mods.Core.Game;
 using Sts2Mods.Core.Ui;
@@ -33,6 +34,8 @@ public sealed partial class ProcAudit
         /// its effects are in the state the potion left, so differences are logged, not reported, as a play's are (ProcAudit.Report).
         /// </summary>
         public string? RanDuringPause { get; set; }
+        /// <summary>The cards each choice inside the use took, in order (CardSelectCmd.LogChoice: decision #438): its outcomes are the use as you picked.</summary>
+        public List<List<CardModel>> Picks { get; } = new();
     }
 
     /// <summary>Another action starting: noted on each potion of yours waiting for your choice.</summary>
@@ -122,7 +125,8 @@ public sealed partial class ProcAudit
         List<SimState>? branches = null;
         if (skipped == null)
         {
-            SimEngine.ApplyPlayTo(record.Start!, record.Play!, out branches, out var capped);
+            // As you picked inside it (decision #438): a pick follows only the options the cards the game shows match.
+            SimEngine.ApplyPlayTo(record.Start!.WithMadePicks(PickedCards(record.Picks, record.Ids)), record.Play!, out branches, out var capped);
             if (capped || branches.Count == 0) skipped = "its search stopped at a cap";
             else if (branches.FirstOrDefault(branch => branch.Unmodelled != null) is { } unknown) skipped = $"not modelled: {unknown.Unmodelled}";
         }

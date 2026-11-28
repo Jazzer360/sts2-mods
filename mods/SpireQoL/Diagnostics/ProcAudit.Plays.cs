@@ -72,6 +72,40 @@ public sealed partial class ProcAudit
         public string? StaleBecause;
         public List<string>? ShownDiff;
         public string? ShownSkip;
+        /// <summary>The cards each choice inside the play took, in order (CardSelectCmd.LogChoice: decision #438).</summary>
+        public readonly List<List<CardModel>> Picks = new();
+    }
+
+    /// <summary>
+    /// Harmony postfix on CardSelectCmd.LogChoice (observes only), which the game calls with the cards each choice took as it returns them: kept on the
+    /// play or potion of yours running (decision #438), for its check to hold the simulation's picks to.
+    /// </summary>
+    private static void ChoicePostfix(IEnumerable<CardModel?> cards)
+    {
+        using var timing = OverlayHost.TimeHook("proc-audit");
+        try
+        {
+            if (_instance is not { } procAudit || RunManager.Instance?.ActionExecutor?.CurrentlyRunningAction is not { } action) return;
+            var taken = cards.OfType<CardModel>().ToList();
+            if (procAudit._running.TryGetValue(action, out var play)) play.Picks.Add(taken);
+            else if (procAudit._potions.TryGetValue(action, out var potion)) potion.Picks.Add(taken);
+        }
+        catch
+        {
+            // diagnostics only
+        }
+    }
+
+    /// <summary>
+    /// The cards each choice took, as the simulation names them (decision #438): each card's id in your hand and its draw-pile profile from the board
+    /// read the prediction was made on (<paramref name="ids"/>: its own profiles).
+    /// </summary>
+    private static IReadOnlyList<IReadOnlyList<SimPickedCard>> PickedCards(List<List<CardModel>> picks, IReadOnlyDictionary<Creature, int>? ids)
+    {
+        if (picks.Count == 0) return Array.Empty<IReadOnlyList<SimPickedCard>>();
+        var profiles = ids == null ? null : SimAdapter.DrawProfilesOf(ids);
+        return picks.Select(cards => (IReadOnlyList<SimPickedCard>)cards
+            .Select(card => new SimPickedCard(SimAdapter.HandId(card), profiles != null && profiles.TryGetValue(card, out var profile) ? profile.Key : null)).ToList()).ToList();
     }
 
     /// <summary>
@@ -633,6 +667,16 @@ public sealed partial class ProcAudit
             var targets = autoPlays.Select(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.Target).Distinct().ToList();
             target = targets.Count == 1 ? targets[0] : null;
         }
+        // A pick of yours among the prediction's branches (decision #437): held to the play as you picked (decision #438), its prediction made again with
+        // the cards the game shows each choice took, so a proc only some way of picking sets off is held to whether yours did.
+        var madePicks = PickedCards(rec.Picks, prediction?.Sim?.Ids);
+        string? picksUnread = null;
+        if (prediction is { HasPicks: true })
+        {
+            if (madePicks.Count == 0) picksUnread = "a pick of yours among its branches, and the game showed no card picked";
+            else if (!captured || prediction.AsPicked?.Invoke(madePicks) is not { } asPicked) picksUnread = "a pick of yours among its branches, and its prediction couldn't be made again as you picked";
+            else (predicted, prediction) = (asPicked.Tabs, asPicked.Prediction);
+        }
         var window = new Window
         {
             Chosen = chosen,
@@ -646,6 +690,7 @@ public sealed partial class ProcAudit
             FullBefore = rec.FullBefore, FullAfter = rec.FullAfter, BlowingBefore = rec.BlowingBefore, DeadAtFightEnd = rec.DeadAtFightEnd,
             StaleBecause = captured ? rec.StaleBecause : StaleBecause(hist, card, start, me),
             ShownDiff = captured ? rec.ShownDiff : null, ShownSkip = captured ? rec.ShownSkip : "the play's start wasn't seen",
+            MadePicks = madePicks, PicksUnread = picksUnread,
         };
         Report(window, me, hist);
     }

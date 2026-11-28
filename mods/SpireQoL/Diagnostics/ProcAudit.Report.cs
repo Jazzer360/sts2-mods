@@ -54,6 +54,15 @@ public sealed partial class ProcAudit
                 foreach (var issue in simOnly) model.Skip("", "simulation pending", issue);
                 issues.RemoveAll(simOnly.Contains);
             }
+            if (window.PicksUnread != null)
+            {
+                // A pick of yours among its branches whose prediction couldn't be made again as you picked (decision #438): its tabs are every way of
+                // picking, so a proc only some way sets off can't be held to yours. Counted, not reported (decision #92).
+                var picked = issues.Where(SimDependent).ToList();
+                foreach (var issue in picked) model.Skip("", window.PicksUnread, issue);
+                if (picked.Count == 0) model.Skip("tabs", window.PicksUnread);
+                issues.RemoveAll(picked.Contains);
+            }
             if (window.Prediction is { Sim: null, SimPending: false } && issues.Any(SimDependent))
             {
                 // The card's simulation couldn't be built (it threw: reported as a crash on its own): every tab the simulator gives

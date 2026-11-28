@@ -63,6 +63,12 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         // Observe-only: counts shuffles (the game keeps no history entry for them). Doesn't change the game.
         harmony.Patch(AccessTools.Method(typeof(CardPileCmd), nameof(CardPileCmd.Shuffle), new[] { typeof(PlayerChoiceContext), typeof(Player) }),
             prefix: new HarmonyMethod(typeof(ProcAudit), nameof(ShufflePrefix)));
+        // Observe-only: the cards each choice took (decision #438), which the game logs as it returns them (CardSelectCmd.LogChoice, private: by name).
+        // Doesn't change the game.
+        // Missing (a game update renamed it): a play with a pick of yours among its branches isn't held to its simulation's tabs, and says why (PicksUnread).
+        if (AccessTools.Method(typeof(CardSelectCmd), "LogChoice", new[] { typeof(Player), typeof(IEnumerable<CardModel>) }) is { } logChoice)
+            harmony.Patch(logChoice, postfix: new HarmonyMethod(typeof(ProcAudit), nameof(ChoicePostfix)));
+        else ModEntry.Log.Warn("[audit] CardSelectCmd.LogChoice not found: picks inside a play aren't read");
     }
 
     public void Attach(OverlayHost host)
@@ -120,6 +126,13 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         public HashSet<Creature>? BlowingBefore;
         /// <summary>The play ended the fight: the enemies it was simulated against that were dead as it ended (it killed them).</summary>
         public HashSet<Creature>? DeadAtFightEnd;
+        /// <summary>The cards each choice inside the play took, as the game logged them (decision #438): the simulation's picks are held to these.</summary>
+        public IReadOnlyList<IReadOnlyList<SimPickedCard>> MadePicks = Array.Empty<IReadOnlyList<SimPickedCard>>();
+        /// <summary>
+        /// Why the play's prediction, with a pick of yours among its branches, couldn't be made again as you picked (decision #438); null when it was, or
+        /// had none. Its simulation's checks aren't reported then (counted).
+        /// </summary>
+        public string? PicksUnread;
     }
 
     internal enum Effect { Draw, Exhaust, Discard, Generate, Orb, Summon, Power }

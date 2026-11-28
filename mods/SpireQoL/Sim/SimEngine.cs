@@ -485,11 +485,62 @@ public static partial class SimEngine
     // ------------------------------------------------------------------ branching
 
     /// <summary>
-    /// A pick its player makes (decision #437): each of <paramref name="options"/> followed as its own branches (<paramref name="each"/> on a copy, the
-    /// option's number given), each with an equal share of the state's weight and the pick recorded (SimState.Choices: the state's key as it was made, the
-    /// option), so a chance over them is the least and the most any way of picking gives, and their branches never merge. One option: no pick to make.
+    /// A pick its player makes (decision #437): each of the <paramref name="offered"/> options followed as its own branches (<paramref name="each"/> on a
+    /// copy, the option's number given), each with an equal share of the state's weight and the pick recorded (SimState.Choices: the state's key as it
+    /// was made, the option), so a chance over them is the least and the most any way of picking gives, and their branches never merge. One option: no
+    /// pick to make.
     /// </summary>
-    internal static IEnumerable<SimState> Choose(SimState state, int options, Func<SimState, int, IEnumerable<SimState>> each)
+    /// <remarks>
+    /// <paramref name="offered"/>: what each option is (null: another card), so where the game shows the picks you made (SimState.MadePicks: the play
+    /// audit's, decision #438) only the options they match are followed: one, the pick made; more, a pick still yours among them; none, unknown (the
+    /// simulation can't tell which option you took). Each option is matched to a card of a choice the game logged, in order: the next unmatched card
+    /// of the choice the last pick matched in, or of a later one (a choice the game logged that no pick here stands for is passed over).
+    /// </remarks>
+    internal static IEnumerable<SimState> Choose(SimState state, IReadOnlyList<SimChoiceOption?> offered, Func<SimState, int, IEnumerable<SimState>> each)
+    {
+        if (state.MadePicks == null || offered.Count <= 1) return ChooseAmong(state, offered.Count, each);
+        List<(int Option, int At, long Used)>? matched = null;
+        for (var option = 0; option < offered.Count; option++)
+            if (MadeMatch(state, offered, option) is { } match) (matched ??= new()).Add((option, match.At, match.Used));
+        if (matched == null)
+        {
+            state.Unmodelled ??= PickNotOffered;
+            return new[] { state };
+        }
+        return ChooseAmong(state, matched.Count, (branch, index) =>
+        {
+            (branch.MadePickAt, branch.MadePickUsed) = (matched[index].At, matched[index].Used);
+            return each(branch, matched[index].Option);
+        });
+    }
+
+    internal const string PickNotOffered = "the card you picked inside the play is none of the cards the simulation offered its pick";
+
+    /// <summary>
+    /// The card of a choice the game logged (SimState.MadePicks) that option <paramref name="option"/> of <paramref name="offered"/> matches, from where the
+    /// branch's picks have matched so far: the choice it's in and that choice's cards matched with it; null where none is.
+    /// </summary>
+    private static (int At, long Used)? MadeMatch(SimState state, IReadOnlyList<SimChoiceOption?> offered, int option)
+    {
+        var made = state.MadePicks!;
+        for (var at = state.MadePickAt; at < made.Count; at++)
+        {
+            var used = at == state.MadePickAt ? state.MadePickUsed : 0;
+            var cards = made[at];
+            for (var cardIndex = 0; cardIndex < cards.Count && cardIndex < 64; cardIndex++)
+            {
+                if ((used & (1L << cardIndex)) != 0) continue;
+                var card = cards[cardIndex];
+                // Another card: one none of the offered options is.
+                var isIt = offered[option] is { } kind ? kind.Is(card) : !offered.Any(other => other != null && other.Is(card));
+                if (isIt) return (at, used | (1L << cardIndex));
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Choose's branches: each of <paramref name="options"/> on a copy with its share of the weight and the pick recorded; one option, no pick.</summary>
+    private static IEnumerable<SimState> ChooseAmong(SimState state, int options, Func<SimState, int, IEnumerable<SimState>> each)
     {
         if (options <= 1) return each(state, 0);
         var point = state.Key();
