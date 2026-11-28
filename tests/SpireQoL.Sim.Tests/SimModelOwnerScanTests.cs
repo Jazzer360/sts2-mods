@@ -23,7 +23,7 @@ public class SimModelOwnerScanTests
         // The read models (Sim/Programs/ReadModel.cs): every class read from its code runs through it.
         ["Owner = Who.You, Hook = HookName.OnPlay, Card = card"] = "an enchantment's OnPlay draws counted outside a simulation (the Return tags' hand size): the card in your hand, yours",
         ["HookOutcome.KillsOne => owner == Who.You ||"] = "a tab judged on how your turn ends, on your cards: yours, or any player's whose death code rewards each player on its side (Compost: decision #277)",
-        ["if (owner != Who.You || start.Player(owner) is not { Died: false, Hp: not int.MaxValue and var hp"] = "a power its owner gets at low HP, judged on how your turn ends, on your cards: the play's HP loss is its own player's (Red Skull: decision #425)",
+        ["if (Spec.Outcome != HookOutcome.GivesAtLowHp || owner != Who.You"] = "a power its owner gets at low HP, judged on how your turn ends, on your cards and potions: the play's HP change is its own player's (Red Skull: decisions #425, #432)",
         ["HookOutcome.BreaksBlock => owner == Who.You"] = "Hand Drill's tab judged on the outcome, on your cards: the play's breaks are its own player's (a teammate's Hand Drill isn't set off by your play: decision #285)",
         ["if (owner == Who.You)"] = "a reaction to its owner losing HP, on your cards: the play's HP loss is its own player's (a teammate's tab would be judged on HP your play doesn't cost them)",
         ["query.Whose == HistoryWhose.Anyone ? Who.You : Who.None"] = "an enemy's model asking the fight's log for anyone's entries: every player's ledger holds them, yours among them",

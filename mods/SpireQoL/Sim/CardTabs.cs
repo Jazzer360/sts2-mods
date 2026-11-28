@@ -33,6 +33,11 @@ public enum TabShows
     /// (decision #297, the owner's: Iteration when a draw might be your turn's first Status). With Show chances off, set off in every outcome only.
     /// </summary>
     FiresByChance = 16,
+    /// <summary>
+    /// Its crossed tabs from its rule judged on the outcome have a settings row and a key of their own (the source's key and ":crossed": CardTabs.KeyOf,
+    /// decision #432): Red Skull's heal past its threshold, switched apart from its plain tab on a play that takes you to it.
+    /// </summary>
+    CrossedOwnKey = 32,
     /// <summary>Every row's unless it says otherwise: both directions of a payout, as decision #239 showed them.</summary>
     Default = SetsUp | GivesUp,
 }
@@ -201,12 +206,12 @@ public sealed class CardTabs
         // A bonus some outcomes set up, shown with their chance (its row's SetsUpByChance with chances on: decision #249).
         var byChance = !rule.Harmful && rule.Change != null && Chances && (shows & TabShows.SetsUpByChance) != TabShows.None;
         if (rule.Change is { } change) rule = Shown(rule, change, shows, Chances);
-        var key = "proc:" + sourceClass;
+        var key = KeyOf(sourceClass, crossed: rule.Harmful, shows);
         var firesAt = outcomes.Select(rule.SetOff).ToArray();
         // For the audits, per aim, as the play-log tabs are: a bonus in every outcome where it's set off, in some where some outcome sets it
         // off; a warning (set off in some outcome) in some only. Set off after the play (OutcomeRule.InPlay false): nothing for the play check
         // to see flash. A bonus by chance is held to every outcome only where every one sets it up.
-        var every = rule.Harmful ? new bool[firesAt.Length]
+        var every = rule.Harmful ? (rule.HeldEvery is { } held ? outcomes.Select(held).ToArray() : new bool[firesAt.Length])
             : byChance && rule.InBranch is { } setUp ? outcomes.Select(outcome => outcome.InEvery(setUp)).ToArray()
             : firesAt.ToArray();
         var any = outcomes.Select((outcome, index) => firesAt[index] || rule.InSome?.Invoke(outcome) == true).ToArray();
@@ -216,7 +221,8 @@ public sealed class CardTabs
         // A warning only some outcomes set off: its chance (decision #159), the likeliest aim's; a bonus some outcomes set up, where its row
         // asks (SetsUpByChance, decision #249), the same way.
         string? chance = null;
-        if ((rule.Harmful || byChance) && rule.InBranch != null && Chances) chance = WarningChance(outcomes.Where(rule.SetOff).Select(outcome => outcome.Chance(rule.InBranch)));
+        if ((rule.Harmful || byChance) && (rule.InBranch != null || rule.ChanceOf != null) && Chances)
+            chance = WarningChance(outcomes.Where(rule.SetOff).Select(outcome => rule.ChanceOf?.Invoke(outcome) ?? outcome.Chance(rule.InBranch!)));
         Tabs[key] = new SourceTab(key, rule.Harmful, Chance: chance, Aimed: firesAt.Length > 1 && !firesAt.All(fires => fires));
     }
 
@@ -235,6 +241,24 @@ public sealed class CardTabs
         return rule.Harmful || byChance
             ? rule with { SetOff = outcome => !outcome.InEvery(branch => !Made(branch)), InBranch = Made, Change = null }
             : rule with { SetOff = outcome => outcome.InEvery(Made), Change = null };
+    }
+
+    /// <summary>The facet a source's crossed tab's own key ends in, where its row has one (TabShows.CrossedOwnKey).</summary>
+    public const string CrossedFacet = "crossed";
+
+    /// <summary>
+    /// A source's proc tab key: "proc:" and its class, and ":crossed" for a crossed tab of a source whose row gives those a key of their own
+    /// (TabShows.CrossedOwnKey, decision #432).
+    /// </summary>
+    public static string KeyOf(string sourceClass, bool crossed, TabShows shows) =>
+        crossed && (shows & TabShows.CrossedOwnKey) != TabShows.None ? "proc:" + sourceClass + ":" + CrossedFacet : "proc:" + sourceClass;
+
+    /// <summary>The source class a tab key names: what follows its family's prefix, up to a facet ("proc:RedSkull:crossed" → RedSkull).</summary>
+    public static string SourceClassOf(string tabKey)
+    {
+        var start = tabKey.IndexOf(':') + 1;
+        var facet = tabKey.IndexOf(':', start);
+        return facet < 0 ? tabKey[start..] : tabKey[start..facet];
     }
 
     /// <summary>A source's audit sets, merged with an earlier source of the same class's (several enemies with one power).</summary>

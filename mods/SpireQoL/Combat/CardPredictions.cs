@@ -661,7 +661,7 @@ public sealed class CardPredictions
         _cardTabs.Add(_tabSources, prediction.Sim!.Start, baseline, outcomes);
         foreach (var (key, tab) in _cardTabs.Tabs)
         {
-            var src = _tabSourceModels[key["proc:".Length..]];
+            var src = _tabSourceModels[CardTabs.SourceClassOf(key)];
             TabAmount? counts = tab.Counted switch
             {
                 TabKind.Block => TabAmount.Block, TabKind.Damage => TabAmount.Damage, TabKind.Summon => TabAmount.Summon,

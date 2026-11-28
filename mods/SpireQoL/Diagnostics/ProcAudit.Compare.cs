@@ -50,8 +50,8 @@ public sealed partial class ProcAudit
         var sourceOf = new Dictionary<string, TabSpec>();
         foreach (var tab in window.Predicted)
         {
-            var colon = tab.Key.IndexOf(':');
-            if (colon > 0) sourceOf[tab.Key[(colon + 1)..]] = tab;
+            // A source's tab by its class, a facet's own key too (Red Skull's crossed tab, "proc:RedSkull:crossed": decision #432).
+            if (tab.Key.IndexOf(':') > 0) sourceOf[CardTabs.SourceClassOf(tab.Key)] = tab;
         }
 
         // ---- sources that fired with no tab (missing rules)
@@ -234,7 +234,9 @@ public sealed partial class ProcAudit
             {
                 // Powers, and relics whose crossed tab (on you: a relic is yours) a model fires when it acts and flashes; plain relic tabs are
                 // checked above, and crossed ones that give up a bonus by what the game shows instead (GivenUpIssues).
-                var flashingRelic = typeof(RelicModel).IsAssignableFrom(type) && SimModels.Get(type.Name) is { Seen: ActedSeen.Flash } relicModel && relicModel.HarmfulFor(Who.You);
+                // A bonus relic's crossed tab its code flashes for as it gives the bonus up (Red Skull taking its Strength back: decision #432) too.
+                var flashingRelic = typeof(RelicModel).IsAssignableFrom(type) && SimModels.Get(type.Name) is { Seen: ActedSeen.Flash } relicModel
+                                    && (relicModel.HarmfulFor(Who.You) || sourceOf.TryGetValue(type.Name, out var crossedTab) && crossedTab.Crossed);
                 if (!(typeof(PowerModel).IsAssignableFrom(type) || flashingRelic) || LaterPlayOnly.Contains(type.Name)) continue;
                 if (!CodeIndex.FlashesOutsideAmountHooks(type)) continue;
                 if (flashed.Any(otherModel => otherModel.GetType() == type)) continue;

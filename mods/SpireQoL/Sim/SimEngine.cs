@@ -166,6 +166,35 @@ public sealed class SimOutcome
     public int PlayBiggestHitMin;
     /// <summary>The play's HP loss of yours, in the branch where it's smallest (SimState.PlayHpReached, PlayHpLosses, PlayHpLost).</summary>
     public int PlayHpReachedMin, PlayHpLossesMin, PlayHpLostMin;
+
+    /// <summary>
+    /// Your HP and max HP as the play leaves them, in each of its branches right after it, with the branch's share of the rolls and whether it's known
+    /// (no step not modelled): what a tab judged on the HP the play leaves you on reads (decision #432: Red Skull's Strength taken back by a heal past its
+    /// threshold), exact though later branches merge or split. Empty with no play, or when the search stopped before the play was over.
+    /// </summary>
+    public IReadOnlyList<PlayEnd> PlayEnds = Array.Empty<PlayEnd>();
+
+    /// <summary>One branch of the play as it leaves you (SimOutcome.PlayEnds).</summary>
+    public readonly record struct PlayEnd(int Hp, int MaxHp, double Weight, bool Known);
+
+    /// <summary>
+    /// The chance the play leaves you where <paramref name="holds"/> holds (PlayEnds), as Chance works one out: from the known branches up to those plus
+    /// every unknown one; unknown when the search stopped before the play was over.
+    /// </summary>
+    public SimChance PlayEndChance(Func<PlayEnd, bool> holds)
+    {
+        if (PlayEnds.Count == 0) return new SimChance(Low: 0, Truncated ? 1 : 0, Seen: false);
+        double total = 0, held = 0, unknown = 0;
+        var seen = false;
+        foreach (var end in PlayEnds)
+        {
+            total += end.Weight;
+            if (!end.Known) unknown += end.Weight;
+            else if (holds(end)) { held += end.Weight; seen = true; }
+        }
+        if (total <= 0) return new SimChance(Low: 0, High: 0, seen);
+        return new SimChance(held / total, Math.Min(1, (held + unknown) / total), seen);
+    }
     /// <summary>What fired during the play (its log): the counts in every branch (smallest), and in some branch (largest).</summary>
     public NamedCounts PlayFiredEvery = NamedCounts.Empty, PlayFiredAny = NamedCounts.Empty;
     /// <summary>Where read models' code flashed during the play (SimState.Flashed, decision #199): in every branch, and in some.</summary>
@@ -258,6 +287,7 @@ public static partial class SimEngine
                 if (play != null) RunScript(branches, play);
                 // The play is over in every branch: its own results are exact from here, even if the end of turn hits the cap.
                 outcome = PlayResults(branches.States, start, aliveAtStart, complete: true);
+                if (play != null) outcome.PlayEnds = PlayEndsOf(branches.States);
                 if (!playOnly)
                 {
                     // A play that won the fight has no end of turn after it, nor an enemy turn (decision #301).
@@ -293,6 +323,15 @@ public static partial class SimEngine
         {
             work.Release();
         }
+    }
+
+    /// <summary>Your HP and max HP in each branch right after the play (SimOutcome.PlayEnds): one small array per simulation with a play, off the frame.</summary>
+    private static SimOutcome.PlayEnd[] PlayEndsOf(List<SimState> states)
+    {
+        var ends = new SimOutcome.PlayEnd[states.Count];
+        for (var i = 0; i < states.Count; i++)
+            ends[i] = new SimOutcome.PlayEnd(states[i].You.Hp, states[i].You.MaxHp, states[i].Weight, Known: states[i].Unmodelled == null);
+        return ends;
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ public class TabRowsTests
     /// <summary>The rows that show otherwise than the default, by class, as the file holds them.</summary>
     internal static string Text()
     {
-        var rows = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && source.Tag != null && source.Shows != TabShows.Default)
+        var rows = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && source.Tag != null && source.Facet == null && source.Shows != TabShows.Default)
             .OrderBy(source => source.Type, StringComparer.Ordinal).ToList();
         var text = new StringBuilder("{\n");
         for (var i = 0; i < rows.Count; i++)
@@ -62,6 +62,24 @@ public class TabRowsTests
             Assert.Equal(!on, SettingsCatalog.TabsOffByDefault.Contains("proc:" + type));
             // What crosses it is the row's text's: a row showing only a warning is a crossed row.
             Assert.Equal((shows & TabShows.SetsUp) == 0, row.Tag!.StartsWith(SettingsCatalog.CrossedPrefix, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void ACrossedTabWithAKeyOfItsOwnHasItsRowAndOnlyThen()
+    {
+        // Decision #432: a source whose row shows TabShows.CrossedOwnKey puts its crossed tabs under "proc:<Class>:crossed" (CardTabs.KeyOf), which needs
+        // a row of that facet to switch it, crossed and on by default; and a facet row needs its source's row to send its tabs there.
+        var own = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && source.Facet == null && (source.Shows & TabShows.CrossedOwnKey) != 0).Select(source => source.Type).Order().ToList();
+        var facets = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && source.Facet != null).ToList();
+        Assert.Equal(own, facets.Select(source => source.Type).Order().ToList());
+        Assert.Equal(new[] { "RedSkull" }, own);
+        foreach (var facet in facets)
+        {
+            Assert.Equal(CardTabs.KeyOf(facet.Type, crossed: true, TabShows.CrossedOwnKey), facet.TagKey);
+            Assert.StartsWith(SettingsCatalog.CrossedPrefix, facet.Tag!, StringComparison.Ordinal);
+            Assert.True(facet.TagDefault);
+            Assert.Equal(facet.Type, CardTabs.SourceClassOf(facet.TagKey!));
         }
     }
 

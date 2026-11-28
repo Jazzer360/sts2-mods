@@ -80,7 +80,7 @@ public sealed partial class SettingsMenu
             + "(In fights, Proc Tags: Amounts on proc tags). Here Ornamental Fan gives 4 block.",
             Tab("proc:OrnamentalFan", Relic<OrnamentalFan>(), number: 4));
         GuideCardCell(flow, Card<KinglyPunch>(), "Crossed: a warning",
-            "Playing this might be bad for you: it helps an enemy, hurts you, or gives up a relic's bonus (or makes it smaller). Often still the right play; "
+            "Playing this might be bad for you: it helps an enemy, hurts you, or gives up a relic's bonus (Red Skull's Strength on a heal past its threshold), or makes it smaller. Often still the right play; "
             + "the slash makes sure you know. Here the enemy's Thorns hits you for 3.",
             Tab("proc:ThornsPower", Power<ThornsPower>(), crossed: true, number: 3));
         GuideCardCell(flow, Card<BallLightning>(), "A chance on a warning",
@@ -153,7 +153,9 @@ public sealed partial class SettingsMenu
     {
         SubSection("Potion Tags");
         Paragraph("The same tag as on cards hangs under a potion in the top bar when drinking it sets off a relic "
-            + "(Reptile Trinket, Belt Buckle, White Beast Statue). Each relic's potion tag, and All potion tags, is on the Tags by source page (Relics).");
+            + "(Reptile Trinket, Belt Buckle, White Beast Statue), or crossed when drinking it gives a relic's bonus up "
+            + "(Red Skull: a heal past half your max HP takes its Strength back, as a card that heals you past it shows on the card). "
+            + "Each relic's potion tag, and All potion tags, is on the Tags by source page (Relics).");
     }
 
     // ------------------------------------------------------------------ relic counters

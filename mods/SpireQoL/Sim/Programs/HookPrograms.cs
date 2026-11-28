@@ -1160,8 +1160,8 @@ public enum HookOutcome
     /// <summary>
     /// Its AfterCurrentHpChanged gives its owner a power on its owner's HP at or below a bound its code works out (a step to its owner waiting on
     /// !(base.Owner.Creature.CurrentHp &gt; bound): Red Skull's Strength at half your max HP; decision #425): on you, from above the bound as the play
-    /// starts, a bonus on a play that takes your HP to it or below in every outcome (the least HP the play takes in any outcome). Its other steps
-    /// (the power taken back above the bound) show nothing: a heal past it is no tab.
+    /// starts, a bonus on a play that takes your HP to it or below in every outcome (the least HP the play takes in any outcome). Its other step, the
+    /// power taken back above the bound, is a crossed tab from at or below it (decision #432): a play or potion that leaves you above it in some outcome.
     /// </summary>
     GivesAtLowHp,
 }

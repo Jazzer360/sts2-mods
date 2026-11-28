@@ -145,8 +145,16 @@ public enum ActedSeen { Flash, StatusCleared, NoEnergyLeft, CounterPassedLimit }
 /// settings row can show (TabShows: sets it up, gives it up, makes it smaller); null for a rule with one direction only. With it, the tab is
 /// judged on the branches whose change the row shows (CardTabs.FromRule): <see cref="Harmful"/> says which side the rule is on.
 /// </param>
+/// <param name="ChanceOf">
+/// A warning's chance worked out from the outcome as a whole, where no one end-of-turn branch can tell it (decision #432: the HP the play leaves you
+/// on, SimOutcome.PlayEnds); used in place of <see cref="InBranch"/>.
+/// </param>
+/// <param name="HeldEvery">
+/// For a warning the game shows as its source's own flash during the play (Red Skull's code flashes as it takes its Strength back): whether every
+/// outcome sets it off, so the play check holds the play to that flash. Null: a warning is held to no flash (it gives up what the game shows otherwise).
+/// </param>
 public sealed record OutcomeRule(bool Harmful, Func<SimOutcome, bool> SetOff, Func<SimState, bool>? InBranch = null, Func<SimOutcome, bool>? InSome = null, bool InPlay = true,
-    Func<SimState, TabShows>? Change = null);
+    Func<SimState, TabShows>? Change = null, Func<SimOutcome, SimChance>? ChanceOf = null, Func<SimOutcome, bool>? HeldEvery = null);
 
 /// <summary>One card play as the hooks see it (the game's CardPlay): the card, its target, and which play of how many.</summary>
 public sealed record SimCardPlay(SimCard Card, int Owner, [property: JsonConverter(typeof(CreatureIdJson))] int Target, int PlayIndex, int PlayCount, bool AutoPlay)

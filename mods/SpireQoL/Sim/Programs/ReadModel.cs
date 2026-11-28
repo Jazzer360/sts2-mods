@@ -949,11 +949,57 @@ public sealed class ReadModel : SimModel
     /// </summary>
     private OutcomeRule? GivesAtLowHp(SimState start, int owner)
     {
-        if (owner != Who.You || start.Player(owner) is not { Died: false, Hp: not int.MaxValue and var hp, MaxHp: not int.MaxValue }) return null;
+        if (LowHpThreshold(start, owner) is not { } threshold) return null;
+        var hp = start.Player(owner)!.Hp;
+        if (hp > threshold) return new OutcomeRule(Harmful: false, outcome => outcome.PlayHpLostMin > 0 && hp - outcome.PlayHpLostMin <= threshold);
+        return HealedPast(start, owner, threshold);
+    }
+
+    /// <summary>
+    /// A play (or a potion's use) that leaves you above the bound from at or below it, as it starts (HookOutcome.GivesAtLowHp, decision #432): its code's
+    /// other step takes the power back (Red Skull's Strength, with its Flash()), so a crossed tab, a bonus given up, the play's own. Judged on your HP as
+    /// the play leaves it in each of its branches (SimOutcome.PlayEnds), against the bound on your max HP as the play leaves it: set off where some branch
+    /// is above it, with their chance, and held to the flash where every one is. Null above it (the bonus tab's side), or where your HP or max HP isn't
+    /// known, or for a teammate.
+    /// </summary>
+    public OutcomeRule? HealedPast(SimState start, int owner)
+    {
+        if (LowHpThreshold(start, owner) is not { } threshold || start.Player(owner)!.Hp > threshold) return null;
+        return HealedPast(start, owner, threshold);
+    }
+
+    private OutcomeRule HealedPast(SimState start, int owner, int threshold)
+    {
+        var maxHp = start.Player(owner)!.MaxHp;
+        // The bound on your max HP as the play leaves it: the same as it starts but where the play changes your max HP (rare: worked out again there).
+        bool Above(SimOutcome.PlayEnd end) => end.Hp > (end.MaxHp == maxHp ? threshold : ThresholdAt(start, owner, end.MaxHp));
+        return new OutcomeRule(Harmful: true, outcome => outcome.PlayEnds.Any(Above), ChanceOf: outcome => outcome.PlayEndChance(Above),
+            HeldEvery: outcome => !outcome.Truncated && outcome.PlayEnds.Count > 0 && outcome.PlayEnds.All(end => end.Known && Above(end)));
+    }
+
+    /// <summary>
+    /// The HP at or below which its AfterCurrentHpChanged gives its owner its power (HookOutcome.GivesAtLowHp: Red Skull's MaxHp × HpThreshold / 100, its
+    /// floor, HP being whole), worked out from its code on <paramref name="start"/> (your max HP as it stands, its own values); null for a model of another
+    /// outcome, a teammate, or where your HP or max HP isn't known.
+    /// </summary>
+    public int? LowHpThreshold(SimState start, int owner)
+    {
+        if (Spec.Outcome != HookOutcome.GivesAtLowHp || owner != Who.You
+            || start.Player(owner) is not { Died: false, Hp: not int.MaxValue, MaxHp: not int.MaxValue }) return null;
+        return ThresholdAt(start, owner, maxHp: null);
+    }
+
+    private int ThresholdAt(SimState start, int owner, int? maxHp)
+    {
         var bound = _lowHpBound ??= Compile(HookOutcomes.LowHpBound(Spec.Hooks) ?? throw new InvalidOperationException($"{Name}: no HP bound"));
+        var state = start;
+        if (maxHp is { } changed)
+        {
+            state = start.Clone();
+            state.Player(owner)!.MaxHp = changed;
+        }
         // HP is whole: above the bound is above its floor.
-        var threshold = (int)Math.Floor(bound(new HookArgs { State = start, Owner = owner, Hook = HookName.AfterCurrentHpChanged, Play = start.CurrentPlay }));
-        return hp > threshold ? new OutcomeRule(Harmful: false, outcome => outcome.PlayHpLostMin > 0 && hp - outcome.PlayHpLostMin <= threshold) : null;
+        return (int)Math.Floor(bound(new HookArgs { State = state, Owner = owner, Hook = HookName.AfterCurrentHpChanged, Play = state.CurrentPlay }));
     }
 
     private Evaluate? _lowHpBound;

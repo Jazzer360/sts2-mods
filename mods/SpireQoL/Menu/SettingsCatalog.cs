@@ -26,11 +26,16 @@ public enum SourceGroup { Relic, YourPower, EnemyPower, Card }
 /// Which of what the simulator works out about its bonus its tab shows (decision #244: display configuration, never a gate on the simulation):
 /// a play that sets a payout up, gives it up, or makes it smaller (Sim.TabShows). Both directions of a payout unless it says otherwise.
 /// </param>
+/// <param name="Facet">
+/// A second tab of a source that has a row already, switched on its own (decision #432): its key the source's and ":" and this (CardTabs.KeyOf: Red
+/// Skull's crossed tab on a heal past its threshold, "proc:RedSkull:crossed", its source's row showing Sim.TabShows.CrossedOwnKey). Null: the source's
+/// own row.
+/// </param>
 public sealed record SourceEntry(string Type, SourceGroup Group, string? Tag, string? Tracker = null,
     string TagPrefix = "proc:", bool TrackerDefault = true, string? Reward = null, string? Event = null, string? Shop = null, string? Map = null,
-    bool TagDefault = true, Sim.TabShows Shows = Sim.TabShows.Default)
+    bool TagDefault = true, Sim.TabShows Shows = Sim.TabShows.Default, string? Facet = null)
 {
-    public string? TagKey => Tag == null ? null : TagPrefix + Type;
+    public string? TagKey => Tag == null ? null : Facet == null ? TagPrefix + Type : TagPrefix + Type + ":" + Facet;
 
     /// <summary>In fights: an on-card (or potion) tab or a tracker row.</summary>
     public bool InFights => Tag != null || Tracker != null;
@@ -103,7 +108,7 @@ public static class SettingsCatalog
     private static HashSet<string>? _tabsOffByDefault;
 
     /// <summary>What a class's Proc Tags row shows of its bonus (SourceEntry.Shows, decision #244); the default for a class with no such row.</summary>
-    public static Sim.TabShows ShowsOf(string type) => (_shows ??= Sources.Where(source => source.TagPrefix == "proc:" && source.Tag != null)
+    public static Sim.TabShows ShowsOf(string type) => (_shows ??= Sources.Where(source => source.TagPrefix == "proc:" && source.Tag != null && source.Facet == null)
         .ToDictionary(source => source.Type, source => source.Shows, StringComparer.Ordinal)).TryGetValue(type, out var shows) ? shows : Sim.TabShows.Default;
     private static Dictionary<string, Sim.TabShows>? _shows;
 
@@ -172,7 +177,9 @@ public static class SettingsCatalog
         new(nameof(SelfFormingClay), SourceGroup.Relic, "Plays that make you lose HP (their cost, or enemy Thorns past your block)"),
         new(nameof(DemonTongue), SourceGroup.Relic, "Plays that make you lose HP (their cost, or enemy Thorns past your block): first time this turn"),
         new(nameof(EmotionChip), SourceGroup.Relic, "Plays that make you lose HP (their cost, or enemy Thorns past your block)"),
-        new(nameof(RedSkull), SourceGroup.Relic, "Plays that take you to half HP or below"),
+        new(nameof(RedSkull), SourceGroup.Relic, "Plays that take you to its threshold (half your max HP) or below: its Strength", Shows: Sim.TabShows.Default | Sim.TabShows.CrossedOwnKey),
+        new(nameof(RedSkull), SourceGroup.Relic, Crossed + "plays that heal you past its threshold while its Strength is on (gives up its Strength)",
+            Facet: Sim.CardTabs.CrossedFacet),
         new(nameof(BrilliantScarf), SourceGroup.Relic, Tag: null, "Cards this turn, toward the free one"),
         new(nameof(VelvetChoker), SourceGroup.Relic, Tag: null, "Plays left this turn; red at 1"),
         new(nameof(Pocketwatch), SourceGroup.Relic, Crossed + "the card that takes this turn past its limit of cards (gives up next turn's extra draws)", "Cards this turn: green while under its limit, red once over"),
@@ -221,6 +228,7 @@ public static class SettingsCatalog
         new("WhistlingArrows", SourceGroup.Card, "Cards that shoot an arrow while it's in your discard pile", TagPrefix: "return:"),
         new(nameof(ReptileTrinket), SourceGroup.Relic, "Potion tag on every potion: drinking one gives Strength this turn", TagPrefix: "potion:"),
         new(nameof(WhiteBeastStatue), SourceGroup.Relic, "Potion tag on every potion while your slots are full: a potion reward comes after this fight", TagPrefix: "potion:"),
+        new(nameof(RedSkull), SourceGroup.Relic, Crossed + "potion tag on potions that heal you past its threshold while its Strength is on (gives up its Strength)", TagPrefix: "potion:"),
         new(nameof(MawBank), SourceGroup.Relic, Tag: null, Shop: "Crossed. Every item (buying anything ends its gold per room)",
             Map: "Crossed, beside Merchant until you buy something"),
         new(nameof(RegalPillow), SourceGroup.Relic, Tag: null, Event: "Options that rest (heals more)", Map: "Beside Rest (heals more)"),
@@ -405,7 +413,9 @@ public static class SettingsCatalog
         {
             if (!tracked.Contains(spec.TypeName)) log.Warn($"settings menu: power tracker {spec.TypeName} isn't in SettingsCatalog");
         }
-        var dupes = Sources.GroupBy(sourceEntry => sourceEntry.Type).Where(sameType => sameType.Count() > 1).Select(sameType => sameType.Key).ToList();
+        // One row per place a source shows: its tag (by its key, a facet's own), its tracker row, its reminders.
+        var dupes = Sources.GroupBy(sourceEntry => (sourceEntry.Type, sourceEntry.TagPrefix, sourceEntry.Facet)).Where(sameRow => sameRow.Count() > 1).Select(sameRow => sameRow.Key.Type)
+            .Concat(Sources.Where(sourceEntry => sourceEntry.Tracker != null).GroupBy(sourceEntry => sourceEntry.Type).Where(sameType => sameType.Count() > 1).Select(sameType => sameType.Key)).ToList();
         if (dupes.Count > 0) log.Warn($"settings menu: duplicate catalog rows {string.Join(", ", dupes)}");
     }
 }

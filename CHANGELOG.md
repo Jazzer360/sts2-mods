@@ -7,6 +7,9 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 ## [Unreleased]
 
 ### Spire QoL 2.0.2
+#### Added
+- Red Skull: a crossed tag on a card that heals you past its threshold (half your max HP) while its Strength is on, and under a potion that does, since the heal takes the Strength back. When only some outcomes heal you past it, the tag carries the chance. Its own switch (Tags by source, Relics), on by default.
+
 #### Changed
 - Multiplayer: hovering a teammate hides your own Incoming Damage while theirs shows beside them (not while you hold a card, where yours is that card's preview).
 - Intent Details and Intent Forecast: the buffs and debuffs a move applies sit in the top-left corner of their intent, larger, so they no longer cover an attack's damage (a multi-hit's `9x5`).

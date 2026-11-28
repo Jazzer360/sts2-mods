@@ -61,7 +61,7 @@ internal static class CatalogCheck
 
         // Potion tags (decision #318): every relic whose code listens to a potion's use (its tag from the use's log) and every board rule of the
         // feature's has a potion row, and every potion row is one of those.
-        var potionRules = Sim.SimModels.Names.Where(name => Sim.SimModels.Get(name) is { } model && Sim.PotionTabs.ListensToPotions(model)
+        var potionRules = Sim.SimModels.Names.Where(name => Sim.SimModels.Get(name) is { } model && Sim.PotionTabs.Tags(model)
                                                             && gameTypes.TryGetValue(name, out var type) && typeof(RelicModel).IsAssignableFrom(type))
             .Concat(SpireQoL.Features.PotionTabsFeature.BoardRules).ToHashSet();
         var potionRows = sources.Where(sourceEntry => sourceEntry.TagPrefix == "potion:").Select(sourceEntry => sourceEntry.Type).ToHashSet();

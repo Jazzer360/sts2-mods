@@ -30,7 +30,7 @@ public class PotionTabsTests
 
     private static readonly string[] Yours = { RelicId.ReptileTrinket.Name, RelicId.BeltBuckle.Name, RelicId.Anchor.Name };
 
-    private static List<(string Model, bool Crossed)> TagsOf(SimState state) => PotionTabs.SetOff(SimSearch.PlayOnly(state, FirePotion()).SearchAll(), Yours);
+    private static List<(string Model, bool Crossed)> TagsOf(SimState state) => PotionTabs.SetOff(state, SimSearch.PlayOnly(state, FirePotion()).SearchAll(), Yours);
 
     [Fact]
     public void EveryPotionSetsOffReptileTrinket()
@@ -55,6 +55,44 @@ public class PotionTabsTests
         Assert.True(SimModels.Get(RelicId.Anchor.Name) is not { } anchor || !PotionTabs.ListensToPotions(anchor));
         Assert.True(PotionTabs.ListensToPotions(SimModels.Get(RelicId.ReptileTrinket.Name)!));
         Assert.True(PotionTabs.ListensToPotions(SimModels.Get(RelicId.BeltBuckle.Name)!));
+    }
+
+    [Fact]
+    public void AHealPotionPastRedSkullsThresholdIsItsCrossedTag()
+    {
+        // RedSkull.ModifyStrengthIfNecessary takes its Strength back on an HP change above MaxHp × HpThreshold / 100 (25 of 50): a potion that heals you
+        // there from at or below it is a crossed tag (decision #432), judged on the use; one that leaves you at it, or drunk above it, none.
+        static SimState At(int hp)
+        {
+            var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 40, Hits = new() { 6 }, IntendsToAttack = true } } };
+            state.You.Hp = hp;
+            state.You.MaxHp = 50;
+            state.You.Potions = 2;
+            state = state.WithRelic(Who.You, RelicId.RedSkull, key: "HpThreshold", value: 50);
+            state.Vars[$"{Who.You}:{RelicId.RedSkull.Name}:StrengthPower"] = 3;
+            if (hp <= 25 && SimModels.Get(RelicId.RedSkull.Name) is ReadModel read)
+            {
+                state.You.Powers = state.You.Powers.With(PowerId.Strength, amount: 3);
+                foreach (var (_, key) in read.OwnFields) SimEngine.SetField(state, Who.You, key, value: 1);
+            }
+            return state;
+        }
+        static SimPlay BloodPotion(int heal)
+        {
+            var play = new SimPlay { Name = "BloodPotion", TargetId = Who.You, Potion = new SimPotionUse("BloodPotion", Who.You, Target: Who.You) };
+            play.Body.Add(new HealAction(Amount: heal));
+            return play;
+        }
+        var models = new[] { RelicId.RedSkull.Name };
+        List<(string Model, bool Crossed)> Tags(int hp, int heal)
+        {
+            var start = At(hp);
+            return PotionTabs.SetOff(start, SimSearch.PlayOnly(start, BloodPotion(heal)).SearchAll(), models);
+        }
+        Assert.True(PotionTabs.JudgedOnTheUse(SimModels.Get(RelicId.RedSkull.Name)!));
+        Assert.Equal(new[] { (RelicId.RedSkull.Name, true) }, Tags(hp: 20, heal: 10));
+        Assert.Empty(Tags(hp: 20, heal: 5));
+        Assert.Empty(Tags(hp: 30, heal: 10));
     }
 
     [Fact]

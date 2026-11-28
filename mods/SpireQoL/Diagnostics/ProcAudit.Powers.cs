@@ -42,7 +42,7 @@ public sealed partial class ProcAudit
         foreach (var cardPlayStartedEntry in entries.OfType<CardPlayStartedEntry>().Where(entry => entry.CardPlay.IsAutoPlay))
             own.UnionWith(OwnPowerTypes(cardPlayStartedEntry.CardPlay.Card).Select(type => type.Name));
         var acted = flashed.Select(otherModel => otherModel.GetType().Name).ToHashSet();
-        var tabbed = window.Predicted.Select(tab => tab.Key.Contains(':') ? tab.Key[(tab.Key.IndexOf(':') + 1)..] : tab.Key).ToHashSet();
+        var tabbed = window.Predicted.Select(tab => tab.Key.Contains(':') ? CardTabs.SourceClassOf(tab.Key) : tab.Key).ToHashSet();
         // Artifact blocks any debuff, temporary ones included (Dark Shackles).
         var debuffs = own.Any(typeName => PowerTypeNamed(typeName) is { } type && SimReaders.IsDebuffType(type));
         var died = DiedInPlay(window, entries);

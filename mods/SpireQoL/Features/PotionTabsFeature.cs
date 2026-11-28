@@ -21,10 +21,12 @@ namespace SpireQoL.Features;
 ///  - A relic of yours whose code listens to a potion's use (Hook.BeforePotionUsed, AfterPotionUsed: Reptile Trinket, Belt Buckle), where the
 ///    potion's simulated use shows it acting (decision #318: Sim/PotionTabs, from the use's log as a card's proc tabs are): the use alone searched
 ///    on a worker (SimSearch.PlayOnly, decision #107) once per potion, aim and board, never per frame.
+///  - A relic whose bonus the use can give up (PotionTabs.JudgedOnTheUse: Red Skull, a heal past its threshold taking its Strength back, decision
+///    #432): crossed where some outcome of the same use gives it up.
 ///  - White Beast Statue: every potion while your slots are full (a potion reward comes after every fight:
 ///    ShouldForcePotionReward; with no room it's lost): outside the fight, so not the use's.
 /// The tabs are copies of a hand card's enchantment tab (the same art as the card tabs). Check: after you drink a potion, which of those
-/// relics flashed (the game showing it acted) against the tabs it had.
+/// relics flashed (the game showing it acted) against the tabs it had; a relic judged on the use against the flashes its simulated use makes.
 /// </summary>
 public sealed class PotionTabsFeature : IFeature, IFrameFeature
 {
@@ -46,7 +48,14 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     private Pending? _pending;
 
     /// <summary>A potion's tags as a pending check holds them: the tabs it had, each potion-listening relic's flashes as of last frame.</summary>
-    private sealed record Pending(PotionModel Potion, List<string> Tabs, Dictionary<RelicModel, int> Flashes, int Frames);
+    private sealed record Pending(PotionModel Potion, List<string> Tabs, Dictionary<RelicModel, int> Flashes, int Frames,
+        Dictionary<string, (bool Every, bool Any)>? Expected = null);
+
+    /// <summary>
+    /// Each potion's simulated use's flashes of the relics judged on it, on the last frame it was on the belt (PotionTabs.Flashes): what the check holds
+    /// those relics to once it's drunk. Cleared out of combat.
+    /// </summary>
+    private readonly Dictionary<PotionModel, Dictionary<string, (bool Every, bool Any)>> _lastExpected = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// A relic's flashes this fight (RelicModel.Flashed), and as of last frame: the baseline for a potion drunk since (its relic may already have
@@ -62,7 +71,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     private readonly Dictionary<RelicModel, FlashCount> _flashes = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>A potion's use searched for its tags: the board's key and the aim it was built for, and its search.</summary>
-    private sealed record Use(long StateKey, int Aim, SimJob Job);
+    private sealed record Use(long StateKey, int Aim, SimJob Job, SimState Start);
 
     private readonly Dictionary<PotionModel, Use> _uses = new(ReferenceEqualityComparer.Instance);
 
@@ -138,7 +147,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             // Your relics whose code listens to a potion's use: what its simulated use's log can show acting (decision #318).
             var listening = new List<string>();
             foreach (var relic in me.Relics)
-                if (SimModels.Loaded && SimModels.Get(SimReaders.ModelName(relic)) is { } model && PotionTabs.ListensToPotions(model))
+                if (SimModels.Loaded && SimModels.Get(SimReaders.ModelName(relic)) is { } model && PotionTabs.Tags(model))
                 {
                     listening.Add(SimReaders.ModelName(relic));
                     if (!_flashes.ContainsKey(relic))
@@ -169,6 +178,9 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
                         if (model == name) specs.Add(("potion:" + relic.GetType().Name, relic, crossed));
                 }
                 _last[potion] = specs.Select(spec => spec.Key).ToList();
+                if (_uses.TryGetValue(potion, out var searched) && searched.Job.Latest is { } use)
+                    _lastExpected[potion] = listening.Where(name => SimModels.Get(name) is { } judged && PotionTabs.JudgedOnTheUse(judged))
+                        .ToDictionary(name => name, name => PotionTabs.Flashes(use, name), StringComparer.Ordinal);
                 var shown = specs.Where(spec => _ctx.Settings.TabEnabled(spec.Key) && (spec.Crossed ? _ctx.Settings.CrossedTabs : _ctx.Settings.PlainTabs)).ToList();
                 seen.Add(holder.GetInstanceId());
                 Show(holder, shown);
@@ -207,10 +219,10 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             // A use that auto-plays your draw pile's top (Distilled Chaos) from its own read of the board, as its preview (decision #338).
             var own = SimAdapter.PlaysFromDrawPile(potion, aim) ? TurnEndModel.WithPileAutoPlays(start) ?? start : start;
             var play = SimAdapter.Potion(potion, me, combat, own.Ids, aim);
-            _uses[potion] = use = new Use(start.StateKey, aim, SimJob.Start(SimSearch.PlayOnly(own.State, play), $"{potion.GetType().Name} (potion tags)"));
+            _uses[potion] = use = new Use(start.StateKey, aim, SimJob.Start(SimSearch.PlayOnly(own.State, play), $"{potion.GetType().Name} (potion tags)"), own.State);
         }
         if (!use.Job.Waited) SimWait.Ready(use.Job);
-        return use.Job.Latest is { } outcome ? PotionTabs.SetOff(outcome, listening) : null;
+        return use.Job.Latest is { } outcome ? PotionTabs.SetOff(use.Start, outcome, listening) : null;
     }
 
     private void OnRelicFlashed(RelicModel relic, IEnumerable<MegaCrit.Sts2.Core.Entities.Creatures.Creature> _)
@@ -348,6 +360,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
         {
             _historySeen = -1;
             _last.Clear();
+            _lastExpected.Clear();
             if (_flashes.Count > 0)
             {
                 foreach (var relic in _flashes.Keys) relic.Flashed -= OnRelicFlashed;
@@ -362,9 +375,10 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
         {
             if (list[i] is not PotionUsedEntry used || used.Actor != me.Creature) continue;
             var tabs = _last.Remove(used.Potion, out var previous) ? previous : new List<string>();
+            var expected = _lastExpected.Remove(used.Potion, out var simulated) ? simulated : null;
             var flashes = new Dictionary<RelicModel, int>(ReferenceEqualityComparer.Instance);
             foreach (var (relic, count) in _flashes) flashes[relic] = count.LastFrame;
-            _pending = new Pending(used.Potion, tabs, flashes, Frames: 0);
+            _pending = new Pending(used.Potion, tabs, flashes, Frames: 0, expected);
         }
         _historySeen = list.Count;
         foreach (var count in _flashes.Values) count.LastFrame = count.Now;
@@ -378,6 +392,15 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             if (!_flashes.TryGetValue(relic, out var count)) continue;
             var name = relic.GetType().Name;
             var flashed = count.Now > before;
+            // A relic judged on the use (Red Skull, decision #432): held to the flashes its simulated use makes, either way (its Strength given or taken back).
+            if (pending.Expected?.TryGetValue(SimReaders.ModelName(relic), out var simulated) == true)
+            {
+                if (flashed && !simulated.Any) problems.Add((name, $"{name}: flashed, no outcome of its use makes it (tab {(pending.Tabs.Contains("potion:" + name) ? "shown" : "not shown")})"));
+                else if (!flashed && simulated.Every) problems.Add((name, $"{name}: didn't flash, every outcome of its use makes it (tab {(pending.Tabs.Contains("potion:" + name) ? "shown" : "not shown")})"));
+                continue;
+            }
+            // One with no simulated use to hold it to (drunk before its search was done): nothing to tell.
+            if (SimModels.Get(SimReaders.ModelName(relic)) is { } judged && PotionTabs.JudgedOnTheUse(judged)) continue;
             var predicted = pending.Tabs.Contains("potion:" + name);
             if (flashed != predicted) problems.Add((name, $"{name}: {(flashed ? "flashed" : "didn't flash")}, tab {(predicted ? "shown" : "not shown")}"));
         }

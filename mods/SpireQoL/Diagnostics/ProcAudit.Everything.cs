@@ -38,7 +38,7 @@ public sealed partial class ProcAudit
             if (card.Enchantment != null) present.Add(card.Enchantment);
             if (card.Affliction != null) present.Add(card.Affliction);
         }
-        var tabbed = window.Predicted.Select(tab => tab.Key.Contains(':') ? tab.Key[(tab.Key.IndexOf(':') + 1)..] : tab.Key).ToHashSet();
+        var tabbed = window.Predicted.Select(tab => tab.Key.Contains(':') ? Sim.CardTabs.SourceClassOf(tab.Key) : tab.Key).ToHashSet();
         // Code that ran: the card, sources with a tab, sources that flashed, cards it auto-played, cards
         // it drew (and their enchantments), sources that react to draws when it drew, and cards it exhausted that react to that.
         var autoPlayed = entries.OfType<CardPlayStartedEntry>().Where(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay).Select(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.Card).ToList();

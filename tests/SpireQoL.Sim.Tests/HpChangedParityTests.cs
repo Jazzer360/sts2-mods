@@ -18,7 +18,19 @@ public class HpChangedParityTests
     private static string CasePath(string name) => Path.Combine(AppContext.BaseDirectory, "Cases", name);
 
     [Fact]
-    public void RedSkullIsWhatTheHandWrittenModelGave() => HeldTo("red-skull-parity.txt", RedSkull);
+    public void RedSkullIsWhatTheHandWrittenModelGave()
+    {
+        // Its code also takes its Strength back on a heal past its threshold, which the hand-written model showed nothing of: a crossed tab (decision #432),
+        // and a rule at or below the threshold the play check holds every play to. Held to the recording without them; the warning shows on exactly the
+        // heals that take you past the threshold from at or below it.
+        HeldTo("red-skull-parity.txt", index => WithoutTheWarning(RedSkull(index)), withoutTheCheck: true);
+        Assert.All(Enumerable.Range(0, Scenarios), index => Assert.Equal(RedSkullScenario(index).HealsPast, RedSkull(index).Contains(CrossedTab, StringComparison.Ordinal)));
+    }
+
+    /// <summary>Red Skull's crossed tab, as a scenario line has it.</summary>
+    private const string CrossedTab = "proc:RedSkull crossed";
+
+    private static string WithoutTheWarning(string line) => System.Text.RegularExpressions.Regex.Replace(line, "proc:RedSkull crossed[^;]*; ", "");
 
     [Fact]
     public void NecroMasteryIsWhatTheHandWrittenModelGave()
@@ -63,6 +75,8 @@ public class HpChangedParityTests
         Assert.Contains(skull, line => line.Contains("proc:RedSkull ", StringComparison.Ordinal));
         Assert.Contains(skull, line => !line.Contains("proc:RedSkull ", StringComparison.Ordinal));
         Assert.Contains(skull, line => line.Contains("given 1", StringComparison.Ordinal) && line.Contains("given 0", StringComparison.Ordinal));
+        Assert.Contains(skull, line => line.Contains(CrossedTab, StringComparison.Ordinal));
+        Assert.Contains(Enumerable.Range(0, Scenarios), index => RedSkullScenario(index) is { HealsPast: false, Line: var line } && line.StartsWith("play 2", StringComparison.Ordinal));
         var mastery = Enumerable.Range(0, Scenarios).Select(NecroMastery).ToList();
         Assert.Contains(mastery, line => line.Contains($"proc:{PowerId.NecroMastery.Name} ", StringComparison.Ordinal));
         Assert.Contains(mastery, line => line.Contains("mastery 0", StringComparison.Ordinal));
@@ -101,7 +115,13 @@ public class HpChangedParityTests
     }
 
     /// <summary>One generated fight with Red Skull and a play: its tabs and every branch's end, as text.</summary>
-    private static string RedSkull(int index)
+    private static string RedSkull(int index) => RedSkullScenario(index).Line;
+
+    /// <summary>
+    /// One generated fight with Red Skull and a play, as text, and whether its play heals you past the threshold from at or below it (a Bandage; the
+    /// threshold half your max HP, which is even).
+    /// </summary>
+    private static (string Line, bool HealsPast) RedSkullScenario(int index)
     {
         var random = new Random(6100 + index);
         var state = new SimState { TurnNumber = 1 };
@@ -141,6 +161,7 @@ public class HpChangedParityTests
             3 => Play(Card("Offering", SimCardType.Skill), target: Who.None, plays: 1, new LoseHpAction(Amount: lost)),
             _ => null,
         };
+        var healsPast = kind == 2 && state.You.Hp <= state.You.MaxHp / 2 && Math.Min(state.You.MaxHp, state.You.Hp + heal) > state.You.MaxHp / 2;
         var outcomes = new[] { play == null ? SimEngine.Run(state) : SimEngine.Run(state, play) };
         var baseline = SimEngine.Run(state);
         var sources = new List<TabSource> { new(RelicId.RedSkull.Name, RelicId.RedSkull.Name, Owner: null, OutcomePass: 1) };
@@ -160,7 +181,7 @@ public class HpChangedParityTests
             if (branch.Unmodelled != null) end.Append(" ?" + branch.Unmodelled);
             return end.ToString();
         })));
-        return text.ToString();
+        return (text.ToString(), healsPast);
     }
 
     /// <summary>One generated fight with Necro Mastery and an Osty and a play: its tabs and every branch's end, as text.</summary>

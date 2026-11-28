@@ -151,10 +151,13 @@ for (const m of catalog.matchAll(new RegExp(String.raw`new\((?:nameof\((\w+)\)|"
   const rest = catalog.slice(m.index, end < 0 ? undefined : end);
   const placeName = { Reward: "card rewards", Event: "events", Shop: "shops", Map: "map" };
   const places = [...rest.matchAll(new RegExp(String.raw`\b(Reward|Event|Shop|Map): ${strRe}`, "g"))].map(x => `${placeName[x[1]]}: ${unq(x[2])}`);
+  // A relic can have several rows (its plain tab, a crossed facet of it, a potion tag: decision #432): their tabs are listed in the catalog's order.
+  const kind = rest.includes('TagPrefix: "double-play:"') ? "Double-play tab" : rest.includes('TagPrefix: "potion:"') ? "Potion tab" : "Tab";
+  const tab = m[4] == null ? null : m[3] ? `Crossed ${kind.toLowerCase()}: ${unq(m[4])}` : `${kind}: ${unq(m[4])}`;
+  const had = rowsByRelic.get(m[1] || m[2]);
   rowsByRelic.set(m[1] || m[2], {
-    tag: m[4] == null ? null : (m[3] ? "crossed: " : "") + unq(m[4]), tracker: unq(m[5]),
-    doublePlay: rest.includes('TagPrefix: "double-play:"'),
-    reminder: places.length ? places.join("; ") : null,
+    tabs: [...(had?.tabs ?? []), ...(tab ? [tab] : [])], tracker: had?.tracker ?? unq(m[5]),
+    reminder: had?.reminder ?? (places.length ? places.join("; ") : null),
   });
 }
 
@@ -191,7 +194,7 @@ md.push("|---|---|---|---|");
 for (const r of allRelics.sort((a, b) => display(a.type).localeCompare(display(b.type)))) {
   const row = rowsByRelic.get(r.type);
   const fight = [];
-  if (row?.tag) fight.push(row.tag.startsWith("crossed: ") ? `Crossed tab: ${row.tag.slice(9)}` : `${row.doublePlay ? "Double-play tab" : "Tab"}: ${row.tag}`);
+  if (row) fight.push(...row.tabs);
   if (row?.tracker) fight.push(`Tracker: ${row.tracker}`);
   if (!fight.length && r.fight.length) fight.push(fightReasons.has(r.type) ? reason(fightReasons.get(r.type)) : "**unreviewed**");
   if (fight.length) counts.fight++;

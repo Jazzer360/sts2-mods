@@ -55,10 +55,75 @@ public class OutcomeTabTests
         Assert.False(rule.Harmful);
         Assert.True(rule.SetOff(new SimOutcome { PlayHpLostMin = 10 }));
         Assert.False(rule.SetOff(new SimOutcome { PlayHpLostMin = 9 }));
-        // Already at the threshold: no tab (nothing changes), and never a teammate's; none with your max HP not known.
-        Assert.Null(Model("RedSkull").OutcomeTab(At(hp: 20), Ended(), Who.You));
+        // Already at the threshold, its bonus is a heal's to give up (RedSkullWarnsOnAPlayThatHealsYouPastItsThreshold), never a teammate's; none
+        // with your max HP not known.
+        Assert.True(Model("RedSkull").OutcomeTab(At(hp: 20), Ended(), Who.You)!.Harmful);
         Assert.Null(Model("RedSkull").OutcomeTab(At(hp: 30), Ended(), Who.Teammate(teammateIndex: 0)));
         Assert.Null(Model("RedSkull").OutcomeTab(You(hp: 30, RelicId.RedSkull), Ended(), Who.You));
+    }
+
+    /// <summary>You at <paramref name="hp"/> of 41 with Red Skull's Strength given (its threshold 20.5: at or below it).</summary>
+    private static SimState GivenRedSkull(int hp)
+    {
+        var state = You(hp, RelicId.RedSkull);
+        state.You.MaxHp = 41;
+        state.Vars[$"{Who.You}:{RelicId.RedSkull.Name}:HpThreshold"] = 50;
+        state.Vars[$"{Who.You}:{RelicId.RedSkull.Name}:StrengthPower"] = 3;
+        state.You.Powers = state.You.Powers.With(PowerId.Strength, amount: 3);
+        if (SimModels.Get(RelicId.RedSkull.Name) is ReadModel read)
+            foreach (var (_, key) in read.OwnFields) SimEngine.SetField(state, Who.You, key, value: 1);
+        return state;
+    }
+
+    private static SimOutcome Healed(SimState start, int heal) =>
+        SimEngine.Run(start, ScriptBuilder.Play(ScriptBuilder.Card("Bandage", SimCardType.Skill), target: Who.None, plays: 1, new HealAction(Amount: heal)));
+
+    [Fact]
+    public void RedSkullWarnsOnAPlayThatHealsYouPastItsThreshold()
+    {
+        // RedSkull.ModifyStrengthIfNecessary, on every HP change: above MaxHp × HpThreshold / 100 (20.5 of 41, read from its code) with its Strength
+        // given, it flashes and takes the Strength back (PowerCmd.Apply of -Strength). At 19 HP a heal of 1 keeps it (20), a heal of 2 gives it up (21):
+        // a crossed tab, the play's own (its flash during the play), judged on your HP as the play leaves it (decision #432).
+        var start = GivenRedSkull(hp: 19);
+        var rule = Model("RedSkull").OutcomeTab(start, Ended(), Who.You)!;
+        Assert.True(rule.Harmful);
+        Assert.True(rule.InPlay);
+        Assert.False(rule.SetOff(Healed(start, heal: 1)));
+        var past = Healed(start, heal: 2);
+        Assert.True(rule.SetOff(past));
+        Assert.Equal(0, past.Branches.Single().You.Powers[PowerId.Strength]);
+        // Every outcome takes it past: the play check holds the play to Red Skull's flash.
+        Assert.True(rule.HeldEvery!(past));
+        Assert.True(rule.ChanceOf!(past).Certain);
+        // A play that heals nothing (a Strike) gives up nothing.
+        Assert.False(rule.SetOff(SimEngine.Run(start)));
+    }
+
+    [Fact]
+    public void RedSkullsWarningCarriesTheChanceOfTheOutcomesThatHealPastIt()
+    {
+        // Half the outcomes leave you above the threshold, half at it: the warning's chance (decision #159), its own key where its row has one.
+        var start = GivenRedSkull(hp: 19);
+        var outcome = new SimOutcome
+        {
+            Branches = { start, start },
+            PlayEnds = new[] { new SimOutcome.PlayEnd(Hp: 25, MaxHp: 41, Weight: 0.5, Known: true), new SimOutcome.PlayEnd(Hp: 19, MaxHp: 41, Weight: 0.5, Known: true) },
+        };
+        var rule = Model("RedSkull").OutcomeTab(start, Ended(), Who.You)!;
+        Assert.True(rule.SetOff(outcome));
+        Assert.False(rule.HeldEvery!(outcome));
+        var tabs = new CardTabs { Chances = true };
+        tabs.Add(new[] { new TabSource(RelicId.RedSkull.Name, RelicId.RedSkull.Name, Owner: null, OutcomePass: 1, Shows: TabShows.Default | TabShows.CrossedOwnKey) },
+            start, Ended(start), new[] { outcome });
+        var tab = Assert.Single(tabs.Tabs.Values);
+        Assert.Equal("proc:RedSkull:crossed", tab.Key);
+        Assert.True(tab.Crossed);
+        Assert.Equal("50%", tab.Chance);
+        Assert.Equal(RelicId.RedSkull.Name, CardTabs.SourceClassOf(tab.Key));
+        Assert.Equal(new[] { false }, tabs.FiresBy[RelicId.RedSkull.Name].Every);
+        Assert.Equal(new[] { true }, tabs.FiresBy[RelicId.RedSkull.Name].Any);
+        // Its max HP raised by the play raises its threshold with it (MaxHp × HpThreshold / 100 as it stands): 21 of 43 is at it (21.5).
+        Assert.False(rule.SetOff(new SimOutcome { Branches = { start }, PlayEnds = new[] { new SimOutcome.PlayEnd(Hp: 21, MaxHp: 43, Weight: 1, Known: true) } }));
     }
 
     [Fact]
