@@ -1039,6 +1039,11 @@ public static class ProgramReader
                     into.Add(new StoreStep(instruction.Offset, ResultPrefix + member.Name[4..], flow.ArgumentValues(i, member)[0]) { Condition = condition, Of = result });
                     continue;
                 }
+                // A property set on one of the scene's nodes (NCreature.DeathAnimationTask: Reattach's fade of its segments, decision #431), or a change to a list
+                // of them the code makes: what's shown, no step.
+                if (member is { Kind: CodeMemberKind.Method, HasThis: true } && (member.Name.StartsWith("set_", StringComparison.Ordinal) && member.Namespace.Contains(".Nodes", StringComparison.Ordinal)
+                        || member.Namespace.StartsWith("System.Collections", StringComparison.Ordinal) && member.TypeArguments.Count > 0 && member.TypeArguments.All(IsNodeType)))
+                    continue;
                 // A property set on an object the hook is given (an arrow, a card: arrow.Status = ...): a store, "Given.arrow.Status",
                 // which the hook reader translates or names as a gap.
                 if (member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal) && IsPowerOrRelic
@@ -1522,6 +1527,11 @@ public static class ProgramReader
                 return false;
             }
         }
+
+        /// <summary>A class of the scene's nodes, by its simple name (NCreature), in the model's assembly: what's shown.</summary>
+        private bool IsNodeType(string name) => NodeTypes.GetOrAdd((_card.Assembly, name), key => key.Assembly.GetTypes().Any(type => type.Name == key.Name && type.Namespace?.Contains(".Nodes", StringComparison.Ordinal) == true));
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Assembly Assembly, string Name), bool> NodeTypes = new();
 
         /// <summary>The model read is a power or a relic (its own values are state its hooks keep; a card's are its play's numbers, read apart).</summary>
         private bool IsPowerOrRelic

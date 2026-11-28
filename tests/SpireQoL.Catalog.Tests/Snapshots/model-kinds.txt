@@ -3,9 +3,9 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 214, hand-written 21, neither 56 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 216, hand-written 21, neither 54 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 127, hand-written 6, neither 177 (each by its first gap: Snapshots/hook-readings.txt)
-main powers: 265 classes, 235 with hooks; read from code 184, hand-written 19, neither 51 (each by its first gap: Snapshots/hook-readings.txt)
+main powers: 265 classes, 235 with hooks; read from code 186, hand-written 19, neither 49 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 114, hand-written 6, neither 173 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
@@ -149,7 +149,7 @@ name gate: HexPower in Sim/Adapter/MoveBranches.cs: not modelled from code: a ga
 name gate: ImpaledPower in Procs/Fool.cs: hand-written: goes with its model
 name gate: JuggernautPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: LostLutePower in Sim/Adapter/SimAdapter.cs: hand-written: goes with its model
-name gate: MinionPower in Sim/Adapter/MoveBranches.cs: not modelled from code: a gate to replace by a rule
+name gate: MinionPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
 name gate: NemesisPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
 name gate: PaelsEye in Sim/Adapter/SimAdapter.cs: hand-written: goes with its model
 name gate: PainfulStabsPower in Sim/Adapter/MoveBranches.cs: not modelled from code: a gate to replace by a rule

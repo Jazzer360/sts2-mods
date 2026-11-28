@@ -28231,6 +28231,21 @@
     "HelpsOwner": false
   },
   {
+    "Name": "MinionPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "ShouldPowerBeRemovedAfterOwnerDeath",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookConstant",
+          "Value": 0
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "MonarchsGazePower",
     "Kind": "Power",
     "Hooks": [
@@ -40929,6 +40944,689 @@
     ],
     "Tab": "Trigger",
     "HelpsOwner": false
+  },
+  {
+    "Name": "ReattachPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.isReviving",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__11.MoveNext:004C",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "DeadIsOwner"
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDeath\u003Ed__11.MoveNext:003A",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookCount",
+                            "Over": "Teammates",
+                            "Where": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "Except",
+                                  "Test": {
+                                    "$kind": "HookNot",
+                                    "Inner": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "SameCreature",
+                                      "Creature": {
+                                        "Who": "Each",
+                                        "PetOwner": false
+                                      },
+                                      "Other": {
+                                        "Who": "Owner",
+                                        "PetOwner": false
+                                      }
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003C\u003Ec.\u003CGetOtherSegments\u003Eb__18_0:0006",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CreatureHasPower",
+                                    "Of": "ReattachPower",
+                                    "Creature": {
+                                      "Who": "Each",
+                                      "PetOwner": false
+                                    }
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003C\u003Ec.\u003CAreAllOtherSegmentsDead\u003Eb__19_0:0006",
+                                  "Test": {
+                                    "$kind": "HookNot",
+                                    "Inner": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CreatureAlive",
+                                      "Creature": {
+                                        "Who": "Each",
+                                        "PetOwner": false
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDeath\u003Ed__11.MoveNext:0047:value",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "OwnerDead"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "SetMoveStep",
+            "Move": "DeadState",
+            "Forced": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "DeadIsOwner"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDeath\u003Ed__11.MoveNext:004C",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "DeadIsOwner"
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDeath\u003Ed__11.MoveNext:003A",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "Equal",
+                            "Left": {
+                              "$kind": "HookCount",
+                              "Over": "Teammates",
+                              "Where": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookTest",
+                                    "At": "Except",
+                                    "Test": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "SameCreature",
+                                        "Creature": {
+                                          "Who": "Each",
+                                          "PetOwner": false
+                                        },
+                                        "Other": {
+                                          "Who": "Owner",
+                                          "PetOwner": false
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "\u003C\u003Ec.\u003CGetOtherSegments\u003Eb__18_0:0006",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CreatureHasPower",
+                                      "Of": "ReattachPower",
+                                      "Creature": {
+                                        "Who": "Each",
+                                        "PetOwner": false
+                                      }
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "\u003C\u003Ec.\u003CAreAllOtherSegmentsDead\u003Eb__19_0:0006",
+                                    "Test": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "CreatureAlive",
+                                        "Creature": {
+                                          "Who": "Each",
+                                          "PetOwner": false
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDeath\u003Ed__11.MoveNext:0047:value",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "OwnerDead"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__11.MoveNext:006C",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Or",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "Or",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureMonsterIs",
+                      "Of": "DecimillipedeSegmentBack",
+                      "Creature": {
+                        "Who": "Dead",
+                        "PetOwner": false
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureMonsterIs",
+                      "Of": "DecimillipedeSegmentFront",
+                      "Creature": {
+                        "Who": "Dead",
+                        "PetOwner": false
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureMonsterIs",
+                    "Of": "DecimillipedeSegmentMiddle",
+                    "Creature": {
+                      "Who": "Dead",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ShouldAllowHitting",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "ReattachPower.ShouldAllowHitting:0007",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Asked",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "ReattachPower.ShouldAllowHitting:0011",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "Data.isReviving"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "ReattachPower.ShouldAllowHitting:0011",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Data.isReviving"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Hook": "ShouldCreatureBeRemovedFromCombatAfterDeath",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "ReattachPower.ShouldCreatureBeRemovedFromCombatAfterDeath:0007",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Asked",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Hook": "ShouldPowerBeRemovedAfterOwnerDeath",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookConstant",
+          "Value": 0
+        }
+      }
+    ],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "DoReattach",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.isReviving",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "\u003CDoReattach\u003Ed__10.MoveNext:001A",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookCount",
+                    "Over": "Teammates",
+                    "Where": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "Except",
+                          "Test": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookFactValue",
+                              "Fact": "SameCreature",
+                              "Creature": {
+                                "Who": "Each",
+                                "PetOwner": false
+                              },
+                              "Other": {
+                                "Who": "Owner",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003C\u003Ec.\u003CGetOtherSegments\u003Eb__18_0:0006",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHasPower",
+                            "Of": "ReattachPower",
+                            "Creature": {
+                              "Who": "Each",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003C\u003Ec.\u003CAreAllOtherSegmentsDead\u003Eb__19_0:0006",
+                          "Test": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CreatureAlive",
+                              "Creature": {
+                                "Who": "Each",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "HealStep",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "When": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "\u003CDoReattach\u003Ed__10.MoveNext:001A",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookCount",
+                    "Over": "Teammates",
+                    "Where": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "Except",
+                          "Test": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookFactValue",
+                              "Fact": "SameCreature",
+                              "Creature": {
+                                "Who": "Each",
+                                "PetOwner": false
+                              },
+                              "Other": {
+                                "Who": "Owner",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003C\u003Ec.\u003CGetOtherSegments\u003Eb__18_0:0006",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHasPower",
+                            "Of": "ReattachPower",
+                            "Creature": {
+                              "Who": "Each",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003C\u003Ec.\u003CAreAllOtherSegmentsDead\u003Eb__19_0:0006",
+                          "Test": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CreatureAlive",
+                              "Creature": {
+                                "Who": "Each",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tests": {
+      "AreAllOtherSegmentsDead": {
+        "$kind": "HookMath",
+        "Operation": "Equal",
+        "Left": {
+          "$kind": "HookCount",
+          "Over": "Teammates",
+          "Where": {
+            "$kind": "HookMath",
+            "Operation": "And",
+            "Left": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Except",
+                "Test": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Each",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003C\u003Ec.\u003CGetOtherSegments\u003Eb__18_0:0006",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureHasPower",
+                  "Of": "ReattachPower",
+                  "Creature": {
+                    "Who": "Each",
+                    "PetOwner": false
+                  }
+                }
+              }
+            },
+            "Right": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "\u003C\u003Ec.\u003CAreAllOtherSegmentsDead\u003Eb__19_0:0006",
+                "Test": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureAlive",
+                    "Creature": {
+                      "Who": "Each",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Right": {
+          "$kind": "HookConstant",
+          "Value": 0
+        }
+      }
+    }
   },
   {
     "Name": "ReboundPower",

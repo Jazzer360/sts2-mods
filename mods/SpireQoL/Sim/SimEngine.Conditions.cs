@@ -161,7 +161,8 @@ public static partial class SimEngine
             case SimCounted.MonsterState:
                 return counted.Field is { } field && state.Enemy(monster) is { Alive: true } stateful && stateful.Fields.Has(field) ? stateful.Fields[field] : 0;
             case SimCounted.MonsterSideAlive:
-                return state.Enemies.Count(enemy => enemy.Alive && !(counted.ExcludingItself && enemy.Id == monster));
+                // Only those holding a power, where it names one (decision #431: Reattach's other segments).
+                return state.Enemies.Count(enemy => enemy.Alive && !(counted.ExcludingItself && enemy.Id == monster) && (counted.Power is not { } held || enemy.Powers.Has(held)));
             case SimCounted.MonsterCounter:
                 return counted.Field is { } counter && state.Enemy(monster) is { } counting && counting.Fields.Has(counter) ? counting.Fields[counter] : null;
             case SimCounted.FreeSlots:

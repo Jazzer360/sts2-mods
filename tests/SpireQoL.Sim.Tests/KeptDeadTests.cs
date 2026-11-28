@@ -1,0 +1,103 @@
+using Xunit;
+
+namespace SpireQoL.Sim.Tests;
+
+/// <summary>
+/// A dead enemy kept in the fight (decision #431): every enemy in the fight takes its turn (CombatManager.ExecuteEnemyTurn), a dead one its powers
+/// keep there (Reattach's ShouldCreatureBeRemovedFromCombatAfterDeath) too, and a heal brings it back (Creature.HealInternal). Reattach, read from its
+/// code: a segment killed while another lives switches to its dead move (SetMoveImmediate(DeadState), not forced) and stays; the last one killed
+/// ends the fight. DoReattach heals only while another creature of its side holding Reattach lives (MonsterSideAlive with its power).
+/// </summary>
+public class KeptDeadTests
+{
+    private static SimState Fight()
+    {
+        var state = new SimState { TurnNumber = 1 };
+        state.You.Hp = 80;
+        state.You.MaxHp = 80;
+        return state;
+    }
+
+    private static SimEnemy Segment(int id, string monster, int hp, params int[] hits)
+    {
+        var segment = new SimEnemy { Id = id, Name = "Decimillipede", Monster = monster, Hp = hp, MaxHp = 46, Hits = hits.ToList(), IntendsToAttack = hits.Length > 0 };
+        segment.Powers = segment.Powers.With(PowerId.Reattach, amount: 25);
+        return segment;
+    }
+
+    private static SimPlay Strike(int target)
+    {
+        var strike = new SimPlay { Name = "Strike", TargetId = target };
+        strike.Body.Add(new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 6, SimProps.Move) { Fixed = true }) { TargetId = target });
+        return strike;
+    }
+
+    [Fact]
+    public void AKeptDeadEnemyMakesItsMoveAndItsHealBringsItBack()
+    {
+        foreach (var kept in new[] { true, false })
+        {
+            var state = Fight();
+            var dead = Segment(id: 0, "DecimillipedeSegmentFront", hp: 0);
+            (dead.StartedAlive, dead.KeptDead) = (false, kept);
+            dead.Move = new SimAction[] { new MoveHealAction(Amount: 25, To: new[] { 0 }) };
+            state.Enemies.Add(dead);
+            state.Enemies.Add(Segment(id: 1, "DecimillipedeSegmentBack", hp: 40, hits: 6));
+            var branch = Assert.Single(SimEngine.Run(state).Branches);
+            Assert.Null(branch.Unmodelled);
+            // Kept, it heals back to its Reattach amount; not kept (removed as it died), it makes no move.
+            Assert.Equal(kept ? 25 : 0, branch.Enemy(0)!.Hp);
+        }
+    }
+
+    [Fact]
+    public void ItsSidesLivingCountIsOfThoseHoldingThePower()
+    {
+        // MonsterSideAlive with a power: Reattach's other segments, the side's living creatures but itself holding Reattach.
+        var state = Fight();
+        state.Enemies.Add(Segment(id: 0, "DecimillipedeSegmentFront", hp: 0));
+        state.Enemies.Add(Segment(id: 1, "DecimillipedeSegmentBack", hp: 0));
+        state.Enemies.Add(new SimEnemy { Id = 2, Name = "Other", Monster = "Byrdonis", Hp = 30 });
+        var noOtherAlive = new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Equal, Than: 0) { ExcludingItself = true, Power = PowerId.Reattach };
+        Assert.True(SimEngine.Holds(state, noOtherAlive, 0));
+        state.Enemies[1].Hp = 10;
+        Assert.False(SimEngine.Holds(state, noOtherAlive, 0));
+        Assert.True(SimEngine.Holds(state, noOtherAlive, 1));
+    }
+
+    [Fact]
+    public void ASegmentKilledWhileAnotherLivesSwitchesToItsDeadMoveAndStays()
+    {
+        // Reattach's AfterDeath: its next move its DeadState (nothing), unforced on its move that can transition away; kept in the fight dead, its
+        // Writhe gone from the enemy turn, the other segment's hit lands.
+        var state = Fight();
+        var front = Segment(id: 0, "DecimillipedeSegmentFront", hp: 1, hits: new[] { 5, 5 });
+        front.CanTransitionAway = true;
+        front.SetMoves = new Dictionary<string, SimMove?> { ["DeadState"] = new SimMove(Array.Empty<int>(), Array.Empty<SimAction>()) { Id = "DEAD_MOVE", CanTransitionAway = true } };
+        state.Enemies.Add(front);
+        state.Enemies.Add(Segment(id: 1, "DecimillipedeSegmentBack", hp: 40, hits: 6));
+        var outcome = SimEngine.Run(state, Strike(target: 0));
+        var branch = Assert.Single(outcome.Branches);
+        Assert.Null(branch.Unmodelled);
+        var killed = branch.Enemy(0)!;
+        Assert.False(killed.Alive);
+        Assert.True(killed.KeptDead);
+        Assert.Equal("DEAD_MOVE", killed.NextMoveId);
+        Assert.Equal(6, outcome.TakenMax);
+    }
+
+    [Fact]
+    public void TheLastSegmentKilledEndsTheFightWithNothingUnknown()
+    {
+        // Every other segment dead: Reattach keeps it in the fight but sets no move (AreAllOtherSegmentsDead and its owner dead), and the fight is over.
+        var state = Fight();
+        var back = Segment(id: 1, "DecimillipedeSegmentBack", hp: 0);
+        (back.StartedAlive, back.KeptDead) = (false, true);
+        state.Enemies.Add(Segment(id: 0, "DecimillipedeSegmentFront", hp: 1, hits: 5));
+        state.Enemies.Add(back);
+        var branch = Assert.Single(SimEngine.Run(state, Strike(target: 0)).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.False(branch.Enemy(0)!.Alive);
+        Assert.False(branch.Enemy(0)!.KeptDead);
+    }
+}

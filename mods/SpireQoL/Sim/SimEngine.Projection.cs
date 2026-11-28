@@ -510,6 +510,8 @@ public static partial class SimEngine
         {
             (enemy.TurnEndBlock, enemy.TurnEndBlockBroken) = (-1, false);
             (enemy.ProjectedMove, enemy.MoveUnknown, enemy.MoveNotForecast, enemy.LandedOnYou, enemy.LandedUnknown) = (null, null, false, null, false);
+            // A dead one kept in the fight made its move read from the board (decision #431); it has no forecast for the later turns, so it makes none there.
+            enemy.KeptDead = false;
         }
     }
 

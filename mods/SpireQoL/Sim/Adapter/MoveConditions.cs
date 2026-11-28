@@ -137,6 +137,10 @@ internal static class MoveConditions
             // this.Creature.HasPower<T>(): its amount of the power above 0.
             case QueryValue { Name: "HasPower", GenericArguments: [var power] } has when IsItsCreature(has.Of):
                 return new CountCondition(SimCounted.MonsterPower, SimCompare.Greater, Than: 0) { Power = PowerId.Of(power) };
+            // Every other creature of its side that holds a power dead (decision #431: Reattach's AreAllOtherSegmentsDead, read where Decimillipede's
+            // ReattachMove calls DoReattach: All(GetOtherSegments(), s => s.IsDead)): none of them alive.
+            case QueryValue { Type: "Enumerable", Name: "All", Arguments: [var items, LambdaValue each] } when IsDeadTest(each) && OthersHolding(items, monster) is { } holding:
+                return new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Equal, Than: 0) { ExcludingItself = true, Power = PowerId.Of(holding) };
             // A local the code stored (a power it fetched: Pheromone Spit's personalHivePower): its own power, tested for being there.
             case StoredValue stored when ItsPower(stored) is { } kept:
                 return new CountCondition(SimCounted.MonsterPower, SimCompare.Greater, Than: 0) { Power = PowerId.Of(kept) };
@@ -458,6 +462,37 @@ internal static class MoveConditions
             when IsItsCreature(powers.Of) => power,
         _ => null,
     };
+
+    /// <summary>A lambda testing its item is dead (s =&gt; s.IsDead).</summary>
+    private static bool IsDeadTest(LambdaValue each) =>
+        each.Returned(LambdaValue.Item) is QueryValue { Name: "IsDead", Of: NamedValue { Name: LambdaValue.ItemName } };
+
+    /// <summary>
+    /// The power class a list's creatures hold, where the list is its side's creatures but itself that hold it: Where(Except(GetTeammatesOf(it), [it]),
+    /// c =&gt; c.HasPower&lt;T&gt;()), it its own creature; or what a method of one of its own powers gives (Reattach's GetOtherSegments, read from the
+    /// power's code, its Owner the monster's creature). Null for anything else.
+    /// </summary>
+    private static string? OthersHolding(ProgramValue items, MonsterModel monster)
+    {
+        if (items is StoredValue kept) items = kept.Value;
+        if (items is QueryValue { IsProperty: false, Arguments.Count: 0, Name: var method, Of: { } fetched } && ItsPower(fetched) is { } powerClass
+            && monster.GetType().Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + powerClass) is { } powerType
+            && PowerLists.GetOrAdd((powerType, method), key => key.Power.GetMethod(key.Method, Any, Type.EmptyTypes) is { } found
+                ? ProgramReader.ReadReturnedWays(key.Power, found, RuntimeCode.Read).Ways is [var only] && only.When.IsAlways ? only.Value : null
+                : null) is { } listed)
+            return OthersHoldingOf(listed, side => side is QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } });
+        return OthersHoldingOf(items, IsItsCreature);
+    }
+
+    private static string? OthersHoldingOf(ProgramValue items, Func<ProgramValue?, bool> isItself)
+    {
+        if (items is not QueryValue { Name: "Where", Arguments: [QueryValue { Name: "Except", Arguments: [QueryValue { Name: "GetTeammatesOf", Arguments: [var whose] }, QueryValue { Name: ".ctor", Arguments: [var excluded] }] }, LambdaValue filter] }
+            || !isItself(whose) || !isItself(excluded)) return null;
+        return filter.Returned(LambdaValue.Item) is QueryValue { Name: "HasPower", GenericArguments: [var power], Of: NamedValue { Name: LambdaValue.ItemName } } ? power : null;
+    }
+
+    /// <summary>What a power's own method that gives a list gives, read once per class and method; null where it isn't one way.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Power, string Method), ProgramValue?> PowerLists = new();
 
     /// <summary>this.Creature: the monster's own creature.</summary>
     private static bool IsItsCreature(ProgramValue? value) => value is QueryValue { Name: nameof(MonsterModel.Creature), Of: NamedValue { Name: "this" } };

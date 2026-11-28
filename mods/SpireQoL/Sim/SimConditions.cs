@@ -96,7 +96,8 @@ public enum SimCounted
     MonsterPower,
     /// <summary>
     /// The living creatures of the asking monster's side (its GetTeammatesOf counted by IsAlive: Fabricator's room to fabricate), without it
-    /// when CountCondition.ExcludingItself (Living Shield's allies).
+    /// when CountCondition.ExcludingItself (Living Shield's allies), only those holding CountCondition.Power where it names one (Reattach's other
+    /// segments: decision #431).
     /// </summary>
     MonsterSideAlive,
     /// <summary>
@@ -185,7 +186,7 @@ public sealed record CountCondition(SimCounted Counted, SimCompare Compare, int 
     /// <summary>History: the query of the fight's log it counts (its count in the ledger: SimEngine.HistoryCount).</summary>
     public HistoryQuery? Query { get; init; }
 
-    /// <summary>TargetPower, OwnerPower, MonsterPower: the power.</summary>
+    /// <summary>TargetPower, OwnerPower, MonsterPower: the power; MonsterSideAlive: the power the creatures counted hold.</summary>
     public PowerId? Power { get; init; }
 
     /// <summary>MonsterSideAlive: the asking monster itself isn't counted (c != base.Creature).</summary>

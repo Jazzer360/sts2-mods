@@ -131,7 +131,7 @@ power MagicBombPower: AfterDeath: read | AfterSideTurnEnd: read
 power MasterPlannerPower: AfterCardPlayed: read
 power MayhemPower: AfterAutoPrePlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEntered
 power MindRotPower: AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
-power MinionPower: ShouldOwnerDeathTriggerFatal: gap: the simulator runs no read model's ShouldOwnerDeathTriggerFatal | ShouldPowerBeRemovedAfterOwnerDeath: read
+power MinionPower: ShouldOwnerDeathTriggerFatal: not run: read by the adapter for the creature it's on (SimAdapter.DeathSetsOffFatal: a constant answer, else unknown), which Fatal's test asks (SimEnemy.DeathSetsOffFatal) | ShouldPowerBeRemovedAfterOwnerDeath: read
 power MonarchsGazePower: AfterDamageGiven: read
 power MonologuePower: AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power MotifPower: AfterCardPlayed: read
@@ -169,7 +169,7 @@ power RagePower: AfterCardPlayed: read | AfterSideTurnEnd: read
 power RampartPower: AfterSideTurnStart: gap: a loop
 power RavenousPower: AfterDeath: read
 power ReaperFormPower: AfterApplied: read | AfterDamageGiven: read | AfterRemoved: read
-power ReattachPower: AfterDeath: gap: changes a game object outside a command (MonsterModel.SetMoveImmediate) | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldOwnerDeathTriggerFatal: gap: the simulator runs no read model's ShouldOwnerDeathTriggerFatal | ShouldPowerBeRemovedAfterOwnerDeath: read
+power ReattachPower: AfterDeath: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldOwnerDeathTriggerFatal: not run: read by the adapter for the creature it's on (SimAdapter.DeathSetsOffFatal: a constant answer, else unknown), which Fatal's test asks (SimEnemy.DeathSetsOffFatal) | ShouldPowerBeRemovedAfterOwnerDeath: read
 power ReboundPower: AfterModifyingCardPlayResultLocation: read | AfterSideTurnEnd: read | ModifyCardPlayResultLocation: read
 power ReflectPower: AfterDamageReceived: read | AfterSideTurnStart: read
 power RegenPower: BeforeSideTurnEndEarly: read

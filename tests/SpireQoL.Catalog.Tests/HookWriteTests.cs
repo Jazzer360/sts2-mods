@@ -363,6 +363,11 @@ public class HookWriteTests
         return found == null || found.IsAbstract ? null : ProgramReader.BodyOf(found);
     }
 
+    /// <summary>A class of the scene's nodes, by its simple name, in the branch's assembly <paramref name="type"/> is from.</summary>
+    private static bool IsNodeType(Type type, string name) => NodeTypes.GetOrAdd((type.Assembly, name), key => key.Assembly.GetTypes().Any(candidate => candidate.Name == key.Name && candidate.Namespace?.Contains(".Nodes", StringComparison.Ordinal) == true));
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Assembly Assembly, string Name), bool> NodeTypes = new();
+
     /// <summary>A monster class of the game's (by name: the branch's types are read apart from the ones the mod runs with).</summary>
     private static bool IsMonster(Type type)
     {
@@ -392,7 +397,9 @@ public class HookWriteTests
             return member.Namespace.StartsWith("System.Collections", StringComparison.Ordinal) ? new Write("data", member.Name)
                 : member.Namespace.StartsWith("MegaCrit", StringComparison.Ordinal) ? new Write("store", member.Name[4..]) : null;
         if (member.HasThis && member.Namespace.StartsWith("System.Collections", StringComparison.Ordinal))
-            return Queries.Contains(member.Name) || member.Name.StartsWith("get_", StringComparison.Ordinal) ? null : new Write("data", member.Name);
+            // A list of the scene's nodes the code makes (Reattach's segments to fade): what's shown (decision #431).
+            return Queries.Contains(member.Name) || member.Name.StartsWith("get_", StringComparison.Ordinal) || member.TypeArguments.Count > 0 && member.TypeArguments.All(argument => IsNodeType(type, argument))
+                ? null : new Write("data", member.Name);
         if (member.Namespace == "MegaCrit.Sts2.Core.Commands")
             return ShowCommands.Contains(member.DeclaringType) || !ProgramReader.IsCommand(member) && member.DeclaringType != "CardSelectCmd" && !(member.DeclaringType == "DamageCmd" && member.Name == "Attack")
                 ? null : new Write("command", member.FullName);

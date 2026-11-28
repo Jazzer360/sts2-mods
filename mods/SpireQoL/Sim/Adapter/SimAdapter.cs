@@ -221,7 +221,11 @@ public static partial class SimAdapter
                 if (SimModels.Monster(enemy.Monster) is { } hooks) enemy.Fields = MoveConditions.OwnStateFields(own, hooks.Spec, enemy.Fields);
                 if (creature.IsAlive) enemy.CanTransitionAway = CanTransitionAway(own.NextMove);
             }
-            if (creature.IsAlive && creature.Monster != null)
+            // Dead and still in the fight (its powers' code kept it: a creature that isn't is removed as it dies), it takes its turn as every enemy in the
+            // fight does (decision #431: Decimillipede's Reattach): its move read as a living one's is, one with no attack (a dead one's attack isn't
+            // followed: none of the game's kept dead creatures has one).
+            enemy.KeptDead = !creature.IsAlive && creature.Monster != null && SafeBool(() => !creature.Monster.NextMove.Intents.OfType<AttackIntent>().Any());
+            if (creature.Monster != null && (creature.IsAlive || enemy.KeptDead))
             {
                 try
                 {

@@ -1245,6 +1245,10 @@ public static class HookReader
                     // which a projection runs (decision #306).
                     return OnlyAsThePlayersTurnStarts(hook, Enum.Parse<HookName>(hook.Name), when: new HookFactValue(HookFact.TakesPart));
                 }
+                // Whether its owner's death sets off Fatal (decision #431): asked of every power on a dying creature by the adapter (SimAdapter.DeathSetsOffFatal, a
+                // constant answer, else unknown), which the simulation reads there (SimEnemy.DeathSetsOffFatal).
+                if (hook.Name == "ShouldOwnerDeathTriggerFatal")
+                    return (null, null, "read by the adapter for the creature it's on (SimAdapter.DeathSetsOffFatal: a constant answer, else unknown), which Fatal's test asks (SimEnemy.DeathSetsOffFatal)");
                 if (!Enum.TryParse<HookName>(hook.Name, out var name)) return (null, new GapOf(ReaderCapabilities.OfHook(hook.Name), $"gap: the simulator runs no read model's {hook.Name}"), null);
                 // A creature-valued Modify hook (a damage's redirect: Wuppy's Loyalty, Die For You): the creature of the first way that holds.
                 if (name is HookName.ModifyPreBlockDamageTarget or HookName.ModifyUnblockedDamageTarget)
@@ -1405,6 +1409,9 @@ public static class HookReader
             var stepsAt = program.All().Where(step => step is DataStep or StoreStep or CardActionStep
                     || _kind == ModelKind.Monster && step is CommandStep { Command: var action } && ProgramReader.IsModelAction(action))
                 .Select(step => step.Offset).ToHashSet();
+            // A model action its code makes itself, at its own place (a power's base.Owner.Monster.SetMoveImmediate: Reattach's, decision #431): the step
+            // there, translated or a gap.
+            var actionsAt = program.All().OfType<CommandStep>().Where(step => ProgramReader.IsModelAction(step.Command)).Select(step => (step.Offset, step.Command.FullName)).ToHashSet();
             var usesData = ops.Any(instruction => instruction.IsCall && instruction.Member is { Name: "GetInternalData" });
             var nested = Procs.CardCode.NestedTypes(_type).Where(type => !type.Name.StartsWith('<')).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
             for (var index = 0; index < ops.Count; index++)
@@ -1422,7 +1429,7 @@ public static class HookReader
                     && call.DeclaringType != "Enumerator"
                     && !(call.Name == "Remove" && call.ParameterCount == 2 && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop))
                     return new GapOf(ReaderCapability.OwnData, $"gap: changes a collection ({call.FullName}) where the reader reads no step");
-                if (instruction.IsCall && !stepsAt.Contains(instruction.Offset) && ChangesAGameObject(instruction.Member)) return new GapOf(SetOn(instruction.Member!.DeclaringType, call: true), $"gap: changes a game object outside a command ({instruction.Member!.FullName})");
+                if (instruction.IsCall && !stepsAt.Contains(instruction.Offset) && !(instruction.Member is { } acted && actionsAt.Contains((instruction.Offset, acted.FullName))) && ChangesAGameObject(instruction.Member)) return new GapOf(SetOn(instruction.Member!.DeclaringType, call: true), $"gap: changes a game object outside a command ({instruction.Member!.FullName})");
                 // A property set on one of the game's objects the reader reads no store for (Panache's DynamicVars["CardsLeft"].BaseValue--).
                 // A text set (a StringVar's StringValue: words its tooltip shows) is what's shown, never a number anything reads.
                 if (instruction.IsCall && instruction.Member is { Kind: CodeMemberKind.Method, HasThis: true } setter && setter.Name.StartsWith("set_", StringComparison.Ordinal)
@@ -1666,6 +1673,12 @@ public static class HookReader
 
         /// <summary>A monster class of this branch, by name (MegaCrit.Sts2.Core.Models.Monsters: BowlbugRock), not abstract.</summary>
         private bool IsMonsterClass(string name) => _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Monsters." + name) is { IsAbstract: false };
+
+        /// <summary>The game's monster classes built on an abstract one of its (DecimillipedeSegment's Front, Middle and Back), by name, in name order; empty for any other.</summary>
+        private IReadOnlyList<string> MonsterClassesBuiltOn(string name) =>
+            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Monsters." + name) is { IsAbstract: true } based
+                ? MonsterCode.Monsters(_type.Assembly.GetTypes()).Where(type => !type.IsAbstract && Derives(type, based.Name)).Select(type => type.Name).Order(StringComparer.Ordinal).ToList()
+                : Array.Empty<string>();
 
         /// <summary>
         /// A monster's state its owner's power sets ("Monster.LagavulinMatriarch.IsAwake") whose setter is one of the values only shown (ShownOnly,
@@ -2648,7 +2661,10 @@ public static class HookReader
                 {
                     // A monster's own code sets its own move (this.SetMoveImmediate(EnragedState): Queen's, decision #427), from a property of its own.
                     var ownMove = _kind == ModelKind.Monster && values.Count >= 2 && Unstored(values[0]) is QueryValue { IsProperty: true, Name: var ownProperty, Of: NamedValue { Name: "this" } } ? ownProperty : null;
-                    if (ownMove == null && (values.Count < 2 || Unstored(values[0]) is not QueryValue { IsProperty: true, Name: var moveProperty, Of: QueryValue { Name: "Monster", Of: { } monsterOf } } || !IsOwner(Unstored(monsterOf))))
+                    // Its owner's monster's (Steam Eruption's), or the dying creature's where every way to the step says it's its owner (Reattach's
+                    // decimillipedeSegment.DeadState, creature.Monster tested as its class under base.Owner == creature: decision #431).
+                    if (ownMove == null && (values.Count < 2 || Unstored(values[0]) is not QueryValue { IsProperty: true, Of: { } setOn } || MonsterOf(setOn) is not { } monsterOf
+                        || !IsOwner(Unstored(monsterOf)) && !(IsDead(Unstored(monsterOf)) && DeadIsOwnerOnEveryWay(command.Condition))))
                         throw new Gap(ReaderCapability.MonsterStateSet, $"gap: a move set from {(values.Count > 0 ? values[0] : "nothing")}");
                     var property = ownMove ?? ((QueryValue)Unstored(values[0])).Name;
                     // Not forced (forceTransition: false), its current move decides whether it changes (MoveState.CanTransitionAway, asked as it runs).
@@ -2663,6 +2679,19 @@ public static class HookReader
                     throw new Gap(ReaderCapabilities.OfCommand(member.FullName), $"gap: {member} isn't translated");
             }
         }
+
+        /// <summary>The creature whose monster a value is (X.Monster, tested as its class and kept or not: creature.Monster is DecimillipedeSegment d), or null.</summary>
+        private static ProgramValue? MonsterOf(ProgramValue value) => Unstored(value) switch
+        {
+            QueryValue { Name: "is", Of: { } tested } => MonsterOf(tested),
+            QueryValue { Name: "Monster", Of: { } monsterOf } => monsterOf,
+            _ => null,
+        };
+
+        /// <summary>Every way to a step tests that AfterDeath's dying creature is its owner (base.Owner == creature, as it holds).</summary>
+        private bool DeadIsOwnerOnEveryWay(ProgramCondition? condition) =>
+            condition is { IsNever: false, IsAlways: false } && condition.Terms.All(term => term.Any(literal => literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
+                && (compare.Op == Comparison.Equal) == literal.Holds && (IsDead(Unstored(compare.Left)) && IsOwner(Unstored(compare.Right)) || IsOwner(Unstored(compare.Left)) && IsDead(Unstored(compare.Right)))));
 
         /// <summary>
         /// The hook's every command afflicts the card it's given (CardCmd.Afflict&lt;T&gt;(card, ...)) and nothing else changes: no store, no
@@ -3006,6 +3035,13 @@ public static class HookReader
                 // tested as true or false).
                 case var countedList when CountOfList(countedList) is { } counted:
                     return new HookMath(HookOperation.NotEqual, counted, new HookConstant(0m));
+                // Every creature of its side the code works out passes a test (decision #431: Reattach's All(GetOtherSegments(), s => s.IsDead)): none of
+                // them fails it.
+                case QueryValue { Type: "Enumerable", Name: "All", Arguments: [var allOf, LambdaValue everyOne] } when CreatureList(allOf) is { Over: HookItems.Teammates } allListed:
+                {
+                    var fails = Not(ItemTest(everyOne, isResult: false));
+                    return new HookMath(HookOperation.Equal, new HookCount(allListed.Over, allListed.Where == null ? fails : Simplified(new HookMath(HookOperation.And, allListed.Where, fails))), new HookConstant(0m));
+                }
                 // Any of a hit's results passes a test (decision #422: Suck's Any of a hit's results left once its pets' owners' are taken out).
                 case var anyResult when AnyOfHitResults(anyResult) is { } anyOf:
                     return anyOf;
@@ -3031,6 +3067,10 @@ public static class HookReader
                             ? CreatureFact(HookFact.CreatureIsPet, creature)
                             : Unstored(monster) is QueryValue { Name: "Monster", Of: { } namedOf } && CreatureOf(namedOf) is { PetOwner: false } named && IsMonsterClass(monsterClass)
                                 ? CreatureFact(HookFact.CreatureMonsterIs, named) with { Of = monsterClass }
+                            // A class the game's monsters are built on (creature.Monster is DecimillipedeSegment: Reattach's, decision #431): any of the monster
+                            // classes built on it.
+                            : Unstored(monster) is QueryValue { Name: "Monster", Of: { } baseOf } && CreatureOf(baseOf) is { PetOwner: false } based && MonsterClassesBuiltOn(monsterClass) is { Count: > 0 } builtOn
+                                ? builtOn.Select(concrete => (HookValue)(CreatureFact(HookFact.CreatureMonsterIs, based) with { Of = concrete })).Aggregate((left, right) => new HookMath(HookOperation.Or, left, right))
                                 : throw new Gap(ReaderCapability.Osty, $"gap: tests {monster} is {monsterClass}");
                     return Unstored(monsterOf) is WaysValue monsterWays
                         ? new HookWays(monsterWays.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), MonsterIs(way.Value))).ToList())
@@ -4574,6 +4614,13 @@ public static class HookReader
             // The hittable enemies, filtered on IsHittable or not (an orb's Where(GetOpponentsOf(base.Owner), e => e.IsHittable)).
             if (IsHittableEnemies(unstored)) return (HookItems.HittableEnemies, null);
             if (unstored is QueryValue { Type: "Enumerable", Name: "ToList", Arguments: [var listed] }) return CreatureList(listed);
+            // A list but one creature (Except(list, [it]): Reattach's other segments, its side but its owner): the list, each item not that one.
+            if (unstored is QueryValue { Type: "Enumerable", Name: "Except", Arguments: [var whole, QueryValue { Name: ".ctor", Arguments: [var excluded] }] })
+            {
+                if (CreatureList(whole) is not { } all) return null;
+                var notIt = ItemTest(new LambdaValue(ExceptItem, ProgramCondition.Of(new ConditionLiteral("Except", new CompareValue(Comparison.NotEqual, new ParameterValue(ExceptItem), excluded), Holds: true))), isResult: false);
+                return (all.Over, all.Where == null ? notIt : Simplified(new HookMath(HookOperation.And, all.Where, notIt)));
+            }
             if (unstored is QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var filtered, LambdaValue filter] })
             {
                 if (CreatureList(filtered) is not { } inner) return null;
@@ -4598,6 +4645,9 @@ public static class HookReader
             }
             return null;
         }
+
+        /// <summary>The item of the filter an Except of one creature reads as (each item not that creature): no name the game's code can have.</summary>
+        private const string ExceptItem = "<excepted>";
 
         /// <summary>The first creature of a list the code works out (First(list): HookFirst), or null for any other value.</summary>
         private HookFirst? FirstOfList(ProgramValue value) =>
@@ -4644,7 +4694,7 @@ public static class HookReader
             var owner = declaring == _type.Name ? _type : _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + declaring);
             if (owner == null) return null;
             var found = owner.GetMethods(Declared | BindingFlags.Static).FirstOrDefault(candidate => candidate.Name == method && candidate.IsStatic == isStatic
-                && candidate.GetParameters().Length == arguments.Count && candidate.ReturnType.Name.StartsWith("IReadOnlyList", StringComparison.Ordinal));
+                && candidate.GetParameters().Length == arguments.Count && candidate.ReturnType.Name is var returned && (returned.StartsWith("IReadOnlyList", StringComparison.Ordinal) || returned.StartsWith("IEnumerable", StringComparison.Ordinal)));
             if (found == null) return null;
             try
             {

@@ -347,13 +347,17 @@ public static partial class SimEngine
             TellHpChanged(state, creature, amount);
             return;
         }
-        if (state.Enemy(creature) is not { Alive: true } enemy) return;
+        // A dead enemy kept in the fight comes back (decision #431: Creature.HealInternal, Decimillipede's Reattach), its powers as they stayed on it; a
+        // death of it after is told.
+        if (state.Enemy(creature) is not { } enemy || !enemy.Alive && !enemy.KeptDead) return;
         if (enemy.MaxHp is not { } max)
         {
             state.Unmodelled ??= "an enemy's heal (its max HP isn't read)";
             return;
         }
+        var wasDead = !enemy.Alive;
         enemy.Hp = (int)Math.Min(max, (long)enemy.Hp + amount);
+        if (wasDead && enemy.Alive) (enemy.KeptDead, enemy.StartedAlive, enemy.DeathHandled) = (false, true, false);
         TellHpChanged(state, creature, amount);
     }
 

@@ -1771,20 +1771,26 @@ public static partial class SimEngine
                 dead.DeathHandled = true;
                 handled = true;
                 if (!PowersOf(state, dead.Id).Has(PowerId.Minion)) mainDied = true;
-                // Hook.ShouldCreatureBeRemovedFromCombatAfterDeath, asked as it dies (CreatureCmd.Kill, before AfterDeath): a listener may keep it in the fight.
+                // Hook.ShouldCreatureBeRemovedFromCombatAfterDeath, asked as it dies (CreatureCmd.Kill, before AfterDeath): a listener may keep it in the fight. A
+                // power that only stays on it (Minion's ShouldPowerBeRemovedAfterOwnerDeath) goes out of the fight with it (CombatState.RemoveCreature): it
+                // keeps nothing there (decision #431).
                 string? keeper = null;
                 foreach (var (model, o) in ListenersWith(state, dead.Id))
-                    if (model.Overrides(nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath)) && !model.ShouldCreatureBeRemovedFromCombatAfterDeath(state, o, dead.Id)
-                        || o == dead.Id && model.StaysOnDeadOwner(state, o))
+                    if (model.Overrides(nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath)) && !model.ShouldCreatureBeRemovedFromCombatAfterDeath(state, o, dead.Id))
                         keeper ??= model.Name;
                 // Its own powers hear its death (CreatureCmd.Kill runs AfterDeath before RemoveAllPowersAfterDeath); no other dead one's do.
+                var moveBefore = dead.Move;
                 foreach (var (model, o) in ListenersWith(state, dead.Id)) model.AfterDeath(state, o, dead.Id);
                 // Brought back by its own death's code (Steam Eruption's TriggerAboutToBlowState: SetHpStep), it's in the fight again with the powers
                 // that stay on their dead owner (CreatureCmd.Kill's RemoveAllPowersAfterDeath runs after AfterDeath, whatever its HP: their
-                // ShouldPowerBeRemovedAfterOwnerDeath false), which listen as any living enemy's do. A dead enemy kept in the fight (read from its code)
-                // isn't followed, nor a power that stays on it: the simulator's dead enemy has no listening powers.
+                // ShouldPowerBeRemovedAfterOwnerDeath false), which listen as any living enemy's do.
                 if (dead.Alive) Revive(state, dead);
-                else if (keeper != null) state.Unmodelled ??= $"{keeper} keeps a dead enemy in the fight or stays on it: what it does there isn't followed";
+                // Kept in the fight with its next move set by its death's code to one read from it (decision #431: Reattach's DeadState, nothing), it makes
+                // that move as its turn comes (SimEnemy.KeptDead); the powers that stay on it don't listen while it's dead (Reattach's hooks there answer
+                // only for its owner). Any other kept dead enemy isn't followed.
+                else if (keeper != null && dead.Move != null && !ReferenceEquals(dead.Move, moveBefore)) dead.KeptDead = true;
+                // Kept as the fight ends (Reattach's last segment: every other one dead), it does nothing more.
+                else if (keeper != null && !FightEnding(state)) state.Unmodelled ??= $"{keeper} keeps a dead enemy in the fight: what it does there isn't followed";
             }
             var left = state.Enemies.Where(enemy => enemy.Alive).ToList();
             if (mainDied && left.Count > 0 && left.All(enemy => PowersOf(state, enemy.Id).Has(PowerId.Minion)))
@@ -1893,7 +1899,9 @@ public static partial class SimEngine
             {
                 enemy.DiedBeforeActing = true;
                 if (HitCount(enemy) > 0) state.SkippedEndOfTurn++;
-                continue;
+                // Dead and kept in the fight, it takes its turn all the same (decision #431: CombatManager.ExecuteEnemyTurn, every enemy in it): its
+                // move read (Decimillipede's Reattach), its heal bringing it back.
+                if (!enemy.KeptDead || enemy.Move == null) continue;
             }
             // A projected turn's move that isn't read from its code (decision #304): what it does isn't followed, so the branch is unknown from here.
             if (enemy.MoveUnknown is { } unknownMove && !enemy.Stunned)

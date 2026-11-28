@@ -256,6 +256,13 @@ public sealed class SimEnemy
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool MoveIsStunned;
+    /// <summary>
+    /// Dead and kept in the fight (its powers' code keeps it there: Reattach's ShouldCreatureBeRemovedFromCombatAfterDeath), so it takes its turn as
+    /// every enemy in the fight does (CombatManager.ExecuteEnemyTurn, decision #431): its Move is the one it makes then (Decimillipede's Reattach),
+    /// and a heal brings it back (CreatureCmd.Heal of a dead creature).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool KeptDead;
 
     /// <summary>
     /// Adds poison stacks and raises the tick damage by what they add: each tick deals the stacks left,
@@ -351,6 +358,7 @@ public sealed class SimEnemy
         if (NextAfterStun != null || StunnedMove != null) { key.Add(-92); key.Add(NextAfterStun?.GetHashCode() ?? 0); key.Add(StunnedMove?.Name.GetHashCode() ?? 0); }
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
         if (MoveIsStunned) key.Add(-94);
+        if (KeptDead) key.Add(-95);
         Powers.Hash(ref key); // Hardened Shell, Curl Up, Skittish, Burrowed, Asleep, Slumber, Flutter, Plow, The Gambit, Slippery...
         Fields.Hash(ref key);
         key.Add(Hits.Count); foreach (var hit in Hits) key.Add(hit);
@@ -368,6 +376,7 @@ public sealed class SimEnemy
         key.Add(-92); key.Add(NextAfterStun?.GetHashCode() ?? 0); key.Add(StunnedMove?.Name.GetHashCode() ?? 0);
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
         if (MoveIsStunned) key.Add(-94);
+        if (KeptDead) key.Add(-95);
         Powers.Hash(ref key);
         Fields.Hash(ref key);
         key.Add(Hits.Count); foreach (var hit in Hits) key.Add(hit);

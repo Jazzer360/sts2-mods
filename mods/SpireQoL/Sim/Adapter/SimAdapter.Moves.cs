@@ -297,7 +297,7 @@ public static partial class SimAdapter
         .Where(part => part.Name is "HasPower" or "GetPowerAmount" or "GetPower" or "OfType").SelectMany(part => part.GenericArguments).ToHashSet(StringComparer.Ordinal);
 
     private static bool OnItsPowers(ProgramCondition condition) =>
-        condition.Literals.Any() && condition.Literals.All(literal => literal.Test.Parts().Any(part => part is QueryValue { Name: "HasPower" or "GetPowerAmount" or "GetPower" }
+        condition.Literals.Any(literal => !FixedForTheFight(literal.Test)) && condition.Literals.All(literal => FixedForTheFight(literal.Test) || literal.Test.Parts().Any(part => part is QueryValue { Name: "HasPower" or "GetPowerAmount" or "GetPower" }
             || part is QueryValue { Name: "OfType", Arguments: [QueryValue { Name: "Powers" }] }));
 
     private static MonsterModel? SafeCanonical(Type monster)
