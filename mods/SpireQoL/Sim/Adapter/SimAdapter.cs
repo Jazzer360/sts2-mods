@@ -256,6 +256,8 @@ public static partial class SimAdapter
         foreach (var (enemy, monster, hitsPerAttack) in moves)
         {
             enemy.Move = MoveOf(monster, hitsPerAttack, IdOf, combat);
+            // Stunned on the board, its move read is the stunned move its stun's wrapper holds (Bowlbug Rock's Dizzy): what it makes stunned.
+            enemy.MoveIsStunned = enemy.Stunned && enemy.Move != null && SafeBool(() => !ReferenceEquals(Performer(monster.NextMove), Sts2State.Private<Delegate?>(monster.NextMove, "_onPerform", fallback: null)));
             // The monster's own state its move asks (Bowlbug Rock's IsOffBalance: decision #271), as the game has it now.
             if (enemy.Move != null) enemy.Fields = MoveConditions.StateFields(monster, enemy.Move, enemy.Fields);
             // The moves its powers' code can set it to (Steam Eruption's AboutToBlowState as the Waterfall Giant dies: decision #276).

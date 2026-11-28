@@ -87,7 +87,7 @@ public static partial class SimAdapter
         {
             var move = given ?? monster.NextMove;
             if (move == null || move.Intents.Any(intent => intent is HiddenIntent or UnknownIntent)) return null;
-            if (Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null)?.Method is not { DeclaringType: { } owner } perform) return null;
+            if (Performer(move)?.Method is not { DeclaringType: { } owner } perform) return null;
             var program = ModelPrograms.Of(owner, perform.Name);
             if (program.Unknowns.Any() || AttackPlacementGap(program, hitsPerAttack.Count) != null) return null;
             var players = combat.Players.Select(player => player.Creature).Where(creature => creature.IsAlive).ToList();
@@ -1012,4 +1012,47 @@ public static partial class SimAdapter
     /// <summary>The move whose code a MoveState performs (its _onPerform), for the forecast and the scan's checks.</summary>
     internal static System.Reflection.MethodInfo? PerformOf(MoveState move) =>
         Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null)?.Method;
+
+    /// <summary>
+    /// What a MoveState runs, for the simulation of it (MoveOf): its _onPerform; or, where that is code made around a move it holds (a closure whose
+    /// code calls a delegate it keeps in a field: CreatureCmd.Stun's wrapper, the STUNNED move Creature.StunInternal sets, around the stunned move it's
+    /// given), the move it holds, whose code it runs (Bowlbug Rock's DizzyMove clearing its IsOffBalance). The wrapper's own code is the stun's looks
+    /// (NStunnedVfx); a held delegate that isn't one of the monster's own methods is left as it is (its code isn't read: the move does nothing read).
+    /// </summary>
+    internal static Delegate? Performer(MoveState move)
+    {
+        if (Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null) is not { } perform) return null;
+        if (perform.Target is not { } closure || !closure.GetType().Name.StartsWith("<>c__DisplayClass", StringComparison.Ordinal)) return perform;
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        foreach (var field in closure.GetType().GetFields(fields))
+        {
+            if (!typeof(Delegate).IsAssignableFrom(field.FieldType) || field.GetValue(closure) is not Delegate { Target: MonsterModel } held) continue;
+            if (CallsHeld(perform.Method, field.Name)) return held;
+        }
+        return perform;
+    }
+
+    /// <summary>
+    /// <paramref name="method"/>'s code (its async state machine's, for an async one) loads the field <paramref name="field"/> of its closure and calls a
+    /// delegate's Invoke: it runs the delegate it holds there.
+    /// </summary>
+    private static bool CallsHeld(System.Reflection.MethodInfo method, string field) => HeldCalls.GetOrAdd((method, field), key =>
+    {
+        try
+        {
+            var body = key.Method.GetCustomAttributes(typeof(System.Runtime.CompilerServices.AsyncStateMachineAttribute), inherit: false)
+                is [System.Runtime.CompilerServices.AsyncStateMachineAttribute { StateMachineType: { } machine }]
+                ? machine.GetMethod("MoveNext", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) ?? key.Method
+                : key.Method;
+            var code = RuntimeCode.Read(body);
+            return code.Any(instruction => instruction.Member is { Kind: CodeMemberKind.Field } loaded && loaded.Name == key.Field)
+                && code.Any(instruction => instruction.IsCall && instruction.Member is { Name: nameof(Action.Invoke) } invoked && invoked.DeclaringType.StartsWith("Func", StringComparison.Ordinal));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
+    });
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.MethodInfo Method, string Field), bool> HeldCalls = new();
 }

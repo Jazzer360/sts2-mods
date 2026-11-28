@@ -766,6 +766,7 @@ public static partial class SimEngine
     internal static void SetMove(SimEnemy enemy, SimMove move)
     {
         enemy.Stunned = false;
+        enemy.MoveIsStunned = false;
         enemy.StunnedThisTurn = false;
         enemy.NextMoveId = move.Id;
         enemy.CanTransitionAway = move.CanTransitionAway;
@@ -1902,8 +1903,9 @@ public static partial class SimEngine
             }
             // One the forecast doesn't give it (past its first random pick): it isn't certain, so it isn't counted (decision #308).
             if (enemy.MoveNotForecast && !enemy.Stunned) continue;
-            // A stunned enemy makes the stunned move: its code when its stun gave one (Slumbering Beetle's WakeUpMove taking its Plating), else nothing.
-            if (enemy.Stunned)
+            // A stunned enemy makes the stunned move: its code when its stun gave one (Slumbering Beetle's WakeUpMove taking its Plating), else nothing;
+            // stunned on the board, its move read is the stunned one (SimEnemy.MoveIsStunned: Bowlbug Rock's Dizzy), made as any move is.
+            if (enemy.Stunned && !(enemy.MoveIsStunned && enemy.StunnedMove == null))
             {
                 if (enemy.StunnedMove is { } stunnedMove && !FightEnding(state, enemy.Id))
                 {

@@ -249,6 +249,13 @@ public sealed class SimEnemy
     public bool Escaped;
     /// <summary>The stunned move's code (StunStep.Move: Slumbering Beetle's WakeUpMove taking its Plating), run as it acts in the enemy turn; null: none.</summary>
     [JsonIgnore] public SimStunnedMove? StunnedMove;
+    /// <summary>
+    /// Its Move is the stunned move it makes while Stunned: stunned on the board (its next move Creature.StunInternal's STUNNED), whose code the adapter
+    /// reads through CreatureCmd.Stun's wrapper as the stunned move it holds (SimAdapter.Performer: Bowlbug Rock's DizzyMove clearing its IsOffBalance).
+    /// Cleared once it makes it or another move is given or set.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MoveIsStunned;
 
     /// <summary>
     /// Adds poison stacks and raises the tick damage by what they add: each tick deals the stacks left,
@@ -343,6 +350,7 @@ public sealed class SimEnemy
         }
         if (NextAfterStun != null || StunnedMove != null) { key.Add(-92); key.Add(NextAfterStun?.GetHashCode() ?? 0); key.Add(StunnedMove?.Name.GetHashCode() ?? 0); }
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
+        if (MoveIsStunned) key.Add(-94);
         Powers.Hash(ref key); // Hardened Shell, Curl Up, Skittish, Burrowed, Asleep, Slumber, Flutter, Plow, The Gambit, Slippery...
         Fields.Hash(ref key);
         key.Add(Hits.Count); foreach (var hit in Hits) key.Add(hit);
@@ -359,6 +367,7 @@ public sealed class SimEnemy
         if (LandedOnYou != null) { key.Add(LandedOnYou.Length); foreach (var hit in LandedOnYou) key.Add(hit); }
         key.Add(-92); key.Add(NextAfterStun?.GetHashCode() ?? 0); key.Add(StunnedMove?.Name.GetHashCode() ?? 0);
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
+        if (MoveIsStunned) key.Add(-94);
         Powers.Hash(ref key);
         Fields.Hash(ref key);
         key.Add(Hits.Count); foreach (var hit in Hits) key.Add(hit);

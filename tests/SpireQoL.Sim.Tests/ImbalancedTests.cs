@@ -66,6 +66,27 @@ public class ImbalancedTests
     }
 
     [Fact]
+    public void StunnedOnTheBoardItMakesTheStunnedMoveItsStunHolds()
+    {
+        // Stunned on the board (Creature.StunInternal's STUNNED), its move read is the stunned move CreatureCmd.Stun's wrapper holds (its Dizzy: the
+        // adapter's Performer), made as its move in the enemy turn: in a projection, its store clears IsOffBalance, which its next Headbutt's branch asks.
+        var clears = new MoveStoreAction("Monster.BowlbugRock.IsOffBalance", Amount: 0, Counter: true);
+        SimState Stunned(bool moveIsStunned)
+        {
+            var state = Fight(yourBlock: 0);
+            var bowlbug = state.Enemies[0];
+            (bowlbug.Monster, bowlbug.IntendsToAttack, bowlbug.Stunned, bowlbug.MoveIsStunned) = ("BowlbugRock", false, true, moveIsStunned);
+            bowlbug.Move = new SimAction[] { clears };
+            bowlbug.Fields = bowlbug.Fields.With("Monster.BowlbugRock.IsOffBalance", 1);
+            state.Forecasting = true;
+            return state;
+        }
+        Assert.All(SimEngine.Run(Stunned(moveIsStunned: true)).Branches, branch => Assert.Equal(0, branch.Enemy(0)!.Fields["Monster.BowlbugRock.IsOffBalance"]));
+        // A stun the simulation gave it (or one whose move isn't read): its move isn't made, stunned.
+        Assert.All(SimEngine.Run(Stunned(moveIsStunned: false)).Branches, branch => Assert.Equal(1, branch.Enemy(0)!.Fields["Monster.BowlbugRock.IsOffBalance"]));
+    }
+
+    [Fact]
     public void OnBowlbugRockThePowerItselfDoesntStunIt()
     {
         // `base.Owner.Monster is BowlbugRock`: the power sets its state and leaves the stun to its move; a move not read stuns nothing.

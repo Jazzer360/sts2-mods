@@ -37,6 +37,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Cosmic Indifference and Photon Cut: a card you put on top of your draw pile could be I Am Invincible, which plays itself from there as your turn ends; the preview shows `?` when one is where the pick takes from, instead of leaving its block out.
 - The play audit no longer reports the cards Purity exhausts as unexplained.
 - The play audit no longer reports your Vigor spent when a skill's discard sets off an attack you picked (Hidden Daggers discarding a Sly Ricochet, which plays itself).
+- Intent Forecast: a Bowlbug Rock stunned after your block took its Headbutt whole is forecast to follow its next Headbutt with another, not with Dizzy: its stunned turn clears its off balance, as its code does.
 - Incoming Damage and Intent Forecast: an enemy move that sets its HP lower, or its max HP below its HP, no longer makes the rest of the enemy turn `?`. Red Skull checks your HP on any creature's HP change, as the game does (a hit on an enemy, a kill, a heal), not only on your own losses and heals.
 - The play audit no longer expects a flash from Necro Mastery as Osty loses HP: the game shows none.
 - Intent Forecast: the Test Subject's Multi Claw after a Multi Claw hits once more, as the game's does (8×4 then 8×5, where the forecast said 8×4 both times).
