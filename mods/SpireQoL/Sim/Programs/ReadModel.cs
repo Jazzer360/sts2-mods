@@ -605,6 +605,7 @@ public sealed class ReadModel : SimModel
         HookName.AfterPotionUsed => nameof(AfterPotionUsed),
         HookName.AfterPotionProcured => nameof(AfterPotionProcured),
         HookName.AfterGoldGained => nameof(AfterGoldGained),
+        HookName.AfterHandEmptied => nameof(AfterHandEmptied),
         HookName.AfterCreatureAddedToCombat => nameof(AfterCreatureAddedToCombat),
         HookName.AfterCurrentHpChanged => nameof(AfterCurrentHpChanged),
         HookName.ModifyHpLostBeforeOsty => nameof(ModifyHpLostBeforeOsty),
@@ -729,6 +730,10 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.AfterGoldGained (decision #362): <paramref name="player"/> gained gold (the hook's player, EventIsOwners: Dragon Fruit).</summary>
     public override IEnumerable<SimState> AfterGoldGained(SimState state, int owner, int player) =>
         Run(HookName.AfterGoldGained, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Player = player });
+
+    /// <summary>Hook.AfterHandEmptied (decision #436): <paramref name="player"/>'s hand holds nothing once their play or use has resolved (the hook's player, EventIsOwners: Unceasing Top).</summary>
+    public override IEnumerable<SimState> AfterHandEmptied(SimState state, int owner, int player) =>
+        Run(HookName.AfterHandEmptied, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Player = player });
 
     /// <summary>Hook.AfterCreatureAddedToCombat: the creature added is the one its code is told (HookWho.Asked, HookTarget.Added).</summary>
     public override IEnumerable<SimState> AfterCreatureAddedToCombat(SimState state, int owner, int creature) =>
@@ -2993,6 +2998,7 @@ public sealed class ReadModel : SimModel
             }
             case HookFact.HitTotal: return (in HookArgs args) => args.Hit?.Total ?? 0;
             case HookFact.HpChange: return (in HookArgs args) => args.HpChange;
+            case HookFact.TurnPhase: return (in HookArgs args) => (int)SimEngine.TurnPhaseOf(args.State);
             case HookFact.CreatureMaxHp:
             {
                 var creature = CreatureNamed(fact);

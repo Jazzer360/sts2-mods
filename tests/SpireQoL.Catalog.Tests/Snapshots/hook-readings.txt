@@ -411,7 +411,7 @@ relic TungstenRod: AfterModifyingHpLostAfterOsty: read | ModifyHpLostAfterOsty: 
 relic TuningFork: AfterCardPlayed: read
 relic Twine: AfterArrowDislodged: read
 relic TwistedFunnel: BeforeSideTurnStart: read
-relic UnceasingTop: AfterHandEmptied: gap: the simulator runs no read model's AfterHandEmptied
+relic UnceasingTop: AfterHandEmptied: read
 relic UnsettlingLamp: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeCombatStart: not run: before the fight: the state is read after it | BeforePowerAmountChanged: gap: keeps cardSource in TriggeringCard | ModifyPowerAmountGivenMultiplicative: gap: the value cardSource
 relic Vambrace: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingBlockAmount: read | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyBlockMultiplicative: read
 relic VelvetChoker: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterRoomEntered: not run: entering a room: outside the fight's turns | BeforeSideTurnStart: not run: nothing in its body acts | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy | ShouldPlay: gap: the simulator runs no read model's ShouldPlay

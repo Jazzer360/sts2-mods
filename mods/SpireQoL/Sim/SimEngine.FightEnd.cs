@@ -47,6 +47,7 @@ public static partial class SimEngine
         [nameof(SimModel.AfterPotionUsed)] = new[] { "AfterPotionUsed" },
         [nameof(SimModel.AfterPotionProcured)] = new[] { "AfterPotionProcured" },
         [nameof(SimModel.AfterGoldGained)] = new[] { "AfterGoldGained" },
+        [nameof(SimModel.AfterHandEmptied)] = new[] { "AfterHandEmptied" },
     };
 
     /// <summary>

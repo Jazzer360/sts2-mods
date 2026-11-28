@@ -2486,7 +2486,8 @@ public static class HookReader
                 case "CardPileCmd.Draw":
                 {
                     var playerAt = IndexOf(types, "Player");
-                    if (playerAt < 0 || !IsOwner(values[playerAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: a draw for someone else");
+                    if (playerAt < 0 || !IsOwner(values[playerAt]) && !IsOwnersEventPlayer(values[playerAt], command.Condition))
+                        throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: a draw for someone else");
                     var countAt = IndexOf(types, "Decimal");
                     return new DrawStep(countAt < 0 ? new HookConstant(1m) : Value(values[countAt]));
                 }
@@ -3598,6 +3599,17 @@ public static class HookReader
                 var holds = sideNamed == "Enemy" ? (HookValue)enemies : Not(enemies);
                 return compare.Op == Comparison.Equal ? holds : Not(holds);
             }
+            // The compiler's unsigned range test of a difference ((uint)(phase - 2) <= 2u: Unceasing Top's IsValidPhase, decision #436) against a bound of
+            // 0 or more: a value below 0 is above every bound as unsigned, so <= and < hold from 0 to the bound, > and >= below 0 or past it.
+            if (compare is { Unsigned: true, Left: ArithmeticValue { Op: "sub" }, Right: ConstantValue { Value: >= 0 } } && compare.Op is not (Comparison.Equal or Comparison.NotEqual))
+            {
+                var tested = Value(compare.Left);
+                var bound = Value(compare.Right);
+                var zero = new HookConstant(0m);
+                return compare.Op is Comparison.LessOrEqual or Comparison.Less
+                    ? new HookMath(HookOperation.And, new HookMath(HookOperation.GreaterOrEqual, tested, zero), new HookMath(OperationOf(compare.Op), tested, bound))
+                    : new HookMath(HookOperation.Or, new HookMath(HookOperation.Less, tested, zero), new HookMath(OperationOf(compare.Op), tested, bound));
+            }
             return new HookMath(OperationOf(compare.Op), Value(compare.Left), Value(compare.Right));
         }
 
@@ -3625,7 +3637,7 @@ public static class HookReader
             // A power's giver (ModifyPowerAmountGiven's passes: the creature applying it).
             if (other is NamedValue { Name: "giver" } or ParameterValue { Name: "giver" } && _hook.StartsWith("ModifyPowerAmountGiven", StringComparison.Ordinal)) return new HookFactValue(HookFact.ApplierIsOwner);
             // The player an event happened to (AfterOrbChanneled's player, AfterShuffle's, AfterStarsGained's gainer): the event's player is its owner.
-            if (other is NamedValue { Name: "player" or "shuffler" } or ParameterValue { Name: "player" or "shuffler" } && _hook is "AfterOrbChanneled" or "AfterShuffle" or "AfterGoldGained"
+            if (other is NamedValue { Name: "player" or "shuffler" } or ParameterValue { Name: "player" or "shuffler" } && _hook is "AfterOrbChanneled" or "AfterShuffle" or "AfterGoldGained" or "AfterHandEmptied"
                 || other is NamedValue { Name: "gainer" } or ParameterValue { Name: "gainer" } && _hook == "AfterStarsGained")
                 return new HookFactValue(HookFact.EventIsOwners);
             // The potion's owner (BeforePotionUsed's and AfterPotionUsed's potion.Owner, a player, or its Creature): the hook's player (decision #313).
@@ -3769,6 +3781,10 @@ public static class HookReader
                 // The change AfterCurrentHpChanged is told (its delta).
                 case ParameterValue { Name: "delta" } or NamedValue { Name: "delta" } when _hook == nameof(HookName.AfterCurrentHpChanged):
                     return new HookFactValue(HookFact.HpChange);
+                // The phase of the hook's player's turn (AfterHandEmptied's player.PlayerCombatState.Phase: Unceasing Top's IsValidPhase, decision #436).
+                case QueryValue { Name: "Phase", Of: QueryValue { Name: "PlayerCombatState", Of: { } phaseOf } } when _hook == nameof(HookName.AfterHandEmptied)
+                                                                                                                      && Unstored(phaseOf) is ParameterValue { Name: "player" } or NamedValue { Name: "player" }:
+                    return new HookFactValue(HookFact.TurnPhase);
                 // What a hit's block took (result.BlockedDamage: Reflect's damage back).
                 case QueryValue { Name: "BlockedDamage", Of: ParameterValue { Name: "result" } or NamedValue { Name: "result" } } when _hook is "AfterDamageGiven" or "AfterDamageReceived":
                     return new HookFactValue(HookFact.HitBlocked);
@@ -4416,6 +4432,19 @@ public static class HookReader
                 }
             }
             return powers.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>
+        /// The player a hook is told of (AfterHandEmptied's player: decision #436), where every way to the step has tested it's the model's owner
+        /// (player == base.Owner, HookFact.EventIsOwners): the owner there.
+        /// </summary>
+        private bool IsOwnersEventPlayer(ProgramValue value, ProgramCondition? condition)
+        {
+            static bool IsPlayer(ProgramValue? tested) => StepValues.Unstored(tested) is ParameterValue { Name: "player" } or NamedValue { Name: "player" };
+            if (_hook != nameof(HookName.AfterHandEmptied) || !IsPlayer(value) || condition is not { Terms.Count: > 0 } ways) return false;
+            return ways.Terms.All(term => term.Any(literal => literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
+                && (compare.Op == Comparison.Equal) == literal.Holds
+                && (IsPlayer(compare.Left) && IsOwner(compare.Right) || IsOwner(compare.Left) && IsPlayer(compare.Right))));
         }
 
         /// <summary>

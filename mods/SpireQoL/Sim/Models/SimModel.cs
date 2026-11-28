@@ -548,6 +548,11 @@ public abstract class SimModel
     /// who played it.
     /// </summary>
     public virtual IEnumerable<SimState> AfterPlayResolved(SimState state, int owner, int player) => One(state);
+    /// <summary>
+    /// Hook.AfterHandEmptied (decision #436): <paramref name="player"/>'s hand holds nothing once their card's play or potion's use has resolved
+    /// (CombatManager.CheckForEmptyHand, as SimEngine.HandEmptied tells it).
+    /// </summary>
+    public virtual IEnumerable<SimState> AfterHandEmptied(SimState state, int owner, int player) => One(state);
     // ---- damage-time hooks: deterministic, run inside the damage itself (SimEngine.Damage), so every source of damage
     // (hits, procs, orbs, end of turn) gets them
 

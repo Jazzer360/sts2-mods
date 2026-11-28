@@ -481,7 +481,7 @@ Beside the last number (the heart line when there is one): a skull when this mig
 | Rainbow Ring | the card that completes attack + skill + power this turn | trigger |
 | Mini Regent | star-cost cards, first star spend this turn | trigger |
 | Joss Paper | cards whose exhausts reach its count | trigger |
-| Unceasing Top | your last card in hand, if it draws nothing | trigger |
+| Unceasing Top | your last card in hand, if it draws nothing (it draws as well after a potion you drink with your hand empty: decision #436) | trigger |
 
 **Game UI touched:** on-card tags only (see above). **Patches:** the draw pile's known top (`CardPileCmd.Add`, `CardPileCmd.Shuffle`: observe-only prefixes, shared with Incoming Damage and the Death Skull). **Game code read (not changed):** `Hook.ModifyCardPlayCount`, `Hook.ModifyBlock`, `Hook.ModifyDamage`, `CardEnergyCost.GetAmountToSpend`, `CardModel.GetStarCostWithModifiers`, and a few relics' and powers' private counters (read by reflection).
 

@@ -1404,6 +1404,7 @@ public static partial class SimEngine
                 break;
             case CardResolvedAction cardResolvedAction:
                 branches.Do(branch => CardResolved(branch, cardResolvedAction));
+                HandEmptied(branches, cardResolvedAction.Owner);
                 HookStep(branches, nameof(SimModel.AfterPlayResolved), (model, owner, branch) => model.AfterPlayResolved(branch, owner, cardResolvedAction.Owner));
                 break;
             case OrbAction orbAction: RunOrb(branches, orbAction); break;

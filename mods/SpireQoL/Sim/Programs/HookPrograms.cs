@@ -197,6 +197,11 @@ public enum HookName
     /// <summary>Hook.AfterGoldGained (PlayerCmd.GainGold, decision #362): a player gained gold, more than none after ModifyGoldGained; the hook's player theirs.</summary>
     AfterGoldGained,
     /// <summary>
+    /// Hook.AfterHandEmptied (CombatManager.CheckForEmptyHand, decision #436): the hook's player's hand holds nothing once their card's play or potion's
+    /// use has resolved (SimEngine.HandEmptied); the hook's player theirs, the turn's phase HookFact.TurnPhase.
+    /// </summary>
+    AfterHandEmptied,
+    /// <summary>
     /// Hook.ShouldTakeExtraTurn's two passes (CombatManager.SwitchFromPlayerToEnemySide, as the players' turn is over): whether the hook's player
     /// takes another turn before the enemies act, every listener's Early first; 1 they do. The hook's player is the one asked (HookFact.EventIsOwners).
     /// </summary>
@@ -588,6 +593,11 @@ public enum HookFact
     /// moves it); a player's, an enemy's or a pet's the simulation doesn't know makes it unknown.
     /// </summary>
     CreatureMaxHp,
+    /// <summary>
+    /// The phase of the hook's player's turn (player.PlayerCombatState.Phase, the game's PlayerTurnPhase by its number: decision #436), as the
+    /// simulation stands: the enemies' turn None, a projected turn's start Start, the turn's end's auto-plays AutoPostPlay, else Play.
+    /// </summary>
+    TurnPhase,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>

@@ -36,6 +36,12 @@ public enum MainRule
 public enum TurnSide { None, Players, Enemies }
 
 /// <summary>
+/// The phase of a player's turn (the game's PlayerTurnPhase, by its numbers: HookFact.TurnPhase, decision #436), as SimEngine.TurnPhaseOf tells it;
+/// TurnPhaseTests holds it to the game's on both branches.
+/// </summary>
+public enum SimTurnPhase { None, Start, AutoPrePlay, Play, AutoPostPlay, End }
+
+/// <summary>
 /// Plain combat state for the outcome simulator: no game types, so the simulator can be tested on
 /// its own (tests/SpireQoL.Sim.Tests). SimAdapter builds it from the live game.
 /// Amounts are already through the game's modifiers where the game would apply them (damage per

@@ -27,6 +27,34 @@ public static partial class SimEngine
         bool OwnerDead(SimState branch) => branch.Player(use.Owner) is not { Died: false, Hp: > 0 };
         branches.Do(branch => { if (!OwnerDead(branch) && branch.History.Count > 0) Record(branch, new HistoryEvent(HistoryKind.PotionUsed, use.Owner)); });
         RunWithout(branches, OwnerDead,() => HookStep(branches, nameof(SimModel.AfterPotionUsed), (model, owner, branch) => model.AfterPotionUsed(branch, owner, use)));
+        // Then CombatManager.CheckForEmptyHand for its owner, still inside the wrapper's living-owner test (decision #436).
+        RunWithout(branches, OwnerDead, () => HandEmptied(branches, use.Owner));
+    }
+
+    /// <summary>
+    /// The phase of the players' turn as the simulation stands (PlayerCombatState.Phase, HookFact.TurnPhase: decision #436): their next turn starting in a
+    /// projection Start (its auto-pre-play phase's check isn't told: the hand is left out), the enemies' turn None, the players' turn's end End, the turn
+    /// end's auto-plays AutoPostPlay, else Play.
+    /// </summary>
+    internal static SimTurnPhase TurnPhaseOf(SimState state) =>
+        state.SideStarting == TurnSide.Players ? SimTurnPhase.Start
+        : state.SideEnding == TurnSide.Players ? SimTurnPhase.End
+        : state.EnemiesSideNow ? SimTurnPhase.None
+        : state.EndOfTurnNow ? SimTurnPhase.AutoPostPlay
+        : SimTurnPhase.Play;
+
+    /// <summary>
+    /// CombatManager.CheckForEmptyHand for <paramref name="player"/> (decision #436), where the game's code calls it: once a card's play has resolved (the
+    /// card in its pile: CardModel.OnPlayWrapper's end, its owner's), once a potion's use has (PotionModel.OnUseWrapper, after AfterPotionUsed, while
+    /// its owner lives), and as a turn's auto-pre-play phase starts (the next turn's, in a projection: its hand left out, so not told). Hook.AfterHandEmptied
+    /// is told to every listener on the branches where the fight goes on (its turn state in progress), no card or potion of that player's is still
+    /// being played (IsExecutingCardOrPotionEffect: a play inside another's) and their hand holds nothing; the hook's own code asks the turn's phase.
+    /// </summary>
+    private static void HandEmptied(BranchSet branches, int player)
+    {
+        bool NotEmptied(SimState branch) => FightOver(branch) || branch.Player(player) is not { HandCount: 0, PlayingFromHand: 0 };
+        if (branches.States.All(NotEmptied)) return;
+        RunWithout(branches, NotEmptied, () => HookStep(branches, nameof(SimModel.AfterHandEmptied), (model, owner, branch) => model.AfterHandEmptied(branch, owner, player)));
     }
 
     /// <summary>

@@ -131,15 +131,16 @@ public sealed class ChemicalX : RelicProc
 }
 
 /// <summary>
-/// UnceasingTop.AfterHandEmptied: a draw (CardPileCmd.Draw) when a play leaves your hand empty. The game checks once the card has
-/// resolved (CardModel: CombatManager.CheckForEmptyHand after it reaches its pile) and only while no other card's effect is running,
-/// in your turn's play and auto-play phases (IsValidPhase: Stampede's plays at the end of your turn count): your hand holds nothing and
-/// no card of yours is still being played. The card it draws is drawn, with what reacts to draws.
+/// UnceasingTop.AfterHandEmptied: a draw (CardPileCmd.Draw) when a play or a potion leaves your hand empty (SimEngine.HandEmptied tells it where the
+/// game's CombatManager.CheckForEmptyHand runs: decision #436), in your turn's auto-pre-play, play and auto-post-play phases (IsValidPhase: Stampede's
+/// plays at the end of your turn count, the turn's end's own steps don't). The card it draws is drawn, with what reacts to draws. Its code reads whole
+/// (HookFact.TurnPhase) and gives the same on 300 generated fights (Cases/unceasing-top-parity.txt) but for its tab, which read from its code is a draw
+/// tab with its count (decision #132), this one's a plain one: kept for that (docs/TRACKER.md).
 /// </summary>
 public sealed class UnceasingTop : RelicProc
 {
-    public override IEnumerable<SimState> AfterPlayResolved(SimState state, int owner, int player) =>
-        player == owner && !state.EnemyTurnNow && state.Player(owner) is { HandCount: 0, PlayingFromHand: 0 }
+    public override IEnumerable<SimState> AfterHandEmptied(SimState state, int owner, int player) =>
+        player == owner && SimEngine.TurnPhaseOf(state) is SimTurnPhase.AutoPrePlay or SimTurnPhase.Play or SimTurnPhase.AutoPostPlay
             ? Cause(Fire(state, owner), CardEvent.Drawn, count: 1, owner)
             : One(state);
 }
