@@ -104,8 +104,8 @@ SkillPotion [you]: Generated 1
 SkillPotion [teammate]: ? SkillPotion: CardPileCmd.AddGeneratedCardToCombat on a teammate's cards: not followed
 SneckoOil [you]: Drawn 7
 SneckoOil [teammate]: nothing
-SoldiersStew [you]: ? SoldiersStew's OnUse isn't read
-SoldiersStew [teammate]: ? SoldiersStew's OnUse isn't read
+SoldiersStew [you]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player =  }
+SoldiersStew [teammate]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player = -2 }
 SpeedPotion [you]: nothing
 SpeedPotion [teammate]: nothing
 StableSerum [you]: nothing

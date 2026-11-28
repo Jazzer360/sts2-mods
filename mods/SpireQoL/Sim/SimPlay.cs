@@ -71,6 +71,15 @@ public sealed class SimPlay
         play.HandCard = handCard;
         return play;
     }
+    /// <summary>This play played <paramref name="plays"/> times (a replay added to its card: SimHandCard.WithReplays); the rest is shared, as it isn't changed.</summary>
+    public SimPlay WithPlays(int plays)
+    {
+        var play = (SimPlay)MemberwiseClone();
+        play.Plays = plays;
+        // A play built with its card play counts its plays there (SimScript.Of).
+        if (play.Card is { } card) play.Card = card with { PlayCount = plays };
+        return play;
+    }
     /// <summary>Cards it draws (the draw pile it leaves: I Am Invincible on top).</summary>
     public int Draws;
     /// <summary>An auto-play (CardPlay.IsAutoPlay): Pael's Eye doesn't count it as a card you played.</summary>

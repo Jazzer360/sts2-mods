@@ -765,3 +765,33 @@ public sealed record GainMaxHpAction(int Amount) : SimAction
     /// <summary>The player who gains it (a potion thrown at a teammate); null: the play's player.</summary>
     public int? Player { get; init; }
 }
+
+/// <summary>Which cards of a player's a play's replays go to (AddReplaysAction, decision #434), as the code that sets their BaseReplayCount finds them.</summary>
+public enum ReplaysTo
+{
+    /// <summary>The card the player picks from their hand (CardSelectCmd.FromHand: Transfigure): which one is their later decision (decision #167).</summary>
+    PickedFromHand,
+    /// <summary>A random card of their draw pile its code's filter lets through (Rng.CombatCardSelection.NextItem: Hidden Gem): a roll over the pile.</summary>
+    RandomInDrawPile,
+    /// <summary>Every card of theirs in the fight with a tag (PlayerCombatState.AllCards filtered by its Tags: Soldier's Stew's Strikes).</summary>
+    Tagged,
+}
+
+/// <summary>
+/// A card's play or a potion's use adding <paramref name="Count"/> to other cards' BaseReplayCount (decision #434: Hidden Gem, Transfigure, Soldier's Stew):
+/// each plays that many times more whenever it's next played. In the turn simulated, that's a later play of one of those cards: an auto-play from the hand
+/// (SimPlayer.AutoHand: its plays one more each), or from a pile, as SimEngine.AddReplays follows it.
+/// </summary>
+public sealed record AddReplaysAction(ReplaysTo To, int Count) : SimAction
+{
+    /// <summary>The tag the cards have (ReplaysTo.Tagged).</summary>
+    public SimCardTag? Tag { get; init; }
+    /// <summary>The player whose cards they are (a potion thrown at a teammate); null: the play's player.</summary>
+    public int? Player { get; init; }
+}
+
+/// <summary>
+/// A card's play setting one of the values of the power its PowerCmd.Apply just gave (decision #434: Monologue's monologuePower.DynamicVars.Strength.BaseValue =
+/// its Power): the newest copy of an instanced power's (each copy keeps its own values) on the play's player.
+/// </summary>
+public sealed record SetAppliedPowerVarAction(PowerId Power, string Var, int Value) : SimAction;

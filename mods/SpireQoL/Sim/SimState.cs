@@ -964,6 +964,16 @@ public sealed class SimHandCard
     };
 
     /// <summary>
+    /// This card with <paramref name="added"/> more replays (its BaseReplayCount raised by another card's play or a potion's use: AddReplaysAction, decision
+    /// #434): each of its plays plays that many times more, the rest the same (its key its own).
+    /// </summary>
+    public SimHandCard WithReplays(int added) => new()
+    {
+        Id = Id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card,
+        AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.WithReplays(added), Plays = Plays.Select(play => play.WithPlays(play.Plays + added)).ToList(),
+    };
+
+    /// <summary>
     /// This card made free this turn (CardModel.SetToFreeThisTurn: EnergyCost.SetThisTurnOrUntilPlayed(0), a local modifier of 0 after its others, and
     /// SetStarCostThisTurn(0)): its cost before global modifiers 0 and its star cost 0 (one with no star cost keeps none: CurrentStarCost), the listeners'
     /// passes still on them (SimEngine.HandCost, HandStarCost), its base costs as they were (CostsBeforeModifiers), the rest the same (its key its own).

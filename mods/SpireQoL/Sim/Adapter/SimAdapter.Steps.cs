@@ -200,7 +200,86 @@ public static partial class SimAdapter
                 case Procs.Programs.UnknownStep unknown:
                     into.Add(new NotModelledAction($"{play.Name}: {unknown.Reason}"));
                     break;
+                // A store on another of the game's objects (decision #434): its translation, or unknown where it runs; never left out.
+                case OtherStoreStep store:
+                    into.Add(OtherStoreFrom(store, play));
+                    break;
             }
+    }
+
+    /// <summary>
+    /// A property a card's play or a potion's use sets on another of the game's objects (OtherStoreStep, decision #434), as its code works out what it's set
+    /// on: CardModel.BaseReplayCount added to (AddReplaysAction: Hidden Gem's random card of your draw pile, Transfigure's pick from your hand, Soldier's
+    /// Stew's every Strike of its target player's), or a value of the power a PowerCmd.Apply of the play just gave (SetAppliedPowerVarAction: Monologue's
+    /// Strength). The tests on the way to it are what the action itself asks (a draw pile with no card, a power that didn't land). Any other: unknown where
+    /// it runs.
+    /// </summary>
+    private static SimAction OtherStoreFrom(OtherStoreStep store, StepPlay play) => store.Property switch
+    {
+        ReplayCountStore => ReplaysFrom(store, play),
+        ValueStore => AppliedVarFrom(store, play),
+        _ => (SimAction?)null,
+    } ?? new NotModelledAction($"{play.Name}: {ProgramReader.OtherStoreReason}{store.Property}");
+
+    private const string ReplayCountStore = "CardModel.BaseReplayCount";
+    private const string ValueStore = "DynamicVar.BaseValue";
+
+    /// <summary>The stores on another object a card's play or a potion's use makes that the translation reads (OtherStoreFrom; PlayStoreTests holds every one the game's code makes to these).</summary>
+    public static readonly IReadOnlySet<string> TranslatedStores = new HashSet<string>(StringComparer.Ordinal) { ReplayCountStore, ValueStore };
+
+    /// <summary>
+    /// Replays added to other cards (ReplaysTo): the store's value is the card's own count and what's added (x.BaseReplayCount + n), on a random card of
+    /// your draw pile (Rng.CombatCardSelection.NextItem of GetPile(Draw)'s cards), or on each card of a loop over your pick from your hand
+    /// (CardSelectCmd.FromHand's result) or over a player's cards with a tag (PlayerCombatState.AllCards where c.Tags contains it). Null for any other.
+    /// </summary>
+    private static AddReplaysAction? ReplaysFrom(OtherStoreStep store, StepPlay play)
+    {
+        if (store.Value is not ArithmeticValue { Op: "add", Left: QueryValue { Name: "BaseReplayCount" }, Right: var added }
+            || ProgramEvaluator.Number(added, play.Aiming, play.Program) is not { } count) return null;
+        var on = Unstored(store.On);
+        if (on is QueryValue { Name: "NextItem" } pick && pick.Parts().Any(part => part is QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: (long)PileType.Draw }, var whose, ..] } && IsOwnerPlayer(Unstored(whose))))
+            return new AddReplaysAction(ReplaysTo.RandomInDrawPile, (int)count);
+        if (on is not NamedValue { Name: "each" } || play.Program.All().OfType<LoopStep>().LastOrDefault(loop => loop.Items != null && loop.Body.Contains(store))?.Items is not { } items)
+            return null;
+        var over = Unstored(items);
+        if (over is ResultValue { Command: "CardSelectCmd.FromHand" }) return new AddReplaysAction(ReplaysTo.PickedFromHand, (int)count);
+        // ToList(Where(<player>.PlayerCombatState.AllCards, c => Contains(c.Tags, tag))).
+        if (over is QueryValue { Name: "ToList", Arguments: [QueryValue { Name: "Where", Arguments: [QueryValue { Name: "AllCards", Of: QueryValue { Name: "PlayerCombatState", Of: { } player } }, LambdaValue filter] }] }
+            && TagOf(filter) is { } tag)
+        {
+            var whose = Unstored(player);
+            if (IsOwnerPlayer(whose)) return new AddReplaysAction(ReplaysTo.Tagged, (int)count) { Tag = tag };
+            if (whose is QueryValue { Name: "Player", Of: { } targeted } && IsTarget(Unstored(targeted)) && play.AimsAtPlayer && Who.IsPlayer(play.AllyId))
+                return new AddReplaysAction(ReplaysTo.Tagged, (int)count) { Tag = tag, Player = play.AllyId == Who.You ? null : play.AllyId };
+        }
+        return null;
+    }
+
+    /// <summary>The tag a card filter asks for and nothing else (c =&gt; c.Tags.Contains(tag)), as the simulator names it; null for any other filter.</summary>
+    private static SimCardTag? TagOf(LambdaValue filter) =>
+        filter.Body.Terms is [[{ Holds: true, Test: QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: ParameterValue card }, ConstantValue { Value: var tag }] } }]]
+        && card.Name == filter.Parameter && Enum.GetName(typeof(CardTag), (int)tag) is { } name && Enum.TryParse<SimCardTag>(name, out var simTag) ? simTag : null;
+
+    /// <summary>
+    /// A value set on the power a PowerCmd.Apply&lt;T&gt; of the play gave back (result.DynamicVars.X.BaseValue = v: Monologue's Strength to its Power): T, the
+    /// value's key (the canonical power's var that property gives), and v. Null for any other.
+    /// </summary>
+    private static SetAppliedPowerVarAction? AppliedVarFrom(OtherStoreStep store, StepPlay play)
+    {
+        if (Unstored(store.On) is not QueryValue { Of: QueryValue { Name: "DynamicVars", Of: { } powerValue } } variable
+            || Unstored(powerValue) is not ResultValue { Command: "PowerCmd.Apply" } result
+            || play.Program.Commands.FirstOrDefault(command => command.Offset == result.Offset) is not { Command.GenericArguments: [var powerName] }
+            || PowerType(play.Type, powerName) is not { } powerType
+            || typeof(ModelDb).GetMethod(nameof(ModelDb.Power))!.MakeGenericMethod(powerType).Invoke(null, null) is not PowerModel canonical
+            || ProgramEvaluator.Number(store.Value, play.Aiming, play.Program) is not { } value) return null;
+        // The property's var (DynamicVars.Strength: its PowerVar<StrengthPower>), or the key the code indexes with (DynamicVars["Power"]).
+        var key = variable switch
+        {
+            { Name: "Item", Arguments: [CardValue indexed] } => indexed.Key,
+            { IsProperty: true } => (canonical.DynamicVars.GetType().GetProperty(variable.Name)?.GetValue(canonical.DynamicVars) as DynamicVar)?.Name,
+            _ => null,
+        };
+        return key == null ? null : new SetAppliedPowerVarAction(PowerId.Of(powerName), key, (int)value);
     }
 
     /// <summary>

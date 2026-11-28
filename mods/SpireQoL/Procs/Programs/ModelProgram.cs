@@ -148,6 +148,16 @@ public sealed record FlashCall(int Offset) : ProgramStep(Offset)
     public override string ToString() => "flash" + When;
 }
 
+/// <summary>
+/// A property a card's play or a potion's use sets on another of the game's objects (decision #434, as decision #429 holds a hook's model to it): its
+/// class and property ("CardModel.BaseReplayCount"), what it's set on (Hidden Gem's random card of your draw pile, Transfigure's pick, each Strike of
+/// yours, the power a command gave: its DynamicVars) and the value. A step the translation reads, or makes unknown; never nothing.
+/// </summary>
+public sealed record OtherStoreStep(int Offset, string Property, ProgramValue On, ProgramValue Value) : ProgramStep(Offset)
+{
+    public override string ToString() => $"store {On}.{Property[(Property.LastIndexOf('.') + 1)..]} = {Value}" + When;
+}
+
 /// <summary>Something the reader couldn't follow: the steps it holds or stands for aren't known.</summary>
 public sealed record UnknownStep(int Offset, string Reason) : ProgramStep(Offset)
 {
@@ -269,6 +279,7 @@ public static class PotionPrograms
             ChoiceStep choice => choice with { Values = choice.Values.Select(value => value.Map(Target)).ToList(), Arguments = choice.Arguments.Select(Argument).ToList() },
             CreateStep create => create with { Values = create.Values.Select(value => value.Map(Target)).ToList() },
             StoreStep store => store with { Value = store.Value.Map(Target) },
+            OtherStoreStep other => other with { On = other.On.Map(Target), Value = other.Value.Map(Target) },
             CommandStep command => command with
             {
                 Arguments = command.Arguments.Select(Argument).ToList(), Values = command.Values.Select(value => value.Map(Target)).ToList(),
@@ -1140,11 +1151,25 @@ public static class ProgramReader
                 // A property set on one of the game's objects that no reading above names (Test Subject's base.CombatState.RunState.ExtraFields.TestSubjectKills++,
                 // read where Adaptable's AfterDeath calls TriggerDeadState): an unknown step naming it, never nothing, unless it's reviewed as changing nothing a
                 // fight reads (OtherStoresOutsideTheFight: what's shown, the run's records).
-                if (IsHookModel && IsOtherStore(member) && flow.ReceiverValue(i, arguments: 1) is var storedOn && storedOn is not NamedValue { Name: "this" } && OwnVarName(flow.StoreReceiver(i)) == null
-                    && !IsOwnData(storedOn) && !IsMadeHere(storedOn))
+                // A card's play and a potion's use too (decision #434): a step naming the store, what it's on and the value, which the translation reads
+                // (Hidden Gem's, Transfigure's and Soldier's Stew's BaseReplayCount, Monologue's Strength on the power it applied) or makes unknown.
+                if ((IsHookModel || IsPlayOrUse) && IsOtherStore(member) && flow.ReceiverValue(i, arguments: 1) is var storedOn && storedOn is not NamedValue { Name: "this" }
+                    && OwnVarName(flow.StoreReceiver(i)) == null && !IsOwnData(storedOn) && !IsMadeHere(storedOn))
                 {
+                    var storedValue = flow.ArgumentValues(i, member)[0];
+                    // An add to the property it reads (x.BaseReplayCount += n, x.BaseReplayCount++ through a local: the code's dup of x leaves the receiver to
+                    // the value): the object the value reads, the value with its read unstored. A card's own property so set is its own state, no store on another object.
+                    var on = storedOn;
+                    if (IsPlayOrUse && storedValue is ArithmeticValue arithmetic && StepValues.Unstored(arithmetic.Left) is QueryValue { IsProperty: true, Of: { } read } readProperty
+                        && readProperty.Name == member.Name[4..])
+                    {
+                        on = read;
+                        storedValue = arithmetic with { Left = readProperty };
+                    }
+                    if (IsPlayOrUse && on is NamedValue { Name: "this" }) continue;
                     if (!OtherStoresOutsideTheFight.ContainsKey(OtherStoreKey(_card.Name, member)))
-                        into.Add(new UnknownStep(instruction.Offset, OtherStoreReason + member.DeclaringType + "." + member.Name[4..]) { Condition = condition });
+                        into.Add(IsHookModel ? new UnknownStep(instruction.Offset, OtherStoreReason + member.DeclaringType + "." + member.Name[4..]) { Condition = condition }
+                            : new OtherStoreStep(instruction.Offset, member.DeclaringType + "." + member.Name[4..], on, storedValue) { Condition = condition });
                     continue;
                 }
                 if (IsModelAction(member))
@@ -1524,6 +1549,18 @@ public static class ProgramReader
                 if (ForMonster || ForOwnersPower) return true;
                 for (var type = _card.BaseType; type != null; type = type.BaseType)
                     if (type.Name is "PowerModel" or "RelicModel" or "EnchantmentModel" or "OrbModel" or "AfflictionModel" or nameof(MegaCrit.Sts2.Core.Models.MonsterModel)) return true;
+                return false;
+            }
+        }
+
+        /// <summary>The code read is a card's play or a potion's use (a card's or a potion's class): a store it makes on another object is an OtherStoreStep (decision #434).</summary>
+        private bool IsPlayOrUse
+        {
+            get
+            {
+                if (ForMonster || ForOwnersPower) return false;
+                for (var type = _card.BaseType; type != null; type = type.BaseType)
+                    if (type.Name is "CardModel" or "PotionModel") return true;
                 return false;
             }
         }

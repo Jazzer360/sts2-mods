@@ -1428,6 +1428,8 @@ public static partial class SimEngine
             case SummonAction summonAction: RunSummon(branches, summonAction); break;
             case HealAction healAction: RunHeal(branches, healAction); break;
             case GainMaxHpAction gainMaxHpAction: RunGainMaxHp(branches, gainMaxHpAction); break;
+            case AddReplaysAction addReplaysAction: branches.Do(branch => AddReplays(branch, addReplaysAction)); break;
+            case SetAppliedPowerVarAction setAppliedPowerVarAction: branches.Do(branch => SetAppliedPowerVar(branch, setAppliedPowerVarAction)); break;
             case CardPlayAction cardPlayAction: RunCardPlay(branches, cardPlayAction); break;
             case PotionUseAction potionUseAction: RunPotionUse(branches, potionUseAction); break;
             case AttackAction at: RunAttack(branches, at); break;

@@ -1447,4 +1447,61 @@ public static partial class SimEngine
                 return false;
         }
     }
+
+    /// <summary>
+    /// A play's replays added to other cards of a player's (AddReplaysAction, decision #434: CardModel.BaseReplayCount, read from the code that sets it).
+    /// They change the turn only through a later play of those cards in it: an auto-play from the hand (SimPlayer.AutoHand) plays each one Count times more,
+    /// where which cards they are is known (every card with the tag: Soldier's Stew's Strikes); a card a later play could take from a pile (a profile
+    /// followed for a play: drawn into an auto-play, played from the pile, Hellraiser's Strike, I Am Invincible), or from your hand where which card is your
+    /// pick (Transfigure) or a roll (Hidden Gem's over your draw pile), makes the outcome unknown. Where nothing later in the turn can play or price them,
+    /// nothing the simulation follows changes: their extra plays are a later turn's.
+    /// </summary>
+    private static void AddReplays(SimState state, AddReplaysAction action)
+    {
+        var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
+        if (state.Player(player) is not { } holder) return;
+        string? unknown = null;
+        switch (action.To)
+        {
+            case ReplaysTo.PickedFromHand:
+                if (holder.AutoHand is { Count: > 0 } || holder.UnplayableHand is { Count: > 0 }) unknown = PickedReplaysUnknown;
+                break;
+            case ReplaysTo.RandomInDrawPile:
+                if (holder.Draw is { Count: > 0 } draw && (draw.Top.Any(PlayedLater) || draw.Rest.Any(group => PlayedLater(group.Card)))) unknown = RolledReplaysUnknown;
+                break;
+            case ReplaysTo.Tagged:
+                var tag = action.Tag ?? throw new InvalidOperationException("a replay to tagged cards with no tag");
+                if (holder.AutoHand is { Count: > 0 } hand)
+                {
+                    if (hand.Any(card => card.Card == null)) unknown = TaggedReplaysUnknown;
+                    else if (hand.Any(card => card.Card!.Tags.Contains(tag)))
+                        state.MutablePlayer(player).AutoHand = hand.Select(card => card.Card!.Tags.Contains(tag) ? card.WithReplays(action.Count) : card).ToList();
+                }
+                if (holder.Draw is { } piles && (piles.Top.Any(PlayedLater) || piles.Rest.Any(group => PlayedLater(group.Card)) || piles.Discard.Any(group => PlayedLater(group.Card)))
+                    || holder.ExhaustAutoPlays.Any(play => play.Card?.Card is not { } card || card.Tags.Contains(tag)) || holder.PileAutoPlays?.ExhaustCards != null || holder.PileAutoPlays?.Listed != null)
+                    unknown ??= TaggedReplaysUnknown;
+                break;
+        }
+        if (unknown != null) state.Unmodelled ??= unknown;
+    }
+
+    /// <summary>A card in a pile the simulation follows for a play later in the turn (drawn into an auto-play, played from its pile, Hellraiser's, I Am Invincible).</summary>
+    private static bool PlayedLater(SimDrawCard card) =>
+        card.Pickable || card.Auto != null || card.FromPile != null || card.FromPileUpgraded != null || card.Strike || card.InvincibleBlock > 0 || card.AutoPlayedBy != null;
+
+    internal const string PickedReplaysUnknown = "a replay added to the card you pick from your hand (your later decision), which an auto-play or a cost from your hand could meet this turn";
+    internal const string RolledReplaysUnknown = "a replay added to a random card of your draw pile, which a play later this turn could take from there";
+    internal const string TaggedReplaysUnknown = "a replay added to cards of a tag, which a play later this turn could take from where it can't tell their tags";
+
+    /// <summary>
+    /// A play's value set on the power it just applied (SetAppliedPowerVarAction, decision #434: Monologue's Strength): on the newest copy, as its code keeps
+    /// it. Where the power didn't land (the result its code tests first is null) nothing; where its model keeps no such state, unknown.
+    /// </summary>
+    private static void SetAppliedPowerVar(SimState state, SetAppliedPowerVarAction action)
+    {
+        var player = state.CurrentPlay?.Owner ?? Who.You;
+        if (!PowersOf(state, player).Has(action.Power)) return;
+        if (SimModels.Get(action.Power.Name) is ReadModel read && read.SetNewestVar(state, player, action.Var, action.Value)) return;
+        state.Unmodelled ??= $"{action.Power.Name}'s {action.Var} set by the play that applied it, which its model doesn't keep";
+    }
 }

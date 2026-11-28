@@ -1438,6 +1438,21 @@ public sealed class ReadModel : SimModel
 
     private static readonly int[] OneCopy = { 1 };
 
+    /// <summary>
+    /// One of its values set on its newest copy on <paramref name="owner"/>, or on its one instance (SetAppliedPowerVarAction, decision #434: Monologue's
+    /// Strength on the power it just applied), where its code keeps that value as state (a copy's own values: its field). False where it isn't on its
+    /// owner, or its code keeps that value as no state (the board's value, the same in every branch: SimState.Vars).
+    /// </summary>
+    public bool SetNewestVar(SimState state, int owner, string var, int value)
+    {
+        var field = HookField.VarPrefix + var;
+        if (!SimEngine.PowersOf(state, owner).Has(ThisPower) || !Spec.Fields().Contains(field)) return false;
+        var copies = HasCopies ? CopiesOrOne(state, owner) : AsOne;
+        var newest = copies.Count == 0 ? 0 : copies.Max();
+        SimEngine.SetField(state, owner, newest > 0 ? CopyFieldKey(newest, field) : FieldKey(field), value);
+        return true;
+    }
+
     /// <summary>A model kept as one: its single run, copy 0.</summary>
     private static readonly int[] AsOne = { 0 };
 
