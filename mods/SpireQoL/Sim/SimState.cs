@@ -1150,6 +1150,12 @@ public sealed class SimState
     /// as you picked it. Never changed in place (shared between clones).
     /// </summary>
     [JsonIgnore] public IReadOnlyList<IReadOnlyList<SimPickedCard>>? MadePicks;
+    /// <summary>
+    /// The cards that joined the playing player's hand from their piles during this play, by profile, in order: kept while the play has a pick from that
+    /// hand onto their draw pile's top (decision #439: Glimmer, Thinking Ahead and Photon Cut draw first), for the pick's options; null otherwise. Never
+    /// changed in place (shared between clones).
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<SimDrawCard>? PlayJoined;
     /// <summary>How far this branch's picks have matched MadePicks: the choice its last option was found in, and that choice's cards matched (a bit each).</summary>
     [JsonIgnore] public int MadePickAt;
     [JsonIgnore] public long MadePickUsed;
@@ -1718,6 +1724,7 @@ public sealed class SimState
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
         HashChoices(ref key);
         if (PlayPicked is { } picked) key.Add(-7_000_000 - picked);
+        if (PlayJoined is { Count: > 0 } joined) { key.Add(-8_000_000 - joined.Count); for (var i = 0; i < joined.Count; i++) key.Add(joined[i].Key.GetHashCode()); }
         foreach (var enemy in Enemies) enemy.Hash(ref key);
         You.Hash(ref key);
         // Teammates (shared between branches until one changes them): a branch that differs only in a teammate stays apart.

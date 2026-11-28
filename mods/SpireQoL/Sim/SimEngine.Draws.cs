@@ -289,6 +289,9 @@ public static partial class SimEngine
     {
         if (card.Unread != null) state.Unmodelled ??= card.Unread;
         JoinsTakes(state, card.TakenBy, known: true, intoHand: true, made: false);
+        // Kept for the play's pick from this hand onto the draw pile's top after it (decision #439).
+        if (state.PlayJoined is { } joined && ReferenceEquals(simPlayer, state.Player(state.CurrentPlay?.Owner ?? Who.You)))
+            state.PlayJoined = new List<SimDrawCard>(joined) { card };
         if (card.Upgradable && simPlayer.PilesUpgraded) state.Unmodelled ??= "a card that could have been upgraded in its pile joined your hand";
         // One whose upgrade is read for what it does as the turn ends (decision #363: its TurnEnd's Upgraded, Ethereal still once upgraded) isn't one an
         // upgrade of your hand could change unknown.

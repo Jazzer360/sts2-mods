@@ -177,15 +177,20 @@ public class DevReviewAdapterTests
     [Fact]
     public void PhotonCutsPickFromYourHandOntoYourDrawPileIsYoursWithIAmInvincibleInHand()
     {
-        // The same run: Photon Cut put the I Am Invincible you picked from your hand on top of your draw pile.
+        // The same run: Photon Cut put the I Am Invincible you picked from your hand on top of your draw pile. It draws first (its draw pile here empty),
+        // then picks: each card it could pick is a way of picking (decision #439), and with I Am Invincible the only other card in your hand, it goes on top
+        // and plays itself as your turn ends in every outcome (`?` before: its draw could have given the card picked).
         var fight = new GameFight();
         var photon = fight.Add<PhotonCut>();
         fight.Add<IAmInvincible>();
         var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
         fight.Combat.AddCreature(enemy);
-        SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
         var play = SimAdapter.Play(photon, fight.Me, fight.Combat, ids, targetId: ids[enemy]);
-        Assert.Contains(play.Body, action => action is NotModelledAction);
+        Assert.DoesNotContain(play.Body, action => action is NotModelledAction);
+        var outcome = SimEngine.Run(start, play);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.True(outcome.Fewest(branch => branch.BlockAtEnemyTurn) > 0);
     }
 
     [Fact]

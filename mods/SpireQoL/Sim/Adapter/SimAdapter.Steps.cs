@@ -2221,9 +2221,9 @@ public static partial class SimAdapter
     /// TakeFromHandAction.OntoDrawTop, so a draw after it draws them); a pick from your discard pile onto your draw pile's top (Wah Ki,
     /// Cosmic Indifference: PickDiscardOntoDrawTopAction, so a draw after it draws that card); your whole hand moved (Reboot: it leaves, setting
     /// off nothing). Anything else (into a teammate's hand) changes nothing simulated, except a pick
-    /// onto your draw pile's top from a pile holding a card that acts from there as your turn ends (I Am Invincible: Photon Cut from your hand after its
-    /// draw, more than one card from your hand, a board whose piles weren't read): which card goes there is your later decision, so what follows is
-    /// unknown (PickOntoTopUnknown); one card from your discard pile or your hand with their cards read, the simulator follows each card it could be
+    /// onto your draw pile's top from a pile holding a card that acts from there as your turn ends (I Am Invincible) on a board whose piles weren't read:
+    /// which card goes there is your later decision, so what follows is unknown (PickOntoTopUnknown); a card from your discard pile, or cards from your
+    /// hand (what the play drew before the pick among them: decision #439), with their cards read, the simulator follows each card it could be
     /// (decision #437).
     /// </summary>
     private static (List<SimAction> Actions, ProgramCondition? Guard) AddsFrom(CardEffects.Found found, StepPlay play)
@@ -2246,10 +2246,9 @@ public static partial class SimAdapter
         // A pick from your discard pile onto its top, the board's piles read: the simulator follows each card it could be (decision #437), I Am Invincible too.
         var fromDiscard = pile == drawPile && found.Pick != null && OntoTop(command)
             && new CardEffects.CardsTaken(command, found.Condition, CardEffects.TakeWay.Picked, Items: null, found.Pick).PickPile == PileType.Discard;
-        // One card from your hand onto its top, the board's piles read and nothing drawn before the pick: each card it could be too (OntoTopOptions).
-        var fromHand = pile == drawPile && found.Pick is { Command.Name: "FromHand" } && OntoTop(command) && DrawProfilesOf(play.Ids) != null
-            && (play.Card == null || CardEffects.DrawsForYou(play.Card.GetType()).Count == 0)
-            && Number(play, new CardEffects.CardsTaken(command, found.Condition, CardEffects.TakeWay.Picked, Items: null, found.Pick).PerPick, fallback: 1) == 1;
+        // Cards from your hand onto its top, the board's piles read: each card each pick could be too (OntoTopOptions), what the play drew before it among
+        // them (decision #439: SimState.PlayJoined).
+        var fromHand = pile == drawPile && found.Pick is { Command.Name: "FromHand" } && OntoTop(command) && DrawProfilesOf(play.Ids) != null;
         if (pile == drawPile && found.Pick != null && !(fromDiscard && DrawProfilesOf(play.Ids) != null) && !fromHand && PickMayTopWithACardActingThere(command, found, play))
             actions.Add(new NotModelledAction(PickOntoTopUnknown));
         if (fromDiscard)

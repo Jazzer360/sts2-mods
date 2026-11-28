@@ -121,7 +121,7 @@ public static partial class SimEngine
                     case SimResultLocation.Exhaust: PlayedIntoExhaustPile(branch, cardPlayAction); break;
                 }
             branch.CurrentPlay = null; branch.PlayTaken = 0; branch.TakeMatching = NamedCounts.Empty; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty;
-            branch.PlayCountNow = 0; branch.PlayChanges = SimState.CardChanges.None; branch.PlayPicked = null; branch.PlayPickedCost = null;
+            branch.PlayCountNow = 0; branch.PlayChanges = SimState.CardChanges.None; branch.PlayPicked = null; branch.PlayPickedCost = null; branch.PlayJoined = null;
             if (!cardPlayAction.FromPile) branch.PlayResultLocation = SimResultLocation.Default;
         });
     }
@@ -175,9 +175,12 @@ public static partial class SimEngine
     private static void PlayOnce(BranchSet branches, SimCardPlay play, IReadOnlyList<SimAction> body, int index)
     {
         // The card play's serial: its first play's, kept by its later ones (a card play inside it has its own, and the frame gives this one back).
+        var keepsJoined = PicksOntoTop(body);
         branches.Do(branch => { branch.CurrentPlay = play with { Card = WithKeywords(play.Card, branch.PlayChanges.Keywords), PlayIndex = index, PlayCount = branch.PlayCountNow,
             Serial = index > 0 && branch.CurrentPlay is { Serial: > 0 } earlier ? earlier.Serial : ++branch.CardPlaysStarted }; branch.PlayCardBlockGains = 0; branch.PlayEvents = CardEventCounts.None; branch.PlayTaken = 0; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty;
-            branch.PlayPicked = null; branch.PlayPickedCost = null; });
+            branch.PlayPicked = null; branch.PlayPickedCost = null;
+            // What joins the hand during the play is kept for a pick from it onto the draw pile's top after it (decision #439).
+            branch.PlayJoined = keepsJoined ? Array.Empty<SimDrawCard>() : null; });
         HookStep(branches, nameof(SimModel.BeforeCardPlayed), (model, owner, branch) => model.BeforeCardPlayed(branch, owner, branch.CurrentPlay!));
         branches.Do(branch => Count(branch, branch.CurrentPlay!, PlayStage.Started));
         foreach (var action in body) Run(branches, action);
@@ -367,8 +370,10 @@ public static partial class SimEngine
         }
         // The cards in your hand it could pick, before they leave: which go on top of your draw pile (TakeFromHandAction.OntoDrawTop).
         var candidates = Math.Max(0, player.HandCount - player.PlayingFromHand);
-        // One card picked onto your draw pile's top where which one changes what's followed: a branch per card it could be (decision #437).
-        var onTopOptions = take.OntoDrawTop is { } onTop && count == 1 && take.Leaves && take.Way == HandTakeWay.Pick ? OntoTopOptions(state, owner, onTop, candidates) : null;
+        // Cards picked onto your draw pile's top, each in turn, where which one changes what's followed: a branch per card it could be (decision #437), the
+        // cards the play drew among them (decision #439).
+        var onTopHand = take.OntoDrawTop is { } onTop && count >= 1 && take.Leaves && take.Way == HandTakeWay.Pick ? WithJoined(onTop, state.PlayJoined) : null;
+        var onTopOptions = onTopHand != null ? OntoTopOptions(state, owner, onTopHand, candidates) : null;
         if (take.Leaves && count > 0)
         {
             var wholeHand = take.Way == HandTakeWay.Each && take.Filter == null;
@@ -385,22 +390,74 @@ public static partial class SimEngine
             if (wholeHand) state.TakeMatching = ZeroedMatching(state.TakeMatching);
         }
         state.PlayTaken = count;
-        if (onTopOptions != null)
-            return TakenEvents(Choose(state, ProfileOptions(onTopOptions), (branch, option) =>
-            {
-                LeaveHandAs(branch, owner, onTopOptions[option]);
-                OnTop(branch, owner, onTopOptions[option]);
-                return new[] { branch };
-            }), take, cardEvent, count);
-        if (take.OntoDrawTop is { } handProfiles && count > 0) PutOntoDrawTop(state, owner, handProfiles, candidates, count);
+        if (onTopOptions != null) return TakenEvents(PickOntoTop(state, owner, onTopHand!, candidates, count), take, cardEvent, count);
+        if (take.OntoDrawTop is { } handProfiles && count > 0) PutOntoDrawTop(state, owner, onTopHand ?? handProfiles, candidates, count);
         return TakenEvents(new[] { state }, take, cardEvent, count);
     }
 
     /// <summary>
+    /// <paramref name="left"/> cards picked from the hand onto the draw pile's top, one after another (CardPileCmd.Add puts each of the cards picked on top
+    /// in turn): each pick a branch per card it could be (OntoTopOptions, Choose), the card leaving what the hand follows of it and going on top, then the
+    /// next pick among the cards left (<paramref name="groups"/> less that one). Where a pick's cards aren't followed one by one, PutOntoDrawTop's.
+    /// </summary>
+    private static IEnumerable<SimState> PickOntoTop(SimState state, int owner, IReadOnlyList<SimDrawGroup> groups, int inHand, int left)
+    {
+        if (left <= 0 || inHand <= 0) return new[] { state };
+        if (OntoTopOptions(state, owner, groups, inHand) is not { } options)
+        {
+            PutOntoDrawTop(state, owner, groups, inHand, left);
+            return new[] { state };
+        }
+        return Choose(state, ProfileOptions(options), (branch, option) =>
+        {
+            var picked = options[option];
+            LeaveHandAs(branch, owner, picked);
+            OnTop(branch, owner, picked);
+            return PickOntoTop(branch, owner, LessOne(groups, picked.Key), inHand - 1, left - 1);
+        });
+    }
+
+    /// <summary>The hand's cards by profile with one of <paramref name="key"/> gone.</summary>
+    private static List<SimDrawGroup> LessOne(IReadOnlyList<SimDrawGroup> groups, string key)
+    {
+        var result = new List<SimDrawGroup>(groups.Count);
+        var removed = false;
+        foreach (var group in groups)
+        {
+            if (!removed && group.Card.Key == key)
+            {
+                removed = true;
+                if (group.Count > 1) result.Add(group with { Count = group.Count - 1 });
+                continue;
+            }
+            result.Add(group);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The hand's cards by profile as the play started (<paramref name="hand"/>) and the cards that joined it from the piles since (SimState.PlayJoined,
+    /// decision #439): the cards a pick from it after the play's draws could take. Null joined: the play keeps none, the hand as it started.
+    /// </summary>
+    private static IReadOnlyList<SimDrawGroup> WithJoined(IReadOnlyList<SimDrawGroup> hand, IReadOnlyList<SimDrawCard>? joined)
+    {
+        if (joined is not { Count: > 0 }) return hand;
+        var result = new List<SimDrawGroup>(hand);
+        foreach (var card in joined)
+        {
+            var at = result.FindIndex(group => group.Card.Key == card.Key);
+            if (at >= 0) result[at] = result[at] with { Count = result[at].Count + 1 };
+            else result.Add(new SimDrawGroup(card, Count: 1));
+        }
+        return result;
+    }
+
+    /// <summary>
     /// The cards one pick from the hand onto the draw pile's top could be, where which one changes what's followed (decision #437): with no plain card
-    /// among the hand's cards as the play started (<paramref name="handProfiles"/>), each of them; beside the plain one, each that plays itself from the top
-    /// as the turn ends (I Am Invincible: decision #410). Null where the pick is the one PutOntoDrawTop takes (a plain card, the one profile there), where a
-    /// card that joined the hand since could be picked (<paramref name="inHand"/> more than they hold), where the draw pile isn't followed, or where an
+    /// among the hand's cards (<paramref name="handProfiles"/>: as the play started, and what its draws gave since: decision #439), each of them; beside the
+    /// plain one, each that plays itself from the top as the turn ends (I Am Invincible: decision #410); else the one it takes (a plain card, the one
+    /// profile there). Null where a card that joined the hand otherwise could be picked (<paramref name="inHand"/> more than they hold: a card made into
+    /// it), where the draw pile isn't followed, or where an
     /// Unplayable card's leaving would be one the hand's lists don't hold (SimPlayer.UnplayableHand).
     /// </summary>
     private static List<SimDrawCard>? OntoTopOptions(SimState state, int owner, IReadOnlyList<SimDrawGroup> handProfiles, int inHand)
@@ -411,7 +468,21 @@ public static partial class SimEngine
         var options = index >= 0 ? new List<SimDrawCard> { card } : handProfiles.Select(group => group.Card).ToList();
         foreach (var group in handProfiles)
             if (group.Card.InvincibleBlock > 0 && !options.Contains(group.Card)) options.Add(group.Card);
-        return options.Count > 1 ? options : null;
+        // One way of picking is the card it takes, followed as it leaves (decision #439: all the hand's cards alike, Burns, leave one fewer).
+        return options;
+    }
+
+    /// <summary>The body has a pick from the hand onto the draw pile's top (TakeFromHandAction.OntoDrawTop), its conditions' too: by index, no enumerator.</summary>
+    private static bool PicksOntoTop(IReadOnlyList<SimAction> body)
+    {
+        for (var i = 0; i < body.Count; i++)
+            switch (body[i])
+            {
+                case TakeFromHandAction { OntoDrawTop: not null }: return true;
+                case WhenAction conditioned when PicksOntoTop(conditioned.Then): return true;
+                case FirstPlayOnly firstPlayOnly when PicksOntoTop(firstPlayOnly.Actions) || firstPlayOnly.LaterPlays != null && PicksOntoTop(firstPlayOnly.LaterPlays): return true;
+            }
+        return false;
     }
 
     /// <summary>A pick's options that are cards by their draw-pile profiles, as Choose names them (decision #438).</summary>
