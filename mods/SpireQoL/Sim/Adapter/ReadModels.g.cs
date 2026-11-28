@@ -193,7 +193,6 @@ public static partial class ReadModels
         PowerId.Knockdown.Name,
         RelicId.Kunai.Name,
         RelicId.Kusarigama.Name,
-        nameof(MegaCrit.Sts2.Core.Models.Monsters.LagavulinMatriarch),
         PowerId.LagavulinMatriarchDominion.Name,
         RelicId.Lantern.Name,
         PowerId.Leadership.Name,

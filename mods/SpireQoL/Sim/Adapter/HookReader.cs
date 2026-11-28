@@ -35,6 +35,9 @@ public sealed record ModelReading(ModelSpec Spec, IReadOnlyList<HookReading> Hoo
     public bool Whole => Hooks.All(hook => hook.Read);
 
     public IEnumerable<string> Gaps => Hooks.Where(hook => !hook.Read).Select(hook => hook.ToString());
+
+    /// <summary>A monster's own state its hooks store that only its looks read, its stores left out (decision #430: Lagavulin Matriarch's IsShellAwake).</summary>
+    public IReadOnlyList<string> LooksOnlyState { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>
@@ -258,8 +261,12 @@ public static class HookReader
         }
         // A monster's own state its hooks read (Lagavulin Matriarch's !IsShellAwake before it sets it): the key its stores keep it under in its enemy's
         // fields (MoveConditions.StateKey, decision #427), seeded from the game's monster (SimAdapter).
+        IReadOnlyList<string> looksOnly = Array.Empty<string>();
         if (kind == ModelKind.Monster)
+        {
             programs = programs.Select(program => Mapped(program, value => value is HookField own && MoveConditions.StateKey(type, own.Field) is { } key ? own with { Field = key } : null)).ToList();
+            (programs, looksOnly) = WithoutStateOnlyItsLooksRead(type, programs, read);
+        }
         // One of its own values its code stores (DynamicVars["CardsLeft"].BaseValue--: Panache's count) is its state: every read of it reads
         // the state, from the canonical value for a new instance.
         // Its own code may set it outside its hooks too (The Bomb's SetDamage, called as it lands: each copy its own Damage): state as well. A
@@ -315,7 +322,7 @@ public static class HookReader
         };
         // Nothing else gives it a tab, and its damage term changing a damage is it acting (decision #247: Conqueror on a Sovereign Blade's hit).
         if (spec.Tab == null && outcome == null && payouts.Count == 0 && TermActsOf(inTheTurn)) spec = spec with { Tab = TabKind.Trigger, TermActs = true };
-        return new ModelReading(spec, readings);
+        return new ModelReading(spec, readings) { LooksOnlyState = looksOnly };
     }
 
     /// <summary>
@@ -547,6 +554,62 @@ public static class HookReader
     /// <summary>A program with each read of a value its model stores (HookVar) read as that state (HookField "Var.key", from its canonical value).</summary>
     private static HookProgram VarsAsState(HookProgram program, IReadOnlySet<string> stored) =>
         Mapped(program, value => value is HookVar variable && stored.Contains(VarFieldPrefix + variable.Key) ? new HookField(VarFieldPrefix + variable.Key) { Canonical = variable.Canonical } : null);
+
+    /// <summary>
+    /// A monster's hooks without the stores of its own state that only its looks read (decision #430: Lagavulin Matriarch's IsShellAwake, set as its HP
+    /// falls to half, which only guards its eyes' animation and itself): a state its programs read nowhere but in the tests of its own stores, that no
+    /// other method of its class reads (its moves, its move rules, its other hooks: its getter or its backing field, in <paramref name="read"/>'s code),
+    /// changes nothing a simulation follows, and kept it splits branches that are alike. A hook left with no steps is dropped. Any other class reading it
+    /// is the catalog test's to find (MonsterHookTests).
+    /// </summary>
+    private static (List<HookProgram> Programs, IReadOnlyList<string> Dropped) WithoutStateOnlyItsLooksRead(Type type, List<HookProgram> programs, Func<MethodBase, List<CodeOp>> read)
+    {
+        var spec = new ModelSpec(type.Name, ModelKind.Monster, programs);
+        var dropped = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in spec.Steps().OfType<MonsterStateStep>().Select(store => store.Field).Distinct(StringComparer.Ordinal))
+        {
+            // Every store of it a step of a hook's own (not inside a loop or another step), so taking them out takes out all of them.
+            if (programs.Sum(program => program.Steps.Count(step => step is MonsterStateStep store && store.Field == field)) != spec.Steps().OfType<MonsterStateStep>().Count(store => store.Field == field))
+                continue;
+            var without = new ModelSpec(type.Name, ModelKind.Monster, programs.Select(program => program with
+                { Steps = program.Steps.Where(step => step is not MonsterStateStep store || store.Field != field).ToList() }).ToList());
+            if (without.Values().OfType<HookField>().Any(value => value.Field == field)) continue;
+            var storing = programs.Where(program => program.Steps.Any(step => step is MonsterStateStep store && store.Field == field)).Select(program => program.Hook.ToString()).ToHashSet(StringComparer.Ordinal);
+            if (ReadElsewhere(type, field[(field.LastIndexOf('.') + 1)..], storing, read)) continue;
+            dropped.Add(field);
+        }
+        if (dropped.Count == 0) return (programs, Array.Empty<string>());
+        return (programs.Select(program => program with { Steps = program.Steps.Where(step => step is not MonsterStateStep store || !dropped.Contains(store.Field)).ToList() })
+            .Where(program => program.Steps.Count > 0 || program.Returns != null || program.Modifies != null).ToList(), dropped.Order(StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// A method of the monster's class or its nested types (its moves, its move rules' lambdas, its hooks but <paramref name="storing"/>, their async state
+    /// machines) reads its property <paramref name="name"/>: calls its getter, or reads the field its getter reads.
+    /// </summary>
+    private static bool ReadElsewhere(Type type, string name, IReadOnlySet<string> storing, Func<MethodBase, List<CodeOp>> read)
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        if (type.GetProperty(name, all) is not { GetMethod: { } getter }) return true;
+        List<CodeOp> getterCode;
+        try { getterCode = read(getter); }
+        catch { return true; }
+        var backing = getterCode.Where(instruction => instruction.OpCode == System.Reflection.Emit.OpCodes.Ldfld && instruction.Member is { Kind: CodeMemberKind.Field })
+            .Select(instruction => instruction.Member!.Name).ToHashSet(StringComparer.Ordinal);
+        var storingBodies = storing.SelectMany(hook => type.GetMethods(all).Where(method => method.Name == hook)).Select(method => ProgramReader.BodyOf(method)).ToHashSet();
+        foreach (var holder in new[] { type }.Concat(Procs.CardCode.NestedTypes(type)))
+            foreach (var method in holder.GetMethods(all).Cast<MethodBase>().Concat(holder.GetConstructors(all)))
+            {
+                if (method.Name == getter.Name || method.Name == "set_" + name || storing.Contains(method.Name) || storingBodies.Contains(method)) continue;
+                List<CodeOp> code;
+                try { code = read(method); }
+                catch { continue; }
+                if (code.Any(instruction => instruction.IsCall && instruction.Member is { Name: var called } && called == getter.Name
+                        || instruction.OpCode == System.Reflection.Emit.OpCodes.Ldfld && instruction.Member is { Kind: CodeMemberKind.Field } field && backing.Contains(field.Name)))
+                    return true;
+            }
+        return false;
+    }
 
     /// <summary>A program with each value <paramref name="replace"/> gives another for (null: kept, looked inside) replaced, wherever it's worked out.</summary>
     private static HookProgram Mapped(HookProgram program, Func<HookValue, HookValue?> replace)

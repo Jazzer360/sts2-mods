@@ -64,4 +64,47 @@ public class MonsterHookTests
         }
         Assert.True(wrong.Count == 0, "Monster ledger entries that don't match their hooks' code:\n" + string.Join("\n", wrong));
     }
+
+    public static TheoryData<string> Branches => new() { "beta", "main" };
+
+    /// <summary>
+    /// A monster's own state only its looks read is left out of its hooks (decision #430): Lagavulin Matriarch's IsShellAwake, which its
+    /// AfterDamageReceived sets as its HP falls to half and asks only to open its eyes once, so it's no listener at all; the Queen's HasAmalgamDied, which
+    /// her move rules ask, stays. No other class of the game's reads a state left out (the reader looks only in the monster's own class).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void AStateOnlyItsLooksReadIsLeftOut(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return;
+        var code = BranchCode.Of(path);
+        var types = code.Assembly.GetTypes();
+        var lagavulin = HookReader.Read(types.Single(type => type.Name == nameof(MegaCrit.Sts2.Core.Models.Monsters.LagavulinMatriarch)), code.Read);
+        Assert.Equal(new[] { "Monster.LagavulinMatriarch.IsShellAwake" }, lagavulin.LooksOnlyState);
+        Assert.True(lagavulin.Whole);
+        Assert.Empty(lagavulin.Spec.Hooks);
+        var queen = HookReader.Read(types.Single(type => type.Name == nameof(MegaCrit.Sts2.Core.Models.Monsters.Queen)), code.Read);
+        Assert.Empty(queen.LooksOnlyState);
+        Assert.Contains(queen.Spec.Steps(), step => step is MonsterStateStep { Field: "Monster.Queen.HasAmalgamDied" });
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var readers = new List<string>();
+        foreach (var monster in MonsterCode.Monsters(types))
+        {
+            var leftOut = HookReader.Read(monster, code.Read).LooksOnlyState;
+            if (leftOut.Count == 0) continue;
+            var getters = leftOut.Select(field => "get_" + field[(field.LastIndexOf('.') + 1)..]).ToHashSet(StringComparer.Ordinal);
+            var own = new[] { monster }.Concat(SpireQoL.Procs.CardCode.NestedTypes(monster)).ToHashSet();
+            foreach (var type in types.Where(type => !own.Contains(type)))
+                foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
+                {
+                    List<CodeOp> ops;
+                    try { ops = code.Read(method); }
+                    catch { continue; }
+                    if (ops.Any(instruction => instruction.IsCall && instruction.Member is { } called && called.DeclaringType == monster.Name && getters.Contains(called.Name)))
+                        readers.Add($"{monster.Name}'s {string.Join(", ", leftOut)} read in {type.Name}.{method.Name}");
+                }
+        }
+        Assert.True(readers.Count == 0, branch + ": a monster's state the reader leaves out as only its looks' read by another class:\n" + string.Join("\n", readers));
+    }
 }
