@@ -69,8 +69,13 @@ public class HookWriteTests
                 // (ProgramReader.ReadReturnedWays: the parameter with its fields set), read with its returns.
                 bool OfItsReturn(Write write) => write.Kind == "store" && hook.ReturnType.IsValueType && hook.ReturnType.GetField(write.Name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null
                     && spec.Of(name) is { Returns: not null };
+                // A removal from a list the code keeps in a local, folded into what's left of it where it's read (decision #422: Suck's RemoveAll): a value
+                // of a step's, not a step.
+                var removals = steps.Any(step => step.Condition?.Literals.Any(literal => ProgramReader.HoldsARemoval(literal.Test)) == true
+                    || step is CommandStep command && command.Values.Any(ProgramReader.HoldsARemoval));
                 foreach (var write in Writes(type, ProgramReader.BodyOf(hook), code.Read))
-                    if (!Maps(write, steps) && !(takes && write is { Kind: "data", Name: "Remove" }) && !OfItsReturn(write)) dropped.Add($"{type.Name}.{hook.Name}: {write} has no step");
+                    if (!Maps(write, steps) && !(takes && write is { Kind: "data", Name: "Remove" }) && !(removals && write is { Kind: "data", Name: "RemoveAll" }) && !OfItsReturn(write))
+                        dropped.Add($"{type.Name}.{hook.Name}: {write} has no step");
                 // A Modify hook is its returns: nothing it runs is a step, so it may change nothing.
                 if (spec.Of(name) is { Returns: not null }) continue;
                 var translated = spec.Of(name)?.Steps ?? Array.Empty<HookStep>();

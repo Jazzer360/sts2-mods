@@ -324,6 +324,7 @@ public static partial class ReadModels
         PowerId.Strength.Name,
         PowerId.Stretch.Name,
         PowerId.Subroutine.Name,
+        PowerId.Suck.Name,
         PowerId.SummonNextTurn.Name,
         nameof(MegaCrit.Sts2.Core.Models.Enchantments.Swift),
         RelicId.SymbioticVirus.Name,

@@ -1601,6 +1601,115 @@ public static class HookReader
             return other == null ? null : CreatureOf(other);
         }
 
+        /// <summary>
+        /// The name an item of the lambda or list around the innermost one is read under (decision #422: AsItem), HookWho.Outer; not a name the
+        /// game's code can have.
+        /// </summary>
+        private const string OuterItem = "<outer>";
+
+        /// <summary>The hit a lambda over the attack's hits is asked of, read under this name (decision #422): the list of its results.</summary>
+        private const string AttackHit = "<the attack's hit>";
+
+        /// <summary>What each item a lambda being read is asked of is, innermost last (decision #422: a creature, or a result of a hit).</summary>
+        private readonly List<bool> _itemIsResult = new();
+
+        /// <summary>The item a name stands for when it's a result of a hit (each the innermost, OuterItem the one around it), or null.</summary>
+        private HookWho? ResultItem(string name) => name switch
+        {
+            "each" when _itemIsResult is [.., true] => HookWho.Each,
+            OuterItem when _itemIsResult is [.., true, _] => HookWho.Outer,
+            _ => null,
+        };
+
+        /// <summary>
+        /// A lambda's body read where it's called, as a test of the item it's asked of (decision #422): its parameter the item (HookWho.Each), and an
+        /// item of a lambda or loop around it the one outside (HookWho.Outer); a lambda inside it with a parameter of its own name keeps its own. An item
+        /// two levels out is a gap. <paramref name="isResult"/>: the items are a hit's results (decision #422), else creatures.
+        /// </summary>
+        private HookValue ItemTest(LambdaValue lambda, bool isResult)
+        {
+            if (lambda.Body.Literals.Any(literal => literal.Test.Parts().Any(part => part is NamedValue { Name: OuterItem })))
+                throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: a lambda inside two others reads the outermost one's item ({lambda})");
+            var body = lambda.Body.Map(part => part is NamedValue { Name: "each" } ? new NamedValue(OuterItem) : null);
+            body = body.Map(part => part switch
+            {
+                // A lambda inside with its own parameter of that name: its own, untouched.
+                LambdaValue inner when inner.Parameter == lambda.Parameter => inner,
+                ParameterValue { Name: var name } when name == lambda.Parameter => new NamedValue("each"),
+                _ => null,
+            });
+            _itemIsResult.Add(isResult);
+            try { return Condition(body) ?? new HookConstant(1m); }
+            finally { _itemIsResult.RemoveAt(_itemIsResult.Count - 1); }
+        }
+
+        /// <summary>
+        /// The attack's hits (decision #422: command.Results, ToList'd or not, kept in a local or not): AttackCommand.Results, one list of results per hit.
+        /// </summary>
+        private bool IsAttackHits(ProgramValue value) => Unstored(value) switch
+        {
+            QueryValue { Type: "Enumerable", Name: "ToList", Arguments: [var listed] } => IsAttackHits(listed),
+            QueryValue { Name: "Results", Of: { } attackOf } => IsAttack(attackOf),
+            _ => false,
+        };
+
+        /// <summary>
+        /// How many of the attack's hits pass a test (decision #422: Count(command.Results, hit =&gt; ...), Suck's count of the hits that got HP through):
+        /// HookCount over HookItems.AttackHits, the hit its results' list in the test (AttackHit); null for any other value.
+        /// </summary>
+        private HookCount? CountOfHits(ProgramValue value)
+        {
+            if (Unstored(value) is not QueryValue { Type: "Enumerable", Name: "Count", Arguments: [var hits, LambdaValue perHit] } || !IsAttackHits(hits)) return null;
+            if (perHit.Body.Literals.Any(literal => literal.Test.Parts().Any(part => part is NamedValue { Name: AttackHit })))
+                throw new Gap(ReaderCapability.ValueNotFollowed, "gap: a lambda over the attack's hits inside another");
+            var body = perHit.Body.Map(part => part switch
+            {
+                LambdaValue inner when inner.Parameter == perHit.Parameter => inner,
+                ParameterValue { Name: var name } when name == perHit.Parameter => new NamedValue(AttackHit),
+                _ => null,
+            });
+            return new HookCount(HookItems.AttackHits, Condition(body) ?? new HookConstant(1m));
+        }
+
+        /// <summary>
+        /// A hit's results, filtered or not (decision #422: the hit a lambda over the attack's hits is asked of, a Where of it, ToList'd or not, kept in a
+        /// local or not): each filter's test of a result (ItemTest); null for any other value.
+        /// </summary>
+        private static List<LambdaValue>? HitResults(ProgramValue value)
+        {
+            switch (Unstored(value))
+            {
+                case NamedValue { Name: AttackHit }:
+                    return new List<LambdaValue>();
+                case QueryValue { Type: "Enumerable", Name: "ToList", Arguments: [var listed] }:
+                    return HitResults(listed);
+                case QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var filtered, LambdaValue filter] }:
+                    if (HitResults(filtered) is not { } filters) return null;
+                    filters.Add(filter);
+                    return filters;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// Whether any of a hit's results, filtered or not, passes a test (decision #422: Any(hit's results, r =&gt; r.UnblockedDamage &gt; 0)): a HookCount
+        /// over HookItems.HitResults of the filters and the test, not 0. Null for any other value.
+        /// </summary>
+        private HookValue? AnyOfHitResults(ProgramValue value)
+        {
+            if (Unstored(value) is not QueryValue { Type: "Enumerable", Name: "Any", Arguments: [var results, ..] } any || HitResults(results) is not { } filters) return null;
+            if (any.Arguments is [_, LambdaValue test]) filters.Add(test);
+            else if (any.Arguments.Count != 1) return null;
+            HookValue? where = null;
+            foreach (var filter in filters)
+            {
+                var holds = ItemTest(filter, isResult: true);
+                where = where == null ? holds : Simplified(new HookMath(HookOperation.And, where, holds));
+            }
+            return new HookMath(HookOperation.NotEqual, new HookCount(HookItems.HitResults, where), new HookConstant(0m));
+        }
+
         /// <summary>The attack's card (command.ModelSource, or it as a card: command.ModelSource is CardModel cardModel).</summary>
         private bool IsAttackCard(ProgramValue value) => Unstored(value) switch
         {
@@ -2771,6 +2880,12 @@ public static class HookReader
                 // tested as true or false).
                 case var countedList when CountOfList(countedList) is { } counted:
                     return new HookMath(HookOperation.NotEqual, counted, new HookConstant(0m));
+                // Any of a hit's results passes a test (decision #422: Suck's Any of a hit's results left once its pets' owners' are taken out).
+                case var anyResult when AnyOfHitResults(anyResult) is { } anyOf:
+                    return anyOf;
+                // A result's receiver is a pet (r.Receiver.IsPet), or any creature the code names is.
+                case QueryValue { Name: "IsPet", Of: { } petOf } when CreatureOf(petOf) is { PetOwner: false } pet:
+                    return CreatureFact(HookFact.CreatureIsPet, pet);
                 // A power's own question asked of it on a creature (c.GetPower<DoomPower>().IsOwnerDoomed(): its owner's HP at most its amount), read from
                 // that power's code for that creature (ModelSpec.Tests).
                 case QueryValue { IsProperty: false, Name: var question, Arguments.Count: 0, Of: { } asked } when Getter(asked) is { Relic: false } got && IsPowerQuestion(got.Model, question):
@@ -3044,7 +3159,7 @@ public static class HookReader
             _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Relics." + name) is { IsInterface: false, IsAbstract: false } ? name : throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: tests a relic {name}");
 
         /// <summary>
-        /// The creature a value names: the owner, the damage's dealer or target (a Modify, block or hit hook's), the creature that died (AfterDeath's),
+        /// The creature a value names (decision #422: Outer, a hit's result's receiver, a pet's owner or none): the owner, the damage's dealer or target (a Modify, block or hit hook's), the creature that died (AfterDeath's),
         /// the one a power landed on, the power's applier; a creature's player or a player's creature is the same creature here (a test of a
         /// creature's player is whether it's a player); a pet's player (PetOwner) its own. Null for anything else.
         /// </summary>
@@ -3052,8 +3167,16 @@ public static class HookReader
         {
             if (value is StoredValue stored) return CreatureOf(stored.Value);
             if (IsOwner(value)) return new HookCreature(HookWho.Owner);
-            // A foreach's item (each: a player, an enemy).
+            // A foreach's item (each: a player, an enemy), and the item of the loop or list around it (decision #422).
             if (value is NamedValue { Name: "each" }) return new HookCreature(HookWho.Each);
+            if (value is NamedValue { Name: OuterItem }) return new HookCreature(HookWho.Outer);
+            // A result of a hit of the attack (decision #422: a HitResults item): its receiver is the item, a creature.
+            if (value is QueryValue { Name: "Receiver", Of: NamedValue { Name: var resultItem } } && ResultItem(resultItem) is { } receiver) return new HookCreature(receiver);
+            // A pet's owner's creature, or null where it has none (petHit.Receiver.PetOwner?.Creature): its PetOwner, which is no one for a creature
+            // that isn't a pet, as the null is.
+            if (value is WaysValue { Ways: [var first, var second] } && (first.Value is NullValue ? second.Value : second.Value is NullValue ? first.Value : null) is { } notNull
+                && CreatureOf(notNull) is { PetOwner: true } petsOwner)
+                return petsOwner;
             if (IsDead(value)) return new HookCreature(HookWho.Dead);
             if (IsDealer(value) && DamageHooks.Contains(_hook)) return new HookCreature(HookWho.Dealer);
             // ModifyPreBlockDamageTarget(originalTarget, target, ...): the damage's target, and the redirect so far.
@@ -3397,6 +3520,12 @@ public static class HookReader
                 // How many of a list of creatures the code works out there are, or pass a filter (Book Repair Knife's Count(creatures, c => ...)).
                 case var listCount when CountOfList(listCount) is { } counted:
                     return counted;
+                // How many of the attack's hits pass a test (decision #422: Suck's hits that got HP through).
+                case var hitCount when CountOfHits(hitCount) is { } hitsCounted:
+                    return hitsCounted;
+                // The HP a hit's result took past block (r.UnblockedDamage of a HitResults item: decision #422).
+                case QueryValue { Name: "UnblockedDamage", Of: NamedValue { Name: var resultName } } when ResultItem(resultName) is { } resultOf:
+                    return CreatureFact(HookFact.HitUnblockedOn, new HookCreature(resultOf));
                 // A question to the fight's log (Count or Any of its entries): the history ledger's count (decision #191).
                 case QueryValue { Name: "Count" or "Any" } logged when ProgramReader.ReadsHistory(logged):
                     return History(logged);

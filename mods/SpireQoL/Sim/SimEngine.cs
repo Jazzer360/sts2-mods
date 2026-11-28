@@ -633,10 +633,13 @@ public static partial class SimEngine
     internal static void RecordAttackResult(SimState state, int receiver, int unblocked)
     {
         if (state.CurrentAttack == 0) return;
-        var asked = false;
+        bool asked = false, eachHit = false;
         foreach (var (model, _) in Listeners(state))
-            if (model.ReadsAttackResults) { asked = true; break; }
-        if (asked) state.AttackResults = new AttackResult(state.CurrentHit, receiver, unblocked, state.AttackResults);
+        {
+            asked |= model.ReadsAttackResults;
+            eachHit |= model.ReadsAttackHits;
+        }
+        if (asked) state.AttackResults = new AttackResult(state.CurrentHit, receiver, unblocked, state.AttackResults) { EachHit = eachHit };
     }
 
     /// <summary>

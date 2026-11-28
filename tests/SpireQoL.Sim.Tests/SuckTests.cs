@@ -28,7 +28,8 @@ public class SuckTests
     {
         var after = AfterTheTurn(Stalker(suck: 3, 3, 3));
         Assert.Equal(6, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
-        Assert.Equal(0, after.Enemy(id: 0)!.Powers.DataOf(PowerId.Suck));
+        // Nothing of the attack's kept past it (its results end with it).
+        Assert.Null(after.AttackResults);
     }
 
     [Fact]
@@ -54,5 +55,49 @@ public class SuckTests
         state.Teammates[0].Block = 6;
         state.You.Block = 6;
         Assert.False(AfterTheTurn(state).Enemy(id: 0)!.Powers.Has(PowerId.Strength));
+    }
+
+    [Fact]
+    public void APetsResultStandsInForItsOwners()
+    {
+        // Die For You sends the HP past your block to Osty: the hit's result on him, its result on you left out (the code's RemoveAll of the pet's
+        // owner). Block 3 takes the first hit whole, so none reaches him; the second's 3 does: one hit through.
+        var state = Stalker(suck: 2, 3, 3);
+        state.You.WithOsty(hp: 10);
+        state.You.Block = 3;
+        var after = AfterTheTurn(state);
+        Assert.Equal(7, after.You.OstyHp);
+        Assert.Equal(2, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+        // No block: both hits reach him.
+        state.You.Block = 0;
+        Assert.Equal(4, AfterTheTurn(state).Enemy(id: 0)!.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
+    public void AHitThatKillsOstyCounts()
+    {
+        // Osty with 7 HP takes the first hit's 7 whole and dies (CreatureCmd.GetDamageResults: his unblocked redirect, and your result of 0 beside it,
+        // taken out); the second hit's 2 is yours (a dead Osty takes nothing: Die For You). Both hits got HP through: 2 × 2. AfterDamageReceived isn't
+        // told of a result that killed its receiver, but the attack's results hold it (the hand-written model counted one hit, 2: Cases/suck-parity.txt's
+        // scenario 66).
+        var state = Stalker(suck: 2, 7, 2);
+        state.You.WithOsty(hp: 7);
+        var after = AfterTheTurn(state);
+        Assert.Equal(0, after.You.OstyHp);
+        Assert.Equal(state.You.Hp - 2, after.You.Hp);
+        Assert.Equal(4, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
+    public void AnAttackOnItsOwnerGivesNone()
+    {
+        // Its owner's own attack only (command.Attacker == base.Owner): your card's hits on it get HP through and give it nothing.
+        var state = Stalker(suck: 3);
+        var play = new SimPlay { Name = "Strike", IsAttack = true, Hits = 2, HitTarget = SimPlay.Target.Single, TargetId = 0,
+            Card = new SimCardPlay(new SimCard("Strike", SimCardType.Attack) { Energy = 1 }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
+        play.HitDamage[0] = 5;
+        var after = Assert.Single(SimEngine.Run(state, play).Branches);
+        Assert.Equal(40, after.Enemy(id: 0)!.Hp);
+        Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.Strength));
     }
 }

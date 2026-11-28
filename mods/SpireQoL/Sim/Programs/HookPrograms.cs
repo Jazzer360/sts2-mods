@@ -237,6 +237,13 @@ public enum HookItems
     SideEnding,
     /// <summary>The creatures the hook is told (AfterDiedToDoom's creatures: the list a Doom kill killed), in its order.</summary>
     Told,
+    /// <summary>
+    /// The hits of the attack in progress (AttackCommand.Results, one list per hit: decision #422), in order, each its index; asked inside one, the hit's
+    /// results are HitResults.
+    /// </summary>
+    AttackHits,
+    /// <summary>The creatures the hit being asked landed on (one of AttackHits: that list's results, each its receiver), in the order they took it.</summary>
+    HitResults,
 }
 
 /// <summary>A command of a model's own (a public method of its class that returns a Task and takes nothing: PoisonPower.Trigger), read as a program.</summary>
@@ -461,6 +468,11 @@ public enum HookFact
     AttackResultOn,
     /// <summary>The HP the attack's first result on the creature named in Creature took past block (that result's UnblockedDamage), 0 for none.</summary>
     AttackUnblockedOn,
+    /// <summary>
+    /// The HP the hit being asked (an AttackHits item) took past block on the creature named in Creature (its result there: a HitResults item's
+    /// UnblockedDamage, decision #422), 0 for none.
+    /// </summary>
+    HitUnblockedOn,
     /// <summary>The id of a creature the code names (Creature), as a model keeps it (the attacker of the attack it keeps); Who.None for none.</summary>
     CreatureId,
     /// <summary>
@@ -579,6 +591,11 @@ public enum HookWho
     NoOne,
     /// <summary>The item of the loop the step is in (a ForEachStep's: each player, each enemy).</summary>
     Each,
+    /// <summary>
+    /// The item of the loop or list around the one Each is of (decision #422: a lambda inside a lambda, its own parameter Each and the outer's this):
+    /// Suck's result whose pets' results the inner lambda asks.
+    /// </summary>
+    Outer,
     /// <summary>The attack's attacker (BeforeAttack's and AfterAttack's command.Attacker).</summary>
     Attacker,
     /// <summary>The player whose card the attack is (command.ModelSource as a card, its Owner): the play's.</summary>

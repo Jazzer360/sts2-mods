@@ -73,6 +73,10 @@ internal readonly struct HookArgs
     public int TriggerCount { get; init; }
     /// <summary>The item of the loop the step is in (HookWho.Each): a player's or an enemy's id.</summary>
     public int Each { get; init; }
+    /// <summary>The item of the loop or list around Each's (HookWho.Outer, decision #422).</summary>
+    public int Outer { get; init; }
+    /// <summary>The hit of the attack in progress being asked (an AttackHits item: its index), whose results HookItems.HitResults goes over.</summary>
+    public int AttackHit { get; init; }
     /// <summary>Who broke the block an AfterBlockBroken is told of (Who.None: no one).</summary>
     public int Breaker { get; init; }
     /// <summary>Where the played card goes so far (ModifyCardPlayResultLocation's location; AfterModifyingCardPlayResultLocation's, as it came to).</summary>
@@ -112,8 +116,14 @@ public sealed class ReadModel : SimModel
     private readonly bool _upgradesCardInPlay;
 
     /// <summary>Its code asks the attack's results (a HookFactValue of AttackResultOn or AttackUnblockedOn: decision #421).</summary>
-    public override bool ReadsAttackResults => _readsAttackResults ??= Spec.Values().OfType<HookFactValue>().Any(fact => fact.Fact is HookFact.AttackResultOn or HookFact.AttackUnblockedOn);
+    public override bool ReadsAttackResults => _readsAttackResults ??= ReadsAttackHits || Spec.Values().OfType<HookFactValue>().Any(fact => fact.Fact is HookFact.AttackResultOn or HookFact.AttackUnblockedOn);
     private bool? _readsAttackResults;
+
+    /// <summary>Its code asks each hit's results (decision #422: a list over HookItems.AttackHits or HitResults, HookFact.HitUnblockedOn).</summary>
+    public override bool ReadsAttackHits => _readsAttackHits ??= Spec.Values().Any(value => value is HookCount { Over: HookItems.AttackHits or HookItems.HitResults }
+        or HookFirst { Over: HookItems.AttackHits or HookItems.HitResults } or HookFactValue { Fact: HookFact.HitUnblockedOn })
+        || Spec.Steps().Any(step => step is ForEachStep { Over: HookItems.AttackHits or HookItems.HitResults });
+    private bool? _readsAttackHits;
 
     /// <summary>The state its damage terms read (its Modify hooks' returns' fields: Slow's SlowAmount): a play that changes it acts on that play.</summary>
     private readonly HashSet<string> _termFields;
@@ -1588,7 +1598,7 @@ public sealed class ReadModel : SimModel
                     IEnumerable<SimState> states = One(args.State);
                     foreach (var item in items)
                     {
-                        var current = args with { Each = item };
+                        var current = Into(in args, over, item);
                         states = SimEngine.Then(states, branch =>
                         {
                             var branchArgs = current.On(branch);
@@ -2310,8 +2320,17 @@ public sealed class ReadModel : SimModel
             _ => new List<int>(),
         },
         HookItems.Told => args.Told?.ToList() ?? new List<int>(),
+        HookItems.AttackHits => AttackResult.Hits(args.State.AttackResults),
+        HookItems.HitResults => AttackResult.ReceiversOf(args.State.AttackResults, args.AttackHit),
         _ => args.State.Targetable.Select(enemy => enemy.Id).ToList(),
     };
+
+    /// <summary>
+    /// A loop's or a list's item asked (decision #422): the item Each, the one around it Outer, and a hit of the attack the hit whose results HitResults
+    /// goes over.
+    /// </summary>
+    private static HookArgs Into(in HookArgs args, HookItems over, int item) =>
+        over == HookItems.AttackHits ? args with { Each = item, Outer = args.Each, AttackHit = item } : args with { Each = item, Outer = args.Each };
 
     /// <summary>
     /// The items of a list that pass its filter (asked of each with the item HookWho.Each, its tests asked afresh for each: none kept from another
@@ -2324,7 +2343,7 @@ public sealed class ReadModel : SimModel
         var kept = new List<int>(items.Count);
         foreach (var item in items)
         {
-            var asked = args with { Each = item, Asked = null };
+            var asked = Into(in args, over, item) with { Asked = null };
             if (where(in asked) != 0m) kept.Add(item);
         }
         return kept;
@@ -2682,6 +2701,12 @@ public sealed class ReadModel : SimModel
                 var unblocked = fact.Fact == HookFact.AttackUnblockedOn;
                 return (in HookArgs args) => AttackResult.FirstOn(args.State.AttackResults, CreatureOf(in args, creature)) is { } first ? unblocked ? first.Unblocked : 1m : 0m;
             }
+            // The hit being asked's result on a creature (decision #422: an AttackHits item's results), the HP it took past block.
+            case HookFact.HitUnblockedOn:
+            {
+                var creature = CreatureNamed(fact);
+                return (in HookArgs args) => AttackResult.OfHitOn(args.State.AttackResults, args.AttackHit, CreatureOf(in args, creature)) is { } result ? result.Unblocked : 0m;
+            }
             case HookFact.CreatureIsPet:
             {
                 var creature = CreatureNamed(fact);
@@ -2941,6 +2966,7 @@ public sealed class ReadModel : SimModel
             HookWho.Dead or HookWho.PowerOwner or HookWho.RedirectSoFar or HookWho.Asked => args.Target,
             HookWho.Applier => ApplierOf(in args),
             HookWho.Each => args.Each,
+            HookWho.Outer => args.Outer,
             HookWho.Attacker => args.Attack?.Dealer ?? Who.None,
             HookWho.AttackCardOwner => args.Attack?.Card != null ? args.Play?.Owner ?? Who.None : Who.None,
             HookWho.PlayOwner => args.Play?.Owner ?? Who.None,

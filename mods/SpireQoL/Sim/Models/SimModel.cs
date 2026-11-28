@@ -190,6 +190,40 @@ public sealed record DamageEvent(int? Dealer, int Target, SimProps Props, SimCar
 /// </summary>
 internal sealed record AttackResult(int Hit, int Receiver, int Unblocked, AttackResult? Earlier)
 {
+    /// <summary>
+    /// A listener asks each hit's results (decision #422: SimModel.ReadsAttackHits), not only each creature's first: a branch's key holds every result
+    /// (Hash).
+    /// </summary>
+    public bool EachHit { get; init; }
+
+    /// <summary>The hits that have results, in order (AttackCommand.Results' lists: HookItems.AttackHits).</summary>
+    internal static List<int> Hits(AttackResult? latest)
+    {
+        var hits = new List<int>();
+        for (var result = latest; result != null; result = result.Earlier)
+            if (!hits.Contains(result.Hit)) hits.Add(result.Hit);
+        hits.Sort();
+        return hits;
+    }
+
+    /// <summary>The creatures hit <paramref name="hit"/> landed on, in the order they took it (that hit's list of results: HookItems.HitResults).</summary>
+    internal static List<int> ReceiversOf(AttackResult? latest, int hit)
+    {
+        var receivers = new List<int>();
+        for (var result = latest; result != null; result = result.Earlier)
+            if (result.Hit == hit) receivers.Insert(0, result.Receiver);
+        return receivers;
+    }
+
+    /// <summary>Hit <paramref name="hit"/>'s result on <paramref name="receiver"/> (its first, should it have two), or null.</summary>
+    internal static AttackResult? OfHitOn(AttackResult? latest, int hit, int receiver)
+    {
+        AttackResult? first = null;
+        for (var result = latest; result != null; result = result.Earlier)
+            if (result.Hit == hit && result.Receiver == receiver) first = result;
+        return first;
+    }
+
     /// <summary>The first result on <paramref name="receiver"/> (FirstOrDefault(SelectMany(command.Results, r =&gt; r), r =&gt; r.Receiver == receiver)), or null: none.</summary>
     internal static AttackResult? FirstOn(AttackResult? latest, int receiver)
     {
@@ -208,7 +242,9 @@ internal sealed record AttackResult(int Hit, int Receiver, int Unblocked, Attack
         if (latest == null) return;
         var mixed = 0;
         for (var result = latest; result != null; result = result.Earlier)
-            if (ReferenceEquals(FirstOn(latest, result.Receiver), result)) mixed += HashCode.Combine(result.Receiver, result.Unblocked);
+            // Every result by its hit where a listener asks each hit's (decision #422); else each creature's first.
+            if (latest.EachHit) mixed += HashCode.Combine(result.Hit, result.Receiver, result.Unblocked);
+            else if (ReferenceEquals(FirstOn(latest, result.Receiver), result)) mixed += HashCode.Combine(result.Receiver, result.Unblocked);
         key.Add(-91);
         key.Add(mixed);
     }
@@ -327,6 +363,9 @@ public abstract class SimModel
     /// while a listener asks, so a fight with none keeps no record and merges its branches as before.
     /// </summary>
     public virtual bool ReadsAttackResults => false;
+
+    /// <summary>Its code asks each hit's results (decision #422: HookItems.AttackHits, HitResults): a branch's key then holds every result, by its hit.</summary>
+    public virtual bool ReadsAttackHits => false;
 
     /// <summary>
     /// A power each application of which is a copy of its own, with its own amount and values (PowerInstanceType.Instanced: each

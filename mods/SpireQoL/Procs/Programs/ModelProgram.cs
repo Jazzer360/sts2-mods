@@ -594,6 +594,16 @@ public static class ProgramReader
     /// <summary>The prefix of a property its owner's monster's method sets on its own creature ("Creature.HpDisplay").</summary>
     public const string OwnCreaturePrefix = "Creature.";
 
+    /// <summary>
+    /// The end of the place of a list's removal folded into what's left of the list (decision #422: list.RemoveAll(r =&gt; ...), read as Where(list, r =&gt;
+    /// !test)): its test's literal is at the removal's offset and this, so a scan of the writes finds it read.
+    /// </summary>
+    public const string RemovedSite = ":removed";
+
+    /// <summary>Whether a value holds a list's removal folded in (a literal at a RemovedSite, in a lambda inside it at any depth).</summary>
+    public static bool HoldsARemoval(ProgramValue value) => value.Parts().Any(part => part is LambdaValue lambda
+        && lambda.Body.Literals.Any(literal => literal.At.EndsWith(RemovedSite, StringComparison.Ordinal) || HoldsARemoval(literal.Test)));
+
     /// <summary>The prefix of a collection the code makes itself, in a local ("Local.wrigglers"), changed by a DataStep.</summary>
     public const string LocalPrefix = "Local.";
 
@@ -2069,7 +2079,7 @@ public static class ProgramReader
                     // A name (the card itself, kept in a local by the state machine) is the same wherever it's read; anything else is as it
                     // was where it was stored. One stored just before it's read (stloc x; ldloca x: a nullable's GetValueOrDefault) is a temporary
                     // whose code starts where the stored value's does, so what's under it on the stack is read from there.
-                    return (stored.Value is NamedValue or ConstantValue or ParameterValue ? stored.Value : new StoredValue("", stored.Value, Ops[store].Offset),
+                    return (WithRemovals(slot, store, at, stored.Value is NamedValue or ConstantValue or ParameterValue ? stored.Value : new StoredValue("", stored.Value, Ops[store].Offset), depth),
                         store == at - 1 ? stored.Start : at);
                 if (instruction.Slot is { } flagSlot && FlagOf(flagSlot) is { } flag) return (new ConditionValue(flag), at);
                 if (instruction.Slot is { } lastSlot && LastStored(lastSlot, at, depth) is { } last) return (last, at);
@@ -2525,6 +2535,13 @@ public static class ProgramReader
             var all = new List<int>();
             for (var i = 0; i < Ops.Count; i++)
                 if (isStore(i)) all.Add(i);
+            // A local a loop the read comes after changes (decision #422): every round's store, not one of them. A counter (num++ on a test of the
+            // round) is the count of the items the test holds for; any other change is a value not followed, never the loop's last round alone.
+            foreach (var (start, end) in _loopEnds.OrderBy(loop => loop.Key))
+            {
+                if (loadAt <= end || !all.Any(store => start <= store && store <= end) || all.Any(store => end < store && store < loadAt)) continue;
+                return Counted(isStore, all, start, end, depth) ?? new UnknownValue("a local a loop changes");
+            }
             // A store in a loop the read is in can come from an earlier round (a loop's counter): read only when the round itself stores it before the read
             // on every way (decision #368: Catastrophe's card, picked again each round); the stores before that one are overwritten there.
             var from = 0;
@@ -2563,6 +2580,87 @@ public static class ProgramReader
             }
             return truths ? new ConditionValue(value) : new WaysValue(ways);
         }
+
+        /// <summary>
+        /// A counter the foreach [<paramref name="start"/>, <paramref name="end"/>] adds to (decision #422: int num = 0; foreach (item in list) if (test)
+        /// num++;), read after it: its value before the loop plus the count of the items the round's test holds for (Count(items, each =&gt; test)),
+        /// times what each round adds. Null where it isn't one: a store not a constant added to the local itself, one in a loop inside it, different
+        /// amounts added, a loop over no list it reads, no store before the loop.
+        /// </summary>
+        private ProgramValue? Counted(Func<int, bool> isStore, List<int> stores, int start, int end, int depth)
+        {
+            if (LoopItems(start) is not { } items || LoopEntry(start) is not { } entry) return null;
+            var counted = ProgramCondition.Never;
+            long added = 0;
+            foreach (var store in stores.Where(store => start <= store && store <= end))
+            {
+                if (_loopEnds.Any(inner => start < inner.Key && inner.Key <= store && store <= inner.Value)) return null;
+                if (store < 3 || Ops[store - 1].OpCode != OpCodes.Add || Ops[store - 2].Integer is not { } step || !Ops[store - 2].OpCode.Name!.StartsWith("ldc", StringComparison.Ordinal)) return null;
+                // The add's other side reads the local itself (ldloc of its slot, or ldfld of the field it's kept in).
+                if (CodeDecoder.Producer(Ops, store - 1, depth: 1, stop: at => _noise[at]) is not { } read || !ReadsWhatIsStored(read, store)) return null;
+                if (added != 0 && added != step) return null;
+                added = step;
+                if (store >= _reached.Length || _reached[store] is not { } reached) return null;
+                counted = counted.Or(reached.Without(entry));
+            }
+            // Its value as the loop is entered: read just before the loop's first instruction (the loop's own start counts as inside it).
+            if (added == 0 || LastStored(isStore, start - 1, depth + 1) is not { } before) return null;
+            // The round's item (each) is the lambda's parameter.
+            var test = counted.Map(value => value is NamedValue { Name: "each" } ? new ParameterValue("each") : null);
+            ProgramValue count = new QueryValue("Enumerable", "Count", null, new ProgramValue[] { items, new LambdaValue("each", test) }, "Int32");
+            if (added != 1) count = new ArithmeticValue("mul", count, new ConstantValue(added));
+            return (before is StoredValue stored ? stored.Value : before) is ConstantValue { Value: 0 } ? count : new ArithmeticValue("add", before, count);
+        }
+
+        /// <summary>
+        /// A list kept in local <paramref name="slot"/> (stored at <paramref name="store"/>), read at <paramref name="read"/> after the code took items out
+        /// of it (decision #422: list.RemoveAll(r =&gt; ...)): what's left, Where(list, r =&gt; !test) for each removal on the way. A removal in a loop the read
+        /// isn't in takes out, over its rounds, every item its test holds for with any of the loop's items (Suck's RemoveAll of each pet's owner's
+        /// result, the pet the lambda's capture of the round's item): Where(list, r =&gt; !Any(items, petHit =&gt; test)). A removal it can't read leaves
+        /// the list unknown, never as it was.
+        /// </summary>
+        private ProgramValue WithRemovals(int slot, int store, int read, ProgramValue list, int depth)
+        {
+            for (var i = store + 1; i < read; i++)
+            {
+                if (!Ops[i].IsCall || Ops[i].Member is not { Name: "RemoveAll", HasThis: true, ParameterCount: 1 } removeAll || !removeAll.Namespace.StartsWith("System.Collections", StringComparison.Ordinal)) continue;
+                if (CodeDecoder.Producer(Ops, i, depth: 1, stop: at => _noise[at]) is not { } receiver || !Ops[receiver].OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) || Ops[receiver].Slot != slot) continue;
+                if (ReadBack(i, depth + 1).Value is not LambdaValue removed) return new UnknownValue("a list the code took items out of");
+                ProgramValue taken = new ConditionValue(removed.Body);
+                // In a loop the read isn't in: once a round, with the round's item (a closure's field set to it each round) as the test's capture.
+                var loops = _loopEnds.Where(loop => loop.Key <= i && i <= loop.Value && !(loop.Key <= read && read <= loop.Value)).ToList();
+                if (loops.Count > 1) return new UnknownValue("a list the code took items out of");
+                if (loops is [var (loopStart, loopEnd)])
+                {
+                    if (LoopItems(loopStart) is not { } items || RoundCapture(loopStart, loopEnd) is not { } capture) return new UnknownValue("a list the code took items out of");
+                    var each = new LambdaValue(capture, removed.Body.Map(value => value is NamedValue { Name: var name } && name == capture ? new ParameterValue(capture) : null));
+                    taken = new QueryValue("Enumerable", "Any", null, new ProgramValue[] { items, each }, "Boolean");
+                }
+                // What's kept: the items the removal's test doesn't hold for, the test at the removal's place (RemovedSite: what the write scan finds).
+                var kept = ProgramCondition.Of(new ConditionLiteral($"{_site}:{Ops[i].Offset:X4}{RemovedSite}", taken, Holds: false));
+                list = new QueryValue("Enumerable", "Where", null, new ProgramValue[] { list, new LambdaValue(removed.Parameter, kept) }, "IEnumerable`1");
+            }
+            return list;
+        }
+
+        /// <summary>The closure field the foreach [<paramref name="start"/>, <paramref name="end"/>] sets to its round's item (petHit = enumerator.Current), or null.</summary>
+        private string? RoundCapture(int start, int end)
+        {
+            string? capture = null;
+            for (var i = start; i <= end; i++)
+            {
+                if (Ops[i].OpCode != OpCodes.Stfld || Ops[i].Member is not { Kind: CodeMemberKind.Field } field || !field.DeclaringType.StartsWith("<>c__DisplayClass", StringComparison.Ordinal)) continue;
+                if (i < 1 || Ops[i - 1].Member is not { Name: "get_Current" } || capture != null) return null;
+                capture = field.Name;
+            }
+            return capture;
+        }
+
+        /// <summary>The instruction at <paramref name="read"/> loads what the store at <paramref name="store"/> sets: the same local, or the same field.</summary>
+        private bool ReadsWhatIsStored(int read, int store) =>
+            Ops[store].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal)
+                ? Ops[read].OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && !Ops[read].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal) && Ops[read].Slot == Ops[store].Slot
+                : Ops[read].OpCode == OpCodes.Ldfld && Ops[read].Member?.Name == Ops[store].Member?.Name;
 
         /// <summary>
         /// The last of <paramref name="stores"/> in the loop [<paramref name="start"/>, <paramref name="end"/>] that every round makes before the read at
