@@ -238,6 +238,12 @@ public sealed class SimEnemy
     /// <summary>Its max HP (Creature.MaxHp), what a heal is capped at (decision #417); null where it isn't read (a heal of it is then unknown).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MaxHp;
+    /// <summary>
+    /// Its next move's MoveState.CanTransitionAway as the game has it (decision #427: what an unforced SetMoveImmediate asks, Queen's Enrage), then the one
+    /// a hook sets it to (SimMove.CanTransitionAway); null: not known (a stun, a move not read), so an unforced switch is unknown.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CanTransitionAway;
     /// <summary>It left the fight (CreatureCmd.Escape, decision #417): gone with its powers, no death of its own (DeathHandled).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Escaped;
@@ -488,7 +494,20 @@ public sealed record SimSpawn(string Name, IReadOnlyList<int> Hp)
 /// A move a power's code sets an enemy to (MonsterModel.SetMoveImmediate: Waterfall Giant's AboutToBlowState), as the adapter reads it from that
 /// monster: its attack's hits on you (its intent's), and its steps as its code runs them (SimEnemy.Move's; null: its hits alone).
 /// </summary>
-public sealed record SimMove(IReadOnlyList<int> Hits, IReadOnlyList<SimAction>? Actions);
+public sealed record SimMove(IReadOnlyList<int> Hits, IReadOnlyList<SimAction>? Actions)
+{
+    /// <summary>Its MoveState's id (Queen's ENRAGE_MOVE): the enemy's next move once it's set (SimEnemy.NextMoveId); null where it isn't read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Id { get; init; }
+
+    /// <summary>Its MoveState's CanTransitionAway as read (decision #427): what an unforced SetMoveImmediate asks of it once it's the next move; null: not read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CanTransitionAway { get; init; }
+
+    /// <summary>Only its id and CanTransitionAway are read (a hidden intent, a move not read whole): what compares a next move with it, never what it does.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IdOnly { get; init; }
+}
 
 public sealed class SimPlayer
 {

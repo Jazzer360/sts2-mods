@@ -169,6 +169,10 @@ internal static class MoveConditions
             // simulated monster's fields (MonsterState, decision #271), seeded from the game's monster (StateFields).
             case QueryValue { IsProperty: true, Of: NamedValue { Name: "this" }, Name: var stateName } when ownState && OwnStateKey(owner, stateName) is { } key:
                 return new CountCondition(SimCounted.MonsterState, SimCompare.NotEqual, Than: 0) { Field = key };
+            // A true-or-false of its own with a setter its move rules ask (Queen's HasAmalgamDied, which her AfterDeath sets: decision #427): its state in the
+            // simulated monster's fields, seeded from the game's monster (CounterFields); unknown where it isn't there.
+            case QueryValue { IsProperty: true, Of: NamedValue { Name: "this" }, ValueType: nameof(Boolean) } flag when !ownState && CounterKey(owner, flag) is { } flagKey:
+                return new CountCondition(SimCounted.MonsterCounter, SimCompare.NotEqual, Than: 0) { Field = flagKey };
             // A property of its own (Fabricator's CanFabricate): what its getter returns.
             case QueryValue { IsProperty: true, Of: NamedValue { Name: "this" } } property when depth < 2
                 && Getters.GetOrAdd((owner, property.Name), key => ProgramReader.ReadProperty(key.Owner, key.Name, RuntimeCode.Read)) is { } getter
@@ -226,6 +230,15 @@ internal static class MoveConditions
             ? ProgramReader.OwnersMonsterPrefix + declaring.Name + "." + name : null;
 
     /// <summary>
+    /// A monster's own true-or-false or number with a setter of any reach (Queen's private HasAmalgamDied, Two-Tailed Rat's TurnsUntilSummonable), as
+    /// its own code stores it (decision #427): its key among a simulated monster's fields ("Monster.Queen.HasAmalgamDied": the class that declares it);
+    /// null for anything else. By type name: the branches' types are read apart from the ones the mod runs with.
+    /// </summary>
+    internal static string? StateKey(Type owner, string name) =>
+        owner.GetProperty(name, Any) is { PropertyType.Name: "Boolean" or "Int32", SetMethod: not null, DeclaringType: { } declaring }
+            ? ProgramReader.OwnersMonsterPrefix + declaring.Name + "." + name : null;
+
+    /// <summary>
     /// The monster's own state a move's actions ask (a WhenAction's MonsterState conditions), each as the game's monster has it now (1 or 0): what the
     /// simulated monster's fields start with.
     /// </summary>
@@ -268,7 +281,8 @@ internal static class MoveConditions
     internal static string? CounterKey(Type owner, ProgramValue value)
     {
         if (value is not QueryValue { IsProperty: true, Of: NamedValue { Name: "this" }, Name: var name }) return null;
-        return owner.GetProperty(name, Any) is { PropertyType: var type, CanWrite: true, DeclaringType: { } declaring } && type == typeof(int)
+        // A true-or-false of its own with a setter the same (Queen's HasAmalgamDied: decision #427), as 1 or 0.
+        return owner.GetProperty(name, Any) is { PropertyType: var type, CanWrite: true, DeclaringType: { } declaring } && (type == typeof(int) || type == typeof(bool))
             ? ProgramReader.OwnersMonsterPrefix + declaring.Name + "." + name : null;
     }
 
@@ -376,13 +390,33 @@ internal static class MoveConditions
         };
     }
 
-    /// <summary>An enemy's fields with the numbers of its own its move rules ask (CounterKeys), each as the game's monster has it now (decision #411).</summary>
-    internal static NamedCounts CounterFields(MonsterModel monster, NamedCounts fields)
+    /// <summary>
+    /// An enemy's fields with the numbers and true-or-falses of its own its move rules ask (CounterKeys), each as the game's monster has it now (decisions
+    /// #411, #427: a true-or-false as 1 or 0).
+    /// </summary>
+    internal static NamedCounts CounterFields(MonsterModel monster, NamedCounts fields) => Seeded(monster, CounterKeys(monster.GetType()), fields);
+
+    /// <summary>
+    /// An enemy's fields with the state of its own its monster's read hooks store and ask (decision #427: Queen's HasAmalgamDied, Lagavulin Matriarch's
+    /// IsShellAwake), each as the game's monster has it now.
+    /// </summary>
+    internal static NamedCounts OwnStateFields(MonsterModel monster, ModelSpec hooks, NamedCounts fields)
     {
-        foreach (var key in CounterKeys(monster.GetType()))
+        var keys = hooks.Steps().OfType<MonsterStateStep>().Select(step => step.Field)
+            .Concat(hooks.Values().OfType<HookField>().Select(field => field.Field).Where(field => field.StartsWith(ProgramReader.OwnersMonsterPrefix, StringComparison.Ordinal)));
+        return Seeded(monster, keys, fields);
+    }
+
+    private static NamedCounts Seeded(MonsterModel monster, IEnumerable<string> keys, NamedCounts fields)
+    {
+        foreach (var key in keys)
         {
             var name = key[(key.LastIndexOf('.') + 1)..];
-            if (monster.GetType().GetProperty(name, Any)?.GetValue(monster) is int value) fields = fields.With(key, value);
+            switch (monster.GetType().GetProperty(name, Any)?.GetValue(monster))
+            {
+                case int value: fields = fields.With(key, value); break;
+                case bool holds: fields = fields.With(key, holds ? 1 : 0); break;
+            }
         }
         return fields;
     }

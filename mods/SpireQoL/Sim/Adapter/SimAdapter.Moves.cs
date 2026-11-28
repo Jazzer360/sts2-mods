@@ -29,6 +29,7 @@ public static partial class SimAdapter
         ["CreatureCmd.SetMaxAndCurrentHp"] = "MoveSetHpAction: max HP and HP both set to its second argument (SetMaxHp, then SetCurrentHp; decision #417)",
         ["CreatureCmd.Kill"] = "MoveKillAction: each creature its first argument names dies, its death's hooks as it dies (SimEngine.KillEach; Gas Bomb's test that it isn't dead yet is the kill's own; decision #417)",
         ["CreatureCmd.Escape"] = "MoveEscapeAction: the creature leaves the fight with its powers, no death (decision #417)",
+        ["MonsterModel.SetMoveImmediate"] = "SetMoveStep: a monster's own hook switching its next move to one a property of its own holds (Queen's Enrage as her Amalgam dies, while her next move is Burn Bright for Me: decision #427), read by the hook reader and run as a listener after its creature's powers; unforced, only when its next move can transition away (MoveState.CanTransitionAway); the enemy turn then runs the move set",
         ["PowerCmd.Remove"] = "MoveRemovePowerAction: the power (its type argument, or the GetPower<T> it's given) off each creature it names (SimEngine.RemovePower, its AfterRemoved; decision #417); in a loop over a creature's powers a filter of their classes lets through, MoveRemovePowersAction: every power but the classes it keeps (decision #423)",
     };
 
@@ -36,14 +37,14 @@ public static partial class SimAdapter
     internal static readonly IReadOnlyDictionary<string, string> MoveCommandsNotTranslated = new Dictionary<string, string>
     {
         // Each needs a capability the enemy turn doesn't have yet (decision #417): the cards an enemy's move puts into or takes from your piles (the profiles
-        // of the cards it makes, its pick of the card it steals), a power's own method read as a step of the move, a move switched mid-turn by a hook.
+        // of the cards it makes, its pick of the card it steals). A power's own method is read as the move's steps (decision #420), a move a monster's hook switches
+        // as a listener's step (decision #427).
         ["CardPileCmd.AddToCombatAndPreview"] = "status cards put into your piles (Dazed, Slimed, Burn...): your next turn's, not this enemy turn's; needs the enemy turn's cards for your piles (the made card's profile)",
         ["CardPileCmd.AddGeneratedCardToCombat"] = "cards put into your piles (Dazed, Beckon, Frantic Escape): your next turn's, not this enemy turn's; needs the enemy turn's cards for your piles (the made card's profile)",
         ["CardPileCmd.RemoveFromCombat"] = "cards a move steals from your piles (Thieving Hopper): your next turn's, not this enemy turn's; needs the enemy turn's cards for your piles (which card it picks)",
         // A power's own method a move calls is read as the move's steps (decision #420); these are what those methods do outside the fight's numbers.
         ["CardPileCmd.RemoveFromDeck"] = "the card Swipe steals taken out of your deck (SwipePower.Steal, read as Thieving Hopper's move's steps): the run's deck, not the fight's piles (its card leaves those through RemoveFromCombat)",
         ["PlayerCmd.LoseGold"] = "gold Thievery steals (ThieveryPower.Steal, read as Gremlin Merc's moves' steps): nothing in the enemy turn reads your gold, and your next turn's cards that do (My Shinies' hits) read it on the board then",
-        ["MonsterModel.SetMoveImmediate"] = "a monster's move changed by a hook (Queen's Enrage when her Amalgam dies): needs a move switched in the middle of the enemy turn for a monster that hasn't acted",
         // A change a monster's code makes to one of the game's objects that no other reading names (ProgramReader.IsGameChange), each a step now, never dropped.
         ["MonsterMoveStateMachine.ForceCurrentState"] = "a Tough Egg added already hatched (a fight loaded from a save) setting its move to its Nibble as it joins: the board read after it shows that move",
         ["Creature.SetCurrentHpInternal"] = "a Punch Construct's HP lowered by its StartingHpReduction as it's added at the fight's start (the Punch Off event): the board shows it; no move adds one",
@@ -161,10 +162,13 @@ public static partial class SimAdapter
     {
         if (creature.Monster is not { } monster) return null;
         Dictionary<string, SimMove?>? moves = null;
-        foreach (var power in creature.Powers)
+        // Its powers' code, and its monster's own hooks' (decision #427: Queen's Enrage, and the move her AfterDeath compares her next move with).
+        var models = creature.Powers.Select(power => SimModels.Get(SimPowerName(power.GetType())) as ReadModel).Append(SimModels.Monster(monster.GetType().Name)).OfType<ReadModel>();
+        foreach (var read in models)
         {
-            if (SimModels.Get(SimPowerName(power.GetType())) is not ReadModel read) continue;
-            foreach (var setMove in read.Spec.Steps().OfType<SetMoveStep>())
+            var named = read.Spec.Steps().OfType<SetMoveStep>().Select(step => step.Move)
+                .Concat(read.Spec.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.NextMoveIs && fact.Of != null).Select(fact => fact.Of!));
+            foreach (var setMove in named.Select(move => new SetMoveStep(move)))
             {
                 moves ??= new Dictionary<string, SimMove?>(StringComparer.Ordinal);
                 if (moves.ContainsKey(setMove.Move)) continue;
@@ -172,7 +176,11 @@ public static partial class SimAdapter
                 try
                 {
                     var property = monster.GetType().GetProperty(setMove.Move, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                    if (property?.GetValue(monster) is not MoveState move || move.Intents.Any(intent => intent is HiddenIntent or UnknownIntent)) continue;
+                    if (property?.GetValue(monster) is not MoveState move) continue;
+                    // Its id and whether it can transition away, for what compares a next move with it or sets it unforced (decision #427); a move that
+                    // can't be read whole is only that (setting it is unknown).
+                    moves[setMove.Move] = new SimMove(Array.Empty<int>(), Actions: null) { Id = move.Id, CanTransitionAway = CanTransitionAway(move), IdOnly = true };
+                    if (move.Intents.Any(intent => intent is HiddenIntent or UnknownIntent)) continue;
                     var hits = new List<int>();
                     var hitsPerAttack = new List<int>();
                     foreach (var attack in move.Intents.OfType<AttackIntent>())
@@ -183,7 +191,7 @@ public static partial class SimAdapter
                     }
                     // A move with an attack must place its attacks against its intent (MoveOf): read whole, or not read at all.
                     var actions = MoveOf(monster, hitsPerAttack, idOf, combat, given: move);
-                    if (actions != null || hits.Count == 0) moves[setMove.Move] = new SimMove(hits, actions);
+                    if (actions != null || hits.Count == 0) moves[setMove.Move] = new SimMove(hits, actions) { Id = move.Id, CanTransitionAway = CanTransitionAway(move) };
                 }
                 catch
                 {
@@ -192,6 +200,13 @@ public static partial class SimAdapter
             }
         }
         return moves;
+    }
+
+    /// <summary>MoveState.CanTransitionAway as the game has it (decision #427), or null where it can't be read.</summary>
+    internal static bool? CanTransitionAway(MoveState? move)
+    {
+        try { return move?.CanTransitionAway; }
+        catch { return null; }
     }
 
     /// <summary>
@@ -249,9 +264,10 @@ public static partial class SimAdapter
 
     /// <summary>
     /// The translated commands a move's step is built from on its own (MoveStep): every one but the attack (placed against its intent: AttackPlacementGap)
-    /// and the add (its own gaps: MoveSpawnGap). Each one that can't be built is a named gap of MoveGaps, never a silent skip.
+    /// and the add (its own gaps: MoveSpawnGap), and a move a hook sets (SetMoveImmediate: a hook's step, decision #427). Each one that can't be built is a
+    /// named gap of MoveGaps, never a silent skip.
     /// </summary>
-    internal static readonly IReadOnlySet<string> StepCommands = MoveCommandsTranslated.Keys.Where(command => command is not ("DamageCmd.Attack" or "CreatureCmd.Add")).ToHashSet(StringComparer.Ordinal);
+    internal static readonly IReadOnlySet<string> StepCommands = MoveCommandsTranslated.Keys.Where(command => command is not ("DamageCmd.Attack" or "CreatureCmd.Add" or "MonsterModel.SetMoveImmediate")).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>A stun given its own creature (base.Creature): the only stun the enemy turn builds (MoveStunAction).</summary>
     private static bool StunsItself(CommandStep stun) =>

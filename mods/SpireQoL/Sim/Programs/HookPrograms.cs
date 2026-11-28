@@ -560,6 +560,11 @@ public enum HookFact
     /// </summary>
     CreatureMonsterIs,
     /// <summary>
+    /// Its own monster's next move is the move a property of its own holds (Queen's base.NextMove == BurnBrightForMeState: decision #427), the property
+    /// named in Of: the enemy's NextMoveId against that move's id as the adapter read it (SimEnemy.SetMoves); unknown where either isn't known.
+    /// </summary>
+    NextMoveIs,
+    /// <summary>
     /// The fight is over or ending (CombatManager.IsOverOrEnding: no primary enemy alive and nothing holding the end back, SimEngine.FightEnding), as a
     /// model's code asks it (Doom's turn-end kill doesn't run then).
     /// </summary>
@@ -997,7 +1002,14 @@ public sealed record LoseMaxHpStep(HookTarget Target, HookValue Amount) : HookSt
 /// property holding that MoveState: Waterfall Giant's AboutToBlowState), as the adapter read it from that monster (SimEnemy.SetMoves), in place of
 /// the one its intent showed. With no move read under that name, the simulation is unknown.
 /// </summary>
-public sealed record SetMoveStep(string Move) : HookStep;
+public sealed record SetMoveStep(string Move) : HookStep
+{
+    /// <summary>
+    /// The move is set whatever the current one is (forceTransition: true). False (a monster's own code, Queen's Enrage: decision #427): only when its
+    /// current move can transition away (MoveState.CanTransitionAway, read on the board: SimEnemy.CanTransitionAway), unknown where that isn't known.
+    /// </summary>
+    public bool Forced { get; init; } = true;
+}
 
 /// <summary>
 /// More on what the model bound to the play in progress (its own data's playedCards[cardSource] += Value, under the damage's card, the bound one:
@@ -1225,6 +1237,12 @@ public enum ModelKind
     /// and one that doesn't read whole makes its card's plays unknown.
     /// </summary>
     Affliction,
+    /// <summary>
+    /// A monster's own hooks (decision #427: Queen's AfterDeath), a listener of its enemy right after that creature's powers, as
+    /// CombatState.IterateHookListeners lists a monster (SimEngine.Listeners); its own state (a true-or-false or a number with a setter) is its
+    /// enemy's fields, where its moves and move rules ask it (MonsterStateStep).
+    /// </summary>
+    Monster,
 }
 
 /// <summary>

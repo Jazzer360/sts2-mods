@@ -103,8 +103,8 @@ public class HookProgramTests
         var beta = BranchCode.Of(BranchCode.BetaPath);
         var main = BranchCode.Of(BranchCode.MainPath);
         var (betaRead, mainRead) = (ReadOn(beta), ReadOn(main));
-        var betaClasses = HookReader.Powers(beta.Assembly.GetTypes()).Concat(HookReader.Relics(beta.Assembly.GetTypes())).Concat(HookReader.Orbs(beta.Assembly.GetTypes())).Concat(HookReader.Enchantments(beta.Assembly.GetTypes())).Concat(HookReader.Afflictions(beta.Assembly.GetTypes())).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
-        var mainClasses = HookReader.Powers(main.Assembly.GetTypes()).Concat(HookReader.Relics(main.Assembly.GetTypes())).Concat(HookReader.Orbs(main.Assembly.GetTypes())).Concat(HookReader.Enchantments(main.Assembly.GetTypes())).Concat(HookReader.Afflictions(main.Assembly.GetTypes())).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        var betaClasses = HookReader.Powers(beta.Assembly.GetTypes()).Concat(HookReader.Relics(beta.Assembly.GetTypes())).Concat(HookReader.Orbs(beta.Assembly.GetTypes())).Concat(HookReader.Enchantments(beta.Assembly.GetTypes())).Concat(HookReader.Afflictions(beta.Assembly.GetTypes())).Concat(MonsterCode.Monsters(beta.Assembly.GetTypes())).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        var mainClasses = HookReader.Powers(main.Assembly.GetTypes()).Concat(HookReader.Relics(main.Assembly.GetTypes())).Concat(HookReader.Orbs(main.Assembly.GetTypes())).Concat(HookReader.Enchantments(main.Assembly.GetTypes())).Concat(HookReader.Afflictions(main.Assembly.GetTypes())).Concat(MonsterCode.Monsters(main.Assembly.GetTypes())).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
         // A class whose code on the other branch has nothing the simulator runs (it reads whole with no program: main's Byrdpip counts no Swoops)
         // differs in the game's code, not in the reader.
         static HashSet<string> Nothing(BranchCode code) => HookReader.Powers(code.Assembly.GetTypes()).Concat(HookReader.Relics(code.Assembly.GetTypes()))
@@ -141,6 +141,9 @@ public class HookProgramTests
             // An affliction class (decision #225): the game's class by nameof (every one is on both branches: model-kinds.txt).
             if (typeof(MegaCrit.Sts2.Core.Models.EnchantmentModel).Assembly.GetType("MegaCrit.Sts2.Core.Models.Afflictions." + name) != null)
                 return $"nameof(MegaCrit.Sts2.Core.Models.Afflictions.{name})";
+            // A monster class whose own hooks are read (decision #427): the game's class by nameof.
+            if (typeof(MegaCrit.Sts2.Core.Models.MonsterModel).Assembly.GetType("MegaCrit.Sts2.Core.Models.Monsters." + name) != null)
+                return $"nameof(MegaCrit.Sts2.Core.Models.Monsters.{name})";
             throw new InvalidOperationException($"{name} has no typed name: run scripts/game-names.mjs");
         }
         var text = new StringBuilder();
@@ -148,7 +151,7 @@ public class HookProgramTests
         text.Append("// HookProgramTests (catalog tests) writes this from the decompiled game, beta and main: SPIREQOL_UPDATE_SNAPSHOT=1. Don't edit.\n");
         text.Append("// </auto-generated>\n\nnamespace SpireQoL.Sim;\n\npublic static partial class ReadModels\n{\n");
         text.Append("    /// <summary>\n");
-        text.Append("    /// The power, relic and orb classes modelled from their code whose hooks read whole on both reviewed builds (SupportedVersions): one that\n");
+        text.Append("    /// The power, relic, orb and monster classes modelled from their code whose hooks read whole on both reviewed builds (SupportedVersions): one that\n");
         text.Append("    /// doesn't read whole in the running game is a game update's change, reported, and every simulation it's in is unknown (decision #92).\n");
         text.Append("    /// </summary>\n");
         text.Append("    internal static readonly IReadOnlySet<string> ReadWholeAtReview = new HashSet<string>(StringComparer.Ordinal)\n    {\n");

@@ -216,6 +216,10 @@ public static partial class SimAdapter
                 if (creature.IsAlive) enemy.NextMoveId = SafeString(() => own.NextMove.Intents.Any(intent => intent is HiddenIntent or UnknownIntent) ? null : own.NextMove.Id);
                 // The numbers of its own its rules ask, dead or not (the Test Subject waiting to revive asks its Respawns).
                 enemy.Fields = MoveConditions.CounterFields(own, enemy.Fields);
+                // Its own hooks read from its code, a listener of this enemy (decision #427): the state they store and ask, as the game has it now, and
+                // whether its next move can transition away (what an unforced SetMoveImmediate asks: Queen's Enrage).
+                if (SimModels.Monster(enemy.Monster) is { } hooks) enemy.Fields = MoveConditions.OwnStateFields(own, hooks.Spec, enemy.Fields);
+                if (creature.IsAlive) enemy.CanTransitionAway = CanTransitionAway(own.NextMove);
             }
             if (creature.IsAlive && creature.Monster != null)
             {

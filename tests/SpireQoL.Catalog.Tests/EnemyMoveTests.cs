@@ -173,6 +173,30 @@ public class EnemyMoveTests
     }
 
     [Fact]
+    public void KillingTheAmalgamBeforeBurnBrightForMeEnragesTheQueen()
+    {
+        // Queen's AfterDeath (decision #427): her Amalgam dying while she lives sets HasAmalgamDied and, her next move being Burn Bright for Me, switches it
+        // to Enrage (SetMoveImmediate(EnragedState), not forced: Burn Bright can transition away). Run as a listener right after her powers, so the enemy
+        // turn after the play is Enrage's 2 Strength on herself, not Burn Bright's Strength to the dead Amalgam and 20 block; her next move is Enrage.
+        var fight = new GameFight();
+        var queen = Enemy<Queen>(fight, "BURN_BRIGHT_FOR_ME_MOVE");
+        var amalgam = Enemy<TorchHeadAmalgam>(fight, "STRONG_TACKLE_MOVE");
+        var state = Read(fight, out var ids);
+        state.Enemy(ids[amalgam])!.Hp = 1;
+        var strike = new SimPlay { Name = "Strike", TargetId = ids[amalgam] };
+        strike.Body.Add(new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 6, SimProps.Move) { Fixed = true }) { TargetId = ids[amalgam] });
+        var branch = Assert.Single(SimEngine.Run(state, strike).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.False(branch.Enemy(ids[amalgam])!.Alive);
+        var enraged = branch.Enemy(ids[queen])!;
+        Assert.Equal("ENRAGE_MOVE", enraged.NextMoveId);
+        Assert.Equal(2, enraged.Powers[PowerId.Strength]);
+        // Her move rules ask the state she keeps: past Enrage, Off With Your Head (an attack), as the game's branch on HasAmalgamDied picks.
+        Assert.Equal(1, enraged.Fields["Monster.Queen.HasAmalgamDied"]);
+        Assert.Equal(0, Assert.Single(SimEngine.Run(state).Branches).Enemy(ids[queen])!.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
     public void GuardbotsGuardBlocksItsSidesFabricators()
     {
         // Guardbot's Guard: CreatureCmd.GainBlock(each, 15, Unpowered) over its side's Fabricators (Where(c => c.Monster is Fabricator)).
@@ -236,8 +260,8 @@ public class EnemyMoveTests
     public void EveryTranslatedStepIsBuiltOrNamed()
     {
         // MoveGaps reviews every translated command a move's step is built from (StepCommands), not only its powers and block: a conditional heal, kill,
-        // escape, max HP, stun or power taken away is a named gap, never a silent skip.
-        var built = SimAdapter.MoveCommandsTranslated.Keys.Where(command => command is not ("DamageCmd.Attack" or "CreatureCmd.Add")).ToHashSet();
+        // escape, max HP, stun or power taken away is a named gap, never a silent skip. A move a hook switches is the hook's step (decision #427), no move's.
+        var built = SimAdapter.MoveCommandsTranslated.Keys.Where(command => command is not ("DamageCmd.Attack" or "CreatureCmd.Add" or "MonsterModel.SetMoveImmediate")).ToHashSet();
         Assert.Equal(built.OrderBy(command => command), SimAdapter.StepCommands.OrderBy(command => command));
         GameModels.EnsureLoaded();
         var named = new HashSet<string>();

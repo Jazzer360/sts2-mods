@@ -62,6 +62,7 @@ public class SimKeyCoverageTests
         ["SimEnemy.Escaped"] = "set with its HP at 0 and its death handled (decision #417), both keyed: nothing the simulator runs reads it",
         ["SimState.EncounterSlots"] = "the encounter's slots, forgotten as a creature joins: the branches that differ there differ in their enemies too",
         ["SimEnemy.Rules"] = "fixed during a run, shared by every branch: the adapter's read of its move rules (decision #307)",
+        ["SimEnemy.CanTransitionAway"] = "changes only with its next move (a stun, a hook setting it: decision #427), whose id is keyed (NextMoveId) or whose stun is (Stunned)",
     };
 
     private static SimState Board()
@@ -87,6 +88,7 @@ public class SimKeyCoverageTests
         if (type == typeof(long)) return (long)v! + 7;
         if (type == typeof(double)) return (double)v! + 0.5;
         if (type == typeof(bool)) return !(bool)v!;
+        if (type == typeof(bool?)) return v is bool holds ? !holds : true;
         if (type == typeof(string)) return (string?)v + "x";
         if (type.IsEnum) return Enum.ToObject(type, Convert.ToInt32(v) + 1);
         if (type == typeof(PowerSet)) return ((PowerSet)v!).With(new PowerId("ProbePower"), amount: 3);

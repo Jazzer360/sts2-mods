@@ -229,13 +229,14 @@ public static class HookReader
     /// <summary>Reads a power's or a relic's hooks with <paramref name="read"/> (the loaded game's code, or an assembly file's).</summary>
     public static ModelReading Read(Type type, Func<MethodBase, List<CodeOp>> read)
     {
-        var kind = Derives(type, "RelicModel") ? ModelKind.Relic : ModelKind.Power;
+        var kind = Derives(type, "RelicModel") ? ModelKind.Relic : Derives(type, "MonsterModel") ? ModelKind.Monster : ModelKind.Power;
         var reader = new Translation(type, kind, read);
         var programs = new List<HookProgram>();
         var readings = new List<HookReading>();
-        foreach (var hook in RunHooks(type).OrderBy(method => method.Name, StringComparer.Ordinal))
+        // A monster's hooks are the game's virtual methods it overrides, not its looks or its move rules' construction (MonsterCode.Hooks).
+        foreach (var hook in RunHooks(type).Where(hook => kind != ModelKind.Monster || MonsterCode.IsHook(hook)).OrderBy(method => method.Name, StringComparer.Ordinal))
         {
-            var (program, gap, notRun) = reader.Hook(hook);
+            var (program, gap, notRun) = kind == ModelKind.Monster ? reader.MonsterHook(hook) : reader.Hook(hook);
             // A power's AfterRemoved runs only as it goes (PowerCmd.Remove): one that doesn't read is unknown there (UnknownStep: the simulation
             // carries why, decision #288), and its class's other hooks stay read, since what a simulation does may never remove it.
             if (gap != null && kind == ModelKind.Power && hook.Name == nameof(HookName.AfterRemoved))
@@ -255,6 +256,10 @@ public static class HookReader
             readings.Add(new HookReading(hook.Name, gap?.Text) { NotRun = notRun, Capability = gap?.Capability });
             if (program != null) programs.Add(program);
         }
+        // A monster's own state its hooks read (Lagavulin Matriarch's !IsShellAwake before it sets it): the key its stores keep it under in its enemy's
+        // fields (MoveConditions.StateKey, decision #427), seeded from the game's monster (SimAdapter).
+        if (kind == ModelKind.Monster)
+            programs = programs.Select(program => Mapped(program, value => value is HookField own && MoveConditions.StateKey(type, own.Field) is { } key ? own with { Field = key } : null)).ToList();
         // One of its own values its code stores (DynamicVars["CardsLeft"].BaseValue--: Panache's count) is its state: every read of it reads
         // the state, from the canonical value for a new instance.
         // Its own code may set it outside its hooks too (The Bomb's SetDamage, called as it lands: each copy its own Damage): state as well. A
@@ -1231,6 +1236,26 @@ public static class HookReader
         }
 
         /// <summary>
+        /// A monster's hook (decision #427), read as a power's is (Hook), but two the simulator never runs for it: AfterAddedToRoom, which runs as it joins
+        /// the fight (before the board the first decision reads, or with a creature a move or a death adds, whose starting powers the adapter reads with
+        /// it: SimAdapter.SpawnsOf), and a hook the engine has no call for whose code changes nothing (no step, nothing unread: Queen's BeforeRemovedFromRoom
+        /// clearing an animation), which the write scan holds to its code (HookWriteTests).
+        /// </summary>
+        public (HookProgram? Program, GapOf? Gap, string? NotRun) MonsterHook(MethodInfo hook)
+        {
+            if (hook.Name == "AfterAddedToRoom")
+                return (null, null, "it runs as the monster joins the fight: before the board the first decision reads, or for a creature a move or a death adds, read with it as it joins (its starting powers)");
+            if (!Enum.TryParse<HookName>(hook.Name, out _))
+            {
+                ModelProgram program;
+                try { program = ProgramReader.Read(_type, _read, hook.Name); }
+                catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException) { return Hook(hook); }
+                if (!program.All().Any()) return (null, null, "its code changes nothing a fight follows: it only shows");
+            }
+            return Hook(hook);
+        }
+
+        /// <summary>
         /// A hook body that acts only as the players' next turn starts (a player's SetupPlayerTurn hooks; a relic's turn's-start body whose every
         /// command waits on its owner taking part), which only a projection runs (decision #306): its program, or, where it doesn't read, an
         /// UnknownStep there (on <paramref name="when"/>), the class's other hooks read as they were (UnknownWhereItRuns).
@@ -1312,7 +1337,11 @@ public static class HookReader
             List<CodeOp> ops;
             try { ops = _read(ProgramReader.BodyOf(hook)); }
             catch { return null; }
-            var stepsAt = program.All().Where(step => step is DataStep or StoreStep or CardActionStep).Select(step => step.Offset).ToHashSet();
+            // A monster's own model action in its own hook is a step of its own, translated or a gap there (its SetMoveImmediate: decision #427). A power's call
+            // to its owner's monster's method stays the change it is here: what that method does is read at the call, every write of it not yet a step.
+            var stepsAt = program.All().Where(step => step is DataStep or StoreStep or CardActionStep
+                    || _kind == ModelKind.Monster && step is CommandStep { Command: var action } && ProgramReader.IsModelAction(action))
+                .Select(step => step.Offset).ToHashSet();
             var usesData = ops.Any(instruction => instruction.IsCall && instruction.Member is { Name: "GetInternalData" });
             var nested = Procs.CardCode.NestedTypes(_type).Where(type => !type.Name.StartsWith('<')).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
             for (var index = 0; index < ops.Count; index++)
@@ -1887,7 +1916,9 @@ public static class HookReader
             && (member.ValueType == typeof(void).Name || member.ValueType.StartsWith("Task", StringComparison.Ordinal))
             && !member.Name.StartsWith("get_", StringComparison.Ordinal) && !member.Name.StartsWith("set_", StringComparison.Ordinal) && !member.Name.StartsWith('<') && member.Name != ".ctor"
             && member.DeclaringType != _type.Name && !member.Namespace.StartsWith("MegaCrit.Sts2.Core.Commands", StringComparison.Ordinal)
-            && !member.Namespace.Contains(".Nodes", StringComparison.Ordinal) && member.Name is not ("Flash" or "InvokeDisplayAmountChanged" or "AssertMutable" or "SetResult" or "Start" or "AwaitUnsafeOnCompleted" or "SetStateMachine" or "SetException")
+            && !member.Namespace.Contains(".Nodes", StringComparison.Ordinal)
+            // The game's bindings to its animation engine (SpineAnimationAccess.SetAnimation: Queen's death animation) only show, as the scene's nodes do.
+            && !member.Namespace.Contains(".Bindings", StringComparison.Ordinal) && member.Name is not ("Flash" or "InvokeDisplayAmountChanged" or "AssertMutable" or "SetResult" or "Start" or "AwaitUnsafeOnCompleted" or "SetStateMachine" or "SetException")
             && !ShowsOnly(member, depth: 0);
 
         /// <summary>
@@ -2030,6 +2061,10 @@ public static class HookReader
                 // (a loop over it) is a gap of its own.
                 case DataStep local when local.Data.StartsWith(ProgramReader.LocalPrefix, StringComparison.Ordinal):
                     return Array.Empty<HookStep>();
+                // A monster's own true-or-false or number with a setter (Queen's HasAmalgamDied = true: decision #427): its own state, kept in its enemy's
+                // fields under the key its moves and move rules ask (MoveConditions.StateKey), as a power's store to its owner's monster is (MonsterStateStep).
+                case StoreStep ownState when _kind == ModelKind.Monster && MoveConditions.StateKey(_type, ownState.Field) is { } stateKey:
+                    return new HookStep[] { new MonsterStateStep(stateKey, Value(ownState.Value)) { When = Condition(step.Condition) } };
                 case StoreStep store:
                     // A store to its own state (a field or property of its class, a plain field of its data): simulator state its programs read (HookField).
                     // One of its own values set (DynamicVars["CardsLeft"].BaseValue = ...): its state too, under the value's key.
@@ -2539,10 +2574,20 @@ public static class HookReader
                 // Eruption's), forced: the move the adapter reads from that monster (SimEnemy.SetMoves). Not forced, the monster's current move decides
                 // whether it changes (MoveState.CanTransitionAway): a gap.
                 case "MonsterModel.SetMoveImmediate":
-                    if (values.Count < 2 || Unstored(values[0]) is not QueryValue { IsProperty: true, Name: var moveProperty, Of: QueryValue { Name: "Monster", Of: { } monsterOf } } || !IsOwner(Unstored(monsterOf)))
+                {
+                    // A monster's own code sets its own move (this.SetMoveImmediate(EnragedState): Queen's, decision #427), from a property of its own.
+                    var ownMove = _kind == ModelKind.Monster && values.Count >= 2 && Unstored(values[0]) is QueryValue { IsProperty: true, Name: var ownProperty, Of: NamedValue { Name: "this" } } ? ownProperty : null;
+                    if (ownMove == null && (values.Count < 2 || Unstored(values[0]) is not QueryValue { IsProperty: true, Name: var moveProperty, Of: QueryValue { Name: "Monster", Of: { } monsterOf } } || !IsOwner(Unstored(monsterOf))))
                         throw new Gap(ReaderCapability.MonsterStateSet, $"gap: a move set from {(values.Count > 0 ? values[0] : "nothing")}");
-                    if (values[1] is not ConstantValue { Value: not 0 }) throw new Gap(ReaderCapability.MonsterStateSet, "gap: a move set unless the current one holds it");
-                    return new SetMoveStep(moveProperty);
+                    var property = ownMove ?? ((QueryValue)Unstored(values[0])).Name;
+                    // Not forced (forceTransition: false), its current move decides whether it changes (MoveState.CanTransitionAway, asked as it runs).
+                    return values[1] switch
+                    {
+                        ConstantValue { Value: not 0 } => new SetMoveStep(property),
+                        ConstantValue { Value: 0 } or NamedValue { Name: "false" } => new SetMoveStep(property) { Forced = false },
+                        _ => throw new Gap(ReaderCapability.MonsterStateSet, $"gap: a move set forced on {values[1]}"),
+                    };
+                }
                 default:
                     throw new Gap(ReaderCapabilities.OfCommand(member.FullName), $"gap: {member} isn't translated");
             }
@@ -2818,11 +2863,28 @@ public static class HookReader
             return math with { Left = left, Right = right };
         }
 
+        /// <summary>
+        /// The property of its own a monster's code compares its next move with (this.NextMove against this.BurnBrightForMeState, either way round), or
+        /// null for any other comparison.
+        /// </summary>
+        private static string? NextMoveProperty(ProgramValue left, ProgramValue right)
+        {
+            static bool IsNextMove(ProgramValue value) => Unstored(value) is QueryValue { IsProperty: true, Name: "NextMove", Of: NamedValue { Name: "this" } };
+            static string? OwnMove(ProgramValue value) => Unstored(value) is QueryValue { IsProperty: true, Name: var name, Of: NamedValue { Name: "this" }, ValueType: "MoveState" } ? name : null;
+            return IsNextMove(left) ? OwnMove(right) : IsNextMove(right) ? OwnMove(left) : null;
+        }
+
         /// <summary>One test the code makes, as a value that's 1 when it holds.</summary>
         private HookValue Test(ProgramValue test)
         {
             switch (test)
             {
+                // A monster's next move compared with a move a property of its own holds (Queen's base.NextMove == BurnBrightForMeState: decision #427).
+                case CompareValue { Op: Comparison.Equal or Comparison.NotEqual } sameMove when _kind == ModelKind.Monster && NextMoveProperty(sameMove.Left, sameMove.Right) is { } moveProperty:
+                {
+                    var isIt = new HookFactValue(HookFact.NextMoveIs) { Of = moveProperty };
+                    return sameMove.Op == Comparison.Equal ? isIt : new HookMath(HookOperation.Equal, isIt, new HookConstant(0m));
+                }
                 // The run on the Dread ascension, tested (Ceremonial Beast's RitualAmount: IsDread() ? 2 : 0): decision #275.
                 case QueryValue { Type: "AscensionHelper", Name: "IsDread", Arguments.Count: 0 }:
                     return new HookFactValue(HookFact.Dread);
@@ -4259,6 +4321,8 @@ public static class HookReader
             ParameterValue { Name: "oldOwner" } or NamedValue { Name: "oldOwner" } => true,
             // Its owner's monster's creature (base.Creature in a method of that monster's class its power calls on it: decision #275).
             QueryValue { Name: "Creature", Of: QueryValue { Name: "Monster", Of: { } monsterOf } } => IsOwner(monsterOf),
+            // A monster's own creature (base.Creature in its own hook: decision #427), the enemy it's a listener of.
+            QueryValue { Name: "Creature", Of: NamedValue { Name: "this" }, Type: "MonsterModel" } => true,
             QueryValue { Name: "Player" or "Creature", Of: { } of } => IsOwner(of),
             _ => false,
         };

@@ -727,6 +727,7 @@ public static partial class SimEngine
         enemy.Stunned = true;
         enemy.StunnedThisTurn = true;
         enemy.NextMoveId = null; // its next move is the stun's now (Creature.StunInternal), whose id isn't read (decision #411)
+        enemy.CanTransitionAway = null; // nor is whether the stunned move can transition away (decision #427)
     }
 
     /// <summary>
@@ -759,12 +760,15 @@ public static partial class SimEngine
 
     /// <summary>
     /// Its next move set (MonsterModel.SetMoveImmediate, forced: NextMove is that move, in place of a stunned one too, so a stun earlier in the turn
-    /// no longer stands): its hits and its steps are that move's (Waterfall Giant's AboutToBlow: none), what its intent showed gone.
+    /// no longer stands): its hits and its steps are that move's (Waterfall Giant's AboutToBlow: none), what its intent showed gone; its next move's id
+    /// and whether it can transition away that move's, as read (null where they aren't: decisions #411, #427).
     /// </summary>
     internal static void SetMove(SimEnemy enemy, SimMove move)
     {
         enemy.Stunned = false;
         enemy.StunnedThisTurn = false;
+        enemy.NextMoveId = move.Id;
+        enemy.CanTransitionAway = move.CanTransitionAway;
         enemy.Hits = move.Hits.ToList();
         enemy.TeammateHits = new List<List<int>>();
         enemy.Intent = null;
@@ -1303,7 +1307,11 @@ public static partial class SimEngine
             foreach (var entry in player.Relics.Items) if (SimModels.UnreadReason(entry.Name.Name) is { } why) { state.Unmodelled = why; return; }
         }
         foreach (var enemy in state.Enemies)
+        {
             foreach (var entry in enemy.Powers.Items) if (SimModels.UnreadReason(entry.Name.Name) is { } why) { state.Unmodelled = why; return; }
+            // Its monster's own hooks the same (decision #427).
+            if (SimModels.MonsterUnreadReason(enemy.Monster) is { } monsterWhy) { state.Unmodelled = monsterWhy; return; }
+        }
     }
 
     /// <summary>Runs <paramref name="search"/> to the end or the memory cap (true), then frees what it held.</summary>

@@ -74,6 +74,14 @@ public class TwoTailedRatTests
             foreach (var key in keys) setters[monster.Name + ".set_" + key[(key.LastIndexOf('.') + 1)..]] = (monster, moves);
         }
         Assert.NotEmpty(setters);
+        // A write the simulator follows as it's made (decision #427): a read model's store to that monster's state (its own hook's, Queen's HasAmalgamDied as her
+        // Amalgam dies; a power's on it, Imbalanced's IsOffBalance), or its own AfterAddedToRoom's, made as it joins (the board shows it).
+        bool Followed(Type writer, string setter, Type monster)
+        {
+            var key = SpireQoL.Procs.Programs.ProgramReader.OwnersMonsterPrefix + monster.Name + "." + setter["set_".Length..];
+            var read = SimModels.Monster(writer.Name) ?? SimModels.Get(writer.Name) as ReadModel;
+            return read != null && read.Spec.Steps().OfType<MonsterStateStep>().Any(step => step.Field == key);
+        }
         var elsewhere = new List<string>();
         foreach (var type in assembly.GetTypes())
             foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
@@ -85,7 +93,8 @@ public class TwoTailedRatTests
                     if (!call.IsCall || call.Member is not { } member || !setters.TryGetValue(member.DeclaringType + "." + member.Name, out var counted)) continue;
                     var owner = type.DeclaringType ?? type;
                     var inAMove = owner == counted.Monster && counted.Moves.Any(move => type.Name.Contains("<" + move + ">", StringComparison.Ordinal) || method.Name.Contains("<" + move + ">", StringComparison.Ordinal) || method.Name == move);
-                    if (!inAMove) elsewhere.Add($"{member.DeclaringType}.{member.Name} in {type.Name}.{method.Name}");
+                    var asItJoins = owner == counted.Monster && (method.Name == "AfterAddedToRoom" || type.Name.Contains("<AfterAddedToRoom>", StringComparison.Ordinal));
+                    if (!inAMove && !asItJoins && !Followed(owner, member.Name, counted.Monster)) elsewhere.Add($"{member.DeclaringType}.{member.Name} in {type.Name}.{method.Name}");
                 }
             }
         Assert.True(elsewhere.Count == 0, "A number a monster's rules ask written outside its own moves (follow it there, or leave it unknown):\n" + string.Join("\n", elsewhere.Distinct()));

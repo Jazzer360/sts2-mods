@@ -813,7 +813,14 @@ public static class SimModels
     /// </summary>
     private sealed record LoadedModels(IReadOnlyDictionary<string, SimModel> ByName, IReadOnlyDictionary<string, string> Unread, IReadOnlyDictionary<OrbKind, ReadModel> Orbs,
         IReadOnlyDictionary<string, ReadModel> Enchantments, IReadOnlyDictionary<string, LoadedRule> Rules, IReadOnlyDictionary<string, TurnEndGap> TurnEndGaps,
-        IReadOnlyDictionary<string, TurnStartGap> TurnStartGaps);
+        IReadOnlyDictionary<string, TurnStartGap> TurnStartGaps)
+    {
+        /// <summary>The monsters' own hooks read from their code (ModelKind.Monster, decision #427), by monster class: a listener of each enemy of that class.</summary>
+        public IReadOnlyDictionary<string, ReadModel> Monsters { get; init; } = new Dictionary<string, ReadModel>();
+
+        /// <summary>The monster classes whose hooks read whole at the reviewed builds and don't now, and why (their enemies' simulations are unknown).</summary>
+        public IReadOnlyDictionary<string, string> MonstersUnread { get; init; } = new Dictionary<string, string>();
+    }
 
     /// <summary>A power class's rules as the engine asks them (PowerRule), its scaling compiled once.</summary>
     private sealed record LoadedRule(bool AllowNegative, Func<SimState, int, decimal>? Scaled, string? Unread, bool Debuff, bool Counter, PowerVisibility Visibility);
@@ -844,9 +851,19 @@ public static class SimModels
         var unread = new Dictionary<string, string>(StringComparer.Ordinal);
         var orbs = new Dictionary<OrbKind, ReadModel>();
         var enchantments = new Dictionary<string, ReadModel>(StringComparer.Ordinal);
+        var monsters = new Dictionary<string, ReadModel>(StringComparer.Ordinal);
+        var monstersUnread = new Dictionary<string, string>(StringComparer.Ordinal);
         // A read model never stands in for a hand-written one: a class is one or the other (the reader skips a hand-written class: ReadModels).
         foreach (var spec in Read?.Invoke() ?? Enumerable.Empty<ModelSpec>())
         {
+            // A monster's own hooks (decision #427): kept apart from the powers and relics by name, a listener of its enemies.
+            if (spec.Kind == ModelKind.Monster)
+            {
+                if (spec.Unread != null) { monstersUnread[spec.Name] = spec.Unread; continue; }
+                try { monsters[spec.Name] = new ReadModel(spec); }
+                catch (InvalidOperationException exception) { monstersUnread[spec.Name] = $"{spec.Name}'s hooks couldn't be compiled ({exception.Message}): what it does isn't simulated"; }
+                continue;
+            }
             if (byName.ContainsKey(spec.Name)) continue;
             if (spec.Unread != null) { unread[spec.Name] = spec.Unread; continue; }
             if (spec.Kind == ModelKind.Orb)
@@ -885,7 +902,7 @@ public static class SimModels
         var turnStartGaps = new Dictionary<string, TurnStartGap>(StringComparer.Ordinal);
         foreach (var gap in ReadTurnStartGaps?.Invoke() ?? Enumerable.Empty<TurnStartGap>())
             if ((!byName.ContainsKey(gap.Name) || IsHandWritten(gap.Name)) && (gap.ActsForAnEnemy || gap.ActsForAPlayer)) turnStartGaps[gap.Name] = gap;
-        return new LoadedModels(byName, unread, orbs, enchantments, rules, turnEndGaps, turnStartGaps);
+        return new LoadedModels(byName, unread, orbs, enchantments, rules, turnEndGaps, turnStartGaps) { Monsters = monsters, MonstersUnread = monstersUnread };
     }
 
     /// <summary>The power can go below 0 (PowerModel.AllowNegative, read from its code: decision #234): ShouldRemoveDueToAmount takes it at exactly 0.</summary>
@@ -975,6 +992,12 @@ public static class SimModels
     /// </summary>
     public static string? YourTurnStartGap(string name, bool enemyOwner) =>
         Models.Value.TurnStartGaps.GetValueOrDefault(name) is { } gap && (enemyOwner ? gap.ActsForAnEnemy : gap.ActsForAPlayer) && !gap.ForecastIgnores ? gap.Why : null;
+
+    /// <summary>A monster class's own hooks read from its code (decision #427), or null: none it runs, or not read (MonsterUnreadReason).</summary>
+    public static ReadModel? Monster(string monster) => monster.Length == 0 ? null : Models.Value.Monsters.GetValueOrDefault(monster);
+
+    /// <summary>Why a monster class's hooks, read whole at the reviewed builds, couldn't be read now (a game update): its enemies' simulations are unknown.</summary>
+    public static string? MonsterUnreadReason(string monster) => Models.Value.MonstersUnread.GetValueOrDefault(monster);
 
     public static SimModel? Get(string name) => ByName.GetValueOrDefault(name);
 

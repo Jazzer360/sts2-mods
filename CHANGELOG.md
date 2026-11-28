@@ -45,6 +45,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The play audit no longer expects Skittish to flash when it gains its block: the game shows no flash for it.
 - Incoming Damage and Intent Forecast: Fossil Stalker's Suck counts the hit that kills an Osty as one that got through (it gave no Strength for it), so its next attack is forecast with it.
 - Intent Forecast: a Tough Egg's hatch takes every power but Minion and Impaled off it, as the game's does, so a Weak or Vulnerable you put on the egg is gone from the hatchling's later attacks.
+- Queen: a card that kills her Torch Head Amalgam while her next move is Burn Bright for Me is followed as her code does it: she switches to Enrage, so the enemy turn after the play gives her 2 Strength (not Burn Bright's block), and what her later moves ask knows the Amalgam is dead.
 
 ### Spire QoL 2.0.1
 #### Changed

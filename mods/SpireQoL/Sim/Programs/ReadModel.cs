@@ -2246,18 +2246,28 @@ public sealed class ReadModel : SimModel
             case SetMoveStep setMove:
             {
                 var move = setMove.Move;
+                var forced = setMove.Forced;
                 return args =>
                 {
                     // SetMoveImmediate(move, forceTransition: true) on its owner's monster: its next move is that one, as the adapter read it.
                     // None read (a state written without them): its move stays the one its intent shows.
                     if (args.State.Enemy(args.Owner) is not { SetMoves: { } moves } enemy) return One(args.State);
-                    if (!moves.TryGetValue(move, out var set) || set == null)
+                    if (!moves.TryGetValue(move, out var set) || set == null || set.IdOnly)
                     {
                         args.State.Unmodelled ??= $"{Name} sets {enemy.Name}'s move to its {move}, which isn't read";
                         return One(args.State);
                     }
+                    // Not forced (Queen's Enrage: decision #427): only when its next move can transition away (MoveState.CanTransitionAway).
+                    if (!forced)
+                    {
+                        if (enemy.CanTransitionAway is not { } canTransition)
+                        {
+                            args.State.Unmodelled ??= $"{Name} sets {enemy.Name}'s move to its {move} if its next move can transition away, which isn't known";
+                            return One(args.State);
+                        }
+                        if (!canTransition) return One(args.State);
+                    }
                     SimEngine.SetMove(enemy, set);
-                    enemy.NextMoveId = null; // set from a property of its own, whose move id isn't read (decision #411)
                     return One(args.State);
                 };
             }
@@ -2756,6 +2766,19 @@ public sealed class ReadModel : SimModel
                 // An enemy's monster class (SimEnemy.Monster); no player or pet is a monster of a class a power's code names.
                 var creature = CreatureNamed(fact);
                 return (in HookArgs args) => args.State.Enemy(CreatureOf(in args, creature)) is { } enemy && enemy.Monster == named ? 1m : 0m;
+            }
+            case HookFact.NextMoveIs:
+            {
+                // Its own monster's next move against the move its property holds (decision #427), both by id: the next move as the game had it or a hook set
+                // it (SimEnemy.NextMoveId), the property's as the adapter read it (SimEnemy.SetMoves); unknown where either isn't.
+                var property = named;
+                return (in HookArgs args) =>
+                {
+                    if (args.State.Enemy(args.Owner) is not { } enemy) return 0m;
+                    if (enemy.NextMoveId is { } next && enemy.SetMoves?.GetValueOrDefault(property ?? "") is { Id: { } held }) return next == held ? 1m : 0m;
+                    args.State.Unmodelled ??= $"{Name} asks whether {enemy.Name}'s next move is its {property}, which isn't known";
+                    return 0m;
+                };
             }
             case HookFact.HitFullyBlocked: return (in HookArgs args) => args.Hit?.FullyBlocked == true ? 1m : 0m;
             case HookFact.FightEnding: return (in HookArgs args) => SimEngine.FightEnding(args.State) ? 1m : 0m;

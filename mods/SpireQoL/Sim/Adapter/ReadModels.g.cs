@@ -7,7 +7,7 @@ namespace SpireQoL.Sim;
 public static partial class ReadModels
 {
     /// <summary>
-    /// The power, relic and orb classes modelled from their code whose hooks read whole on both reviewed builds (SupportedVersions): one that
+    /// The power, relic, orb and monster classes modelled from their code whose hooks read whole on both reviewed builds (SupportedVersions): one that
     /// doesn't read whole in the running game is a game update's change, reported, and every simulation it's in is unknown (decision #92).
     /// </summary>
     internal static readonly IReadOnlySet<string> ReadWholeAtReview = new HashSet<string>(StringComparer.Ordinal)
@@ -193,6 +193,7 @@ public static partial class ReadModels
         PowerId.Knockdown.Name,
         RelicId.Kunai.Name,
         RelicId.Kusarigama.Name,
+        nameof(MegaCrit.Sts2.Core.Models.Monsters.LagavulinMatriarch),
         PowerId.LagavulinMatriarchDominion.Name,
         RelicId.Lantern.Name,
         PowerId.Leadership.Name,
@@ -258,6 +259,7 @@ public static partial class ReadModels
         PowerId.Poison.Name,
         RelicId.PowerCell.Name,
         PowerId.PrepTime.Name,
+        nameof(MegaCrit.Sts2.Core.Models.Monsters.Queen),
         PowerId.Quietus.Name,
         PowerId.Radiance.Name,
         RelicId.RadiantPearl.Name,

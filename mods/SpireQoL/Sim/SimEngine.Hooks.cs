@@ -22,8 +22,8 @@ public sealed record CapturedTerms
 /// <summary>
 /// What a hook listener is, in the order CombatState.IterateHookListeners lists a creature's (allies, then enemies): its powers, then
 /// for a player their relics (not melted), potions, orbs and the cards in every pile, or for a monster the monster itself. The
-/// simulator has models for powers, relics and cards; no potion, orb or monster class acts on a hook in a way the order changes
-/// (docs/SIMULATOR.md "Listener order").
+/// simulator has models for powers, relics, cards and the monsters whose hooks read from their code (decision #427); no potion or orb class
+/// acts on a hook in a way the order changes (docs/SIMULATOR.md "Listener order").
 /// </summary>
 public enum ListenerKind { Power, Relic, Potion, Orb, Card, Monster }
 
@@ -31,7 +31,8 @@ public static partial class SimEngine
 {
     /// <summary>
     /// The models listening for hooks, in the game's order (CombatState.IterateHookListeners): each player in player order (their
-    /// powers, then their relics, then the cards in their piles: SimPlayer.Cards), then each enemy (its powers). Only modelled names;
+    /// powers, then their relics, then the cards in their piles: SimPlayer.Cards), then each enemy (its powers, then its monster where its hooks are read:
+    /// decision #427). Only modelled names;
     /// with each one's owner. A dead enemy's powers aren't listening: the game removes a creature's powers at its death
     /// (Creature.RemoveAllPowersAfterDeath, in CreatureCmd.Kill), for every model, so no model asks whether its owner lives. The hit that
     /// killed it and its own death are told to them still (<see cref="ListenersWith"/>): the game runs both before the removal; on beta, so is the
@@ -145,7 +146,16 @@ public static partial class SimEngine
             foreach (var kind in PetKinds) Add(player.PetPowers(kind).Items.Select(entry => entry.Name.Name), Who.PetOf(id, kind), ListenerKind.Power);
         }
         foreach (var enemy in state.Enemies)
-            if (Listening(state, enemy, alsoDead)) Add(enemy.Powers.Items.Select(entry => entry.Name.Name), enemy.Id, ListenerKind.Power);
+        {
+            if (!Listening(state, enemy, alsoDead)) continue;
+            Add(enemy.Powers.Items.Select(entry => entry.Name.Name), enemy.Id, ListenerKind.Power);
+            // The monster itself, right after its creature's powers (decision #427: Queen's AfterDeath), where its class's hooks are read.
+            if (SimModels.Monster(enemy.Monster) is { } monster)
+            {
+                list.Add((monster, enemy.Id));
+                kinds?.Add(ListenerKind.Monster);
+            }
+        }
         return list;
     }
 
@@ -162,7 +172,7 @@ public static partial class SimEngine
         static bool AnyOf(SimPlayer player) => Any(player.Powers) || Any(player.Relics) || Any(player.Cards) || Any(player.OstyPowers) || Any(player.WuppyPowers);
         if (AnyOf(state.You)) return true;
         foreach (var player in state.Teammates) if (AnyOf(player)) return true;
-        foreach (var enemy in state.Enemies) if (Any(enemy.Powers)) return true;
+        foreach (var enemy in state.Enemies) if (Any(enemy.Powers) || SimModels.Monster(enemy.Monster) != null) return true;
         return false;
     }
 

@@ -53,6 +53,28 @@ public static partial class ReadModels
             specs.Add(new ModelSpec(type.Name, reading.Spec.Kind, Array.Empty<HookProgram>()) { Unread = why });
             unread?.Invoke(type.Name, why);
         }
+        // The monsters' own hooks (decision #427: Queen's AfterDeath): a class read whole with a program to run is a listener of its enemies; one read whole
+        // at the reviewed builds that isn't now is unread (its enemies' simulations unknown).
+        foreach (var type in MonsterCode.Monsters(all).Where(type => !type.IsAbstract).OrderBy(type => type.Name, StringComparer.Ordinal))
+        {
+            ModelReading reading;
+            try { reading = HookReader.Read(type, read); }
+            catch (Exception exception)
+            {
+                reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Monster, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
+            }
+            if (reading.Whole && reading.Spec.Hooks.Count == 0) continue;
+            if (reading.Whole && Compiles(reading.Spec) is null)
+            {
+                // What it does is the simulation's; it marks no card of its own (no tab, no crossed trigger: a new mark is the owner's call).
+                specs.Add(reading.Spec with { Tab = null, Outcome = null, Payouts = null, TermActs = false, HelpsOwner = false, HurtsOwner = false, HurtsPlayOwner = false });
+                continue;
+            }
+            if (!ReadWholeAtReview.Contains(type.Name)) continue;
+            var why = $"{type.Name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
+            specs.Add(new ModelSpec(type.Name, ModelKind.Monster, Array.Empty<HookProgram>()) { Unread = why });
+            unread?.Invoke(type.Name, why);
+        }
         // The orbs (decision #214): every orb class read whole is the engine's to run; one read whole at the reviewed builds that isn't now is unread.
         foreach (var type in HookReader.Orbs(all).OrderBy(type => type.Name, StringComparer.Ordinal))
         {

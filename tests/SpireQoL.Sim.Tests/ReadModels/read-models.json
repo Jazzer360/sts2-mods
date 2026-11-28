@@ -25655,6 +25655,116 @@
     "HelpsOwner": false
   },
   {
+    "Name": "LagavulinMatriarch",
+    "Kind": "Monster",
+    "Hooks": [
+      {
+        "Hook": "AfterDamageReceived",
+        "Steps": [
+          {
+            "$kind": "MonsterStateStep",
+            "Field": "Monster.LagavulinMatriarch.IsShellAwake",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "LagavulinMatriarch.AfterDamageReceived:0007",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TargetIsOwner"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "LagavulinMatriarch.AfterDamageReceived:003F",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Greater",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CreatureHp",
+                        "Creature": {
+                          "Who": "Owner",
+                          "PetOwner": false
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Divide",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Subtract",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureMaxHp",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Remainder",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CreatureMaxHp",
+                              "Creature": {
+                                "Who": "Owner",
+                                "PetOwner": false
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 2
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "LagavulinMatriarch.AfterDamageReceived:0047",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Monster.LagavulinMatriarch.IsShellAwake"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "LagavulinMatriarchDominionPower",
     "Kind": "Power",
     "Hooks": [
@@ -38827,6 +38937,111 @@
     "HelpsOwner": false
   },
   {
+    "Name": "Queen",
+    "Kind": "Monster",
+    "Hooks": [
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "MonsterStateStep",
+            "Field": "Monster.Queen.HasAmalgamDied",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Queen.AfterDeath:000B",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureMonsterIs",
+                  "Of": "TorchHeadAmalgam",
+                  "Creature": {
+                    "Who": "Dead",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "Queen.AfterDeath:0018",
+                "Test": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookFactValue",
+                    "Fact": "OwnerDead"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "SetMoveStep",
+            "Move": "EnragedState",
+            "Forced": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "Queen.AfterDeath:000B",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureMonsterIs",
+                    "Of": "TorchHeadAmalgam",
+                    "Creature": {
+                      "Who": "Dead",
+                      "PetOwner": false
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "Queen.AfterDeath:0018",
+                  "Test": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookFactValue",
+                      "Fact": "OwnerDead"
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "Queen.AfterDeath:0068",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "NextMoveIs",
+                      "Of": "BurnBrightForMeState"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "QuietusPower",
     "Kind": "Power",
     "Hooks": [
@@ -47240,6 +47455,7 @@
           {
             "$kind": "SetMoveStep",
             "Move": "AboutToBlowState",
+            "Forced": true,
             "When": {
               "$kind": "HookTest",
               "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002A",

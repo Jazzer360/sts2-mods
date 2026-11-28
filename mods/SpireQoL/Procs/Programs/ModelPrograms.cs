@@ -46,8 +46,10 @@ public static class MonsterCode
         method.ReturnType.Name == "Task" && method.GetParameters() is [{ ParameterType.Name: var list }] && list.StartsWith("IReadOnlyList", StringComparison.Ordinal);
 
     /// <summary>The game's virtual methods the class overrides (its hooks: AfterAddedToRoom, AfterDeath...), not its looks or its move rules.</summary>
-    public static IEnumerable<MethodInfo> Hooks(Type monster) => monster.GetMethods(Declared)
-        .Where(method => method.IsVirtual && !method.Attributes.HasFlag(MethodAttributes.NewSlot) && !method.IsSpecialName && !NotHooks.Contains(method.Name));
+    public static IEnumerable<MethodInfo> Hooks(Type monster) => monster.GetMethods(Declared).Where(IsHook);
+
+    /// <summary>One of the game's virtual methods a class overrides that's a hook (not a monster's looks or its move rules' construction).</summary>
+    public static bool IsHook(MethodInfo method) => method.IsVirtual && !method.Attributes.HasFlag(MethodAttributes.NewSlot) && !method.IsSpecialName && !NotHooks.Contains(method.Name);
 
     private static bool Derives(Type type, string baseName)
     {
