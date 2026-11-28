@@ -517,6 +517,64 @@ public static class ProgramReader
         && member.Name != "AssertMutable";
 
     /// <summary>
+    /// A property set on one of the game's objects (a setter of the game's, outside the scene's nodes and the animation engine's bindings, that isn't a
+    /// text a tooltip shows): what the reader reads as a store of its own where it names it, else as an unknown step (decision #429).
+    /// </summary>
+    internal static bool IsOtherStore(CodeMember member) =>
+        member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal)
+        && member.Namespace.StartsWith("MegaCrit.Sts2.Core", StringComparison.Ordinal) && !member.Namespace.Contains(".Nodes", StringComparison.Ordinal)
+        && !member.Namespace.Contains(".Bindings", StringComparison.Ordinal) && !member.DeclaringType.StartsWith('<') && member.ParameterTypes is not ["String"];
+
+    /// <summary>The reason an unknown step gives for a store on another of the game's objects ("a store on another object: ExtraRunFields.TestSubjectKills").</summary>
+    public const string OtherStoreReason = "a store on another object: ";
+
+    /// <summary>A store on another object's key among the reviewed ones: the class whose code makes it, and the property's class and name.</summary>
+    public static string OtherStoreKey(string writer, CodeMember setter) => writer + ": " + setter.DeclaringType + "." + setter.Name[4..];
+
+    /// <summary>
+    /// An object the code makes itself, or a part of one (new MoveState(...) { MustPerformOnceBeforeTransitioning = true }: Illusion's revive move;
+    /// Knowledge Demon's CombatState.CreateCard(...).DynamicVars["DisintegrationPower"]), kept in a local or not: its set-up, read with what the code
+    /// does with it (a power made first, a card made for a pick: their own named steps and gaps).
+    /// </summary>
+    private static bool IsMadeHere(ProgramValue? value) => value switch
+    {
+        StoredValue kept => IsMadeHere(kept.Value),
+        QueryValue { Name: ".ctor" or "CreateCard" or "ToMutable" or "CreateClone" } => true,
+        QueryValue { Name: "is", Of: { } tested } => IsMadeHere(tested),
+        QueryValue { IsProperty: true, Of: { } owner } => IsMadeHere(owner),
+        QueryValue { Name: "Item", Of: { } indexed } => IsMadeHere(indexed),
+        // An object initializer's next property (new MoveState(...) { FollowUpStateId = ..., MustPerformOnceBeforeTransitioning = true }): the code's dup
+        // of the object reads back as the setter before it, on the object made.
+        QueryValue { Name: var setter, Of: { } initialized } when setter.StartsWith("set_", StringComparison.Ordinal) => IsMadeHere(initialized),
+        _ => false,
+    };
+
+    /// <summary>
+    /// The stores on another of the game's objects a model's code makes that change nothing a fight reads, each reviewed from the code that reads
+    /// that property (decision #429): what's shown, or the run's records outside the fight. Such a store is no step. Keyed by OtherStoreKey ("Writer:
+    /// Class.Property"). Any other store on another object is an unknown step, never nothing.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> OtherStoresOutsideTheFight = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["TestSubject: ExtraRunFields.TestSubjectKills"] = "the run's count of Test Subjects killed (its TriggerDeadState, as Adaptable's AfterDeath brings it back), saved to your profile's progress at the run's end; the fight reads nothing of it (its title reads the profile's)",
+        ["VitalSparkPower: AfflictionModel.Amount"] = "the amount of the Tainted on each of your cards, shown on them: what a Tainted card's play does is Vital Spark's own AfterCardPlayed, by its own Amount (Tainted's code reads its amount only for its hover tip)",
+        ["Goopy: EnchantmentModel.Amount"] = "the amount of Goopy on the card's deck version (base.Card.DeckVersion.Enchantment.Amount++): the run's deck, which the fight's card doesn't read (its own Amount++ is its state)",
+        ["BattlewornDummyTimeLimitPower: BattlewornDummyEventEncounter.RanOutOfTime"] = "the event's record that its fight's time ran out, read by the event once the fight is over (the power's escape is its step)",
+        ["Claws: CardSelectorPrefs.Cancelable"] = "the pick screen's settings as it's obtained, outside a fight",
+        ["Claws: CardSelectorPrefs.RequireManualConfirmation"] = "the pick screen's settings as it's obtained, outside a fight",
+        ["GnarledHammer: CardSelectorPrefs.Cancelable"] = "the pick screen's settings as it's obtained, outside a fight",
+        ["GnarledHammer: CardSelectorPrefs.RequireManualConfirmation"] = "the pick screen's settings as it's obtained, outside a fight",
+        ["Kifuda: CardSelectorPrefs.Cancelable"] = "the pick screen's settings as it's obtained, outside a fight",
+        ["Kifuda: CardSelectorPrefs.RequireManualConfirmation"] = "the pick screen's settings as it's obtained, outside a fight",
+        ["ToyBox: RelicModel.IsWax"] = "the relics it gives as it's obtained marked wax, outside a fight (their melting is their own code's)",
+        ["FurCoat: PlayerMapPointHistoryEntry.IsAffectedByFurCoat"] = "the map's history of the room, the run's record",
+        ["SneckoEye: ConfusedPower.TestEnergyCostOverride"] = "a cost the game's own tests set on Confused: Snecko Eye passes on its own test value, -1 (none) unless a test of the game's sets it",
+        ["FakeSneckoEye: ConfusedPower.TestEnergyCostOverride"] = "a cost the game's own tests set on Confused, as Snecko Eye's",
+        ["CorpseSlug: CorpseSlug.StarterMoveIdx"] = "the Corpse Slugs' first moves set apart as the encounter's monsters are set up, before the fight's first roll (the board shows the move)",
+        ["WaterfallGiant: Creature.HpDisplay"] = "how its HP is shown (Steam Eruption's TriggerAboutToBlowState): read where its power calls it as its creature's store (OwnCreaturePrefix)",
+    };
+
+    /// <summary>
     /// What a monster does to its own move rules or itself through its base class (MonsterModel.SetMoveImmediate: Queen's Enrage when her
     /// Amalgam dies): an instance method of MonsterModel that isn't a question, a property or a show. A step like a command, named by its
     /// class and method.
@@ -883,6 +941,7 @@ public static class ProgramReader
         {
             var ops = flow.Ops;
             List<ProgramStep>? callback = null;
+            MethodBase? callbackFrom = null;
             for (var i = start; i < end; i++)
             {
                 var instruction = ops[i];
@@ -938,6 +997,8 @@ public static class ProgramReader
                     ProgramValue? Captured(ProgramValue value) => value is NamedValue { Name: var name } && flow.Captured(name) is { } stored ? stored : null;
                     var body = lambdaSteps.Select(step => step is StoreStep store ? store with { Value = store.Value.Map(Captured) } : step).ToList();
                     into.Add(new LoopStep(instruction.Offset, itemParameter, body) { Condition = condition, Items = flow.ReceiverValue(i, member.ParameterCount) });
+                    // The delegate made for it is this loop's body, not a callback left over.
+                    if (Equals(callbackFrom, eachLambda)) (callback, callbackFrom) = (null, null);
                     continue;
                 }
                 // A property set on a ForEach's item (r.CallForBackupCount = max): a store, "Item.TwoTailedRat.CallForBackupCount".
@@ -1071,6 +1132,16 @@ public static class ProgramReader
                     into.Add(new CardActionStep(instruction.Offset, member, flow.ReceiverValue(i, member.ParameterCount)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
                     continue;
                 }
+                // A property set on one of the game's objects that no reading above names (Test Subject's base.CombatState.RunState.ExtraFields.TestSubjectKills++,
+                // read where Adaptable's AfterDeath calls TriggerDeadState): an unknown step naming it, never nothing, unless it's reviewed as changing nothing a
+                // fight reads (OtherStoresOutsideTheFight: what's shown, the run's records).
+                if (IsHookModel && IsOtherStore(member) && flow.ReceiverValue(i, arguments: 1) is var storedOn && storedOn is not NamedValue { Name: "this" } && OwnVarName(flow.StoreReceiver(i)) == null
+                    && !IsOwnData(storedOn) && !IsMadeHere(storedOn))
+                {
+                    if (!OtherStoresOutsideTheFight.ContainsKey(OtherStoreKey(_card.Name, member)))
+                        into.Add(new UnknownStep(instruction.Offset, OtherStoreReason + member.DeclaringType + "." + member.Name[4..]) { Condition = condition });
+                    continue;
+                }
                 if (IsModelAction(member))
                 {
                     into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
@@ -1186,7 +1257,7 @@ public static class ProgramReader
                     if (Acts(inner))
                     {
                         if (callback != null) into.Add(new UnknownStep(instruction.Offset, "commands in a callback") { Condition = condition });
-                        callback = inner;
+                        (callback, callbackFrom) = (inner, lambdaBody);
                     }
                 }
             }
@@ -1433,6 +1504,21 @@ public static class ProgramReader
             {
                 for (var type = _card.BaseType; type != null; type = type.BaseType)
                     if (type.Name == nameof(MegaCrit.Sts2.Core.Models.MonsterModel)) return true;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// The code read is a hook's model's (a power, a relic, an enchantment, an orb, an affliction or a monster, or a method one of them calls): a store it
+        /// makes on another of the game's objects is a step or an unknown one (decision #429), never nothing. A card's play and a potion's use aren't yet.
+        /// </summary>
+        private bool IsHookModel
+        {
+            get
+            {
+                if (ForMonster || ForOwnersPower) return true;
+                for (var type = _card.BaseType; type != null; type = type.BaseType)
+                    if (type.Name is "PowerModel" or "RelicModel" or "EnchantmentModel" or "OrbModel" or "AfflictionModel" or nameof(MegaCrit.Sts2.Core.Models.MonsterModel)) return true;
                 return false;
             }
         }

@@ -117,9 +117,6 @@ public class HookWriteTests
         ["PossessStrengthPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Strength it took by creature (decision #326), as its Add",
         ["SurprisePower.AfterDeath: store Target"] = "the Heist it makes for each Thievery, its Target set before it's applied to the made Fat Gremlin: another model's value set (docs/TRACKER.md: Surprise)",
         ["SurprisePower.AfterDeath: changes GremlinMercNormal.MarkGoldStolen"] = "the made Fat Gremlin's note of the gold it holds, for the reward: nothing the fight reads",
-        ["SwordSagePower.AfterPowerAmountChanged: store BaseReplayCount"] = "each Sovereign Blade's replay count set outside a command (docs/TRACKER.md: Sword Sage)",
-        ["SwordSagePower.AfterCardEnteredCombat: store BaseReplayCount"] = "a Sovereign Blade's replay count set as it enters the fight, outside a command (docs/TRACKER.md: Sword Sage)",
-        ["SwordSagePower.AfterRemoved: store BaseReplayCount"] = "each Sovereign Blade's replay count set back outside a command (docs/TRACKER.md: Sword Sage)",
         ["UnsettlingLamp.BeforeCombatStart: data Clear"] = "its own data's card plays kept, cleared: kept in the hand-written model's Data (docs/TRACKER.md: a card play inside another)",
         ["UnsettlingLamp.BeforePowerAmountChanged: data Add"] = "its own data's card plays kept: kept in the hand-written model's Data, as its Clear",
         ["UnsettlingLamp.AfterCombatEnd: data Clear"] = "its own data's card plays kept, cleared as the fight ends: nothing after it reads them",
@@ -163,6 +160,43 @@ public class HookWriteTests
         Assert.True(stale.Count == 0, "reviewed drops neither branch's code makes any more:\n" + string.Join("\n", stale));
     }
 
+    [Fact]
+    public void TheTestSubjectsRunCountWhereAdaptableCallsItIsReviewedNotDropped()
+    {
+        // Adaptable's AfterDeath reads the Test Subject's TriggerDeadState where it calls it (decision #275): its store on the run's records
+        // (RunState.ExtraFields.TestSubjectKills++) is a reviewed store outside the fight (decision #429), so it's no write and no unknown step; its move
+        // switch is a step.
+        if (!File.Exists(BranchCode.BetaPath)) return;
+        var code = BranchCode.Of(BranchCode.BetaPath);
+        var adaptable = code.Assembly.GetTypes().Single(type => type.Name == nameof(MegaCrit.Sts2.Core.Models.Powers.AdaptablePower));
+        var hook = HookReader.Hooks(adaptable).Single(method => method.Name == nameof(HookName.AfterDeath));
+        var steps = ProgramReader.Read(adaptable, code.Read, hook.Name).All().ToList();
+        Assert.Contains(steps, step => step is CommandStep { Command.FullName: "MonsterModel.SetMoveImmediate" });
+        Assert.DoesNotContain(steps, step => step is SpireQoL.Procs.Programs.UnknownStep { Reason: var reason } && reason.StartsWith(ProgramReader.OtherStoreReason, StringComparison.Ordinal));
+        Assert.DoesNotContain(Writes(adaptable, ProgramReader.BodyOf(hook), code.Read), write => write == new Write("store", "TestSubjectKills"));
+        Assert.True(ProgramReader.OtherStoresOutsideTheFight.ContainsKey("TestSubject: ExtraRunFields.TestSubjectKills"));
+    }
+
+    [Fact]
+    public void EveryReviewedStoreOnAnotherObjectIsOneOnABranch()
+    {
+        // ProgramReader.OtherStoresOutsideTheFight (decision #429): each reviewed store is one the game's code makes, on beta or main.
+        if (!File.Exists(BranchCode.BetaPath) || !File.Exists(BranchCode.MainPath)) return;
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var code in new[] { BranchCode.Of(BranchCode.BetaPath), BranchCode.Of(BranchCode.MainPath) })
+            foreach (var type in code.Assembly.GetTypes().Where(type => type.Namespace?.StartsWith("MegaCrit.Sts2.Core.Models", StringComparison.Ordinal) == true))
+                foreach (var method in type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All)))
+                {
+                    List<CodeOp> ops;
+                    try { ops = code.Read(method); }
+                    catch { continue; }
+                    foreach (var instruction in ops)
+                        if (instruction.IsCall && instruction.Member is { } setter && ProgramReader.IsOtherStore(setter)) found.Add(ProgramReader.OtherStoreKey(Writer(method), setter));
+                }
+        var stale = ProgramReader.OtherStoresOutsideTheFight.Keys.Where(key => !found.Contains(key)).ToList();
+        Assert.True(stale.Count == 0, "reviewed stores on another object neither branch's code makes any more:\n" + string.Join("\n", stale));
+    }
+
     /// <summary>The writes with no step in every monster's moves and hooks and every hand-written model's hooks ("Class.Method: write"), and how many were scanned.</summary>
     private static (HashSet<string> Drops, int Checked) ScanMonstersAndHandWritten(BranchCode code) => code.Reading("round sixty-two's write scan", branchCode =>
     {
@@ -189,19 +223,26 @@ public class HookWriteTests
         steps.OfType<CommandStep>().Select(step => step.Command.FullName).Concat(steps.OfType<CardActionStep>().Select(step => step.Action.FullName)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// The scan sees a write the program has no step for: Vital Spark's AfterPowerAmountChanged sets each Tainted card's affliction amount
-    /// (item.Affliction.Amount = base.Amount), a property set on another of the game's objects that no store step reads (the reader takes it as
-    /// only shown, HookReader.ShownOnly, and doesn't run the hook); Panache's count of its own (DynamicVars["CardsLeft"].BaseValue--) is a store step of its state.
+    /// A store on another of the game's objects is a step (decision #429): Sword Sage's AfterPowerAmountChanged sets each Sovereign Blade's replay
+    /// count (BaseReplayCount), which its program has as an unknown step naming it, so the scan maps it; Vital Spark's sets each Tainted card's
+    /// affliction amount (item.Affliction.Amount = base.Amount), reviewed as shown only (ProgramReader.OtherStoresOutsideTheFight: a Tainted play is
+    /// Vital Spark's own AfterCardPlayed, by its own Amount), so it's no write; Panache's count of its own (DynamicVars["CardsLeft"].BaseValue--) is a
+    /// store step of its state.
     /// </summary>
     [Fact]
-    public void TheScanFindsAWriteWithNoStep()
+    public void AStoreOnAnotherObjectIsAStep()
     {
         if (!File.Exists(BranchCode.BetaPath)) return;
         var code = BranchCode.Of(BranchCode.BetaPath);
+        var swordSage = code.Assembly.GetTypes().Single(type => type.Name == PowerId.SwordSage.Name);
+        var changed = HookReader.Hooks(swordSage).Single(method => method.Name == nameof(HookName.AfterPowerAmountChanged));
+        var swordSageSteps = ProgramReader.Read(swordSage, code.Read, changed.Name).All().ToList();
+        Assert.Contains(swordSageSteps, step => step is SpireQoL.Procs.Programs.UnknownStep { Reason: ProgramReader.OtherStoreReason + "CardModel.BaseReplayCount" });
+        Assert.Contains(Writes(swordSage, ProgramReader.BodyOf(changed), code.Read), write => write == new Write("store", "BaseReplayCount") && Maps(write, swordSageSteps));
         var vitalSpark = code.Assembly.GetTypes().Single(type => type.Name == PowerId.VitalSpark.Name);
         var hook = HookReader.Hooks(vitalSpark).Single(method => method.Name == nameof(HookName.AfterPowerAmountChanged));
-        var steps = ProgramReader.Read(vitalSpark, code.Read, hook.Name).All().ToList();
-        Assert.Contains(Writes(vitalSpark, ProgramReader.BodyOf(hook), code.Read), write => write == new Write("store", "Amount") && !Maps(write, steps));
+        Assert.DoesNotContain(Writes(vitalSpark, ProgramReader.BodyOf(hook), code.Read), write => write == new Write("store", "Amount"));
+        Assert.DoesNotContain(ProgramReader.Read(vitalSpark, code.Read, hook.Name).All(), step => step is SpireQoL.Procs.Programs.UnknownStep);
         var panache = code.Assembly.GetTypes().Single(type => type.Name == PowerId.Panache.Name);
         var counted = HookReader.Hooks(panache).Single(method => method.Name == nameof(HookName.AfterCardPlayed));
         var panacheSteps = ProgramReader.Read(panache, code.Read, counted.Name).All().ToList();
@@ -232,7 +273,9 @@ public class HookWriteTests
             // A property its owner's monster's method sets on its own creature (Steam Eruption's base.Creature.HpDisplay: "Creature.HpDisplay").
             || step.Field == ProgramReader.OwnCreaturePrefix + write.Name
             // A power's own method a monster's code calls, read as its steps (decision #420): a store to that power's state ("Power.ReattachPower.Data.isReviving").
-            || step.Field.StartsWith(ProgramReader.OwnPowerPrefix, StringComparison.Ordinal) && step.Field.EndsWith("." + write.Name, StringComparison.Ordinal)),
+            || step.Field.StartsWith(ProgramReader.OwnPowerPrefix, StringComparison.Ordinal) && step.Field.EndsWith("." + write.Name, StringComparison.Ordinal))
+            // A store on another of the game's objects: an unknown step naming it (decision #429: Test Subject's run count read where Adaptable calls it).
+            || steps.OfType<SpireQoL.Procs.Programs.UnknownStep>().Any(step => step.Reason.StartsWith(ProgramReader.OtherStoreReason, StringComparison.Ordinal) && step.Reason.EndsWith("." + write.Name, StringComparison.Ordinal)),
         // A list's ForEach with a lambda the code makes is a loop over it, its body the lambda's steps (decision #416: Call for Backup's).
         "data" when write.Name == "ForEach" => steps.OfType<LoopStep>().Any(),
         "data" => steps.OfType<DataStep>().Any(step => step.Operation == write.Name) || steps.OfType<ParameterListStep>().Any(step => step.Operation == write.Name),
@@ -268,6 +311,9 @@ public class HookWriteTests
                     yield return new Write("changes", stepCall.FullName);
                     continue;
                 }
+                // A store on another of the game's objects reviewed as changing nothing a fight reads (decision #429): the reader makes no step of it.
+                if (instruction.IsCall && instruction.Member is { } setter && ProgramReader.IsOtherStore(setter)
+                    && ProgramReader.OtherStoresOutsideTheFight.ContainsKey(ProgramReader.OtherStoreKey(Writer(method), setter))) continue;
                 if (Of(type, own, instruction) is { } write) yield return write;
                 // A field set to its default through its address (ldflda, then initobj: Hardened Shell's damageReceivedThisTurn = default).
                 if (instruction.OpCode == OpCodes.Ldflda && index + 1 < ops.Count && ops[index + 1].OpCode == OpCodes.Initobj && instruction.Member is { } cleared
@@ -285,6 +331,14 @@ public class HookWriteTests
                 if (Called(type, own, member) is { } called && seen.Add(called)) queue.Enqueue((called, depth + 1));
             }
         }
+    }
+
+    /// <summary>The class whose code a method is (an async method's state machine, a lambda's closure: the class around them).</summary>
+    private static string Writer(MethodBase method)
+    {
+        var type = method.DeclaringType;
+        while (type is { DeclaringType: { } outer } && type.Name.StartsWith('<')) type = outer;
+        return type?.Name ?? "";
     }
 
     /// <summary>The code a call runs that's the class's own (or a base class's of the game's, or a static model helper of the game's).</summary>

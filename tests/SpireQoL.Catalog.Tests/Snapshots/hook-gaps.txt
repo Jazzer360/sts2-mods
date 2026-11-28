@@ -14,11 +14,12 @@ queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Eth
 card costs and keywords (cards' own hooks, Part B3): 2 classes, 1 alone: ChemicalX*, PhantomBladesPower
 a pick: 1 classes, 1 alone: StratagemPower*
 commands: AutoPlayFromDrawPile: 1 classes, 1 alone: LostLutePower*
-hooks: AfterCardEnteredCombat: 1 classes, 1 alone: SwordSagePower*
 hooks: the hand draw: 1 classes, 1 alone: Pocketwatch*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: TrashToTreasurePower*
 the fight's log (the history ledger, decision #191): 1 classes, 1 alone: UnmovablePower*
 the owner's energy: 1 classes, 1 alone: PaelsTears*
+commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn): 1 classes, 0 alone: SwordSagePower
+hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower
 queries: a creature's side or presence: 1 classes, 0 alone: SurroundedPower
 
 ## Classes, each hook body's gap in reading order
@@ -45,7 +46,7 @@ SmoggyPower: [a loop over items (creatures, cards)] AfterCardPlayed: gap: a loop
 StratagemPower: [a pick] AfterShuffle: gap: a pick
 SurprisePower: [another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionModel.Amount)] AfterDeath: gap: sets PowerModel.Target where the reader reads no store
 SurroundedPower: [a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place)] AfterDeath: gap: tests All(this.Owner.CombatState.HittableEnemies, e => e.HasPower<BackAttackLeftPower>()) | [its own data: a card or a play kept, a field used directly] BeforeCardPlayed: gap: tests cardPlay.Target | [queries: a creature's side or presence] BeforePotionUsed: gap: tests target
-SwordSagePower: [hooks: AfterCardEnteredCombat] AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat
+SwordSagePower: [hooks: AfterCardEnteredCombat] AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | [commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn)] AfterPowerAmountChanged: gap: the reader can't follow it: a store on another object: CardModel.BaseReplayCount
 TagTeamPower: [queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust)] ModifyCardPlayCount: gap: the value card.Owner.Creature
 TrashToTreasurePower: [orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first)] AfterCardGeneratedForCombat: gap: an orb made first
 UnceasingTop: [hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...)] AfterHandEmptied: gap: the simulator runs no read model's AfterHandEmptied

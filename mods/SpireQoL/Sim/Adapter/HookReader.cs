@@ -1125,7 +1125,7 @@ public static class HookReader
                 {
                     var program = ProgramReader.Read(_type, _read, hook.Name);
                     _stores = program.All().OfType<StoreStep>().ToList();
-                    if (program.Unknowns.FirstOrDefault() is { } unknown) return Gapped(hook.Name, new GapOf(ReaderCapability.ValueNotFollowed, "gap: the reader can't follow it: " + unknown));
+                    if (program.Unknowns.FirstOrDefault() is { } unknown) return Gapped(hook.Name, new GapOf(UnknownsCapability(unknown), "gap: the reader can't follow it: " + unknown));
                     if (OwnData(hook, program) is { } data) return Gapped(hook.Name, data);
                     foreach (var step in program.Steps) _ = Step(step).ToList();
                 }
@@ -1287,7 +1287,7 @@ public static class HookReader
             var program = hook.DeclaringType == _type ? ProgramReader.Read(_type, _read, hook.Name) : ProgramReader.ReadMethod(_type, hook, _read);
             _stores = program.All().OfType<StoreStep>().ToList();
             _body = program;
-            if (program.Unknowns.FirstOrDefault() is { } unknown) return (null, new GapOf(ReaderCapability.ValueNotFollowed, "gap: the reader can't follow it: " + unknown));
+            if (program.Unknowns.FirstOrDefault() is { } unknown) return (null, new GapOf(UnknownsCapability(unknown), "gap: the reader can't follow it: " + unknown));
             if (OwnData(hook, program) is { } data) return (null, data);
             var steps = new List<HookStep>();
             var placed = new List<(int Offset, int Index)>();
@@ -1892,6 +1892,14 @@ public static class HookReader
             return program.All().All(step => step is LoopStep)
                 && ops.Any(instruction => instruction.IsCall && instruction.Member is { } setter && ShownOnly.Contains(setter.DeclaringType + "." + setter.Name));
         }
+
+        /// <summary>
+        /// What an unknown step of the program needs: for a store on another of the game's objects (decision #429: "a store on another object:
+        /// CardModel.BaseReplayCount"), what a set on that class needs (SetOn); else a value the reader can't follow.
+        /// </summary>
+        private ReaderCapability UnknownsCapability(string unknown) =>
+            unknown.StartsWith(ProgramReader.OtherStoreReason, StringComparison.Ordinal) && unknown[ProgramReader.OtherStoreReason.Length..] is var stored && stored.LastIndexOf('.') is > 0 and var dot
+                ? SetOn(stored[..dot], call: false) : ReaderCapability.ValueNotFollowed;
 
         /// <summary>
         /// What setting a value on a game object of this class would need: a monster's own state (its flag, its next move), a card changed, or
