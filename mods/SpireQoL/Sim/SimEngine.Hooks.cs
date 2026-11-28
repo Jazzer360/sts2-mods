@@ -334,7 +334,7 @@ public static partial class SimEngine
             if (player.Died || player.Hp == int.MaxValue) return;
             var healed = state.MutablePlayer(creature);
             healed.Hp = (int)Math.Min(healed.MaxHp, (long)healed.Hp + amount);
-            TellHealed(state, creature, amount);
+            TellHpChanged(state, creature, amount);
             return;
         }
         if (state.Enemy(creature) is not { Alive: true } enemy) return;
@@ -344,18 +344,22 @@ public static partial class SimEngine
             return;
         }
         enemy.Hp = (int)Math.Min(max, (long)enemy.Hp + amount);
-        TellHealed(state, creature, amount);
+        TellHpChanged(state, creature, amount);
     }
 
     /// <summary>
-    /// Hook.AfterCurrentHpChanged as CreatureCmd.Heal tells it: <paramref name="creature"/> healed by <paramref name="amount"/> (above 0), the amount asked
-    /// however much it healed, to every listener (decision #342): a player's heal, and Osty's (his heal and a summon's: Red Skull asks its owner's HP on any
-    /// creature's change).
+    /// Hook.AfterCurrentHpChanged: <paramref name="creature"/>'s HP changed by <paramref name="delta"/>, told to every listener in the game's order
+    /// (decision #424), wherever the game tells it: a damage result's HP lost (CreatureCmd.Damage's results loop, -UnblockedDamage, before
+    /// AfterDamageGiven), a kill's (CreatureCmd.Kill: all the HP left, before the death's hooks), a heal's amount asked however much it healed
+    /// (CreatureCmd.Heal, decision #342), and an HP set (CreatureCmd.SetCurrentHp: the new HP less the old). Any creature's: an enemy's, a player's, a
+    /// pet's (Red Skull asks its owner's HP on any change; Necro Mastery acts on its Osty's loss). Nothing is told of 0, and a fight with no listener
+    /// does no work here. An enemy's own powers hear its change though it died of it (the game kills it after the hooks).
     /// </summary>
-    internal static void TellHealed(SimState state, int creature, int amount)
+    internal static void TellHpChanged(SimState state, int creature, int delta)
     {
-        foreach (var (model, owner) in Listeners(state))
-            if (model.Overrides(nameof(SimModel.AfterCurrentHpChanged))) model.AfterCurrentHpChanged(state, owner, creature, amount);
+        if (delta == 0 || !Listens(state, nameof(SimModel.AfterCurrentHpChanged))) return;
+        foreach (var (model, owner) in Who.IsEnemy(creature) ? ListenersWith(state, creature) : Listeners(state))
+            if (model.Overrides(nameof(SimModel.AfterCurrentHpChanged))) model.AfterCurrentHpChanged(state, owner, creature, delta);
     }
 
     /// <summary>A power's amount down by one, gone at 0 (PowerCmd.Decrement: PowerCmd.ModifyAmount, then PowerCmd.Remove once ShouldRemoveDueToAmount).</summary>

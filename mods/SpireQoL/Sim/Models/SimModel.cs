@@ -452,7 +452,7 @@ public abstract class SimModel
     {
         nameof(ModifyDamageCap), nameof(BeforeDamageReceived), nameof(AfterBlockBroken), nameof(ModifyHpLostBeforeOsty),
         nameof(ModifyHpLostBeforeOstyLate), nameof(ModifyHpLostAfterOsty), nameof(ModifyHpLostAfterOstyLate),
-        nameof(AfterModifyingHpLost), nameof(AfterDamageGiven), nameof(AfterDamageReceived),
+        nameof(AfterModifyingHpLost), nameof(AfterDamageGiven), nameof(AfterDamageReceived), nameof(AfterCurrentHpChanged),
     };
 
     /// <summary>It overrides this hook (by name): the engine skips models that don't listen to a hook.</summary>
@@ -547,8 +547,8 @@ public abstract class SimModel
     public virtual void AfterDamageGiven(SimState state, int owner, DamageEvent hit) { }
     public virtual void AfterDamageReceived(SimState state, int owner, DamageEvent hit) { }
     /// <summary>
-    /// Hook.AfterCurrentHpChanged as a heal tells it (CreatureCmd.Heal, its amount asked when above 0, however much it healed: decision #342): a card's,
-    /// a potion's, a max HP gain's heal. A hit's HP loss is told to AfterDamageReceived (each model's reaction to a loss lives there).
+    /// Hook.AfterCurrentHpChanged: <paramref name="creature"/>'s HP changed by <paramref name="delta"/> (SimEngine.TellHpChanged, decision #424): a damage
+    /// result's loss (inside the damage, before AfterDamageGiven), a kill's, a heal's amount asked (decision #342), an HP set. Runs on the state given.
     /// </summary>
     public virtual void AfterCurrentHpChanged(SimState state, int owner, int creature, int delta) { }
     /// <summary>A creature's block went from above 0 to 0 (AfterBlockBroken: Burrowed).</summary>
@@ -630,8 +630,6 @@ public abstract class SimModel
     public virtual IEnumerable<SimState> AfterPlayerTurnStartEarly(SimState state, int owner, int player) => One(state);
     public virtual IEnumerable<SimState> AfterPlayerTurnStart(SimState state, int owner, int player) => One(state);
     public virtual IEnumerable<SimState> AfterPlayerTurnStartLate(SimState state, int owner, int player) => One(state);
-    /// <summary>A player's Osty lost HP (AfterCurrentHpChanged with a loss on Osty): Necro Mastery. Runs inside the damage.</summary>
-    public virtual void AfterOstyHpLost(SimState state, int owner, int player, int lost) { }
     /// <summary>Hook.ModifySummonAmount: a summon's amount for <paramref name="summoner"/> as this listener leaves it (OstyCmd.Summon). Pure.</summary>
     public virtual decimal ModifySummonAmount(SimState state, int owner, int summoner, decimal amount) => amount;
     /// <summary>Hook.AfterSummon: <paramref name="summoner"/> summoned <paramref name="amount"/> (OstyCmd.Summon's last step).</summary>

@@ -86,23 +86,10 @@ public sealed class RedSkull : SimModel
             : SimEngine.RelicsOf(state, owner)[ThisRelic];
 
     /// <summary>
-    /// RedSkull.AfterCurrentHpChanged (ModifyStrengthIfNecessary): HP lost to its threshold or below (amount) gives its Strength at once,
-    /// once (StrengthApplied: Data), so a hit after it in the same play has it (Hemokinesis' own HP cost, then its attack). A dev review
-    /// report: Hemokinesis at 42/80 hit for 28, predicted 24.
-    /// </summary>
-    public override void AfterDamageReceived(SimState state, int owner, DamageEvent hit)
-    {
-        if (hit.Target != owner || hit.Unblocked <= 0 || !Who.IsPlayer(owner) || state.Player(owner) is not { } player || player.Hp == int.MaxValue) return;
-        var relics = SimEngine.RelicsOf(state, owner);
-        if (relics.DataOf(ThisRelic) != 0 || player.Hp > Threshold(state, owner, player)) return;
-        SimEngine.SetRelics(state, owner, relics.With(ThisRelic, relics[ThisRelic], StrengthGiven));
-        SimEngine.ApplyInHit(state, owner, owner, PowerId.Strength, SimEngine.Var(state, owner, Name, "StrengthPower", fallback: 3), debuff: false);
-    }
-
-    /// <summary>
-    /// RedSkull.AfterCurrentHpChanged as a heal tells it (any creature's: ModifyStrengthIfNecessary asks its owner's HP, decision #342): its owner's HP
-    /// back above its threshold with its Strength given takes the Strength off (PowerCmd.Apply of minus it) and clears StrengthApplied, so a later
-    /// hit loses it; at or below with none given, gives it.
+    /// RedSkull.AfterCurrentHpChanged (ModifyStrengthIfNecessary), on any creature's HP change (decision #424: a hit's, a heal's, a kill's, an HP set; it
+    /// asks its owner's HP, decision #342): its owner's HP at its threshold or below with no Strength given gives it at once (StrengthApplied: Data),
+    /// so a hit after it in the same play has it (Hemokinesis' own HP cost, then its attack: a dev review report, Hemokinesis at 42/80 hit for 28,
+    /// predicted 24); back above it with its Strength given takes the Strength off (PowerCmd.Apply of minus it) and clears StrengthApplied.
     /// </summary>
     public override void AfterCurrentHpChanged(SimState state, int owner, int creature, int delta)
     {

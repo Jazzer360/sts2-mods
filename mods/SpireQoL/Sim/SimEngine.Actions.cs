@@ -1373,7 +1373,7 @@ public static partial class SimEngine
 
     /// <summary>
     /// CreatureCmd.SetMaxHp / SetMaxAndCurrentHp of a move (MoveSetHpAction, decision #417): each living enemy's max HP set (Creature.SetMaxHpInternal: none
-    /// below 0, its HP no more than it), then with Current its HP (SetCurrentHp: AfterCurrentHpChanged told a rise, as a heal's is); at 0 it dies (KillEach).
+    /// below 0, its HP no more than it), then with Current its HP (SetCurrentHp: AfterCurrentHpChanged told its change, TellHpChanged); at 0 it dies (KillEach).
     /// One whose max HP isn't read, or a dead one brought back, isn't followed. A projection follows no one's HP (decision #308).
     /// </summary>
     private static void MoveSetHp(SimState state, MoveSetHpAction set)
@@ -1387,12 +1387,12 @@ public static partial class SimEngine
                 state.Unmodelled ??= enemy.Alive ? $"{enemy.Name}'s max HP isn't read, and a move sets it" : $"a move sets the HP of {enemy.Name}, which is dead";
                 continue;
             }
+            // Creature.SetMaxHpInternal lowers the HP to the max with nothing told; CreatureCmd.SetCurrentHp then tells the change it makes.
             enemy.MaxHp = Math.Max(0, set.Amount);
-            var before = enemy.Hp;
             enemy.Hp = Math.Min(enemy.Hp, enemy.MaxHp.Value);
+            var before = enemy.Hp;
             if (set.Current) enemy.Hp = Math.Min(set.Amount, enemy.MaxHp.Value);
-            if (enemy.Hp > before) TellHealed(state, id, enemy.Hp - before);
-            else if (enemy.Hp < before) state.Unmodelled ??= $"a move lowers {enemy.Name}'s HP by setting it, which the simulator doesn't tell the HP listeners of";
+            TellHpChanged(state, id, enemy.Hp - before);
             if (enemy.Hp <= 0) KillEach(state, new[] { id }, enemy.Name);
         }
     }

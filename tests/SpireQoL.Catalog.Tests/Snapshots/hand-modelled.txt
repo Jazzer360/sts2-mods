@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 35 engine rules naming 197 game methods; 3 adapter rules; 32 hand-written models.
+# 36 engine rules naming 197 game methods; 3 adapter rules; 32 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -102,7 +102,10 @@ An attack's results (decision #421): each damage result of its hits, kept while 
   simulator: SimEngine.RecordAttackResult
 A heal: up to max HP
   game: CreatureCmd.Heal, Creature.HealInternal
-  simulator: SimEngine.Heal, SimEngine.TellHealed
+  simulator: SimEngine.Heal
+An HP change told to its listeners (decision #424): a damage result's HP lost, a kill's, a heal's amount asked, an HP set, each where the game tells it
+  game: Hook.AfterCurrentHpChanged, CreatureCmd.Damage, CreatureCmd.KillWithoutCheckingWinCondition, CreatureCmd.Heal, CreatureCmd.SetCurrentHp
+  simulator: SimEngine.TellHpChanged, SimEngine.TellPrevented
 The fight's log: what each event adds, the counts the questions to it read
   game: CombatHistory.Add
   simulator: SimEngine.Record, SimEngine.HistoryCount, SimEngine.RecordCardEvent, SimEngine.RecordPlay, SimEngine.DrawnType, SimEngine.RecordDamageReceived, SimEngine.TurnCountsStartOver
@@ -141,7 +144,7 @@ ImpaledPowerOther: no game class by its name (the simulator's own)
 LostLutePower: LostLutePower.AfterCardPlayed (beta only)
   model: AfterCardPlayed
 NecroMasteryPower: NecroMasteryPower.AfterCurrentHpChanged
-  model: AfterOstyHpLost
+  model: AfterCurrentHpChanged
 PaelsEye: PaelsEye.AfterCombatEnd, PaelsEye.AfterObtained, PaelsEye.AfterSideTurnStart, PaelsEye.AfterTakingExtraTurn, PaelsEye.BeforeCardPlayed, PaelsEye.BeforeSideTurnEndEarly, PaelsEye.ShouldTakeExtraTurnEarly (beta only)
   model: BeforeCardPlayed, BeforeSideTurnEndEarly, MayActOnTheEnemiesSide, ShouldTakeExtraTurnEarly
 PaelsTears: PaelsTears.AfterCombatEnd, PaelsTears.AfterSideTurnStart, PaelsTears.BeforeSideTurnEnd
@@ -157,7 +160,7 @@ PossessSpeedPower: PossessSpeedPower.AfterDeath, PossessSpeedPower.AfterPowerAmo
 PossessStrengthPower: PossessStrengthPower.AfterDeath, PossessStrengthPower.AfterPowerAmountChanged, PossessStrengthPower.InitInternalData
   model: nothing it overrides
 RedSkull: RedSkull.AfterCombatEnd, RedSkull.AfterCurrentHpChanged, RedSkull.AfterRoomEntered
-  model: AfterCurrentHpChanged, AfterDamageReceived, OutcomeTab
+  model: AfterCurrentHpChanged, OutcomeTab
 Regret: no game class by its name (the simulator's own)
   model: BeforeSideTurnEnd, MayActOnTheEnemiesSide
 SandpitPower: SandpitPower.AfterApplied, SandpitPower.AfterCreatureAddedToCombat, SandpitPower.AfterOstyRevived, SandpitPower.AfterPowerAmountChanged, SandpitPower.AfterRemoved, SandpitPower.AfterSideTurnStartLate, SandpitPower.BeforeSideTurnEnd

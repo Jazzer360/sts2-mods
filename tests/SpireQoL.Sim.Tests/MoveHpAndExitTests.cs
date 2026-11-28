@@ -43,8 +43,20 @@ public class MoveHpAndExitTests
     [Fact]
     public void SettingMaxHpLowersTheHpAboveIt()
     {
+        // Creature.SetMaxHpInternal lowers the HP to the max with nothing told (CreatureCmd.SetMaxHp tells no HP change): known, not a gap.
         var branch = Assert.Single(SimEngine.Run(Fight(Mover(id: 0, hp: 60, maxHp: 70, new MoveSetHpAction(Amount: 40, To: new[] { 0 }, Current: false)))).Branches);
+        Assert.Null(branch.Unmodelled);
         Assert.Equal((40, 40), (branch.Enemy(id: 0)!.MaxHp!.Value, branch.Enemy(id: 0)!.Hp));
+    }
+
+    [Fact]
+    public void SettingTheHpLowerIsToldAsItsChange()
+    {
+        // CreatureCmd.SetMaxAndCurrentHp to 25 from 60 of 70: SetCurrentHp tells Hook.AfterCurrentHpChanged its change (-35, decision #424), so a lower
+        // HP set is known, as a heal is.
+        var branch = Assert.Single(SimEngine.Run(Fight(Mover(id: 0, hp: 60, maxHp: 70, new MoveSetHpAction(Amount: 25, To: new[] { 0 }, Current: true)))).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal((25, 25), (branch.Enemy(id: 0)!.MaxHp!.Value, branch.Enemy(id: 0)!.Hp));
     }
 
     [Fact]

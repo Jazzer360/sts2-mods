@@ -259,10 +259,10 @@ public sealed class WitheringPresencePower : ProcModel
 public sealed class NecroMasteryPower : ProcModel
 {
     public override TabKind? Tab => TabKind.Damage;
-    public override void AfterOstyHpLost(SimState state, int owner, int player, int lost)
+    public override void AfterCurrentHpChanged(SimState state, int owner, int creature, int delta)
     {
-        if (player != owner || lost <= 0) return;
-        SimEngine.ProcDamageAll(state, owner, Name, lost * Amount(state, owner), SimProps.Unblockable | Unpowered);
+        if (delta >= 0 || creature != Who.OstyOf(owner)) return;
+        SimEngine.ProcDamageAll(state, owner, Name, -delta * Amount(state, owner), SimProps.Unblockable | Unpowered);
     }
 }
 

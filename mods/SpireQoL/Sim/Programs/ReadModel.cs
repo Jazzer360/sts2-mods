@@ -520,7 +520,8 @@ public sealed class ReadModel : SimModel
             // A power an attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play too (decision #228).
             // A play that changes the state its damage term reads (Slow's SlowAmount++ on every card) acts on that play too (decision #229).
             var acts = step is DrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or StunStep or MonsterStateStep or KillStep or KillEachStep
-                || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep                // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
+                || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep
+                // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
             // An enchantment's effects are its card's (no tab of its own, nothing in the play log: its card's play shows them).
             var fires = firstRound && acts && Spec.Kind != ModelKind.Enchantment && !firing.Any(earlier => Equals(earlier.When, step.When));
@@ -2203,7 +2204,10 @@ public sealed class ReadModel : SimModel
                     var hp = (int)Math.Clamp(amount(in args), 0m, int.MaxValue);
                     if (args.State.Forecasting) return One(args.State); // a projection follows no one's HP (decision #308)
                     if (!enemy.Alive && hp > 0) enemy.Revived = true;
+                    // CreatureCmd.SetCurrentHp tells the change it makes (decision #424).
+                    var before = Math.Max(0, enemy.Hp);
                     enemy.Hp = hp;
+                    SimEngine.TellHpChanged(args.State, enemy.Id, hp - before);
                     return One(args.State);
                 };
             }
@@ -2261,7 +2265,10 @@ public sealed class ReadModel : SimModel
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     if (args.State.Forecasting) return One(args.State); // a projection follows no one's death (decision #308)
                     enemy.KilledByItsPower = true;
+                    // CreatureCmd.Kill: all the HP it had is lost, told (decision #424).
+                    var hpLeft = Math.Max(0, enemy.Hp);
                     enemy.Hp = 0;
+                    SimEngine.TellHpChanged(args.State, enemy.Id, -hpLeft);
                     return One(args.State);
                 };
             case FreeInHandStep:

@@ -4,14 +4,14 @@ namespace SpireQoL.Sim;
 public static partial class SimEngine
 {
     /// <summary>
-    /// A player's Osty loses HP (a hit he takes for them, Thorns on his attack, his death): AfterCurrentHpChanged with a loss, for
-    /// every listener (Necro Mastery). Returns the HP he lost.
+    /// A player's Osty killed (CreatureCmd.Kill: Sacrifice's): all his HP lost, Hook.AfterCurrentHpChanged told it (Necro Mastery), then his
+    /// death. Returns the HP he lost.
     /// </summary>
     internal static int OstyLoses(SimState state, int player, int amount)
     {
         var lost = OstyDrops(state, player, amount);
         if (lost <= 0) return 0;
-        foreach (var (model, o) in Listeners(state)) model.AfterOstyHpLost(state, o, player, lost);
+        TellHpChanged(state, Who.OstyOf(player), -lost);
         OstyDeath(state, player);
         AllyDeaths(state);
         return lost;
@@ -38,7 +38,7 @@ public static partial class SimEngine
     /// </summary>
     private static void TellOstyHit(SimState state, int player, int? dealer, SimProps props, SimCard? card, int lost, bool killed)
     {
-        if (lost > 0) foreach (var (model, o) in Listeners(state)) model.AfterOstyHpLost(state, o, player, lost);
+        TellHpChanged(state, Who.OstyOf(player), -lost);
         RecordAttackResult(state, Who.OstyOf(player), lost);
         if (Listeners(state).Count > 0)
         {
@@ -64,7 +64,7 @@ public static partial class SimEngine
     /// listener's, in order; none at 0); then Osty alive gains that much max HP and is healed by it (CreatureCmd.GainMaxHp: SetMaxHp, then Heal), Osty
     /// dead is revived (his max HP set to it, healed by it: CreatureCmd.SetMaxHp, Heal) and Hook.AfterOstyRevived told, and a player with no Osty
     /// yet gets one (PlayerCmd.AddPet, Die For You on him, then the same max HP and heal); then the fight's log records the summon
-    /// (CombatHistory.Summoned) and Hook.AfterSummon is told. A heal of Osty tells AfterCurrentHpChanged a gain (TellHealed): Necro Mastery acts on a loss
+    /// (CombatHistory.Summoned) and Hook.AfterSummon is told. A heal of Osty tells AfterCurrentHpChanged a gain (TellHpChanged): Necro Mastery acts on a loss
     /// only, Red Skull on its owner's HP. <paramref name="log"/>: a read model's summon logs its tab's amount under its name (Devour Life, Sic 'Em),
     /// as its firing (<paramref name="firing"/>) or more of one.
     /// </summary>
@@ -93,7 +93,7 @@ public static partial class SimEngine
             summoner.OstyHp = summoned;
         }
         // The heal by it (CreatureCmd.Heal) tells AfterCurrentHpChanged his gain.
-        if (summoned > 0) TellHealed(state, Who.OstyOf(player), summoned);
+        if (summoned > 0) TellHpChanged(state, Who.OstyOf(player), summoned);
         if (log != null && firing) state.LogFired(log, summoned, logOwner ?? player);
         else if (log != null) state.LogAmount(log, summoned, logOwner ?? player);
         IEnumerable<SimState> states = new[] { state };
@@ -113,14 +113,14 @@ public static partial class SimEngine
 
     /// <summary>
     /// CreatureCmd.Heal of a player's Osty: up to his max HP, from 0 too (Creature.HealInternal sets his HP; a dead Osty comes back), then
-    /// Hook.AfterCurrentHpChanged told his gain (TellHealed). A player with no Osty has nothing to heal.
+    /// Hook.AfterCurrentHpChanged told his gain (TellHpChanged). A player with no Osty has nothing to heal.
     /// </summary>
     internal static void HealOsty(SimState state, int player, int amount)
     {
         if (amount <= 0 || state.Player(player) is not { OstyShields: true }) return;
         var healed = state.MutablePlayer(player);
         healed.OstyHp = (int)Math.Min(healed.OstyMaxHp, (long)healed.OstyHp + amount);
-        TellHealed(state, Who.OstyOf(player), amount);
+        TellHpChanged(state, Who.OstyOf(player), amount);
     }
 
     private static void RunHeal(BranchSet branches, HealAction heal) => branches.Do(branch =>
@@ -219,7 +219,13 @@ public static partial class SimEngine
 
     private static void RunExecute(BranchSet branches, ExecuteAction ex) => branches.Do(branch =>
     {
-        if (branch.Enemy(branch.CurrentPlay?.Target ?? Who.None) is { Alive: true } enemy && enemy.Hp <= ex.Threshold) enemy.Hp = 0;
+        // CreatureCmd.SetCurrentHp of it to 0 (Judgement's): its HP lost told (decision #424), then its death.
+        if (branch.Enemy(branch.CurrentPlay?.Target ?? Who.None) is { Alive: true } enemy && enemy.Hp <= ex.Threshold)
+        {
+            var hp = enemy.Hp;
+            enemy.Hp = 0;
+            TellHpChanged(branch, enemy.Id, -hp);
+        }
         AllyDeaths(branch);
     });
 }

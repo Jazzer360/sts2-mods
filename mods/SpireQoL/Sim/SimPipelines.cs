@@ -31,6 +31,7 @@ public static class SimPipelines
             "AfterModifyingHpLostBeforeOsty",   // ...then the results applied, the sources that changed it told (TellHpLoss)...
             "AfterModifyingHpLostAfterOsty",    // ...BeforeOsty's, then AfterOsty's
             "AfterBlockBroken",                 // Burrowed, Hand Drill
+            "AfterCurrentHpChanged",            // its HP lost (TellHpChanged: Red Skull asks its owner's HP on any change)
             "AfterDamageGiven",
             "AfterDamageReceived",
             "AfterDeath",                       // AllyDeaths, in the caller
@@ -46,9 +47,9 @@ public static class SimPipelines
             "AfterModifyingHpLostAfterOsty",
             "ShouldDie",                        // Lose: Fairy in a Bottle, Lizard Tail...
             "AfterPreventingDeath",             // ...heal from 0
-            "AfterDamageGiven",                 // the results loop: the player's (PlayerDamaged), then Osty's (TellOstyHit; main: Osty's first)...
+            "AfterCurrentHpChanged",            // the results loop: the player's (PlayerDamaged: its HP lost), then Osty's (TellOstyHit; main: Osty's first)...
+            "AfterDamageGiven",                 // ...each result's hooks in turn...
             "AfterDamageReceived",              // every listener's in order (Flame Barrier and Reflect, read from their code)
-            "AfterCurrentHpChanged",            // ...Osty's HP loss (TellOstyHit: Necro Mastery)
         }),
         new("AttackCommand.Execute", "AttackCommand.Execute", "SimEngine.RunAttack", new[]
         {

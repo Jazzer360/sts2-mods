@@ -587,6 +587,8 @@ public static partial class SimEngine
     {
         var enemy = result.Enemy;
         if (result.BlockBroken) foreach (var (model, o) in ListenersWith(state, enemy.Id)) model.AfterBlockBroken(state, o, enemy.Id, result.Dealer);
+        // Its HP lost (the result's UnblockedDamage: no more than it had), told before the damage hooks (decision #424).
+        TellHpChanged(state, enemy.Id, -(result.Hit.Total - result.Hit.Blocked));
         foreach (var (m, o) in ListenersWith(state, enemy.Id)) m.AfterDamageGiven(state, o, result.Hit);
         // A target the hit killed isn't told it (CreatureCmd.Damage: `!WasTargetKilled || !IsDead`, else it's among the killed), on both branches.
         if (result.Hit.Killed && !enemy.Alive) return;
@@ -918,11 +920,13 @@ public static partial class SimEngine
     /// Reflect hit back...), told of the player's result whatever it came to: CreatureCmd.Damage tells every result, one Wuppy, Osty or the HP-loss
     /// pipeline left at 0 included (its results loop). The fight's log has it already (RecordDamageReceived).
     /// </summary>
-    private static void PlayerDamaged(SimState state, int player, int? dealer, SimProps props, int blocked, int lost, SimCard? card, bool fullyBlocked)
+    /// <param name="hpLost">The HP their result took (its UnblockedDamage), told to Hook.AfterCurrentHpChanged first.</param>
+    private static void PlayerDamaged(SimState state, int player, int? dealer, SimProps props, int blocked, int lost, SimCard? card, bool fullyBlocked, int hpLost)
     {
         RecordAttackResult(state, player, lost);
         var listeners = Listeners(state);
         if (listeners.Count == 0) return;
+        TellHpChanged(state, player, -hpLost);
         var hit = new DamageEvent(dealer, player, props, card, blocked + lost, blocked, lost, Killed: false, fullyBlocked);
         foreach (var (model, o) in listeners) model.AfterDamageGiven(state, o, hit);
         foreach (var (simModel, o) in Listeners(state)) simModel.AfterDamageReceived(state, o, hit);
@@ -1008,6 +1012,8 @@ public static partial class SimEngine
         simPlayer = state.MutablePlayer(player);
         simPlayer.OstyTaken += toOsty;
         if (!unblockable) simPlayer.Through += through - toOsty;
+        // The HP the player's result took (its UnblockedDamage: no more than they had; all of it where their HP isn't known).
+        var hpLost = simPlayer.Hp == int.MaxValue || simPlayer.Died ? lost : Math.Min(lost, Math.Max(0, simPlayer.Hp));
         Lose(state, player, lost);
         TellHpLoss(state, new HpLossNotes(null, hpLoss.OverkillAfterOsty));
         if (unblockable) state.MutablePlayer(player).UnblockableTaken += lost;
@@ -1022,7 +1028,7 @@ public static partial class SimEngine
         if (redirect && !ostyFirst) RecordOstyHit(state, player, props, toOsty);
         if (ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
         // DamageResult.WasFullyBlocked: not Unblockable, block before it or block that took some, no HP lost past the pipeline (Osty's when he takes it).
-        PlayerDamaged(state, player, dealer, props, blocked, lost, card, fullyBlocked: !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0);
+        PlayerDamaged(state, player, dealer, props, blocked, lost, card, fullyBlocked: !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0, hpLost);
         if (preBlock != Who.None) PetDamaged(state, preBlock, dealer, props, card, toPreBlock, preBlockKilled);
         if (redirect && !ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
         return new PlayerHit(past, blocked, toOsty, lost);
@@ -1052,13 +1058,13 @@ public static partial class SimEngine
 
     /// <summary>
     /// A pet's own result of a damage redirected to it before its player's block (Wuppy's), told once the results are applied, as CreatureCmd.Damage's
-    /// results loop tells each: AfterDamageGiven, then AfterDamageReceived unless it killed it. (Hook.AfterCurrentHpChanged with its loss: the Wuppy
-    /// relic keeps its counter from it, which nothing a simulation reads.)
+    /// results loop tells each: Hook.AfterCurrentHpChanged with its loss, AfterDamageGiven, then AfterDamageReceived unless it killed it.
     /// </summary>
     private static void PetDamaged(SimState state, int pet, int? dealer, SimProps props, SimCard? card, int lost, bool killed)
     {
         RecordAttackResult(state, pet, lost);
         if (Listeners(state).Count == 0) return;
+        TellHpChanged(state, pet, -lost);
         var hit = new DamageEvent(dealer, pet, props, card, lost, Blocked: 0, Unblocked: lost, Killed: killed);
         foreach (var (model, owner) in Listeners(state)) model.AfterDamageGiven(state, owner, hit);
         if (!killed) foreach (var (model, owner) in Listeners(state)) model.AfterDamageReceived(state, owner, hit);
@@ -1104,6 +1110,15 @@ public static partial class SimEngine
         simPlayer.Hp -= lost;
         if (simPlayer.Hp > 0) return;
         AtZero(simPlayer, forced: false);
+        TellPrevented(state, player);
+    }
+
+    /// <summary>
+    /// A death held back heals its player (Fairy in a Bottle's and Lizard Tail's CreatureCmd.Heal): Hook.AfterCurrentHpChanged told the HP it gave them.
+    /// </summary>
+    private static void TellPrevented(SimState state, int player)
+    {
+        if (state.Player(player) is { Died: false, Hp: > 0 } saved) TellHpChanged(state, player, saved.Hp);
     }
 
     /// <summary>
@@ -1116,9 +1131,13 @@ public static partial class SimEngine
         if (state.Forecasting) return; // a projection follows no one's death (decision #308)
         var simPlayer = state.MutablePlayer(player);
         if (simPlayer.Died) return;
-        if (simPlayer.Hp != int.MaxValue) simPlayer.Taken += Math.Max(0, simPlayer.Hp);
+        var hp = simPlayer.Hp;
+        if (hp != int.MaxValue) simPlayer.Taken += Math.Max(0, hp);
         simPlayer.Hp = 0;
-        AtZero(simPlayer, forced);
+        // Creature.LoseHpInternal of all their HP, told (decision #424), before the death's check.
+        if (hp != int.MaxValue && hp > 0) TellHpChanged(state, player, -hp);
+        AtZero(state.MutablePlayer(player), forced);
+        TellPrevented(state, player);
     }
 
     /// <summary>
@@ -1136,7 +1155,9 @@ public static partial class SimEngine
             else if (Who.IsPlayer(creature)) KillPlayer(state, creature, forced: false);
             else if (state.Enemy(creature) is { Alive: true } enemy)
             {
+                var hp = enemy.Hp;
                 enemy.Hp = 0;
+                TellHpChanged(state, creature, -hp);
                 AllyDeaths(state);
             }
         }
@@ -1758,7 +1779,13 @@ public static partial class SimEngine
             }
             var left = state.Enemies.Where(enemy => enemy.Alive).ToList();
             if (mainDied && left.Count > 0 && left.All(enemy => PowersOf(state, enemy.Id).Has(PowerId.Minion)))
-                foreach (var minion in left) minion.Hp = 0;
+                foreach (var minion in left)
+                {
+                    // CreatureCmd.Kill of each: all its HP lost, told (decision #424).
+                    var hp = minion.Hp;
+                    minion.Hp = 0;
+                    TellHpChanged(state, minion.Id, -hp);
+                }
         } while (handled);
     }
 
