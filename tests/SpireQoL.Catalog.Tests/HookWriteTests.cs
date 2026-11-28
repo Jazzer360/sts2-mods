@@ -39,7 +39,7 @@ public class HookWriteTests
     private static readonly HashSet<string> Queries = new(StringComparer.Ordinal)
     {
         "Contains", "ContainsKey", "ContainsValue", "TryGetValue", "get_Count", "get_Item", "get_Keys", "get_Values", "GetEnumerator", "IndexOf", "Peek", "ToArray",
-        "MoveNext", "get_Current", "Dispose",
+        "MoveNext", "get_Current", "Dispose", "Deconstruct", "FindIndex",
     };
 
     [Theory]
@@ -100,6 +100,95 @@ public class HookWriteTests
     }
 
     /// <summary>
+    /// What a hand-written model's hook changes that its program has no step for, and why it's no silent drop: each is what keeps that class
+    /// hand-written (docs/TRACKER.md section 22), so a reading of it has to give it a step first. Keyed "Class.Hook: write".
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> HandWrittenDrops = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["FeralPower.ModifyCardPlayResultLocation: store pileType"] = "a field of the location it returns, set on its copy: read with its returns (ProgramReader.ReadReturnedWays), and hand-written for its play's energy (resources.EnergyValue)",
+        ["FeralPower.ModifyCardPlayResultLocation: store position"] = "a field of the location it returns, set on its copy: read with its returns, as pileType",
+        ["FeralPower.ModifyCardPlayResultLocation: store player"] = "a field of the location it returns, set on its copy: read with its returns, as pileType",
+        ["PhantomBladesPower.TryModifyKeywordsInCombat: data Add"] = "Retain added to the keywords a Try hook is given: no read model runs TryModifyKeywordsInCombat (a Shiv's keywords are read live)",
+        ["PhantomBladesPower.AfterApplied: changes CardModel.InvokeKeywordsChanged"] = "it only tells its Shivs their keywords changed, for the card's looks: nothing a fight reads",
+        ["PhantomBladesPower.AfterRemoved: changes CardModel.InvokeKeywordsChanged"] = "it only tells its Shivs their keywords changed, for the card's looks: nothing a fight reads",
+        ["PossessSpeedPower.AfterPowerAmountChanged: data Add"] = "its own data's dictionary of the Dexterity it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature",
+        ["PossessSpeedPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Dexterity it took by creature (decision #326), as its Add",
+        ["PossessStrengthPower.AfterPowerAmountChanged: data Add"] = "its own data's dictionary of the Strength it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature",
+        ["PossessStrengthPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Strength it took by creature (decision #326), as its Add",
+        ["SurprisePower.AfterDeath: store Target"] = "the Heist it makes for each Thievery, its Target set before it's applied to the made Fat Gremlin: another model's value set (docs/TRACKER.md: Surprise)",
+        ["SurprisePower.AfterDeath: changes GremlinMercNormal.MarkGoldStolen"] = "the made Fat Gremlin's note of the gold it holds, for the reward: nothing the fight reads",
+        ["SwordSagePower.AfterPowerAmountChanged: store BaseReplayCount"] = "each Sovereign Blade's replay count set outside a command (docs/TRACKER.md: Sword Sage)",
+        ["SwordSagePower.AfterCardEnteredCombat: store BaseReplayCount"] = "a Sovereign Blade's replay count set as it enters the fight, outside a command (docs/TRACKER.md: Sword Sage)",
+        ["SwordSagePower.AfterRemoved: store BaseReplayCount"] = "each Sovereign Blade's replay count set back outside a command (docs/TRACKER.md: Sword Sage)",
+        ["UnsettlingLamp.BeforeCombatStart: data Clear"] = "its own data's card plays kept, cleared: kept in the hand-written model's Data (docs/TRACKER.md: a card play inside another)",
+        ["UnsettlingLamp.BeforePowerAmountChanged: data Add"] = "its own data's card plays kept: kept in the hand-written model's Data, as its Clear",
+        ["UnsettlingLamp.AfterCombatEnd: data Clear"] = "its own data's card plays kept, cleared as the fight ends: nothing after it reads them",
+    };
+
+    /// <summary>
+    /// What a monster's code changes that its program has no step for, and why that's no silent drop (it changes nothing the fight reads, or what it
+    /// sets up is a named gap). Keyed "Class.Method: write".
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> MonsterDrops = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["CalcifiedCultist.DarkStrikeMove: store AttackSfxStrength"] = "the attack's BeforeDamage callback (PlayAttackSfx) raising the strength of its own sound, a field only its sound reads",
+        ["DampCultist.DarkStrikeMove: store AttackSfxStrength"] = "the attack's BeforeDamage callback (PlayAttackSfx) raising the strength of its own sound, a field only its sound reads",
+        ["KnowledgeDemon.CurseOfKnowledgeMove: store BaseValue"] = "the Disintegration it makes for your pick, its damage set in the lambda that makes the choice's cards: the pick's effect is a named gap (IChoosable.OnChosen)",
+    };
+
+    /// <summary>
+    /// No silent drops (round 61's c ? x : y): every write of every monster's moves and hooks, and of every hand-written power's and relic's hooks, on both
+    /// branches, is a step of its program (the enemy turn's reading then translates it or names its gap: MonsterProgramTests, EnemyMoveTests), or for a
+    /// hand-written model a reviewed reason (HandWrittenDrops) that's why it's hand-written. A call the program has as a step is that step (its body the
+    /// game's, not followed).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void EveryWriteInAMonstersCodeAndAHandWrittenModelsHooksIsAStep(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return;
+        var (drops, checkedMethods) = ScanMonstersAndHandWritten(BranchCode.Of(path));
+        var unreviewed = drops.Where(drop => !MonsterDrops.ContainsKey(drop) && !HandWrittenDrops.ContainsKey(drop)).ToList();
+        Assert.True(checkedMethods > 400, $"only {checkedMethods} moves and hooks checked ({branch})");
+        Assert.True(unreviewed.Count == 0, $"{branch}: what monsters' code and hand-written models' hooks change that their programs drop:\n" + string.Join("\n", unreviewed));
+    }
+
+    [Fact]
+    public void EveryReviewedDropIsOneOnABranch()
+    {
+        if (!File.Exists(BranchCode.BetaPath) || !File.Exists(BranchCode.MainPath)) return;
+        var found = ScanMonstersAndHandWritten(BranchCode.Of(BranchCode.BetaPath)).Drops.Concat(ScanMonstersAndHandWritten(BranchCode.Of(BranchCode.MainPath)).Drops).ToHashSet(StringComparer.Ordinal);
+        var stale = MonsterDrops.Keys.Concat(HandWrittenDrops.Keys).Where(drop => !found.Contains(drop)).ToList();
+        Assert.True(stale.Count == 0, "reviewed drops neither branch's code makes any more:\n" + string.Join("\n", stale));
+    }
+
+    /// <summary>The writes with no step in every monster's moves and hooks and every hand-written model's hooks ("Class.Method: write"), and how many were scanned.</summary>
+    private static (HashSet<string> Drops, int Checked) ScanMonstersAndHandWritten(BranchCode code) => code.Reading("round sixty-two's write scan", branchCode =>
+    {
+        var types = branchCode.Assembly.GetTypes();
+        var drops = new HashSet<string>(StringComparer.Ordinal);
+        var checkedMethods = 0;
+        void Scan(Type type, MethodInfo method)
+        {
+            checkedMethods++;
+            var steps = ProgramReader.Read(type, branchCode.Read, method.Name).All().ToList();
+            foreach (var write in Writes(type, ProgramReader.BodyOf(method), branchCode.Read, StepCalls(steps)))
+                if (!Maps(write, steps)) drops.Add($"{type.Name}.{method.Name}: {write}");
+        }
+        foreach (var monster in MonsterCode.Monsters(types))
+            foreach (var method in MonsterCode.Moves(monster).Concat(MonsterCode.Hooks(monster))) Scan(monster, method);
+        var handWritten = SimModels.HandWrittenNames.ToHashSet(StringComparer.Ordinal);
+        foreach (var type in HookReader.Powers(types).Concat(HookReader.Relics(types)).Where(type => handWritten.Contains(type.Name)))
+            foreach (var hook in HookReader.Hooks(type)) Scan(type, hook);
+        return new Tuple<HashSet<string>, int>(drops, checkedMethods);
+    }).ToValueTuple();
+
+    /// <summary>The calls a program has as steps (its commands, a card's action), by their full names: each is that step, its body not followed.</summary>
+    private static HashSet<string> StepCalls(List<ProgramStep> steps) =>
+        steps.OfType<CommandStep>().Select(step => step.Command.FullName).Concat(steps.OfType<CardActionStep>().Select(step => step.Action.FullName)).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
     /// The scan sees a write the program has no step for: Vital Spark's AfterPowerAmountChanged sets each Tainted card's affliction amount
     /// (item.Affliction.Amount = base.Amount), a property set on another of the game's objects that no store step reads (the reader takes it as
     /// only shown, HookReader.ShownOnly, and doesn't run the hook); Panache's count of its own (DynamicVars["CardsLeft"].BaseValue--) is a store step of its state.
@@ -130,6 +219,10 @@ public class HookWriteTests
         // A store to a field or property of its own, a plain field of its data, or the BaseValue of one of its own values (DynamicVars["CardsLeft"]).
         "store" => steps.OfType<StoreStep>().Any(step => step.Field == write.Name || step.Field == ProgramReader.OwnDataPrefix + write.Name
             || write.Name == "BaseValue" && step.Field.StartsWith(ProgramReader.OwnVarPrefix, StringComparison.Ordinal)
+            // ... or of a power's own values, its method read where a monster's code calls it ("Power.ThieveryPower.DynamicVars.Gold": decision #420).
+            || write.Name == "BaseValue" && step.Field.StartsWith(ProgramReader.OwnPowerPrefix, StringComparison.Ordinal) && step.Field.Contains("." + ProgramReader.OwnVarPrefix, StringComparison.Ordinal)
+            // A property set on each item of a list a ForEach goes over (decision #416: "Item.TwoTailedRat.CallForBackupCount").
+            || step.Field.StartsWith(ProgramReader.ItemPrefix, StringComparison.Ordinal) && step.Field.EndsWith("." + write.Name, StringComparison.Ordinal)
             // A property set on an object the hook is given (an arrow or a card it's given: "Given.arrow.Status").
             || step.Field.StartsWith(ProgramReader.GivenPrefix, StringComparison.Ordinal) && step.Field.EndsWith("." + write.Name, StringComparison.Ordinal)
             // A property set on its owner's monster (((CorpseSlug)base.Owner.Monster).IsRavenous: "Monster.CorpseSlug.IsRavenous"), read beside a stun.
@@ -137,8 +230,14 @@ public class HookWriteTests
             // A property set on a monster the hook makes before it joins (Infested's wriggler.StartStunned: "Made.Wriggler.StartStunned").
             || step.Field.StartsWith(ProgramReader.MadeMonsterPrefix, StringComparison.Ordinal) && step.Field.EndsWith("." + write.Name, StringComparison.Ordinal)
             // A property its owner's monster's method sets on its own creature (Steam Eruption's base.Creature.HpDisplay: "Creature.HpDisplay").
-            || step.Field == ProgramReader.OwnCreaturePrefix + write.Name),
-        "data" => steps.OfType<DataStep>().Any(step => step.Operation == write.Name),
+            || step.Field == ProgramReader.OwnCreaturePrefix + write.Name
+            // A power's own method a monster's code calls, read as its steps (decision #420): a store to that power's state ("Power.ReattachPower.Data.isReviving").
+            || step.Field.StartsWith(ProgramReader.OwnPowerPrefix, StringComparison.Ordinal) && step.Field.EndsWith("." + write.Name, StringComparison.Ordinal)),
+        // A list's ForEach with a lambda the code makes is a loop over it, its body the lambda's steps (decision #416: Call for Backup's).
+        "data" when write.Name == "ForEach" => steps.OfType<LoopStep>().Any(),
+        "data" => steps.OfType<DataStep>().Any(step => step.Operation == write.Name) || steps.OfType<ParameterListStep>().Any(step => step.Operation == write.Name),
+        // The attack's builder (AttackCommand.Execute, WithHitCount...): its DamageCmd.Attack step.
+        _ when write.Name.StartsWith("AttackCommand.", StringComparison.Ordinal) => steps.OfType<CommandStep>().Any(step => step.Command.FullName == "DamageCmd.Attack"),
         _ => steps.OfType<CommandStep>().Any(step => step.Command.FullName == write.Name) || steps.OfType<ChoiceStep>().Any(step => step.Command.FullName == write.Name)
             || steps.OfType<CardActionStep>().Any(step => step.Action.FullName == write.Name),
     };
@@ -147,7 +246,9 @@ public class HookWriteTests
     /// Every write in a hook's body and in what it calls of its own class (its methods, its local functions and lambdas, a base class's code
     /// of the hook) and of the game's static model helpers, three calls deep.
     /// </summary>
-    private static IEnumerable<Write> Writes(Type type, MethodBase body, Func<MethodBase, List<CodeOp>> read)
+    /// <param name="stepCalls">The calls the program has as steps (StepCalls): each is a write of its own, its body not followed (a monster's SetMoveImmediate
+    /// is its step; the store to NextMove inside it is the game's).</param>
+    private static IEnumerable<Write> Writes(Type type, MethodBase body, Func<MethodBase, List<CodeOp>> read, IReadOnlySet<string>? stepCalls = null)
     {
         var own = new[] { type }.Concat(CardCode.NestedTypes(type)).ToList();
         var seen = new HashSet<MethodBase> { body };
@@ -162,11 +263,23 @@ public class HookWriteTests
             for (var index = 0; index < ops.Count; index++)
             {
                 var instruction = ops[index];
+                if (stepCalls != null && instruction.IsCall && instruction.Member is { Kind: CodeMemberKind.Method } stepCall && stepCalls.Contains(stepCall.FullName))
+                {
+                    yield return new Write("changes", stepCall.FullName);
+                    continue;
+                }
                 if (Of(type, own, instruction) is { } write) yield return write;
                 // A field set to its default through its address (ldflda, then initobj: Hardened Shell's damageReceivedThisTurn = default).
                 if (instruction.OpCode == OpCodes.Ldflda && index + 1 < ops.Count && ops[index + 1].OpCode == OpCodes.Initobj && instruction.Member is { } cleared
                     && !cleared.DeclaringType.StartsWith('<') && !cleared.Name.StartsWith('<'))
                     yield return new Write("store", cleared.Name);
+                // A delegate of the class's own code it makes (a lambda, an event's handler: base.Creature.Died += AfterDeath): its writes count too. A move
+                // it's given (Bowlbug Rock's stunned DizzyMove) is read as a move of its own.
+                if (stepCalls != null && depth < 3 && instruction.OpCode == OpCodes.Ldftn && instruction.Member is { Kind: CodeMemberKind.Method } pointed
+                    && own.FirstOrDefault(candidate => candidate.Name == pointed.DeclaringType) is { } pointedOwner
+                    && !pointedOwner.GetMethods(All).Any(candidate => candidate.Name == pointed.Name && MonsterCode.IsMove(candidate))
+                    && Called(type, own, pointed) is { } handler && seen.Add(handler))
+                    queue.Enqueue((handler, depth + 1));
                 if (depth >= 3 || !instruction.IsCall || instruction.Member is not { Kind: CodeMemberKind.Method } member || member.Name.StartsWith("get_", StringComparison.Ordinal)
                     || member.Name.StartsWith("set_", StringComparison.Ordinal) || ProgramReader.IsCommand(member)) continue;
                 if (Called(type, own, member) is { } called && seen.Add(called)) queue.Enqueue((called, depth + 1));
@@ -178,9 +291,13 @@ public class HookWriteTests
     private static MethodBase? Called(Type type, List<Type> own, CodeMember member)
     {
         var owner = own.FirstOrDefault(candidate => candidate.Name == member.DeclaringType);
-        if (owner == null)
+        // A base class's method that gives something back (AbstractModel.ToMutable: a copy it makes and sets up) isn't the class's code acting on itself.
+        if (owner == null && (member.ValueType == typeof(void).Name || member.ValueType.StartsWith("Task", StringComparison.Ordinal)))
             for (var baseType = type.BaseType; baseType != null && owner == null; baseType = baseType.BaseType)
                 if (baseType.Name == member.DeclaringType && baseType.Namespace?.StartsWith("MegaCrit.Sts2.Core.Models", StringComparison.Ordinal) == true) owner = baseType;
+        // A power's own method a monster's code calls, read where it's called (decision #420): its writes are followed.
+        if (owner == null && IsMonster(type) && (ProgramReader.IsPowerAction(member) || ProgramReader.IsPowerChange(member)))
+            owner = type.Assembly.GetType(member.Namespace + "." + member.DeclaringType);
         if (owner == null && !member.HasThis && member.Namespace.StartsWith("MegaCrit.Sts2.Core.Models", StringComparison.Ordinal))
             owner = type.Assembly.GetType(member.Namespace + "." + member.DeclaringType);
         // A method of a monster class a power calls (on its owner's monster: Plow's CeremonialBeast.SetStunned, decision #275), read where it's called.
@@ -190,6 +307,14 @@ public class HookWriteTests
         if (owner == null) return null;
         var found = owner.GetMethods(All).FirstOrDefault(method => method.Name == member.Name && method.GetParameters().Length == member.ParameterCount);
         return found == null || found.IsAbstract ? null : ProgramReader.BodyOf(found);
+    }
+
+    /// <summary>A monster class of the game's (by name: the branch's types are read apart from the ones the mod runs with).</summary>
+    private static bool IsMonster(Type type)
+    {
+        for (var baseType = type.BaseType; baseType != null; baseType = baseType.BaseType)
+            if (baseType.Name == nameof(MegaCrit.Sts2.Core.Models.MonsterModel)) return true;
+        return false;
     }
 
     /// <summary>An instance method a monster class of the game's declares (its writes are followed, as the reader reads it where a power calls it on its owner's monster).</summary>
@@ -224,8 +349,11 @@ public class HookWriteTests
         if (own.Any(candidate => candidate.Name == member.DeclaringType)) return null;
         if (!member.HasThis && member.Namespace.StartsWith("MegaCrit.Sts2.Core.Models", StringComparison.Ordinal)) return null;
         if (OfAMonster(member) || OfACreature(member)) return null;
+        if (IsMonster(type) && (ProgramReader.IsPowerAction(member) || ProgramReader.IsPowerChange(member))) return null;
+        // base.AfterAddedToRoom(): the base class's own code of the hook (a non-virtual call), followed as the reader runs it there.
         for (var baseType = type.BaseType; baseType != null; baseType = baseType.BaseType)
-            if (baseType.Name == member.DeclaringType && member.HasThis && !ProgramReader.IsModelAction(member) && !ProgramReader.IsPowerAction(member)) return null;
+            if (baseType.Name == member.DeclaringType && member.HasThis
+                && (instruction.OpCode == OpCodes.Call || !ProgramReader.IsModelAction(member) && !ProgramReader.IsPowerAction(member))) return null;
         return new Write("changes", member.FullName);
     }
 }

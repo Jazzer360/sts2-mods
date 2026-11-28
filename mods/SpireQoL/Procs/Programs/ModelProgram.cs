@@ -490,6 +490,33 @@ public static class ProgramReader
         && !Asks(member.Name) && !member.Name.StartsWith("get_", StringComparison.Ordinal);
 
     /// <summary>
+    /// A power's own method that returns nothing and isn't a question, a property or a show (InterceptPower.AddCoveredCreature, DampenPower.AddCaster,
+    /// AdaptablePower.DoRevive): it changes that power's state, as a task-returning one (IsPowerAction) acts.
+    /// </summary>
+    internal static bool IsPowerChange(CodeMember member) =>
+        member is { Kind: CodeMemberKind.Method, HasThis: true, Namespace: "MegaCrit.Sts2.Core.Models.Powers" } && member.ValueType == typeof(void).Name && !member.Name.StartsWith('<')
+        && member.Name != ".ctor" && !member.DeclaringType.StartsWith('<')
+        && !member.Name.StartsWith("get_", StringComparison.Ordinal) && !member.Name.StartsWith("set_", StringComparison.Ordinal) && !Asks(member.Name) && !ShowsOnly(member.Name);
+
+    /// <summary>
+    /// A change a monster's code makes to one of the game's objects that no other reading of the reader's names (its own move rules' state machine:
+    /// Tough Egg's MoveStateMachine.ForceCurrentState; a card's own method: Aeonglass's Wither.FakeUpgrade; its creature's: Punch Construct's
+    /// SetCurrentHpInternal): an instance method of the game's that returns nothing or a task and isn't a question, a property or a show, outside the
+    /// scene's nodes. A step like a command, named by its class and method, so the scan of every monster's commands holds it to a translation or a
+    /// named gap (MonsterProgramTests), never dropped.
+    /// </summary>
+    internal static bool IsGameChange(CodeMember member) =>
+        member is { Kind: CodeMemberKind.Method, HasThis: true } && member.Namespace.StartsWith("MegaCrit.Sts2.Core", StringComparison.Ordinal)
+        && !member.Namespace.Contains(".Nodes", StringComparison.Ordinal) && !member.Namespace.Contains(".Bindings", StringComparison.Ordinal)
+        && (member.ValueType == typeof(void).Name || member.ValueType == nameof(Task)) && !member.Name.StartsWith('<') && member.Name != ".ctor" && !member.DeclaringType.StartsWith('<')
+        && !member.Name.StartsWith("get_", StringComparison.Ordinal) && !member.Name.StartsWith("set_", StringComparison.Ordinal) && !Asks(member.Name) && !ShowsOnly(member.Name)
+        // An event subscribed to (base.Creature.Died += AfterDeath): its handler is a delegate the code makes, read as one (an acting handler left over
+        // is "commands in a callback"), not a change of its own.
+        && !member.Name.StartsWith("add_", StringComparison.Ordinal) && !member.Name.StartsWith("remove_", StringComparison.Ordinal)
+        // A model's check that it's a copy it may change (AbstractModel.AssertMutable) throws or does nothing.
+        && member.Name != "AssertMutable";
+
+    /// <summary>
     /// What a monster does to its own move rules or itself through its base class (MonsterModel.SetMoveImmediate: Queen's Enrage when her
     /// Amalgam dies): an instance method of MonsterModel that isn't a question, a property or a show. A step like a command, named by its
     /// class and method.
@@ -626,6 +653,14 @@ public static class ProgramReader
         _ => null,
     };
 
+    /// <summary>The class of a monster or a power the code makes ((SandpitPower)ModelDb.Power&lt;SandpitPower&gt;().ToMutable(), in a local or not), or null.</summary>
+    public static string? MadeModel(ProgramValue? value) => value switch
+    {
+        StoredValue kept => MadeModel(kept.Value),
+        QueryValue { Name: "ToMutable", Of: QueryValue { Name: "Monster" or "Power", Type: "ModelDb", GenericArguments: [var model] } } => model,
+        _ => null,
+    };
+
     /// <summary>
     /// One of the model's own values a value names (base.DynamicVars.Damage, base.DynamicVars["CardsLeft"], kept in a local or not): the
     /// property, or the key as the code writes it ("\"CardsLeft\""); null for anything else.
@@ -684,6 +719,12 @@ public static class ProgramReader
         /// (base.Creature.HpDisplay) is a store, "Creature.HpDisplay", the power's owner's.
         /// </summary>
         public bool ForOwnersPower { get; init; }
+
+        /// <summary>
+        /// A power's own method read where a monster's code calls it (decision #420): a change it makes to one of the game's objects no other reading
+        /// names (Swipe's PlayerMapPointHistoryEntry.MarkLootStolen) is a step, as in the monster's own code (IsGameChange).
+        /// </summary>
+        public bool ForMonster { get; init; }
 
         /// <summary>The parameter of a ForEach's lambda being read (its item): a property set on it is a store, "Item." and the property (ItemPrefix).</summary>
         public string? ItemParameter { get; init; }
@@ -962,6 +1003,15 @@ public static class ProgramReader
                     into.Add(new StoreStep(instruction.Offset, MadeMonsterPrefix + madeMonster + "." + member.Name[4..], flow.ArgumentValues(i, member)[0]) { Condition = condition });
                     continue;
                 }
+                // A property a monster's code sets on a power or a monster it makes before applying or adding it ((SandpitPower)ModelDb.Power<SandpitPower>()
+                // .ToMutable(), then sandpitPower.Target = target: The Insatiable's Liquify): a store, "Made.SandpitPower.Target", of the made model's set-up,
+                // whose PowerCmd.Apply of a power made first is a named gap (MoveStepGaps).
+                if (IsMonsterModel && member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal)
+                    && MadeModel(flow.ReceiverValue(i, arguments: 1)) is { } madeModel)
+                {
+                    into.Add(new StoreStep(instruction.Offset, MadeMonsterPrefix + madeModel + "." + member.Name[4..], flow.ArgumentValues(i, member)[0]) { Condition = condition });
+                    continue;
+                }
                 // A property a monster's method sets on its own creature, read where its owner's power calls it (Steam Eruption's TriggerAboutToBlowState:
                 // base.Creature.HpDisplay = ...): a store, "Creature.HpDisplay", which the hook reader translates or names as a gap.
                 if (ForOwnersPower && member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal)
@@ -985,7 +1035,7 @@ public static class ProgramReader
                 // Eye's card rewards, one a round of its loop over its constant array of rarities: decision #369).
                 if ((IsPowerOrRelic || member.Name is "Add" or "AddRange") && member is { Kind: CodeMemberKind.Method, HasThis: true } && member.Namespace.StartsWith("System.Collections", StringComparison.Ordinal)
                     && (!member.ReturnsValue || i + 1 < ops.Count && ops[i + 1].OpCode == OpCodes.Pop)
-                    && flow.ReceiverValue(i, member.ParameterCount) is StoredValue { Value: QueryValue { Name: ".ctor" } made } madeList && made.Type.StartsWith("List", StringComparison.Ordinal)
+                    && Unaliased(flow.ReceiverValue(i, member.ParameterCount)) is StoredValue { Value: QueryValue { Name: ".ctor" } made } madeList && made.Type.StartsWith("List", StringComparison.Ordinal)
                     && (madeList.Name.Length > 0 || !IsPowerOrRelic || member.Name is "Add" or "AddRange"))
                 {
                     into.Add(new DataStep(instruction.Offset, LocalKey(madeList), member.Name, flow.ArgumentValues(i, member)) { Condition = condition });
@@ -1052,14 +1102,15 @@ public static class ProgramReader
                 // Thievery it has, Thieving Hopper's swipe.Steal(card)): its steps run here, its this the power the call is on, so its base.Owner is that
                 // power's owner and a store to its own state is that power's ("Power.ReattachPower.Data.isReviving": OwnPowerPrefix), never the monster's
                 // (decision #420). Each step is at the call, as a monster's method a power calls is read (decision #275).
-                if (IsMonsterModel && IsPowerAction(member) && PowerMethod(member) is { } powerMethod)
+                // One that returns nothing (Magi Knight's dampenPower.AddCaster(base.Creature), Test Subject's GetPower<AdaptablePower>()?.DoRevive()) the same.
+                if (IsMonsterModel && (IsPowerAction(member) || IsPowerChange(member)) && PowerMethod(member) is { } powerMethod)
                 {
                     if (depth >= MaxDepth) into.Add(new UnknownStep(instruction.Offset, $"{member.Name}: calls nested too deep") { Condition = condition });
                     else
                     {
                         var receiver = flow.ReceiverValue(i, member.ParameterCount);
                         var passed = PassedTo(powerMethod.Called, flow.ArgumentValues(i, member));
-                        var inner = new Reader(powerMethod.Owner, _read).Steps(powerMethod.Body, depth + 1)
+                        var inner = new Reader(powerMethod.Owner, _read) { ForMonster = true }.Steps(powerMethod.Body, depth + 1)
                             .Select(step => AsPowers(Bound(step, value => value is NamedValue { Name: "this" } ? receiver : passed(value)), powerMethod.Owner.Name) with { Offset = instruction.Offset });
                         into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     }
@@ -1067,7 +1118,10 @@ public static class ProgramReader
                 }
                 // A power's action on itself (PoisonPower.AfterSideTurnStart's Trigger(), Black Hole's DealDamageToAllEnemies) is its own method, read
                 // where it's called below; another's (Outbreak's PoisonPower.Trigger on each enemy's poison) is a step named by its power and method.
-                if (IsCommand(member) || IsPowerAction(member) && (member.DeclaringType != _card.Name || OwnMethod(member) == null))
+                // Another power's method that returns nothing, a power's or a relic's code calls (Covered's InterceptPower.AddCoveredCreature on its applier's
+                // Intercept) the same: a change to that power's state, never dropped.
+                if (IsCommand(member) || IsPowerAction(member) && (member.DeclaringType != _card.Name || OwnMethod(member) == null)
+                    || IsPowerOrRelic && IsPowerChange(member) && member.DeclaringType != _card.Name && !IsBaseOfModel(member.DeclaringType))
                 {
                     into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member))
                         { Condition = condition, Values = flow.ArgumentValues(i, member), Inner = callback ?? (IReadOnlyList<ProgramStep>)Array.Empty<ProgramStep>() });
@@ -1114,6 +1168,13 @@ public static class ProgramReader
                     var passed = PassedTo(helper.Called, flow.ArgumentValues(i, member));
                     var inner = new Reader(helper.Owner, _read).Steps(helper.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
                     if (Acts(inner)) into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
+                    continue;
+                }
+                // A change a monster's code makes to one of the game's objects that no reading above names (IsGameChange: Tough Egg's
+                // MoveStateMachine.ForceCurrentState, Aeonglass's Wither.FakeUpgrade): a step named by its class and method, never dropped.
+                if ((IsMonsterModel || ForMonster) && instruction.OpCode != OpCodes.Newobj && IsGameChange(member))
+                {
+                    into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
                     continue;
                 }
                 // A delegate whose code calls commands: the next command it's given to runs it (its Inner steps). One left over, or
@@ -1167,6 +1228,16 @@ public static class ProgramReader
                 },
                 _ => bound,
             };
+        }
+
+        /// <summary>
+        /// A local that holds another local (the compiler's copy of a list before an await in its Add: Soul Fysh's list = statusCards; list.Add(await
+        /// ...)): the local it copies, so a change through the copy is the list's.
+        /// </summary>
+        private static ProgramValue? Unaliased(ProgramValue? value)
+        {
+            while (value is StoredValue { Value: StoredValue copied }) value = copied;
+            return value;
         }
 
         private static ProgramCondition? And(ProgramCondition? outer, ProgramCondition? inner) => outer == null ? inner : inner == null ? outer : outer.And(inner);
@@ -1346,6 +1417,14 @@ public static class ProgramReader
             LoopStep loop => loop with { Body = loop.Body.Select(inner => AsPowers(inner, powerClass)).ToList() },
             _ => step,
         };
+
+        /// <summary>A class the model read derives from (by name: the game's types may be read apart from the ones the mod runs with).</summary>
+        private bool IsBaseOfModel(string name)
+        {
+            for (var type = _card.BaseType; type != null; type = type.BaseType)
+                if (type.Name == name) return true;
+            return false;
+        }
 
         /// <summary>The model read is a monster (its moves and hooks).</summary>
         private bool IsMonsterModel
@@ -2147,6 +2226,11 @@ public static class ProgramReader
                     if (field.DeclaringType.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) && !field.Name.StartsWith('<')
                         && FieldStoredOnce(field.Name) is { } capturedStore && ReadBack(capturedStore, depth + 1) is { Start: >= 0, Value: not (ParameterValue or NamedValue) } captured)
                         return (captured.Value is ConstantValue ? captured.Value : new StoredValue(field.Name, captured.Value, Ops[capturedStore].Offset), receiver.Start);
+                    // The compiler's copy of a value it holds across an await (<>7__wrap4 = statusCards, then <>7__wrap4.Add(await ...): Soul Fysh's Beckon):
+                    // the copy made just before the await, always the nearest store before the read, whatever jumps the await's resume makes.
+                    if (field.Name.Contains(">7__wrap", StringComparison.Ordinal) && instruction.OpCode == OpCodes.Ldfld && depth < 3 && SpillStore(field.Name, at) is { } spill
+                        && ReadBack(spill, depth + 1) is { Start: >= 0 } spilled)
+                        return (spilled.Value, receiver.Start);
                     // A local kept across awaits and stored on several ways (Tempest's X, one more upgraded): its last store on each way.
                     if (field.Name.Contains(">5__", StringComparison.Ordinal) && FieldLastStored(field.Name, at, depth) is { } last)
                         return (last is StoredValue lastStore ? lastStore with { Name = FieldName(field.Name) } : last, receiver.Start);
@@ -2534,6 +2618,14 @@ public static class ProgramReader
         /// </summary>
         private ProgramValue? LastStored(int slot, int loadAt, int depth) =>
             LastStored(index => Ops[index].Slot == slot && Ops[index].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal), loadAt, depth);
+
+        /// <summary>The store of a compiler's spill field (<c>&lt;&gt;7__wrapN</c>) nearest before <paramref name="loadAt"/> in the code, or null.</summary>
+        private int? SpillStore(string field, int loadAt)
+        {
+            for (var index = loadAt - 1; index >= 0; index--)
+                if (Ops[index].OpCode == OpCodes.Stfld && Ops[index].Member?.Name == field) return index;
+            return null;
+        }
 
         /// <summary>The same for a local the state machine keeps across awaits (a field: Tempest's numOfOrbs = X, then one more upgraded).</summary>
         private ProgramValue? FieldLastStored(string field, int loadAt, int depth) =>

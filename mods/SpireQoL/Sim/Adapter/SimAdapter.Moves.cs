@@ -44,6 +44,12 @@ public static partial class SimAdapter
         ["CardPileCmd.RemoveFromDeck"] = "the card Swipe steals taken out of your deck (SwipePower.Steal, read as Thieving Hopper's move's steps): the run's deck, not the fight's piles (its card leaves those through RemoveFromCombat)",
         ["PlayerCmd.LoseGold"] = "gold Thievery steals (ThieveryPower.Steal, read as Gremlin Merc's moves' steps): nothing in the enemy turn reads your gold, and your next turn's cards that do (My Shinies' hits) read it on the board then",
         ["MonsterModel.SetMoveImmediate"] = "a monster's move changed by a hook (Queen's Enrage when her Amalgam dies): needs a move switched in the middle of the enemy turn for a monster that hasn't acted",
+        // A change a monster's code makes to one of the game's objects that no other reading names (ProgramReader.IsGameChange), each a step now, never dropped.
+        ["MonsterMoveStateMachine.ForceCurrentState"] = "a Tough Egg added already hatched (a fight loaded from a save) setting its move to its Nibble as it joins: the board read after it shows that move",
+        ["Creature.SetCurrentHpInternal"] = "a Punch Construct's HP lowered by its StartingHpReduction as it's added at the fight's start (the Punch Off event): the board shows it; no move adds one",
+        ["Wither.FakeUpgrade"] = "Aeonglass upgrading the Withers in your piles (Increasing Intensity, and each Wither made after it): cards for your next turn, not this enemy turn's",
+        ["IChoosable.OnChosen"] = "the curse you pick from Knowledge Demon's Curse of Knowledge (CardSelectCmd.FromChooseACardScreen) acting as it's chosen: a pick of yours in the enemy turn, what it does then isn't read",
+        ["PlayerMapPointHistoryEntry.MarkLootStolen"] = "the run's map history noting the card Swipe steals (SwipePower.Steal, read as Thieving Hopper's move's steps): outside the fight",
     };
 
     /// <summary>

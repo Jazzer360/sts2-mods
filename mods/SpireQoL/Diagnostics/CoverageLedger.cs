@@ -523,7 +523,7 @@ internal static partial class CoverageLedger
         // AfterAddedToRoom, BeforeRemovedFromRoom and OnDieToDoom (decision #330): what a monster's AfterAddedToRoom does as a fight starts is on
         // the board the first decision reads; one a death adds mid-fight starts with the powers it gives itself (SimAdapter.StartingPowers, read
         // from its code); one a move summons isn't in the enemy turn's state yet (TRACKER: summons in a move).
-        ["Aeonglass"] = "ignore: AfterAddedToRoom PowerCmd.Apply Withering Presence on each opponent and Artifact on itself at the fight's start (on the board the first decision reads); its other hooks set music and match created Withers to its upgrades",
+        ["Aeonglass"] = "ignore: AfterAddedToRoom PowerCmd.Apply Withering Presence on each opponent and Artifact on itself at the fight's start (on the board the first decision reads); its other hooks set music and match created Withers to its upgrades (Wither.FakeUpgrade, a named gap: your next turn's cards)",
         ["Crusher"] = "ignore: AfterAddedToRoom PowerCmd.Apply Back Attack, Crab Rage and (beta) Plating to itself at the fight's start (on the board the first decision reads); its other hooks only change music",
         ["DecimillipedeSegment"] = "ignore: AfterAddedToRoom sets its max HP (CreatureCmd.SetMaxAndCurrentHp) and PowerCmd.Apply Reattach to itself at the fight's start (on the board the first decision reads); AfterDeath only changes a texture (its revive is ReattachPower)",
         ["KinPriest"] = "ignore: AfterDeath of its last follower only calls AllFollowerDeathResponse, which plays a talk line; its move doesn't change",
@@ -569,7 +569,7 @@ internal static partial class CoverageLedger
         ["Parafright"] = "covered: AfterAddedToRoom PowerCmd.Apply Illusion to itself, read as it joins (SimAdapter.StartingPowers, with the Minion Illusion's AfterApplied gives it) as The Obscura's move adds it in the enemy turn (MoveSpawnAction, decision #376)",
         ["PhantasmalGardener"] = "ignore: AfterAddedToRoom PowerCmd.Apply Skittish to itself at the fight's start (on the board the first decision reads)",
         ["PhrogParasite"] = "ignore: AfterAddedToRoom PowerCmd.Apply 4 Infested to itself at the fight's start (on the board the first decision reads)",
-        ["PunchConstruct"] = "ignore: AfterAddedToRoom PowerCmd.Apply Artifact to itself and takes its StartingHpReduction off its HP at the fight's start (on the board the first decision reads)",
+        ["PunchConstruct"] = "ignore: AfterAddedToRoom PowerCmd.Apply Artifact to itself and takes its StartingHpReduction off its HP (Creature.SetCurrentHpInternal) at the fight's start (on the board the first decision reads)",
         ["ScrollOfBiting"] = "ignore: AfterAddedToRoom PowerCmd.Apply 2 Paper Cuts to itself at the fight's start (on the board the first decision reads)",
         ["Seapunk"] = "ignore: AfterAddedToRoom only runs MonsterModel's own (nothing)",
         ["SewerClam"] = "ignore: AfterAddedToRoom PowerCmd.Apply Plating to itself at the fight's start (on the board the first decision reads)",
@@ -586,7 +586,7 @@ internal static partial class CoverageLedger
         ["TheLost"] = "ignore: AfterAddedToRoom PowerCmd.Apply Possess Strength to itself at the fight's start (on the board the first decision reads)",
         ["ThievingHopper"] = "ignore: AfterAddedToRoom PowerCmd.Apply 5 Escape Artist to itself at the fight's start (on the board the first decision reads); BeforeRemovedFromRoom only stops a sound",
         ["TorchHeadAmalgam"] = "ignore: AfterAddedToRoom PowerCmd.Apply Minion to itself at the fight's start (on the board the first decision reads); OnDieToDoom only hides its torches (looks)",
-        ["ToughEgg"] = "gap: AfterAddedToRoom PowerCmd.Apply Hatch to itself (1 or 2 by whose turn it is) as Ovicopter's move summons it, or hatches it (CreatureCmd.SetMaxAndCurrentHp of a roll), which the enemy turn doesn't follow yet (TRACKER: summons in a move); on the board from the next decision. Its HatchMove is read from its code: every power but Minion and Impaled off it (decision #423: MoveRemovePowersAction)",
+        ["ToughEgg"] = "gap: AfterAddedToRoom PowerCmd.Apply Hatch to itself (1 or 2 by whose turn it is) as Ovicopter's move summons it, or hatches it (CreatureCmd.SetMaxAndCurrentHp of a roll, and MonsterMoveStateMachine.ForceCurrentState to its Nibble when it joins already hatched), which the enemy turn doesn't follow yet (TRACKER: summons in a move); on the board from the next decision. Its HatchMove is read from its code: every power but Minion and Impaled off it (decision #423: MoveRemovePowersAction)",
         ["TwoTailedRat"] = "ignore: AfterAddedToRoom only runs MonsterModel's own (nothing); its move rules' weights are read from their code (decision #411), Call for Backup's rat and count followed in the projection (decision #416)",
         ["Zapbot"] = "gap: AfterAddedToRoom PowerCmd.Apply 2 High Voltage to itself as Fabricator's move summons it, a random bot of a set, which the enemy turn doesn't follow yet (TRACKER: summons in a move); on the board from the next decision",
 

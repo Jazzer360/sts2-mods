@@ -94,12 +94,12 @@ public class MonsterProgramTests
         Assert.Equal("each.Target.Player", loseGold.Values[1].ToString());
         Assert.Contains(steals.Body.OfType<StoreStep>(), store => store.Field == ProgramReader.OwnPowerPrefix + "ThieveryPower.DynamicVars.Gold");
         // Thieving Hopper's Thievery: SwipePower.Steal of each card it takes on the Swipe it makes, the card's owner its target, the card kept, and the card's
-        // deck version taken out of your deck; then the Swipe applied.
+        // deck version taken out of your deck, the run's map history noting it (a change no other reading names: a step, never dropped); then the Swipe applied.
         var thievery = Read("ThievingHopper", "ThieveryMove");
         Assert.DoesNotContain(thievery.Commands, command => command.Command.FullName == "SwipePower.Steal");
         var swipes = thievery.Steps.OfType<LoopStep>().Single(loop => loop.Body.OfType<CommandStep>().Any(command => command.Command.FullName == "PowerCmd.Apply"));
         Assert.Equal(new[] { "Power.SwipePower.Target", "Power.SwipePower.StolenCard" }, swipes.Body.OfType<StoreStep>().Select(store => store.Field));
-        Assert.Equal(new[] { "CardPileCmd.RemoveFromDeck", "PowerCmd.Apply" }, swipes.Body.OfType<CommandStep>().Select(command => command.Command.FullName));
+        Assert.Equal(new[] { "CardPileCmd.RemoveFromDeck", "PlayerMapPointHistoryEntry.MarkLootStolen", "PowerCmd.Apply" }, swipes.Body.OfType<CommandStep>().Select(command => command.Command.FullName));
     }
 
     [Theory]
