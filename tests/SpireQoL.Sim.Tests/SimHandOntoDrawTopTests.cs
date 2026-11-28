@@ -6,7 +6,7 @@ namespace SpireQoL.Sim.Tests;
 /// Cards you pick from your hand put on top of your draw pile (TakeFromHandAction.OntoDrawTop; decompile v0.114.0: Glimmer's, Thinking Ahead's and
 /// Photon Cut's CardSelectCmd.FromHand, then CardPileCmd.Add to PileType.Draw at CardPilePosition.Top). They leave your hand and join the draw pile's
 /// top, so a draw later in the same simulation (a replay of the card, a draw a listener makes) draws them, not a shuffle. Which card is your later
-/// decision (decisions #167, #415): a plain one when your hand held one as the play started.
+/// decision (decisions #167, #415): a plain one when your hand held one as the play started; else each card it could be (decision #437).
 /// </summary>
 public class SimHandOntoDrawTopTests
 {
@@ -73,14 +73,24 @@ public class SimHandOntoDrawTopTests
     }
 
     [Fact]
-    public void AmongCardsTheSimulationFollowsThePickIsYoursAndItsDrawUnknown()
+    public void AmongCardsTheSimulationFollowsThePickIsYoursABranchPerCard()
     {
-        // Your hand held only cards the simulation follows, of two kinds: which goes on top is yours, so drawing it is unknown; not drawn, nothing is.
+        // Your hand held only cards the simulation follows, of two kinds: which goes on top is yours, each followed (decision #437), drawn or not.
         var ethereal = new SimDrawCard("ethereal") { Fading = true };
         var hand = new[] { new SimDrawGroup(Burn, Count: 1), new SimDrawGroup(ethereal, Count: 1) };
-        Assert.All(SimEngine.Run(You(hand: 3, drawPile: 0, discardPile: 2), PutBackThenDraw(drawsAfter: 1, hand)).Branches, branch => Assert.NotNull(branch.Unmodelled));
-        var kept = Assert.Single(SimEngine.Run(You(hand: 3, drawPile: 0, discardPile: 2), PutBackThenDraw(drawsAfter: 0, hand)).Branches);
-        Assert.Equal(1, kept.You.Draw!.Count);
+        SimState Board()
+        {
+            var state = You(hand: 3, drawPile: 0, discardPile: 2);
+            state.You.TurnEndCards.Add(Burn.TurnEnd!);
+            state.You.Fading = 1;
+            return state;
+        }
+        Assert.All(SimEngine.Run(Board(), PutBackThenDraw(drawsAfter: 1, hand)).Branches, branch => Assert.Null(branch.Unmodelled));
+        var kept = SimEngine.Run(Board(), PutBackThenDraw(drawsAfter: 0, hand)).Branches;
+        Assert.Equal(2, kept.Count);
+        Assert.All(kept, branch => Assert.Equal(1, branch.You.Draw!.Count));
+        // A card the hand's lists don't hold (a profile acting as the turn ends with no such card followed there): unknown.
+        Assert.All(SimEngine.Run(You(hand: 3, drawPile: 0, discardPile: 2), PutBackThenDraw(drawsAfter: 0, hand)).Branches, branch => Assert.NotNull(branch.Unmodelled));
     }
 
     [Fact]

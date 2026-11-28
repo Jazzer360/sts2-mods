@@ -171,6 +171,47 @@ public class PickBranchTests
         Assert.Equal(2, outcome.Branches.Count);
     }
 
+    /// <summary>A card that puts one card from your hand on top of your draw pile (Thinking Ahead's, Glimmer's pick), its hand's cards by their profiles.</summary>
+    private static SimPlay PutBack(params SimDrawGroup[] hand) => new()
+    {
+        Name = "ThinkingAhead", HandCard = 7, HandDelta = -1, Body = { new TakeFromHandAction(HandTakeWay.Pick) { OntoDrawTop = hand } },
+    };
+
+    [Fact]
+    public void APickFromYourHandOntoYourDrawPileAmongFollowedCardsIsEachOfThem()
+    {
+        // A hand of a Burn and an Ethereal card besides the card played: the Burn put back no longer burns you as the turn ends (the Ethereal card fades);
+        // the Ethereal card put back, the Burn burns you for 2. Each a way of picking (unknown before: the cards followed might be all it could take).
+        var burn = new SimDrawCard("burn") { TurnEnd = new TurnEndCard("Burn", "Burn", Amount: 2) };
+        var ethereal = new SimDrawCard("ethereal") { Fading = true };
+        var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "E1", Hp = 50 } } };
+        state.You.HandCount = 3;
+        state.You.Hp = 50;
+        state.You.TurnEndCards.Add(new TurnEndCard("Burn", "Burn", Amount: 2));
+        state.You.Fading = 1;
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 3) } };
+        var outcome = SimEngine.Run(state, PutBack(new SimDrawGroup(burn, Count: 1), new SimDrawGroup(ethereal, Count: 1)));
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(0, outcome.TakenMin);
+        Assert.Equal(2, outcome.TakenMax);
+        Assert.Equal(new[] { "burn", "ethereal" }, outcome.Branches.Select(branch => branch.You.Draw!.Top[0].Key).Order());
+    }
+
+    [Fact]
+    public void IAmInvinciblePutBackFromYourHandIsAWayOfPickingBesideAPlainCard()
+    {
+        // Thinking Ahead with a plain card and an I Am Invincible in your hand: either goes on top; I Am Invincible there gives its 10 block as the turn ends.
+        var invincible = new SimDrawCard("invincible") { InvincibleBlock = 10 };
+        var state = new SimState { Enemies = { Foe(hp: 50) } };
+        state.You.HandCount = 3;
+        state.You.Hp = 50;
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 3) } };
+        var outcome = SimEngine.Run(state, PutBack(new SimDrawGroup(new SimDrawCard("plain"), Count: 1), new SimDrawGroup(invincible, Count: 1)));
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(0, outcome.TakenMin);
+        Assert.Equal(5, outcome.TakenMax);
+    }
+
     [Fact]
     public void AChanceOverAPickIsTheLeastAndTheMostAnyWayOfPickingGives()
     {

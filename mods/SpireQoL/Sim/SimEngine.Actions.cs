@@ -367,10 +367,12 @@ public static partial class SimEngine
         }
         // The cards in your hand it could pick, before they leave: which go on top of your draw pile (TakeFromHandAction.OntoDrawTop).
         var candidates = Math.Max(0, player.HandCount - player.PlayingFromHand);
+        // One card picked onto your draw pile's top where which one changes what's followed: a branch per card it could be (decision #437).
+        var onTopOptions = take.OntoDrawTop is { } onTop && count == 1 && take.Leaves && take.Way == HandTakeWay.Pick ? OntoTopOptions(state, owner, onTop, candidates) : null;
         if (take.Leaves && count > 0)
         {
             var wholeHand = take.Way == HandTakeWay.Each && take.Filter == null;
-            RunLeaveHand(state, new LeaveHandAction(count) { Whole = wholeHand });
+            RunLeaveHand(state, new LeaveHandAction(count) { Whole = wholeHand }, picked: onTopOptions != null);
             // A take of some cards of the hand: the other filtered takes' cards may be among them (only a take of one kind follows its own).
             if (!wholeHand && take.Filter == null && state.Player(owner) is { } after)
                 foreach (var entry in state.TakeMatching.Items)
@@ -382,10 +384,73 @@ public static partial class SimEngine
                 }
             if (wholeHand) state.TakeMatching = ZeroedMatching(state.TakeMatching);
         }
-        if (take.OntoDrawTop is { } handProfiles && count > 0) PutOntoDrawTop(state, owner, handProfiles, candidates, count);
         state.PlayTaken = count;
+        if (onTopOptions != null)
+            return TakenEvents(Choose(state, onTopOptions.Count, (branch, option) =>
+            {
+                LeaveHandAs(branch, owner, onTopOptions[option]);
+                OnTop(branch, owner, onTopOptions[option]);
+                return new[] { branch };
+            }), take, cardEvent, count);
+        if (take.OntoDrawTop is { } handProfiles && count > 0) PutOntoDrawTop(state, owner, handProfiles, candidates, count);
         return TakenEvents(new[] { state }, take, cardEvent, count);
     }
+
+    /// <summary>
+    /// The cards one pick from the hand onto the draw pile's top could be, where which one changes what's followed (decision #437): with no plain card
+    /// among the hand's cards as the play started (<paramref name="handProfiles"/>), each of them; beside the plain one, each that plays itself from the top
+    /// as the turn ends (I Am Invincible: decision #410). Null where the pick is the one PutOntoDrawTop takes (a plain card, the one profile there), where a
+    /// card that joined the hand since could be picked (<paramref name="inHand"/> more than they hold), where the draw pile isn't followed, or where an
+    /// Unplayable card's leaving would be one the hand's lists don't hold (SimPlayer.UnplayableHand).
+    /// </summary>
+    private static List<SimDrawCard>? OntoTopOptions(SimState state, int owner, IReadOnlyList<SimDrawGroup> handProfiles, int inHand)
+    {
+        if (handProfiles.Count == 0 || !DrawsFromPile(state, owner) || inHand > handProfiles.Sum(group => group.Count)
+            || state.Player(owner)!.UnplayableHand is { Count: > 0 }) return null;
+        var (index, card) = PickedProfile(handProfiles, othersMayBePicked: false, unread: "");
+        var options = index >= 0 ? new List<SimDrawCard> { card } : handProfiles.Select(group => group.Card).ToList();
+        foreach (var group in handProfiles)
+            if (group.Card.InvincibleBlock > 0 && !options.Contains(group.Card)) options.Add(group.Card);
+        return options.Count > 1 ? options : null;
+    }
+
+    /// <summary>
+    /// A card of the hand by its draw-pile profile leaves it (the inverse of JoinHand): what the hand follows of it goes (its act as the turn ends, its act
+    /// when exhausted, its Ethereal fade, the copy an auto-play could pick). One the hand's lists don't hold makes the branch unknown.
+    /// </summary>
+    private static void LeaveHandAs(SimState state, int owner, SimDrawCard card)
+    {
+        var player = state.MutablePlayer(owner);
+        var held = true;
+        if (card.TurnEnd is { } turnEnd)
+        {
+            var at = player.TurnEndCards.FindIndex(other => other.Card == turnEnd.Card && other.Amount == turnEnd.Amount);
+            if (at >= 0) player.TurnEndCards = player.TurnEndCards.Where((_, index) => index != at).ToList();
+            else held = false;
+        }
+        if (card.Exhausting is { } exhausting)
+        {
+            var at = player.ExhaustingInHand.FindIndex(other => other.Energy == exhausting.Energy && other.Type == exhausting.Type);
+            if (at >= 0) player.ExhaustingInHand = player.ExhaustingInHand.Where((_, index) => index != at).ToList();
+            else held = false;
+        }
+        if (card.Fading)
+        {
+            if (player.Fading > 0) player.Fading--;
+            else held = false;
+        }
+        if (card.HexFading && player.HexFading > 0) player.HexFading--;
+        if (card.Auto is { } auto && player.AutoHand is { } hand)
+        {
+            var at = hand.FindIndex(other => other.Key == auto.Key);
+            if (at >= 0) player.AutoHand = hand.Where((_, index) => index != at).ToList();
+            else held = false;
+        }
+        else if (card.Pickable && player.AutoHand != null) held = false;
+        if (!held) state.Unmodelled ??= UnheldHandPick;
+    }
+
+    private const string UnheldHandPick = "you pick a card of your hand to put on top of your draw pile, and what the simulation follows of it there isn't held";
 
     /// <summary>
     /// A take whose count you choose (TakeFromHandAction.ChoosesHowMany: decision #406) with a card it could take: how many is your later decision, so
@@ -454,7 +519,7 @@ public static partial class SimEngine
     /// The whole hand: what was in it is gone too (its Burns, its Ethereal cards, what Stampede could pick, what acts when exhausted).
     /// Which cards go when it isn't the whole hand isn't kept, but how many is.
     /// </summary>
-    private static void RunLeaveHand(SimState state, LeaveHandAction leave)
+    private static void RunLeaveHand(SimState state, LeaveHandAction leave, bool picked = false)
     {
         var owner = state.CurrentPlay?.Owner ?? Who.You;
         if (state.Player(owner) == null) return;
@@ -468,7 +533,8 @@ public static partial class SimEngine
             // acting when exhausted, Ethereal, what Stampede or Simpleton could pick) may be all that's left to take.
             var picks = player.AutoHand == null ? 0 : player.Simpleton > 0 || player.PileAutoPlays?.FromHand == true ? player.AutoHand.Count : player.AutoHand.Count(handCard => handCard.IsAttack);
             var followed = player.TurnEndCards.Count + player.ExhaustingInHand.Count + player.Fading + picks;
-            if (inHand - followed < Math.Min(leave.Count, inHand))
+            // A pick followed card by card (decision #437: OntoTopOptions) takes what it takes itself.
+            if (!picked && inHand - followed < Math.Min(leave.Count, inHand))
                 state.Unmodelled ??= "it takes cards from your hand, and the cards the simulation follows there may be all it can take";
             return;
         }
