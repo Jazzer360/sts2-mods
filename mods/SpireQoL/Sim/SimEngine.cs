@@ -1975,6 +1975,8 @@ public static partial class SimEngine
                             case MoveKillAction moveKillAction: KillEach(state, moveKillAction.To, enemy.Name); break;
                             case MoveEscapeAction moveEscapeAction: Escape(state, moveEscapeAction.To); break;
                             case MoveRemovePowerAction moveRemovePowerAction: foreach (var holder in moveRemovePowerAction.To) RemovePower(state, holder, moveRemovePowerAction.Power); break;
+                            // Every power but the classes its filter keeps (decision #423: Tough Egg's hatch), as they are now.
+                            case MoveRemovePowersAction moveRemovePowersAction: RemoveEveryPowerBut(state, moveRemovePowersAction); break;
                             // A number of their own set on every enemy of a class (decision #416: Call for Backup's count), for the projection's later rolls.
                             case MoveCounterOfEachAction moveCounterOfEachAction when state.Forecasting: MoveCounterOfEach(state, moveCounterOfEachAction); break;
                             // A random pick of the creature it adds (decision #379) is a branch each before the turn (PickSpawns); one left here wasn't.

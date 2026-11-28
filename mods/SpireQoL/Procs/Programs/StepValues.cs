@@ -94,7 +94,7 @@ public static class StepValues
 
     /// <summary>A lambda that gives its parameter's property by this name (e => e.IsHittable).</summary>
     private static bool ReadsOwn(LambdaValue lambda, string property) =>
-        lambda.Body.Terms is [[{ Holds: true, Test: QueryValue { Name: var name, Of: ParameterValue { Name: var given } } }]] && name == property && given == lambda.Parameter;
+        lambda.Returned(LambdaValue.Item) is QueryValue { Name: var name, Of: NamedValue { Name: LambdaValue.ItemName } } && name == property;
 
     public static bool IsYou(ProgramValue? value) => value is QueryValue { Name: "Creature", Of: QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } } };
 

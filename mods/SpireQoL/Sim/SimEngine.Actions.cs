@@ -1398,6 +1398,17 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A move's loop removing every power of its creatures but some classes (MoveRemovePowersAction, decision #423: Tough Egg's hatch): each power each
+    /// holds now, in the order applied, off it (PowerCmd.Remove, its AfterRemoved told), but those of the kept classes.
+    /// </summary>
+    private static void RemoveEveryPowerBut(SimState state, MoveRemovePowersAction removal)
+    {
+        foreach (var holder in removal.To)
+            foreach (var power in PowersOf(state, holder).Items)
+                if (!removal.Kept.Contains(power.Name)) RemovePower(state, holder, power.Name);
+    }
+
+    /// <summary>
     /// CreatureCmd.Escape of a move (MoveEscapeAction, decision #417): each living enemy leaves the fight with all its powers (RemoveAllPowersInternalExcept),
     /// no death's hooks; gone from the projection's later turns too. One with Impaled (its arrows dislodged as it leaves) isn't followed.
     /// </summary>

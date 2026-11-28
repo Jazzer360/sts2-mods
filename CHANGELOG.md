@@ -42,6 +42,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Proc Tags and the turn forecast work again from the board when an enemy's or your power changes only what it keeps to itself (Curl Up's card it waits on, a power's once-a-turn flag), where they kept the result from before.
 - The play audit no longer expects Skittish to flash when it gains its block: the game shows no flash for it.
 - Incoming Damage and Intent Forecast: Fossil Stalker's Suck counts the hit that kills an Osty as one that got through (it gave no Strength for it), so its next attack is forecast with it.
+- Intent Forecast: a Tough Egg's hatch takes every power but Minion and Impaled off it, as the game's does, so a Weak or Vulnerable you put on the egg is gone from the hatchling's later attacks.
 
 ### Spire QoL 2.0.1
 #### Changed

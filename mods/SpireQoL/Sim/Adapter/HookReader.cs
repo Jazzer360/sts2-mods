@@ -1630,14 +1630,10 @@ public static class HookReader
         {
             if (lambda.Body.Literals.Any(literal => literal.Test.Parts().Any(part => part is NamedValue { Name: OuterItem })))
                 throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: a lambda inside two others reads the outermost one's item ({lambda})");
-            var body = lambda.Body.Map(part => part is NamedValue { Name: "each" } ? new NamedValue(OuterItem) : null);
-            body = body.Map(part => part switch
-            {
-                // A lambda inside with its own parameter of that name: its own, untouched.
-                LambdaValue inner when inner.Parameter == lambda.Parameter => inner,
-                ParameterValue { Name: var name } when name == lambda.Parameter => new NamedValue("each"),
-                _ => null,
-            });
+            // The item it was asked inside is now the one around it; its own parameter the item (decision #423: LambdaValue.Applied). A loop's lambda reads
+            // its own item as each: one around it can't be told apart there.
+            var outerRenamed = lambda.Parameter == LambdaValue.LoopItem ? lambda : lambda with { Body = lambda.Body.Map(part => part is NamedValue { Name: "each" } ? new NamedValue(OuterItem) : null) };
+            var body = outerRenamed.Applied(new NamedValue("each"));
             _itemIsResult.Add(isResult);
             try { return Condition(body) ?? new HookConstant(1m); }
             finally { _itemIsResult.RemoveAt(_itemIsResult.Count - 1); }
@@ -1662,13 +1658,7 @@ public static class HookReader
             if (Unstored(value) is not QueryValue { Type: "Enumerable", Name: "Count", Arguments: [var hits, LambdaValue perHit] } || !IsAttackHits(hits)) return null;
             if (perHit.Body.Literals.Any(literal => literal.Test.Parts().Any(part => part is NamedValue { Name: AttackHit })))
                 throw new Gap(ReaderCapability.ValueNotFollowed, "gap: a lambda over the attack's hits inside another");
-            var body = perHit.Body.Map(part => part switch
-            {
-                LambdaValue inner when inner.Parameter == perHit.Parameter => inner,
-                ParameterValue { Name: var name } when name == perHit.Parameter => new NamedValue(AttackHit),
-                _ => null,
-            });
-            return new HookCount(HookItems.AttackHits, Condition(body) ?? new HookConstant(1m));
+            return new HookCount(HookItems.AttackHits, Condition(perHit.Applied(new NamedValue(AttackHit))) ?? new HookConstant(1m));
         }
 
         /// <summary>
@@ -2068,7 +2058,7 @@ public static class HookReader
                     if (loop.Items is { } filteredItems && TeammatesWhere(filteredItems) is { } filter)
                     {
                         var each = loop.Body.SelectMany(Step).ToList();
-                        var where = Condition(filter.Body.Map(part => part is ParameterValue { Name: var name } && name == filter.Parameter ? new NamedValue("each") : null));
+                        var where = filter.Body.IsAlways ? null : ItemTest(filter, isResult: false);
                         return each.Count == 0 ? Array.Empty<HookStep>() : new[] { new ForEachStep(HookItems.Teammates, each) { When = Condition(step.Condition), Where = where } };
                     }
                     // A loop upgrading random cards of its owner's hand (foreach over TakeRandom(hand.Cards.Where(c => c.IsUpgradable), n): TunePower's,
@@ -4330,7 +4320,7 @@ public static class HookReader
 
         /// <summary>A lambda that gives its parameter's property by this name (e => e.IsHittable, c => c.CurrentHp).</summary>
         private static bool LambdaReads(LambdaValue lambda, string property) =>
-            lambda.Body.Terms is [[{ Holds: true, Test: QueryValue { Name: var name, Of: ParameterValue { Name: var given } } }]] && name == property && given == lambda.Parameter;
+            lambda.Returned(LambdaValue.Item) is QueryValue { Name: var name, Of: NamedValue { Name: LambdaValue.ItemName } } && name == property;
 
         /// <summary>The hooks given an orb (its parameter orb).</summary>
         private static readonly HashSet<string> OrbHooks = new(StringComparer.Ordinal) { "ModifyOrbValue", "ModifyOrbPassiveTriggerCounts", "AfterModifyingOrbPassiveTriggerCount", "AfterOrbEvoked", "AfterOrbChanneled" };
@@ -4419,7 +4409,7 @@ public static class HookReader
             var unstored = Unstored(value);
             if (unstored is QueryValue { Type: "Enumerable", Name: "ToList", Arguments: [var listed] }) unstored = Unstored(listed);
             return unstored is QueryValue { Type: "Enumerable", Name: "Where", Arguments: [QueryValue { Name: "PlayerCreatures", Of: QueryValue { Name: "CombatState" } }, LambdaValue alive] }
-                && alive.Body.Terms is [[{ Holds: true, Test: QueryValue { Name: "IsAlive", Of: ParameterValue { Name: var tested } } }]] && tested == alive.Parameter;
+                && alive.Returned(LambdaValue.Item) is QueryValue { Name: "IsAlive", Of: NamedValue { Name: LambdaValue.ItemName } };
         }
 
         /// <summary>
@@ -4438,7 +4428,7 @@ public static class HookReader
             if (unstored is QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var filtered, LambdaValue filter] })
             {
                 if (CreatureList(filtered) is not { } inner) return null;
-                var where = Condition(filter.Body.Map(part => part is ParameterValue { Name: var name } && name == filter.Parameter ? new NamedValue("each") : null)) ?? new HookConstant(1m);
+                var where = ItemTest(filter, isResult: false);
                 return (inner.Over, inner.Where == null ? where : Simplified(new HookMath(HookOperation.And, inner.Where, where)));
             }
             if (unstored is QueryValue { Name: "GetTeammatesOf", Arguments: [var whose] } && IsOwner(whose)) return (HookItems.Teammates, null);
@@ -4476,7 +4466,7 @@ public static class HookReader
                 return new HookCount(counted.Over, counted.Where);
             if (unstored is QueryValue { Type: "Enumerable", Name: "Count", Arguments: [var list, LambdaValue filter] } && CreatureList(list) is { } listed)
             {
-                var where = Condition(filter.Body.Map(part => part is ParameterValue { Name: var name } && name == filter.Parameter ? new NamedValue("each") : null)) ?? new HookConstant(1m);
+                var where = ItemTest(filter, isResult: false);
                 return new HookCount(listed.Over, listed.Where == null ? where : Simplified(new HookMath(HookOperation.And, listed.Where, where)));
             }
             return null;
@@ -4523,11 +4513,11 @@ public static class HookReader
         /// <summary>The owner's living opponents (Where(CombatState.GetOpponentsOf(base.Owner), c => c.IsAlive)), kept in a local or not.</summary>
         private static bool LivingOpponents(ProgramValue value) =>
             (value is StoredValue stored ? stored.Value : value) is QueryValue { Type: "Enumerable", Name: "Where", Arguments: [QueryValue { Name: "GetOpponentsOf", Arguments: [var whose] }, LambdaValue alive] }
-            && IsOwner(whose) && alive.Body.Terms is [[{ Holds: true, Test: QueryValue { Name: "IsAlive", Of: ParameterValue { Name: var tested } } }]] && tested == alive.Parameter;
+            && IsOwner(whose) && alive.Returned(LambdaValue.Item) is QueryValue { Name: "IsAlive", Of: NamedValue { Name: LambdaValue.ItemName } };
 
         /// <summary>The power whose amount a lambda gives for its creature (a => a.GetPowerAmount&lt;T&gt;()), or null for any other lambda.</summary>
         private static string? PowerAmountOf(LambdaValue lambda) =>
-            lambda.Body.Terms is [[{ Holds: true, Test: QueryValue { Name: "GetPowerAmount", GenericArguments: [var power], Of: ParameterValue { Name: var asked } } }]] && asked == lambda.Parameter ? power : null;
+            lambda.Returned(LambdaValue.Item) is QueryValue { Name: "GetPowerAmount", GenericArguments: [var power], Of: NamedValue { Name: LambdaValue.ItemName } } ? power : null;
 
         /// <summary>The kind of orb a lambda tests its orb for (o => o is FrostOrb), or null for any other lambda.</summary>
         private static OrbKind? OrbKindTested(LambdaValue lambda)

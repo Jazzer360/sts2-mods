@@ -72,6 +72,25 @@ public class EnemyMoveCommandTests
     }
 
     [Fact]
+    public void ToughEggsHatchTakesEveryPowerButMinionAndImpaledOffIt()
+    {
+        // HatchMove: foreach over base.Creature.Powers.Where(p => !(p is MinionPower) && !(p is ImpaledPower)).ToList(), PowerCmd.Remove(item) (decision
+        // #423): the filter's classes read from its code, every power the egg holds as the step runs taken off but those. A Weak a play put on the egg
+        // goes with it (its Minion stays: Kept; a Minion alone is no fight to go on with, so this egg has none).
+        var fight = new GameFight();
+        var egg = Enemy<ToughEgg>(fight, "HATCH_MOVE");
+        var state = Read(fight, out var ids);
+        var removal = Assert.Single(state.Enemy(ids[egg])!.Move!.OfType<MoveRemovePowersAction>());
+        Assert.Equal(new[] { PowerId.Impaled, PowerId.Minion }, removal.Kept.OrderBy(power => power.Name, StringComparer.Ordinal));
+        Assert.Equal(new[] { ids[egg] }, removal.To);
+        var hatching = state.Enemy(ids[egg])!;
+        hatching.Powers = hatching.Powers.With(PowerId.Weak, amount: 2).With(PowerId.Strength, amount: 1);
+        var after = Assert.Single(SimEngine.Run(state).Branches).Enemy(ids[egg])!;
+        Assert.False(after.Powers.Has(PowerId.Weak));
+        Assert.False(after.Powers.Has(PowerId.Strength));
+    }
+
+    [Fact]
     public void FatGremlinsFleeLeavesTheFight()
     {
         var fight = new GameFight();

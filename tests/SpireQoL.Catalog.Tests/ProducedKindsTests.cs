@@ -37,6 +37,7 @@ public class ProducedKindsTests
         ["action MoveKillAction"] = "SimAdapter.Moves: an enemy's move killing itself (Gas Bomb, Waterfall Giant's Explode)",
         ["action MoveEscapeAction"] = "SimAdapter.Moves: an enemy's move fleeing (Fat Gremlin, Thieving Hopper)",
         ["action MoveRemovePowerAction"] = "SimAdapter.Moves: an enemy's move taking a power away (Owl Magistrate's Soar, Waterfall Giant's Steam Eruption)",
+        ["action MoveRemovePowersAction"] = "SimAdapter.Moves: an enemy's move taking every power but some classes off itself (Tough Egg's hatch: its loop over its powers, decision #423)",
         ["action MovePickSpawnAction"] = "SimAdapter.Moves: a creature an enemy's move picks at random to add (Fabricator's bots, decision #379)",
         ["action MoveCounterOfEachAction"] = "SimAdapter.Moves: an enemy's move setting a number of their own on every monster of its class (Call for Backup's CallForBackupCount)",
         ["action MoveStoreAction"] = "SimAdapter.Moves: an enemy's move setting the property its attack damage is (Waterfall Giant's About to Blow and Pressure Gun)",

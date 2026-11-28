@@ -245,8 +245,8 @@ public class EnemyMoveTests
             foreach (var move in MonsterCode.Moves(monster))
                 foreach (var (step, _) in SimAdapter.MoveGaps(ModelPrograms.Of(monster, move.Name), monster))
                     named.Add(step.Command.FullName);
-        // The game's moves have a conditional heal, max HP and power taken away (Test Subject's revival), and a power taken away it isn't told the class of
-        // (Tough Egg's hatch): each named.
+        // The game's moves have a conditional heal, max HP and power taken away (Test Subject's revival): each named. Tough Egg's hatch, its every power but
+        // Minion and Impaled taken off, is built (decision #423).
         Assert.Contains("CreatureCmd.Heal", named);
         Assert.Contains("CreatureCmd.SetMaxHp", named);
         Assert.Contains("PowerCmd.Remove", named);
@@ -269,7 +269,6 @@ public class EnemyMoveTests
         ["TestSubject.RespawnMove: CreatureCmd.SetMaxHp (on a condition)"] = "its revival's max HP (Revive's SecondFormHp or ThirdFormHp), on the same switch: a move with no attack, and its own HP changes no hit this turn",
         ["TestSubject.RespawnMove: PowerCmd.Remove<AdaptablePower> (on a condition)"] = "Adaptable off itself on its second respawn: a move with no attack (Adaptable acts as it dies)",
         ["TestSubject.RespawnMove: PowerCmd.Remove<PainfulStabsPower> (on a condition)"] = "Painful Stabs off itself on its second respawn: a move with no attack (Painful Stabs acts after its own attacks)",
-        ["ToughEgg.HatchMove: PowerCmd.Remove (a power not named)"] = "every power but Minion and Impaled off the hatching egg (a loop over its powers): a move with no attack; a debuff you put on the egg stays on it in the projection's later turns (TRACKER: a move's loop over its own powers)",
         ["TheInsatiable.LiquifyMove: PowerCmd.Apply (a power made first)"] = "Sandpit on itself, one for each target: it counts down as the enemies' next turn starts (SandpitPower's model), not in this enemy turn",
         ["ThievingHopper.ThieveryMove: PowerCmd.Apply (a power made first)"] = "Swipe on itself for each card it stole: it gives the card back when it dies, no damage hook",
     };

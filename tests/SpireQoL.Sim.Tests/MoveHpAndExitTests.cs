@@ -101,3 +101,26 @@ public class MoveHpAndExitTests
         Assert.Equal(50 - 6, branch.You.Hp);
     }
 }
+
+/// <summary>
+/// A move's loop taking off its creature every power its filter of their classes lets through (decision #423; decompile v0.114.0: ToughEgg.HatchMove's
+/// foreach over Powers.Where(p =&gt; !(p is MinionPower) &amp;&amp; !(p is ImpaledPower)), PowerCmd.Remove(item)): every power it holds as the step runs, a
+/// play's included, but the kept classes.
+/// </summary>
+public class MoveRemovePowersTests
+{
+    [Fact]
+    public void EveryPowerButTheKeptClassesGoes()
+    {
+        var state = new SimState { TurnNumber = 1 };
+        state.You.Hp = 50;
+        var egg = new SimEnemy { Id = 0, Name = "ToughEgg", Hp = 15, MaxHp = 15,
+            Move = new SimAction[] { new MoveRemovePowersAction(Kept: new[] { PowerId.Minion, PowerId.Impaled }, To: new[] { 0 }) } };
+        egg.Powers = egg.Powers.With(PowerId.Weak, amount: 2).With(PowerId.Minion, amount: 1).With(PowerId.Vulnerable, amount: 1).With(PowerId.Strength, amount: 3);
+        // The Ovicopter that laid it: a Minion alone is no fight to go on with (CombatManager.IsEnding).
+        state.Enemies.Add(egg);
+        state.Enemies.Add(new SimEnemy { Id = 1, Name = "Ovicopter", Hp = 40 });
+        var after = Assert.Single(SimEngine.Run(state).Branches).Enemy(id: 0)!;
+        Assert.Equal(new[] { PowerId.Minion }, after.Powers.Items.Select(power => power.Name));
+    }
+}

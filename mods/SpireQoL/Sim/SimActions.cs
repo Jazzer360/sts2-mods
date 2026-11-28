@@ -325,6 +325,14 @@ public sealed record MoveEscapeAction(IReadOnlyList<int> To) : SimAction;
 public sealed record MoveRemovePowerAction(PowerId Power, IReadOnlyList<int> To) : SimAction;
 
 /// <summary>
+/// A move's loop taking off a creature every power a filter of their classes lets through (decision #423: Tough Egg's hatch, foreach over
+/// base.Creature.Powers.Where(p =&gt; !(p is MinionPower) &amp;&amp; !(p is ImpaledPower)).ToList(), PowerCmd.Remove(item)): every power of each creature of
+/// <paramref name="To"/> but those of <paramref name="Kept"/> (the classes the filter lets through none of), in the order they were applied, as the
+/// step runs (SimEngine.RemovePower, each's AfterRemoved), so a power a play put on it goes too; the projection's later turns too.
+/// </summary>
+public sealed record MoveRemovePowersAction(IReadOnlyList<PowerId> Kept, IReadOnlyList<int> To) : SimAction;
+
+/// <summary>
 /// A number of their own a move sets on every enemy of a class (decision #416: Call for Backup's ForEach over the rats, each's CallForBackupCount the most
 /// of theirs plus one): each living enemy of <paramref name="Monster"/> gets the most of their <paramref name="Field"/> plus <paramref name="MostPlus"/>.
 /// One of them not holding it forgets it on all. Only a projection runs it (SimState.Forecasting), as MoveStoreAction.

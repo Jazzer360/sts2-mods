@@ -203,6 +203,34 @@ public sealed record LambdaValue(string Parameter, ProgramCondition Body) : Prog
 
     public override ProgramValue Map(Func<ProgramValue, ProgramValue?> replace) => replace(this) ?? this with { Body = Body.Map(replace) };
 
+    /// <summary>The name its item is read under where only what it does with its item is asked (Returned(Item)): no name the game's code can have.</summary>
+    public const string ItemName = "<the lambda's item>";
+
+    /// <summary>Its item, for a reading that asks only what it does with it (x =&gt; x.IsAlive: Returned(Item) is Item.IsAlive).</summary>
+    public static readonly NamedValue Item = new(ItemName);
+
+    /// <summary>
+    /// Its body read where it's called (decision #423): its parameter the item it's asked of (<paramref name="item"/>: a loop's item, a filter's, a
+    /// creature the code names); a lambda inside it with a parameter of the same name keeps its own. A loop's lambda (its parameter "each": the reader's
+    /// Any of a foreach that returns, its count of a counter) reads its item as each, which is its parameter too.
+    /// </summary>
+    public ProgramCondition Applied(ProgramValue item) => Body.Map(part => part switch
+    {
+        LambdaValue inner when inner.Parameter == Parameter => inner,
+        ParameterValue { Name: var name } when name == Parameter => item,
+        NamedValue { Name: LoopItem } when Parameter == LoopItem => item,
+        _ => null,
+    });
+
+    /// <summary>The name a loop's item is read under (enumerator.Current: each), the parameter of a lambda the reader makes of a loop.</summary>
+    public const string LoopItem = "each";
+
+    /// <summary>
+    /// What a lambda that gives a value gives (x =&gt; x.Count + 1, x =&gt; x.Amount: its body's one test that holds), read where it's called with its
+    /// parameter <paramref name="item"/> (Applied); null for a body of several tests.
+    /// </summary>
+    public ProgramValue? Returned(ProgramValue item) => Applied(item).Terms is [[{ Holds: true, Test: var value }]] ? value : null;
+
     public override string ToString() => Parameter + " => " + Body;
 }
 

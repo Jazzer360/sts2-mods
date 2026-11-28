@@ -362,9 +362,10 @@ internal static class MoveConditions
     /// <summary>The move id a lambda compares its creature's next move with (c.Monster.NextMove.Id.Equals("X"), or ==), or null.</summary>
     private static string? NextMoveTested(LambdaValue lambda)
     {
-        if (lambda.Body.Terms.Count != 1 || lambda.Body.Terms[0] is not [{ Holds: true, Test: var test }]) return null;
+        // What it gives for its item (decision #423: LambdaValue.Returned).
+        if (lambda.Returned(LambdaValue.Item) is not { } test) return null;
         static bool IsNextMoveId(ProgramValue? value) =>
-            value is QueryValue { Name: "Id", Of: QueryValue { Name: "NextMove", Of: QueryValue { Name: "Monster", Of: ParameterValue or NamedValue } } };
+            value is QueryValue { Name: "Id", Of: QueryValue { Name: "NextMove", Of: QueryValue { Name: "Monster", Of: NamedValue { Name: LambdaValue.ItemName } } } };
         static string? Text(ProgramValue value) => value is NamedValue { Name: var name } && name.Length > 1 && name[0] == '"' && name[^1] == '"' ? name[1..^1] : null;
         return test switch
         {
@@ -399,9 +400,10 @@ internal static class MoveConditions
         if (value is QueryValue { Name: "Count", Type: "Enumerable", Arguments: [QueryValue { Name: "GetTeammatesOf", Arguments: [var whose] }, LambdaValue lambda] }
             && IsItsCreature(whose))
         {
-            var literals = lambda.Body.Terms.Count == 1 ? lambda.Body.Terms[0] : null;
+            var applied = lambda.Applied(LambdaValue.Item);
+            var literals = applied.Terms.Count == 1 ? applied.Terms[0] : null;
             if (literals == null) return null;
-            var alive = literals.Any(literal => literal.Holds && literal.Test is QueryValue { Name: "IsAlive", Of: ParameterValue or NamedValue });
+            var alive = literals.Any(literal => literal.Holds && literal.Test is QueryValue { Name: "IsAlive", Of: NamedValue { Name: LambdaValue.ItemName } });
             var notItself = literals.Any(literal => literal.Test is CompareValue { Op: Comparison.NotEqual } other && IsItsCreature(other.Right) && literal.Holds
                                                     || literal.Test is CompareValue { Op: Comparison.Equal } same && IsItsCreature(same.Right) && !literal.Holds);
             if (!alive || literals.Count != (notItself ? 2 : 1)) return null;

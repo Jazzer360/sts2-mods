@@ -29,7 +29,7 @@ public static partial class SimAdapter
         ["CreatureCmd.SetMaxAndCurrentHp"] = "MoveSetHpAction: max HP and HP both set to its second argument (SetMaxHp, then SetCurrentHp; decision #417)",
         ["CreatureCmd.Kill"] = "MoveKillAction: each creature its first argument names dies, its death's hooks as it dies (SimEngine.KillEach; Gas Bomb's test that it isn't dead yet is the kill's own; decision #417)",
         ["CreatureCmd.Escape"] = "MoveEscapeAction: the creature leaves the fight with its powers, no death (decision #417)",
-        ["PowerCmd.Remove"] = "MoveRemovePowerAction: the power (its type argument, or the GetPower<T> it's given) off each creature it names (SimEngine.RemovePower, its AfterRemoved; decision #417)",
+        ["PowerCmd.Remove"] = "MoveRemovePowerAction: the power (its type argument, or the GetPower<T> it's given) off each creature it names (SimEngine.RemovePower, its AfterRemoved; decision #417); in a loop over a creature's powers a filter of their classes lets through, MoveRemovePowersAction: every power but the classes it keeps (decision #423)",
     };
 
     /// <summary>The commands a monster's moves and hooks call that the enemy turn doesn't follow, and why.</summary>
@@ -54,7 +54,7 @@ public static partial class SimAdapter
     {
         ["on a condition"] = "a step the move runs only on a condition the simulator doesn't ask of it yet (Pheromone Spit's by its Personal Hive, Dampen on a target without it; a stun of itself on its own state is asked: decision #271, and any translated step on a test of its own powers, Plow's Strength while it has Plow); none of them comes before a later hit this turn",
         ["a power made first"] = "PowerCmd.Apply of a power the move makes and sets up first (Sandpit, Dampen, Swipe, Thievery): its own amounts and targets aren't read",
-        ["a power not named"] = "PowerCmd.Remove of a power it isn't told the class of (a loop over a creature's powers): which one leaves isn't read",
+        ["a power not named"] = "PowerCmd.Remove of a power it isn't told the class of (a loop over a creature's powers whose filter tests more than their classes): which one leaves isn't read",
         ["another creature stunned"] = "CreatureCmd.Stun of a creature other than its own, or in a loop: only a monster stunning itself is followed (MoveStunAction)",
         ["an HP among several"] = "CreatureCmd.Add of a monster whose HP is among several (decision #416): a roll the enemy turn after a play doesn't branch on; followed in the projection only",
         ["unread value"] = "a target or an amount the evaluator can't work out on the board",
@@ -204,6 +204,8 @@ public static partial class SimAdapter
             {
                 if (step is LoopStep loop)
                 {
+                    // Every power of a creature its filter of their classes lets through, taken off (decision #423: Tough Egg's hatch): built.
+                    if (!conditional && loop.Condition == null && PowersRemovedEach(loop) is { Kept: not null }) continue;
                     foreach (var found in Of(loop.Body, conditional || loop.Condition != null, inLoop: true)) yield return found;
                     continue;
                 }
@@ -460,6 +462,14 @@ public static partial class SimAdapter
             if (step is CommandStep { Command.FullName: var skipped } && StepCommands.Contains(skipped) || step is LoopStep) context.Gaps.Add("on a condition");
             return Array.Empty<SimAction>();
         }
+        // A loop taking off a creature every power its filter lets through (decision #423: Tough Egg's hatch): as the step runs, so a power a play put
+        // on it goes too; a filter testing more than a power's class is a gap.
+        if (step is LoopStep removing && PowersRemovedEach(removing) is var (holder, kept))
+        {
+            if (kept == null || Creatures(Value(holder, context, each)) is not { } holders) return Gap("unread value", context);
+            var ids = holders.Select(context.IdOf).OfType<int>().ToList();
+            return ids.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new MoveRemovePowersAction(kept, ids) };
+        }
         if (step is LoopStep loop)
         {
             if (loop.Items is not { } items || Value(items, context, each) is not IEnumerable<object?> over)
@@ -560,6 +570,59 @@ public static partial class SimAdapter
     }
 
     /// <summary>
+    /// A loop taking off a creature each of its powers a filter lets through (decision #423: Tough Egg's hatch, foreach over
+    /// ToList(Where(base.Creature.Powers, p =&gt; !(p is MinionPower) &amp;&amp; !(p is ImpaledPower))), its body PowerCmd.Remove(item) alone): whose powers, and the
+    /// game's power classes the filter (its lambda read as a test of its item's class: LambdaValue.Applied) lets through none of. Its Kept null where the
+    /// filter tests anything but its item's class; null for any other loop.
+    /// </summary>
+    internal static (ProgramValue Holder, IReadOnlyList<PowerId>? Kept)? PowersRemovedEach(LoopStep loop)
+    {
+        var items = loop.Items == null ? null : StepValues.Unstored(loop.Items);
+        if (items is QueryValue { Name: "ToList", Arguments: [var listed] }) items = StepValues.Unstored(listed);
+        if (items is not QueryValue { Type: "Enumerable", Name: "Where", Arguments: [QueryValue { Name: "Powers", Of: { } holder }, LambdaValue filter] }) return null;
+        if (loop.Body is not [CommandStep { Command.FullName: "PowerCmd.Remove", Command.GenericArguments.Count: 0, Values: [var removed] } remove]
+            || remove.Condition != null || !StepValues.IsEach(StepValues.Unstored(removed))) return null;
+        return (holder, KeptBy(filter));
+    }
+
+    /// <summary>The game's power classes a filter of a power's class lets through none of (KeptBy), by the filter's text.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<PowerId>?> KeptByFilter = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The game's power classes <paramref name="filter"/> doesn't hold for, each asked as its item's class (p is T, p is T == null, in ands and ors);
+    /// null where it tests anything else of its item.
+    /// </summary>
+    private static IReadOnlyList<PowerId>? KeptBy(LambdaValue filter) => KeptByFilter.GetOrAdd(filter.ToString(), filterText =>
+    {
+        var test = filter.Applied(LambdaValue.Item);
+        // Each test is of the item's class: x is T, or that compared with null.
+        static string? ClassTested(ProgramValue value, out bool isIt)
+        {
+            isIt = true;
+            if (value is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Right: NullValue } compare)
+            {
+                isIt = compare.Op == Comparison.NotEqual;
+                value = compare.Left;
+            }
+            return value is QueryValue { Name: "is", Type: var tested, Of: NamedValue { Name: LambdaValue.ItemName } } ? tested : null;
+        }
+        if (test.Literals.Any(literal => ClassTested(literal.Test, out _) == null)) return null;
+        var kept = new List<PowerId>();
+        foreach (var power in typeof(PowerModel).Assembly.GetTypes().Where(type => !type.IsAbstract && typeof(PowerModel).IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal))
+        {
+            var holds = test.Terms.Any(term => term.All(literal =>
+            {
+                var tested = ClassTested(literal.Test, out var isIt);
+                var isOf = false;
+                for (var type = power; type != null && !isOf; type = type.BaseType) isOf = type.Name == tested;
+                return isOf == isIt == literal.Holds;
+            }));
+            if (!holds) kept.Add(PowerId.Of(SimPowerName(power)));
+        }
+        return kept;
+    });
+
+    /// <summary>
     /// A ForEach over the side's monsters of a class (OfType&lt;T&gt; of the fight's enemies' monsters, as a list) setting a number of their own its rules
     /// ask (MoveConditions.CounterKeys) on each to the most of them of that number plus a constant (Max over the same kind of list, c =&gt; c.N add k): a
     /// MoveCounterOfEachAction (decision #416); null for any other.
@@ -570,10 +633,10 @@ public static partial class SimAdapter
         var counter = ProgramReader.OwnersMonsterPrefix + named;
         var property = named[(named.LastIndexOf('.') + 1)..];
         if (store.Condition != null || loop.Items is not { } items || MonstersOfClass(items) is not { } ofClass || !MoveConditions.CounterKeys(MonsterType(ofClass) ?? monster).Contains(counter)) return null;
-        if (StepValues.Unstored(store.Value) is not QueryValue { Name: "Max", Arguments: [var over, LambdaValue { Body.Terms: [[{ Test: var returned, Holds: true }]] } lambda] }
-            || MonstersOfClass(over) != ofClass) return null;
-        if (returned is not ArithmeticValue { Op: "add" or "sub", Left: QueryValue { Name: var read, Of: ParameterValue { Name: var parameter } }, Right: ConstantValue { Value: var amount } } arithmetic
-            || read != property || parameter != lambda.Parameter) return null;
+        if (StepValues.Unstored(store.Value) is not QueryValue { Name: "Max", Arguments: [var over, LambdaValue lambda] } || MonstersOfClass(over) != ofClass) return null;
+        // What the lambda gives for each (decision #423: LambdaValue.Returned): its item's number plus a constant.
+        if (lambda.Returned(LambdaValue.Item) is not ArithmeticValue { Op: "add" or "sub", Left: QueryValue { Name: var read, Of: NamedValue { Name: LambdaValue.ItemName } }, Right: ConstantValue { Value: var amount } } arithmetic
+            || read != property) return null;
         var plus = (int)amount;
         return new MoveCounterOfEachAction(ofClass, counter, arithmetic.Op == "sub" ? -plus : plus);
     }
