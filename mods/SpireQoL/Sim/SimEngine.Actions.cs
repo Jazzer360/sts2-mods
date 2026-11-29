@@ -842,19 +842,13 @@ public static partial class SimEngine
     /// <summary>
     /// Cleanse: the card you choose from your draw pile is exhausted, your later decision: a branch per way of picking (decisions #440, #441: WaysOfPicking,
     /// Choose), every card there the simulation follows and a plain one where the pile has one, each card leaving the pile and giving its energy when it acts
-    /// when exhausted (Drum of Battle). A pile with a card a pick already took unread (SimDrawPile.Picked) can't say which are left: one card fewer, nothing
-    /// a particular card would do followed (decision #188). With no pile read, only its count is kept. <paramref name="left"/> cards are picked one after
+    /// when exhausted (Drum of Battle). With no pile read, only its count is kept. <paramref name="left"/> cards are picked one after
     /// another; once all are, each one's event and the take's per-card actions (no take: none), the cards picked each event's card (decision #444).
     /// </summary>
     private static IEnumerable<SimState> ExhaustChosenFromDrawPile(SimState state, int owner, TakeFromHandAction? take, CardEvent? cardEvent, int left, int count,
         IReadOnlyList<SimDrawCard> picked)
     {
         if (left <= 0 || state.Player(owner)?.Draw is not { Count: > 0 } pile) return take == null ? new[] { state } : TakenEvents(new[] { state }, take, cardEvent, count, picked);
-        if (pile.Picked > 0)
-        {
-            state.MutablePlayer(owner).Draw = pile.WithOnePicked();
-            return ExhaustChosenFromDrawPile(state, owner, take, cardEvent, left - 1, count, picked);
-        }
         var groups = pile.Top.Select(card => new SimDrawGroup(card, Count: 1)).Concat(pile.Rest).ToList();
         var ways = WaysOfPicking(groups);
         return Choose(state, ProfileOptions(ways), (branch, option) =>

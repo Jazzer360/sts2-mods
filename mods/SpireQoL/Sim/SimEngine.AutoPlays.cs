@@ -65,7 +65,7 @@ public static partial class SimEngine
             }
             case SimPile.Draw:
             {
-                if (simPlayer.Draw is not { } pile || pile.Picked > 0)
+                if (simPlayer.Draw is not { } pile)
                 {
                     state.Unmodelled ??= $"{action.Key}: an auto-play from a draw pile the simulator doesn't know card by card";
                     return new[] { state };
