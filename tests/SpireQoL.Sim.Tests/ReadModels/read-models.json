@@ -10022,6 +10022,170 @@
     "HelpsOwner": false
   },
   {
+    "Name": "CoveredPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterApplied",
+        "Steps": [
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "InterceptPower",
+            "Target": "Applier",
+            "Amount": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterApplied\u003Ed__9.MoveNext:005F",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureHasPower",
+                  "Of": "InterceptPower",
+                  "Creature": {
+                    "Who": "Applier",
+                    "PetOwner": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "PowerListStep",
+            "Power": "InterceptPower",
+            "On": {
+              "Who": "Applier",
+              "PetOwner": false
+            },
+            "List": "Data.coveredCreatures",
+            "Item": {
+              "Who": "Owner",
+              "PetOwner": false
+            },
+            "Adds": true,
+            "When": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookFactValue",
+                "Fact": "ListHolds",
+                "Of": "InterceptPower.Data.coveredCreatures",
+                "Creature": {
+                  "Who": "Applier",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterDeath\u003Ed__10.MoveNext:002A",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "DeadIsApplier"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "AfterRemoved",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "CoveredPower\u0027s AfterRemoved isn\u0027t read (gap: tests Any(oldOwner.GetPowerInstances\u003CCoveredPower\u003E(), c =\u003E c.Applier == this.Applier))"
+          }
+        ]
+      },
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__13.MoveNext:0018",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EnemiesTurn"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ModifyDamageMultiplicative",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "CoveredPower.ModifyDamageMultiplicative:0007",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TargetIsOwner"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "CoveredPower.ModifyDamageMultiplicative:0015",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PoweredAttack"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false,
+    "Copies": "EachApplication"
+  },
+  {
     "Name": "CoveringFirePower",
     "Kind": "Power",
     "Hooks": [

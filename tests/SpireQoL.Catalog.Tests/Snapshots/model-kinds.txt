@@ -3,9 +3,9 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 216, hand-written 21, neither 54 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 217, hand-written 20, neither 54 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 127, hand-written 6, neither 177 (each by its first gap: Snapshots/hook-readings.txt)
-main powers: 265 classes, 235 with hooks; read from code 186, hand-written 19, neither 49 (each by its first gap: Snapshots/hook-readings.txt)
+main powers: 265 classes, 235 with hooks; read from code 187, hand-written 18, neither 49 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 114, hand-written 6, neither 173 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
@@ -129,7 +129,6 @@ SimReaders.Read (powers): TagTeamPower: hand-written; reads the game's Applier: 
 SimReaders.Read (powers): ImpaledPower: hand-written; reads the game's Applier, the game's ArrowsIn, the game's HitCounter: needs more than its own fields and values
 SimReaders.Read (powers): ImpaledPower: hand-written; reads the game's Applier, the game's ArrowsIn: needs more than its own fields and values
 SimReaders.Read (powers): SurroundedPower: hand-written; reads its own field Facing: a read model's own fields and values replace it
-SimReaders.Read (powers): CoveredPower: hand-written; reads the game's Applier, the game's Owner.Powers: needs more than its own fields and values
 SimReaders.Read (powers): FeralPower: hand-written; reads its own field _internalData, its own field zeroCostAttacksPlayed, the game's DisplayAmount: needs more than its own fields and values
 SimReaders.Read (powers): WitheringPresencePower: hand-written; reads its own value CardsLeft, the game's Applier: needs more than its own fields and values
 SimReaders.Relics: Pocketwatch: hand-written; reads its own field _cardsPlayedThisTurn, its own value CardThreshold: a read model's own fields and values replace it
@@ -168,8 +167,8 @@ commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn): 11 classes,
 a command on another creature (the players, a card's owner, a roll's list): 7 classes, 7 alone: Clarity (potion)*, CureAll (potion)*, Duplicator (potion)*, EnergyPotion (potion)*, FocusPotion (potion)*, RadiantTincture (potion)*, SwiftPotion (potion)*
 a loop over items (creatures, cards): 9 classes, 6 alone: ImpaledPower, PaelsEye, PossessSpeedPower*, PossessStrengthPower*, SmoggyPower, BlessingOfTheForge (potion)*, CosmicConcoction (potion)*, EntropicBrew (potion)*, GlowwaterPotion (potion)*
 its own data: a card or a play kept, a field used directly: 7 classes, 4 alone: DampenPower*, ImitationLearningPower*, SandpitPower, SurroundedPower, UnsettlingLamp, WitheringPresencePower*, Ashwater (potion)*
-another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionModel.Amount): 4 classes, 4 alone: CoveredPower*, SurprisePower*, Goopy (enchantment)*, FoulPotion (potion)*
 a pick: 3 classes, 3 alone: StratagemPower*, DropletOfPrecognition (potion)*, GamblersBrew (potion)*
+another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionModel.Amount): 3 classes, 3 alone: SurprisePower*, Goopy (enchantment)*, FoulPotion (potion)*
 commands: a card made (AddGeneratedCardToCombat, a made card): 3 classes, 3 alone: CrystallineEuphoria (potion)*, CunningPotion (potion)*, PotOfGhouls (potion)*
 the engine runs no read enchantment (its bodies read whole but for that): 3 classes, 3 alone: Clone (enchantment)*, Imbued (enchantment)*, Slither (enchantment)*
 the engine runs no read potion (its bodies read whole but for that): 3 classes, 3 alone: ExplosiveAmpoule (potion)*, PotionOfBinding (potion)*, ShacklingPotion (potion)*

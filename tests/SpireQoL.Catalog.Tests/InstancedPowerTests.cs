@@ -1,3 +1,4 @@
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -91,15 +92,35 @@ public class InstancedPowerTests
     [Fact]
     public void ACoveredTeammateIsReadWithEveryPlayerCoveringThem()
     {
-        // Two Intercepts on teammate 1, yours and teammate 0's: a Covered each (instanced), both coverers in its Data.
+        // Two Intercepts on teammate 1, yours and teammate 0's: a Covered each (instanced), read from its code (decision #451) as a copy each with its
+        // applier.
         var (players, idOf) = ThreePlayers();
         var covered = players[2].Creature;
         var fromYou = Power<CoveredPower>(covered, amount: 1);
         fromYou.Applier = players[0].Creature;
         var fromTeammate = Power<CoveredPower>(covered, amount: 1);
         fromTeammate.Applier = players[1].Creature;
-        var expected = Sim.Models.CoveredPower.CovererBit(Who.You) | Sim.Models.CoveredPower.CovererBit(Who.Teammate(teammateIndex: 0));
-        Assert.Equal(expected, SimReaders.Powers(covered, idOf).DataOf(PowerId.Covered));
+        Assert.IsType<ReadModel>(SimModels.Get(PowerId.Covered.Name));
+        var fields = SimReaders.Fields(covered.Powers, idOf);
+        Assert.Equal(DataCreature.Of(Who.You), fields.DataOf(PowerId.Covered.Name + "@1"));
+        Assert.Equal(DataCreature.Of(Who.Teammate(teammateIndex: 0)), fields.DataOf(PowerId.Covered.Name + "@2"));
+        Assert.Equal(2, SimReaders.Powers(covered, idOf)[PowerId.Covered]);
+    }
+
+    [Fact]
+    public void InterceptsListIsReadWithEachPlayerItCovers()
+    {
+        // Your Intercept covering teammate 1 (its own data's coveredCreatures, which Covered's AfterApplied adds to): its count, and each player it holds
+        // (decision #451: what InterceptPower.AddCoveredCreature's Contains test and Covered's read model ask).
+        var (players, idOf) = ThreePlayers();
+        var intercept = Power<InterceptPower>(players[0].Creature, amount: 1);
+        var data = typeof(PowerModel).GetField("_internalData", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(intercept)!;
+        var list = (List<Creature>)data.GetType().GetField("coveredCreatures", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(data)!;
+        list.Add(players[2].Creature);
+        var fields = SimReaders.Fields(players[0].Creature.Powers, idOf);
+        Assert.Equal(1, fields[PowerId.Intercept.Name + ".Data.coveredCreatures.Count"]);
+        Assert.Equal(1, fields[SimKeys.PerCreature(PowerId.Intercept.Name, "Data.coveredCreatures", Who.Teammate(teammateIndex: 1))]);
+        Assert.Equal(0, fields[SimKeys.PerCreature(PowerId.Intercept.Name, "Data.coveredCreatures", Who.Teammate(teammateIndex: 0))]);
     }
 
     [Fact]

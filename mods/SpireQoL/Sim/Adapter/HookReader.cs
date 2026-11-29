@@ -1407,7 +1407,9 @@ public static class HookReader
             // A monster's own model action in its own hook is a step of its own, translated or a gap there (its SetMoveImmediate: decision #427). A power's call
             // to its owner's monster's method stays the change it is here: what that method does is read at the call, every write of it not yet a step.
             var stepsAt = program.All().Where(step => step is DataStep or StoreStep or CardActionStep
-                    || _kind == ModelKind.Monster && step is CommandStep { Command: var action } && ProgramReader.IsModelAction(action))
+                    || _kind == ModelKind.Monster && step is CommandStep { Command: var action } && ProgramReader.IsModelAction(action)
+                    // Another power's own method, its steps read as changes to that power's state (decision #451: OtherPowerSteps), or a gap there.
+                    || step is CommandStep { Called.Count: > 0 })
                 .Select(step => step.Offset).ToHashSet();
             // A model action its code makes itself, at its own place (a power's base.Owner.Monster.SetMoveImmediate: Reattach's, decision #431): the step
             // there, translated or a gap.
@@ -2076,6 +2078,10 @@ public static class HookReader
                     }
                     return steps;
                 }
+                // Another power's own method on that power on a creature its code names (decision #451: Covered's InterceptPower.AddCoveredCreature on its
+                // applier's Intercept, found there or applied): each of the method's steps a change to that power's state there.
+                case CommandStep { Called.Count: > 0 } call:
+                    return OtherPowerSteps(call, Condition(step.Condition));
                 case CommandStep command:
                     var translated = Command(command);
                     return translated == null ? Array.Empty<HookStep>() : new[] { translated with { When = Condition(step.Condition) } };
@@ -2564,7 +2570,7 @@ public static class HookReader
                         : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
                         : throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: {power} applied by someone else");
                     var amount = Value(values[amountAt]);
-                    if (Targets(values[targetAt]) is not (HookTarget.Owner or HookTarget.PowerOwner or HookTarget.AllEnemies or HookTarget.HitTarget or HookTarget.PlayTarget or HookTarget.PlayOwner or HookTarget.LivingOpponents or HookTarget.Added or HookTarget.Each)) throw new Gap(Other(values[targetAt]), $"gap: {power} on {values[targetAt]}");
+                    if (Targets(values[targetAt]) is not (HookTarget.Owner or HookTarget.PowerOwner or HookTarget.AllEnemies or HookTarget.HitTarget or HookTarget.PlayTarget or HookTarget.PlayOwner or HookTarget.LivingOpponents or HookTarget.Added or HookTarget.Each or HookTarget.Applier)) throw new Gap(Other(values[targetAt]), $"gap: {power} on {values[targetAt]}");
                     // A temporary Strength or Dexterity power (Helical Dart's) lands as the Strength or Dexterity its BeforeApplied applies, by its sign
                     // (TemporaryStrengthPower, TemporaryDexterityPower: IsPositive), as the card programs land it (SimAdapter.PowersFrom).
                     if (TemporaryOf(power) is { } underlying)
@@ -2679,6 +2685,81 @@ public static class HookReader
                 default:
                     throw new Gap(ReaderCapabilities.OfCommand(member.FullName), $"gap: {member} isn't translated");
             }
+        }
+
+        /// <summary>
+        /// Another power's own method its code calls on that power on a creature it names (decision #451: Covered's InterceptPower.AddCoveredCreature on its
+        /// applier's Intercept, the one there or the one its PowerCmd.Apply gave): each of the method's steps a change to that power's state there. A
+        /// List.Add or List.Remove of a creature on a list of the power's own data that holds creatures is a PowerListStep, on the method's own test of
+        /// that list (Contains: HookFact.ListHolds) or none; anything else the method does is a gap.
+        /// </summary>
+        private IReadOnlyList<HookStep> OtherPowerSteps(CommandStep call, HookValue? outer)
+        {
+            var power = PowerClass(call.Command.DeclaringType);
+            if (call.On is not { } on || PowerHolder(on) is not { } holder) throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: {call.Command.FullName} on {call.On}");
+            var steps = new List<HookStep>();
+            foreach (var inner in call.Called)
+            {
+                if (inner is not DataStep { Operation: "Add" or "Remove", Values: [var item] } data || CreatureOf(item) is not { } member || !HoldsCreatures(power, data.Data))
+                    throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: {call.Command.FullName} {inner}");
+                var list = ProgramReader.OwnDataPrefix + data.Data;
+                var when = ListTest(inner.Condition, power, data.Data, holder);
+                steps.Add(new PowerListStep(power, holder, list, member, Adds: data.Operation == "Add")
+                    { When = outer == null ? when : when == null ? outer : new HookMath(HookOperation.And, outer, when) });
+            }
+            return steps;
+        }
+
+        /// <summary>
+        /// The creature a power the code names is on (X.GetPower&lt;T&gt;(), what PowerCmd.Apply&lt;T&gt;(..., X, ...) gave, or a local of either, on every way
+        /// the same creature: Covered's interceptPower), or null.
+        /// </summary>
+        private HookCreature? PowerHolder(ProgramValue value)
+        {
+            switch (Unstored(value))
+            {
+                case QueryValue { Name: "GetPower", GenericArguments: [_], Of: { } of }: return CreatureOf(of);
+                case ResultValue { Command: "PowerCmd.Apply", Arguments: [_, var target, ..] }: return CreatureOf(target);
+                case WaysValue ways:
+                {
+                    var holders = ways.Ways.Where(way => Unstored(way.Value) is not NullValue).Select(way => PowerHolder(way.Value)).Distinct().ToList();
+                    return holders is [{ } only] ? only : null;
+                }
+                default: return null;
+            }
+        }
+
+        /// <summary>A list of the power class's own data holds creatures (its Data's field <paramref name="data"/> is a collection of Creature).</summary>
+        private bool HoldsCreatures(string power, string data) =>
+            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType
+            && Procs.CardCode.NestedTypes(powerType).Select(nested => nested.GetField(data, Declared)?.FieldType).FirstOrDefault(field => field != null) is { IsGenericType: true } listType
+            && listType.GetGenericArguments() is [{ Name: "Creature" }];
+
+        /// <summary>
+        /// The test another power's own method makes of its own list before changing it (AddCoveredCreature's !coveredCreatures.Contains(c)): the list on
+        /// <paramref name="holder"/> holding the creature (HookFact.ListHolds), each way's tests in turn; null for none, a gap for any other test.
+        /// </summary>
+        private HookValue? ListTest(ProgramCondition? condition, string power, string data, HookCreature holder)
+        {
+            if (condition == null || condition.IsAlways) return null;
+            if (condition.IsNever) return new HookConstant(0m);
+            HookValue? any = null;
+            foreach (var term in condition.Terms)
+            {
+                HookValue? all = null;
+                foreach (var literal in term)
+                {
+                    if (Unstored(literal.Test) is not QueryValue { Name: "Contains", Of: { } listOf, Arguments: [var item] } || Unstored(listOf) is not QueryValue { Name: var listName, Of: { } dataOf }
+                        || listName != data || !ProgramReader.IsOwnData(dataOf) || CreatureOf(item) is not { } member)
+                        throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: {power}'s own test {literal.Test}");
+                    HookValue holds = new HookFactValue(HookFact.ListHolds) { Of = power + "." + ProgramReader.OwnDataPrefix + data, Creature = holder, Other = member };
+                    holds = literal.Holds ? holds : Not(holds);
+                    all = all == null ? holds : new HookMath(HookOperation.And, all, holds);
+                }
+                all ??= new HookConstant(1m);
+                any = any == null ? all : new HookMath(HookOperation.Or, any, all);
+            }
+            return any;
         }
 
         /// <summary>The creature whose monster a value is (X.Monster, tested as its class and kept or not: creature.Monster is DecimillipedeSegment d), or null.</summary>
@@ -2832,6 +2913,8 @@ public static class HookReader
             if (value is QueryValue { Name: "Owner", Of: NamedValue { Name: "power" } }) return HookTarget.PowerOwner;
             // The creature added to the fight (AfterCreatureAddedToCombat's creature).
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" } && _hook == nameof(HookName.AfterCreatureAddedToCombat)) return HookTarget.Added;
+            // Who applied this power (base.Applier: Covered's Intercept on its applier, decision #451), kept as its Data.
+            if (_kind == ModelKind.Power && IsApplier(Unstored(value))) return HookTarget.Applier;
             throw new Gap(Other(value), $"gap: acts on {value}");
         }
 

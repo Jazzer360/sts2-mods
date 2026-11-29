@@ -39,7 +39,7 @@ power CoolantPower: AfterSideTurnStart: gap: the value Count(GroupBy(this.Owner.
 power CorrosiveWavePower: AfterCardDrawn: read | AfterSideTurnEnd: read
 power CorruptionPower: AfterModifyingCardPlayResultLocation: read | ModifyCardPlayResultLocation: read | TryModifyEnergyCostInCombatLate: read
 power CountdownPower: AfterSideTurnStart: gap: DoomPower on this.Owner.Player.RunState.Rng.CombatTargets.NextItem<Creature>(this.CombatState.HittableEnemies)
-power CoveredPower: AfterApplied: gap: changes a game object outside a command (InterceptPower.AddCoveredCreature) | AfterDeath: read | AfterRemoved: unknown where it runs: gap: changes a game object outside a command (InterceptPower.RemoveCoveredCreature) | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
+power CoveredPower: AfterApplied: read | AfterDeath: read | AfterRemoved: unknown where it runs: gap: tests Any(oldOwner.GetPowerInstances<CoveredPower>(), c => c.Applier == this.Applier) | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power CoveringFirePower: AfterArrowShot: read
 power CrabRagePower: AfterDeath: read
 power CreativeAiPower: BeforeHandDraw: unknown where it runs: gap: makes FirstOrDefault(GetDistinctForCombat(player, Where(player.Character.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), c => c.Type == Power), 1, player.RunState.Rng.CombatCardGeneration))

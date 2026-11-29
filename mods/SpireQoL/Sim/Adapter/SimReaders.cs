@@ -79,13 +79,6 @@ public static class SimReaders
                 amount = Math.Max(1, amount);
                 break;
             case nameof(SurroundedPower): data = Sts2State.Private<object?>(power, "Facing", fallback: null)?.ToString() == "Left" ? Models.SurroundedPower.FacingLeft : Models.SurroundedPower.FacingRight; break;
-            // The players covering it, over every copy (one per Intercept played on it): a bit each. A loop: a lambda here capturing idOf made a
-            // closure on every read of every power (the board probe reads each power every frame: a dev review's steady garbage).
-            case nameof(CoveredPower):
-                var copies = power.Owner.Powers;
-                for (var i = 0; i < copies.Count; i++)
-                    if (copies[i] is CoveredPower copy && copy.Applier is { } coverApplier && idOf(coverApplier) is { } coverer) data |= Models.CoveredPower.CovererBit(coverer);
-                break;
             // Counters the proc models count down (the power's own number: DisplayAmount, or its CardsLeft value).
             // Feral: its zeroCostAttacksPlayed (its own count: the model compares it with its amount, which more Feral raises).
             case nameof(FeralPower): data = Sts2State.Private<object?>(power, "_internalData", fallback: null) is { } feral ? Sts2State.Private(feral, "zeroCostAttacksPlayed", fallback: 0) : Math.Max(0, power.Amount - power.DisplayAmount); break;
@@ -473,9 +466,20 @@ public static class SimReaders
                     null when field.EndsWith(".Player", StringComparison.Ordinal) => Who.None,
                     _ => 0,
                 });
+            // A list of creatures of its own data whose count it keeps (Intercept's coveredCreatures, decision #451): how many times it holds each, which
+            // another power's own method on it tests and changes (PowerListStep, HookFact.ListHolds). By index: no enumerator.
+            if (copy == 0)
+                foreach (var (field, _) in read.OwnFields)
+                    if (field.StartsWith(Procs.Programs.ProgramReader.OwnDataPrefix, StringComparison.Ordinal) && field.EndsWith(CountSuffix, StringComparison.Ordinal)
+                        && FieldOf(model, field[..^CountSuffix.Length]) is List<Creature> listed)
+                        for (var i = 0; i < listed.Count; i++)
+                            if (idOf?.Invoke(listed[i]) is { } listedId && SimKeys.PerCreature(read.Name, field[..^CountSuffix.Length], listedId) is var listedKey)
+                                fields = fields.With(listedKey, fields[listedKey] + 1);
         }
         return fields;
     }
+
+    private const string CountSuffix = ".Count";
 
     /// <summary>
     /// A read model's own field (OwnFields: "Data.hasGainedBlockThisTurn", a plain field or property of its own) as a number read with no allocation,

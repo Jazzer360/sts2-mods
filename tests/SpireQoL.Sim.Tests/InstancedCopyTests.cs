@@ -129,13 +129,9 @@ public class InstancedCopyTests
         var state = new SimState { Enemies = { Attacker(id: 1, hp: 50, hit: 10) } };
         state.Enemies[0].TeammateHits = new() { new() { 10 }, new() { 10 } };
         state.Enemies[0].Intent = new List<IntentHit> { new(Base: 10) };
-        var covered = new SimPlayer { Hp = 50, HandCount = 0 };
-        covered.Powers = covered.Powers.With(PowerId.Covered, amount: 1, data: Models.CoveredPower.CovererBit(Who.Teammate(teammateIndex: 1)));
-        var coverer = new SimPlayer { Hp = 50, HandCount = 0 };
-        coverer.Powers = coverer.Powers.With(PowerId.Intercept, amount: 1);
-        coverer.Fields = coverer.Fields.With(Models.CoveredPower.CoveredCount, 1);
-        state.Teammates.Add(covered);
-        state.Teammates.Add(coverer);
+        state.Teammates.Add(new SimPlayer { Hp = 50, HandCount = 0 });
+        state.Teammates.Add(new SimPlayer { Hp = 50, HandCount = 0 });
+        CoveredBoard.Cover(state, covered: Who.Teammate(teammateIndex: 0), coverer: Who.Teammate(teammateIndex: 1));
         var play = Play(Card("Intercept", SimCardType.Skill), Who.Teammate(teammateIndex: 0), plays: 1,
             new ApplyPowerAction(PowerId.Covered, Amount: 1) { To = ApplyPowerAction.Where.Creature, Creature = Who.Teammate(teammateIndex: 0) });
         var outcome = SimEngine.Run(state, play);
@@ -152,12 +148,9 @@ public class InstancedCopyTests
         var state = new SimState { Enemies = { Attacker(id: 1, hp: 50, hit: 10) } };
         state.Enemies[0].TeammateHits = new() { new() { 10 } };
         state.Enemies[0].Intent = new List<IntentHit> { new(Base: 10) };
-        var covered = new SimPlayer { Hp = 50, HandCount = 0 };
-        covered.Powers = covered.Powers.With(PowerId.Covered, amount: 1, data: Models.CoveredPower.CovererBit(Who.You));
-        state.Teammates.Add(covered);
-        state.You.Powers = state.You.Powers.With(PowerId.Intercept, amount: 1);
-        // Read from its code (decision #270): the creatures it covers are its own data's count.
-        SimEngine.SetField(state, Who.You, Models.CoveredPower.CoveredCount, 1);
+        state.Teammates.Add(new SimPlayer { Hp = 50, HandCount = 0 });
+        // Read from its code (decisions #270, #451): the creatures it covers are its own data's list, its count and each one's place in it.
+        CoveredBoard.Cover(state, covered: Who.Teammate(teammateIndex: 0), coverer: Who.You);
         var play = Play(Card("Intercept", SimCardType.Skill), Who.Teammate(teammateIndex: 0), plays: 1,
             new ApplyPowerAction(PowerId.Covered, Amount: 1) { To = ApplyPowerAction.Where.Creature, Creature = Who.Teammate(teammateIndex: 0) });
         var outcome = SimEngine.Run(state, play);

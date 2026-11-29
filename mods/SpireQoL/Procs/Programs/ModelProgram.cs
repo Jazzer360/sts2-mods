@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Reflection.Emit;
 
 namespace SpireQoL.Procs.Programs;
@@ -48,6 +48,19 @@ public sealed record CommandStep(int Offset, CodeMember Command, IReadOnlyList<s
     /// shot): they follow the command.
     /// </summary>
     public IReadOnlyList<ProgramStep> Inner { get; init; } = Array.Empty<ProgramStep>();
+
+    /// <summary>
+    /// What another power's own method is called on (Covered's InterceptPower.AddCoveredCreature on its applier's Intercept: the power found or applied
+    /// there); null for a command.
+    /// </summary>
+    public ProgramValue? On { get; init; }
+
+    /// <summary>
+    /// Another power's own method's steps, as that power's code runs them (decision #451: InterceptPower.AddCoveredCreature's add to its own list of the
+    /// creatures it covers), its parameters what the call passes and its this the power <see cref="On"/>: not the caller's steps (All doesn't go into
+    /// them), read by the hook reader as changes to that power's state. Empty for a command.
+    /// </summary>
+    public IReadOnlyList<ProgramStep> Called { get; init; } = Array.Empty<ProgramStep>();
 
     /// <summary>"CreatureCmd.GainBlock", "PowerCmd.Apply&lt;VulnerablePower&gt;".</summary>
     public string Name => Command.ToString();
@@ -1268,8 +1281,21 @@ public static class ProgramReader
                 if (IsCommand(member) || IsPowerAction(member) && (member.DeclaringType != _card.Name || OwnMethod(member) == null)
                     || IsPowerOrRelic && IsPowerChange(member) && member.DeclaringType != _card.Name && !IsBaseOfModel(member.DeclaringType))
                 {
+                    // Another power's own method a power's or a relic's code calls (decision #451): what it's on, and its steps as that power's code runs
+                    // them, its parameters what the call passes (CommandStep.Called), which the hook reader reads as changes to that power's state.
+                    var otherPowerOf = (ProgramValue?)null;
+                    IReadOnlyList<ProgramStep> called = Array.Empty<ProgramStep>();
+                    if (IsPowerOrRelic && IsPowerChange(member) && member.DeclaringType != _card.Name && !IsBaseOfModel(member.DeclaringType))
+                    {
+                        otherPowerOf = flow.ReceiverValue(i, member.ParameterCount);
+                        if (depth < MaxDepth && PowerMethod(member) is { } otherPower)
+                        {
+                            var passed = PassedTo(otherPower.Called, flow.ArgumentValues(i, member));
+                            called = new Reader(otherPower.Owner, _read).Steps(otherPower.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
+                        }
+                    }
                     into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member))
-                        { Condition = condition, Values = flow.ArgumentValues(i, member), Inner = callback ?? (IReadOnlyList<ProgramStep>)Array.Empty<ProgramStep>() });
+                        { Condition = condition, Values = flow.ArgumentValues(i, member), Inner = callback ?? (IReadOnlyList<ProgramStep>)Array.Empty<ProgramStep>(), On = otherPowerOf, Called = called });
                     callback = null;
                     continue;
                 }
@@ -1398,7 +1424,11 @@ public static class ProgramReader
                 {
                     Values = command.Values.Select(value => value.Map(replace)).ToList(), Inner = command.Inner.Select(inner => Bound(inner, replace)).ToList(),
                     HitCountValue = command.HitCountValue?.Map(replace), TargetValue = command.TargetValue?.Map(replace),
+                    On = command.On?.Map(replace), Called = command.Called.Select(inner => Bound(inner, replace)).ToList(),
                 },
+                // A change to a collection, its values what the call passes (decision #451: InterceptPower.AddCoveredCreature's Add(c), c the creature
+                // Covered passes).
+                DataStep data => data with { Values = data.Values.Select(value => value.Map(replace)).ToList() },
                 _ => bound,
             };
         }

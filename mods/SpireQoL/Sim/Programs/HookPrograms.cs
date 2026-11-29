@@ -598,6 +598,12 @@ public enum HookFact
     /// simulation stands: the enemies' turn None, a projected turn's start Start, the turn's end's auto-plays AutoPostPlay, else Play.
     /// </summary>
     TurnPhase,
+    /// <summary>
+    /// A list of another power's own data on the creature named in Creature holds the creature named in Other (decision #451: InterceptPower's
+    /// coveredCreatures.Contains(c), its own method's test where Covered calls it): Of is the power's class and the list
+    /// ("InterceptPower.Data.coveredCreatures"), as PowerListStep keeps it (each creature's count there: SimKeys.PerCreature).
+    /// </summary>
+    ListHolds,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>
@@ -798,6 +804,8 @@ public enum HookTarget
     LivingOpponents,
     /// <summary>The creature added to the fight (AfterCreatureAddedToCombat's creature: Philosopher's Stone's Strength on it).</summary>
     Added,
+    /// <summary>Who applied this power (base.Applier, kept as its Data: decision #451, Covered's Intercept on its applier).</summary>
+    Applier,
 }
 
 /// <summary>One command of a hook's code, on the condition its code runs it on (null: always).</summary>
@@ -904,6 +912,20 @@ public sealed record ApplyPowerStep(string Power, HookTarget Target, HookValue A
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public HookCreature? By { get; init; }
+}
+
+/// <summary>
+/// A creature added to or taken out of a list of another power's own data on a creature (decision #451: Covered's InterceptPower.AddCoveredCreature
+/// on its applier's Intercept, that power's own method's List.Add): the list kept as its count (the power's "Data.list.Count" state, which its own code
+/// reads) and how many times it holds each creature (SimKeys.PerCreature), so a test of the list's own (HookFact.ListHolds) and a Remove of one it
+/// doesn't hold are what the code does. On the creature <paramref name="On"/>, the power of class <paramref name="Power"/>, its list
+/// <paramref name="List"/> ("Data.coveredCreatures"), the creature <paramref name="Item"/>.
+/// </summary>
+public sealed record PowerListStep(string Power, HookCreature On, string List, HookCreature Item, bool Adds) : HookStep
+{
+    /// <summary>The list's count, its power's state ("InterceptPower.Data.coveredCreatures.Count", what its own code's Count reads).</summary>
+    [JsonIgnore]
+    public string CountKey => Power + "." + List + ".Count";
 }
 
 /// <summary>A store to one of the model's own fields or properties a program reads (this.AttacksPlayedThisTurn = ... + 1).</summary>

@@ -200,11 +200,8 @@ public class EnemyTurnEndTests
     {
         // CoveredPower's and InterceptPower's AfterSideTurnEnd: side == CombatSide.Enemy, each takes itself off once the enemy turn it covers is over.
         var state = Fight(Attacker(id: 0, hp: 40, hit: 4));
-        var covered = new SimPlayer { Hp = 50, HandCount = 0 };
-        covered.Powers = covered.Powers.With(PowerId.Covered, amount: 1, data: Models.CoveredPower.CovererBit(Who.You));
-        state.Teammates.Add(covered);
-        state.You.Powers = state.You.Powers.With(PowerId.Intercept, amount: 1);
-        SimEngine.SetField(state, Who.You, Models.CoveredPower.CoveredCount, 1);
+        state.Teammates.Add(new SimPlayer { Hp = 50, HandCount = 0 });
+        CoveredBoard.Cover(state, covered: Who.Teammate(teammateIndex: 0), coverer: Who.You);
         var after = AfterTheTurn(state);
         Assert.Equal(0, after.Teammates[0].Taken);
         Assert.False(after.Teammates[0].Powers.Has(PowerId.Covered));

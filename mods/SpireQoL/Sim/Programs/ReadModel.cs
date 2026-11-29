@@ -2031,6 +2031,8 @@ public sealed class ReadModel : SimModel
                                 if (goesAtZero && SimEngine.PowersOf(state, args.Owner) is var inHitLeft && inHitLeft.Has(power) && inHitLeft[power] <= 0) SimEngine.RemovePower(state, args.Owner, power);
                                 break;
                             case HookTarget.PowerOwner or HookTarget.HitTarget or HookTarget.Added: SimEngine.ApplyInHit(state, applier, args.Target, power, given, debuff); break;
+                            case HookTarget.Applier when ApplierOf(in args) is var appliedTo && appliedTo != Who.None: SimEngine.ApplyInHit(state, applier, appliedTo, power, given, debuff); break;
+                            case HookTarget.Applier: break;
                             case HookTarget.AllEnemies:
                                 foreach (var enemy in state.Targetable.ToList()) SimEngine.ApplyInHit(state, applier, enemy.Id, power, given, debuff);
                                 break;
@@ -2055,6 +2057,8 @@ public sealed class ReadModel : SimModel
                             return changed;
                         }
                         case HookTarget.PowerOwner or HookTarget.HitTarget or HookTarget.Added: return SimEngine.ApplyAndTell(state, applier, args.Target, power, given, debuff);
+                        // Who applied it (base.Applier: Covered's Intercept on its applier); no one, nothing (PowerCmd.Apply of a null target).
+                        case HookTarget.Applier: return ApplierOf(in args) is var appliedTo && appliedTo != Who.None ? SimEngine.ApplyAndTell(state, applier, appliedTo, power, given, debuff) : One(state);
                         // The player who played the card (cardPlay.Card.Owner.Creature: Vital Spark's Tainted on whoever plays a Tainted card).
                         case HookTarget.PlayOwner: return args.Play is { } played ? SimEngine.ApplyAndTell(state, applier, played.Owner, power, given, debuff) : One(state);
                         // A loop's creature (the item each round: Tank's Guarded on each other living player of its side).
@@ -2097,6 +2101,36 @@ public sealed class ReadModel : SimModel
             }
             // PowerCmd.Remove(this), PowerCmd.Decrement(this): the power, or the copy running the hook; each goes as PowerCmd.Remove takes it off
             // (its AfterRemoved told: SimEngine.RemovePower).
+            // A creature added to or taken out of a list of another power's own data on a creature (decision #451: Covered's AddCoveredCreature on its
+            // applier's Intercept): the list's count and how many times it holds that creature, in the holder's fields; a Remove of one it doesn't hold
+            // does nothing (List.Remove). A power kept in copies keeps a list per copy, which isn't followed: unknown.
+            case PowerListStep list:
+            {
+                var on = list.On;
+                var item = list.Item;
+                var holderPower = list.Power;
+                var listName = list.List;
+                var countKey = list.CountKey;
+                var adds = list.Adds;
+                return args =>
+                {
+                    var state = args.State;
+                    var holder = CreatureOf(in args, on);
+                    var member = CreatureOf(in args, item);
+                    if (holder == Who.None || member == Who.None) return One(state);
+                    if (SimModels.Get(holderPower) is ReadModel { HasCopies: true })
+                    {
+                        state.Unmodelled ??= $"{Name} changes a list of each copy of {holderPower}'s own";
+                        return One(state);
+                    }
+                    var key = SimKeys.PerCreature(holderPower, listName, member);
+                    var fields = SimEngine.FieldsOf(state, holder);
+                    var held = fields[key];
+                    if (adds) SimEngine.SetFields(state, holder, fields.With(key, held + 1).With(countKey, fields[countKey] + 1));
+                    else if (held > 0) SimEngine.SetFields(state, holder, fields.With(key, held - 1).With(countKey, Math.Max(0, fields[countKey] - 1)));
+                    return One(state);
+                };
+            }
             case RemovePowerStep { Powers: { } removed }:
             {
                 var powers = removed.Select(PowerId.Of).ToArray();
@@ -3070,6 +3104,16 @@ public sealed class ReadModel : SimModel
                 var creature = CreatureNamed(fact);
                 var power = new PowerId(named!);
                 return (in HookArgs args) => CreatureOf(in args, creature) is var id && id != Who.None && SimEngine.HasPower(args.State, id, power) ? 1m : 0m;
+            }
+            // A list of another power's own data on a creature holds a creature (decision #451), as PowerListStep keeps it.
+            case HookFact.ListHolds:
+            {
+                var holder = CreatureNamed(fact);
+                var member = fact.Other ?? throw new InvalidOperationException($"{Name}: a list's test with no creature to find");
+                var dot = named!.IndexOf('.', StringComparison.Ordinal);
+                var (holderPower, listName) = (named[..dot], named[(dot + 1)..]);
+                return (in HookArgs args) => CreatureOf(in args, holder) is var id && id != Who.None
+                    && SimEngine.FieldsOf(args.State, id)[SimKeys.PerCreature(holderPower, listName, CreatureOf(in args, member))] > 0 ? 1m : 0m;
             }
             case HookFact.CreatureHasRelic:
             {
