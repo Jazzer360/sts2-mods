@@ -1681,7 +1681,8 @@ public static partial class SimEngine
             var made = cardEvent != CardEvent.Drawn;
             if (RoomFor(state, simPlayer, wanted: 1) > 0)
             {
-                AddToHand(state, handOf, count: 1, takenBy: made ? cardEventAction.TakenBy : null, known: made && cardEventAction.TakenBy != null, made: made ? cardEventAction.MadeCard : null);
+                AddToHand(state, handOf, count: 1, takenBy: made ? cardEventAction.TakenBy : null, known: made && cardEventAction.TakenBy != null, made: made ? cardEventAction.MadeCard : null,
+                    mayBeSkipped: cardEventAction.YouMaySkip);
                 if (!made || !cardEventAction.YouMaySkip) return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card);
                 return MadeYouMaySkip(state, handOf, cardEventAction, player);
             }

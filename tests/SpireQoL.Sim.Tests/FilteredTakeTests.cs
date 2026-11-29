@@ -198,6 +198,37 @@ public class FilteredTakeTests
     }
 
     [Fact]
+    public void ACardMadeIntoYourHandIsTakenAsItIs()
+    {
+        // A play that makes an Ethereal Attack into your hand (its profile read: SimPlayer.MadeCards), then exhausts a random Attack of your hand, with only
+        // a Skill there as it starts: the made Attack is the one exhausted, once (Feel No Pain 3 against the 10). Before: the hand wasn't held (a card made
+        // into it), so the take ran as before and the Ethereal Attack exhausted again as the turn ended (6 block): silently wrong (decision #452).
+        var state = FeelNoPainBoard(handCount: 1);
+        state.You.Fading = 0;
+        state.You.FadingTypes = Array.Empty<SimCardType>();
+        state.You.MadeCards = new Dictionary<string, SimDrawCard> { ["Made"] = EtherealAttack };
+        var make = new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true, MadeCard = "Made", TakenBy = new[] { Filter } };
+        var outcome = SimEngine.Run(state, Taking(make, RandomExhausted(matching: 0, new SimDrawGroup(PlainSkill, Count: 1))));
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(7, outcome.TakenMin);
+        Assert.Equal(7, outcome.TakenMax);
+    }
+
+    [Fact]
+    public void ACardMadeIntoYourHandThatYouMaySkipLeavesTheTakeAsItWas()
+    {
+        // The same card offered with a skip (Discovery's pick, decision #408): whether it's in your hand is your later decision, so it isn't held as the
+        // card taken, and the take isn't the made card's certain outcome.
+        var state = FeelNoPainBoard(handCount: 1);
+        state.You.Fading = 0;
+        state.You.FadingTypes = Array.Empty<SimCardType>();
+        state.You.MadeCards = new Dictionary<string, SimDrawCard> { ["Made"] = EtherealAttack };
+        var make = new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true, MadeCard = "Made", TakenBy = new[] { Filter }, YouMaySkip = true };
+        var outcome = SimEngine.Run(state, Taking(make, RandomExhausted(matching: 0, new SimDrawGroup(PlainSkill, Count: 1))));
+        Assert.False(outcome.UnmodelledReasons.Count == 0 && outcome.TakenMin == 7 && outcome.TakenMax == 7);
+    }
+
+    [Fact]
     public void APickWithAFilterIsAmongTheCardsItLetsThrough()
     {
         // A pick of a Skill of your hand to exhaust (a pick's test of the card, with no other way), an Attack and an Ethereal Skill in hand: it takes the

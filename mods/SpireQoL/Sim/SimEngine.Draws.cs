@@ -260,7 +260,9 @@ public static partial class SimEngine
     /// (CardPileCmd.Add). The cards being played still hold their slots until they resolve. An Ethereal one exhausts at end of turn
     /// (Fading); what they are isn't known to a pick from the hand (Stampede).
     /// </summary>
-    internal static void AddToHand(SimState state, int player, int count, bool ethereal = false, IReadOnlyList<string>? takenBy = null, bool known = false, string? made = null)
+    /// <param name="mayBeSkipped">A card you pick from cards offered and may skip taking (decision #408): whether it joins is your later decision.</param>
+    internal static void AddToHand(SimState state, int player, int count, bool ethereal = false, IReadOnlyList<string>? takenBy = null, bool known = false, string? made = null,
+        bool mayBeSkipped = false)
     {
         if (count <= 0 || state.Player(player) == null) return;
         var simPlayer = state.MutablePlayer(player);
@@ -280,6 +282,12 @@ public static partial class SimEngine
             if (profile.Fading && !ethereal) { simPlayer.Fading += added; simPlayer.FadingJoins(profile.Type, added); }
             if (profile.Upgradable && (profile.TurnEnd != null || profile.Fading)) simPlayer.UpgradableAtTurnEnd += added;
         }
+        // Kept with the play's other changes to its owner's hand, as the card its profile is (decision #452), so a take from the hand later in the play
+        // (a filtered take, a random exhaust, a pick) holds it as the card it is. One the make makes Ethereal that its profile doesn't say is Ethereal
+        // isn't that profile, and one you may skip taking may not be there: neither kept, so the hand isn't held and the take runs as before.
+        if (added > 0 && profile != null && (!ethereal || profile.Fading) && !mayBeSkipped && state.PlayHandChanges is { } changes
+            && ReferenceEquals(simPlayer, state.Player(state.CurrentPlay?.Owner ?? Who.You)))
+            state.PlayHandChanges = new List<SimDrawGroup>(changes) { new(profile, Count: added) };
         if (added > 0 && simPlayer.AutoHand != null) state.AutoPlaysUnknown = true;
         // Made cards: what each would be taken by (TakenBy), when known.
         for (var i = 0; i < added; i++) JoinsTakes(state, takenBy, known, intoHand: true, made: true);
