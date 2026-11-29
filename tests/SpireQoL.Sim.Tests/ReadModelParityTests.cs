@@ -62,6 +62,7 @@ public class ReadModelParityTests
     /// </summary>
     private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
     {
+        ["BurningSticks.AfterCardEvent"] = "card.Type == CardType.Skill on an exhaust whose card the event doesn't name: unknown (decision #445), where the hand-written model took it as no Skill. Every exhaust the simulation makes names its card where it's known (the card played, a pick's, a roll's, your whole hand's, an Ethereal card's as the turn ends); one left unnamed (a filtered take of no one type, Pael's Eye's hand) is a card the hand-written model guessed at",
         ["RedSkull.AfterCurrentHpChanged"] = "its Strength given or taken back logs it acting (an ApplyPowerStep fires), where the hand-written model logged nothing; it shows nothing: its tab is judged on the outcome (HookOutcome.GivesAtLowHp), and the play check holds it to its code's Flash(). HpChangedParityTests holds the two to the same tabs and outcomes on 300 generated fights (decision #425)",
         // The players' next turn's start, which only a projection runs (decision #306): the hand-written models never ran it (it was past the turns a
         // simulation covered); the read ones run their code there.

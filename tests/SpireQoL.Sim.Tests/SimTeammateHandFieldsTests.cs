@@ -17,6 +17,7 @@ public class SimTeammateHandFieldsTests
     {
         nameof(SimPlayer.Fading),          // Ethereal cards that exhaust (Feel No Pain, Charon's Ashes, Forgotten Soul)
         nameof(SimPlayer.HexFading),       // of those, Ethereal only through Hex
+        nameof(SimPlayer.FadingTypes),     // of those, their types (decision #445)
         nameof(SimPlayer.UpgradableAtTurnEnd), // of their cards, the upgradable ones that act as the turn ends
         nameof(SimPlayer.Draw),            // their draw pile: never filled for a teammate (decision #90), cleared all the same
         nameof(SimPlayer.MadeCards),       // what goes into their draw pile: only with it (never filled for a teammate), cleared all the same
@@ -112,6 +113,7 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(CardSet)) field.SetValue(player, CardSet.Empty.With(CardId.Regret, amount: 1));
         else if (type == typeof(NamedCounts)) field.SetValue(player, NamedCounts.Empty.Add(SimKeys.Plays(PlayStage.Started), delta: 2));
         else if (type == typeof(List<SimOrb>)) field.SetValue(player, new List<SimOrb> { new() { Kind = OrbKind.Frost, Passive = 2, Evoke = 5 } });
+        else if (type == typeof(IReadOnlyList<SimCardType>)) field.SetValue(player, new[] { SimCardType.Skill });
         else if (type == typeof(SimDrawPile)) field.SetValue(player, new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("burn"), Count: 2) } });
         else if (type == typeof(SimPileAutoPlays)) field.SetValue(player, new SimPileAutoPlays(new[] { "TheFool#0" }) { FromHand = true });
         else if (type == typeof(IReadOnlyDictionary<string, SimDrawCard>)) field.SetValue(player, new Dictionary<string, SimDrawCard> { ["Dazed"] = new("dazed") });

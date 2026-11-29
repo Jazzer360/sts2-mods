@@ -1965,6 +1965,24 @@ public static partial class SimEngine
         => player.HexFading > 0 && player.HexFrom >= 0 && state.Enemy(player.HexFrom) is { Alive: false } ? Math.Max(0, player.Fading - player.HexFading) : player.Fading;
 
     /// <summary>
+    /// A player's Ethereal cards exhaust as their turn ends (CombatManager.DoTurnEnd: each Ethereal card left in hand, CardCmd.Exhaust, causedByEthereal),
+    /// each event about its card (decision #445): Ethereal, of its type where the hand's types are kept (SimPlayer.FadingTypes, every one of them exhausting),
+    /// of no known type otherwise (a listener testing it is unknown). Its class isn't known (SimCard.Picked).
+    /// </summary>
+    private static IEnumerable<SimState> EtherealExhausts(SimState state, int player)
+    {
+        if (state.Player(player) is not { } simPlayer || Exhausting(state, simPlayer) is not (> 0 and var exhausting) || !state.TakesPart(player)) return new[] { state };
+        var types = simPlayer.FadingTypes is { } kept && kept.Count == simPlayer.Fading && exhausting == simPlayer.Fading ? kept : null;
+        IEnumerable<SimState> states = new[] { state };
+        for (var i = 0; i < exhausting; i++)
+        {
+            var card = new SimCard("", types?[i] ?? SimCardType.None) { Picked = true, Ethereal = true };
+            states = Then(states, branch => ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: card, causedByEthereal: true));
+        }
+        return states;
+    }
+
+    /// <summary>
     /// Your side's turn ends (CombatManager.EndPlayerTurnPhaseOne/Two, decompile v0.113.1):
     ///  1. Hook.BeforeSideTurnEnd: every listener's VeryEarly (Orichalcum checks your block), then Early (Plating, Pael's Eye
     ///     exhausting your hand), then BeforeSideTurnEnd (Hailstorm, The Bomb, Cloak Clasp, Ripple Basin, Screaming Flagon, Stone
@@ -2003,7 +2021,7 @@ public static partial class SimEngine
         {
             Fighting(branches, () => OrbPassives(branches, player));
             DeathCheck(branches); // kills by orb passives
-            Fighting(branches, () => branches.Each(branch => branch.Player(player) is { } simPlayer && Exhausting(branch, simPlayer) is > 0 and var exhausting && branch.TakesPart(player) ? ProcCardEvent(branch, CardEvent.Exhausted, exhausting, player, indirect: false, causedByEthereal: true) : new[] { branch }));
+            Fighting(branches, () => branches.Each(branch => EtherealExhausts(branch, player)));
             Fighting(branches, () => branches.Do(branch => CardsActInHand(branch, player)));
             DeathCheck(branches);
         }

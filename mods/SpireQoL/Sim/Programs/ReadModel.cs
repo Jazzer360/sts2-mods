@@ -3167,8 +3167,17 @@ public sealed class ReadModel : SimModel
         {
             CardEvent.Drawn => args.State.DrawnCard is { Status: true } ? SimCardType.Status : args.State.DrawnCard?.Type ?? args.State.EventCard?.Type ?? SimCardType.None,
             CardEvent.Generated => args.State.EventCard?.Type ?? SimCardType.None,
+            // A card exhausted or discarded the event doesn't name (decision #445): never the card played's (True Grit's random exhaust isn't True Grit).
+            CardEvent.Exhausted or CardEvent.Discarded when args.State.EventCard == null => TakenTypeNotRead(args.State),
             _ => args.State.EventCard is { Picked: true, Type: SimCardType.None } ? PickedTypeNotRead(args.State) : args.State.EventCard?.Type ?? args.Play?.Card.Type ?? SimCardType.None,
         };
+    }
+
+    /// <summary>A card exhausted or discarded whose card isn't known (decision #445): a listener testing its type is unknown.</summary>
+    private static SimCardType TakenTypeNotRead(SimState state)
+    {
+        state.Unmodelled ??= TakenTypeUnread;
+        return SimCardType.None;
     }
 
     /// <summary>A card your pick took whose profile doesn't carry its type (decision #444): a listener testing it is unknown, never the card played's type.</summary>
@@ -3178,7 +3187,8 @@ public sealed class ReadModel : SimModel
         return SimCardType.None;
     }
 
-    internal const string PickedTypeUnread = "a listener tests the type of a card you picked, and its type isn't read";
+    internal const string PickedTypeUnread = "a listener tests the type of a card known by what the simulation follows of it, and its type isn't read";
+    internal const string TakenTypeUnread = "a listener tests the type of a card exhausted or discarded, and which card it is isn't known";
     internal const string PickedClassUnread = "a listener tests which card you picked, and only what the simulation follows of it is known";
     internal const string PickedEtherealUnread = "a listener tests whether a card you picked is Ethereal, and that isn't read";
 }

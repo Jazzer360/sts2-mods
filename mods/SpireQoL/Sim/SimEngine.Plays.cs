@@ -60,6 +60,7 @@ public static partial class SimEngine
             if (player.InvincibleDrawPile <= 0) player.InvincibleBlock = 0;
         }
         player.Fading = Math.Max(0, player.Fading + cardResolvedAction.FadingDelta);
+        if (cardResolvedAction.FadingDelta < 0) player.FadingLeaves(cardResolvedAction.FadingType);
         player.HexFading = Math.Max(0, player.HexFading + cardResolvedAction.HexFadingDelta);
         AllyDeaths(state);
     }

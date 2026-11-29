@@ -123,7 +123,7 @@ public static partial class SimEngine
                 simPlayer.HandCount--;
                 if (card.TurnEnd != null && simPlayer.TurnEndCards.IndexOf(card.TurnEnd) is var at and >= 0)
                     simPlayer.TurnEndCards = simPlayer.TurnEndCards.Where((_, index) => index != at).ToList();
-                if (card.Fading) simPlayer.Fading--;
+                if (card.Fading) { simPlayer.Fading--; simPlayer.FadingLeaves(card.Type); }
                 if (card.HexFading) simPlayer.HexFading--;
                 if (simPlayer.AutoHand != null) simPlayer.AutoHand = simPlayer.AutoHand.Where(handCard => handCard.Id != id).ToList();
                 if (simPlayer.UnplayableHand != null) simPlayer.UnplayableHand = simPlayer.UnplayableHand.Where(handCard => handCard.Id != id).ToList();
@@ -266,13 +266,18 @@ public static partial class SimEngine
         var simPlayer = state.MutablePlayer(player);
         var added = Math.Min(count, RoomFor(state, simPlayer, count));
         simPlayer.HandCount += added;
-        if (ethereal) simPlayer.Fading += added;
         // A card of a class the board read the profile of (SimPlayer.MadeCards, decision #364: Withering Presence's Wither, the cards your hand's cards
-        // make): what it does in your hand as the turn ends, and its own Ethereal (it exhausts then).
-        if (added > 0 && made != null && simPlayer.MadeCards?.TryGetValue(made, out var profile) == true)
+        // make): what it does in your hand as the turn ends, and its own Ethereal (it exhausts then), its type where the profile carries it.
+        var profile = made != null ? simPlayer.MadeCards?.GetValueOrDefault(made) : null;
+        if (ethereal)
+        {
+            simPlayer.Fading += added;
+            simPlayer.FadingJoins(profile?.Type ?? SimCardType.None, added);
+        }
+        if (added > 0 && profile != null)
         {
             if (profile.TurnEnd != null) simPlayer.TurnEndCards = simPlayer.TurnEndCards.Concat(Enumerable.Repeat(profile.TurnEnd, added)).ToList();
-            if (profile.Fading && !ethereal) simPlayer.Fading += added;
+            if (profile.Fading && !ethereal) { simPlayer.Fading += added; simPlayer.FadingJoins(profile.Type, added); }
             if (profile.Upgradable && (profile.TurnEnd != null || profile.Fading)) simPlayer.UpgradableAtTurnEnd += added;
         }
         if (added > 0 && simPlayer.AutoHand != null) state.AutoPlaysUnknown = true;
@@ -299,7 +304,7 @@ public static partial class SimEngine
         if (card.Upgradable && (card.TurnEnd != null || card.Fading) && !upgradeRead) simPlayer.UpgradableAtTurnEnd++;
         if (card.TurnEnd != null) simPlayer.TurnEndCards = new List<TurnEndCard>(simPlayer.TurnEndCards) { card.TurnEnd };
         if (card.Exhausting != null) simPlayer.ExhaustingInHand = new List<ExhaustingCard>(simPlayer.ExhaustingInHand) { card.Exhausting with { HandCard = id } };
-        if (card.Fading) simPlayer.Fading++;
+        if (card.Fading) { simPlayer.Fading++; simPlayer.FadingJoins(card.Type); }
         if (card.HexFading) simPlayer.HexFading++;
         if (simPlayer.AutoHand != null && card.Pickable)
         {

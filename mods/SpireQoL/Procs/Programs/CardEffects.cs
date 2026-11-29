@@ -378,7 +378,8 @@ public static class CardEffects
 
     /// <summary>The collection is every card in your hand (PileType.Hand.GetPile(owner).Cards, a list of them).</summary>
     public static bool IsYourWholeHand(ProgramValue? items) =>
-        Unwrapped(items) is QueryValue { Name: "Cards", Of: QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: var pile }, ..] } }
+        // The pile kept in a local first (True Grit's and Cinder's `CardPile pile = PileType.Hand.GetPile(base.Owner)`: decision #445) is the same pile.
+        Unwrapped(items) is QueryValue { Name: "Cards", Of: var cardsOf } && Unwrapped(cardsOf) is QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: var pile }, ..] }
         && Convert.ToInt32(pile) == (int)MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand;
 
     /// <summary>

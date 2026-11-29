@@ -110,6 +110,7 @@ public class SimKeyCoverageTests
         if (type == typeof(SimDrawPile)) return new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("probe"), Count: 2) } };
         if (type == typeof(SimDrawCard)) return new SimDrawCard("probe");
         if (type == typeof(IReadOnlyList<SimDrawCard>)) return new List<SimDrawCard>((IReadOnlyList<SimDrawCard>?)v ?? Array.Empty<SimDrawCard>()) { new("probe") };
+        if (type == typeof(IReadOnlyList<SimCardType>)) return new List<SimCardType>((IReadOnlyList<SimCardType>?)v ?? Array.Empty<SimCardType>()) { SimCardType.Curse };
         if (type == typeof(IReadOnlyList<SimDrawGroup>)) return new List<SimDrawGroup>((IReadOnlyList<SimDrawGroup>?)v ?? Array.Empty<SimDrawGroup>()) { new(new SimDrawCard("probe"), Count: -1) };
         if (type == typeof(AttackResult)) return new AttackResult(Hit: 0, Receiver: 0, Unblocked: 4, (AttackResult?)v);
         if (type == typeof(SimStunnedMove)) return new SimStunnedMove(((SimStunnedMove?)v)?.Name + "x", (state, _) => new[] { state });

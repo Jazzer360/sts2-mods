@@ -77,6 +77,7 @@ public sealed class PaelsEye : RelicProc
             var simPlayer = branch.MutablePlayer(owner);
             simPlayer.HandCount = 0;
             simPlayer.Fading = 0;
+            simPlayer.FadingCleared();
             simPlayer.TurnEndCards = new();
             return branch;
         }).ToList();

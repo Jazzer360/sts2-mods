@@ -92,8 +92,10 @@ public sealed record SimCard(string Name, SimCardType Type)
     /// </summary>
     public bool RandomClass { get; init; }
     /// <summary>
-    /// A card your pick took, as its draw-pile profile has it (decision #444: SimEngine.PickedCard): its type where a listener on the board reads it (None:
-    /// not read), Ethereal where the profile follows it; its class isn't known, so a test of its class, or of a type it doesn't carry, is unknown.
+    /// A card known by what the simulation follows of it, not its class: one your pick took, as its draw-pile profile has it (decision #444:
+    /// SimEngine.PickedCard), one a roll or a take of your whole hand took, a take's of a type, an Ethereal card exhausting as your turn ends (decision #445):
+    /// its type where a listener on the board reads it (None: not read), Ethereal where that's followed; a test of its class, or of a type it doesn't carry,
+    /// is unknown.
     /// </summary>
     public bool Picked { get; init; }
 

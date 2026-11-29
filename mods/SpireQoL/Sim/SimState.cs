@@ -622,6 +622,54 @@ public sealed class SimPlayer
     /// <summary>Ethereal cards in hand that exhaust at end of turn.</summary>
     public int Fading;
     /// <summary>
+    /// The types of those cards (decision #445), where a listener on the board tests the type of a card exhausted (SimAdapter.AsksTakenType: Burning
+    /// Sticks): what each Ethereal exhaust as the turn ends tells its listeners. A card whose type isn't known is None; a list that isn't Fading's count
+    /// tells none. Null: not kept. Never changed in place (shared between clones).
+    /// </summary>
+    public IReadOnlyList<SimCardType>? FadingTypes;
+
+    /// <summary><paramref name="count"/> Ethereal cards of <paramref name="type"/> (None: not known) joined the hand: FadingTypes, where it's kept.</summary>
+    internal void FadingJoins(SimCardType type, int count = 1)
+    {
+        if (FadingTypes is not { } types || count <= 0) return;
+        var joined = new List<SimCardType>(types.Count + count);
+        joined.AddRange(types);
+        for (var i = 0; i < count; i++) joined.Add(type);
+        FadingTypes = joined;
+    }
+
+    /// <summary>
+    /// An Ethereal card of <paramref name="type"/> left the hand: one of that type goes from FadingTypes, or one not known; a card of no known type leaves one
+    /// where they're all alike, and otherwise none is known any more. One the list doesn't hold leaves it as it is (its count then isn't Fading's: none told).
+    /// </summary>
+    internal void FadingLeaves(SimCardType type)
+    {
+        if (FadingTypes is not { Count: > 0 } types) return;
+        var at = IndexOf(types, type);
+        if (at < 0) at = IndexOf(types, SimCardType.None);
+        var alike = true;
+        for (var i = 1; i < types.Count; i++) alike &= types[i] == types[0];
+        if (at < 0 && type == SimCardType.None) at = 0;
+        if (at < 0) return;
+        var left = new List<SimCardType>(types.Count - 1);
+        for (var i = 0; i < types.Count; i++)
+            if (i != at) left.Add(type == SimCardType.None && !alike ? SimCardType.None : types[i]);
+        FadingTypes = left;
+    }
+
+    private static int IndexOf(IReadOnlyList<SimCardType> types, SimCardType type)
+    {
+        for (var i = 0; i < types.Count; i++)
+            if (types[i] == type) return i;
+        return -1;
+    }
+
+    /// <summary>The hand's Ethereal cards are gone (the whole hand left it, a turn began): FadingTypes empty, where it's kept.</summary>
+    internal void FadingCleared()
+    {
+        if (FadingTypes is { Count: > 0 }) FadingTypes = Array.Empty<SimCardType>();
+    }
+    /// <summary>
     /// Cards in hand an upgrade could change as the turn ends: upgradable, and Ethereal or acting in hand at end of turn (Burn). A random
     /// upgrade of cards in hand (TunePower.AfterCardPlayed: TakeRandom of the upgradable ones) can't be followed while there are any
     /// (UpgradeRandomInHandStep); with none, nothing it upgrades acts before the turn is over.
@@ -833,6 +881,13 @@ public sealed class SimPlayer
         foreach (var turnEndCard in TurnEndCards) { key.Add(turnEndCard.Card.GetHashCode()); key.Add(turnEndCard.Amount); }
         // By what each one does, in any order (copies that act the same are the same hand, as for AutoHand). Sorted only when
         // there's an order to choose: the key is made for every copy of the state.
+        // The Ethereal cards' types in any order (decision #445): a count of each type, four bits a type (a hand holds ten at most).
+        if (FadingTypes != null)
+        {
+            var byType = 1 << 30;
+            for (var i = 0; i < FadingTypes.Count; i++) byType += 1 << (4 * (int)FadingTypes[i]);
+            key.Add(byType);
+        }
         key.Add(ExhaustingInHand.Count);
         if (ExhaustingInHand.Count == 1) { key.Add(ExhaustingInHand[0].Energy); key.Add((int)ExhaustingInHand[0].Type); }
         else if (ExhaustingInHand.Count > 1)
@@ -1577,6 +1632,7 @@ public sealed class SimState
             player.TurnEndCards = new();
             player.ExhaustingInHand = new();
             player.Fading = player.HexFading = player.UpgradableAtTurnEnd = 0;
+            player.FadingTypes = null;
             player.Draw = null;
             player.MadeCards = null;
             player.Cards = CardSet.Empty;

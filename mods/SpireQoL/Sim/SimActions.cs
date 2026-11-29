@@ -490,6 +490,12 @@ public sealed record TakeFromHandAction(HandTakeWay Way) : SimAction
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public IReadOnlyList<SimDrawGroup>? PickedFrom { get; init; }
     /// <summary>
+    /// The type every card it takes has, where its filter is a test of the card's type (Thrash's Attacks, The Hermit's Curses: decision #445), so each card
+    /// event tells it; None: not one type.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public SimCardType TakenType { get; init; }
+    /// <summary>
     /// You choose how many it takes (a selector whose least and most differ: Ashwater's 0 to any, Purity's up to 3, Gambler's Brew's discard): how many is
     /// your later decision (decision #406), so with a card it could take, what follows from it is unknown.
     /// </summary>

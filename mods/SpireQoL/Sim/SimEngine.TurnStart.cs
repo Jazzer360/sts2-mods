@@ -83,6 +83,7 @@ public static partial class SimEngine
             player.TurnEndCards = new();
             player.ExhaustingInHand = new();
             player.Fading = player.HexFading = player.UpgradableAtTurnEnd = 0;
+            player.FadingCleared();
             player.Stampede = player.Simpleton = 0;
             player.AutoHand = player.UnplayableHand = null;
         }

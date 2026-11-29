@@ -2179,19 +2179,27 @@ public static partial class SimAdapter
                         actions.Add(new TakeFromHandAction(way)
                         {
                             Event = cardEvent, Made = made, Leaves = leaves, Most = most, EachCard = EachCardOf(take, play),
-                            // Your whole hand discarded: its cards go to your discard pile as they are (decision #442).
-                            PickedFrom = way == HandTakeWay.Each && leaves && cardEvent == CardEvent.Discarded && DrawProfilesOf(play.Ids) != null ? HandProfiles(play) : null,
+                            // Your whole hand discarded: its cards go to your discard pile as they are (decision #442); your whole hand or a random card of it
+                            // exhausted or discarded: each card's event tells its card, a roll a branch per card (decision #445).
+                            PickedFrom = way is HandTakeWay.Each or HandTakeWay.Random && leaves && cardEvent is CardEvent.Discarded or CardEvent.Exhausted && DrawProfilesOf(play.Ids) != null
+                                ? HandProfiles(play) : null,
                         });
                     else if (BoardCounts.TakesFromEveryPile(model, take))
                     {
                         // Every pile's (Flak Cannon): its hand's share leaves first, then each card of every pile sets off its event.
                         actions.Add(new TakeFromHandAction(way) { Leaves = leaves, Most = most, Filter = key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: false) });
-                        actions.Add(new TakeFromHandAction(way) { Event = cardEvent, Made = made, Leaves = false, Most = most, Filter = "all:" + key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: true), EachCard = EachCardOf(take, play) });
+                        actions.Add(new TakeFromHandAction(way)
+                        {
+                            Event = cardEvent, Made = made, Leaves = false, Most = most, Filter = "all:" + key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: true), EachCard = EachCardOf(take, play),
+                            TakenType = OneTypeOf(take),
+                        });
                     }
                     else
                         actions.Add(new TakeFromHandAction(way)
                         {
                             Event = cardEvent, Made = made, Leaves = leaves, Most = most, Filter = key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: false), EachCard = EachCardOf(take, play),
+                            // A filter of one type (Thrash's Attacks): each card's event tells it (decision #445).
+                            TakenType = OneTypeOf(take),
                             // Each card it lets through: the ones that act in your hand as the turn ends go with them (decision #402: Compact's Wither).
                             TurnEndTaken = way == HandTakeWay.Each && model is CardModel
                                 && BoardCounts.MatchingCardsAtStart(model, take).Select(TurnEndOf).OfType<TurnEndCard>().ToList() is { Count: > 0 } turnEnds ? turnEnds : null,
@@ -2201,12 +2209,17 @@ public static partial class SimAdapter
             }
         }
         // What acts when exhausted among the cards the play's exhausts take from your hand (Drum of Battle), before the first.
-        // A pick whose ways are followed (decision #441: TakeFromHandAction.PickedFrom) gives a Drum's energy in its own way of picking instead.
+        // A pick whose ways are followed (decision #441: TakeFromHandAction.PickedFrom) gives a Drum's energy in its own way of picking instead, and a roll
+        // whose cards are read in its own branch (decision #445).
         if (exhausts.Select(exhaust => result.GetValueOrDefault(exhaust.Command)).FirstOrDefault(actions => actions is { Count: > 0 }) is { } firstActions && ExhaustPickOf(model) is { FromDrawPile: false } exhaustPick
-            && !(exhaustPick.Pick == ExhaustPick.Chosen && firstActions.Any(action => action is TakeFromHandAction { PickedFrom: not null })))
+            && !(exhaustPick.Pick is ExhaustPick.Chosen or ExhaustPick.Random && firstActions.Any(action => action is TakeFromHandAction { PickedFrom: not null })))
             firstActions.Insert(0, exhaustPick);
         return result;
     }
+
+    /// <summary>The one type a take's filter lets through (Thrash's Attacks: decision #445), read from its test of the card's type; None for any other filter.</summary>
+    private static SimCardType OneTypeOf(CardEffects.CardsTaken take) =>
+        BoardCounts.TypeTest(take.Filter?.Body ?? take.ItemTest) is (var only, true) ? only : SimCardType.None;
 
     /// <summary>
     /// What a take's loop does after each card besides taking it (Second Wind: block for each card exhausted): its other commands' actions,

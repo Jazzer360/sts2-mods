@@ -46,7 +46,7 @@ public static partial class SimEngine
         var inHand = simPlayer.HandCount - simPlayer.PlayingFromHand;
         if (inHand - (simPlayer.Fading - simPlayer.HexFading) <= 0) return;
         var changed = state.MutablePlayer(player);
-        if (inHand - simPlayer.Fading > 0) changed.Fading++;
+        if (inHand - simPlayer.Fading > 0) { changed.Fading++; changed.FadingJoins(SimCardType.None); }
         else changed.HexFading--;
     }
 

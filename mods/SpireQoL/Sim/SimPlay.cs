@@ -196,6 +196,8 @@ public sealed record CardResolvedAction(int HandDelta, int HandCard, bool AutoPl
 {
     public int Owner { get; init; } = Who.You;
     public int HexFadingDelta { get; init; }
+    /// <summary>The card's type, which leaves the hand's Ethereal cards' types where it was one of them (FadingDelta; SimPlayer.FadingTypes, decision #445).</summary>
+    public SimCardType FadingType { get; init; }
     /// <summary>Cards brought back to their hand (SimPlay.BroughtBack): only while the fight goes on.</summary>
     public int BroughtBack { get; init; }
     /// <summary>The played card's own end-of-turn effect (SimPlay.TurnEndLeaving): gone from its owner's hand with it.</summary>
@@ -237,7 +239,7 @@ public sealed class SimScript
             FromPile = fromPile, ExhaustOnNextPlay = exhaustOnNextPlay, PileProfile = simPlay.PileProfile, ExhaustProfile = simPlay.ExhaustProfile,
             OwnResult = simPlay.OwnResult, OwnResultUnknown = simPlay.OwnResultUnknown });
         script.Actions.AddRange(simPlay.After);
-        script.Actions.Add(new CardResolvedAction(simPlay.HandDelta, simPlay.HandCard, simPlay.AutoPlay, simPlay.Draws, simPlay.FadingDelta, simPlay.IsAttack) { Owner = play.Owner, HexFadingDelta = simPlay.HexFadingDelta, BroughtBack = simPlay.BroughtBack, TurnEndLeaving = simPlay.TurnEndLeaving });
+        script.Actions.Add(new CardResolvedAction(simPlay.HandDelta, simPlay.HandCard, simPlay.AutoPlay, simPlay.Draws, simPlay.FadingDelta, simPlay.IsAttack) { Owner = play.Owner, HexFadingDelta = simPlay.HexFadingDelta, FadingType = play.Card.Type, BroughtBack = simPlay.BroughtBack, TurnEndLeaving = simPlay.TurnEndLeaving });
         if (simPlay.RandomPoison > 0 && simPlay.RandomPoisonTimes > 0)
             script.Actions.Add(new ApplyPowerAction(PowerId.Poison, simPlay.RandomPoison) { To = ApplyPowerAction.Where.RandomEnemy, Times = simPlay.RandomPoisonTimes, Debuff = true });
         foreach (var proc in simPlay.Procs) script.Actions.Add(new FixedHitsAction(proc.Spread, proc.TargetId, proc.Damage, proc.Times));

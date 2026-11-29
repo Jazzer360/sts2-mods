@@ -615,9 +615,24 @@ public static partial class SimAdapter
     /// Whether the type of a card exhausted or discarded changes what the board does (decision #444): a hook of a model read from its code tests the type
     /// of the card its AfterCardExhausted or AfterCardDiscarded is told (Burning Sticks' first Skill exhausted). A rule from what's asked, never a relic's name.
     /// </summary>
-    internal static bool AsksTakenType(IEnumerable<AbstractModel> models) =>
-        models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && TakenHooks.Any(hook => read.Spec.Of(hook) is { } program
-            && new ModelSpec(read.Name, read.Spec.Kind, new[] { program }).Values().Any(value => value is HookFactValue { Fact: HookFact.CardType })));
+    internal static bool AsksTakenType(IEnumerable<AbstractModel> models) => models.Any(model => AsksItsTakenType(SimReaders.ModelName(model)));
+
+    /// <summary>Whether a model of the fight tests the type of a card exhausted or discarded (AsksTakenType): its powers' and its players' relics'.</summary>
+    internal static bool TakenTypeAsked(ICombatState combat) =>
+        AsksTakenType(combat.Creatures.SelectMany(creature => creature.Powers).Cast<AbstractModel>().Concat(combat.Players.SelectMany(fightPlayer => fightPlayer.Relics)));
+
+    private static bool AsksItsTakenType(string name)
+    {
+        if (TakenTypeAskedBy.TryGetValue(name, out var asked)) return asked;
+        if (SimModels.Get(name) is not { } model) return false;
+        asked = model is ReadModel read && TakenHooks.Any(hook => read.Spec.Of(hook) is { } program
+            && new ModelSpec(read.Name, read.Spec.Kind, new[] { program }).Values().Any(value => value is HookFactValue { Fact: HookFact.CardType }));
+        TakenTypeAskedBy[name] = asked;
+        return asked;
+    }
+
+    /// <summary>What each model's code asks (AsksItsTakenType), by its name once it has a model: its code is the same every fight.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> TakenTypeAskedBy = new(StringComparer.Ordinal);
 
     private static readonly HookName[] TakenHooks = { HookName.AfterCardExhausted, HookName.AfterCardDiscarded };
 
@@ -672,8 +687,8 @@ public static partial class SimAdapter
             // A card in your hand that exhausts or discards others (decision #444), where a listener tests the type of the card it's told: a pick's ways
             // carry their cards' types (SimEngine.PickedCard), so each profile keeps its type.
             var takesOthers = PileType.Hand.GetPile(me).Cards.Any(card => Procs.Programs.CardEffects.ExhaustsOfOthers(card.GetType()).Count > 0 || Procs.Programs.CardEffects.Discards(card.GetType()).Count > 0);
-            var readsType = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Type)
-                || takesOthers && AsksTakenType(combat.Creatures.SelectMany(creature => creature.Powers).Cast<AbstractModel>().Concat(combat.Players.SelectMany(fightPlayer => fightPlayer.Relics)));
+            var takenTypeAsked = TakenTypeAsked(combat);
+            var readsType = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Type) || takesOthers && takenTypeAsked;
             var readsCost = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Cost);
             var autoByKey = new Dictionary<string, SimHandCard?>();
             // Something that auto-plays the top of your draw pile (Havoc, Cascade, The Devil in your hand; Lost Lute's power): how each
@@ -734,7 +749,8 @@ public static partial class SimAdapter
                 // I Am Invincible plays from the top of the draw pile at the end of your turn: its block.
                 var invincible = ActsFromTopOfDrawPile(card) ? CardBlock(card, combat, me) : 0;
                 var perfectFit = SimReaders.OnTopWhenShuffled(card);
-                var type = readsType ? SimReaders.TypeOf(card) : SimCardType.None;
+                // An Ethereal card's type where a listener tests the type of a card exhausted (decision #445): it exhausts as your turn ends once drawn.
+                var type = readsType || fading && takenTypeAsked ? SimReaders.TypeOf(card) : SimCardType.None;
                 bool? free = readsCost ? !card.EnergyCost.CostsX && card.EnergyCost.GetWithModifiers(CostModifiers.All) == 0 : null;
                 // What it costs once drawn, worked out in your hand as the state stands then (decision #381): its cost before global modifiers and the
                 // facts the cost passes test (its type, Ethereal, affliction: no pass reads a card's class, so cards that cost alike stay one profile).
@@ -1193,6 +1209,8 @@ public static partial class SimAdapter
         player.Energy = pcs.Energy;
         player.Arrows = SpireQoL.Procs.Fool.ArrowsAvailable(me);
         player.Fading = hand.Count(card => IsFading(card, combat));
+        // Their types, where a listener tests the type of a card exhausted (decision #445: Burning Sticks copies an Ethereal Skill as your turn ends).
+        if (TakenTypeAsked(combat)) player.FadingTypes = hand.Where(card => IsFading(card, combat)).Select(SimReaders.TypeOf).ToList();
         // A card of yours that upgrades every card in your hand (decision #363: Armaments+, Apotheosis): each card's upgraded copy is read here, so what an
         // upgrade changes of one acting as the turn ends is followed (its TurnEndCard.Upgraded); one an upgrade leaves Ethereal changes nothing then.
         var handUpgraded = PilesYourCardsUpgrade(me).HasFlag(UpgradedPiles.Hand);
