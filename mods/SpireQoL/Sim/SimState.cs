@@ -1692,12 +1692,20 @@ public sealed class SimState
     /// they're merged after each random event. Results that only differ in their logs merge too;
     /// the first one's logs are kept.
     /// </summary>
-    public long Key()
+    public long Key() => Key(withChoices: true);
+
+    /// <summary>
+    /// The key without the picks made (Choices): branches of different ways of picking that are the same state from here on (SimEngine.MergeEqualPicks,
+    /// decision #443). Where the picks you made are known (MadePickAt, MadePickUsed), how far a branch matched them stays in it.
+    /// </summary>
+    internal long KeyApartFromChoices() => Key(withChoices: false);
+
+    private long Key(bool withChoices)
     {
         // Every number that can differ between branches of one run, mixed into one key (BranchKey).
         // Passed by reference to each part's Hash: no delegate or closure for the key, which is made for every copy of the state.
         var key = new BranchKey();
-        if (Forecasting) return ForecastKey(ref key);
+        if (Forecasting) return ForecastKey(ref key, withChoices);
 
         if (Payouts.Count > 0) Payouts.Hash(ref key);
         if (TickSkips.Count > 0) { key.Add(-77); TickSkips.Hash(ref key); }
@@ -1725,7 +1733,7 @@ public sealed class SimState
         key.Add(AutoPlaysUnknown ? 1 : 0); key.Add(AutoPlayed); key.Add(DrawnTally); key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
-        HashChoices(ref key);
+        HashChoices(ref key, withChoices);
         if (PlayPicked is { } picked) key.Add(-7_000_000 - picked);
         if (PlayHandChanges is { Count: > 0 } changes) { key.Add(-8_000_000 - changes.Count); for (var i = 0; i < changes.Count; i++) { key.Add(changes[i].Card.Key.GetHashCode()); key.Add(changes[i].Count); } }
         foreach (var enemy in Enemies) enemy.Hash(ref key);
@@ -1736,11 +1744,11 @@ public sealed class SimState
     }
 
     /// <summary>The picks made (Choices: decision #437), each its point and option: branches of different options stay apart.</summary>
-    private void HashChoices(ref BranchKey key)
+    private void HashChoices(ref BranchKey key, bool withChoices)
     {
         // Where the picks you made are known (the play audit's: decision #438), branches that matched them differently stay apart.
         if (MadePickAt != 0 || MadePickUsed != 0) { key.Add(-97 - MadePickAt); key.Add(MadePickUsed); }
-        if (Choices.Count == 0) return;
+        if (!withChoices || Choices.Count == 0) return;
         key.Add(-91 - Choices.Count);
         for (var i = 0; i < Choices.Count; i++) { key.Add(Choices[i].Point); key.Add(Choices[i].Option); }
     }
@@ -1749,14 +1757,14 @@ public sealed class SimState
     /// A projection's branch key (decision #308): only what it follows, so copies that differ in nothing else are one. What's mid-way through a step
     /// (an evoke's targets, a card being drawn) and what's unknown stay apart; HP, block, hands, draws, energy, orbs and the play's counts don't.
     /// </summary>
-    private long ForecastKey(ref BranchKey key)
+    private long ForecastKey(ref BranchKey key, bool withChoices)
     {
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
         AttackResult.Hash(AttackResults, ref key);
         key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
-        HashChoices(ref key);
+        HashChoices(ref key, withChoices);
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);
         You.ForecastHash(ref key);
         foreach (var player in Teammates) player.ForecastHash(ref key);

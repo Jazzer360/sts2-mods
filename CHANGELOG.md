@@ -14,6 +14,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 #### Changed
 - Multiplayer: hovering a teammate hides your own Incoming Damage while theirs shows beside them (not while you hold a card, where yours is that card's preview).
 - Intent Details and Intent Forecast: the buffs and debuffs a move applies sit in the top-left corner of their intent, larger, so they no longer cover an attack's damage (a multi-hit's `9x5`).
+- Prepared+ and Hidden Daggers follow each pair of cards you could discard once, not each order you could pick them in, so their previews take less work (nothing shown changes).
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed

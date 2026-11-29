@@ -133,6 +133,32 @@ public class SimPerformanceTests
     }
 
     /// <summary>
+    /// Two cards you pick from your hand to discard (Prepared+, Hidden Daggers) from two plain cards, a Dazed and a Burn, then three Lightning orbs at two
+    /// enemies as your turn ends: each way of picking is followed through the orbs' rolls (decision #441), and the orders of picking that end the same are
+    /// one (decision #443).
+    /// </summary>
+    private static (SimState, List<SimPlay?>) PickOnADazedBoard()
+    {
+        var plain = new SimDrawCard("plain");
+        var dazed = new SimDrawCard("dazed") { Fading = true };
+        var burn = new SimDrawCard("burn") { TurnEnd = new TurnEndCard("Burn", "Burn", Amount: 2) };
+        var state = new SimState();
+        for (var i = 0; i < 2; i++) state.Enemies.Add(new SimEnemy { Id = i, Name = $"E{i}", Hp = 30, Hits = new() { 8 } });
+        state.You.Orbs = new() { Lightning(), Lightning(), Lightning() };
+        state.You.OrbCapacity = 3;
+        state.You.HandCount = 1 + 4;
+        state.You.Fading = 1;
+        state.You.TurnEndCards.Add(burn.TurnEnd!);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(plain, Count: 4) } };
+        var discard = new SimPlay
+        {
+            Name = "Prepared", HandCard = 7, HandDelta = -1,
+            Body = { new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Discarded, Most = 2, PickedFrom = new[] { new SimDrawGroup(plain, Count: 2), new SimDrawGroup(dazed, Count: 1), new SimDrawGroup(burn, Count: 1) } } },
+        };
+        return (state, new List<SimPlay?> { null, discard });
+    }
+
+    /// <summary>
     /// Limits per scenario: the most state copies, branches stepped and steps of one simulation, and the
     /// bytes allocated for all of them, and the time per simulation. Measured on the current simulator, plus about 25% (bytes
     /// 50%: they move a little between .NET versions; time about five times: only a disaster).
@@ -162,6 +188,9 @@ public class SimPerformanceTests
         new object[] { "four Defects", 88_000, 45_000, 55, 1_170_000_000L, 1_500 },          // 70,192, 35,901, 44, 758.5 MB, 294 ms (six orbs each; ten: 460,000 copies, 2 s)
         new object[] { "Beacon of Hope and Juggernaut", 1_510, 420, 29, 23_000_000L, 60 },       // 1,208, 356, 28, 15.6 MB, 14 ms (two players, two enemies)
         new object[] { "typical fight", 10, 48, 27, 610_000L, 10 },                             // 6, 30, 17, 0.41 MB, 0.05 ms
+        // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
+        // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
+        new object[] { "a pick on a Dazed board", 75, 211, 58, 370_000L, 10 },
     };
 
     private static (SimState, List<SimPlay?>) Build(string name) => name switch
@@ -170,6 +199,7 @@ public class SimPerformanceTests
         "four Defects" => FourDefects(),
         "Beacon of Hope and Juggernaut" => BeaconAndJuggernaut(),
         "typical fight" => TypicalFight(),
+        "a pick on a Dazed board" => PickOnADazedBoard(),
         _ => throw new ArgumentException(name),
     };
 
