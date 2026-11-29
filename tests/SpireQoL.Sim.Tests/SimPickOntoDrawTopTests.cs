@@ -6,7 +6,7 @@ namespace SpireQoL.Sim.Tests;
 /// A card you pick from your discard pile put on top of your draw pile (PickDiscardOntoDrawTopAction; decompile v0.114.0: Wah Ki's and Cosmic
 /// Indifference's CardSelectCmd.FromCombatPile of the discard pile, then CardPileCmd.Add to the draw pile at CardPilePosition.Top). From the owner's
 /// Fool run: Wah Ki with an empty draw pile, then Motif's draw drew the card it put there; the Shuffle tab said the draw would shuffle. Which card
-/// is your later decision (decision #167): a plain one when the pile has one.
+/// is your later decision (decision #440): each way of picking, every card the simulation follows there and a plain one where the pile has one.
 /// </summary>
 public class SimPickOntoDrawTopTests
 {
@@ -31,13 +31,14 @@ public class SimPickOntoDrawTopTests
     [Fact]
     public void TheDrawAfterThePickDrawsThePickedCardWithoutAShuffle()
     {
+        // A plain card or the Burn picked (decision #440: each way of picking), and drawn: no shuffle, and the rest stay in the discard pile with Wah Ki once
+        // played (the Burn among them when a plain card was picked).
         var outcome = SimEngine.Run(You((Plain, 3), (Burn, 1)), WahKi(drawsAfter: 1));
-        var branch = Assert.Single(outcome.Branches);
-        Assert.Null(branch.Unmodelled);
-        Assert.Equal(0, branch.You.Draw!.Count);
-        // The plain card was picked and drawn; the Burn and the other two stay in the discard pile, with Wah Ki once played.
-        Assert.Equal(1, branch.You.Draw.Discard.Single(group => group.Card.Key == "burn").Count);
-        Assert.Equal(2 + 1, branch.You.Draw.DiscardCount - 1);
+        Assert.Equal(2, outcome.Branches.Count);
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.Draw!.Count));
+        Assert.All(outcome.Branches, branch => Assert.Equal(3 + 1, branch.You.Draw!.DiscardCount));
+        Assert.Equal(new[] { 0, 1 }, outcome.Branches.Select(branch => branch.You.Draw!.Discard.Where(group => group.Card.Key == "burn").Sum(group => group.Count)).Order());
     }
 
     [Fact]

@@ -89,15 +89,15 @@ public class SimTakeToHandTests
     }
 
     [Fact]
-    public void YourPickTakesAPlainCardWhenThereIsOne()
+    public void YourPickIsAPlainCardOrEachCardTheSimulationFollows()
     {
-        // Wish with a Burn and plain cards to choose from (decision #167: your pick is your later decision): a plain card, so the
-        // Burn stays in the pile. With only cards the simulation follows to choose from, and different ones, a branch per card it could be (decision #437).
+        // Wish with a Burn and plain cards to choose from (decision #440: each way of picking is a branch): a plain card, the Burn staying in the pile, or
+        // the Burn. With only cards the simulation follows to choose from, and different ones, a branch per card it could be (decision #437).
         var outcome = SimEngine.Run(You((Plain, 3), (Burn, 1)),
             Takes(new TakeToHandAction(Count: 1, new Dictionary<string, int> { ["plain"] = 3, ["burn"] = 1 })));
-        var taken = Assert.Single(outcome.Branches);
-        Assert.Null(taken.Unmodelled);
-        Assert.Equal(1, taken.You.Draw!.Rest.Single(group => group.Card.Key == "burn").Count);
+        Assert.Equal(2, outcome.Branches.Count);
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.Equal(new[] { 0, 1 }, outcome.Branches.Select(branch => branch.You.Draw!.Rest.Where(group => group.Card.Key == "burn").Sum(group => group.Count)).Order());
         var ethereal = new SimDrawCard("ethereal") { Fading = true };
         var each = SimEngine.Run(You((ethereal, 1), (Burn, 1)), Takes(new TakeToHandAction(Count: 1, new Dictionary<string, int> { ["ethereal"] = 1, ["burn"] = 1 })));
         Assert.All(each.Branches, branch => Assert.Null(branch.Unmodelled));

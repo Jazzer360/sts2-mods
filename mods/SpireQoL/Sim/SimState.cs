@@ -1151,11 +1151,14 @@ public sealed class SimState
     /// </summary>
     [JsonIgnore] public IReadOnlyList<IReadOnlyList<SimPickedCard>>? MadePicks;
     /// <summary>
-    /// The cards that joined the playing player's hand from their piles during this play, by profile, in order: kept while the play has a pick from that
-    /// hand onto their draw pile's top (decision #439: Glimmer, Thinking Ahead and Photon Cut draw first), for the pick's options; null otherwise. Never
-    /// changed in place (shared between clones).
+    /// How the playing player's hand changed during this card play, by profile, in order: a card that joined it from their piles (Count 1) or that a pick
+    /// put on top of their draw pile (Count -1). Kept while the card play has a pick from that hand onto their draw pile's top (decisions #439, #440:
+    /// Glimmer, Thinking Ahead and Photon Cut draw first; a replay's later pick finds the cards the earlier ones put back gone), from its first play to its
+    /// end, a card play inside it (an auto-play) adding to it; null otherwise. Never changed in place (shared between clones).
     /// </summary>
-    [JsonIgnore] public IReadOnlyList<SimDrawCard>? PlayJoined;
+    [JsonIgnore] public IReadOnlyList<SimDrawGroup>? PlayHandChanges;
+    /// <summary>The serial of the card play that keeps PlayHandChanges (SimCardPlay.Serial): only its own end clears them.</summary>
+    [JsonIgnore] public int PlayHandChangesBy;
     /// <summary>How far this branch's picks have matched MadePicks: the choice its last option was found in, and that choice's cards matched (a bit each).</summary>
     [JsonIgnore] public int MadePickAt;
     [JsonIgnore] public long MadePickUsed;
@@ -1724,7 +1727,7 @@ public sealed class SimState
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
         HashChoices(ref key);
         if (PlayPicked is { } picked) key.Add(-7_000_000 - picked);
-        if (PlayJoined is { Count: > 0 } joined) { key.Add(-8_000_000 - joined.Count); for (var i = 0; i < joined.Count; i++) key.Add(joined[i].Key.GetHashCode()); }
+        if (PlayHandChanges is { Count: > 0 } changes) { key.Add(-8_000_000 - changes.Count); for (var i = 0; i < changes.Count; i++) { key.Add(changes[i].Card.Key.GetHashCode()); key.Add(changes[i].Count); } }
         foreach (var enemy in Enemies) enemy.Hash(ref key);
         You.Hash(ref key);
         // Teammates (shared between branches until one changes them): a branch that differs only in a teammate stays apart.

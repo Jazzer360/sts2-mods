@@ -2247,7 +2247,7 @@ public static partial class SimAdapter
         var fromDiscard = pile == drawPile && found.Pick != null && OntoTop(command)
             && new CardEffects.CardsTaken(command, found.Condition, CardEffects.TakeWay.Picked, Items: null, found.Pick).PickPile == PileType.Discard;
         // Cards from your hand onto its top, the board's piles read: each card each pick could be too (OntoTopOptions), what the play drew before it among
-        // them (decision #439: SimState.PlayJoined).
+        // them (decisions #439, #440: SimState.PlayHandChanges).
         var fromHand = pile == drawPile && found.Pick is { Command.Name: "FromHand" } && OntoTop(command) && DrawProfilesOf(play.Ids) != null;
         if (pile == drawPile && found.Pick != null && !(fromDiscard && DrawProfilesOf(play.Ids) != null) && !fromHand && PickMayTopWithACardActingThere(command, found, play))
             actions.Add(new NotModelledAction(PickOntoTopUnknown));

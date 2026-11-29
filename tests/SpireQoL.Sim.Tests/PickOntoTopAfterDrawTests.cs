@@ -4,7 +4,7 @@ namespace SpireQoL.Sim.Tests;
 
 /// <summary>
 /// A pick from your hand onto your draw pile's top after the play drew (decision #439: Glimmer, Thinking Ahead and Photon Cut all draw first): the cards
-/// the play drew are among the cards it could take (SimState.PlayJoined), each followed as a way of picking (decision #437) where the cards differ in
+/// the play drew are among the cards it could take (SimState.PlayHandChanges), each followed as a way of picking (decision #437) where the cards differ in
 /// what's followed; and a pick of more than one card takes each in turn, the cards picked left out of the next pick's options.
 /// </summary>
 public class PickOntoTopAfterDrawTests

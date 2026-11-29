@@ -289,9 +289,9 @@ public static partial class SimEngine
     {
         if (card.Unread != null) state.Unmodelled ??= card.Unread;
         JoinsTakes(state, card.TakenBy, known: true, intoHand: true, made: false);
-        // Kept for the play's pick from this hand onto the draw pile's top after it (decision #439).
-        if (state.PlayJoined is { } joined && ReferenceEquals(simPlayer, state.Player(state.CurrentPlay?.Owner ?? Who.You)))
-            state.PlayJoined = new List<SimDrawCard>(joined) { card };
+        // Kept for the play's pick from this hand onto the draw pile's top after it (decisions #439, #440).
+        if (state.PlayHandChanges is { } changes && ReferenceEquals(simPlayer, state.Player(state.CurrentPlay?.Owner ?? Who.You)))
+            state.PlayHandChanges = new List<SimDrawGroup>(changes) { new(card, Count: 1) };
         if (card.Upgradable && simPlayer.PilesUpgraded) state.Unmodelled ??= "a card that could have been upgraded in its pile joined your hand";
         // One whose upgrade is read for what it does as the turn ends (decision #363: its TurnEnd's Upgraded, Ethereal still once upgraded) isn't one an
         // upgrade of your hand could change unknown.
@@ -360,19 +360,13 @@ public static partial class SimEngine
         }
         if (!take.Random)
         {
-            // Your pick is your later decision (decision #167): a plain card when there is one, the same whichever you take when they're
-            // all one profile, else a branch per card it could be (decision #437).
-            var plain = candidates.FindIndex(candidate => ProfileIn(pile, take.FromDiscard, candidate.Key) is { Plain: true });
-            if (plain >= 0 || candidates.Count == 1)
+            // Your pick is your later decision: a branch per way of picking (decisions #437, #440: every card the simulation follows it could take, and
+            // a plain one where there is one; one way, it takes that).
+            var ways = WaysOfPicking(candidates.Select(candidate => new SimDrawGroup(ProfileIn(pile, take.FromDiscard, candidate.Key)!, candidate.Available)).ToList());
+            return Choose(state, ProfileOptions(ways), (branch, option) =>
             {
-                var chosen = candidates[Math.Max(0, plain)].Key;
-                TakeOne(state, player, chosen, take.FromDiscard, take.JoinsHand);
-                return TakeToHand(state, player, take, Less(eligible, chosen), count - 1);
-            }
-            return Choose(state, candidates.Select(candidate => (SimChoiceOption?)SimChoiceOption.OfProfile(candidate.Key)).ToList(), (branch, option) =>
-            {
-                TakeOne(branch, player, candidates[option].Key, take.FromDiscard, take.JoinsHand);
-                return TakeToHand(branch, player, take, Less(eligible, candidates[option].Key), count - 1);
+                TakeOne(branch, player, ways[option].Key, take.FromDiscard, take.JoinsHand);
+                return TakeToHand(branch, player, take, Less(eligible, ways[option].Key), count - 1);
             });
         }
         var result = new List<SimState>();
