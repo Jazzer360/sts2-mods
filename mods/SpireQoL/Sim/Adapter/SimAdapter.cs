@@ -617,6 +617,22 @@ public static partial class SimAdapter
     /// </summary>
     internal static bool AsksTakenType(IEnumerable<AbstractModel> models) => models.Any(model => AsksItsTakenType(SimReaders.ModelName(model)));
 
+    /// <summary>
+    /// The filtered takes of your hand's cards that would take <paramref name="card"/> (SimDrawCard.TakenBy, decision #189): each whose test lets it through,
+    /// and beside one whose test can't be read on it its mark (SimDrawCard.TestUnread, decision #448); null for none.
+    /// </summary>
+    private static List<string>? TakenByOf(CardModel card, List<(string Key, Func<CardModel, bool, bool?> Takes)> takeFilters)
+    {
+        List<string>? keys = null;
+        foreach (var (key, takes) in takeFilters)
+            switch (takes(card, false))
+            {
+                case true: (keys ??= new List<string>()).Add(key); break;
+                case null: (keys ??= new List<string>()).AddRange(new[] { key, SimDrawCard.TestUnread(key) }); break;
+            }
+        return keys;
+    }
+
     /// <summary>Whether a model of the fight tests the type of a card exhausted or discarded (AsksTakenType): its powers' and its players' relics'.</summary>
     internal static bool TakenTypeAsked(ICombatState combat) =>
         AsksTakenType(combat.Creatures.SelectMany(creature => creature.Powers).Cast<AbstractModel>().Concat(combat.Players.SelectMany(fightPlayer => fightPlayer.Relics)));
@@ -759,7 +775,8 @@ public static partial class SimAdapter
                 // It acts when it's exhausted (Drum of Battle): its type goes with it, for an exhaust of a kind.
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
                 var energyLost = CardEnergy.LostWhenDrawn(card);
-                var takenBy = takeFilters.Count == 0 ? null : takeFilters.Where(filter => filter.Takes(card, false) != false).Select(filter => filter.Key).ToList() is { Count: > 0 } keys ? keys : null;
+                // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
+                var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
                 var key = $"{who}|{turnEnd}|{fading}{hexFading}{status}{ethereal}{strike}|{invincible}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{energyLost}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))

@@ -351,6 +351,11 @@ public static partial class SimEngine
         if (ChosenCount(state, take, pool)) return new[] { state };
         TakeReadsHandSize(state, player, pool, take.Most, every: take.Way == HandTakeWay.Each);
         count = take.Way == HandTakeWay.Each ? pool : Math.Min(take.Most, pool);
+        // A filtered take over your hand's cards by profile (decision #448): the filter's test of each card is its profile's, so every card it lets through
+        // (or, for a pick its test sends either way, every card of your hand) is followed as the card it is.
+        var filtered = take.PickedFrom is { } filteredFrom && take.Filter != null && known && take.Leaves && count >= 1
+            && (take.Way == HandTakeWay.Each ? cardEvent is null or CardEvent.Discarded or CardEvent.Exhausted : take.Way == HandTakeWay.Pick && cardEvent is CardEvent.Discarded or CardEvent.Exhausted)
+            ? FilteredHand(state, owner, take, WithChanges(filteredFrom, state.PlayHandChanges), inHand, matching) : null;
         // Random cards of the hand by profile (decision #445): where the hand isn't held, as before (what acts when exhausted at random, then the cards
         // taken as cards, not known).
         var rolled = take.Way == HandTakeWay.Random && take.PickedFrom is { } rolledFrom && take.Filter == null && take.EventIfNot == null && take.Leaves && count >= 1
@@ -364,16 +369,21 @@ public static partial class SimEngine
         }
         if (take.EventIfNot != null)
         {
-            // A pick its test sends one way or the other: the event is certain only when every card it could take goes the same way.
-            cardEvent = !known ? null : matching >= inHand ? take.Event : matching == 0 ? take.EventIfNot : null;
-            if (take.Filter != null && count > 0)
-                state.TakeMatching = cardEvent == take.Event ? state.TakeMatching.Add(take.Filter, -count)
-                    : cardEvent == take.EventIfNot ? state.TakeMatching : state.TakeMatching.With(take.Filter, matching, data: 1);
+            // A pick its test sends one way or the other: the event is certain only when every card it could take goes the same way. Where its cards are
+            // followed, each way of picking sends its own card its own way (PickFromHand).
+            if (filtered == null)
+            {
+                cardEvent = !known ? null : matching >= inHand ? take.Event : matching == 0 ? take.EventIfNot : null;
+                if (take.Filter != null && count > 0)
+                    state.TakeMatching = cardEvent == take.Event ? state.TakeMatching.Add(take.Filter, -count)
+                        : cardEvent == take.EventIfNot ? state.TakeMatching : state.TakeMatching.With(take.Filter, matching, data: 1);
+            }
         }
         else if (take.Filter != null && count > 0) state.TakeMatching = state.TakeMatching.Add(take.Filter, -count);
         // The cards it takes that act in your hand as the turn ends (TakeFromHandAction.TurnEndTaken, read as the play starts): they don't once taken,
-        // transformed where they are too (Compact's Wither, made Fuel). Each entry once, matched by class and amount; a later play finds them gone.
-        if (take.TurnEndTaken is { Count: > 0 } turnEndTaken && count > 0)
+        // transformed where they are too (Compact's Wither, made Fuel). Each entry once, matched by class and amount; a later play finds them gone. Cards
+        // followed as they are leave what the hand follows of them themselves (LeaveHandAs).
+        if (take.TurnEndTaken is { Count: > 0 } turnEndTaken && count > 0 && filtered == null)
         {
             var taker = state.MutablePlayer(owner);
             foreach (var gone in turnEndTaken)
@@ -393,7 +403,7 @@ public static partial class SimEngine
         if (take.Leaves && count > 0)
         {
             var wholeHand = take.Way == HandTakeWay.Each && take.Filter == null;
-            RunLeaveHand(state, new LeaveHandAction(count) { Whole = wholeHand }, picked: onTopOptions != null || pickedOptions != null || rolled != null);
+            RunLeaveHand(state, new LeaveHandAction(count) { Whole = wholeHand }, picked: onTopOptions != null || pickedOptions != null || rolled != null || filtered != null);
             // A take of some cards of the hand: the other filtered takes' cards may be among them (only a take of one kind follows its own).
             if (!wholeHand && take.Filter == null && state.Player(owner) is { } after)
                 foreach (var entry in state.TakeMatching.Items)
@@ -409,7 +419,11 @@ public static partial class SimEngine
         // Cards discarded from the hand go to the discard pile (decision #442); a pick's ways put their own cards there (PickedGo).
         // Every card of the hand taken, where they're read (decision #445): each card's event tells its card.
         var wholeHandCards = take.Way == HandTakeWay.Each && take.Leaves && count > 0 ? WholeHandTaken(state, take, count) : Array.Empty<SimDrawCard>();
-        if (cardEvent == CardEvent.Discarded && take.Leaves && count > 0 && pickedOptions == null && rolled == null) IntoDiscardPile(state, owner, wholeHandCards, count);
+        if (cardEvent == CardEvent.Discarded && take.Leaves && count > 0 && pickedOptions == null && rolled == null && filtered == null) IntoDiscardPile(state, owner, wholeHandCards, count);
+        if (filtered is var (filteredCards, filteredCount))
+            return take.Way == HandTakeWay.Each
+                ? EachFilteredGoes(state, owner, take, cardEvent, filteredCards, count)
+                : PickFromHand(state, owner, take, cardEvent!.Value, filteredCards, filteredCount, count, count, Array.Empty<SimDrawCard>());
         if (onTopOptions != null) return TakenEvents(PickOntoTop(state, owner, onTopHand!, candidates, count), take, cardEvent, count);
         if (pickedOptions != null) return PickFromHand(state, owner, take, cardEvent!.Value, pickedHand!, candidates, count, count, Array.Empty<SimDrawCard>());
         if (rolled != null) return RollFromHand(state, owner, take, cardEvent!.Value, rolled, candidates, count, count, Array.Empty<SimDrawCard>());
@@ -491,11 +505,57 @@ public static partial class SimEngine
             var card = options[option];
             LeaveHandAs(branch, owner, card);
             PutBack(branch, card);
+            // A pick its test sends either way (The Hermit): a card the filter lets through is one fewer of its cards in your hand (decision #448).
+            if (take is { EventIfNot: not null, Filter: { } filter } && card.TakenByFilter(filter) == true) branch.TakeMatching = branch.TakeMatching.Add(filter, -1);
             return PickFromHand(branch, owner, take, cardEvent, LessOne(groups, card.Key), inHand - 1, left - 1, count, [..picked, card]);
         });
     }
 
     private const string UnheldPick = "you pick cards of your hand to discard or exhaust, and the cards left to pick from aren't held";
+
+    /// <summary>
+    /// A filtered take's cards in your hand by profile (decision #448): the ones its filter lets through, each by its profile's test (SimDrawCard.TakenByFilter),
+    /// and how many; every card of your hand for a pick its test sends either way (The Hermit), each card's event its own (PickedGo). Null where the hand's
+    /// cards aren't the ones it holds (HandHeld), a card's test couldn't be read, or the cards let through aren't as many as the take counts (a card made into
+    /// your hand during the play): the take as before decision #448.
+    /// </summary>
+    private static (IReadOnlyList<SimDrawGroup> Cards, int Count)? FilteredHand(SimState state, int owner, TakeFromHandAction take, IReadOnlyList<SimDrawGroup> hand,
+        int inHand, int matching)
+    {
+        if (!HandHeld(state, owner, hand, inHand)) return null;
+        var through = new List<SimDrawGroup>(hand.Count);
+        var passed = 0;
+        for (var i = 0; i < hand.Count; i++)
+            switch (hand[i].Card.TakenByFilter(take.Filter!))
+            {
+                case null: return null;
+                case true:
+                    through.Add(hand[i]);
+                    passed += hand[i].Count;
+                    break;
+            }
+        if (passed != matching) return null;
+        return take.EventIfNot != null ? (hand, inHand) : (through, passed);
+    }
+
+    /// <summary>
+    /// Every card of your hand a filtered take lets through (decision #448: Second Wind's non-Attacks, Optimism's Sadness, Flak Cannon's statuses), each as
+    /// the card it is: it leaves what your hand follows of it (its Ethereal exhaust, its Burn; what acts when exhausted already went, its energy given, by the
+    /// play's ExhaustFromHandAction), is put into your discard pile where it's discarded, and its card event tells it (TakenEvents).
+    /// </summary>
+    private static IEnumerable<SimState> EachFilteredGoes(SimState state, int owner, TakeFromHandAction take, CardEvent? cardEvent, IReadOnlyList<SimDrawGroup> groups, int count)
+    {
+        var cards = new List<SimDrawCard>(count);
+        for (var i = 0; i < groups.Count; i++)
+            for (var copy = 0; copy < groups[i].Count; copy++) cards.Add(groups[i].Card);
+        foreach (var card in cards)
+        {
+            LeaveHandAs(state, owner, cardEvent == CardEvent.Exhausted && card.Exhausting != null ? card with { Exhausting = null } : card);
+            PutBack(state, card);
+        }
+        if (cardEvent == CardEvent.Discarded) IntoDiscardPile(state, owner, cards, count);
+        return TakenEvents(new[] { state }, take, cardEvent, count, cards);
+    }
 
     /// <summary>
     /// The cards picked from the hand go (decision #441): an exhaust gives what a card acting when exhausted gives (Drum of Battle's energy: its own
@@ -504,6 +564,25 @@ public static partial class SimEngine
     /// built (SimDrawCard.FromPile), or unknown where it isn't.
     /// </summary>
     private static IEnumerable<SimState> PickedGo(SimState state, int owner, TakeFromHandAction take, CardEvent cardEvent, int count, IReadOnlyList<SimDrawCard> picked)
+    {
+        // A pick its test sends either way (The Hermit's loop: a Curse exhausted, any other card discarded), every card known: each card in turn, its own way
+        // (decision #448).
+        if (take is { EventIfNot: { } otherwise, Filter: { } filter } && count > 0 && picked.Count == count)
+        {
+            IEnumerable<SimState> states = new[] { state };
+            foreach (var card in picked)
+            {
+                var each = card.TakenByFilter(filter) == true ? cardEvent : otherwise;
+                IReadOnlyList<SimDrawCard> one = new[] { card };
+                states = Then(states, branch => PickedCardsGo(branch, owner, take, each, count: 1, one));
+            }
+            return states;
+        }
+        return PickedCardsGo(state, owner, take, cardEvent, count, picked);
+    }
+
+    /// <summary>The cards picked go, all with one event (PickedGo).</summary>
+    private static IEnumerable<SimState> PickedCardsGo(SimState state, int owner, TakeFromHandAction take, CardEvent cardEvent, int count, IReadOnlyList<SimDrawCard> picked)
     {
         // The cards discarded go to the discard pile (decision #442), each as the card it is; a Sly card is put there by its own play from the pile after.
         if (cardEvent == CardEvent.Discarded) IntoDiscardPile(state, owner, picked.Where(card => !card.Sly).ToList(), count - picked.Count(card => card.Sly));

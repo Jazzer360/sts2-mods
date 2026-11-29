@@ -382,6 +382,22 @@ public static class BoardCounts
         return (type, (compare.Op == Programs.Comparison.Equal) == literal.Holds);
     }
 
+    /// <summary>
+    /// The type every card a filter lets through has (decision #448): one way through it (no or), whose tests include the card's own type equal to one
+    /// (Flak Cannon's `c.Type == CardType.Status &amp;&amp; c.Pile.Type != PileType.Exhaust`); None otherwise. The type is the filter's parameter's own, never a
+    /// property of something it holds (its pile's type).
+    /// </summary>
+    internal static SimCardType TypeEveryCardHas(Programs.ProgramCondition filter)
+    {
+        if (filter.Terms is not [var only]) return SimCardType.None;
+        foreach (var literal in only)
+            if (literal.Test is Programs.CompareValue { Op: Programs.Comparison.Equal or Programs.Comparison.NotEqual, Left: Programs.QueryValue { Name: "Type", Of: Programs.ParameterValue }, Right: Programs.ConstantValue constant } compare
+                && (compare.Op == Programs.Comparison.Equal) == literal.Holds
+                && Enum.TryParse<SimCardType>(((CardType)constant.Value).ToString(), out var type) && type != SimCardType.None)
+                return type;
+        return SimCardType.None;
+    }
+
     private static List<CardModel> PileCards(Player me, PileType pile)
     {
         try { return pile.GetPile(me).Cards.ToList(); } catch { return new List<CardModel>(); }

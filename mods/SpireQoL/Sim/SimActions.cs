@@ -485,7 +485,9 @@ public sealed record TakeFromHandAction(HandTakeWay Way) : SimAction
     /// A pick from the hand it discards or exhausts (Acrobatics, Survivor, Burning Pact, True Grit+): the cards in the hand as the play starts by profile, the
     /// card played left out (the board read's), so each way of picking is followed (decision #441: SimEngine.PickFromHand), the card picked leaving what the
     /// hand follows of it and doing what it does as it goes (Drum of Battle's energy, a Sly card's play). On a discard of your whole hand (Calculated Gamble,
-    /// Wheel of Fortune), the cards it puts into your discard pile (decision #442). Null: not read (a pick is a card, decision #188).
+    /// Wheel of Fortune), the cards it puts into your discard pile (decision #442). With a <see cref="Filter"/>, your hand's cards the same way, the filter's
+    /// test of each its profile's (decision #448: SimDrawCard.TakenByFilter): the cards a loop lets through, the cards a pick could take. Null: not read (a
+    /// pick is a card, decision #188).
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public IReadOnlyList<SimDrawGroup>? PickedFrom { get; init; }

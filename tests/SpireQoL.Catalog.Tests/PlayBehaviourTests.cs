@@ -444,7 +444,8 @@ public class PlayBehaviourTests
     public void TheHermitWithACurseAndAnotherCardTakesOneCard()
     {
         // TheHermit.OnPlay: the card you pick is exhausted if it's a Curse, else discarded. With both in hand, one card leaves; which way
-        // it goes is your pick (decision #188), so neither is certain (an exhaust and a discard were counted, 2 cards leaving).
+        // it goes is your pick: each way of picking (decision #448), the Curse exhausted in one, the Strike discarded in the other (an exhaust and a
+        // discard were once counted, 2 cards leaving; then neither, decision #188).
         var gameFight = Fight();
         Enemy(gameFight);
         var card = gameFight.Add<TheHermit>();
@@ -453,7 +454,92 @@ public class PlayBehaviourTests
         Cards<DefendIronclad>(gameFight, count: 10, PileType.Draw);
         var branches = PlayOut(gameFight, card);
         Assert.All(branches, branch => Assert.Equal(1, branch.You.HandCount - branch.You.Drawn));
-        Assert.All(branches, branch => Assert.Equal(0, branch.PlayEvents[CardEvent.Discarded]));
+        // The card played exhausts itself too: one exhaust more than the pick's.
+        var exhaustsSelf = branches.Min(branch => branch.PlayEvents[CardEvent.Exhausted]);
+        Assert.Contains(branches, branch => branch.PlayEvents[CardEvent.Discarded] == 1 && branch.PlayEvents[CardEvent.Exhausted] == exhaustsSelf);
+        Assert.Contains(branches, branch => branch.PlayEvents[CardEvent.Discarded] == 0 && branch.PlayEvents[CardEvent.Exhausted] == exhaustsSelf + 1);
+    }
+
+    // ---- a filtered take's cards (decision #448): the filter's test of each card of your hand, read on its profile
+
+    /// <summary>A fight with Burning Sticks unused (AfterCardExhausted: the first Skill you exhaust is copied), five Strikes to draw.</summary>
+    private static GameFight BurningSticksFight()
+    {
+        var gameFight = Fight();
+        Enemy(gameFight);
+        Relic<BurningSticks>(gameFight);
+        Cards<StrikeIronclad>(gameFight, count: 5, PileType.Draw);
+        return gameFight;
+    }
+
+    [Fact]
+    public void SecondWindsExhaustsAreTheCardsItTakes()
+    {
+        // SecondWind.OnPlay exhausts every card of your hand that isn't an Attack (GetCards: c.Type != CardType.Attack): a Defend among them is a Skill
+        // exhausted, so Burning Sticks copies it, and nothing is unknown (before: `?`, which cards it took not known).
+        var gameFight = BurningSticksFight();
+        var card = gameFight.Add<SecondWind>();
+        gameFight.Add<StrikeIronclad>();
+        gameFight.Add<DefendIronclad>();
+        var branches = PlayOut(gameFight, card);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.True(branch.Fired.Has(nameof(BurningSticks))));
+    }
+
+    [Fact]
+    public void SecondWindExhaustingACurseIsntCopied()
+    {
+        var gameFight = BurningSticksFight();
+        var card = gameFight.Add<SecondWind>();
+        gameFight.Add<StrikeIronclad>();
+        gameFight.Add<Injury>();
+        var branches = PlayOut(gameFight, card);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.False(branch.Fired.Has(nameof(BurningSticks))));
+    }
+
+    [Fact]
+    public void OptimismExhaustsItsSadness()
+    {
+        // Optimism.OnPlay exhausts each Sadness of your hand (c is Sadness, a Status): beside a Defend, the Sadness is the card exhausted, not copied
+        // (upgraded, so it doesn't exhaust itself, a Skill; before: `?`).
+        var gameFight = BurningSticksFight();
+        var card = gameFight.Add<Optimism>(upgraded: true);
+        gameFight.Add<Sadness>();
+        gameFight.Add<DefendIronclad>();
+        var branches = PlayOut(gameFight, card);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.False(branch.Fired.Has(nameof(BurningSticks))));
+    }
+
+    [Fact]
+    public void FlakCannonTakesTheBurnFromYourHand()
+    {
+        // FlakCannon.OnPlay exhausts every Status of yours outside the exhaust pile (GetStatuses: c.Type == CardType.Status && c.Pile.Type != PileType.Exhaust):
+        // the Burn in your hand is gone, so it doesn't burn you as your turn ends (before: kept, silently), and each card exhausted is a Status, never copied
+        // (before: `?`, its type not read from the filter's test).
+        var gameFight = BurningSticksFight();
+        var card = gameFight.Add<FlakCannon>();
+        gameFight.Add<Burn>();
+        gameFight.Add<DefendIronclad>();
+        gameFight.Add<DefendIronclad>();
+        var branches = PlayOut(gameFight, card);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.Empty(branch.You.TurnEndCards));
+        Assert.All(branches, branch => Assert.False(branch.Fired.Has(nameof(BurningSticks))));
+    }
+
+    [Fact]
+    public void TheHermitsPickOfACurseIsACurse()
+    {
+        // The Hermit with two Injuries in hand: one is exhausted, a Curse, not copied (before: `?`, the card exhausted not known). Burning Sticks then copies
+        // The Hermit itself as it exhausts (a Skill), in every way.
+        var gameFight = BurningSticksFight();
+        var card = gameFight.Add<TheHermit>();
+        gameFight.Add<Injury>();
+        gameFight.Add<Injury>();
+        var branches = PlayOut(gameFight, card);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
     }
 
     [Fact]

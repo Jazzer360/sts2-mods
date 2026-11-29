@@ -2133,8 +2133,9 @@ public static partial class SimAdapter
     /// in TakeFiltersOf's order (their filters' names): the exhausts of other cards (a pick, a roll, each card of a collection; a pick from
     /// your draw pile: Cleanse), the discards from your hand (a pick shared with an exhaust by a test on the card: The Hermit), the transforms
     /// in your hand. A take whose own test of the play fails on the board (True Grit's pick when it isn't upgraded) isn't one. A filtered take
-    /// carries its cards in your hand now; one over every pile (Flak Cannon's statuses) takes its hand's share out silently, then counts
-    /// every pile's. A loop's other commands run after each card (Second Wind's block). The exhausts' first is after the pick of what acts
+    /// carries how many of its cards your hand holds now, and your hand's cards by profile where the board's piles are read (decision #448: each
+    /// profile's test of the filter its TakenBy); one over every pile (Flak Cannon's statuses) takes its hand's share out first, with no event,
+    /// then counts every pile's. A loop's other commands run after each card (Second Wind's block). The exhausts' first is after the pick of what acts
     /// when exhausted (ExhaustFromHandAction: Drum of Battle).
     /// </summary>
     private static Dictionary<CommandStep, List<SimAction>> TakesOf(AbstractModel model, StepPlay play)
@@ -2160,9 +2161,10 @@ public static partial class SimAdapter
                 case CardEffects.TakeWay.Picked when take.PickPile is null or PileType.Hand:
                 {
                     var filtered = !take.ItemTest.IsAlways || eventIfNot != null;
-                    // A pick to discard or exhaust of any card of your hand, the board's piles read: each way of picking is followed (decision #441).
+                    // A pick to discard or exhaust of a card of your hand, the board's piles read: each way of picking is followed (decision #441), a pick with a
+                    // test of the card among the cards it lets through, or each its own way (The Hermit: decision #448, each profile's test its TakenBy).
                     // How many you choose (Purity, Ashwater) is unknown whatever you pick (decision #406).
-                    var pickedFrom = !filtered && leaves && !take.ChoosesHowMany && cardEvent is CardEvent.Discarded or CardEvent.Exhausted && DrawProfilesOf(play.Ids) != null
+                    var pickedFrom = leaves && !take.ChoosesHowMany && cardEvent is CardEvent.Discarded or CardEvent.Exhausted && DrawProfilesOf(play.Ids) != null
                         ? HandProfiles(play) : null;
                     actions.Add(new TakeFromHandAction(HandTakeWay.Pick)
                     {
@@ -2186,8 +2188,13 @@ public static partial class SimAdapter
                         });
                     else if (BoardCounts.TakesFromEveryPile(model, take))
                     {
-                        // Every pile's (Flak Cannon): its hand's share leaves first, then each card of every pile sets off its event.
-                        actions.Add(new TakeFromHandAction(way) { Leaves = leaves, Most = most, Filter = key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: false) });
+                        // Every pile's (Flak Cannon): its hand's share leaves first, each card as it is where your hand's cards are read (decision #448: a Burn
+                        // no longer burns you), then each card of every pile sets off its event, of the type its filter tests (its statuses).
+                        actions.Add(new TakeFromHandAction(way)
+                        {
+                            Leaves = leaves, Most = most, Filter = key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: false),
+                            PickedFrom = way == HandTakeWay.Each && leaves && DrawProfilesOf(play.Ids) != null ? HandProfiles(play) : null,
+                        });
                         actions.Add(new TakeFromHandAction(way)
                         {
                             Event = cardEvent, Made = made, Leaves = false, Most = most, Filter = "all:" + key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: true), EachCard = EachCardOf(take, play),
@@ -2200,6 +2207,10 @@ public static partial class SimAdapter
                             Event = cardEvent, Made = made, Leaves = leaves, Most = most, Filter = key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: false), EachCard = EachCardOf(take, play),
                             // A filter of one type (Thrash's Attacks): each card's event tells it (decision #445).
                             TakenType = OneTypeOf(take),
+                            // Each card of your hand it lets through, where your hand's cards are read: each as the card it is, by its profile's test (decision #448:
+                            // Second Wind's non-Attacks, Optimism's Sadness).
+                            PickedFrom = way == HandTakeWay.Each && leaves && cardEvent is CardEvent.Discarded or CardEvent.Exhausted && DrawProfilesOf(play.Ids) != null
+                                ? HandProfiles(play) : null,
                             // Each card it lets through: the ones that act in your hand as the turn ends go with them (decision #402: Compact's Wither).
                             TurnEndTaken = way == HandTakeWay.Each && model is CardModel
                                 && BoardCounts.MatchingCardsAtStart(model, take).Select(TurnEndOf).OfType<TurnEndCard>().ToList() is { Count: > 0 } turnEnds ? turnEnds : null,
@@ -2217,9 +2228,15 @@ public static partial class SimAdapter
         return result;
     }
 
-    /// <summary>The one type a take's filter lets through (Thrash's Attacks: decision #445), read from its test of the card's type; None for any other filter.</summary>
-    private static SimCardType OneTypeOf(CardEffects.CardsTaken take) =>
-        BoardCounts.TypeTest(take.Filter?.Body ?? take.ItemTest) is (var only, true) ? only : SimCardType.None;
+    /// <summary>
+    /// The one type a take's filter lets through (Thrash's Attacks: decision #445), read from its test of the card's type, one test among others that must all
+    /// hold too (Flak Cannon's statuses outside the exhaust pile: decision #448); None for any other filter.
+    /// </summary>
+    private static SimCardType OneTypeOf(CardEffects.CardsTaken take)
+    {
+        var filter = take.Filter?.Body ?? take.ItemTest;
+        return BoardCounts.TypeTest(filter) is (var only, true) ? only : BoardCounts.TypeEveryCardHas(filter);
+    }
 
     /// <summary>
     /// What a take's loop does after each card besides taking it (Second Wind: block for each card exhausted): its other commands' actions,

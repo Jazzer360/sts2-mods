@@ -71,6 +71,30 @@ public sealed record SimDrawCard(string Key)
     /// Hermit's Curse), while a card in your hand takes that way (decision #189); null otherwise.
     /// </summary>
     public IReadOnlyList<string>? TakenBy { get; init; }
+
+    /// <summary>
+    /// The mark in <see cref="TakenBy"/> beside a filtered take's key where its test of this card couldn't be read (decision #448): the card counts for the
+    /// take as before, but which cards the take takes isn't known.
+    /// </summary>
+    public static string TestUnread(string filter) => "?" + filter;
+
+    /// <summary>
+    /// Whether the filtered take <paramref name="filter"/> takes this card, by its <see cref="TakenBy"/> (decision #448): null where its test couldn't be read.
+    /// By index and length: no allocation.
+    /// </summary>
+    public bool? TakenByFilter(string filter)
+    {
+        if (TakenBy is not { } keys) return false;
+        var taken = false;
+        for (var i = 0; i < keys.Count; i++)
+        {
+            var key = keys[i];
+            if (key.Length == filter.Length + 1 && key[0] == '?' && string.CompareOrdinal(key, 1, filter, 0, filter.Length) == 0) return null;
+            if (key == filter) taken = true;
+        }
+        return taken;
+    }
+
     /// <summary>
     /// The auto-plays of cards in your piles whose filter lets it through (AutoPlayCardsAction.Key; the key and "?" when the filter can't be asked of it),
     /// while a card on the board auto-plays cards from a pile this one can be in (decision #360); null otherwise.
