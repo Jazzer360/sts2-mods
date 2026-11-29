@@ -173,11 +173,13 @@ public sealed partial class ProcAudit
             model.Skip("state after the play", $"not modelled: {unknown.Unmodelled}");
             return;
         }
-        // A choice inside the play is yours (decision #167): the prediction took a card that doesn't act when exhausted. Your pick
-        // exhausting one that does (Drum of Battle's energy) made a state the prediction left to your choice: not checked.
+        // A choice inside the play is yours (decision #167): where the prediction didn't follow each way of picking (decision #441: your hand's cards not
+        // read), it took a card that doesn't act when exhausted, and your pick exhausting one that does (Drum of Battle's energy) made a state the
+        // prediction left to your choice: not checked. One that plays from the exhaust pile isn't followed as a way of picking either.
+        var waysFollowed = SimEngine.FollowsPickedCards(play.Body);
         if (SimAdapter.ExhaustPickOf(window.Card) is { Pick: ExhaustPick.Chosen }
             && entries.OfType<CardExhaustedEntry>().Any(exhausted => !ReferenceEquals(exhausted.Card, window.Card)
-                && (CardEnergy.WhenExhausted(exhausted.Card) > 0 || SimAdapter.PlaysFromExhaustPile(exhausted.Card))))
+                && (CardEnergy.WhenExhausted(exhausted.Card) > 0 && !waysFollowed || SimAdapter.PlaysFromExhaustPile(exhausted.Card))))
         {
             model.Skip("state after the play", "your pick inside the play exhausted a card that acts when exhausted");
             return;

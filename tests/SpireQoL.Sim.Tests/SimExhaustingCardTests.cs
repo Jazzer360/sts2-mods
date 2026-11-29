@@ -5,7 +5,7 @@ namespace SpireQoL.Sim.Tests;
 /// <summary>
 /// A card that acts when it's exhausted (Drum of Battle: its own AfterCardExhausted gains its Energy), when another play exhausts
 /// it from your hand (ExhaustFromHandAction, as each card's OnPlay picks: CombatCardSelection.NextItem, CardSelectCmd.FromHand,
-/// every card). Its energy is certain when the play takes every card, a chance when it takes one at random, and unknown when you
+/// every card). Its energy is certain when the play takes every card, a chance when it takes one at random, and each way of picking when you
 /// choose (your later decision).
 /// </summary>
 public class SimExhaustingCardTests
@@ -101,18 +101,18 @@ public class SimExhaustingCardTests
     }
 
     [Fact]
-    public void CleansesPickFromTheDrawPileIsACardNeverAParticularOne()
+    public void CleansesPickFromTheDrawPileIsEachWayOfPicking()
     {
-        // A Drum among cards that differ: which one you exhaust is your decision (decision #92), so the Drum's energy isn't given and
-        // nothing is marked unknown.
+        // A Drum among cards that differ: which one you exhaust is your decision, each way of picking followed (decision #441): the Drum's energy where
+        // you take it, none where you take another, and nothing is marked unknown.
         var drum = new SimDrawCard("drum") { Type = SimCardType.Skill, Exhausting = Drum(id: 0) };
         var state = Hand(cards: 2);
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(drum, Count: 1), new SimDrawGroup(new SimDrawCard("skill") { Type = SimCardType.Skill }, Count: 2) } };
-        var after = Assert.Single(SimEngine.Run(state, Exhausting(new ExhaustFromHandAction(ExhaustPick.Chosen) { FromDrawPile = true })).Branches);
-        Assert.Null(after.Unmodelled);
-        Assert.Equal(0, after.You.Energy);
-        // A card left the pile whichever you took (decision #188): one fewer to draw, no particular one taken.
-        Assert.Equal(2, after.You.Draw!.Count);
+        var outcome = SimEngine.Run(state, Exhausting(new ExhaustFromHandAction(ExhaustPick.Chosen) { FromDrawPile = true }));
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.Equal(new[] { 0, 2 }, outcome.Branches.Select(branch => branch.You.Energy).Order());
+        // A card left the pile whichever you took: one fewer to draw.
+        Assert.All(outcome.Branches, branch => Assert.Equal(2, branch.You.Draw!.Count));
     }
 
     [Fact]

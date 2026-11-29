@@ -54,13 +54,17 @@ public sealed record SimDrawCard(string Key)
     /// It costs 0 as the game showed it before the play (CostModifiers.All in its pile, not X), while a card in your hand acts on that (Scrape discards
     /// the rest: decision #118); null otherwise. Where <see cref="LocalCost"/> and <see cref="Costed"/> are read, what it costs once drawn is worked
     /// out in your hand as the state stands then (SimEngine.LiveCost, decision #381), and this stands only for a card read before that rule.
-    /// <see cref="Sly"/>: it's Sly then (a Sly card plays itself when discarded: not simulated).
+    /// <see cref="Sly"/>: it's Sly then.
     /// </summary>
     public bool? Free { get; init; }
     /// <summary>Its cost before global modifiers (SimHandCard.LocalCost), while <see cref="Free"/> is asked of it; null for an X cost or otherwise.</summary>
     public int? LocalCost { get; init; }
     /// <summary>What the cost passes test of it (SimHandCard.Card), with <see cref="LocalCost"/>.</summary>
     public SimCard? Costed { get; init; }
+    /// <summary>
+    /// It's Sly (it plays itself as it's discarded from your hand), while a card in your hand reads costs (Scrape: a Sly card it discards plays itself, not
+    /// simulated) or discards from your hand (decision #441: a pick that discards it plays it, SimEngine.SlyPlays, as its play from the pile, FromPile, is built).
+    /// </summary>
     public bool Sly { get; init; }
     /// <summary>
     /// The filtered takes from your hand that would take it once it's there (TakeFromHandAction.Filter: Second Wind's non-Attacks, The

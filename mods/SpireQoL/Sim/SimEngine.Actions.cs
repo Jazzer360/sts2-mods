@@ -177,7 +177,7 @@ public static partial class SimEngine
     private static void PlayOnce(BranchSet branches, SimCardPlay play, IReadOnlyList<SimAction> body, int index)
     {
         // The card play's serial: its first play's, kept by its later ones (a card play inside it has its own, and the frame gives this one back).
-        var keepsJoined = PicksOntoTop(body);
+        var keepsJoined = KeepsHandChanges(body);
         branches.Do(branch => { branch.CurrentPlay = play with { Card = WithKeywords(play.Card, branch.PlayChanges.Keywords), PlayIndex = index, PlayCount = branch.PlayCountNow,
             Serial = index > 0 && branch.CurrentPlay is { Serial: > 0 } earlier ? earlier.Serial : ++branch.CardPlaysStarted }; branch.PlayCardBlockGains = 0; branch.PlayEvents = CardEventCounts.None; branch.PlayTaken = 0; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty;
             branch.PlayPicked = null; branch.PlayPickedCost = null;
@@ -377,10 +377,14 @@ public static partial class SimEngine
         // cards the play drew among them (decision #439).
         var onTopHand = take.OntoDrawTop is { } onTop && count >= 1 && take.Leaves && take.Way == HandTakeWay.Pick ? WithChanges(onTop, state.PlayHandChanges) : null;
         var onTopOptions = onTopHand != null ? OntoTopOptions(state, owner, onTopHand, candidates) : null;
+        // Cards picked to discard or exhaust, where the hand's cards are read: each way of picking (decision #441).
+        var pickedHand = take.PickedFrom is { } handCards && onTopHand == null && count >= 1 && take.Leaves && take.Way == HandTakeWay.Pick && take.Filter == null
+            && take.EventIfNot == null && cardEvent is CardEvent.Discarded or CardEvent.Exhausted ? WithChanges(handCards, state.PlayHandChanges) : null;
+        var pickedOptions = pickedHand != null ? OntoTopOptions(state, owner, pickedHand, candidates) : null;
         if (take.Leaves && count > 0)
         {
             var wholeHand = take.Way == HandTakeWay.Each && take.Filter == null;
-            RunLeaveHand(state, new LeaveHandAction(count) { Whole = wholeHand }, picked: onTopOptions != null);
+            RunLeaveHand(state, new LeaveHandAction(count) { Whole = wholeHand }, picked: onTopOptions != null || pickedOptions != null);
             // A take of some cards of the hand: the other filtered takes' cards may be among them (only a take of one kind follows its own).
             if (!wholeHand && take.Filter == null && state.Player(owner) is { } after)
                 foreach (var entry in state.TakeMatching.Items)
@@ -394,6 +398,7 @@ public static partial class SimEngine
         }
         state.PlayTaken = count;
         if (onTopOptions != null) return TakenEvents(PickOntoTop(state, owner, onTopHand!, candidates, count), take, cardEvent, count);
+        if (pickedOptions != null) return PickFromHand(state, owner, take, cardEvent!.Value, pickedHand!, candidates, count, count, Array.Empty<SimDrawCard>());
         if (take.OntoDrawTop is { } handProfiles && count > 0) PutOntoDrawTop(state, owner, onTopHand ?? handProfiles, candidates, count);
         return TakenEvents(new[] { state }, take, cardEvent, count);
     }
@@ -420,6 +425,64 @@ public static partial class SimEngine
             return PickOntoTop(branch, owner, LessOne(groups, picked.Key), inHand - 1, left - 1);
         });
     }
+
+    /// <summary>
+    /// <paramref name="left"/> cards picked from the hand to discard or exhaust (TakeFromHandAction.PickedFrom, decision #441), one after another: each pick a
+    /// branch per way of picking (OntoTopOptions, WaysOfPicking, Choose), the card leaving what the hand follows of it; once every card is picked, what they
+    /// do as they go (PickedGo).
+    /// </summary>
+    private static IEnumerable<SimState> PickFromHand(SimState state, int owner, TakeFromHandAction take, CardEvent cardEvent, IReadOnlyList<SimDrawGroup> groups,
+        int inHand, int left, int count, IReadOnlyList<SimDrawCard> picked)
+    {
+        if (left <= 0 || inHand <= 0) return PickedGo(state, owner, take, cardEvent, count, picked);
+        if (OntoTopOptions(state, owner, groups, inHand) is not { } options)
+        {
+            state.Unmodelled ??= UnheldPick;
+            return PickedGo(state, owner, take, cardEvent, count, picked);
+        }
+        return Choose(state, ProfileOptions(options), (branch, option) =>
+        {
+            var card = options[option];
+            LeaveHandAs(branch, owner, card);
+            PutBack(branch, card);
+            return PickFromHand(branch, owner, take, cardEvent, LessOne(groups, card.Key), inHand - 1, left - 1, count, [..picked, card]);
+        });
+    }
+
+    private const string UnheldPick = "you pick cards of your hand to discard or exhaust, and the cards left to pick from aren't held";
+
+    /// <summary>
+    /// The cards picked from the hand go (decision #441): an exhaust gives what a card acting when exhausted gives (Drum of Battle's energy: its own
+    /// AfterCardExhausted, as ExhaustFromHandAction does), then each card's event and the take's per-card actions (TakenEvents); a discard's Sly cards then
+    /// play themselves, one after another (CardCmd.DiscardAndDraw's AutoPlay of each once every card is discarded), as their play from the discard pile is
+    /// built (SimDrawCard.FromPile), or unknown where it isn't.
+    /// </summary>
+    private static IEnumerable<SimState> PickedGo(SimState state, int owner, TakeFromHandAction take, CardEvent cardEvent, int count, IReadOnlyList<SimDrawCard> picked)
+    {
+        IEnumerable<SimState> states = new[] { state };
+        if (cardEvent == CardEvent.Exhausted)
+            foreach (var card in picked)
+                if (card.Exhausting is { } acting) states = Then(states, branch => ProcCardEvent(branch, CardEvent.EnergyGained, acting.Energy, owner, indirect: false));
+        states = TakenEvents(states, take, cardEvent, count);
+        if (cardEvent == CardEvent.Discarded)
+            foreach (var card in picked)
+                if (card.Sly) states = Then(states, branch => SlyPlays(branch, owner, card));
+        return states;
+    }
+
+    /// <summary>A Sly card discarded from the hand plays itself (CardCmd.AutoPlay, AutoPlayType.SlyDiscard): its play from the discard pile, where it's built.</summary>
+    private static IEnumerable<SimState> SlyPlays(SimState state, int owner, SimDrawCard card)
+    {
+        if (FightOver(state)) return new[] { state };
+        if (card.FromPile == null)
+        {
+            state.Unmodelled ??= SlyUnbuilt;
+            return new[] { state };
+        }
+        return PlayFromPile(state, owner, card, forceExhaust: false, upgrade: false);
+    }
+
+    private const string SlyUnbuilt = "a Sly card you discard plays itself, and its play isn't built";
 
     /// <summary>A card picked from the hand onto the draw pile's top is gone from the hand the card play keeps (decision #440: a replay's later pick).</summary>
     private static void PutBack(SimState state, SimDrawCard card)
@@ -503,15 +566,27 @@ public static partial class SimEngine
         return ways;
     }
 
-    /// <summary>The body has a pick from the hand onto the draw pile's top (TakeFromHandAction.OntoDrawTop), its conditions' too: by index, no enumerator.</summary>
-    private static bool PicksOntoTop(IReadOnlyList<SimAction> body)
+    /// <summary>
+    /// The body has a pick from the hand whose cards are read by profile (onto the draw pile's top, TakeFromHandAction.OntoDrawTop, or to discard or
+    /// exhaust, PickedFrom), its conditions' too: the card play keeps how its hand changes for it (SimState.PlayHandChanges: Acrobatics draws first).
+    /// </summary>
+    private static bool KeepsHandChanges(IReadOnlyList<SimAction> body) => HasTake(body, onTop: true) || HasTake(body, onTop: false);
+
+    /// <summary>
+    /// The body has a pick from the hand to discard or exhaust whose ways of picking are followed (TakeFromHandAction.PickedFrom, decision #441), its
+    /// conditions' too: what the play audit asks before excusing a pick's card.
+    /// </summary>
+    internal static bool FollowsPickedCards(IReadOnlyList<SimAction> body) => HasTake(body, onTop: false);
+
+    /// <summary>The body has a take from the hand onto the draw pile's top (<paramref name="onTop"/>) or one with its hand's cards read: by index, no enumerator.</summary>
+    private static bool HasTake(IReadOnlyList<SimAction> body, bool onTop)
     {
         for (var i = 0; i < body.Count; i++)
             switch (body[i])
             {
-                case TakeFromHandAction { OntoDrawTop: not null }: return true;
-                case WhenAction conditioned when PicksOntoTop(conditioned.Then): return true;
-                case FirstPlayOnly firstPlayOnly when PicksOntoTop(firstPlayOnly.Actions) || firstPlayOnly.LaterPlays != null && PicksOntoTop(firstPlayOnly.LaterPlays): return true;
+                case TakeFromHandAction take when onTop ? take.OntoDrawTop != null : take.PickedFrom != null: return true;
+                case WhenAction conditioned when HasTake(conditioned.Then, onTop): return true;
+                case FirstPlayOnly firstPlayOnly when HasTake(firstPlayOnly.Actions, onTop) || firstPlayOnly.LaterPlays != null && HasTake(firstPlayOnly.LaterPlays, onTop): return true;
             }
         return false;
     }
@@ -559,7 +634,7 @@ public static partial class SimEngine
         if (!held) state.Unmodelled ??= UnheldHandPick;
     }
 
-    private const string UnheldHandPick = "you pick a card of your hand to put on top of your draw pile, and what the simulation follows of it there isn't held";
+    private const string UnheldHandPick = "you pick a card of your hand, and what the simulation follows of it there isn't held";
 
     /// <summary>
     /// A take whose count you choose (TakeFromHandAction.ChoosesHowMany: decision #406) with a card it could take: how many is your later decision, so
@@ -720,26 +795,30 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Cleanse: the card you choose from your draw pile is exhausted (decision #167: your later decision): a plain card when the pile
-    /// has one, else the same whichever you take (its energy when it acts when exhausted). When they differ, the pick is a card and
-    /// never a particular one (decisions #92, #188): the pile holds one card fewer (SimDrawPile.Picked), and nothing a particular card
-    /// would do is followed. With no pile read, only its count is kept.
+    /// Cleanse: the card you choose from your draw pile is exhausted, your later decision: a branch per way of picking (decisions #440, #441: WaysOfPicking,
+    /// Choose), every card there the simulation follows and a plain one where the pile has one, each card leaving the pile and giving its energy when it acts
+    /// when exhausted (Drum of Battle). A pile with a card a pick already took unread (SimDrawPile.Picked) can't say which are left: one card fewer, nothing
+    /// a particular card would do followed (decision #188). With no pile read, only its count is kept.
     /// </summary>
     private static IEnumerable<SimState> ExhaustChosenFromDrawPile(SimState state, int owner)
     {
         if (state.Player(owner)?.Draw is not { Count: > 0 } pile) return new[] { state };
-        var profiles = pile.Top.Concat(pile.Rest.Select(group => group.Card)).DistinctBy(card => card.Key).ToList();
-        var card = profiles.FirstOrDefault(profile => profile.Plain) ?? (profiles.Count == 1 ? profiles[0] : null);
-        if (card == null)
+        if (pile.Picked > 0)
         {
             state.MutablePlayer(owner).Draw = pile.WithOnePicked();
             return new[] { state };
         }
-        var simPlayer = state.MutablePlayer(owner);
-        simPlayer.Draw = pile.Rest.FindIndex(group => group.Card.Key == card.Key) is var restIndex and >= 0
-            ? pile.WithoutOneOf(restIndex)
-            : pile.WithoutTopAt(pile.Top.FindIndex(top => top.Key == card.Key));
-        return card.Exhausting is { } acting ? ProcCardEvent(state, CardEvent.EnergyGained, acting.Energy, owner, indirect: false) : new[] { state };
+        var groups = pile.Top.Select(card => new SimDrawGroup(card, Count: 1)).Concat(pile.Rest).ToList();
+        var ways = WaysOfPicking(groups);
+        return Choose(state, ProfileOptions(ways), (branch, option) =>
+        {
+            var card = ways[option];
+            var simPlayer = branch.MutablePlayer(owner);
+            simPlayer.Draw = pile.Rest.FindIndex(group => group.Card.Key == card.Key) is var restIndex and >= 0
+                ? pile.WithoutOneOf(restIndex)
+                : pile.WithoutTopAt(pile.Top.FindIndex(top => top.Key == card.Key));
+            return card.Exhausting is { } acting ? ProcCardEvent(branch, CardEvent.EnergyGained, acting.Energy, owner, indirect: false) : new[] { branch };
+        });
     }
 
     /// <summary>

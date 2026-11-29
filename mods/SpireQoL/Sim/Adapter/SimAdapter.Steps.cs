@@ -2122,7 +2122,7 @@ public static partial class SimAdapter
             && BoardCounts.TransformsOutsideHand(play.Model) is > 0 and var transformed)
             actions.Add(new CardEventAction(CardEvent.Generated, transformed) { Indirect = true, Card = MadeSimCard(MadeCards.TransformedInto(command, play.Program)) });
         // A Sly card it discards without a choice (the whole hand: CardCmd.Discard's AutoPlay) plays itself: not simulated yet (tracker). One
-        // you pick is a card, never a particular one (decision #188).
+        // you pick plays itself in its way of picking (decision #441: SimEngine.SlyPlays).
         if (take is { Way: CardEffects.TakeWay.Each } && command.Command.Name is "Discard" or "DiscardAndDraw" && BoardCounts.DiscardsSlyWithoutPick(play.Model))
             actions.Add(new NotModelledAction("a Sly card in your hand it discards plays itself"));
         return (actions, take?.PlayTest ?? found.Condition);
@@ -2160,10 +2160,14 @@ public static partial class SimAdapter
                 case CardEffects.TakeWay.Picked when take.PickPile is null or PileType.Hand:
                 {
                     var filtered = !take.ItemTest.IsAlways || eventIfNot != null;
+                    // A pick to discard or exhaust of any card of your hand, the board's piles read: each way of picking is followed (decision #441).
+                    // How many you choose (Purity, Ashwater) is unknown whatever you pick (decision #406).
+                    var pickedFrom = !filtered && leaves && !take.ChoosesHowMany && cardEvent is CardEvent.Discarded or CardEvent.Exhausted && DrawProfilesOf(play.Ids) != null
+                        ? HandProfiles(play) : null;
                     actions.Add(new TakeFromHandAction(HandTakeWay.Pick)
                     {
                         Event = cardEvent, Made = made, EventIfNot = eventIfNot, Leaves = leaves, Most = Count(take.PerPick), ChoosesHowMany = take.ChoosesHowMany,
-                        Filter = filtered ? key : null, Matching = filtered ? BoardCounts.MatchingAtStart(model, take, everyPile: false) : 0,
+                        Filter = filtered ? key : null, Matching = filtered ? BoardCounts.MatchingAtStart(model, take, everyPile: false) : 0, PickedFrom = pickedFrom,
                     });
                     break;
                 }
@@ -2192,7 +2196,9 @@ public static partial class SimAdapter
             }
         }
         // What acts when exhausted among the cards the play's exhausts take from your hand (Drum of Battle), before the first.
-        if (exhausts.Select(exhaust => result.GetValueOrDefault(exhaust.Command)).FirstOrDefault(actions => actions is { Count: > 0 }) is { } firstActions && ExhaustPickOf(model) is { FromDrawPile: false } exhaustPick)
+        // A pick whose ways are followed (decision #441: TakeFromHandAction.PickedFrom) gives a Drum's energy in its own way of picking instead.
+        if (exhausts.Select(exhaust => result.GetValueOrDefault(exhaust.Command)).FirstOrDefault(actions => actions is { Count: > 0 }) is { } firstActions && ExhaustPickOf(model) is { FromDrawPile: false } exhaustPick
+            && !(exhaustPick.Pick == ExhaustPick.Chosen && firstActions.Any(action => action is TakeFromHandAction { PickedFrom: not null })))
             firstActions.Insert(0, exhaustPick);
         return result;
     }

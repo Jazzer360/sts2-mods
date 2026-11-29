@@ -291,24 +291,24 @@ public class PlayBehaviourTests
         }
     }
 
-    // ---- a pick in the middle of a play is a card, never a particular one (decision #92)
+    // ---- a pick in the middle of a play is each way of picking (decision #441)
 
     [Fact]
-    public void AcrobaticsWithASlyCardInHandPredictsItsDrawAndOneDiscardAndNothingAboutTheSlyCard()
+    public void AcrobaticsWithASlyCardInHandFollowsItPlayingItselfAsAWayOfPicking()
     {
-        // Acrobatics draws, then you pick a card to discard. Which one is your own decision: a Sly card playing itself when it's the one
-        // isn't simulated, and nothing is marked unknown. The draw and the discard (with what a discard sets off) are exact.
+        // Acrobatics draws 3, then you pick a card to discard. Which one is your own decision, each way followed: a Defend, or Reflex, which plays itself
+        // as it's discarded (Sly: CardCmd.DiscardAndDraw's AutoPlay) and draws 2. Nothing is marked unknown; the draw and the discard are in every way.
         var gameFight = Fight();
         Enemy(gameFight);
         var card = gameFight.Add<Acrobatics>();
         gameFight.Add<Reflex>();
         Cards<DefendIronclad>(gameFight, count: 5, PileType.Draw);
         Assert.False(SpireQoL.Procs.Programs.BoardCounts.DiscardsSlyWithoutPick(card));
-        var after = Only(PlayOut(gameFight, card));
-        Assert.Null(after.Unmodelled);
-        Assert.Equal(3, after.PlayEvents[CardEvent.Drawn]);
-        Assert.Equal(1, after.PlayEvents[CardEvent.Discarded]);
-        Assert.Equal(1 + 3 - 1, after.You.HandCount);
+        var branches = PlayOut(gameFight, card);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.Equal(3, branch.PlayEvents[CardEvent.Drawn]));
+        Assert.All(branches, branch => Assert.Equal(1, branch.PlayEvents[CardEvent.Discarded]));
+        Assert.Equal(new[] { 1 + 3 - 1, 1 + 3 - 1 + 2 }, branches.Select(branch => branch.You.HandCount).Order());
     }
 
     [Fact]

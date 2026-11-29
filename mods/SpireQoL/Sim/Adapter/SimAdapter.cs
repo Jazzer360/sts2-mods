@@ -684,6 +684,8 @@ public static partial class SimAdapter
             // The filtered takes of the cards in your hand (decision #189): a card drawn or taken into your hand during a play counts for
             // the ones it would be taken by (Second Wind's non-Attacks, The Hermit's Curse).
             var takeFilters = handCards.SelectMany(TakeFiltersOf).ToList();
+            // A card in your hand that discards from it (Acrobatics, Survivor, Prepared): a Sly card's play as it's discarded matters (decision #441).
+            var discardsFromHand = handCards.Any(card => Procs.Programs.CardEffects.Discards(card.GetType()).Count > 0);
             SimDrawCard Profile(CardModel card, bool exhausted = false, CardModel? original = null)
             {
                 var turnEnd = TurnEndOf(card);
@@ -703,7 +705,10 @@ public static partial class SimAdapter
                 var unplayable = keywords.Contains(CardKeyword.Unplayable);
                 var pickable = picks && (!unplayable && (player.Simpleton > 0 || card.Type == CardType.Attack || handSources.Count > 0)
                                          || unplayable && handSources.Any(source => autoPlayedBy?.Contains(source.Key) == true || autoPlayedBy?.Contains(source.Key + "?") == true));
-                var playsFromPile = topPlays || exhausted && exhaustPlays;
+                // A Sly card plays itself as it's discarded from your hand (CardCmd.DiscardAndDraw): where a card in your hand discards from it, it's Sly in its
+                // profile (even where costs aren't read) and its play from the discard pile is built, so a pick that discards it plays it (decision #441).
+                var sly = (readsCost || discardsFromHand) && (keywords.Contains(CardKeyword.Sly) || Safe(() => card.IsSlyThisTurn));
+                var playsFromPile = topPlays || exhausted && exhaustPlays || sly && discardsFromHand;
                 // Its cost only where the card itself is kept (CardEnergyCost.GetResolved allocates).
                 var cost = pickable || strike || playsFromPile ? card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved() : 0;
                 // The card itself, with what its play from your hand keeps of its costs (decision #394: its cost before global modifiers, whether it costs
@@ -721,7 +726,6 @@ public static partial class SimAdapter
                 // facts the cost passes test (its type, Ethereal, affliction: no pass reads a card's class, so cards that cost alike stay one profile).
                 var localCost = readsCost ? LocalCostOf(card) : null;
                 var costed = localCost != null ? SimReaders.CostedFacts(card) with { Name = "" } : null;
-                var sly = readsCost && keywords.Contains(CardKeyword.Sly);
                 // It acts when it's exhausted (Drum of Battle): its type goes with it, for an exhaust of a kind.
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
                 var energyLost = CardEnergy.LostWhenDrawn(card);

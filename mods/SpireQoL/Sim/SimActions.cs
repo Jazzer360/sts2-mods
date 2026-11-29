@@ -482,6 +482,13 @@ public sealed record TakeFromHandAction(HandTakeWay Way) : SimAction
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public IReadOnlyList<SimDrawGroup>? OntoDrawTop { get; init; }
     /// <summary>
+    /// A pick from the hand it discards or exhausts (Acrobatics, Survivor, Burning Pact, True Grit+): the cards in the hand as the play starts by profile, the
+    /// card played left out (the board read's), so each way of picking is followed (decision #441: SimEngine.PickFromHand), the card picked leaving what the
+    /// hand follows of it and doing what it does as it goes (Drum of Battle's energy, a Sly card's play). Null: not read (a pick is a card, decision #188).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public IReadOnlyList<SimDrawGroup>? PickedFrom { get; init; }
+    /// <summary>
     /// You choose how many it takes (a selector whose least and most differ: Ashwater's 0 to any, Purity's up to 3, Gambler's Brew's discard): how many is
     /// your later decision (decision #406), so with a card it could take, what follows from it is unknown.
     /// </summary>
