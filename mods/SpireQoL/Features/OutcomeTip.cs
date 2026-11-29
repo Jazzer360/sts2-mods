@@ -74,8 +74,9 @@ internal sealed class OutcomeTip
                 outcome.Dies || outcome.Taken > likely.Taken ? DamageMathPanel.TakeColor : DamageMathPanel.SafeColor);
         if (others.Count > MaxRows)
         {
-            var rest = others.Skip(MaxRows).Sum(outcome => outcome.Share);
-            Row($"{others.Count - MaxRows} more", chances ? new SimChance(rest, rest, Seen: true).Text() : "", "", Dim);
+            // Their chance together: a range over your picks where one is among them (decision #446).
+            var rest = TurnOutcomes.ChanceOfAny(forecast.Outcome, others.Skip(MaxRows).ToList());
+            Row($"{others.Count - MaxRows} more", chances ? rest.Text() : "", "", Dim);
         }
         Mark(forecast);
     }

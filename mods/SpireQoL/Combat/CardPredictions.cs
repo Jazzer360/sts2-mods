@@ -623,8 +623,10 @@ public sealed class CardPredictions
     {
         if (outcomes.Length == 0 || SimAdapter.DrawnCardReaderOf(prediction.Card.GetType()) is not { } reader) return;
         if (DrawnChance.Distribution(outcomes[0]) is not { } distribution) return;
-        prediction.Drawn = distribution;
-        var unsure = outcomes[0].Truncated || outcomes[0].AnyUnmodelled;
+        // A pick of yours deciding what it draws (decision #446): its shares aren't a chance, so the tab carries `?` and no chance is checked.
+        var pickDecides = DrawnChance.PickDecides(outcomes[0]);
+        prediction.Drawn = pickDecides ? null : distribution;
+        var unsure = outcomes[0].Truncated || outcomes[0].AnyUnmodelled || pickDecides;
         string Pct(double share) => new SimChance(share, share, share > 0).Text() + (unsure ? "?" : "");
         if (!reader.Counts)
         {

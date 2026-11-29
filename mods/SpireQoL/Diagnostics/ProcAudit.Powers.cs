@@ -177,7 +177,7 @@ public sealed partial class ProcAudit
         if (SimAdapter.DrawnCardReaderOf(window.Card.GetType()) is not { } reader) return; // a card that doesn't act on what it draws
         if (window.Prediction?.Drawn is not { } distribution)
         {
-            model.Skip("drawn", "no chances worked out for what it draws (its simulation didn't finish)", name);
+            model.Skip("drawn", "no chances worked out for what it draws (its simulation didn't finish, or a pick of yours decides it)", name);
             return;
         }
         if (window.FightEnded) { model.Skip("drawn", FightEndedSkip, name); return; }

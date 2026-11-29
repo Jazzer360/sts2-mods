@@ -325,8 +325,9 @@ public static class DevDashboard
                 copies = outcome.Copies,
                 peakHeld = outcome.PeakHeld,
                 unmodelled = outcome.UnmodelledReasons.ToList(),
-                spread = outcome.Branches.GroupBy(branch => branch.Taken).OrderBy(sameTaken => sameTaken.Key)
-                    .Select(sameTaken => new { taken = sameTaken.Key, weight = Math.Round(sameTaken.Sum(branch => branch.Weight), 6), died = sameTaken.Any(branch => branch.Died) }).Take(60).ToList(),
+                // Each HP lost's share, a range over your picks where one is among the branches (decision #446).
+                spread = Sim.TurnOutcomes.TakenSpread(outcome, most: 60)
+                    .Select(way => new { taken = way.Taken, weight = Math.Round(way.Low, 6), weightMost = Math.Round(way.High, 6), died = way.Died }).ToList(),
             };
         }
         catch (Exception ex)

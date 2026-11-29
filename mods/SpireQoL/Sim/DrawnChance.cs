@@ -17,6 +17,24 @@ public static class DrawnChance
         return distribution;
     }
 
+    /// <summary>
+    /// A pick of yours decides the tally (decision #446): some way of picking gives a tally another share than another way does, so the shares aren't a
+    /// chance (a pick is never a roll). False with no pick among the branches, or where every pick comes after the draw (each way's share the same: a pick
+    /// splits its branch's weight between its ways). Today's cards that act on what they draw pick nothing before it.
+    /// </summary>
+    public static bool PickDecides(SimOutcome outcome)
+    {
+        if (!SimOutcome.AnyChoices(outcome.Branches)) return false;
+        var withTally = outcome.Branches.Where(branch => branch.DrawnTally >= 0).ToList();
+        foreach (var tally in withTally.Select(branch => branch.DrawnTally).Distinct())
+        {
+            var (least, most) = SimOutcome.ChoiceBounds(withTally, branch => branch.Choices, branch => branch.DrawnTally == tally ? branch.Weight : 0,
+                branch => branch.DrawnTally == tally ? branch.Weight : 0);
+            if (most - least > 1e-9) return true;
+        }
+        return false;
+    }
+
     /// <summary>The chance the tally is above 0 (Escape Plan: it drew a Skill).</summary>
     public static double ChanceOfAny(SortedDictionary<int, double> distribution) => distribution.Where(entry => entry.Key > 0).Sum(entry => entry.Value) / Total(distribution);
 
