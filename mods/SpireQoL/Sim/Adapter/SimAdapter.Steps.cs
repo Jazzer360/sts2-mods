@@ -2176,7 +2176,12 @@ public static partial class SimAdapter
                     var way = take.Way == CardEffects.TakeWay.Random ? HandTakeWay.Random : take.Single ? HandTakeWay.Pick : HandTakeWay.Each;
                     var most = take.Way == CardEffects.TakeWay.Random ? Count(take.RollCount) : 1;
                     if (CardEffects.IsYourWholeHand(take.Items) && take.ItemTest.IsAlways)
-                        actions.Add(new TakeFromHandAction(way) { Event = cardEvent, Made = made, Leaves = leaves, Most = most, EachCard = EachCardOf(take, play) });
+                        actions.Add(new TakeFromHandAction(way)
+                        {
+                            Event = cardEvent, Made = made, Leaves = leaves, Most = most, EachCard = EachCardOf(take, play),
+                            // Your whole hand discarded: its cards go to your discard pile as they are (decision #442).
+                            PickedFrom = way == HandTakeWay.Each && leaves && cardEvent == CardEvent.Discarded && DrawProfilesOf(play.Ids) != null ? HandProfiles(play) : null,
+                        });
                     else if (BoardCounts.TakesFromEveryPile(model, take))
                     {
                         // Every pile's (Flak Cannon): its hand's share leaves first, then each card of every pile sets off its event.

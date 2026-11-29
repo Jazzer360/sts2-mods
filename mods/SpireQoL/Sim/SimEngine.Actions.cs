@@ -397,6 +397,8 @@ public static partial class SimEngine
             if (wholeHand) state.TakeMatching = ZeroedMatching(state.TakeMatching);
         }
         state.PlayTaken = count;
+        // Cards discarded from the hand go to the discard pile (decision #442); a pick's ways put their own cards there (PickedGo).
+        if (cardEvent == CardEvent.Discarded && take.Leaves && count > 0 && pickedOptions == null) IntoDiscardPile(state, owner, WholeHandDiscarded(state, take, count), count);
         if (onTopOptions != null) return TakenEvents(PickOntoTop(state, owner, onTopHand!, candidates, count), take, cardEvent, count);
         if (pickedOptions != null) return PickFromHand(state, owner, take, cardEvent!.Value, pickedHand!, candidates, count, count, Array.Empty<SimDrawCard>());
         if (take.OntoDrawTop is { } handProfiles && count > 0) PutOntoDrawTop(state, owner, onTopHand ?? handProfiles, candidates, count);
@@ -459,6 +461,8 @@ public static partial class SimEngine
     /// </summary>
     private static IEnumerable<SimState> PickedGo(SimState state, int owner, TakeFromHandAction take, CardEvent cardEvent, int count, IReadOnlyList<SimDrawCard> picked)
     {
+        // The cards discarded go to the discard pile (decision #442), each as the card it is; a Sly card is put there by its own play from the pile after.
+        if (cardEvent == CardEvent.Discarded) IntoDiscardPile(state, owner, picked.Where(card => !card.Sly).ToList(), count - picked.Count(card => card.Sly));
         IEnumerable<SimState> states = new[] { state };
         if (cardEvent == CardEvent.Exhausted)
             foreach (var card in picked)
@@ -469,6 +473,35 @@ public static partial class SimEngine
                 if (card.Sly) states = Then(states, branch => SlyPlays(branch, owner, card));
         return states;
     }
+
+    /// <summary>
+    /// <paramref name="count"/> cards discarded from the hand into the discard pile (CardCmd.Discard: decision #442), where the pile is followed: the
+    /// cards in <paramref name="known"/> as they are, the rest as cards of unknown kind (SimDrawCard.Unread: drawn after a shuffle, the branch is unknown).
+    /// </summary>
+    private static void IntoDiscardPile(SimState state, int owner, IReadOnlyList<SimDrawCard> known, int count)
+    {
+        if (count <= 0 || !DrawsFromPile(state, owner)) return;
+        var pile = state.Player(owner)!.Draw!;
+        for (var i = 0; i < count; i++)
+            pile = pile.WithDiscarded(i < known.Count ? known[i] : new SimDrawCard(UnreadHandDiscard) { Unread = UnreadHandDiscard });
+        state.MutablePlayer(owner).Draw = pile;
+    }
+
+    /// <summary>
+    /// The cards a discard of your whole hand puts into your discard pile, as they are (decision #442): the hand's cards as the play started
+    /// (TakeFromHandAction.PickedFrom) with what joined or left it since (SimState.PlayHandChanges), where they are all <paramref name="count"/> of them; a
+    /// hand known only in part names those (the rest unknown), one holding more than it discards names none.
+    /// </summary>
+    private static IReadOnlyList<SimDrawCard> WholeHandDiscarded(SimState state, TakeFromHandAction take, int count)
+    {
+        if (take.Way != HandTakeWay.Each || take.Filter != null || take.PickedFrom is not { } hand) return Array.Empty<SimDrawCard>();
+        var cards = new List<SimDrawCard>();
+        foreach (var group in WithChanges(hand, state.PlayHandChanges))
+            for (var i = 0; i < group.Count; i++) cards.Add(group.Card);
+        return cards.Count <= count ? cards : Array.Empty<SimDrawCard>();
+    }
+
+    private const string UnreadHandDiscard = "a card discarded from your hand went to your discard pile, and what it is there isn't read";
 
     /// <summary>A Sly card discarded from the hand plays itself (CardCmd.AutoPlay, AutoPlayType.SlyDiscard): its play from the discard pile, where it's built.</summary>
     private static IEnumerable<SimState> SlyPlays(SimState state, int owner, SimDrawCard card)
