@@ -139,6 +139,64 @@ public class FilteredTakeTests
         Assert.False(outcome.PlayFiredAny.Has(RelicId.BurningSticks.Name));
     }
 
+    /// <summary>
+    /// A random card of your hand the filter lets through exhausted (Thrash's `CombatCardSelection.NextItem` of your Attacks), <paramref name="matching"/> of
+    /// them, what acts when exhausted among its Attacks where its cards aren't followed (the play's ExhaustFromHandAction).
+    /// </summary>
+    private static TakeFromHandAction RandomExhausted(int matching, params SimDrawGroup[] hand) =>
+        new(HandTakeWay.Random) { Event = CardEvent.Exhausted, Most = 1, Filter = Filter, Matching = matching, TakenType = SimCardType.Attack, PickedFrom = hand,
+            UnfollowedExhaust = new ExhaustFromHandAction(ExhaustPick.Random) { Only = SimCardType.Attack } };
+
+    private static readonly SimDrawCard EtherealAttack = new("ethereal attack") { Type = SimCardType.Attack, Fading = true, TakenBy = new[] { Filter } };
+    private static readonly SimDrawCard TakenAttack = new("taken attack") { Type = SimCardType.Attack, TakenBy = new[] { Filter } };
+    private static readonly SimDrawCard PlainSkill = new("plain skill") { Type = SimCardType.Skill };
+
+    /// <summary>Your hand of <paramref name="handCount"/> cards with one Ethereal card, Feel No Pain 3, an enemy hitting 10.</summary>
+    private static SimState FeelNoPainBoard(int handCount)
+    {
+        var state = Board(handCount, burningSticks: false, enemyHit: 10);
+        state.You.Fading = 1;
+        state.You.FadingTypes = new[] { SimCardType.Attack };
+        state.You.Powers = state.You.Powers.With(PowerId.FeelNoPain, amount: 3);
+        return state;
+    }
+
+    [Fact]
+    public void ARandomTakeOfAnEtherealAttackNoLongerExhaustsItAsYourTurnEnds()
+    {
+        // Thrash with an Ethereal Attack and a Skill in hand: the Attack is exhausted once, by the play (3 block against the 10). Before: the card was told
+        // only its type, the Ethereal one kept as fading, so it exhausted again as the turn ended (6 block): silently wrong.
+        var outcome = SimEngine.Run(FeelNoPainBoard(handCount: 2),
+            Taking(RandomExhausted(matching: 1, new SimDrawGroup(EtherealAttack, Count: 1), new SimDrawGroup(PlainSkill, Count: 1))));
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(7, outcome.TakenMin);
+        Assert.Equal(7, outcome.TakenMax);
+    }
+
+    [Fact]
+    public void ARandomTakeIsABranchPerCardItLetsThrough()
+    {
+        // Thrash with an Ethereal Attack, a plain Attack and a Skill in hand: half the rolls take the Ethereal one (7 lost), half the plain one, the
+        // Ethereal one exhausting as the turn ends (4 lost); the Skill is never taken.
+        var outcome = SimEngine.Run(FeelNoPainBoard(handCount: 3), Taking(RandomExhausted(matching: 2,
+            new SimDrawGroup(EtherealAttack, Count: 1), new SimDrawGroup(TakenAttack, Count: 1), new SimDrawGroup(PlainSkill, Count: 1))));
+        Assert.Empty(outcome.UnmodelledReasons);
+        var lost = outcome.Branches.GroupBy(branch => 50 - branch.You.Hp).ToDictionary(group => group.Key, group => group.Sum(branch => branch.Weight));
+        Assert.Equal(new[] { 4, 7 }, lost.Keys.Order());
+        Assert.Equal(lost[4], lost[7], precision: 6);
+    }
+
+    [Fact]
+    public void ARandomTakeWhoseHandIsntHeldRunsWhatActsWhenExhaustedOfItsKind()
+    {
+        // Thrash with a hand not held (a card beyond the ones read) and an Attack that acts when exhausted there: which Attack goes isn't followed, so the
+        // play's ExhaustFromHandAction of Attacks runs as before, and the card acting among a kind's cards is unknown.
+        var state = FeelNoPainBoard(handCount: 3);
+        state.You.ExhaustingInHand = new() { new ExhaustingCard(HandCard: 3, Energy: 1, SimCardType.Attack) };
+        var outcome = SimEngine.Run(state, Taking(RandomExhausted(matching: 1, new SimDrawGroup(EtherealAttack, Count: 1), new SimDrawGroup(PlainSkill, Count: 1))));
+        Assert.Contains("it exhausts a random card of a kind from your hand, and a card that acts when exhausted (Drum of Battle) is one", outcome.UnmodelledReasons);
+    }
+
     [Fact]
     public void APickWithAFilterIsAmongTheCardsItLetsThrough()
     {

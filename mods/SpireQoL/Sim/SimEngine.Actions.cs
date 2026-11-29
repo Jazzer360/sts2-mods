@@ -354,17 +354,20 @@ public static partial class SimEngine
         // A filtered take over your hand's cards by profile (decision #448): the filter's test of each card is its profile's, so every card it lets through
         // (or, for a pick its test sends either way, every card of your hand) is followed as the card it is.
         var filtered = take.PickedFrom is { } filteredFrom && take.Filter != null && known && take.Leaves && count >= 1
-            && (take.Way == HandTakeWay.Each ? cardEvent is null or CardEvent.Discarded or CardEvent.Exhausted : take.Way == HandTakeWay.Pick && cardEvent is CardEvent.Discarded or CardEvent.Exhausted)
+            && (take.Way == HandTakeWay.Each ? cardEvent is null or CardEvent.Discarded or CardEvent.Exhausted
+                : take.Way is HandTakeWay.Pick or HandTakeWay.Random && cardEvent is CardEvent.Discarded or CardEvent.Exhausted)
             ? FilteredHand(state, owner, take, WithChanges(filteredFrom, state.PlayHandChanges), inHand, matching) : null;
-        // Random cards of the hand by profile (decision #445): where the hand isn't held, as before (what acts when exhausted at random, then the cards
-        // taken as cards, not known).
-        var rolled = take.Way == HandTakeWay.Random && take.PickedFrom is { } rolledFrom && take.Filter == null && take.EventIfNot == null && take.Leaves && count >= 1
-            && cardEvent is CardEvent.Discarded or CardEvent.Exhausted ? WithChanges(rolledFrom, state.PlayHandChanges) : null;
-        if (rolled != null && !HandHeld(state, owner, rolled, Math.Max(0, player.HandCount - player.PlayingFromHand)))
+        // Random cards of the hand by profile (decision #445), of the cards a filter lets through (decision #450: Thrash's Attacks): where the hand isn't held,
+        // as before (what acts when exhausted at random among the cards it can take, then the cards taken as cards, not known).
+        var rollable = take.Way == HandTakeWay.Random && take.PickedFrom != null && take.EventIfNot == null && take.Leaves && count >= 1
+            && cardEvent is CardEvent.Discarded or CardEvent.Exhausted;
+        var rolled = rollable && take.Filter == null ? WithChanges(take.PickedFrom!, state.PlayHandChanges) : null;
+        if (rollable && (rolled != null ? !HandHeld(state, owner, rolled, Math.Max(0, player.HandCount - player.PlayingFromHand)) : filtered == null))
         {
             var unrolled = take with { PickedFrom = null };
-            return cardEvent == CardEvent.Exhausted
-                ? Then(RunExhaustFromHand(state, RandomExhaust), branch => TakeFromHand(branch, unrolled))
+            var unfollowed = take.UnfollowedExhaust ?? (take.Filter == null ? RandomExhaust : null);
+            return cardEvent == CardEvent.Exhausted && unfollowed != null
+                ? Then(RunExhaustFromHand(state, unfollowed), branch => TakeFromHand(branch, unrolled))
                 : TakeFromHand(state, unrolled);
         }
         if (take.EventIfNot != null)
@@ -421,9 +424,12 @@ public static partial class SimEngine
         var wholeHandCards = take.Way == HandTakeWay.Each && take.Leaves && count > 0 ? WholeHandTaken(state, take, count) : Array.Empty<SimDrawCard>();
         if (cardEvent == CardEvent.Discarded && take.Leaves && count > 0 && pickedOptions == null && rolled == null && filtered == null) IntoDiscardPile(state, owner, wholeHandCards, count);
         if (filtered is var (filteredCards, filteredCount))
-            return take.Way == HandTakeWay.Each
-                ? EachFilteredGoes(state, owner, take, cardEvent, filteredCards, count)
-                : PickFromHand(state, owner, take, cardEvent!.Value, filteredCards, filteredCount, count, count, Array.Empty<SimDrawCard>());
+            return take.Way switch
+            {
+                HandTakeWay.Each => EachFilteredGoes(state, owner, take, cardEvent, filteredCards, count),
+                HandTakeWay.Random => RollFromHand(state, owner, take, cardEvent!.Value, filteredCards, filteredCount, count, count, Array.Empty<SimDrawCard>()),
+                _ => PickFromHand(state, owner, take, cardEvent!.Value, filteredCards, filteredCount, count, count, Array.Empty<SimDrawCard>()),
+            };
         if (onTopOptions != null) return TakenEvents(PickOntoTop(state, owner, onTopHand!, candidates, count), take, cardEvent, count);
         if (pickedOptions != null) return PickFromHand(state, owner, take, cardEvent!.Value, pickedHand!, candidates, count, count, Array.Empty<SimDrawCard>());
         if (rolled != null) return RollFromHand(state, owner, take, cardEvent!.Value, rolled, candidates, count, count, Array.Empty<SimDrawCard>());

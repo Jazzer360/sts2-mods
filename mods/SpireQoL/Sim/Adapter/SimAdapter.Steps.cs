@@ -2207,10 +2207,12 @@ public static partial class SimAdapter
                             Event = cardEvent, Made = made, Leaves = leaves, Most = most, Filter = key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: false), EachCard = EachCardOf(take, play),
                             // A filter of one type (Thrash's Attacks): each card's event tells it (decision #445).
                             TakenType = OneTypeOf(take),
-                            // Each card of your hand it lets through, where your hand's cards are read: each as the card it is, by its profile's test (decision #448:
-                            // Second Wind's non-Attacks, Optimism's Sadness).
-                            PickedFrom = way == HandTakeWay.Each && leaves && cardEvent is CardEvent.Discarded or CardEvent.Exhausted && DrawProfilesOf(play.Ids) != null
+                            // Each card of your hand it lets through, or a random one of them, where your hand's cards are read: each as the card it is, by its
+                            // profile's test (decision #448: Second Wind's non-Attacks, Optimism's Sadness; decision #450: Thrash's random Attack, a branch per card).
+                            PickedFrom = way is HandTakeWay.Each or HandTakeWay.Random && leaves && cardEvent is CardEvent.Discarded or CardEvent.Exhausted && DrawProfilesOf(play.Ids) != null
                                 ? HandProfiles(play) : null,
+                            // A random one's cards not the ones your hand holds: what acts when exhausted among the cards it can take, as before (decision #450).
+                            UnfollowedExhaust = way == HandTakeWay.Random && cardEvent == CardEvent.Exhausted ? ExhaustPickFor(take) : null,
                             // Each card it lets through: the ones that act in your hand as the turn ends go with them (decision #402: Compact's Wither).
                             TurnEndTaken = way == HandTakeWay.Each && model is CardModel
                                 && BoardCounts.MatchingCardsAtStart(model, take).Select(TurnEndOf).OfType<TurnEndCard>().ToList() is { Count: > 0 } turnEnds ? turnEnds : null,
@@ -2408,18 +2410,24 @@ public static partial class SimAdapter
         foreach (var exhaust in CardEffects.ExhaustsOfOthers(model.GetType()))
         {
             if (exhaust.FromDrawPile || ProgramEvaluator.Holds(exhaust.PlayTest, board, program) == false) continue;
-            var pick = exhaust.Way switch
-            {
-                CardEffects.TakeWay.Picked => ExhaustPick.Chosen,
-                CardEffects.TakeWay.Random => ExhaustPick.Random,
-                _ => ExhaustPick.All,
-            };
-            var filter = exhaust.Way == CardEffects.TakeWay.Picked ? exhaust.ItemTest : exhaust.Filter?.Body ?? ProgramCondition.Always;
-            if (filter.IsAlways) return new ExhaustFromHandAction(pick);
-            if (BoardCounts.TypeTest(filter) is var (type, holds))
-                return holds ? new ExhaustFromHandAction(pick) { Only = type } : new ExhaustFromHandAction(pick) { Except = type };
-            return null;
+            return ExhaustPickFor(exhaust);
         }
+        return null;
+    }
+
+    /// <summary>How one exhaust of other cards takes them (ExhaustPickOf): its way, and its filter by type as Only or Except; null for a filter that isn't a type.</summary>
+    private static ExhaustFromHandAction? ExhaustPickFor(CardEffects.CardsTaken exhaust)
+    {
+        var pick = exhaust.Way switch
+        {
+            CardEffects.TakeWay.Picked => ExhaustPick.Chosen,
+            CardEffects.TakeWay.Random => ExhaustPick.Random,
+            _ => ExhaustPick.All,
+        };
+        var filter = exhaust.Way == CardEffects.TakeWay.Picked ? exhaust.ItemTest : exhaust.Filter?.Body ?? ProgramCondition.Always;
+        if (filter.IsAlways) return new ExhaustFromHandAction(pick);
+        if (BoardCounts.TypeTest(filter) is var (type, holds))
+            return holds ? new ExhaustFromHandAction(pick) { Only = type } : new ExhaustFromHandAction(pick) { Except = type };
         return null;
     }
 

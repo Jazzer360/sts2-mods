@@ -498,6 +498,13 @@ public sealed record TakeFromHandAction(HandTakeWay Way) : SimAction
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public SimCardType TakenType { get; init; }
     /// <summary>
+    /// A random card it takes whose cards are read (<see cref="PickedFrom"/>): what acts when exhausted among the cards it can take, run before it where those
+    /// cards turn out not to be the ones your hand holds (the play's ExhaustFromHandAction, its filter's Only or Except: Thrash's Attacks), the take then as
+    /// before decision #445. Null: none where it has a filter, any card where it has none.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public ExhaustFromHandAction? UnfollowedExhaust { get; init; }
+    /// <summary>
     /// You choose how many it takes (a selector whose least and most differ: Ashwater's 0 to any, Purity's up to 3, Gambler's Brew's discard): how many is
     /// your later decision (decision #406), so with a card it could take, what follows from it is unknown.
     /// </summary>
