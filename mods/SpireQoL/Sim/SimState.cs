@@ -1750,6 +1750,18 @@ public sealed class SimState
     /// </summary>
     public long Key() => Key(withChoices: true);
 
+    /// <summary>A hash spread over 64 bits (SplitMix64's finalizer), so sums of them tell multisets apart.</summary>
+    private static ulong Spread(int hash)
+    {
+        unchecked
+        {
+            var number = (ulong)(uint)hash + 0x9E3779B97F4A7C15UL;
+            number = (number ^ (number >> 30)) * 0xBF58476D1CE4E5B9UL;
+            number = (number ^ (number >> 27)) * 0x94D049BB133111EBUL;
+            return number ^ (number >> 31);
+        }
+    }
+
     /// <summary>
     /// The key without the picks made (Choices): branches of different ways of picking that are the same state from here on (SimEngine.MergeEqualPicks,
     /// decision #443). Where the picks you made are known (MadePickAt, MadePickUsed), how far a branch matched them stays in it.
@@ -1791,7 +1803,13 @@ public sealed class SimState
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
         HashChoices(ref key, withChoices);
         if (PlayPicked is { } picked) key.Add(-7_000_000 - picked);
-        if (PlayHandChanges is { Count: > 0 } changes) { key.Add(-8_000_000 - changes.Count); for (var i = 0; i < changes.Count; i++) { key.Add(changes[i].Card.Key.GetHashCode()); key.Add(changes[i].Count); } }
+        if (PlayHandChanges is { Count: > 0 } changes)
+        {
+            // By what it changes, in any order (decision #447): each card's net count, summed over a spread of its key's hash, so a pick of several cards
+            // made in another order is the same hand (WithChanges gives one hand for the same nets: a card put back was always there to put back).
+            ulong net = 0;
+            for (var i = 0; i < changes.Count; i++) net = unchecked(net + (ulong)(long)changes[i].Count * Spread(changes[i].Card.Key.GetHashCode()));
+            if (net != 0) { key.Add(-8_000_000); key.Add(unchecked((long)net)); }        }
         foreach (var enemy in Enemies) enemy.Hash(ref key);
         You.Hash(ref key);
         // Teammates (shared between branches until one changes them): a branch that differs only in a teammate stays apart.

@@ -101,33 +101,22 @@ public class SimExhaustingCardTests
     }
 
     [Fact]
-    public void CleansesPickFromTheDrawPileIsEachWayOfPicking()
-    {
-        // A Drum among cards that differ: which one you exhaust is your decision, each way of picking followed (decision #441): the Drum's energy where
-        // you take it, none where you take another, and nothing is marked unknown.
-        var drum = new SimDrawCard("drum") { Type = SimCardType.Skill, Exhausting = Drum(id: 0) };
-        var state = Hand(cards: 2);
-        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(drum, Count: 1), new SimDrawGroup(new SimDrawCard("skill") { Type = SimCardType.Skill }, Count: 2) } };
-        var outcome = SimEngine.Run(state, Exhausting(new ExhaustFromHandAction(ExhaustPick.Chosen) { FromDrawPile = true }));
-        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
-        Assert.Equal(new[] { 0, 2 }, outcome.Branches.Select(branch => branch.You.Energy).Order());
-        // A card left the pile whichever you took: one fewer to draw.
-        Assert.All(outcome.Branches, branch => Assert.Equal(2, branch.You.Draw!.Count));
-    }
-
-    [Fact]
     public void CleansesPickLeavesOneCardFewerToDraw()
     {
-        // Three cards that differ, one picked and exhausted: a draw of three later this turn draws two, then shuffles the discard
-        // pile in for the third (the game: CardPileCmd.Draw's ShuffleIfNecessary once the draw pile is empty).
+        // Three cards that differ, one picked and exhausted (Cleanse's take from your draw pile, each way of picking: PickFromHandTests): a draw of three
+        // later this turn draws two, then shuffles the discard pile in for the third (the game: CardPileCmd.Draw's ShuffleIfNecessary once the draw pile
+        // is empty).
         var state = Hand(cards: 2);
         state.You.Draw = new SimDrawPile
         {
             Rest = { new SimDrawGroup(new SimDrawCard("drum") { Type = SimCardType.Skill, Exhausting = Drum(id: 0) }, Count: 1), new SimDrawGroup(new SimDrawCard("skill") { Type = SimCardType.Skill }, Count: 2) },
             Discard = { new SimDrawGroup(new SimDrawCard("plain"), Count: 4) },
         };
-        var play = Exhausting(new ExhaustFromHandAction(ExhaustPick.Chosen) { FromDrawPile = true });
-        play.Body.Add(new CardEventAction(CardEvent.Drawn, Count: 3));
+        var play = new SimPlay
+        {
+            Name = "Cleanse", HandCard = 7, HandDelta = -1,
+            Body = { new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Exhausted, Most = 1, FromDrawPile = true }, new CardEventAction(CardEvent.Drawn, Count: 3) },
+        };
         var result = SimEngine.Run(state, play);
         Assert.All(result.Branches, branch =>
         {

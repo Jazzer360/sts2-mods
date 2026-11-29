@@ -2211,7 +2211,7 @@ public static partial class SimAdapter
         // What acts when exhausted among the cards the play's exhausts take from your hand (Drum of Battle), before the first.
         // A pick whose ways are followed (decision #441: TakeFromHandAction.PickedFrom) gives a Drum's energy in its own way of picking instead, and a roll
         // whose cards are read in its own branch (decision #445).
-        if (exhausts.Select(exhaust => result.GetValueOrDefault(exhaust.Command)).FirstOrDefault(actions => actions is { Count: > 0 }) is { } firstActions && ExhaustPickOf(model) is { FromDrawPile: false } exhaustPick
+        if (exhausts.Select(exhaust => result.GetValueOrDefault(exhaust.Command)).FirstOrDefault(actions => actions is { Count: > 0 }) is { } firstActions && ExhaustPickOf(model) is { } exhaustPick
             && !(exhaustPick.Pick is ExhaustPick.Chosen or ExhaustPick.Random && firstActions.Any(action => action is TakeFromHandAction { PickedFrom: not null })))
             firstActions.Insert(0, exhaustPick);
         return result;
@@ -2378,11 +2378,11 @@ public static partial class SimAdapter
 
     /// <summary>
     /// How a card that exhausts others takes them (ExhaustFromHandAction: what a card that acts when exhausted, Drum of Battle, does
-    /// then), read from its program: a pick is Chosen (from your draw pile for Cleanse), a roll Random, a loop over a collection All;
-    /// a filter by type (Second Wind's non-Attacks, Thrash's Attacks, The Hermit's Curse) is its Only or Except. A filter that isn't a
-    /// type (Optimism's Sadness, Flak Cannon's statuses outside the exhaust pile) takes no card in your hand
-    /// that acts when exhausted unless one passes it, evaluated on the board: then none is followed. Null for a card that exhausts no
-    /// other card.
+    /// then), read from its program: a pick is Chosen, a roll Random, a loop over a collection All; a filter by type (Second Wind's
+    /// non-Attacks, Thrash's Attacks, The Hermit's Curse) is its Only or Except. A filter that isn't a type (Optimism's Sadness, Flak
+    /// Cannon's statuses outside the exhaust pile) takes no card in your hand that acts when exhausted unless one passes it, evaluated on
+    /// the board: then none is followed. A pick from your draw pile (Cleanse) takes none from your hand: its take follows each way of
+    /// picking itself (TakeFromHandAction.FromDrawPile). Null for a card that exhausts no other card of your hand.
     /// </summary>
     internal static ExhaustFromHandAction? ExhaustPickOf(AbstractModel model)
     {
@@ -2390,7 +2390,7 @@ public static partial class SimAdapter
         var board = ProgramBoard.For(model);
         foreach (var exhaust in CardEffects.ExhaustsOfOthers(model.GetType()))
         {
-            if (ProgramEvaluator.Holds(exhaust.PlayTest, board, program) == false) continue;
+            if (exhaust.FromDrawPile || ProgramEvaluator.Holds(exhaust.PlayTest, board, program) == false) continue;
             var pick = exhaust.Way switch
             {
                 CardEffects.TakeWay.Picked => ExhaustPick.Chosen,
@@ -2398,9 +2398,9 @@ public static partial class SimAdapter
                 _ => ExhaustPick.All,
             };
             var filter = exhaust.Way == CardEffects.TakeWay.Picked ? exhaust.ItemTest : exhaust.Filter?.Body ?? ProgramCondition.Always;
-            if (filter.IsAlways) return new ExhaustFromHandAction(pick) { FromDrawPile = exhaust.FromDrawPile };
+            if (filter.IsAlways) return new ExhaustFromHandAction(pick);
             if (BoardCounts.TypeTest(filter) is var (type, holds))
-                return holds ? new ExhaustFromHandAction(pick) { Only = type, FromDrawPile = exhaust.FromDrawPile } : new ExhaustFromHandAction(pick) { Except = type, FromDrawPile = exhaust.FromDrawPile };
+                return holds ? new ExhaustFromHandAction(pick) { Only = type } : new ExhaustFromHandAction(pick) { Except = type };
             return null;
         }
         return null;

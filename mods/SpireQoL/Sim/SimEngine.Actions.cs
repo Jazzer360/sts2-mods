@@ -828,13 +828,12 @@ public static partial class SimEngine
     /// its share of the cards in the hand and one where another card went. When you choose (decision #167: a choice inside the play
     /// is your later decision), your pick is a card, never a particular one: the play does what any pick would do. Only when every
     /// card you could take acts alike when exhausted is that what any pick does; otherwise nothing that depends on which card is
-    /// followed, and nothing is marked unknown. Cleanse's pick from your draw pile the same way.
+    /// followed, and nothing is marked unknown. Cleanse's pick from your draw pile is its take's (ExhaustChosenFromDrawPile).
     /// </summary>
     private static IEnumerable<SimState> RunExhaustFromHand(SimState state, ExhaustFromHandAction exhaust)
     {
         var owner = state.CurrentPlay?.Owner ?? Who.You;
         if (state.Player(owner) is not { } player) return new[] { state };
-        if (exhaust.FromDrawPile) return ExhaustChosenFromDrawPile(state, owner, take: null, cardEvent: null, left: 1, count: 1, Array.Empty<SimDrawCard>());
         bool Takes(ExhaustingCard card) => (exhaust.Only == SimCardType.None || card.Type == exhaust.Only) && (exhaust.Except == SimCardType.None || card.Type != exhaust.Except);
         var taken = player.ExhaustingInHand.Where(Takes).ToList();
         if (taken.Count == 0) return new[] { state };
@@ -891,12 +890,12 @@ public static partial class SimEngine
     /// Cleanse: the card you choose from your draw pile is exhausted, your later decision: a branch per way of picking (decisions #440, #441: WaysOfPicking,
     /// Choose), every card there the simulation follows and a plain one where the pile has one, each card leaving the pile and giving its energy when it acts
     /// when exhausted (Drum of Battle). With no pile read, only its count is kept. <paramref name="left"/> cards are picked one after
-    /// another; once all are, each one's event and the take's per-card actions (no take: none), the cards picked each event's card (decision #444).
+    /// another; once all are, each one's event and the take's per-card actions, the cards picked each event's card (decision #444).
     /// </summary>
-    private static IEnumerable<SimState> ExhaustChosenFromDrawPile(SimState state, int owner, TakeFromHandAction? take, CardEvent? cardEvent, int left, int count,
+    private static IEnumerable<SimState> ExhaustChosenFromDrawPile(SimState state, int owner, TakeFromHandAction take, CardEvent? cardEvent, int left, int count,
         IReadOnlyList<SimDrawCard> picked)
     {
-        if (left <= 0 || state.Player(owner)?.Draw is not { Count: > 0 } pile) return take == null ? new[] { state } : TakenEvents(new[] { state }, take, cardEvent, count, picked);
+        if (left <= 0 || state.Player(owner)?.Draw is not { Count: > 0 } pile) return TakenEvents(new[] { state }, take, cardEvent, count, picked);
         var groups = pile.Top.Select(card => new SimDrawGroup(card, Count: 1)).Concat(pile.Rest).ToList();
         var ways = WaysOfPicking(groups);
         return Choose(state, ProfileOptions(ways), (branch, option) =>

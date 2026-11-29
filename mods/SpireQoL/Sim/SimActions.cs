@@ -609,14 +609,13 @@ public enum ExhaustPick { Random, All, Chosen }
 /// <summary>
 /// A play exhausting others (after its Exhausted event): what the ones that act when exhausted do (SimPlayer.ExhaustingInHand:
 /// Drum of Battle's energy). Every card in the hand (All), one at random (Random: each card equally likely), or the one you choose
-/// (Chosen: your later decision, so unknown while one could be picked). Only and Except filter by type (None: any); FromDrawPile
-/// (Cleanse): it takes from the draw pile.
+/// (Chosen: your later decision, so unknown while one could be picked). Only and Except filter by type (None: any). A pick from your draw
+/// pile (Cleanse) is its take's own (TakeFromHandAction.FromDrawPile: each way of picking).
 /// </summary>
 public sealed record ExhaustFromHandAction(ExhaustPick Pick) : SimAction
 {
     public SimCardType Only { get; init; }
     public SimCardType Except { get; init; }
-    public bool FromDrawPile { get; init; }
 }
 
 /// <summary>

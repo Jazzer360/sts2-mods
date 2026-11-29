@@ -135,4 +135,42 @@ public class PickMergeTests
         };
         Assert.Equal(4, SimEngine.MergeEqualPicks(branches).Count);
     }
+
+    [Fact]
+    public void TheCardsAPlayPutBackInAnotherOrderAreTheSameHand()
+    {
+        // Decision #447: the hand a card play keeps (SimState.PlayHandChanges) is the same hand whatever order its cards were picked in, so ways of picking
+        // two cards in either order merge inside the play, not only once it's over (before: the list's order was in the branch key).
+        var burnFirst = PlainPlainBurn();
+        burnFirst.PlayHandChanges = new[] { new SimDrawGroup(Burn, Count: -1), new SimDrawGroup(Plain, Count: -1) };
+        var plainFirst = PlainPlainBurn();
+        plainFirst.PlayHandChanges = new[] { new SimDrawGroup(Plain, Count: -1), new SimDrawGroup(Burn, Count: -1) };
+        Assert.Equal(burnFirst.Key(), plainFirst.Key());
+        // Another hand is another key: two plain cards put back, or none.
+        var plainTwice = PlainPlainBurn();
+        plainTwice.PlayHandChanges = new[] { new SimDrawGroup(Plain, Count: -1), new SimDrawGroup(Plain, Count: -1) };
+        Assert.NotEqual(burnFirst.Key(), plainTwice.Key());
+        Assert.NotEqual(burnFirst.Key(), PlainPlainBurn().Key());
+        // A card that joined and was put back again is no change.
+        var joinedAndBack = PlainPlainBurn();
+        joinedAndBack.PlayHandChanges = new[] { new SimDrawGroup(Plain, Count: 1), new SimDrawGroup(Plain, Count: -1) };
+        Assert.Equal(PlainPlainBurn().Key(), joinedAndBack.Key());
+    }
+
+    [Fact]
+    public void TwoCardsPickedInEitherOrderMergeBeforeTheRestOfThePlay()
+    {
+        // A two-card discard, then a hit on a random one of three enemies in the same play: the two orders of a plain card and the Burn merge before the
+        // hit, so it splits two ways of picking, not three (fewer copies), and what's shown is what it was.
+        var state = PlainPlainBurn();
+        state.Enemies.Add(new SimEnemy { Id = 2, Name = "E2", Hp = 50 });
+        state.Enemies.Add(new SimEnemy { Id = 3, Name = "E3", Hp = 50 });
+        var play = DiscardsTwo();
+        play.Body.Add(new FixedHitsAction(SimPlay.Target.Random, TargetId: Who.None, new Dictionary<int, int> { [1] = 5, [2] = 5, [3] = 5 }, Times: 1));
+        var outcome = SimEngine.Run(state, play);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(0, outcome.TakenMin);
+        Assert.Equal(2, outcome.TakenMax);
+        Assert.Equal(8, outcome.Copies); // 11 with the orders apart until the play ended
+    }
 }
