@@ -611,6 +611,16 @@ public static partial class SimAdapter
         models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && read.Spec.Of(HookName.AfterCardDrawn) is { } drawn
             && new ModelSpec(read.Name, read.Spec.Kind, new[] { drawn }).Values().Any(value => value is HookFactValue { Fact: HookFact.CardEthereal }));
 
+    /// <summary>
+    /// Whether the type of a card exhausted or discarded changes what the board does (decision #444): a hook of a model read from its code tests the type
+    /// of the card its AfterCardExhausted or AfterCardDiscarded is told (Burning Sticks' first Skill exhausted). A rule from what's asked, never a relic's name.
+    /// </summary>
+    internal static bool AsksTakenType(IEnumerable<AbstractModel> models) =>
+        models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && TakenHooks.Any(hook => read.Spec.Of(hook) is { } program
+            && new ModelSpec(read.Name, read.Spec.Kind, new[] { program }).Values().Any(value => value is HookFactValue { Fact: HookFact.CardType })));
+
+    private static readonly HookName[] TakenHooks = { HookName.AfterCardExhausted, HookName.AfterCardDiscarded };
+
     /// <summary>The facts of a card a read hook can ask of the card it's given (a drawn card, in a draw hook).</summary>
     private static readonly HashSet<HookFact> CardFacts = new()
     {
@@ -659,7 +669,11 @@ public static partial class SimAdapter
             var picks = player.AutoHand != null;
             // A card in your hand that acts on the cards it draws (decision #118): what it reads goes into the profile.
             var readers = PileType.Hand.GetPile(me).Cards.Select(card => DrawnCardReaderOf(card.GetType())).OfType<DrawnCardReader>().ToList();
-            var readsType = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Type);
+            // A card in your hand that exhausts or discards others (decision #444), where a listener tests the type of the card it's told: a pick's ways
+            // carry their cards' types (SimEngine.PickedCard), so each profile keeps its type.
+            var takesOthers = PileType.Hand.GetPile(me).Cards.Any(card => Procs.Programs.CardEffects.ExhaustsOfOthers(card.GetType()).Count > 0 || Procs.Programs.CardEffects.Discards(card.GetType()).Count > 0);
+            var readsType = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Type)
+                || takesOthers && AsksTakenType(combat.Creatures.SelectMany(creature => creature.Powers).Cast<AbstractModel>().Concat(combat.Players.SelectMany(fightPlayer => fightPlayer.Relics)));
             var readsCost = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Cost);
             var autoByKey = new Dictionary<string, SimHandCard?>();
             // Something that auto-plays the top of your draw pile (Havoc, Cascade, The Devil in your hand; Lost Lute's power): how each

@@ -91,6 +91,11 @@ public sealed record SimCard(string Name, SimCardType Type)
     /// makes a simulation unknown.
     /// </summary>
     public bool RandomClass { get; init; }
+    /// <summary>
+    /// A card your pick took, as its draw-pile profile has it (decision #444: SimEngine.PickedCard): its type where a listener on the board reads it (None:
+    /// not read), Ethereal where the profile follows it; its class isn't known, so a test of its class, or of a type it doesn't carry, is unknown.
+    /// </summary>
+    public bool Picked { get; init; }
 
     /// <summary>Its dynamic values a model reads (Heavy Shot's AimMultiplier...), by the game's var name.</summary>
     public IReadOnlyDictionary<string, decimal> Vars { get; init; } = new Dictionary<string, decimal>();

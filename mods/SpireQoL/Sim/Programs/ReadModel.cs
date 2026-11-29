@@ -2721,8 +2721,13 @@ public sealed class ReadModel : SimModel
             case HookFact.PlayIsOwners: return (in HookArgs args) => args.Play?.Owner == args.Owner ? 1m : 0m;
             case HookFact.CardType: return (in HookArgs args) => (int)CardTypeOf(in args);
             // Ethereal: the card drawn as its profile has it, the card played, or another event's card (one exhausted, made).
-            case HookFact.CardEthereal: return (in HookArgs args) => (args.Hook == HookName.AfterCardDrawn ? args.State.DrawnCard?.Ethereal
-                : IsCardEventHook(args.Hook) ? args.State.EventCard?.Ethereal : IsCostHook(args.Hook) ? args.Costed?.Card.Ethereal : args.Play?.Card.Ethereal) == true ? 1m : 0m;
+            case HookFact.CardEthereal: return (in HookArgs args) =>
+            {
+                // A card your pick took is Ethereal where its profile says so; not saying so, it may still be (its profile follows Ethereal only where it fades).
+                if (args.Hook != HookName.AfterCardDrawn && IsCardEventHook(args.Hook) && args.State.EventCard is { Picked: true, Ethereal: false }) args.State.Unmodelled ??= PickedEtherealUnread;
+                return (args.Hook == HookName.AfterCardDrawn ? args.State.DrawnCard?.Ethereal
+                    : IsCardEventHook(args.Hook) ? args.State.EventCard?.Ethereal : IsCostHook(args.Hook) ? args.Costed?.Card.Ethereal : args.Play?.Card.Ethereal) == true ? 1m : 0m;
+            };
             // A cost hook's card (SimEngine.HandCost): its cost so far, its pile.
             case HookFact.CostSoFar: return (in HookArgs args) => args.CostSoFar;
             case HookFact.CardPile: return (in HookArgs args) => (int)(args.Costed?.Pile ?? SimCardPile.Other);
@@ -2793,6 +2798,7 @@ public sealed class ReadModel : SimModel
                 {
                     var card = IsPlayHook(args.Hook) ? args.Play?.Card : args.State.EventCard;
                     if (card is { RandomClass: true }) args.State.Unmodelled ??= $"{Name} tests the class of a card made at random";
+                    if (card is { Picked: true }) args.State.Unmodelled ??= PickedClassUnread;
                     return card?.Name == named ? 1m : 0m;
                 };
             case HookFact.SourceCardIs:
@@ -3161,7 +3167,18 @@ public sealed class ReadModel : SimModel
         {
             CardEvent.Drawn => args.State.DrawnCard is { Status: true } ? SimCardType.Status : args.State.DrawnCard?.Type ?? args.State.EventCard?.Type ?? SimCardType.None,
             CardEvent.Generated => args.State.EventCard?.Type ?? SimCardType.None,
-            _ => args.State.EventCard?.Type ?? args.Play?.Card.Type ?? SimCardType.None,
+            _ => args.State.EventCard is { Picked: true, Type: SimCardType.None } ? PickedTypeNotRead(args.State) : args.State.EventCard?.Type ?? args.Play?.Card.Type ?? SimCardType.None,
         };
     }
+
+    /// <summary>A card your pick took whose profile doesn't carry its type (decision #444): a listener testing it is unknown, never the card played's type.</summary>
+    private static SimCardType PickedTypeNotRead(SimState state)
+    {
+        state.Unmodelled ??= PickedTypeUnread;
+        return SimCardType.None;
+    }
+
+    internal const string PickedTypeUnread = "a listener tests the type of a card you picked, and its type isn't read";
+    internal const string PickedClassUnread = "a listener tests which card you picked, and only what the simulation follows of it is known";
+    internal const string PickedEtherealUnread = "a listener tests whether a card you picked is Ethereal, and that isn't read";
 }
