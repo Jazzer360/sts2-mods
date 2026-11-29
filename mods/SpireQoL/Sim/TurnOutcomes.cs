@@ -2,8 +2,8 @@ namespace SpireQoL.Sim;
 
 /// <summary>
 /// One way the enemy turn can go for you (decision #155): every branch that leaves you the same (HP lost, dead or not, what saved
-/// you), their chance added up. Branch is the heaviest of them: its breakdown is what Incoming Damage shows for this outcome (one real
-/// branch with that HP lost, never a chance). Share is what orders them: its part of the branches' weight, or with a pick of yours among
+/// you), their chance added up. Branch is the heaviest of them, or with a pick of yours among them the likeliest within its way of picking (decision #449:
+/// SimEngine.ShareOfItsWay): its breakdown is what Incoming Damage shows for this outcome (one real branch with that HP lost, never a chance). Share is what orders them: its part of the branches' weight, or with a pick of yours among
 /// them the most any way of picking gives it (decision #446: Chance.High, never the picks' equal shares); Chance is a SimChance (a range
 /// while the search isn't done, or over your picks).
 /// </summary>
@@ -35,7 +35,9 @@ public static class TurnOutcomes
             .Select(group =>
             {
                 var (taken, died, fairies, tail) = group.Key;
-                var branch = group.OrderByDescending(member => member.Weight).First();
+                // The likeliest branch of its way of picking (decision #449: its share of its way's rolls, the first on a tie), never one an equal share of a
+                // pick made heavier; with no pick, the heaviest.
+                var branch = group.OrderByDescending(SimEngine.ShareOfItsWay).First();
                 var chance = outcome.Chance(member => (member.Taken, member.Died, member.FairiesUsed, member.LizardTailUsed) == group.Key);
                 return new TurnOutcome(taken, Math.Min(branch.UnblockableTaken, taken), died, fairies, tail, branch.You.Hp == int.MaxValue ? hpIfUnknown : branch.You.Hp,
                     chance, picks ? chance.High : Share(group), branch);

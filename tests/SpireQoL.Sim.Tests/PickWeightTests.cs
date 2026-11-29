@@ -49,6 +49,31 @@ public class PickWeightTests
     }
 
     [Fact]
+    public void AnOutcomesBreakdownIsTheLikeliestBranchOfItsWayOfPicking()
+    {
+        // Two ways of picking: the first rolls 5 or 8 evenly (a hit of 5 or 8), the second picks again among four ways that each lose you 5 to another
+        // source. Losing 5 is certain for the second way, half for the first: its breakdown is the second way's (decision #449), the one that makes it as
+        // likely as shown, not the first's roll, which only an equal share of a pick made heavier (before: 0.25 against 0.125).
+        SimState Rolled(int taken)
+        {
+            var state = Way(option: 0, options: 2, taken: taken, weight: 0.25);
+            state.Blockable.Add(("Hit", taken));
+            return state;
+        }
+        SimState Picked(int option)
+        {
+            var state = Way(option: 1, options: 2, taken: 5, weight: 0.125);
+            state.Choices = new[] { new SimChoice(Point: 1, Option: 1, Options: 2), new SimChoice(Point: 2, option, Options: 4) };
+            state.Blockable.Add(("Other", 5));
+            return state;
+        }
+        var outcomes = TurnOutcomes.Of(Of(Rolled(taken: 5), Rolled(taken: 8), Picked(option: 0), Picked(option: 1), Picked(option: 2), Picked(option: 3)), hpIfUnknown: 50);
+        var five = Assert.Single(outcomes, outcome => outcome.Taken == 5);
+        Assert.Equal(new SimChance(Low: 0.5, High: 1, Seen: true), five.Chance);
+        Assert.Equal("Other", Assert.Single(five.Branch.Blockable).Name);
+    }
+
+    [Fact]
     public void WithNoPickTheSharesOrderAsBefore()
     {
         var plain = new SimState { Weight = 0.75 };

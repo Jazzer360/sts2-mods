@@ -632,14 +632,25 @@ public static partial class SimEngine
             var way = ways.Find(candidate => candidate.Path.Count == path.Count && HasPrefix(candidate.Path, path, path.Count));
             if (way == null) ways.Add(way = new PickedWay(path, new List<int>(), new List<(long Key, double Share)>()));
             way.Branches.Add(i);
-            var options = 1.0;
-            for (var depth = 0; depth < path.Count; depth++) options *= path[depth].Options;
-            way.Ends.Add((keys[i], states[i].Weight * options));
+            way.Ends.Add((keys[i], ShareOfItsWay(states[i])));
         }
         if (ways.Count < 2) return ways;
         var whole = ways.Where(way => !ways.Exists(longer => longer.Path.Count > way.Path.Count && HasPrefix(longer.Path, way.Path, way.Path.Count))).ToList();
         foreach (var way in whole) way.Ends.Sort((first, second) => first.Key.CompareTo(second.Key));
         return whole;
+    }
+
+    /// <summary>
+    /// A branch's share of its way of picking's rolls: its weight times each pick's options along its path (the ways of picking hold equal shares of their
+    /// branch's weight, decision #437, which this takes back out), so branches reached through picks of different sizes compare alike. Its weight where it
+    /// made no pick.
+    /// </summary>
+    internal static double ShareOfItsWay(SimState state)
+    {
+        var share = state.Weight;
+        var path = state.Choices;
+        for (var depth = 0; depth < path.Count; depth++) share *= path[depth].Options;
+        return share;
     }
 
     /// <summary>Two ways end the same: the same states (apart from their picks), each with the same share of its way's rolls.</summary>
