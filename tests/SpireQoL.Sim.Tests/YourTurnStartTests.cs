@@ -135,6 +135,29 @@ public class YourTurnStartTests
     }
 
     [Fact]
+    public void MayhemsAutoPlayAfterTheHandDrawTheProjectionLeavesOutIsUnknown()
+    {
+        // MayhemPower.AfterAutoPrePlayPhaseEntered (read from its code, decision #466): its owner's auto-pre-play phase, after the hand's draw, plays the
+        // top of their draw pile (CardPileCmd.AutoPlayFromDrawPile, CardPilePosition.Top). The projection leaves that draw out, so what's on top then
+        // isn't known: the turn after it is unknown, with why, for your Mayhem and a teammate's alike.
+        Assert.True(SimModels.Get(PowerId.Mayhem.Name)!.Overrides(nameof(SimModel.AfterAutoPrePlayPhaseEntered)));
+        var yours = Fight(Attacker(id: 0, hp: 50, hit: 6));
+        yours.You.Powers = yours.You.Powers.With(PowerId.Mayhem, amount: 1);
+        yours.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 10) } };
+        var hits = SimEngine.Project(yours, new[] { JabTurn(damage: 6) }).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.Null(hits.Lands);
+        Assert.Contains("auto-played from the top of a draw pile after a hand's draw the projection leaves out", hits.Unknown, StringComparison.Ordinal);
+
+        var teammates = Fight(Attacker(id: 0, hp: 50, hit: 6));
+        teammates.Teammates.Add(new SimPlayer { Hp = 40, Powers = PowerSet.Empty.With(PowerId.Mayhem, amount: 1) });
+        var theirs = SimEngine.Project(teammates, new[] { JabTurn(damage: 6) }).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.Contains("auto-played from the top of a draw pile", theirs.Unknown, StringComparison.Ordinal);
+
+        // Without it, the jab is followed.
+        Assert.Equal(new[] { 6 }, SimEngine.Project(Fight(Attacker(id: 0, hp: 50, hit: 6)), new[] { JabTurn(damage: 6) }).Of(turn: 0, enemyId: 0, move: "JAB")!.Lands);
+    }
+
+    [Fact]
     public void AReadBodyThatWaitsOnItsOwnerTakingPartActsOnlyAsYourTurnStarts()
     {
         // Conductor's Baton's power (AfterSideTurnStart: participants.Contains(base.Owner), PowerCmd.Remove(this)) is read whole; as the enemies' turn

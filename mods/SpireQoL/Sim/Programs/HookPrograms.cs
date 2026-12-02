@@ -218,6 +218,11 @@ public enum HookName
     /// HookWho.Asked, the change HookFact.HpChange. Runs on the state given (inside a hit, a kill or a heal).
     /// </summary>
     AfterCurrentHpChanged,
+    /// <summary>
+    /// Hook.AfterAutoPrePlayPhaseEntered (CombatManager.RunAutoPrePlayPhase, decision #466): a player's auto-pre-play phase as their next turn starts,
+    /// after the side's turn-start hooks and their orbs' passives, run in a projection; the hook's player theirs (HookFact.EventIsOwners).
+    /// </summary>
+    AfterAutoPrePlayPhaseEntered,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>

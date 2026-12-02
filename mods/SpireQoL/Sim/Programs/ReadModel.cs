@@ -611,6 +611,7 @@ public sealed class ReadModel : SimModel
         HookName.AfterHandEmptied => nameof(AfterHandEmptied),
         HookName.AfterCreatureAddedToCombat => nameof(AfterCreatureAddedToCombat),
         HookName.AfterCurrentHpChanged => nameof(AfterCurrentHpChanged),
+        HookName.AfterAutoPrePlayPhaseEntered => nameof(AfterAutoPrePlayPhaseEntered),
         HookName.ModifyHpLostBeforeOsty => nameof(ModifyHpLostBeforeOsty),
         HookName.ModifyHpLostBeforeOstyLate => nameof(ModifyHpLostBeforeOstyLate),
         HookName.ModifyHpLostAfterOsty => nameof(ModifyHpLostAfterOsty),
@@ -709,6 +710,7 @@ public sealed class ReadModel : SimModel
     public override IEnumerable<SimState> AfterPlayerTurnStartEarly(SimState state, int owner, int player) => PlayersTurnStart(HookName.AfterPlayerTurnStartEarly, state, owner, player);
     public override IEnumerable<SimState> AfterPlayerTurnStart(SimState state, int owner, int player) => PlayersTurnStart(HookName.AfterPlayerTurnStart, state, owner, player);
     public override IEnumerable<SimState> AfterPlayerTurnStartLate(SimState state, int owner, int player) => PlayersTurnStart(HookName.AfterPlayerTurnStartLate, state, owner, player);
+    public override IEnumerable<SimState> AfterAutoPrePlayPhaseEntered(SimState state, int owner, int player) => PlayersTurnStart(HookName.AfterAutoPrePlayPhaseEntered, state, owner, player);
 
     /// <summary>A player's next turn's start in a projection (CombatManager.SetupPlayerTurn's hooks): its code's steps, the hook's player <paramref name="player"/>.</summary>
     private IEnumerable<SimState> PlayersTurnStart(HookName hook, SimState state, int owner, int player) =>
@@ -1146,8 +1148,13 @@ public sealed class ReadModel : SimModel
         return now.ActedInAny(Name, owner) ? null : new OutcomeRule(Harmful: true, outcome => outcome.ActedInAny(Name, owner), Acted);
     }
 
-    /// <summary>Its code plays cards from the top of its owner's draw pile (an AutoPlayFromDrawStep: Lost Lute's): the adapter reads how each plays from there.</summary>
-    public bool AutoPlaysFromDrawPile => _autoPlaysFromDrawPile ??= Spec.Steps().Any(step => step is AutoPlayFromDrawStep);
+    /// <summary>
+    /// Its code plays cards from the top of its owner's draw pile in the turn a play is in (an AutoPlayFromDrawStep: Lost Lute's): the adapter reads how
+    /// each plays from there. One at its owner's next turn's start only (Mayhem's auto-pre-play phase) asks none: a projection leaves that hand's draw
+    /// out, so what's on top then isn't known (SimEngine.AutoPlayTop).
+    /// </summary>
+    public bool AutoPlaysFromDrawPile => _autoPlaysFromDrawPile ??= (Spec with { Hooks = Spec.Hooks.Where(program => program.Hook != HookName.AfterAutoPrePlayPhaseEntered).ToList() })
+        .Steps().Any(step => step is AutoPlayFromDrawStep);
     private bool? _autoPlaysFromDrawPile;
 
     /// <summary>It keeps its applier as its Data (its code asks base.Applier): the engine lands it so (SimEngine.ApplyPower). Worked out once.</summary>

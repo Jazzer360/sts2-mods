@@ -468,6 +468,13 @@ public static partial class SimEngine
     private static IEnumerable<SimState> AutoPlayTop(SimState state, int player, bool forceExhaust, bool upgrade)
     {
         if (state.Player(player) is not { } simPlayer || !state.TakesPart(player)) return new[] { state };
+        // After a hand's draw a projection leaves out (decision #304: Mayhem's auto-pre-play phase), what's on top isn't known.
+        if (state.HandLeftOut)
+        {
+            state.AutoPlaysUnknown = true;
+            state.Unmodelled ??= "a card auto-played from the top of a draw pile after a hand's draw the projection leaves out";
+            return new[] { state };
+        }
         if (!DrawsFromPile(state, player))
         {
             state.AutoPlaysUnknown = true;

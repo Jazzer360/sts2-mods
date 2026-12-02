@@ -29,6 +29,9 @@ public static partial class SimEngine
     ///     Hook.AfterPlayerTurnStart (Early, its own, Late), the hook's player that player.
     ///  5. Hook.AfterSideTurnStart, then Late.
     ///  6. Each player's orbs' turn-start passives (OrbQueue.AfterTurnStart: Plasma's energy).
+    ///  7. Each living player's auto-pre-play phase (CombatManager.RunAutoPrePlayPhase): Hook.AfterAutoPrePlayPhaseEntered, the hook's player that
+    ///     player (Mayhem's auto-play: decision #466); its Early and Late passes aren't run (no read model answers them), its CheckForEmptyHand isn't
+    ///     told (the hand is left out).
     /// The deaths these cause are handled after each hook, as the turn's end's are. The enemies' next moves are rolled after
     /// Hook.BeforeSideTurnStart (PrepareForNextTurn: <paramref name="rolled"/>, decision #309).
     /// </summary>
@@ -61,6 +64,14 @@ public static partial class SimEngine
             DeathCheck(branches);
         });
         foreach (var player in players) Fighting(branches, () => OrbPassives(branches, player, OrbTrigger.TurnStart));
+        foreach (var player in players)
+            Fighting(branches, () =>
+            {
+                // RunAutoPrePlayPhase does nothing for a dead player; its CheckForEmptyHand isn't told (the hand is left out).
+                HookStep(branches, nameof(SimModel.AfterAutoPrePlayPhaseEntered),
+                    (model, owner, branch) => branch.TakesPart(player) ? model.AfterAutoPrePlayPhaseEntered(branch, owner, player) : new[] { branch });
+                DeathCheck(branches);
+            });
         branches.Do(state => state.SideStarting = TurnSide.None);
     }
 

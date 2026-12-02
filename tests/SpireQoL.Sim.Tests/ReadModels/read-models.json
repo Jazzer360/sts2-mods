@@ -23447,6 +23447,22 @@
     "HelpsOwner": false
   },
   {
+    "Name": "HistoryCourse",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterAutoPrePlayPhaseEntered",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "HistoryCourse\u0027s AfterAutoPrePlayPhaseEntered isn\u0027t read (gap: CardCmd.AutoPlay isn\u0027t translated)"
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "HoningPower",
     "Kind": "Power",
     "Hooks": [
@@ -30558,6 +30574,34 @@
       }
     ],
     "Tab": "Trigger",
+    "HelpsOwner": false
+  },
+  {
+    "Name": "MayhemPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterAutoPrePlayPhaseEntered",
+        "Steps": [
+          {
+            "$kind": "AutoPlayFromDrawStep",
+            "Count": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "ForceExhaust": false,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterAutoPrePlayPhaseEntered\u003Ed__4.MoveNext:0022",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          }
+        ]
+      }
+    ],
     "HelpsOwner": false
   },
   {

@@ -351,7 +351,7 @@ public class ReadModelParityTests
         nameof(SimModel.AfterCreatureAddedToCombat),
         nameof(SimModel.AfterRemoved), nameof(SimModel.BeforeApplied), nameof(SimModel.BeforePowerAmountChanged),
         nameof(SimModel.AfterEnergyReset), nameof(SimModel.AfterEnergyResetLate), nameof(SimModel.BeforeHandDraw), nameof(SimModel.BeforeHandDrawLate),
-        nameof(SimModel.AfterPlayerTurnStartEarly), nameof(SimModel.AfterPlayerTurnStart), nameof(SimModel.AfterPlayerTurnStartLate),
+        nameof(SimModel.AfterPlayerTurnStartEarly), nameof(SimModel.AfterPlayerTurnStart), nameof(SimModel.AfterPlayerTurnStartLate), nameof(SimModel.AfterAutoPrePlayPhaseEntered),
         nameof(SimModel.AfterDiedToDoom), nameof(SimModel.BeforePotionUsed), nameof(SimModel.AfterPotionUsed), nameof(SimModel.AfterPotionProcured), nameof(SimModel.AfterGoldGained),
         nameof(SimModel.AfterCurrentHpChanged),
     };
@@ -921,7 +921,7 @@ public class ReadModelParityTests
                 yield return ("your next turn starting", (model, state) => YourTurnStarting(model, state, owner));
                 break;
             case nameof(SimModel.AfterEnergyReset) or nameof(SimModel.AfterEnergyResetLate) or nameof(SimModel.BeforeHandDraw) or nameof(SimModel.BeforeHandDrawLate)
-                or nameof(SimModel.AfterPlayerTurnStartEarly) or nameof(SimModel.AfterPlayerTurnStart) or nameof(SimModel.AfterPlayerTurnStartLate):
+                or nameof(SimModel.AfterPlayerTurnStartEarly) or nameof(SimModel.AfterPlayerTurnStart) or nameof(SimModel.AfterPlayerTurnStartLate) or nameof(SimModel.AfterAutoPrePlayPhaseEntered):
                 yield return ("your next turn starting", (model, state) => YourTurnStarting(model, state, owner));
                 break;
             case nameof(SimModel.BeforePotionUsed) or nameof(SimModel.AfterPotionUsed):
@@ -1055,6 +1055,7 @@ public class ReadModelParityTests
             });
         steps.Add(branch => model.AfterSideTurnStart(branch, owner));
         steps.Add(branch => model.AfterSideTurnStartLate(branch, owner));
+        foreach (var player in new[] { Who.You, Who.Teammate(0) }) steps.Add(branch => model.AfterAutoPrePlayPhaseEntered(branch, owner, player));
         var after = Sequence(state, steps, (branch, step) => step(branch));
         var attacks = string.Join(", ", new[] { 0, Who.You }.Select(dealer => model.ModifyDamageMultiplicative(state, owner, new DamageCtx(dealer, owner, SimProps.Move, Card: null, Play: null))));
         return after + " // attacks on its owner Ã— " + attacks;

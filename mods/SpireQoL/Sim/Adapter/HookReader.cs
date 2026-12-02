@@ -121,10 +121,10 @@ public static class HookReader
     };
 
     /// <summary>
-    /// The hooks that run only as the players' turn starts (CombatManager.SetupPlayerTurn, for the players starting a turn): after a simulation's
-    /// horizon, which ends with the enemy turn, whatever their bodies do.
+    /// The hooks that run only as the players' turn starts (CombatManager.SetupPlayerTurn and RunAutoPrePlayPhase, for the players starting a turn): after a
+    /// simulation's horizon, which ends with the enemy turn, whatever their bodies do.
     /// </summary>
-    private static readonly HashSet<string> PlayersTurnStartHooks = new(StringComparer.Ordinal) { "AfterPlayerTurnStartEarly", "AfterPlayerTurnStart", "AfterPlayerTurnStartLate", "AfterEnergyReset", "AfterEnergyResetLate", "BeforeHandDraw", "BeforeHandDrawLate" };
+    private static readonly HashSet<string> PlayersTurnStartHooks = new(StringComparer.Ordinal) { "AfterPlayerTurnStartEarly", "AfterPlayerTurnStart", "AfterPlayerTurnStartLate", "AfterEnergyReset", "AfterEnergyResetLate", "BeforeHandDraw", "BeforeHandDrawLate", "AfterAutoPrePlayPhaseEntered" };
 
     /// <summary>
     /// The hooks that run as either side's turn starts (CombatManager.StartTurn): a simulation reaches the enemies' (HookName.BeforeSideTurnStart,

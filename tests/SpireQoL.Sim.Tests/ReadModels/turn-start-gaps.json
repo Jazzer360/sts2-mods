@@ -74,23 +74,11 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "HistoryCourse",
-    "Why": "HistoryCourse acts as your turn starts and isn\u0027t simulated there: AfterAutoPrePlayPhaseEntered (gap: the simulator runs no read model\u0027s AfterAutoPrePlayPhaseEntered)",
-    "ActsForAnEnemy": true,
-    "ActsForAPlayer": true
-  },
-  {
     "Name": "HornCleat",
     "Why": "HornCleat acts as your turn starts and isn\u0027t simulated there: AfterBlockCleared (gap: the simulator runs no read model\u0027s AfterBlockCleared)",
     "ActsForAnEnemy": true,
     "ActsForAPlayer": true,
     "ForecastIgnores": true
-  },
-  {
-    "Name": "MayhemPower",
-    "Why": "MayhemPower acts as your turn starts and isn\u0027t simulated there: AfterAutoPrePlayPhaseEntered (gap: the simulator runs no read model\u0027s AfterAutoPrePlayPhaseEntered)",
-    "ActsForAnEnemy": true,
-    "ActsForAPlayer": true
   },
   {
     "Name": "PaelsTears",

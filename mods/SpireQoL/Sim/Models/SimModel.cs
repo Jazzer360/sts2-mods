@@ -650,6 +650,11 @@ public abstract class SimModel
     public virtual IEnumerable<SimState> AfterPlayerTurnStartEarly(SimState state, int owner, int player) => One(state);
     public virtual IEnumerable<SimState> AfterPlayerTurnStart(SimState state, int owner, int player) => One(state);
     public virtual IEnumerable<SimState> AfterPlayerTurnStartLate(SimState state, int owner, int player) => One(state);
+    /// <summary>
+    /// Hook.AfterAutoPrePlayPhaseEntered: <paramref name="player"/>'s auto-pre-play phase as their next turn starts (CombatManager.RunAutoPrePlayPhase, after the
+    /// side's turn-start hooks and the orbs' passives), run in a projection (decision #466). Every listener.
+    /// </summary>
+    public virtual IEnumerable<SimState> AfterAutoPrePlayPhaseEntered(SimState state, int owner, int player) => One(state);
     /// <summary>Hook.ModifySummonAmount: a summon's amount for <paramref name="summoner"/> as this listener leaves it (OstyCmd.Summon). Pure.</summary>
     public virtual decimal ModifySummonAmount(SimState state, int owner, int summoner, decimal amount) => amount;
     /// <summary>Hook.AfterSummon: <paramref name="summoner"/> summoned <paramref name="amount"/> (OstyCmd.Summon's last step).</summary>

@@ -129,7 +129,7 @@ power LullabyPower: AfterApplied: read | AfterCardPlayed: read | BeforeSideTurnS
 power MachineLearningPower: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 power MagicBombPower: AfterDeath: read | AfterSideTurnEnd: read
 power MasterPlannerPower: AfterCardPlayed: read
-power MayhemPower: AfterAutoPrePlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEntered
+power MayhemPower: AfterAutoPrePlayPhaseEntered: read
 power MindRotPower: AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 power MinionPower: ShouldOwnerDeathTriggerFatal: not run: read by the adapter for the creature it's on (SimAdapter.DeathSetsOffFatal: a constant answer, else unknown), which Fatal's test asks (SimEnemy.DeathSetsOffFatal) | ShouldPowerBeRemovedAfterOwnerDeath: read
 power MonarchsGazePower: AfterDamageGiven: read
@@ -321,7 +321,7 @@ relic GremlinHorn: AfterDeath: read
 relic HandDrill: AfterBlockBroken: read
 relic HappyFlower: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterPlayerTurnStartEarly: read | BeforeSideTurnStart: read
 relic HelicalDart: AfterCardPlayed: read
-relic HistoryCourse: AfterAutoPrePlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEntered
+relic HistoryCourse: AfterAutoPrePlayPhaseEntered: unknown where it runs: gap: CardCmd.AutoPlay isn't translated
 relic HornCleat: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
 relic IceCream: ShouldPlayerResetEnergy: gap: the simulator runs no read model's ShouldPlayerResetEnergy
 relic InfusedCore: AfterSideTurnStart: read | ModifyOrbValue: read
