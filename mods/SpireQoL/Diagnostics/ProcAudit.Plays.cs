@@ -379,9 +379,10 @@ public sealed partial class ProcAudit
             var ending = CombatManager.Instance.IsOverOrEnding;
             if (ending)
             {
-                // The fight is ending (decision #301): the game logs no damage from the killing hit on, so the history's shortfalls aren't
-                // checked; but its cleanup comes after this (ActionExecutor runs CheckWinCondition, then EndCombatInternal, once the action is
-                // over), so the state the play left is still here to compare, as the simulator stops at the fight's end too.
+                // The fight is ending (decisions #301, #469): the game logs no damage from the killing hit on (CreatureCmd.Damage guards its entry in
+                // the fight's log), so the history's shortfalls aren't checked; but its cleanup comes after this (ActionExecutor runs CheckWinCondition,
+                // then EndCombatInternal, once the action is over), so the state the play left is still here to compare, as the simulator follows the
+                // fight's end too: the commands with a guard at their start stop, the rest go on.
                 rec.FightEnded = true;
                 // Who it killed (the lethal and preview checks read it): the creatures are there, dead or not.
                 rec.DeadAtFightEnd = rec.Prediction?.Sim?.Ids.Keys.Where(creature => creature.IsDead).ToHashSet();

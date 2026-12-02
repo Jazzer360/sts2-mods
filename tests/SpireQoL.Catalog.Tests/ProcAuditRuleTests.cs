@@ -59,4 +59,20 @@ public class ProcAuditRuleTests
         Assert.Equal(Enum.GetValues<ProcAudit.Effect>(), ProcAudit.EffectsOf(nameof(ImitationLearningPower)));
         Assert.Empty(ProcAudit.EffectsOf("NotAGameClass"));
     }
+
+    [Fact]
+    public void TheStateAfterAPlayHoldsYourHp()
+    {
+        // A play's prediction of your HP is paired with the HP the play left you (the contract, decision #92): Explosive's blast on you as the
+        // play killed the last enemy went unchecked while only the enemies' HP and your block were compared.
+        var none = new Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int>();
+        var predicted = new SimState { You = { Hp = 10 } };
+        var after = new SimState { You = { Hp = 6 } };
+        Assert.Contains("after play your HP: predicted 10, actual 6", ProcAudit.StateDifferences(predicted, after, none, none, predicted.You, drawn: null, what: "after play"));
+        // The game's HP stops at 0: a play that kills you (the fight lost) is held to 0, whatever the simulation counted on past it.
+        predicted.You.Hp = -4;
+        after.You.Hp = 0;
+        Assert.DoesNotContain(ProcAudit.StateDifferences(predicted, after, none, none, predicted.You, drawn: null, what: "after play"),
+            difference => difference.Contains("your HP", StringComparison.Ordinal));
+    }
 }

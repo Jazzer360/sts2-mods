@@ -1782,7 +1782,7 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// An action on every branch whose fight goes on (decision #301: the game's command returns at its start once the fight is ending); the card
+    /// An action on every branch whose fight goes on (decisions #301, #469: a game command with a guard at its start returns there once the fight is ending); the card
     /// resolving is the simulator's own bookkeeping and runs on all, and so does an action whose game command has no guard at its start
     /// (<see cref="RunsAsTheFightEnds"/>): it follows the command's own path there.
     /// </summary>

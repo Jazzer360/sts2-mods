@@ -2,7 +2,8 @@ namespace SpireQoL.Sim;
 
 /// <summary>
 /// The fight's end inside a turn (decision #301): once no primary enemy is alive and nothing stops the fight from ending (FightEnding:
-/// CombatManager.IsEnding), the game's commands return at their start (each one's IsEnding or IsOverOrEnding guard), its combat hooks reach no one
+/// CombatManager.IsEnding), a game command with a guard at its start returns there (its IsEnding or IsOverOrEnding guard) and one with none goes on
+/// as it does (decision #469: CommandsFollowedAsTheFightEnds), its combat hooks reach no one
 /// (Hook.IterateCombatHookListeners: CombatManager.ShouldSkipCombatEffect), a card's later plays don't happen (OnPlayWrapper's loop breaks) and no
 /// end of turn or enemy turn follows. A branch whose fight is ending is set aside untouched from then on; the death sequence that ended it still
 /// runs (AfterDeath, AfterDamageReceived and the rest Hook dispatches to every listener), and so does AfterCardPlayed.

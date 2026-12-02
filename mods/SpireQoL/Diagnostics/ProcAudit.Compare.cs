@@ -182,7 +182,7 @@ public sealed partial class ProcAudit
                 modelLines.Skip("didn't fire", "a payout the play sets up, paid after the play", name);
                 continue;
             }
-            // A play that ended the fight is held to it too (decision #301): the simulator stops at the fight's end as the game does, so a
+            // A play that ended the fight is held to it too (decisions #301, #469): the simulator follows the fight's end as the game does, so a
             // relic that would act after the killing hit (Bone Flute after Osty's attack) has no tab there.
             // An aimed tab (The Boot: only at a target whose block leaves a small hit) is held to the target played at: a flash where
             // every outcome there sets it off, none where no outcome does.

@@ -531,7 +531,7 @@ public sealed class ReadModel : SimModel
             var fires = firstRound && acts && Spec.Kind != ModelKind.Enchantment && !firing.Any(earlier => Equals(earlier.When, step.When));
             if (acts) firing.Add(step);
             var runner = Runner(step, fires, firing);
-            // The game's command returns at its start once the fight is ending (decision #301): a listener the game still tells then (AfterCardPlayed,
+            // A game command with a guard at its start returns there once the fight is ending (decisions #301, #469): a listener the game still tells then (AfterCardPlayed,
             // the death's hooks) flashes, and its command does nothing.
             if (StoppedOnceTheFightEnds.ContainsKey(step.GetType().Name))
             {

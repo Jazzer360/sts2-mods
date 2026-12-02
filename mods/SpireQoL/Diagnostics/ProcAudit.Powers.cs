@@ -259,7 +259,7 @@ public sealed partial class ProcAudit
 
     /// <summary>
     /// A death in the play: one the history shows, or the play won the fight, which takes a death the history can't show (the game logs nothing from
-    /// the killing hit on: decision #301). High Five on the last enemy, which had cast Hex: Hex and its afflictions came off with nothing logged.
+    /// the killing hit on: CreatureCmd.Damage's entry in the fight's log is the one part it guards, decision #469). High Five on the last enemy, which had cast Hex: Hex and its afflictions came off with nothing logged.
     /// </summary>
     private static bool DiedInPlay(Window window, List<CombatHistoryEntry> entries) => window.FightEnded || DiedInPlay(entries);
 

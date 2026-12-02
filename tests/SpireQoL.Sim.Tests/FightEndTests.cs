@@ -5,8 +5,9 @@ namespace SpireQoL.Sim.Tests;
 
 /// <summary>
 /// The fight's end inside a turn (decision #301): once no primary enemy is alive and nothing holds the end back (CombatManager.IsCombatEnding),
-/// the game's commands return at their start, its combat hooks reach no one, a card's later plays don't happen (OnPlayWrapper's loop breaks) and no
-/// end of turn follows. A command with no guard of its own goes on as the game's does (decision #469: a damage, a player's heal, a summon, a kill).
+/// a game command with a guard at its start returns there, its combat hooks reach no one, a card's later plays don't happen (OnPlayWrapper's loop
+/// breaks) and no end of turn follows. A command with no guard at its start goes on as the game's does (decision #469: a damage, a player's heal, a
+/// summon, a kill).
 /// </summary>
 public class FightEndTests
 {

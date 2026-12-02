@@ -209,10 +209,10 @@ public sealed partial class ProcAudit
 
     /// <summary>
     /// What differs between a predicted state and the one the game left ('<paramref name="what"/>': "after play", "after potion"), each a line: the enemies' HP,
-    /// block, poison, Flutter, stun and intent, your block, hand, draws, energy, the powers the simulator keeps as numbers, Osty, your orbs, and each
+    /// block, poison, Flutter, stun and intent, your block, HP and max HP, hand, draws, energy, the powers the simulator keeps as numbers, Osty, your orbs, and each
     /// living teammate's block, HP, energy and orbs.
     /// </summary>
-    private static List<string> StateDifferences(SimState pred, SimState after, IReadOnlyDictionary<Creature, int> ids, IReadOnlyDictionary<Creature, int> afterIds,
+    internal static List<string> StateDifferences(SimState pred, SimState after, IReadOnlyDictionary<Creature, int> ids, IReadOnlyDictionary<Creature, int> afterIds,
         SimPlayer startP, int? drawn, string what)
     {
         var differences = new List<string>();
@@ -248,6 +248,10 @@ public sealed partial class ProcAudit
             if (predicted != actual) differences.Add($"{what} {name}: predicted {predicted}, actual {actual}");
         }
         Cmp("your block", player.Block, simPlayer.Block);
+        // Your HP (the contract, decision #471): what the play costs you (an HP cost, Thorns hitting back, the last enemy's Explosive as the play wins
+        // the fight, decision #469) and gives you back. The game's HP stops at 0; the simulation counts on through what you had once every player
+        // is dead (decision #456), so a death is held to 0.
+        Cmp("your HP", Math.Max(0, player.Hp), Math.Max(0, simPlayer.Hp));
         // Max HP a play or a potion raises (CreatureCmd.GainMaxHp: Feed, Fruit Juice, decision #335).
         Cmp("your max HP", player.MaxHp, simPlayer.MaxHp);
         // What it took from your hand and gave it (the room later draws have; Cloak Clasp, Regret at the end of the turn).
