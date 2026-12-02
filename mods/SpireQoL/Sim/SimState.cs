@@ -446,7 +446,7 @@ public sealed record SimSpawn(string Name, IReadOnlyList<int> Hp)
     /// <summary>The powers it starts with (its AfterAddedToRoom's, read from its code: decision #195).</summary>
     public PowerSet Powers { get; init; } = PowerSet.Empty;
 
-    /// <summary>The power whose AfterDeath adds it (Infested, Stock, Surprise): its SpawnStep, or the hand-written model, adds it.</summary>
+    /// <summary>The power whose AfterDeath adds it (Infested, Stock, Surprise): its SpawnStep adds it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PowerId? Source { get; init; }
 

@@ -86,8 +86,14 @@ public class HookWriteTests
                 // A hook the code tells the list a kill went over is that kill's step's (KillEachStep.Tells: Doom's Hook.AfterDiedToDoom), and a command that
                 // changes nothing a simulation follows (MonsterModel.OnDieToDoom's looks) has no step.
                 var told = flat.OfType<KillEachStep>().Count(step => step.Tells != null);
+                // A power applied to a creature the death makes and adds is that creature's set-up, its SpawnStep's (decision #458: Surprise's Heist on its
+                // Fat Gremlin, read by the adapter as the creature's starting power).
+                var added = steps.OfType<CommandStep>().Where(step => step.Command.FullName == "CreatureCmd.Add" && step.Values.Count > 0 && step.Values[0] is StoredValue)
+                    .Select(step => ProgramReader.LocalKey((StoredValue)step.Values[0])).ToHashSet(StringComparer.Ordinal);
+                var setUp = hook.Name == nameof(HookName.AfterDeath)
+                    ? steps.OfType<CommandStep>().Count(step => step.Command.FullName == "PowerCmd.Apply" && SimAdapter.MadeTarget(step) is { } madeTarget && added.Contains(madeTarget)) : 0;
                 var commands = steps.OfType<CommandStep>().Count(step => step.Condition is not { IsNever: true } && !SimAdapter.CommandsOutsideTheFight.ContainsKey(step.Command.FullName))
-                    + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told;
+                    + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp;
                 var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or BindStep or BindAddStep or UnbindStep or RepeatStep or ForEachStep or LetStep or FlashStep));
                 if (commands != commandSteps) dropped.Add($"{type.Name}.{hook.Name}: {commands} commands, {commandSteps} translated");
                 foreach (var store in steps.OfType<StoreStep>())
@@ -112,8 +118,6 @@ public class HookWriteTests
         ["PossessSpeedPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Dexterity it took by creature (decision #326), as its Add",
         ["PossessStrengthPower.AfterPowerAmountChanged: data Add"] = "its own data's dictionary of the Strength it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature",
         ["PossessStrengthPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Strength it took by creature (decision #326), as its Add",
-        ["SurprisePower.AfterDeath: store Target"] = "the Heist it makes for each Thievery, its Target set before it's applied to the made Fat Gremlin: another model's value set (docs/TRACKER.md: Surprise)",
-        ["SurprisePower.AfterDeath: changes GremlinMercNormal.MarkGoldStolen"] = "the made Fat Gremlin's note of the gold it holds, for the reward: nothing the fight reads",
         ["UnsettlingLamp.BeforeCombatStart: data Clear"] = "its own data's card plays kept, cleared: kept in the hand-written model's Data (docs/TRACKER.md: a card play inside another)",
         ["UnsettlingLamp.BeforePowerAmountChanged: data Add"] = "its own data's card plays kept: kept in the hand-written model's Data, as its Clear",
         ["UnsettlingLamp.AfterCombatEnd: data Clear"] = "its own data's card plays kept, cleared as the fight ends: nothing after it reads them",
@@ -188,9 +192,12 @@ public class HookWriteTests
                     try { ops = code.Read(method); }
                     catch { continue; }
                     foreach (var instruction in ops)
+                    {
                         if (instruction.IsCall && instruction.Member is { } setter && ProgramReader.IsOtherStore(setter)) found.Add(ProgramReader.OtherStoreKey(Writer(method), setter));
+                        if (instruction.IsCall && instruction.Member is { Kind: CodeMemberKind.Method } called) found.Add(ProgramReader.OtherCallKey(Writer(method), called));
+                    }
                 }
-        var stale = ProgramReader.OtherStoresOutsideTheFight.Keys.Where(key => !found.Contains(key)).ToList();
+        var stale = ProgramReader.OtherStoresOutsideTheFight.Keys.Concat(ProgramReader.OtherCallsOutsideTheFight.Keys).Where(key => !found.Contains(key)).ToList();
         Assert.True(stale.Count == 0, "reviewed stores on another object neither branch's code makes any more:\n" + string.Join("\n", stale));
     }
 
@@ -311,6 +318,9 @@ public class HookWriteTests
                 // A store on another of the game's objects reviewed as changing nothing a fight reads (decision #429): the reader makes no step of it.
                 if (instruction.IsCall && instruction.Member is { } setter && ProgramReader.IsOtherStore(setter)
                     && ProgramReader.OtherStoresOutsideTheFight.ContainsKey(ProgramReader.OtherStoreKey(Writer(method), setter))) continue;
+                // A call of another object's method reviewed the same way (decision #458: Surprise's GremlinMercNormal.MarkGoldStolen).
+                if (instruction.IsCall && instruction.Member is { Kind: CodeMemberKind.Method } otherCall
+                    && ProgramReader.OtherCallsOutsideTheFight.ContainsKey(ProgramReader.OtherCallKey(Writer(method), otherCall))) continue;
                 if (Of(type, own, instruction) is { } write) yield return write;
                 // A field set to its default through its address (ldflda, then initobj: Hardened Shell's damageReceivedThisTurn = default).
                 if (instruction.OpCode == OpCodes.Ldflda && index + 1 < ops.Count && ops[index + 1].OpCode == OpCodes.Initobj && instruction.Member is { } cleared

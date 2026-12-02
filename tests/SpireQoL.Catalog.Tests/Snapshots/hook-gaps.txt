@@ -1,5 +1,5 @@
 # The hand-written models' gaps (HookGapTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates). Beta. Each hook body's first gap, by the capability the reader names.
-# 27 hand-written models.
+# 26 hand-written models.
 
 ## Capabilities, by the classes each blocks (alone: the classes it's the last one for)
 
@@ -10,7 +10,6 @@ the simulator's own model (its game class has no hooks: another class's code rea
 queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 3 classes, 1 alone: PhantomBladesPower, TagTeamPower*, UnsettlingLamp
 card costs and keywords (cards' own hooks, Part B3): 2 classes, 1 alone: ChemicalX*, PhantomBladesPower
 a pick: 1 classes, 1 alone: StratagemPower*
-another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionModel.Amount): 1 classes, 1 alone: SurprisePower*
 commands: AutoPlayFromDrawPile: 1 classes, 1 alone: LostLutePower*
 hooks: the hand draw: 1 classes, 1 alone: Pocketwatch*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: TrashToTreasurePower*
@@ -42,7 +41,6 @@ SandpitPower: [its own data: a card or a play kept, a field used directly] After
 SeekingEdgePower: [the simulator's own model (its game class has no hooks: another class's code reads it)] no hooks
 SmoggyPower: [a loop over items (creatures, cards)] AfterCardPlayed: gap: a loop | [a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place)] AfterSideTurnEnd: gap: tests this.Owner.Player.PlayerCombatState.AllCards | [hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...)] ShouldPlay: gap: the simulator runs no read model's ShouldPlay
 StratagemPower: [a pick] AfterShuffle: gap: a pick
-SurprisePower: [another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionModel.Amount)] AfterDeath: gap: sets PowerModel.Target where the reader reads no store
 SurroundedPower: [a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place)] AfterDeath: gap: tests All(this.Owner.CombatState.HittableEnemies, e => e.HasPower<BackAttackLeftPower>()) | [its own data: a card or a play kept, a field used directly] BeforeCardPlayed: gap: tests cardPlay.Target | [queries: a creature's side or presence] BeforePotionUsed: gap: tests target
 SwordSagePower: [hooks: AfterCardEnteredCombat] AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | [commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn)] AfterPowerAmountChanged: gap: the reader can't follow it: a store on another object: CardModel.BaseReplayCount
 TagTeamPower: [queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust)] ModifyCardPlayCount: gap: the value card.Owner.Creature

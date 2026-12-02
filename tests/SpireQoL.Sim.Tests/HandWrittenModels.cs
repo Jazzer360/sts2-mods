@@ -2918,3 +2918,30 @@ public sealed class UnmovablePower : SimModel
         return earlier >= SimEngine.PowerOn(state, owner, ThisPower) ? 1m : 2m;
     }
 }
+
+// ---- round seventy-four: a power made and applied to a creature its death adds (Sim/Models/OutcomeModels.cs), deleted 2026-12-02
+
+/// <summary>An enemy's power whose death sets something off: a warning on a play that can kill it (the base of Infested, Steam Eruption and Surprise).</summary>
+public abstract class DeathSetsOff : SimModel
+{
+    public override OutcomeRule? OutcomeTab(SimState start, SimOutcome now, int owner) => Who.IsEnemy(owner) ? OutcomeRules.KillsIt(owner) : null;
+}
+
+/// <summary>
+/// SurprisePower: its death springs the surprise (AfterDeath: CreatureCmd.Add of a Sneaky Gremlin and a Fat Gremlin, whose HP is a
+/// roll): their creatures (SimEnemy.Spawns) join once the hit is over (SimEngine.Spawn), so later hits and random targets count them.
+/// </summary>
+public sealed class SurprisePower : DeathSetsOff
+{
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
+    {
+        // wasRemovalPrevented || base.Owner != target returns.
+        if (removalPrevented || dead != owner || state.Enemy(owner)?.Spawns is not { } spawns) return;
+        var ordinal = 0;
+        foreach (var spawn in spawns)
+            if (spawn.Source == ThisPower) state.PendingSpawns = state.PendingSpawns.Add(new PendingSpawn(owner, ThisPower, ordinal++));
+    }
+
+    /// <summary>SurprisePower.ShouldStopCombatFromEnding: true (its gremlins come in).</summary>
+    public override bool ShouldStopCombatFromEnding(SimState state, int owner) => true;
+}

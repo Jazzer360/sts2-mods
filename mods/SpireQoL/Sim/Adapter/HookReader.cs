@@ -2003,6 +2003,8 @@ public static class HookReader
             && !member.Name.StartsWith("get_", StringComparison.Ordinal) && !member.Name.StartsWith("set_", StringComparison.Ordinal) && !member.Name.StartsWith('<') && member.Name != ".ctor"
             && member.DeclaringType != _type.Name && !member.Namespace.StartsWith("MegaCrit.Sts2.Core.Commands", StringComparison.Ordinal)
             && !member.Namespace.Contains(".Nodes", StringComparison.Ordinal)
+            // A call reviewed as changing nothing a fight reads (the encounter's reward note: GremlinMercNormal.MarkGoldStolen, decision #458).
+            && !ProgramReader.OtherCallsOutsideTheFight.ContainsKey(ProgramReader.OtherCallKey(_type.Name, member))
             // The game's bindings to its animation engine (SpineAnimationAccess.SetAnimation: Queen's death animation) only show, as the scene's nodes do.
             && !member.Namespace.Contains(".Bindings", StringComparison.Ordinal) && member.Name is not ("Flash" or "InvokeDisplayAmountChanged" or "AssertMutable" or "SetResult" or "Start" or "AwaitUnsafeOnCompleted" or "SetStateMachine" or "SetException")
             && !ShowsOnly(member, depth: 0);
@@ -2139,7 +2141,7 @@ public static class HookReader
                 // monster starts, which the adapter reads with the creature (SimAdapter.SpawnsOf: its HP, its starting powers), so no step here. One set
                 // on a monster no CreatureCmd.Add of this hook adds is a gap.
                 case StoreStep madeStore when madeStore.Field.StartsWith(ProgramReader.MadeMonsterPrefix, StringComparison.Ordinal):
-                    if (_hook != "AfterDeath" || !AddsMadeMonster(madeStore.Field)) throw new Gap(ReaderCapability.MonsterStateSet, $"gap: sets {madeStore.Field[ProgramReader.MadeMonsterPrefix.Length..]} on a monster it doesn't add as it dies");
+                    if (_hook != "AfterDeath" || !AddsMadeMonster(madeStore.Field) && !SetsUpPowerForAddedCreature(madeStore.Field)) throw new Gap(ReaderCapability.MonsterStateSet, $"gap: sets {madeStore.Field[ProgramReader.MadeMonsterPrefix.Length..]} on a monster it doesn't add as it dies");
                     return Array.Empty<HookStep>();
                 // A property its owner's monster's method sets on its own creature (Steam Eruption's base.Creature.HpDisplay), or a power on its owner
                 // (Hardened Shell's base.Owner.HpDisplay): one that only shows (ShownOnly) is no step; any other is a gap.
@@ -2166,6 +2168,9 @@ public static class HookReader
                     return new[] { Data(data) with { When = Condition(step.Condition) } };
                 case LoopStep loop:
                 {
+                    // A loop over items setting up the powers a creature its death adds starts with (Surprise's Heist on its Fat Gremlin for each Thievery
+                    // instance of its owner's, decision #458): what the adapter reads with that creature (SimAdapter.SpawnsOf's starting powers), no step.
+                    if (loop.Items != null && SetsUpAddedCreature(loop)) return Array.Empty<HookStep>();
                     // A kill of each creature of a list the code works out (DoomPower.DoomKill's foreach over GetDoomedCreatures: CreatureCmd.Kill of each
                     // one not dead yet, beside what only shows), then the hook its code tells that list (Hook.AfterDiedToDoom): KillEachStep.
                     if (loop.Items is { } killedItems && KillsEach(loop) && CreatureList(killedItems) is { } killed)
@@ -2370,6 +2375,51 @@ public static class HookReader
         }
 
         /// <summary>
+        /// A property set on a power the hook makes first (Surprise's heistPower.Target, "Made.HeistPower.Target") that a PowerCmd.Apply of this AfterDeath
+        /// gives a creature the death adds (AppliesToAddedCreature): that creature's starting power, read by the adapter with it. Heist's Target says whose
+        /// gold its death gives back, after the fight.
+        /// </summary>
+        private bool SetsUpPowerForAddedCreature(string field)
+        {
+            var power = field[ProgramReader.MadeMonsterPrefix.Length..field.LastIndexOf('.')];
+            return _hook == "AfterDeath" && _body != null && _body.All().OfType<CommandStep>().Any(command => command.Command.FullName == "PowerCmd.Apply"
+                && command.Command.GenericArguments.Count == 0 && command.Values.Count > 1 && ProgramReader.MadeModel(command.Values[1]) == power && AppliesToAddedCreature(command));
+        }
+
+        /// <summary>
+        /// A loop whose body applies powers to a creature the death adds (AppliesToAddedCreature) and otherwise only sets up the power it applies or keeps
+        /// locals (a sum of what it gave: Surprise's totalStolen); it adds no creature itself.
+        /// </summary>
+        private bool SetsUpAddedCreature(LoopStep loop)
+        {
+            var applies = false;
+            foreach (var step in loop.Body)
+                switch (step)
+                {
+                    case CommandStep { Command.FullName: "PowerCmd.Apply" } apply when AppliesToAddedCreature(apply):
+                        applies = true;
+                        break;
+                    case StoreStep made when made.Field.StartsWith(ProgramReader.MadeMonsterPrefix, StringComparison.Ordinal) && SetsUpPowerForAddedCreature(made.Field):
+                    case DataStep local when local.Data.StartsWith(ProgramReader.LocalPrefix, StringComparison.Ordinal):
+                        break;
+                    default:
+                        return false;
+                }
+            return applies;
+        }
+
+        /// <summary>
+        /// A PowerCmd.Apply, in an AfterDeath, to a creature its code made (CombatState.CreateCreature) and adds in the same body (CreatureCmd.Add of that
+        /// local: Surprise's Fat Gremlin, decision #458): the adapter reads it as that creature's starting power (SimAdapter.SpawnsOf, decision #346).
+        /// </summary>
+        private bool AppliesToAddedCreature(CommandStep apply)
+        {
+            if (_hook != "AfterDeath" || _body == null || SimAdapter.MadeTarget(apply) is not { } made) return false;
+            return _body.All().OfType<CommandStep>().Any(command => command.Command.FullName == "CreatureCmd.Add" && command.Values.Count > 0
+                && command.Values[0] is StoredValue added && ProgramReader.LocalKey(added) == made);
+        }
+
+        /// <summary>
         /// A counter loop's bound: what its test compares the counter with (i &lt; n, (decimal)i &lt; n through Decimal's operator), and whether it
         /// includes it (&lt;=); null for any other test.
         /// </summary>
@@ -2419,6 +2469,9 @@ public static class HookReader
                 return _told.Contains(command) ? null : throw new Gap(ReaderCapability.CommandNotTranslated, $"gap: tells {member.FullName} itself");
             // A command that changes nothing a simulation follows (MonsterModel.OnDieToDoom: a monster's looks as Doom kills it).
             if (SimAdapter.CommandsOutsideTheFight.ContainsKey(member.FullName)) return null;
+            // A power applied to a creature its owner's death makes before adding it (Surprise's Heist on its Fat Gremlin, decision #458): how that creature
+            // joins, which the adapter reads with it (SimAdapter.SpawnsOf: its starting powers), so no step here.
+            if (member.FullName == "PowerCmd.Apply" && AppliesToAddedCreature(command)) return null;
             switch (member.FullName)
             {
                 case "CreatureCmd.GainBlock":

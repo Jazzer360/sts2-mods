@@ -36,7 +36,7 @@ public static partial class SimAdapter
     /// The creature a PowerCmd.Apply gives its power to, when it's one the code made itself (a local of CombatState.CreateCreature: Surprise's
     /// fatGremlin), by that local's key (ProgramReader.LocalKey); null for any other target.
     /// </summary>
-    private static string? MadeTarget(CommandStep apply)
+    internal static string? MadeTarget(CommandStep apply)
     {
         var at = apply.Command.GenericArguments.Count == 1 ? 1 : 2; // Apply<T>(context, target, ...); Apply(context, power, target, ...)
         return at < apply.Values.Count && apply.Values[at] is StoredValue { Value: QueryValue { Name: "CreateCreature" } } made ? ProgramReader.LocalKey(made) : null;

@@ -106,14 +106,7 @@ public class FeralParityTests
     private static string Outcome(int index)
     {
         var (start, before, last) = Scenario(index);
-        var state = start;
-        if (before.Count > 0)
-        {
-            var script = new SimScript { Name = "before" };
-            foreach (var play in before) script.Actions.AddRange(SimScript.Of(play).Actions);
-            SimEngine.RunScriptTo(start, script, out var after, out _);
-            state = Assert.Single(after);
-        }
+        var state = PlayedBoard.After(start, before);
         var text = new StringBuilder(string.Join(", ", before.Select(play => play.Name)) + " then " + last.Name + ": ");
         var outcome = SimEngine.Run(state, last);
         var baseline = SimEngine.Run(state);

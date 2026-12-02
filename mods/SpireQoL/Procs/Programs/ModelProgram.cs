@@ -643,6 +643,18 @@ public static class ProgramReader
     };
 
     /// <summary>
+    /// The calls of another of the game's objects' own methods a model's code makes that change nothing a fight reads, each reviewed from that method's
+    /// code (decision #458), as OtherStoresOutsideTheFight's stores: no step. Keyed by OtherCallKey ("Writer: Class.Method").
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> OtherCallsOutsideTheFight = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["SurprisePower: GremlinMercNormal.MarkGoldStolen"] = "the encounter's note that its gold was stolen (GoldWasStolen = true), read by its CalculateGoldProportion: the gold reward's share after the fight",
+    };
+
+    /// <summary>A call of another object's method's key among the reviewed ones: the class whose code makes it, and the method's class and name.</summary>
+    public static string OtherCallKey(string writer, CodeMember method) => writer + ": " + method.DeclaringType + "." + method.Name;
+
+    /// <summary>
     /// What a monster does to its own move rules or itself through its base class (MonsterModel.SetMoveImmediate: Queen's Enrage when her
     /// Amalgam dies): an instance method of MonsterModel that isn't a question, a property or a show. A step like a command, named by its
     /// class and method.
@@ -1139,8 +1151,9 @@ public static class ProgramReader
                 }
                 // A property a monster's code sets on a power or a monster it makes before applying or adding it ((SandpitPower)ModelDb.Power<SandpitPower>()
                 // .ToMutable(), then sandpitPower.Target = target: The Insatiable's Liquify): a store, "Made.SandpitPower.Target", of the made model's set-up,
-                // whose PowerCmd.Apply of a power made first is a named gap (MoveStepGaps).
-                if (IsMonsterModel && member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal)
+                // whose PowerCmd.Apply of a power made first is a named gap (MoveStepGaps). A power's code too (Surprise's heistPower.Target, the Heist
+                // its death gives the Fat Gremlin it adds: decision #458), which the hook reader reads with that Apply or names as a gap.
+                if ((IsMonsterModel || IsPowerOrRelic) && member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal)
                     && MadeModel(flow.ReceiverValue(i, arguments: 1)) is { } madeModel)
                 {
                     into.Add(new StoreStep(instruction.Offset, MadeMonsterPrefix + madeModel + "." + member.Name[4..], flow.ArgumentValues(i, member)[0]) { Condition = condition });

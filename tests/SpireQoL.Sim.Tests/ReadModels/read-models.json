@@ -52321,6 +52321,81 @@
     "HelpsOwner": false
   },
   {
+    "Name": "SurprisePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "SpawnStep",
+            "At": 396,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0026",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0039",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              }
+            }
+          },
+          {
+            "$kind": "SpawnStep",
+            "At": 496,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0026",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0039",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ShouldStopCombatFromEnding",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookConstant",
+          "Value": 1
+        }
+      }
+    ],
+    "HelpsOwner": false,
+    "Outcome": "KillsIt"
+  },
+  {
     "Name": "Swift",
     "Kind": "Enchantment",
     "Hooks": [
