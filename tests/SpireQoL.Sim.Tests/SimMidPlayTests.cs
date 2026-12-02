@@ -18,7 +18,7 @@ public class SimMidPlayTests
         // knocks the arrow out (ImpaledPower.AfterDamageReceived) and with it Impaled, so the third hit loses the bonus: 6, 6, 4.
         var state = new SimState { Enemies = { E(id: 1, hp: 100) } };
         state.You.Powers = state.You.Powers.With(PowerId.SerratedArrows, amount: 50);
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 1, data: 2);
+        ScriptBuilder.Impale(state, enemyId: 1, applier: Who.You, arrows: 1, hitCounter: 2);
         var after = Assert.Single(ScriptBuilder.After(state, ScriptBuilder.Play(ScriptBuilder.Card("Flurry"), target: 1, plays: 1, ScriptBuilder.Attack(baseDamage: 4, hits: 3))));
         Assert.Equal(84, after.Enemy(id: 1)!.Hp);
         Assert.Equal(1, after.You.Arrows);
@@ -61,7 +61,7 @@ public class SimMidPlayTests
         // the arrow, then 5; the other takes 5 twice.
         var state = new SimState { Enemies = { E(id: 1, hp: 50), E(id: 2, hp: 50) } };
         state.You.Powers = state.You.Powers.With(PowerId.SerratedArrows, amount: 100);
-        state.Enemies[1].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 1, data: 1);
+        ScriptBuilder.Impale(state, enemyId: 2, applier: Who.You, arrows: 1, hitCounter: 1);
         var after = Assert.Single(ScriptBuilder.After(state, ScriptBuilder.Play(ScriptBuilder.Card("Cleave"), target: Who.None, plays: 1, ScriptBuilder.Attack(baseDamage: 5, hits: 2, mode: SimPlay.Target.All))));
         Assert.Equal(40, after.Enemy(id: 1)!.Hp);
         Assert.Equal(35, after.Enemy(id: 2)!.Hp);

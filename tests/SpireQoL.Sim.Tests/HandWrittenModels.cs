@@ -3138,3 +3138,71 @@ public sealed class SmoggyPower : ProcModel
     public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play) =>
         Mine(play, owner) && play.Card.Type == SimCardType.Skill ? Fire(state, owner) : One(state);
 }
+// ---- round eighty-two: Impaled, one copy per applier with its own arrows (Sim/Models/ProcPowerModels.cs), deleted 2026-12-02. They kept your arrows as
+// Impaled's amount and its hit counter as its Data, and a teammate's as the simulator's own ImpaledPowerOther; SimEngine.TakeArrows is kept with them.
+
+/// <summary>
+/// ImpaledPower (yours, on an enemy: Amount = your arrows in it, Data = its HitCounter): every third powered hit from a card of yours knocks an
+/// arrow out (v0.114.0: source.Owner.Creature == Applier, whoever deals it: Osty's hits from your cards count, a hit from no card doesn't) (AfterDamageReceived: the counter starts over at 3), and its death lets all of them go (AfterDeath). Each comes back to
+/// you and sets off AfterArrowDislodged, once the hit is over.
+/// </summary>
+public sealed class ImpaledPower : SimModel
+{
+    /// <summary>The hits each arrow takes to come loose (ImpaledPower's HitCounter, CanonicalVars).</summary>
+    private const int HitsPerArrow = 3;
+    public override void AfterDamageReceived(SimState state, int owner, DamageEvent hit)
+    {
+        if (hit.Target != owner || hit.Dealer == null || hit.Card == null || state.CurrentPlay is not { Owner: Who.You } || !hit.Props.IsPoweredAttack()) return;
+        var powers = SimEngine.PowersOf(state, owner);
+        if (powers[ThisPower] <= 0) return;
+        var counter = powers.DataOf(ThisPower) - 1;
+        if (counter > 0) { SimEngine.SetPowers(state, owner, powers.With(ThisPower, powers[ThisPower], counter)); return; }
+        SimEngine.SetPowers(state, owner, powers.With(ThisPower, powers[ThisPower], data: HitsPerArrow));
+        HandWrittenArrows.TakeArrows(state, owner, count: 1);
+        SimEngine.Raise(state, CardEvent.ArrowDislodged, Who.You);
+    }
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
+    {
+        var arrows = SimEngine.PowerOn(state, owner, ThisPower);
+        if (dead != owner || arrows <= 0) return;
+        HandWrittenArrows.TakeArrows(state, owner, arrows);
+        SimEngine.Raise(state, CardEvent.ArrowDislodged, Who.You, arrows);
+    }
+}
+
+/// <summary>
+/// Teammates' Impaled on an enemy ("ImpaledPowerOther": Data holds each teammate's arrows in it, 4 bits per teammate index). Your
+/// hits don't count it down (ImpaledPower.AfterDamageReceived: only its applier's hits), but the enemy's death lets every arrow go
+/// (AfterDeath): back to each teammate, each through AfterArrowDislodged (their Twine, their Yah).
+/// </summary>
+public sealed class TeammatesImpaledPower : SimModel
+{
+    public override string Name => "ImpaledPowerOther";
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
+    {
+        if (dead != owner) return;
+        var powers = SimEngine.PowersOf(state, owner);
+        var bits = powers.DataOf(ThisPower);
+        SimEngine.SetPowers(state, owner, powers.Without(ThisPower));
+        for (var teammateIndex = 0; teammateIndex < state.Teammates.Count && bits != 0; teammateIndex++, bits >>= 4)
+        {
+            var arrows = bits & 15;
+            if (arrows == 0 || state.Teammates[teammateIndex].Hp <= 0) continue;
+            state.MutableTeammate(teammateIndex).Arrows += arrows;
+            SimEngine.Raise(state, CardEvent.ArrowDislodged, Who.Teammate(teammateIndex), arrows);
+        }
+    }
+}
+
+/// <summary>SimEngine.TakeArrows as the hand-written Impaled used it (deleted with it).</summary>
+internal static class HandWrittenArrows
+{
+    /// <summary>Takes arrows out of an enemy's Impaled (gone with the last) and gives them back to you.</summary>
+    public static void TakeArrows(SimState state, int enemy, int count)
+    {
+        var powers = SimEngine.PowersOf(state, enemy);
+        var left = powers[PowerId.Impaled] - count;
+        SimEngine.SetPowers(state, enemy, left > 0 ? powers.With(PowerId.Impaled, left) : powers.Without(PowerId.Impaled));
+        state.You.Arrows += count;
+    }
+}

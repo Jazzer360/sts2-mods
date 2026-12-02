@@ -433,11 +433,12 @@ public static class ProgramEvaluator
                 return false;
             if (query.Name is "CreatureIsImpaledByArrow" or "CreatureIsImpaledByPlayersArrow")
             {
-                var yours = Fool.ImpaledBy(target, owner.Creature);
-                var teammate = query.Name == "CreatureIsImpaledByArrow"
-                               && target.Powers.Any(power => power.GetType().Name == nameof(MegaCrit.Sts2.Core.Models.Powers.ImpaledPower) && power.Applier != owner.Creature);
-                var plays = SpireQoL.Sim.SimEngine.PlaysStartingImpaled(teammate, yours == null ? 0 : Fool.ArrowsIn(yours), yours == null ? 3 : Fool.HitCounter(yours),
-                    HitsOnTarget(context), board.PlaysBefore + 1);
+                // Each player's copy of Impaled on it, as its reading keeps them (decision #477): yours counts down with your hits; a teammate's keeps it
+                // Impaled whatever you hit.
+                var copies = SpireQoL.Sim.SimReaders.ImpaledCopies(target);
+                var yours = copies.Where(copy => copy.Applier == owner.Creature).Select(copy => ((int Arrows, int HitCounter)?)(copy.Arrows, copy.HitCounter)).FirstOrDefault();
+                var teammate = query.Name == "CreatureIsImpaledByArrow" && copies.Any(copy => copy.Applier != owner.Creature);
+                var plays = SpireQoL.Sim.SimEngine.PlaysStartingImpaled(teammate, yours?.Arrows ?? 0, Math.Max(1, yours?.HitCounter ?? 3), HitsOnTarget(context), board.PlaysBefore + 1);
                 return plays > board.PlaysBefore;
             }
         }

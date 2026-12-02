@@ -424,7 +424,7 @@ public class ProcModelTests
         var shot = Play(Card("QuickShot"), target: 0, plays: 1, new ShootAction(), Attack(baseDamage: 5), new ImpaleAction());
         var after = One(state, shot);
         Assert.Equal(100 - 5 - 4, after.Enemy(id: 0)!.Hp);
-        Assert.Equal((1, 3), (after.Enemy(id: 0)!.Powers[PowerId.Impaled], after.Enemy(id: 0)!.Powers.DataOf(PowerId.Impaled)));
+        Assert.Equal((1, 3), ScriptBuilder.ImpaledBy(after, enemyId: 0, applier: Who.You));
         Assert.Equal(0, after.You.Arrows);
         state.You.Arrows = 0;
         Assert.Equal(95, One(state, shot).Enemy(id: 0)!.Hp);
@@ -432,12 +432,12 @@ public class ProcModelTests
         // Recall pulls both arrows out: Yah once a turn, Twine per arrow; the arrows come back.
         var branch = Power(State(), PowerId.Yah, amount: 1);
         Relic(branch, RelicId.Twine, vars: ("Block", 2));
-        branch.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 2, data: 3);
+        ScriptBuilder.Impale(branch, enemyId: 0, applier: Who.You, arrows: 2, hitCounter: 3);
         var recalled = One(branch, Play(Card("Recall", SimCardType.Skill), target: 0, plays: 1, new DislodgeAllAction()));
         Assert.Equal(1, recalled.Fired["YahPower"]);
         Assert.Equal(4, recalled.You.Block);
         Assert.Equal(2, recalled.You.Arrows);
-        Assert.False(recalled.Enemy(id: 0)!.Powers.Has(PowerId.Impaled));
+        Assert.False(SimEngine.IsImpaled(recalled, enemy: 0));
     }
 
     [Fact]
@@ -471,23 +471,23 @@ public class ProcModelTests
     public void EveryThirdPoweredHitKnocksAnArrowOutAndADeathLetsThemAllGo()
     {
         var state = Relic(State(hp: 100), RelicId.Twine, vars: ("Block", 2));
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 2, data: 2);
+        ScriptBuilder.Impale(state, enemyId: 0, applier: Who.You, arrows: 2, hitCounter: 2);
         var after = One(state, Play(Card("Flurry"), target: 0, plays: 1, Attack(baseDamage: 1, hits: 4)));
         // Hit 2 knocks one out (counter 2 -> 0, back to 3); hits 3 and 4 count it down to 1.
-        Assert.Equal((1, 1), (after.Enemy(id: 0)!.Powers[PowerId.Impaled], after.Enemy(id: 0)!.Powers.DataOf(PowerId.Impaled)));
+        Assert.Equal((1, 1), ScriptBuilder.ImpaledBy(after, enemyId: 0, applier: Who.You));
         Assert.Equal(2, after.You.Block);
         Assert.Equal(1, after.You.Arrows);
         // A kill lets every arrow go.
         var kill = WithBystander(State(hp: 5)); // the fight goes on
         Relic(kill, RelicId.Twine, vars: ("Block", 2));
-        kill.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 2, data: 3);
+        ScriptBuilder.Impale(kill, enemyId: 0, applier: Who.You, arrows: 2, hitCounter: 3);
         var killed = One(kill, Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 9)));
         Assert.Equal(4, killed.You.Block);
         Assert.Equal(2, killed.You.Arrows);
         // The last enemy's death ends the fight: Hook.AfterArrowDislodged reaches no one then, so Twine gives nothing (decision #301).
         var last = State(hp: 5);
         Relic(last, RelicId.Twine, vars: ("Block", 2));
-        last.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 2, data: 3);
+        ScriptBuilder.Impale(last, enemyId: 0, applier: Who.You, arrows: 2, hitCounter: 3);
         Assert.Equal(0, One(last, Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 9))).You.Block);
     }
 
@@ -498,9 +498,9 @@ public class ProcModelTests
         // source.Owner.Creature == Applier): Osty's three hits from your card knock an arrow out (before v0.114.0 only its applier's own hits did).
         var state = State(hp: 100);
         state.You.WithOsty(hp: 10);
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 2, data: 3);
+        ScriptBuilder.Impale(state, enemyId: 0, applier: Who.You, arrows: 2, hitCounter: 3);
         var after = One(state, Play(Card("Squeeze"), target: 0, plays: 1, Attack(baseDamage: 1, hits: 3) with { ByOsty = true }));
-        Assert.Equal((1, 3), (after.Enemy(id: 0)!.Powers[PowerId.Impaled], after.Enemy(id: 0)!.Powers.DataOf(PowerId.Impaled)));
+        Assert.Equal((1, 3), ScriptBuilder.ImpaledBy(after, enemyId: 0, applier: Who.You));
         Assert.Equal(1, after.You.Arrows);
     }
 
@@ -1049,14 +1049,14 @@ public class ProcModelTests
     }
 }
 
-/// <summary>Teammates' arrows (ImpaledPowerOther): your hits don't knock them loose, but a kill gives them back (their Twine).</summary>
+/// <summary>Teammates' arrows (their copy of Impaled: decision #477): your hits don't knock them loose, but a kill gives them back (their Twine).</summary>
 public class TeammateArrowTests
 {
     [Fact]
     public void AKillGivesATeammatesArrowsBackAndTheirTwineBlocks()
     {
         var state = new SimState { Enemies = { Enemy(id: 0, hp: 5), new SimEnemy { Id = 1, Name = "E1", Hp = 50, Hits = new() { 10 } } } };
-        state.Enemies[0].Powers = PowerSet.Empty.With(new PowerId("ImpaledPowerOther"), amount: 2, data: 2); // teammate 0: 2 arrows
+        ScriptBuilder.Impale(state, enemyId: 0, applier: Who.Teammate(teammateIndex: 0), arrows: 2, hitCounter: 3);
         var mate = new SimPlayer { Hp = 40 };
         mate.Relics = mate.Relics.With(RelicId.Twine, amount: 0, data: 1);
         state.Teammates.Add(mate);
@@ -1068,7 +1068,7 @@ public class TeammateArrowTests
         var kill = Assert.Single(After(state, Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 6))));
         Assert.Equal(6, kill.Teammates[0].Block);
         Assert.Equal(2, kill.Teammates[0].Arrows);
-        Assert.False(kill.Enemy(id: 0)!.Powers.Has(new PowerId("ImpaledPowerOther")));
+        Assert.False(SimEngine.IsImpaled(kill, enemy: 0));
     }
 
 }

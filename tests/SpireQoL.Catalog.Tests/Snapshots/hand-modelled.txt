@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 41 engine rules naming 226 game methods; 3 adapter rules; 21 hand-written models.
+# 41 engine rules naming 231 game methods; 3 adapter rules; 19 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -70,9 +70,9 @@ Auto-plays: from the top of the draw pile, from the hand at the turn's end, the 
 Orbs: the slots, a channel into them (the front one evoked when they're full), an evoke out of them, the passives' order at the turn's end, TriggerPassive's count and its loop, a random orb, and the orb hooks' pipelines; an orb's damage and block as its code's commands run them (each orb's own Passive, Evoke and values are read from its code, and Focus, Infused Core, Thunder and Gold-Plated Cables from theirs: decision #214)
   game: OrbCmd.Channel, OrbCmd.Evoke, OrbCmd.EvokeLast, OrbCmd.EvokeNext, OrbCmd.Passive, OrbCmd.AddSlots, OrbCmd.RemoveSlots, OrbQueue.BeforeTurnEnd, OrbModel.GetRandomOrb, OrbModel.TriggerPassive, OrbModel.ModifyOrbValue, Hook.ModifyOrbValue, Hook.AfterOrbChanneled, Hook.AfterOrbEvoked, Hook.ModifyOrbPassiveTriggerCount, Hook.AfterModifyingOrbPassiveTriggerCount
   simulator: SimEngine.FreshOrb, SimEngine.ChannelOrb, SimEngine.ChannelKind, SimEngine.RunOrb, SimEngine.Evoke, SimEngine.EvokeLast, SimEngine.OrbPassives, SimEngine.RunOrbPassive, SimEngine.ChangeFocus, SimEngine.OrbValue, SimEngine.OrbValuesAgain, SimEngine.OrbDamage, SimEngine.OrbHits, SimEngine.OrbDamageAt, SimEngine.DeathsOfTheHit, SimEngine.DeathWaits, SimEngine.OrbBlock
-Arrows: shot, impaled, knocked loose (a shot at a dead target keeps its arrow: ArrowCmd.ShootArrowAtTarget retrieves it)
-  game: ArrowCmd.ShootArrowAtTarget (beta only), ArrowCmd.ImpaleTarget (beta only), ArrowCmd.DislodgeArrow (beta only), ArrowCmd.RetrieveArrow (beta only), Hook.AfterArrowShot (beta only), Hook.AfterArrowImpaled (beta only), Hook.AfterArrowDislodged (beta only)
-  simulator: SimEngine.IsImpaled, SimEngine.RunShoot, SimEngine.RunImpale, SimEngine.RunDislodgeAll, SimEngine.Dislodge, SimEngine.PlaysStartingImpaled, SimEngine.TakeArrows
+Arrows: shot, impaled into the shooter's copy of Impaled (read from its code: decision #477), knocked loose back to their owner (a shot at a dead target keeps its arrow: ArrowCmd.ShootArrowAtTarget retrieves it)
+  game: ArrowCmd.ShootArrowAtTarget (beta only), ArrowCmd.ImpaleTarget (beta only), ArrowCmd.DislodgeArrow (beta only), ArrowCmd.RetrieveArrow (beta only), ArrowCmd.CreatureIsImpaledByArrow (beta only), ArrowCmd.CreatureIsImpaledByPlayersArrow (beta only), ImpaledPower.AddArrow (beta only), ImpaledPower.RemoveFirstArrow (beta only), ImpaledPower.RemoveIfNoArrows (beta only), Hook.AfterArrowShot (beta only), Hook.AfterArrowImpaled (beta only), Hook.AfterArrowDislodged (beta only)
+  simulator: SimEngine.IsImpaled, SimEngine.IsImpaledBy, SimEngine.ImpaledRead, SimEngine.RunShoot, SimEngine.RunImpale, SimEngine.RunDislodgeAll, SimEngine.DislodgeArrow, SimEngine.PlaysStartingImpaled
 Osty: the HP he loses for his player, his result in the fight's log and told to the damage hooks (after his player's on beta, before it on main); a summon (his max HP raised and a heal, a revive, a first summon adding him with Die For You, its hooks), a heal of him or a player, and a player's max HP raised and a heal (CreatureCmd.GainMaxHp: decision #335)
   game: Hook.AfterCurrentHpChanged, Hook.ModifyUnblockedDamageTarget, Hook.ShouldCreatureBeRemovedFromCombatAfterDeath, Creature.RemoveAllPowersAfterDeath, OstyCmd.Summon, Hook.ModifySummonAmount, Hook.AfterSummon, Hook.AfterOstyRevived, CreatureCmd.GainMaxHp, CreatureCmd.SetMaxHp, PlayerCmd.AddPet, CombatHistory.Summoned
   simulator: SimEngine.OstyLoses, SimEngine.OstyDrops, SimEngine.OstyId, SimEngine.TellOstyHit, SimEngine.RecordOstyHit, SimEngine.OstyDeath, SimEngine.PetDied, SimEngine.Summon, SimEngine.RunSummon, SimEngine.HealOsty, SimEngine.RunHeal, SimEngine.GainMaxHp, SimEngine.RunGainMaxHp
@@ -148,10 +148,6 @@ DampenPower: DampenPower.AfterApplied, DampenPower.AfterDeath, DampenPower.After
   model: AfterDeath, AfterRemoved
 ImitationLearningPower: ImitationLearningPower.AfterCardPlayed, ImitationLearningPower.BeforeCardPlayed, ImitationLearningPower.InitInternalData
   model: AfterCardPlayed
-ImpaledPower: ImpaledPower.AfterApplied (beta only), ImpaledPower.AfterDamageReceived (beta only), ImpaledPower.AfterDeath (beta only), ImpaledPower.InitInternalData (beta only)
-  model: AfterDamageReceived, AfterDeath
-ImpaledPowerOther: no game class by its name (the simulator's own)
-  model: AfterDeath
 PaelsEye: PaelsEye.AfterCombatEnd, PaelsEye.AfterObtained, PaelsEye.AfterSideTurnStart, PaelsEye.AfterTakingExtraTurn, PaelsEye.BeforeCardPlayed, PaelsEye.BeforeSideTurnEndEarly, PaelsEye.ShouldTakeExtraTurnEarly (beta only)
   model: BeforeCardPlayed, BeforeSideTurnEndEarly, MayActOnTheEnemiesSide, ShouldTakeExtraTurnEarly
 PaelsTears: PaelsTears.AfterCombatEnd, PaelsTears.AfterSideTurnStart, PaelsTears.BeforeSideTurnEnd

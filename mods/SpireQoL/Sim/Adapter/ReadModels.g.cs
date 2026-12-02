@@ -177,6 +177,7 @@ public static partial class ReadModels
         RelicId.HistoryCourse.Name,
         PowerId.Honing.Name,
         PowerId.Imbalanced.Name,
+        PowerId.Impaled.Name,
         PowerId.Inferno.Name,
         PowerId.Infested.Name,
         PowerId.InfiniteBlades.Name,

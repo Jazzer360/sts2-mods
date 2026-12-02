@@ -12,9 +12,16 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class ReadModelParityTests
 {
+    /// <summary>
+    /// The simulator's own models with no game class by their name, folded into the read model of the class whose state they kept apart (decision #477:
+    /// ImpaledPowerOther, a teammate's arrows in an enemy, now each applier's copy of Impaled): no read model of their name to compare them with; that
+    /// class's own parity recording holds what they did (ImpaledParityTests).
+    /// </summary>
+    private static readonly Dictionary<string, string> FoldedInto = new(StringComparer.Ordinal) { ["ImpaledPowerOther"] = PowerId.Impaled.Name };
+
     private static readonly Dictionary<string, SimModel> HandWritten = typeof(ReadModelParityTests).Assembly.GetTypes()
         .Where(type => type.Namespace == typeof(HandWritten.StrengthPower).Namespace && !type.IsAbstract && typeof(SimModel).IsAssignableFrom(type))
-        .Select(type => (SimModel)Activator.CreateInstance(type)!).ToDictionary(model => model.Name, StringComparer.Ordinal);
+        .Select(type => (SimModel)Activator.CreateInstance(type)!).Where(model => !FoldedInto.ContainsKey(model.Name)).ToDictionary(model => model.Name, StringComparer.Ordinal);
 
     /// <summary>
     /// Crossings reviewed (a read model's tab is crossed by whose side it helps: decision #198): the model, and why its crossing differs from the
@@ -74,6 +81,7 @@ public class ReadModelParityTests
         ["DoubleDamagePower.AfterSideTurnEnd"] ="PowerCmd.Decrement(this) when its owner takes part: it goes down as your turn ends. After it no card of yours plays this turn (the auto-plays come before), so no damage it doubles is left: no prediction changes",
         ["BurrowedPower.AfterRemoved"] = "CreatureCmd.LoseBlock(new BlockingPlayerChoiceContext(), oldOwner, 999999999m, null): its old owner's block goes as it goes (decision #288), where the hand-written model ran nothing (AfterRemoved was classed as outside fights). Its one removal is its AfterBlockBroken's, on a block already broken: no prediction changes",
         ["ConsumingShadowPower.AfterSideTurnEnd"] = "OrbCmd.EvokeLast(choiceContext, base.Owner.Player) its amount of times while its owner has orbs: the same evokes, logged as it acting (an evoke is a command, as a channel is: decision #291), where the hand-written model logged nothing. It has no tab (no Proc Tags row) and its turn-end evokes are after the play, which the play check doesn't hold: nothing shown changes",
+        ["ImpaledPower.AfterDeath"] = "every arrow pulled out while its applier lives, then PowerCmd.Remove(this) (decision #477): the same arrows back, kept as a copy per applier with its own count and hit counter where the hand-written model kept your arrows as the power's amount and the counter as its Data (a teammate's as ImpaledPowerOther), so the branch keys differ; ImpaledParityTests holds the two to the same arrows, block, enemies and tabs on 300 generated fights",
         ["CoveredPower.AfterApplied"] = "PowerCmd.Apply<InterceptPower>(base.Applier, 1, base.Owner) where its applier has none, then InterceptPower.AddCoveredCreature(base.Owner) on that Intercept (its own !Contains test: PowerListStep, decision #451): the same Intercept and count, kept as a copy of Covered per application with its applier and as the Intercept's list of the creatures it covers, where the hand-written model kept its coverers as bits in Covered's Data, so the branch keys differ; its Apply logs a firing (a read model's acting step). It has no tab: nothing shown changes. CoveredParityTests holds the two to the same HP, Intercept, count and Covered on 300 generated fights",
         ["CoveredPower.AfterDeath"] = "!wasRemovalPrevented && creature == base.Applier: PowerCmd.Remove(this), its AfterRemoved then read (decision #454), where the hand-written model kept it. A coverer's death in the enemies' turn now takes the cover off, as the game does (SimEngine.PlayerDeaths: CoveredDeathTests; CoveredParityTests' recording says which of its scenarios changed)",
         ["TagTeamPower.AfterApplied"] = "no AfterApplied in its code: an instanced power's application lands as a copy of its own with its applier (PowerCopies.EachApplication, decision #461), where the hand-written model kept each applier's amount in 4 bits of its Data, so the branch keys differ. TagTeamParityTests holds the two to the same plays, enemies and copies on 300 generated fights",
@@ -416,8 +424,8 @@ public class ReadModelParityTests
         if (CounterFields.TryGetValue(model.Name, out var counter))
             foreach (var (field, value) in counter.Fields) SimEngine.SetField(state, owner, model.HasCopies ? model.CopyFieldKey(1, field) : model.FieldKey(field), value);
         // The powers and relics its code asks other creatures about (creature.HasPower<T>(), Player.GetRelic<T>()), on enemy 1 and the teammate
-        // (a dealer, a target; a relic on both players), so each question is asked of a creature with it and of one without; Impaled also as a teammate's arrows (the
-        // simulator's ImpaledPowerOther) on enemy 0.
+        // (a dealer, a target; a relic on both players), so each question is asked of a creature with it and of one without; Impaled also as a teammate's copy (its
+        // arrows: decision #477) on enemy 0.
         foreach (var fact in model.Spec.Values().OfType<HookFactValue>())
         {
             if (fact is { Fact: HookFact.CreatureHasPower or HookFact.CreaturePowerAmount, Of: { } power })
@@ -426,7 +434,7 @@ public class ReadModelParityTests
                 var kinds = OwnerBoardFile.KindsOf(power);
                 foreach (var holder in new[] { 1, Who.Teammate(0) }.Where(holder => kinds.Contains(Who.IsEnemy(holder) ? OwnerBoardFile.Enemy : OwnerBoardFile.Player)))
                     SimEngine.SetPowers(state, holder, SimEngine.PowersOf(state, holder).With(new PowerId(power), amount: 2, data: 0));
-                if (power == PowerId.Impaled.Name) SimEngine.SetPowers(state, 0, SimEngine.PowersOf(state, 0).With(SimEngine.ImpaledOther, amount: 1, data: 0));
+                if (power == PowerId.Impaled.Name) ScriptBuilder.Impale(state, enemyId: 0, applier: Who.Teammate(0), arrows: 1, hitCounter: 3);
             }
             if (fact is { Fact: HookFact.CreatureHasRelic, Of: { } relic })
                 foreach (var holder in new[] { Who.You, Who.Teammate(0) }) SimEngine.SetRelics(state, holder, SimEngine.RelicsOf(state, holder).With(new RelicId(relic), amount: 0, data: 0));

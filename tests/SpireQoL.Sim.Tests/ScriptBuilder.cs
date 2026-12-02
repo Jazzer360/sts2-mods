@@ -1,3 +1,5 @@
+using Xunit;
+
 namespace SpireQoL.Sim.Tests;
 
 /// <summary>Builds simulator scripts for tests (docs/SIMULATOR.md): a card play with its body actions, and the states they leave.</summary>
@@ -42,6 +44,44 @@ internal static class ScriptBuilder
         var key = PowerId.WitheringPresence.Name + "@" + copy.ToString(System.Globalization.CultureInfo.InvariantCulture);
         SimEngine.SetFields(state, enemyId, fields.With(key, amount: 6, DataCreature.Of(enemyId))
             .With(key + "." + HookField.VarPrefix + "CardsLeft", cardsLeft).With(key + ".Target.Player", aimedAt));
+    }
+
+    /// <summary>The count of the arrows in a copy of Impaled, its own data's (ImpaledPower's arrowSources: decision #477).</summary>
+    public const string ImpaledArrows = "Data.arrowSources.Count";
+
+    /// <summary>A copy of Impaled's hit counter, its own value (ImpaledPower.HitCounter: DynamicVars["HitCounter"]).</summary>
+    public const string ImpaledHitCounter = HookField.VarPrefix + "HitCounter";
+
+    /// <summary>
+    /// A player's Impaled on an enemy (ImpaledPower, one instance per applier, read from its code: decision #477), as the adapter reads the board: a copy
+    /// of its own ("ImpaledPower@copy", its amount 1 as PowerCmd.Apply gives it, its applier) with its hit counter and its arrows as its own fields.
+    /// </summary>
+    public static void Impale(SimState state, int enemyId, int applier, int arrows, int hitCounter)
+    {
+        var read = Assert.IsType<ReadModel>(SimModels.Get(PowerId.Impaled.Name));
+        var powers = SimEngine.PowersOf(state, enemyId);
+        SimEngine.SetPowers(state, enemyId, powers.With(PowerId.Impaled, powers[PowerId.Impaled] + 1, DataCreature.Of(applier)));
+        var fields = SimEngine.FieldsOf(state, enemyId);
+        var copy = 1;
+        while (fields.Has(PowerId.Impaled.Name + "@" + copy.ToString(System.Globalization.CultureInfo.InvariantCulture))) copy++;
+        SimEngine.SetFields(state, enemyId, fields.With(PowerId.Impaled.Name + "@" + copy.ToString(System.Globalization.CultureInfo.InvariantCulture), amount: 1, DataCreature.Of(applier))
+            .With(read.CopyFieldKey(copy, ImpaledHitCounter), hitCounter).With(read.CopyFieldKey(copy, ImpaledArrows), arrows));
+    }
+
+    /// <summary>A player's arrows in an enemy (their copy of Impaled's, as <see cref="Impale"/> keeps them); 0 with none.</summary>
+    public static int ArrowsIn(SimState state, int enemyId, int applier) => ImpaledField(state, enemyId, applier, ImpaledArrows) ?? 0;
+
+    /// <summary>A player's copy of Impaled on an enemy: its arrows and its hit counter; null with none.</summary>
+    public static (int Arrows, int HitCounter)? ImpaledBy(SimState state, int enemyId, int applier) =>
+        ImpaledField(state, enemyId, applier, ImpaledArrows) is { } arrows ? (arrows, ImpaledField(state, enemyId, applier, ImpaledHitCounter)!.Value) : null;
+
+    private static int? ImpaledField(SimState state, int enemyId, int applier, string field)
+    {
+        var read = Assert.IsType<ReadModel>(SimModels.Get(PowerId.Impaled.Name));
+        if (read.CopiesAppliedBy(state, enemyId, applier) is not [var copy, ..]) return null;
+        var fields = SimEngine.FieldsOf(state, enemyId);
+        var key = read.CopyFieldKey(copy, field);
+        return fields.Has(key) ? fields[key] : field == ImpaledHitCounter ? 3 : 0;
     }
 
     /// <summary>

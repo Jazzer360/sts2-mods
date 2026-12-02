@@ -1,5 +1,4 @@
 using MegaCrit.Sts2.Core.Combat;
-using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using Sts2Mods.Core.Game;
@@ -11,8 +10,8 @@ namespace SpireQoL.Procs;
 
 /// <summary>
 /// The Fool's mechanics (game v0.113.0), read by name so the mod still runs on v0.111.0, which has none
-/// of these types (decision #32): arrows (ArrowCmd, PlayerCombatState.Arrows), Impaled (ImpaledPower,
-/// its HitCounter), and melodies (card tags Wah, Cho and Ki; MelodyCmd).
+/// of these types (decision #32): arrows (ArrowCmd, PlayerCombatState.Arrows) and melodies (card tags Wah, Cho
+/// and Ki; MelodyCmd). Impaled is read from its code (decision #477).
 ///
 /// Arrows: a Shoot card shoots one of your available arrows with its attack (ArrowCmd.ShootArrowAtTarget);
 /// with none available it does nothing at all. The target is then Impaled by you (one ImpaledPower per
@@ -70,30 +69,7 @@ internal static class Fool
     /// <summary>Arrows you can shoot now (0 on main).</summary>
     public static int ArrowsAvailable(Player me) => me.PlayerCombatState is { } combatState ? ArrowCount?.Invoke(combatState) ?? 0 : 0;
 
-    /// <summary>The Impaled power on <paramref name="target"/> holding <paramref name="applier"/>'s arrows (null: none).</summary>
-    public static PowerModel? ImpaledBy(Creature target, Creature applier)
-        => target.Powers.FirstOrDefault(power => power.GetType().Name == nameof(ImpaledPower) && power.Applier == applier);
-
-    /// <summary>Impaled by anyone's arrow (ArrowCmd.CreatureIsImpaledByArrow).</summary>
-    public static bool IsImpaled(Creature target) => target.Powers.Any(power => power.GetType().Name == nameof(ImpaledPower));
-
-    /// <summary>Your powered hits left before the next arrow comes loose (ImpaledPower.HitCounter): beta only (decision #163).</summary>
-    [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static int HitsLeftIn(PowerModel impaled) => impaled is ImpaledPower power ? power.HitCounter : 3;
-
-    private static readonly Func<PowerModel, int>? HitsLeft = BetaOnly.Gate<Func<PowerModel, int>>(HitsLeftIn);
-
-    /// <summary>Your powered hits left before the next arrow comes loose (3 on main, which has no Impaled).</summary>
-    public static int HitCounter(PowerModel impaled) => Math.Max(1, HitsLeft?.Invoke(impaled) ?? 3);
-
-    /// <summary>Arrows stuck in it (ImpaledPower.Arrows): beta only (decision #163).</summary>
-    [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static int ArrowCountIn(PowerModel impaled) => impaled is ImpaledPower power ? power.Arrows.Count : 0;
-
-    private static readonly Func<PowerModel, int>? StuckArrows = BetaOnly.Gate<Func<PowerModel, int>>(ArrowCountIn);
-
-    /// <summary>Arrows stuck in it (none on main).</summary>
-    public static int ArrowsIn(PowerModel impaled) => StuckArrows?.Invoke(impaled) ?? 0;
+    // Impaled's arrows and hit counter, each player's copy, are its reading's (decision #477: SimReaders.ImpaledCopies).
 
     /// <summary>
     /// Fool powers a play changes outside its own PowerCmd.Apply calls: a shot Impales its target

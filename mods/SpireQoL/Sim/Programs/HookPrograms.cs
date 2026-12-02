@@ -1207,6 +1207,13 @@ public sealed record RemovePowerStep : HookStep
 /// </summary>
 public sealed record RemoveAppliedStep(string Power, HookItems Over, HookCreature AppliedBy) : HookStep;
 
+/// <summary>
+/// ArrowCmd.DislodgeArrow(combatState, this, choiceContext, source) (decision #477): the first arrow of this power (Impaled, one copy per applier) comes out,
+/// <paramref name="Arrows"/> its own count of them, one less (ImpaledPower.RemoveFirstArrow, read from the command's code); the arrow's owner (its applier)
+/// told Hook.AfterArrowDislodged and given the arrow back to shoot (ArrowCmd.RetrieveArrow): SimEngine.DislodgeArrow.
+/// </summary>
+public sealed record DislodgeArrowStep(string Arrows) : HookStep;
+
 /// <summary>PowerCmd.Decrement(this), PowerCmd.TickDownDuration(this): the power itself goes down by one, gone at 0.</summary>
 public sealed record DecrementPowerStep : HookStep
 {

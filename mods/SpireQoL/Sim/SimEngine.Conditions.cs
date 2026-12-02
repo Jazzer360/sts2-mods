@@ -74,7 +74,7 @@ public static partial class SimEngine
                 return state.Player(owner) is not { OstyHp: > 0 };
             case TargetImpaledCondition impaled:
                 if (state.Enemy(target) is null) return false;
-                return impaled.ByOwner ? PowersOf(state, target).Has(Impaled) : IsImpaled(state, target);
+                return impaled.ByOwner ? IsImpaledBy(state, target, owner) : IsImpaled(state, target);
             case ShotHadArrowCondition:
                 return state.PlayTests.Has(ShotKey) && state.PlayTests[ShotKey] == 1;
             case TargetIntendsToAttackCondition:

@@ -72,8 +72,11 @@ public class ArrowTabParityTests
         {
             var enemy = new SimEnemy { Id = i, Name = $"E{i}", Hp = random.Next(1, 30), Block = random.Next(3) == 0 ? random.Next(1, 8) : 0,
                 Hits = Enumerable.Range(0, random.Next(0, 3)).Select(_ => random.Next(1, 10)).ToList() };
-            if (random.Next(3) == 0) enemy.Powers = enemy.Powers.With(PowerId.Impaled, amount: random.Next(1, 3), data: random.Next(1, 4));
+            var impaled = random.Next(3) == 0;
+            var (arrows, hitCounter) = impaled ? (random.Next(1, 3), random.Next(1, 4)) : (0, 0);
             state.Enemies.Add(enemy);
+            // Your arrows in it and its hit counter, as the adapter reads them (your copy of Impaled: decision #477).
+            if (impaled) Impale(state, enemyId: i, applier: Who.You, arrows, hitCounter);
         }
         Player(random, state, Who.You);
         if (random.Next(2) == 0)

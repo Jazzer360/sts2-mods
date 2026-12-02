@@ -70,6 +70,7 @@ public static class HookReader
         ["PlayerCmd.GainStars"] = "GainStarsStep: stars for the owner, one stars-gained event (as a card's)",
         ["PowerCmd.Apply"] = "ApplyPowerStep: the power on the owner, every hittable enemy or the creature a power landed on, applied by the owner",
         ["PowerCmd.Remove"] = "RemovePowerStep: the power itself goes (PowerCmd.Remove(this))",
+        ["ArrowCmd.DislodgeArrow"] = "DislodgeArrowStep: an arrow of the power itself pulled out, back to its applier's player, each an arrow-dislodged event (ArrowCmd.DislodgeArrow(combatState, this, ...))",
         ["PowerCmd.Decrement"] = "DecrementPowerStep: the power itself goes down by one (PowerCmd.Decrement(this))",
         ["PowerCmd.TickDownDuration"] = "DecrementPowerStep: the power itself goes down by one, unless its SkipNextDurationTick spends the tick (PowerCmd.TickDownDuration(this))",
         ["OrbCmd.Channel"] = "ChannelStep: an orb of the kind named channeled for the owner",
@@ -1861,7 +1862,7 @@ public static class HookReader
         }
 
         /// <summary>The pile of the card a damage comes from (cardSource.Pile, kept in a local or not).</summary>
-        private static bool IsSourcePile(ProgramValue value) => Unstored(value) switch
+        private bool IsSourcePile(ProgramValue value) => Unstored(value) switch
         {
             QueryValue { Name: "Pile", Of: { } pileOf } => IsSourceCard(Unstored(pileOf)),
             // A local set on each branch to the same pile (Lethality's pile), merged: that pile.
@@ -2170,7 +2171,9 @@ public static class HookReader
                 case StoreStep store:
                     // A store to its own state (a field or property of its class, a plain field of its data): simulator state its programs read (HookField).
                     // One of its own values set (DynamicVars["CardsLeft"].BaseValue = ...): its state too, under the value's key.
-                    var field = store.Field.StartsWith(ProgramReader.OwnVarPrefix, StringComparison.Ordinal) ? VarFieldPrefix + OwnVarKey(store.Field[ProgramReader.OwnVarPrefix.Length..]) : store.Field;
+                    // A property of its own that sets one of its own values (decision #477: ImpaledPower.HitCounter) stores that value.
+                    var field = store.Field.StartsWith(ProgramReader.OwnVarPrefix, StringComparison.Ordinal) ? VarFieldPrefix + OwnVarKey(store.Field[ProgramReader.OwnVarPrefix.Length..])
+                        : OwnVarOfProperty(store.Field) is { } propertyVar ? VarFieldPrefix + propertyVar : store.Field;
                     // One of its own fields or properties that holds a node (Echo Form's Vfx: how it looks) is what's shown, never read by a hook.
                     if (OwnMemberType(store.Field) is { } memberType && (memberType.Namespace ?? "").Contains(".Nodes", StringComparison.Ordinal)) return Array.Empty<HookStep>();
                     return new[] { new StoreFieldStep(field, Value(SetterStores(store.Field, store.Value))) { When = Condition(step.Condition) } };
@@ -2222,6 +2225,12 @@ public static class HookReader
                     // character's pool of that type, n, rng): Calamity's): MakeRandomInHandStep, n its count. Which cards is a roll, never read.
                     if (loop.Items is { } made && RandomCardsMadeInHand(made, loop.Body) is { } madeRandom)
                         return new HookStep[] { new MakeRandomInHandStep(Value(madeRandom.Count), madeRandom.Type) { When = Condition(step.Condition) } };
+                    // A loop pulling every arrow out of this power (decision #477: ImpaledPower.DislodgeAllArrows' while (Arrows.Count > 0) ArrowCmd.DislodgeArrow of
+                    // itself): each round takes one off the count it tests, so its body runs that count's times, the count worked out as the loop starts.
+                    if (loop.Items == null && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Greater, Left: var drained, Right: ConstantValue { Value: 0 } } }]] }
+                        && loop.Body is [CommandStep { Command.FullName: "ArrowCmd.DislodgeArrow" } drainStep] && Step(drainStep).ToList() is [DislodgeArrowStep dislodge]
+                        && Value(drained) is HookField { Field: var drainedField } && drainedField == dislodge.Arrows)
+                        return new HookStep[] { new RepeatStep(new HookField(drainedField), new HookStep[] { dislodge }) { When = Condition(step.Condition) } };
                     // A counter loop (for i < n): its body n times, n worked out as the loop starts (the card programs read it the same way:
                     // ProgramEvaluator.Rounds). Any other loop is a gap.
                     // Its bound compared as an int (i < n) or as a decimal ((decimal)i < DynamicVars.Cards.BaseValue: Centennial Puzzle's).
@@ -2803,6 +2812,11 @@ public static class HookReader
                         throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: removes a copy of {heldClass} on {holder.Who}");
                     return new RemovePowerStep { Powers = new[] { heldClass }, On = holder };
                 }
+                // An arrow of this power's own pulled out (decision #477: ArrowCmd.DislodgeArrow(combatState, this, choiceContext, source), Impaled's): the arrow
+                // ArrowCmd's code takes off it (its own method, RemoveFirstArrow: a Remove from a list of its own data) comes back to its owner.
+                case "ArrowCmd.DislodgeArrow" when _kind == ModelKind.Power && IndexOf(types, member.ParameterTypes.FirstOrDefault(type => type == _type.Name) ?? "") is var powerAt and >= 0
+                    && Unstored(values[powerAt]) is NamedValue { Name: "this" }:
+                    return new DislodgeArrowStep(ArrowsTakenBy(member) ?? throw new Gap(ReaderCapability.Arrows, "gap: the arrows ArrowCmd.DislodgeArrow takes off it aren't a list of its own data"));
                 case "PowerCmd.Remove" or "PowerCmd.Decrement" or "PowerCmd.TickDownDuration":
                     if (values[0] is not NamedValue { Name: "this" }) throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: {member.FullName} of another power");
                     return member.Name == "Remove" ? new RemovePowerStep() : new DecrementPowerStep { TicksDuration = member.Name == "TickDownDuration" };
@@ -3056,10 +3070,71 @@ public static class HookReader
         private HookValue OwnProperty(string name)
         {
             var property = _type.GetProperty(name, Declared);
+            // One that reads and sets one of its own values (decision #477: ImpaledPower.HitCounter, its DynamicVars["HitCounter"]): that value, its state
+            // where its code stores it, from its canonical value for a new instance.
+            if (OwnVarOfProperty(name) is { } varKey) return Var(varKey);
             if (property == null || property.SetMethod != null) return new HookField(name);
             if (property.GetMethod is not { } getter || !_inlining.Add(name)) throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: the property {name}");
             try { return Value(ProgramReader.ReadReturnedValue(_type, getter, _read) ?? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: the property {name}")); }
             finally { _inlining.Remove(name); }
+        }
+
+        /// <summary>
+        /// The one of its own values (DynamicVars) a property of its own reads and sets (decision #477: ImpaledPower.HitCounter, DynamicVars["HitCounter"]'s
+        /// IntValue and BaseValue), by its key; null for any other property.
+        /// </summary>
+        private string? OwnVarOfProperty(string name)
+        {
+            if (_type.GetProperty(name, Declared) is not { GetMethod: { } getter, SetMethod: { } setter }) return null;
+            try
+            {
+                if (ProgramReader.ReadReturnedValue(_type, getter, _read) is not { } returned || VarKey(returned) is not { } key) return null;
+                var stores = ProgramReader.Read(_type, _read, setter.Name).All().OfType<StoreStep>().ToList();
+                return stores is [{ Field: var field, Condition: null }] && field.StartsWith(ProgramReader.OwnVarPrefix, StringComparison.Ordinal)
+                    && OwnVarKey(field[ProgramReader.OwnVarPrefix.Length..]) == key ? key : null;
+            }
+            catch (InvalidOperationException) { return null; }
+        }
+
+        /// <summary>
+        /// The count of the list of its own data a command it's given to takes one off (decision #477: ArrowCmd.DislodgeArrow's impaledArrow.RemoveFirstArrow(),
+        /// Impaled's arrowSources.Remove): read from the command's code (the one method of this class it calls) and that method's (a Remove from a List of
+        /// its data), as its own field ("Data.arrowSources.Count"); null where it's another shape.
+        /// </summary>
+        private string? ArrowsTakenBy(CodeMember command)
+        {
+            var commandType = _type.Assembly.GetType(command.Namespace + "." + command.DeclaringType);
+            var method = commandType?.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .FirstOrDefault(candidate => candidate.Name == command.Name && candidate.GetParameters().Select(parameter => parameter.ParameterType.Name).SequenceEqual(command.ParameterTypes));
+            if (method == null) return null;
+            List<CodeOp> ops;
+            try { ops = _read(ProgramReader.BodyOf(method)); }
+            catch (InvalidOperationException) { return null; }
+            var called = ops.Where(instruction => instruction.IsCall && instruction.Member is { HasThis: true } member && member.DeclaringType == _type.Name).Select(instruction => instruction.Member!.Name).Distinct().ToList();
+            if (called is not [var taking]) return null;
+            ModelProgram program;
+            try { program = ProgramReader.Read(_type, _read, taking); }
+            catch (InvalidOperationException) { return null; }
+            var takes = program.All().OfType<DataStep>().Where(step => step.Operation == "Remove").Select(step => step.Data).Distinct().ToList();
+            if (takes is not [var list] || program.All().Any(step => step is not DataStep)) return null;
+            return Procs.CardCode.NestedTypes(_type).Any(nested => nested.GetField(list, Declared)?.FieldType is { IsGenericType: true } listType && listType.Name.StartsWith("List", StringComparison.Ordinal))
+                ? ProgramReader.OwnDataPrefix + list + ".Count" : null;
+        }
+
+        /// <summary>
+        /// The collection of its own data a get-only property of its own gives a copy of (ImpaledPower.Arrows: GetInternalData&lt;Data&gt;().arrowSources.ToList()),
+        /// a List its data holds; null for any other property.
+        /// </summary>
+        private string? OwnListCopied(string property)
+        {
+            if (_type.GetProperty(property, Declared) is not { SetMethod: null, GetMethod: { } getter }) return null;
+            ProgramValue? returned;
+            try { returned = ProgramReader.ReadReturnedValue(_type, getter, _read); }
+            catch (InvalidOperationException) { return null; }
+            if (returned is not QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray", Arguments: [QueryValue { Name: var list, Of: { } dataOf, Arguments.Count: 0 }] }
+                || !ProgramReader.IsOwnData(dataOf)) return null;
+            return Procs.CardCode.NestedTypes(_type).Any(nested => nested.GetField(list, Declared)?.FieldType is { IsGenericType: true } listType && listType.Name.StartsWith("List", StringComparison.Ordinal))
+                ? list : null;
         }
 
         /// <summary>A value the code holds as a whole number (an int: a constant, an int field or property, arithmetic over them), not a decimal.</summary>
@@ -3465,7 +3540,7 @@ public static class HookReader
                     return new HookFactValue(HookFact.CausedByEthereal);
                 case NamedValue { Name: "fromHandDraw" }:
                     return new HookConstant(0m);
-                case ParameterValue { Name: "cardSource" } or NamedValue { Name: "cardSource" }:
+                case var sourceCard when IsSourceCard(sourceCard):
                     return new HookFactValue(HookFact.FromCard);
                 // The card a damage comes from is in a pile (cardSource.Pile, tested as there): every card a simulation's damage comes from is (decision #231).
                 case var sourcePile when IsSourcePile(sourcePile):
@@ -3714,6 +3789,8 @@ public static class HookReader
                 return new HookCreature(HookWho.FirstListed) { Listed = indexed.Over };
             if (value is QueryValue { Type: "Enumerable", Name: "First" or "FirstOrDefault", Arguments: [var firstOf] } && CreatureList(firstOf) is { Where: null } firstListed)
                 return new HookCreature(HookWho.FirstListed) { Listed = firstListed.Over };
+            // The player whose card a damage comes from (decision #477: ImpaledPower.AfterDamageReceived's source.Owner.Creature, its card play's player).
+            if (value is QueryValue { Name: "Owner", Of: { } sourceCardOf } && IsSourceCard(Unstored(sourceCardOf))) return new HookCreature(HookWho.SourceCardOwner);
             // The owner of a model got from a creature (a called model's base.Owner): that creature.
             if (value is QueryValue { Name: "Owner", Of: { } ownerOf } && Getter(ownerOf) is { } got) return got.Holder;
             return null;
@@ -4116,6 +4193,11 @@ public static class HookReader
                 case QueryValue { Name: "Count" or "get_Count", Arguments.Count: 0, Of: QueryValue { Name: var collection, Of: { } collectionOf, Arguments.Count: 0 } } when ProgramReader.IsOwnData(collectionOf)
                     && Procs.CardCode.NestedTypes(_type).Any(nested => nested.GetField(collection, Declared)?.FieldType is { IsGenericType: true } listType && listType.Name.StartsWith("List", StringComparison.Ordinal)):
                     return new HookField(ProgramReader.OwnDataPrefix + collection + ".Count");
+                // How many one of its own properties gives that is a copy of such a collection (decision #477: ImpaledPower's Arrows, its data's arrowSources
+                // ToList()): that collection's count.
+                case QueryValue { Name: "Count" or "get_Count", Arguments.Count: 0, Of: QueryValue { Name: var listProperty, Of: NamedValue { Name: "this" }, IsProperty: true } }
+                    when OwnListCopied(listProperty) is { } copiedList:
+                    return new HookField(ProgramReader.OwnDataPrefix + copiedList + ".Count");
                 // The energy a spend took (AfterEnergySpent's amount): the simulator raises one energy-spent event for each energy spent.
                 case NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } when _hook == "AfterEnergySpent": return new HookConstant(1m);
                 // The stars a spend took (AfterStarsSpent's amount): the play's stars, as the simulator spends them (one event a play).
@@ -5204,7 +5286,16 @@ public static class HookReader
 
         private bool IsEventCard(ProgramValue value) => value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && _hook != "AfterCardPlayed" && !PlayShapeHooks.Contains(_hook) && _hook != nameof(HookName.ShouldPlay);
 
-        private static bool IsSourceCard(ProgramValue value) => value is ParameterValue { Name: "cardSource" } or NamedValue { Name: "cardSource" };
+        /// <summary>
+        /// The card a damage or block comes from, as the hook names it: its cardSource, or (decision #477) a damage hook's own card parameter by another name
+        /// (ImpaledPower.AfterDamageReceived's source).
+        /// </summary>
+        private bool IsSourceCard(ProgramValue value) => value is ParameterValue { Name: "cardSource" } or NamedValue { Name: "cardSource" }
+            || ((value as ParameterValue)?.Name ?? (value as NamedValue)?.Name) is { } named && DamageHooks.Contains(_hook) && HookCardParameter() == named;
+
+        /// <summary>The name the hook's own code gives its card parameter (a CardModel), or null where it has none.</summary>
+        private string? HookCardParameter() =>
+            _type.GetMethods(Declared).FirstOrDefault(method => method.Name == _hook)?.GetParameters().FirstOrDefault(parameter => parameter.ParameterType.Name == "CardModel")?.Name;
 
         /// <summary>An arrow's owner (arrow.owner: its player), or that player's creature (arrow.owner.Creature).</summary>
         private bool IsArrowOwner(ProgramValue value) =>

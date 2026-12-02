@@ -109,7 +109,7 @@ power HighVoltagePower: AfterSideTurnEnd: read
 power IllusionPower: AfterApplied: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterDeath: gap: the reader can't follow it: commands in a callback | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedOnDeath: gap: the simulator runs no read model's ShouldPowerBeRemovedOnDeath
 power ImbalancedPower: AfterDamageGiven: read
 power ImitationLearningPower: AfterCardPlayed: gap: changes a collection (List`1.FindIndex) where the reader reads no step | BeforeCardPlayed: gap: uses its own field (_playerTarget) directly: what a call on it changes isn't read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
-power ImpaledPower: AfterApplied: read | AfterDamageReceived: gap: tests source | AfterDeath: gap: a loop | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
+power ImpaledPower: AfterApplied: read | AfterDamageReceived: read | AfterDeath: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power InfernoPower: AfterDamageReceived: read | AfterPlayerTurnStart: read
 power InfestedPower: AfterDeath: read | ShouldStopCombatFromEnding: read
 power InfiniteBladesPower: BeforeHandDraw: unknown where it runs: gap: makes a Shiv

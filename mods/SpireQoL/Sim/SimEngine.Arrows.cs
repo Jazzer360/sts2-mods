@@ -2,33 +2,59 @@ using System.Collections.Immutable;
 namespace SpireQoL.Sim;
 
 /// <summary>
-/// The Fool's arrows (ArrowCmd, decompile v0.113.1). A shot spends one of your available arrows before its attack
-/// (TryShootArrow: AfterArrowShot runs even with none, Covering Fire), then impales its target after the attack (ImpaleTarget:
-/// your Impaled on it, the arrow added, AfterArrowImpaled), and a target the attack killed lets the arrow go at once. Your
-/// Impaled on an enemy ("ImpaledPower": Amount = your arrows in it, Data = its HitCounter) loses an arrow every third powered hit
-/// of yours (ImpaledPower.AfterDamageReceived) and all of them when it dies (AfterDeath); Recall, Uproot and Wrest pull every one
-/// out. Each arrow that comes loose is yours to shoot again (RetrieveArrow) and sets off AfterArrowDislodged (Yah, Twine).
-/// Teammates' arrows in an enemy are "ImpaledPowerOther": they make it Impaled and go back to them when it dies (their hit counter
-/// isn't kept).
+/// The Fool's arrows (ArrowCmd, decompile v0.114.0). A shot spends one of its player's available arrows before its attack (TryShootArrow:
+/// AfterArrowShot runs even with none, Covering Fire), then impales its target after the attack (ImpaleTarget: the shooter's Impaled on it, applied
+/// where they have none, the arrow added, AfterArrowImpaled), and a target the attack killed lets the arrow go at once. Impaled is read from its code
+/// (decision #477): one copy per applier (InstancedPerApplier), each with its own arrows (its data's list, by count) and hit counter; its applier's
+/// powered hits from their cards count it down and pull an arrow out at 0 (AfterDamageReceived), its owner's death pulls every one out (AfterDeath),
+/// and Recall, Uproot and Wrest pull every arrow of their player's out. Each arrow that comes out is its owner's to shoot again (RetrieveArrow) and
+/// sets off AfterArrowDislodged (Yah, Twine).
 /// </summary>
 public sealed record ShootAction : SimAction;
 
 /// <summary>The shot's arrow impales the play's target, after the shot's attack (ArrowCmd.ImpaleTarget).</summary>
 public sealed record ImpaleAction : SimAction;
 
-/// <summary>Every arrow of yours in the play's target comes out (Recall, Uproot, Wrest: ArrowCmd.DislodgeArrow while impaled).</summary>
+/// <summary>Every arrow of the play's player in the play's target comes out (Recall, Uproot, Wrest: ArrowCmd.DislodgeArrow while impaled by theirs).</summary>
 public sealed record DislodgeAllAction : SimAction;
 
 public static partial class SimEngine
 {
-    /// <summary>Your arrows in an enemy (ImpaledPower), and a teammate's (the simulator's own entry: ImpaledPowerOther).</summary>
-    public static readonly PowerId Impaled = PowerId.Impaled, ImpaledOther = new("ImpaledPowerOther");
+    /// <summary>The Fool's arrows in a creature (ImpaledPower: a copy for each player whose arrows are in it).</summary>
+    public static readonly PowerId Impaled = PowerId.Impaled;
 
-    /// <summary>The enemy is impaled by anyone's arrow (ArrowCmd.CreatureIsImpaledByArrow).</summary>
-    public static bool IsImpaled(SimState state, int enemy)
+    /// <summary>The creature is impaled by anyone's arrow (ArrowCmd.CreatureIsImpaledByArrow: it has Impaled).</summary>
+    public static bool IsImpaled(SimState state, int enemy) => PowersOf(state, enemy).Has(Impaled);
+
+    /// <summary>
+    /// Impaled as read from its code (decision #477), its own count of the arrows in it (the list ArrowCmd.DislodgeArrow takes from: its
+    /// DislodgeArrowStep's), and its hit counter (the field its hook sets back just before it pulls an arrow out: HitCounter = 3; null where none is);
+    /// null where it isn't read (a game whose Impaled the reader doesn't read whole, or none: main's).
+    /// </summary>
+    internal static (ReadModel Model, string Arrows, string? Counter)? ImpaledRead()
     {
-        var powers = PowersOf(state, enemy);
-        return powers.Has(Impaled) || powers.Has(ImpaledOther);
+        if (SimModels.Get(Impaled.Name) is not ReadModel { HasCopies: true } model) return null;
+        string? arrows = null, counter = null;
+        foreach (var program in model.Spec.Hooks)
+            for (var i = 0; i < program.Steps.Count; i++)
+            {
+                if (program.Steps[i] is not DislodgeArrowStep dislodge) continue;
+                arrows ??= dislodge.Arrows;
+                if (i > 0 && program.Steps[i - 1] is StoreFieldStep reset) counter ??= reset.Field;
+            }
+        return arrows == null ? null : (model, arrows, counter);
+    }
+
+    /// <summary>The creature is impaled by a player's arrow (ArrowCmd.CreatureIsImpaledByPlayersArrow: a copy of Impaled that player applied).</summary>
+    public static bool IsImpaledBy(SimState state, int enemy, int player)
+    {
+        if (!IsImpaled(state, enemy)) return false;
+        if (ImpaledRead() is not { } impaled)
+        {
+            state.Unmodelled ??= "whose arrows are in a creature: Impaled isn't read from its code";
+            return false;
+        }
+        return impaled.Model.CopiesAppliedBy(state, enemy, player).Count > 0;
     }
 
     private static void RunShoot(BranchSet branches)
@@ -36,19 +62,26 @@ public static partial class SimEngine
         branches.Each(branch =>
         {
             var target = branch.CurrentPlay?.Target ?? Who.None;
+            var shooter = branch.CurrentPlay?.Owner ?? Who.You;
             branch.ArrowAwayAt = Who.None;
-            var hasArrow = branch.You.Arrows > 0 && branch.Enemy(target) is { Alive: true };
+            var hasArrow = branch.Player(shooter) is { Arrows: > 0 } && branch.Enemy(target) is { Alive: true };
             if (hasArrow)
             {
-                branch.You.Arrows--;
+                branch.MutablePlayer(shooter).Arrows--;
                 branch.ArrowAwayAt = target;
             }
             // Its result, for what the card does only when the shot had an arrow (Hobbling Shot's debuffs: ShotHadArrowCondition).
             branch.PlayTests = branch.PlayTests.With(ShotKey, hasArrow ? 1 : 2);
-            return Hook(branch, nameof(SimModel.AfterArrowShot), (model, owner, copy) => model.AfterArrowShot(copy, owner, Who.You));
+            return Hook(branch, nameof(SimModel.AfterArrowShot), (model, owner, copy) => model.AfterArrowShot(copy, owner, shooter));
         });
     }
 
+    /// <summary>
+    /// ArrowCmd.ImpaleTarget, after the shot's attack: the shooter's Impaled on the target (PowerCmd.Apply of one, by the shooter, where they have none
+    /// there: its listeners told), the arrow added to it (AddArrow), then Hook.AfterArrowImpaled. A target the attack killed is out of the fight
+    /// (CreatureCmd.Kill, inside the attack): nothing lands on it (Creature.CanReceivePowers), yet the arrow is added to the instance made for it, the
+    /// hook told, and the arrow pulled straight out again (DislodgeArrow): its shooter's to shoot, AfterArrowDislodged told.
+    /// </summary>
     private static void RunImpale(BranchSet branches)
     {
         branches.Each(branch =>
@@ -56,24 +89,69 @@ public static partial class SimEngine
             var target = branch.ArrowAwayAt;
             branch.ArrowAwayAt = Who.None;
             if (branch.Enemy(target) is not { } enemy) return new[] { branch };
-            var powers = enemy.Powers;
-            enemy.Powers = powers.Has(Impaled) ? powers.With(Impaled, powers[Impaled] + 1) : powers.With(Impaled, amount: 1, data: 3);
-            var states = Hook(branch, nameof(SimModel.AfterArrowImpaled), (model, owner, copy) => model.AfterArrowImpaled(copy, owner, target, Who.You));
-            // Killed by the shot's own attack: the arrow comes straight out.
-            return Then(states.ToList(), copy => copy.Enemy(target) is { Alive: false } ? Dislodge(copy, target, count: 1) : new[] { copy });
+            var shooter = branch.CurrentPlay?.Owner ?? Who.You;
+            if (!enemy.Alive)
+            {
+                var told = Hook(branch, nameof(SimModel.AfterArrowImpaled), (model, owner, hooked) => model.AfterArrowImpaled(hooked, owner, target, shooter));
+                return Then(told.ToList(), after =>
+                {
+                    if (after.Player(shooter) == null) return new[] { after };
+                    after.MutablePlayer(shooter).Arrows++;
+                    Raise(after, CardEvent.ArrowDislodged, shooter);
+                    return DrainPending(after);
+                });
+            }
+            if (ImpaledRead() is not { } impaled)
+            {
+                branch.Unmodelled ??= "an arrow impales a creature: Impaled isn't read from its code";
+                return new[] { branch };
+            }
+            var applied = impaled.Model.CopiesAppliedBy(branch, target, shooter).Count > 0
+                ? new[] { branch }
+                : ApplyAndTell(branch, shooter, target, Impaled, amount: 1, debuff: false);
+            return Then(applied.ToList(), withPower =>
+            {
+                if (impaled.Model.CopiesAppliedBy(withPower, target, shooter) is [var copy, ..])
+                    impaled.Model.SetCopyField(withPower, target, copy, impaled.Arrows, FieldsOf(withPower, target)[impaled.Model.CopyFieldKey(copy, impaled.Arrows)] + 1);
+                return Hook(withPower, nameof(SimModel.AfterArrowImpaled), (model, owner, hooked) => model.AfterArrowImpaled(hooked, owner, target, shooter));
+            });
         });
     }
 
+    /// <summary>
+    /// Recall's, Uproot's and Wrest's loop (while ArrowCmd.CreatureIsImpaledByPlayersArrow(target, player): ArrowCmd.DislodgeArrow(target, player)): each
+    /// arrow of the play's player in its target out, the copy of Impaled holding them gone with the last (ImpaledPower.RemoveIfNoArrows).
+    /// </summary>
     private static void RunDislodgeAll(BranchSet branches) =>
-        branches.Each(branch => branch.CurrentPlay?.Target is { } target && target >= 0 ? Dislodge(branch, target, PowerOn(branch, target, Impaled)) : new[] { branch });
+        branches.Each(branch =>
+        {
+            if (branch.CurrentPlay is not { Target: >= 0 } play || !IsImpaled(branch, play.Target)) return new[] { branch };
+            if (ImpaledRead() is not { } impaled)
+            {
+                branch.Unmodelled ??= "arrows pulled out of a creature: Impaled isn't read from its code";
+                return new[] { branch };
+            }
+            if (impaled.Model.CopiesAppliedBy(branch, play.Target, play.Owner) is not [var copy, ..]) return new[] { branch };
+            var arrows = FieldsOf(branch, play.Target)[impaled.Model.CopyFieldKey(copy, impaled.Arrows)];
+            for (var i = 0; i < arrows; i++) DislodgeArrow(branch, play.Target, impaled.Model, copy, impaled.Arrows);
+            impaled.Model.RemoveCopy(branch, play.Target, copy);
+            return DrainPending(branch);
+        });
 
-    /// <summary>Arrows of yours out of an enemy (ArrowCmd.DislodgeArrow): back to you, each through AfterArrowDislodged.</summary>
-    internal static IEnumerable<SimState> Dislodge(SimState state, int enemy, int count)
+    /// <summary>
+    /// ArrowCmd.DislodgeArrow of a copy of Impaled (decision #477): its first arrow taken off (its own count one less), Hook.AfterArrowDislodged told for the
+    /// arrow's owner (its applier's player) once the hit or the action it's inside is over (Raise), and the arrow theirs to shoot again (RetrieveArrow).
+    /// Nothing where it holds none.
+    /// </summary>
+    internal static void DislodgeArrow(SimState state, int holder, ReadModel impaled, int copy, string arrows)
     {
-        count = Math.Min(count, PowerOn(state, enemy, Impaled));
-        if (count <= 0) return new[] { state };
-        TakeArrows(state, enemy, count);
-        return ProcCardEvent(state, CardEvent.ArrowDislodged, count, Who.You, indirect: false);
+        var count = FieldsOf(state, holder)[impaled.CopyFieldKey(copy, arrows)];
+        if (count <= 0) return;
+        impaled.SetCopyField(state, holder, copy, arrows, count - 1);
+        var owner = impaled.CopyApplier(state, holder, copy);
+        if (!Who.IsPlayer(owner) || state.Player(owner) == null) return;
+        state.MutablePlayer(owner).Arrows++;
+        Raise(state, CardEvent.ArrowDislodged, owner);
     }
 
     /// <summary>
@@ -101,14 +179,6 @@ public static partial class SimEngine
         return plays;
     }
 
-    /// <summary>Takes arrows out of an enemy's Impaled (gone with the last) and gives them back to you.</summary>
-    internal static void TakeArrows(SimState state, int enemy, int count)
-    {
-        var powers = PowersOf(state, enemy);
-        var left = powers[Impaled] - count;
-        SetPowers(state, enemy, left > 0 ? powers.With(Impaled, left) : powers.Without(Impaled));
-        state.You.Arrows += count;
-    }
 
     // ------------------------------------------------------------------ events raised inside damage
 

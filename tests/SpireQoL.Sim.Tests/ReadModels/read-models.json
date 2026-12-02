@@ -23681,6 +23681,522 @@
     "Outcome": "StunsOnItsOwnHit"
   },
   {
+    "Name": "ImpaledPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterDamageReceived",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Var.HitCounter",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Subtract",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "Var.HitCounter",
+                "Canonical": 3
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0027",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "TargetIsOwner"
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0034",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CreatureThere",
+                        "Creature": {
+                          "Who": "Dealer",
+                          "PetOwner": false
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0041",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "FromCard"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:005E",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "SourceCardOwner",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Applier",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0070",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "PoweredAttack"
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Var.HitCounter",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 3
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0027",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "TargetIsOwner"
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0034",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureThere",
+                          "Creature": {
+                            "Who": "Dealer",
+                            "PetOwner": false
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0041",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "FromCard"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:005E",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "SameCreature",
+                      "Creature": {
+                        "Who": "SourceCardOwner",
+                        "PetOwner": false
+                      },
+                      "Other": {
+                        "Who": "Applier",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0070",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PoweredAttack"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0094",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Var.HitCounter",
+                      "Canonical": 3
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "DislodgeArrowStep",
+            "Arrows": "Data.arrowSources.Count",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0027",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "TargetIsOwner"
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0034",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureThere",
+                          "Creature": {
+                            "Who": "Dealer",
+                            "PetOwner": false
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0041",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "FromCard"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:005E",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "SameCreature",
+                      "Creature": {
+                        "Who": "SourceCardOwner",
+                        "PetOwner": false
+                      },
+                      "Other": {
+                        "Who": "Applier",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0070",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PoweredAttack"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0094",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Var.HitCounter",
+                      "Canonical": 3
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0027",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "TargetIsOwner"
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0034",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureThere",
+                            "Creature": {
+                              "Who": "Dealer",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0041",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "FromCard"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:005E",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "SameCreature",
+                        "Creature": {
+                          "Who": "SourceCardOwner",
+                          "PetOwner": false
+                        },
+                        "Other": {
+                          "Who": "Applier",
+                          "PetOwner": false
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0070",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PoweredAttack"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDamageReceived\u003Ed__24.MoveNext:0094",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Greater",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "Var.HitCounter",
+                        "Canonical": 3
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CRemoveIfNoArrows\u003Ed__22.MoveNext:001D",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "Data.arrowSources.Count"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "RepeatStep",
+            "Times": {
+              "$kind": "HookField",
+              "Field": "Data.arrowSources.Count"
+            },
+            "Steps": [
+              {
+                "$kind": "DislodgeArrowStep",
+                "Arrows": "Data.arrowSources.Count"
+              }
+            ],
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__25.MoveNext:0024",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__25.MoveNext:0036",
+                  "Test": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureAlive",
+                      "Creature": {
+                        "Who": "Applier",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__25.MoveNext:0024",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__25.MoveNext:0036",
+                  "Test": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureAlive",
+                      "Creature": {
+                        "Who": "Applier",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false,
+    "Copies": "PerApplier",
+    "Commands": [
+      {
+        "Method": "RemoveIfNoArrows",
+        "Steps": [
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CRemoveIfNoArrows\u003Ed__22.MoveNext:001D",
+              "Test": {
+                "$kind": "HookMath",
+                "Operation": "LessOrEqual",
+                "Left": {
+                  "$kind": "HookField",
+                  "Field": "Data.arrowSources.Count"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 0
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "Name": "InfernoPower",
     "Kind": "Power",
     "Hooks": [

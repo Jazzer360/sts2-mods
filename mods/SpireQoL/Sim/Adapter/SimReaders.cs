@@ -40,38 +40,22 @@ public static class SimReaders
             // Osty, whose hits aren't part of your turn's simulation, and would otherwise be read as yours.
             if (name == nameof(SicEmPower) && (power.Applier is not { } sicEmApplier || idOf(sicEmApplier) != Who.You)) continue;
             var (readName, amount, data) = Read(power, name, idOf);
-            // After the read: a teammate's Impaled is its own power (ImpaledPowerOther).
             var id = new PowerId(readName);
-            // Copies whose Data holds each one's own slot (a teammate's Impaled) are or'd together. A read model's copies (Tag Team's, decision #461)
-            // are each its own (Fields: "Name@id").
-            set = set.Has(id) ? set.With(id, set[id] + amount, id == SimEngine.ImpaledOther ? set.DataOf(id) | data : data) : set.With(id, amount, data);
+            // A read model's copies (Tag Team's, decision #461; Impaled's, one per applier: decision #477) are each its own (Fields: "Name@id"); the
+            // power's entry holds their amounts together.
+            set = set.Has(id) ? set.With(id, set[id] + amount, data) : set.With(id, amount, data);
         }
         return set;
     }
 
     /// <summary>
-    /// One power as the simulator reads it: its name (a teammate's Impaled apart: ImpaledPowerOther), its amount and the Data its model
-    /// keeps (a flag, a count, a creature). The board probe hashes the same read (decision #130), so a change in what's read here is a
-    /// change it sees.
+    /// One power as the simulator reads it: its name, its amount and the Data its model keeps (a flag, a count, a creature). The board probe hashes the
+    /// same read (decision #130), so a change in what's read here is a change it sees. A read model's own state (Impaled's arrows and hit counter, each
+    /// copy's: decision #477) is its fields' (Fields).
     /// </summary>
     internal static (string Name, int Amount, int Data) Read(PowerModel power, string name, Func<Creature, int?> idOf)
     {
         int amount = power.Amount, data = 0;
-        switch (name)
-        {
-            // Your arrows in it (Amount) and its hit counter (Data); a teammate's Impaled only makes it Impaled.
-            case nameof(ImpaledPower) when power.Applier is { } impaler && idOf(impaler) == Who.You:
-                amount = SpireQoL.Procs.Fool.ArrowsIn(power);
-                data = SpireQoL.Procs.Fool.HitCounter(power);
-                break;
-            // A teammate's arrows in it: 4 bits of Data per teammate (index from their id); amount: arrows in all (it stays Impaled).
-            case nameof(ImpaledPower):
-                name = "ImpaledPowerOther";
-                amount = SpireQoL.Procs.Fool.ArrowsIn(power);
-                data = power.Applier is { } nextCreature && idOf(nextCreature) is { } taId && Who.TeammateIndex(taId) is var teammateIndex and >= 0 and < 7 ? Math.Min(15, amount) << (4 * teammateIndex) : 0;
-                amount = Math.Max(1, amount);
-                break;
-        }
         // A power read from its code that asks who applied it (base.Applier: Constrict's AfterDeath) keeps its applier as its Data (decision #195).
         if (SimModels.Get(name) is ReadModel { UsesApplier: true }) data = DataCreature.Of(power.Applier is { } applier ? idOf(applier) : null);
         return (name, amount, data);
@@ -468,6 +452,20 @@ public static class SimReaders
     private const string CountSuffix = ".Count";
 
     /// <summary>
+    /// The copies of Impaled on a creature as its reading keeps them (decision #477): each one's applier, arrows and hit counter, read from the game's
+    /// instance by the fields its reading names (SimEngine.ImpaledRead); empty where Impaled isn't read (none on main).
+    /// </summary>
+    internal static List<(Creature? Applier, int Arrows, int HitCounter)> ImpaledCopies(Creature creature)
+    {
+        var copies = new List<(Creature? Applier, int Arrows, int HitCounter)>();
+        if (SimEngine.ImpaledRead() is not { Counter: { } counter } impaled) return copies;
+        static int Number(object? value) => value is IConvertible convertible ? convertible.ToInt32(System.Globalization.CultureInfo.InvariantCulture) : 0;
+        foreach (var power in creature.Powers)
+            if (ModelName(power) == impaled.Model.Name) copies.Add((power.Applier, Number(FieldOf(power, impaled.Arrows)), Number(FieldOf(power, counter))));
+        return copies;
+    }
+
+    /// <summary>
     /// A read model's own field (OwnFields: "Data.hasGainedBlockThisTurn", a plain field or property of its own) as a number read with no allocation,
     /// for the board probe's hash each frame (decision #421: a read model's state a change of which the probe must see, as it saw a hand-written model's
     /// Data): a number or a flag as itself, anything else by its identity. Compiled once per class and field; null for a field it can't follow (a
@@ -484,12 +482,20 @@ public static class SimReaders
             if (name.StartsWith(Procs.Programs.ProgramReader.OwnDataPrefix, StringComparison.Ordinal))
             {
                 name = name[Procs.Programs.ProgramReader.OwnDataPrefix.Length..];
+                // A collection of its data by its count (decision #477: Impaled's arrowSources.Count).
+                var counted = name.EndsWith(CountSuffix, StringComparison.Ordinal);
+                if (counted) name = name[..^CountSuffix.Length];
                 if (name.Contains('.', StringComparison.Ordinal) || typeof(PowerModel).GetField("_internalData", members) is not { } dataField || !typeof(PowerModel).IsAssignableFrom(key.Model)) return null;
                 var dataType = Procs.CardCode.NestedTypes(key.Model).FirstOrDefault(nested => nested.GetField(name, members) != null);
                 if (dataType == null) return null;
                 var data = System.Linq.Expressions.Expression.Field(System.Linq.Expressions.Expression.Convert(model, typeof(PowerModel)), dataField);
                 var typed = System.Linq.Expressions.Expression.TypeAs(data, dataType);
-                var read = Number(System.Linq.Expressions.Expression.PropertyOrField(typed, name));
+                var member = System.Linq.Expressions.Expression.PropertyOrField(typed, name);
+                if (counted && member.Type.GetProperty("Count", BindingFlags.Instance | BindingFlags.Public)?.PropertyType != typeof(int)) return null;
+                var read = counted
+                    ? System.Linq.Expressions.Expression.Condition(System.Linq.Expressions.Expression.Equal(member, System.Linq.Expressions.Expression.Constant(null, member.Type)),
+                        System.Linq.Expressions.Expression.Constant(0), System.Linq.Expressions.Expression.Property(member, "Count"))
+                    : Number(member);
                 var body = System.Linq.Expressions.Expression.Condition(System.Linq.Expressions.Expression.Equal(typed, System.Linq.Expressions.Expression.Constant(null, dataType)),
                     System.Linq.Expressions.Expression.Constant(0), read);
                 return System.Linq.Expressions.Expression.Lambda<Func<AbstractModel, int>>(body, model).Compile();

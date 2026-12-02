@@ -2306,6 +2306,17 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
+            // An arrow of its own pulled out (decision #477: ArrowCmd.DislodgeArrow of this copy), back to its applier's player.
+            case DislodgeArrowStep dislodge:
+            {
+                var arrows = dislodge.Arrows;
+                return args =>
+                {
+                    if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    SimEngine.DislodgeArrow(args.State, args.Owner, this, Math.Max(1, args.Copy), arrows);
+                    return One(args.State);
+                };
+            }
             case RemovePowerStep:
                 return args =>
                 {
@@ -3421,7 +3432,9 @@ public sealed class ReadModel : SimModel
             HookWho.Attacker => args.Attack?.Dealer ?? Who.None,
             HookWho.AttackCardOwner => args.Attack?.Card != null ? args.Play?.Owner ?? Who.None : Who.None,
             HookWho.PlayOwner => args.Play?.Owner ?? Who.None,
-            HookWho.SourceCardOwner => (args.Damage?.Play ?? args.Block?.Play)?.Owner ?? Who.None,
+            // A hit's card's player (decision #477: AfterDamageReceived's source.Owner): the card play under way's, as its card is the one played (an attack's
+            // card's player, AttackCardOwner, is read the same way).
+            HookWho.SourceCardOwner => (args.Damage?.Play ?? args.Block?.Play)?.Owner ?? (args.Hit?.Card != null ? args.Play?.Owner : null) ?? Who.None,
             HookWho.PlayTarget => args.Play?.Target ?? Who.None,
             HookWho.PotionTarget => args.Hook is HookName.BeforePotionUsed or HookName.AfterPotionUsed ? args.Target : Who.None,
             HookWho.FirstListed when creature.Listed is { } listed => ItemsOf(in args, listed) is { Count: > 0 } items ? items[0] : Who.None,
@@ -3464,6 +3477,16 @@ public sealed class ReadModel : SimModel
 
     /// <summary>A copy of this power off <paramref name="owner"/> (PowerCmd.Remove of that instance: its AfterRemoved told), decision #454.</summary>
     public void RemoveCopy(SimState state, int owner, int copy) => ChangeCopy(state, owner, copy, delta: null);
+
+    /// <summary>Who applied a copy of it on <paramref name="owner"/> (its one instance's applier where none are listed), Who.None for no one.</summary>
+    public int CopyApplier(SimState state, int owner, int copy) => DataCreature.In(CopyOf(state, owner, copy).Data);
+
+    /// <summary>A copy of its own field on <paramref name="owner"/> set (its one instance's where none are listed: listed first, so it can change on its own).</summary>
+    public void SetCopyField(SimState state, int owner, int copy, string field, int value)
+    {
+        ListCopies(state, owner);
+        SimEngine.SetField(state, owner, CopyFieldKey(copy, field), value);
+    }
 
     /// <summary>
     /// Every copy of it on <paramref name="owner"/> taken at once (Creature.RemoveAllPowersAfterDeath: every instance off before any AfterRemoved),

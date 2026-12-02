@@ -15,8 +15,6 @@ public class SimModelOwnerScanTests
     private static readonly Dictionary<string, string> Reviewed = new()
     {
         ["player == (branch.CurrentPlay?.Owner ?? Who.You)"] = "a card made into the playing player's hand by someone else, logged as that play's: the play's owner (you outside a play), not the model's",
-        ["state.CurrentPlay is not { Owner: Who.You }"] = "ImpaledPower is your arrows in an enemy, counted down by the hits from your cards (a teammate's arrows are TeammatesImpaledPower)",
-        ["CardEvent.ArrowDislodged, Who.You"] = "ImpaledPower is your arrows: they come back to you",
         ["if (owner != Who.You) return null;"] = "a tab judged on how your turn ends, on your cards: your relic's or power's (as before the rules moved to the models; a teammate's shows on their Incoming Damage)",
         // The read models (Sim/Programs/ReadModel.cs): every class read from its code runs through it.
         ["Owner = Who.You, Hook = HookName.OnPlay, Card = card"] = "an enchantment's OnPlay draws counted outside a simulation (the Return tags' hand size): the card in your hand, yours",

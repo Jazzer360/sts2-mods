@@ -80,7 +80,7 @@ public class StepActionTests
         var wrest = Play(Card("Wrest", SimCardType.Skill), target: 0, plays: 2,
             new WhenAction(yoursIn, new SimAction[] { new DislodgeAllAction(), new CardEventAction(CardEvent.Drawn, Count: 2) { Indirect = true, JoinsHand = true } }));
         var state = new SimState { Enemies = { Enemy(id: 0, hp: 50) } };
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 1, data: 3);
+        ScriptBuilder.Impale(state, enemyId: 0, applier: Who.You, arrows: 1, hitCounter: 3);
         Assert.Equal(2, Assert.Single(After(state, wrest)).Fired[SimKeys.PlayEvent(CardEvent.Drawn)]);
     }
 

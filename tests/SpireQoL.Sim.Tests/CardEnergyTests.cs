@@ -78,7 +78,7 @@ public class CardEnergyTests
         // Two of your arrows in an enemy it kills: both come loose (ImpaledPower.AfterDeath), 3 energy each.
         // The fight goes on: the last enemy's death would end it, and its energy with it (decision #301).
         var state = WithBystander(State(hp: 5, energy: 2));
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 2, data: 3);
+        ScriptBuilder.Impale(state, enemyId: 0, applier: Who.You, arrows: 2, hitCounter: 3);
         var card = new SimCard("EpicRetrieval", SimCardType.Attack) { Energy = 2 };
         var script = new SimScript
         {

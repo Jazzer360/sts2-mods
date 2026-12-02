@@ -110,7 +110,7 @@ public class ShotTests
         state.You.Arrows = 1;
         var one = Assert.Single(After(state, shot));
         Assert.Equal(39, one.Enemy(id: 0)!.Hp);
-        Assert.Equal(1, one.Enemy(id: 0)!.Powers[PowerId.Impaled]);
+        Assert.Equal(1, ScriptBuilder.ArrowsIn(one, enemyId: 0, applier: Who.You));
     }
 
     [Fact]

@@ -41,36 +41,7 @@ public sealed class ImitationLearningPower : ProcModel
 
 // Violent Chord and Song Path are read from their code (ReadModel, decision #253), Lost Lute too (decision #464).
 
-// Explosive Arrows and Covering Fire are read from their code (ReadModel, decision #242).
-
-/// <summary>
-/// ImpaledPower (yours, on an enemy: Amount = your arrows in it, Data = its HitCounter): every third powered hit from a card of yours knocks an
-/// arrow out (v0.114.0: source.Owner.Creature == Applier, whoever deals it: Osty's hits from your cards count, a hit from no card doesn't) (AfterDamageReceived: the counter starts over at 3), and its death lets all of them go (AfterDeath). Each comes back to
-/// you and sets off AfterArrowDislodged, once the hit is over.
-/// </summary>
-public sealed class ImpaledPower : SimModel
-{
-    /// <summary>The hits each arrow takes to come loose (ImpaledPower's HitCounter, CanonicalVars).</summary>
-    private const int HitsPerArrow = 3;
-    public override void AfterDamageReceived(SimState state, int owner, DamageEvent hit)
-    {
-        if (hit.Target != owner || hit.Dealer == null || hit.Card == null || state.CurrentPlay is not { Owner: Who.You } || !hit.Props.IsPoweredAttack()) return;
-        var powers = SimEngine.PowersOf(state, owner);
-        if (powers[ThisPower] <= 0) return;
-        var counter = powers.DataOf(ThisPower) - 1;
-        if (counter > 0) { SimEngine.SetPowers(state, owner, powers.With(ThisPower, powers[ThisPower], counter)); return; }
-        SimEngine.SetPowers(state, owner, powers.With(ThisPower, powers[ThisPower], data: HitsPerArrow));
-        SimEngine.TakeArrows(state, owner, count: 1);
-        SimEngine.Raise(state, CardEvent.ArrowDislodged, Who.You);
-    }
-    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
-    {
-        var arrows = SimEngine.PowerOn(state, owner, ThisPower);
-        if (dead != owner || arrows <= 0) return;
-        SimEngine.TakeArrows(state, owner, arrows);
-        SimEngine.Raise(state, CardEvent.ArrowDislodged, Who.You, arrows);
-    }
-}
+// Explosive Arrows and Covering Fire are read from their code (ReadModel, decision #242), Impaled too (decision #477).
 
 // ---- Sovereign Blade's buffs (the card text lists them, but it's easy to miss)
 
@@ -108,27 +79,3 @@ public sealed class TrashToTreasurePower : ProcModel
 // Personal Hive is read from its code (ReadModel, decision #257).
 
 // Necro Mastery is read from its code (ReadModel, decision #425).
-
-/// <summary>
-/// Teammates' Impaled on an enemy ("ImpaledPowerOther": Data holds each teammate's arrows in it, 4 bits per teammate index). Your
-/// hits don't count it down (ImpaledPower.AfterDamageReceived: only its applier's hits), but the enemy's death lets every arrow go
-/// (AfterDeath): back to each teammate, each through AfterArrowDislodged (their Twine, their Yah).
-/// </summary>
-public sealed class TeammatesImpaledPower : SimModel
-{
-    public override string Name => "ImpaledPowerOther";
-    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
-    {
-        if (dead != owner) return;
-        var powers = SimEngine.PowersOf(state, owner);
-        var bits = powers.DataOf(ThisPower);
-        SimEngine.SetPowers(state, owner, powers.Without(ThisPower));
-        for (var teammateIndex = 0; teammateIndex < state.Teammates.Count && bits != 0; teammateIndex++, bits >>= 4)
-        {
-            var arrows = bits & 15;
-            if (arrows == 0 || state.Teammates[teammateIndex].Hp <= 0) continue;
-            state.MutableTeammate(teammateIndex).Arrows += arrows;
-            SimEngine.Raise(state, CardEvent.ArrowDislodged, Who.Teammate(teammateIndex), arrows);
-        }
-    }
-}

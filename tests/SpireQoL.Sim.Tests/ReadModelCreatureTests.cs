@@ -52,9 +52,9 @@ public class ReadModelCreatureTests
     [Fact]
     public void ATeammatesArrowsMakeAnEnemyImpaled()
     {
-        // The game has one ImpaledPower; the simulator keeps a teammate's arrows apart (ImpaledPowerOther): either one is Impaled.
+        // Impaled is one copy per applier (decision #477): a teammate's copy makes it Impaled as yours does.
         var state = Board();
-        state.Enemies[1].Powers = state.Enemies[1].Powers.With(SimEngine.ImpaledOther, amount: 1);
+        ScriptBuilder.Impale(state, enemyId: 1, applier: Who.Teammate(0), arrows: 1, hitCounter: 3);
         Assert.Equal(2m, Asked(Fact(HookFact.CreatureHasPower, HookWho.Target, PowerId.Impaled.Name), state, owner: Who.You, dealer: Who.You, target: 1));
     }
 

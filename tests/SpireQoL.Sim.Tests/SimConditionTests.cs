@@ -226,10 +226,10 @@ public class SimConditionTests
         var impaled = new TargetImpaledCondition(ByOwner: false) { At = "KiHop:0040" };
         var kiHop = Card("KiHop", plays: 2, new AskAction(impaled), Hit(damage: 5), new WhenAction(impaled, new SimAction[] { Draw(cards: 1) }));
         var state = Board();
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Impaled, amount: 1, data: 1);
+        ScriptBuilder.Impale(state, enemyId: 0, applier: Who.You, arrows: 1, hitCounter: 1);
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 10) } };
         var branch = Assert.Single(SimEngine.Run(state, kiHop).Branches);
-        Assert.False(branch.Enemies[0].Powers.Has(PowerId.Impaled));
+        Assert.False(SimEngine.IsImpaled(branch, enemy: 0));
         Assert.Equal(1, branch.You.HandCount);
     }
 }
