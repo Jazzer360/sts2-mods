@@ -212,6 +212,9 @@ public class ReadModelParityTests
         // FeralPower: the 0-energy Attacks it sent back this turn (its data's zeroCostAttacksPlayed), which the hand-written model kept as its Data:
         // 1 of the board's 3 used.
         [PowerId.Feral.Name] = (1, new[] { ("Data.zeroCostAttacksPlayed", 1) }),
+        // WitheringPresencePower: its CardsLeft value, which the hand-written model kept as its Data for your copy (the adapter read only yours): the
+        // copy aimed at you (its Target.Player your creature's id), 3 left either way.
+        [PowerId.WitheringPresence.Name] = (3, new[] { (HookField.VarPrefix + "CardsLeft", 3), ("Target.Player", Who.You) }),
     };
 
     /// <summary>

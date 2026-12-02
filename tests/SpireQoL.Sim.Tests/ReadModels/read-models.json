@@ -67540,6 +67540,221 @@
     "HelpsOwner": false
   },
   {
+    "Name": "WitheringPresencePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayed",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Var.CardsLeft",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Subtract",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "Var.CardsLeft",
+                "Canonical": 6
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterCardPlayed\u003Ed__14.MoveNext:0036",
+              "Test": {
+                "$kind": "HookMath",
+                "Operation": "Equal",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureId",
+                  "Creature": {
+                    "Who": "PlayOwner",
+                    "PetOwner": false
+                  }
+                },
+                "Right": {
+                  "$kind": "HookField",
+                  "Field": "Target.Player"
+                }
+              }
+            }
+          },
+          {
+            "$kind": "MakeIntoHandStep",
+            "Card": "Wither",
+            "Type": "Status",
+            "Tags": [],
+            "For": {
+              "$kind": "HookFactValue",
+              "Fact": "CreatureId",
+              "Creature": {
+                "Who": "PlayOwner",
+                "PetOwner": false
+              }
+            },
+            "Count": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "ByOwner": false,
+            "Harms": true,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__14.MoveNext:0036",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureId",
+                    "Creature": {
+                      "Who": "PlayOwner",
+                      "PetOwner": false
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookField",
+                    "Field": "Target.Player"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__14.MoveNext:007B",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Var.CardsLeft",
+                      "Canonical": 6
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__14.MoveNext:0036",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureId",
+                    "Creature": {
+                      "Who": "PlayOwner",
+                      "PetOwner": false
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookField",
+                    "Field": "Target.Player"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__14.MoveNext:007B",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Var.CardsLeft",
+                      "Canonical": 6
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Var.CardsLeft",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 6
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__14.MoveNext:0036",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureId",
+                    "Creature": {
+                      "Who": "PlayOwner",
+                      "PetOwner": false
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookField",
+                    "Field": "Target.Player"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__14.MoveNext:007B",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Var.CardsLeft",
+                      "Canonical": 6
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tab": "Trigger",
+    "HelpsOwner": false,
+    "HurtsPlayOwner": true,
+    "Copies": "EachApplication"
+  },
+  {
     "Name": "WraithFormPower",
     "Kind": "Power",
     "Hooks": [

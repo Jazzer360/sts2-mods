@@ -1,5 +1,5 @@
 # The hand-written models' gaps (HookGapTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates). Beta. Each hook body's first gap, by the capability the reader names.
-# 24 hand-written models.
+# 23 hand-written models.
 
 ## Capabilities, by the classes each blocks (alone: the classes it's the last one for)
 
@@ -9,7 +9,6 @@ its own data: a card or a play kept, a field used directly: 5 classes, 2 alone: 
 the simulator's own model (its game class has no hooks: another class's code reads it): 2 classes, 2 alone: ParryPower*, SeekingEdgePower*
 card costs and keywords (cards' own hooks, Part B3): 2 classes, 1 alone: ChemicalX*, PhantomBladesPower
 a pick: 1 classes, 1 alone: StratagemPower*
-commands: another command (no translation): 1 classes, 1 alone: WitheringPresencePower*
 hooks: the hand draw: 1 classes, 1 alone: Pocketwatch*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: TrashToTreasurePower*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
@@ -46,4 +45,3 @@ TrashToTreasurePower: [orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb m
 UnceasingTop: [read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule)] read whole
 UnsettlingLamp: [its own data: a card or a play kept, a field used directly] BeforePowerAmountChanged: gap: keeps cardSource in TriggeringCard | [queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust)] ModifyPowerAmountGivenMultiplicative: gap: the value cardSource
 Void: [the simulator's own model (no game class by its name)] no game class
-WitheringPresencePower: [commands: another command (no translation)] AfterCardPlayed: gap: CardPileCmd.AddToCombatAndPreview<Wither> isn't translated

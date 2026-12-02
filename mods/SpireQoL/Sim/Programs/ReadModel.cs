@@ -523,7 +523,7 @@ public sealed class ReadModel : SimModel
         {
             // A power an attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play too (decision #228).
             // A play that changes the state its damage term reads (Slow's SlowAmount++ on every card) acts on that play too (decision #229).
-            var acts = step is DrawStep or AutoPlayFromDrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or StunStep or MonsterStateStep or KillStep or KillEachStep
+            var acts = step is DrawStep or AutoPlayFromDrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep
                 || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep
                 // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
@@ -561,6 +561,7 @@ public sealed class ReadModel : SimModel
         [nameof(MakeCopyStep)] = "CardPileCmd.AddGeneratedCardToCombat",
         [nameof(MakeRandomInHandStep)] = "CardPileCmd.AddGeneratedCardToCombat",
         [nameof(MakeIntoDrawStep)] = "CardPileCmd.AddGeneratedCardToCombat",
+        [nameof(MakeIntoHandStep)] = "CardPileCmd.AddToCombatAndPreview",
         [nameof(UpgradeCardStep)] = "CardCmd.Upgrade",
     };
 
@@ -1161,6 +1162,13 @@ public sealed class ReadModel : SimModel
     /// <summary>The classes of the cards its code makes into a draw pile (MakeIntoDrawStep: Biiig Hug's Soot): the adapter reads their profiles for a later draw. Worked out once.</summary>
     public IReadOnlyList<string> CardsMadeIntoDraw => _cardsMadeIntoDraw ??= Spec.Steps().OfType<MakeIntoDrawStep>().Select(make => make.Card).Distinct(StringComparer.Ordinal).ToArray();
     private string[]? _cardsMadeIntoDraw;
+
+    /// <summary>
+    /// The classes of the cards its code makes into a hand (MakeIntoHandStep: Withering Presence's Wither): the adapter reads their profiles, what each
+    /// does there as the turn ends (SimPlayer.MadeCards). Worked out once.
+    /// </summary>
+    public override IReadOnlyList<string> CardsMadeIntoHand => _cardsMadeIntoHand ??= Spec.Steps().OfType<MakeIntoHandStep>().Select(make => make.Card).Distinct(StringComparer.Ordinal).ToArray();
+    private string[]? _cardsMadeIntoHand;
 
     /// <summary>
     /// Its own fields its programs read or store (ModelSpec.Fields), and each one's key among its owner's (FieldKey), worked out once: the
@@ -1872,7 +1880,7 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
-            case FlashStep or GainStarsStep or HealStep or GainMaxHpStep or LoseBlockStep or UnknownStep or SummonStep or ChannelStep or EvokeLastStep or RepeatStep or ForEachStep or LetStep or BindStep or BindAddStep or UnbindStep or RemovePowerStep or DecrementPowerStep or UpgradeCardStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or StunStep or MonsterStateStep or KillStep or KillEachStep or SpawnStep or SetHpStep or SetMoveStep
+            case FlashStep or GainStarsStep or HealStep or GainMaxHpStep or LoseBlockStep or UnknownStep or SummonStep or ChannelStep or EvokeLastStep or RepeatStep or ForEachStep or LetStep or BindStep or BindAddStep or UnbindStep or RemovePowerStep or DecrementPowerStep or UpgradeCardStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep or SpawnStep or SetHpStep or SetMoveStep
                 when Spec.Kind == ModelKind.Enchantment:
                 throw new InvalidOperationException($"{Name}: no enchantment command for {step.GetType().Name}");
             case GainBlockStep gain when gain.To == HookTarget.Each:
@@ -2385,6 +2393,46 @@ public sealed class ReadModel : SimModel
                         return One(args.State);
                     }
                     return SimEngine.MadeIntoDrawPile(args.State, new PendingMade(player, make.Card, creator, card));
+                };
+            }
+            case MakeIntoHandStep intoHand:
+            {
+                var into = Compile(intoHand.For);
+                var count = Compile(intoHand.Count);
+                // The card the created-card hooks hear (its class, type and tags), made once per step.
+                var card = new SimCard(intoHand.Card, intoHand.Type) { Tags = intoHand.Tags.ToHashSet() };
+                return args =>
+                {
+                    var player = (int)into(in args);
+                    if (!Who.IsPlayer(player))
+                    {
+                        args.State.Unmodelled ??= $"{Name} makes a {intoHand.Card} for a creature that isn't a player";
+                        return One(args.State);
+                    }
+                    var made = (int)count(in args);
+                    if (made <= 0) return One(args.State);
+                    // Inside a hit, where hooks can't branch: not followed (no model makes a card into a hand there).
+                    if (InHit(args.Hook))
+                    {
+                        args.State.Unmodelled ??= $"{Name} makes a {intoHand.Card} into a hand inside a hit";
+                        return One(args.State);
+                    }
+                    if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    var creator = intoHand.ByOwner ? args.Owner : Who.None;
+                    var tally = SimEngine.TallyFor(Name, Tab, CardEvent.Generated, creator);
+                    var name = intoHand.Card;
+                    IEnumerable<SimState> states = new[] { args.State };
+                    // CardPileCmd.AddGeneratedCardToCombat for each in turn: the card joins the hand (or the discard pile when it's full), then
+                    // Hook.AfterCardGeneratedForCombat hears it, for its creator. One made by someone else into the hand of the player whose play is under
+                    // way is still a card the play made there, as the play audit counts the cards made into your piles whoever made them.
+                    for (var i = 0; i < made; i++)
+                        states = SimEngine.Then(states, branch =>
+                        {
+                            SimEngine.AddToHand(branch, player, count: 1, ethereal: false, made: name);
+                            if (creator != player && player == (branch.CurrentPlay?.Owner ?? Who.You)) branch.LogFired(SimKeys.PlayEvent(CardEvent.Generated));
+                            return SimEngine.ProcCardEvent(branch, CardEvent.Generated, count: 1, creator, onEach: tally, card: card);
+                        });
+                    return states;
                 };
             }
             case SpawnStep spawnStep:

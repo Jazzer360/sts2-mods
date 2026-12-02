@@ -434,7 +434,7 @@ Beside the last number (the heart line when there is one): a skull when this mig
 | Vicious | cards that apply Vulnerable | trigger |
 | Arsenal, Trash to Treasure | cards that create cards (including a Forge card's first Sovereign Blade) / statuses | trigger |
 | Oblivion, Slow (on an enemy) | every card (Oblivion off by default, Slow on) | trigger |
-| Enrage, Skittish, Withering Presence (enemy) | skills (its attack gets stronger, from the simulator) / an attack that gets through (it gains block, once per turn, read from its code: the attack's first result on it) / the card that completes its count | **crossed** trigger |
+| Enrage, Skittish, Withering Presence (enemy) | skills (its attack gets stronger, from the simulator) / an attack that gets through (it gains block, once per turn, read from its code: the attack's first result on it) / the card that completes its count (worked out from its code, decision #472: one copy for each player, each counting its own player's cards; in multiplayer a teammate's card completing theirs puts the Wither into their hand) | **crossed** trigger |
 | Sneaky (a teammate's) | your attacks (they gain block, from the simulator) | trigger (it helps your side: plain) |
 | Tender, Smoggy (on you) | every card / skills (both on by default) | **crossed** trigger |
 | Galvanic (enemy) | Galvanized cards | **crossed**, damage to you |

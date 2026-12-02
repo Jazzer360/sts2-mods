@@ -1133,6 +1133,20 @@ public sealed record MakeIntoDrawStep(string Card, SimCardType Type, IReadOnlyLi
 }
 
 /// <summary>
+/// CardPileCmd.AddToCombatAndPreview&lt;Card&gt;(target, PileType.Hand, count, creator): <paramref name="Count"/> cards of a class its code names made into
+/// the hand of <paramref name="For"/>'s player, each through CardPileCmd.AddGeneratedCardToCombat in turn (SimEngine.AddToHand, then
+/// Hook.AfterCardGeneratedForCombat told of it: its class, type and tags, the canonical card's), its creator the owner or none
+/// (<paramref name="ByOwner"/>: a null creator is no one's, so no created-card hook of anyone's hears it). Its profile in that hand is the one the
+/// board read (SimPlayer.MadeCards: ReadModel.CardsMadeIntoHand). Withering Presence's Wither into the hand of the player who played the card.
+/// </summary>
+/// <param name="For">Whose hand it joins: a creature id (the player who played the card, the owner).</param>
+public sealed record MakeIntoHandStep(string Card, SimCardType Type, IReadOnlyList<SimCardTag> Tags, HookValue For, HookValue Count, bool ByOwner) : HookStep
+{
+    /// <summary>A card against the player whose hand it joins (a Status or a Curse: Wither).</summary>
+    public bool Harms => Type is SimCardType.Status or SimCardType.Curse;
+}
+
+/// <summary>
 /// OstyCmd.Summon(choiceContext, summoner, amount, this): <paramref name="Amount"/> summoned for <paramref name="Summoner"/>, as SimEngine.Summon runs
 /// the command: its owner (a relic's base.Owner), the player who played the card (cardPlay.Card.Owner: Devour Life), or the hit's dealer's pet owner
 /// (<see cref="PetOwner"/>: dealer.PetOwner, Sic 'Em's Osty's player).
@@ -1522,6 +1536,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             ForEachStep each => Inside(each.Where).Concat(each.Steps.SelectMany(OfStep)),
             LetStep let => Inside(let.Value),
             MakeIntoDrawStep make => Inside(make.For),
+            MakeIntoHandStep intoHand => Inside(intoHand.For).Concat(Inside(intoHand.Count)),
             UpgradeRandomInHandStep upgrade => Inside(upgrade.Count),
             MakeRandomInHandStep random => Inside(random.Count),
             _ => Array.Empty<HookValue>(),

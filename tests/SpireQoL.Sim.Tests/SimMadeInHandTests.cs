@@ -44,14 +44,44 @@ public class SimMadeInHandTests
     {
         // The card that completes its count (1 left) leaves the hand and a Wither joins it: 5 stay (a report: predicted 4, actual 5).
         var state = Hand(cards: 5);
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.WitheringPresence, amount: 1, data: 1);
+        ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.You, cardsLeft: 1);
         var after = After(state, Played("DefendSilent", SimCardType.Skill));
         Assert.True(after.Fired.Has("WitheringPresencePower@0"));
         Assert.Equal(5, after.You.HandCount);
 
         // Any other card: no Wither.
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.WitheringPresence, amount: 1, data: 3);
+        state = Hand(cards: 5);
+        ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.You, cardsLeft: 3);
         Assert.Equal(4, After(state, Played("DefendSilent", SimCardType.Skill)).You.HandCount);
+    }
+
+    [Fact]
+    public void ATeammatesWitheringPresenceCountsTheirCards()
+    {
+        // Decision #472: an Aeonglass gives each player a copy (Aeonglass.AfterAddedToRoom), each counting the cards of its Target's player
+        // (cardPlay.Card.Owner == base.Target.Player): a teammate's play completes their copy's count, and the Wither joins their hand, not yours;
+        // your copy doesn't count their card. Only your copy was read before.
+        var state = Hand(cards: 5);
+        state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60, HandCount = 4 });
+        ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.You, cardsLeft: 1);
+        ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.Teammate(teammateIndex: 0), cardsLeft: 1);
+        var teammatesPlay = new SimPlay
+        {
+            Name = "DefendRegent", HandCard = 7, HandDelta = 0,
+            Card = new SimCardPlay(new SimCard("DefendRegent", SimCardType.Skill) { Energy = 1 }, Who.Teammate(teammateIndex: 0), Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+        };
+        var after = After(state, teammatesPlay);
+        Assert.Equal(5, after.Teammates[0].HandCount);
+        Assert.Equal(5, after.You.HandCount);
+        var fields = SimEngine.FieldsOf(after, id: 0);
+        Assert.Equal(1, fields[PowerId.WitheringPresence.Name + "@1." + HookField.VarPrefix + "CardsLeft"]);
+        Assert.Equal(6, fields[PowerId.WitheringPresence.Name + "@2." + HookField.VarPrefix + "CardsLeft"]);
+        // Your play completes yours: the Wither joins your hand, the teammate's copy uncounted.
+        var yours = After(after, Played("DefendSilent", SimCardType.Skill));
+        Assert.Equal(5, yours.You.HandCount);
+        Assert.Equal(5, yours.Teammates[0].HandCount);
+        Assert.Equal(6, SimEngine.FieldsOf(yours, id: 0)[PowerId.WitheringPresence.Name + "@1." + HookField.VarPrefix + "CardsLeft"]);
+        Assert.Equal(6, SimEngine.FieldsOf(yours, id: 0)[PowerId.WitheringPresence.Name + "@2." + HookField.VarPrefix + "CardsLeft"]);
     }
 
     [Fact]
@@ -61,7 +91,7 @@ public class SimMadeInHandTests
         // null), so no created-card hook hears it as yours: Pillar of Creation (creator != null && creator.Creature == Owner) gave no block for it.
         var state = Hand(cards: 5);
         state.You.Powers = state.You.Powers.With(PowerId.PillarOfCreation, amount: 3);
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.WitheringPresence, amount: 1, data: 1);
+        ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.You, cardsLeft: 1);
         var after = After(state, Played("DefendSilent", SimCardType.Skill));
         Assert.Equal(5, after.You.HandCount);
         Assert.Equal(0, after.You.Block);
@@ -76,7 +106,7 @@ public class SimMadeInHandTests
         // Decision #364: the Wither's profile read at the board (SimPlayer.MadeCards) joins the cards acting in hand as the turn ends (its 3 damage to you).
         var state = Hand(cards: 5);
         state.You.Hp = 50;
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.WitheringPresence, amount: 1, data: 1);
+        ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.You, cardsLeft: 1);
         state.You.MadeCards = new Dictionary<string, SimDrawCard> { [CardId.Wither.Name] = new("wither") { TurnEnd = new TurnEndCard(CardId.Wither.Name, "Wither", Amount: 3) } };
         var after = After(state, Played("DefendSilent", SimCardType.Skill));
         Assert.Equal(CardId.Wither.Name, Assert.Single(after.You.TurnEndCards).Card);
@@ -91,7 +121,7 @@ public class SimMadeInHandTests
     {
         // A card a power makes into your hand whose own profile is Ethereal (Fading): it counts among the cards that exhaust as the turn ends.
         var state = Hand(cards: 5);
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.WitheringPresence, amount: 1, data: 1);
+        ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.You, cardsLeft: 1);
         state.You.MadeCards = new Dictionary<string, SimDrawCard> { [CardId.Wither.Name] = new("wither") { Fading = true } };
         Assert.Equal(1, After(state, Played("DefendSilent", SimCardType.Skill)).You.Fading);
     }

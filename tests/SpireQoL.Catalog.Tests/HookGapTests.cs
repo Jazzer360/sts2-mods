@@ -274,7 +274,7 @@ public class HookGapTests
         var models = HookReader.Powers(types).Concat(HookReader.Relics(types)).ToDictionary(type => type.Name, StringComparer.Ordinal);
         var lines = new List<string>();
         var readers = sources["Sim/Adapter/SimReaders.cs"];
-        foreach (var (table, start, end) in new[] { ("SimReaders.Read (powers)", "Read(PowerModel power", "return (name, amount, data);"), ("SimReaders.Relics", "public static RelicSet Relics(Player player)", "return set;") })
+        foreach (var (table, start, end) in new[] { ("SimReaders.Read (powers)", "Read(PowerModel power", "is ReadModel { UsesApplier: true }"), ("SimReaders.Relics", "public static RelicSet Relics(Player player)", "return set;") })
         {
             var body = readers[readers.IndexOf(start, StringComparison.Ordinal)..];
             body = body[..body.IndexOf(end, StringComparison.Ordinal)];

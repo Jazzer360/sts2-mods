@@ -28,6 +28,22 @@ internal static class ScriptBuilder
     /// </summary>
     public static SimEnemy Bystander(int id) => new() { Id = id, Name = $"E{id}", Hp = 100, Hittable = false };
 
+    /// <summary>
+    /// A copy of Withering Presence on an enemy (an Aeonglass gives one for each player: Aeonglass.AfterAddedToRoom), aimed at a player and with its cards
+    /// left, as the adapter reads a read model's copy: its own fields ("WitheringPresencePower@copy", its Target's player, its CardsLeft value).
+    /// </summary>
+    public static void GiveWitheringPresence(SimState state, int enemyId, int aimedAt, int cardsLeft)
+    {
+        var powers = SimEngine.PowersOf(state, enemyId);
+        if (!powers.Has(PowerId.WitheringPresence)) SimEngine.SetPowers(state, enemyId, powers.With(PowerId.WitheringPresence, amount: 6));
+        var fields = SimEngine.FieldsOf(state, enemyId);
+        var copy = 1;
+        while (fields.Has(PowerId.WitheringPresence.Name + "@" + copy.ToString(System.Globalization.CultureInfo.InvariantCulture))) copy++;
+        var key = PowerId.WitheringPresence.Name + "@" + copy.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        SimEngine.SetFields(state, enemyId, fields.With(key, amount: 6, DataCreature.Of(enemyId))
+            .With(key + "." + HookField.VarPrefix + "CardsLeft", cardsLeft).With(key + ".Target.Player", aimedAt));
+    }
+
     /// <summary>The board with a <see cref="Bystander"/> added after its enemies (the next id): the fight goes on past their deaths.</summary>
     public static SimState WithBystander(SimState state)
     {

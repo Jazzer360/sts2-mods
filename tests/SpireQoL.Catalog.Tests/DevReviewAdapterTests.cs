@@ -44,6 +44,34 @@ public class DevReviewAdapterTests
     }
 
     [Fact]
+    public void WitheringPresenceIsReadAsACopyAimedAtItsTargetsPlayer()
+    {
+        // Decision #472: read from its code, each copy keeps its own Target's player and its CardsLeft value (its fields), and your card that completes
+        // the count puts a Wither into your hand.
+        var fight = new GameFight();
+        fight.Add<StrikeDefect>();
+        var aeonglass = Aeonglass(fight, upgrades: 0);
+        var presence = aeonglass.GetPower<WitheringPresencePower>()!;
+        presence.DynamicVars["CardsLeft"].BaseValue = 1m;
+        var state = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var enemy = ids[aeonglass];
+        var copy = PowerId.WitheringPresence.Name + "@1.";
+        var fields = SimEngine.FieldsOf(state, enemy);
+        Assert.Equal(Who.You, fields[copy + "Target.Player"]);
+        Assert.Equal(1, fields[copy + "Var.CardsLeft"]);
+        var hand = state.You.HandCount;
+        var play = new SimPlay
+        {
+            Name = "DefendDefect", HandCard = 7, HandDelta = -1,
+            Card = new SimCardPlay(new SimCard("DefendDefect", SimCardType.Skill) { Energy = 1 }, Who.You, Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+        };
+        SimEngine.RunScriptTo(state, SimScript.Of(play), out var played, out _);
+        var after = Assert.Single(played);
+        Assert.Equal(hand, after.You.HandCount);
+        Assert.Equal(6, SimEngine.FieldsOf(after, enemy)[copy + "Var.CardsLeft"]);
+    }
+
+    [Fact]
     public void CompactTakesTheWithersEndOfTurnDamageWithIt()
     {
         // Compact transforms every Status in your hand into Fuel: a Wither in hand doesn't hit you as your turn ends once it's Fuel.

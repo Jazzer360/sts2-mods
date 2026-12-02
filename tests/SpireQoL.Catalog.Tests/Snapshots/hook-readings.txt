@@ -248,7 +248,7 @@ power VulnerablePower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power WasteAwayPower: ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 power WeakPower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power WellLaidPlansPower: ShouldFlush: gap: the simulator runs no read model's ShouldFlush
-power WitheringPresencePower: AfterCardPlayed: gap: CardPileCmd.AddToCombatAndPreview<Wither> isn't translated
+power WitheringPresencePower: AfterCardPlayed: read
 power WraithFormPower: AfterSideTurnStart: read
 power WuppysLoyaltyPower: ModifyPreBlockDamageTarget: read | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read
 power YahPower: AfterArrowDislodged: read | BeforeSideTurnStart: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them

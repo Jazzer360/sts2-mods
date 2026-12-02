@@ -379,6 +379,7 @@ public static partial class ReadModels
         PowerId.Vulnerable.Name,
         PowerId.Weak.Name,
         RelicId.WhittlingKnife.Name,
+        PowerId.WitheringPresence.Name,
         PowerId.WraithForm.Name,
         PowerId.WuppysLoyalty.Name,
         PowerId.Yah.Name,

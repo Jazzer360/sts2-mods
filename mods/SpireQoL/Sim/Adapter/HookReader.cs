@@ -870,7 +870,7 @@ public static class HookReader
             }
         // A pass of the HP-loss pipeline changes the HP a hit takes: it acts (the hand-written models' trigger: Tungsten Rod, The Boot). A power an
         // attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play (decision #228).
-        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or AutoPlayFromDrawStep)
+        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoHandStep or AutoPlayFromDrawStep)
             || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyHpLostBeforeOsty or HookName.ModifyHpLostBeforeOstyLate or HookName.ModifyHpLostAfterOsty or HookName.ModifyHpLostAfterOstyLate)
             || programs.Any(SpentByAnAttack)
             // A term that changed a damage, told so (Hook.AfterModifyingDamageAmount: Slow's, Hard to Kill's flash): it acts there (decision #229).
@@ -926,7 +926,9 @@ public static class HookReader
             .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps())
             .Any(step => step is ApplyPowerStep { Target: HookTarget.Owner, Debuff: true })
         // A Status or a Curse made into its owner's own draw pile (Biiig Hug's Soot on a shuffle a play sets off).
-        || new ModelSpec("", ModelKind.Power, programs).Steps().Any(step => step is MakeIntoDrawStep { Harms: true } make && MadeFor(make).All(creature => creature is { Who: HookWho.Owner, PetOwner: false }));
+        || new ModelSpec("", ModelKind.Power, programs).Steps().Any(step => step is MakeIntoDrawStep { Harms: true } make && MadeFor(make.For).All(creature => creature is { Who: HookWho.Owner, PetOwner: false })
+            // Or into its owner's own hand.
+            || step is MakeIntoHandStep { Harms: true } intoHand && MadeFor(intoHand.For).All(creature => creature is { Who: HookWho.Owner, PetOwner: false }));
 
     /// <summary>
     /// A play sets off something that hurts the player who made it: a play hook's damage or debuff on the card's owner (Galvanic's damage to
@@ -943,10 +945,14 @@ public static class HookReader
             .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps())
             .Any(step => step is DamageStep { Target: HookTarget.Dealer }
                 // A Status or a Curse made into the draw pile of the hit's dealer (or its pet's player: Personal Hive's Dazed).
-                || step is MakeIntoDrawStep { Harms: true } make && MadeFor(make).All(creature => creature is { Who: HookWho.Dealer }));
+                || step is MakeIntoDrawStep { Harms: true } make && MadeFor(make.For).All(creature => creature is { Who: HookWho.Dealer }))
+        // A Status or a Curse made into the hand of the player who played the card (Withering Presence's Wither on its Target's play).
+        || programs.Where(program => program.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed)
+            .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps())
+            .Any(step => step is MakeIntoHandStep { Harms: true } intoHand && MadeFor(intoHand.For).All(creature => creature is { Who: HookWho.PlayOwner }));
 
-    /// <summary>The creatures a made card's player is, on each way its code sets it (MakeIntoDrawStep.For).</summary>
-    private static IEnumerable<HookCreature?> MadeFor(MakeIntoDrawStep make) => make.For switch
+    /// <summary>The creatures a made card's player is, on each way its code sets it (MakeIntoDrawStep.For, MakeIntoHandStep.For).</summary>
+    private static IEnumerable<HookCreature?> MadeFor(HookValue made) => made switch
     {
         HookWays ways => ways.Ways.Select(way => (way.Value as HookFactValue)?.Creature),
         HookFactValue fact => new[] { fact.Creature },
@@ -2550,6 +2556,25 @@ public static class HookReader
                     if (keywords.Any(keyword => keyword != "Ethereal")) throw new Gap(ReaderCapability.CardChanged, $"gap: the keywords {string.Join(", ", keywords)} on a card made");
                     return new MakeCopyStep(Ethereal: keywords.Contains("Ethereal"), OfEventCard: ofEventCard);
                 }
+                // Cards of a class its code names made into a creature's player's hand (CardPileCmd.AddToCombatAndPreview<T>(target, PileType.Hand,
+                // count, creator): Withering Presence's Wither into the hand of the player who played the card), each through AddGeneratedCardToCombat.
+                // The overload over a list of creatures, another pile, or a creator other than its owner or no one, is a gap.
+                case "CardPileCmd.AddToCombatAndPreview":
+                {
+                    var targetAt = IndexOf(types, "Creature");
+                    var pileAt = IndexOf(types, "PileType");
+                    var countAt = IndexOf(types, "Int32");
+                    var creatorAt = IndexOf(types, "Player");
+                    if (member.GenericArguments.Count != 1 || targetAt < 0 || pileAt < 0 || countAt < 0 || creatorAt < 0)
+                        throw new Gap(ReaderCapability.CardMade, $"gap: a card made into piles by the overload {string.Join(",", types)}");
+                    var card = member.GenericArguments[0];
+                    if (values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand")
+                        throw new Gap(ReaderCapability.CardMade, $"gap: a {card} made into another pile");
+                    var byOwner = IsOwner(values[creatorAt]);
+                    if (!byOwner && values[creatorAt] is not NullValue) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a {card} made by {values[creatorAt]}");
+                    var (madeType, madeTags) = MadeCardFacts(card);
+                    return new MakeIntoHandStep(card, madeType, madeTags, PlayerIdOf(values[targetAt]), Value(values[countAt]), byOwner);
+                }
                 case "CardPileCmd.Draw":
                 {
                     var playerAt = IndexOf(types, "Player");
@@ -3616,6 +3641,8 @@ public static class HookReader
             // The attack's attacker (command.Attacker), and its card's owner (cardModel.Owner, the player whose card it is).
             if (value is QueryValue { Name: "Attacker", Of: { } attackOf } && IsAttack(attackOf)) return new HookCreature(HookWho.Attacker);
             if (value is QueryValue { Name: "Owner", Of: { } attackCardOf } && IsAttackCard(attackCardOf)) return new HookCreature(HookWho.AttackCardOwner);
+            // The player who played the card (cardPlay.Card.Owner, its Creature: Withering Presence's Wither into their hand).
+            if (value is QueryValue { Name: "Owner", Of: { } playCardOf } && IsPlayCard(playCardOf)) return new HookCreature(HookWho.PlayOwner);
             // The owner of a model got from a creature (a called model's base.Owner): that creature.
             if (value is QueryValue { Name: "Owner", Of: { } ownerOf } && Getter(ownerOf) is { } got) return got.Holder;
             return null;

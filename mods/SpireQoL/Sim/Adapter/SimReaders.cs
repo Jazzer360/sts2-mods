@@ -36,9 +36,6 @@ public static class SimReaders
             // itself is already in the owner's ThornsPower (TemporaryThornsPower.BeforeApplied applies it).
             if (SimAdapter.IsTemporaryThorns(power.GetType())) continue;
             var name = SimAdapter.SimPowerName(power.GetType());
-            // Withering Presence: Aeonglass has one per player, each counting its Target's cards (AfterCardPlayed:
-            // cardPlay.Card.Owner == Target.Player). Only yours reacts to your plays; a teammate's would mix in their count.
-            if (name == nameof(WitheringPresencePower) && power.Target is { } otherCreature && idOf(otherCreature) != Who.You) continue;
             // Sic 'Em is one instance per applier (InstancedPerApplier): only yours summons for your Osty's hits. A teammate's reacts to their
             // Osty, whose hits aren't part of your turn's simulation, and would otherwise be read as yours.
             if (name == nameof(SicEmPower) && (power.Applier is not { } sicEmApplier || idOf(sicEmApplier) != Who.You)) continue;
@@ -75,9 +72,6 @@ public static class SimReaders
                 amount = Math.Max(1, amount);
                 break;
             case nameof(SurroundedPower): data = Sts2State.Private<object?>(power, "Facing", fallback: null)?.ToString() == "Left" ? Models.SurroundedPower.FacingLeft : Models.SurroundedPower.FacingRight; break;
-            // Counters the proc models count down (the power's own number: DisplayAmount, or its CardsLeft value). Feral is read from its code (decision
-            // #455): its zeroCostAttacksPlayed is its own data's field, read as a read model's are.
-            case nameof(WitheringPresencePower): data = Math.Max(1, Sts2State.Var(power, "CardsLeft", fallback: 5)); break;
         }
         // A power read from its code that asks who applied it (base.Applier: Constrict's AfterDeath) keeps its applier as its Data (decision #195).
         if (SimModels.Get(name) is ReadModel { UsesApplier: true }) data = DataCreature.Of(power.Applier is { } applier ? idOf(applier) : null);

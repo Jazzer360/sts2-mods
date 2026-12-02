@@ -750,7 +750,7 @@ public class ProcModelTests
     public void WitheringPresenceCountsYourCardsDown()
     {
         var state = State();
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.WitheringPresence, amount: 1, data: 2);
+        ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.You, cardsLeft: 2);
         Assert.True(One(state, Events(Card("A", SimCardType.Skill), plays: 2)).Fired.Has("WitheringPresencePower@0"));
         Assert.False(One(state, Events(Card("A", SimCardType.Skill), plays: 1)).Fired.Has("WitheringPresencePower@0"));
     }

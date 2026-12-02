@@ -3041,3 +3041,28 @@ public sealed class TagTeamPower : SimModel
         SimEngine.SetPowers(state, owner, kept > 0 ? powers.With(ThisPower, kept, kept << (Bits * slot)) : powers.Without(ThisPower));
     }
 }
+
+// ---- round eighty: cards of a class made into the hand of the player who played the card (Sim/Models/ProcPowerModels.cs), deleted 2026-12-02
+
+/// <summary>
+/// WitheringPresencePower (on an enemy): each card its target plays counts its CardsLeft down (Data); at 0 a Wither (a Status) goes
+/// into their hand (CardPileCmd.AddToCombatAndPreview: bad for you) and the count starts over at 6. Made with no creator (its creator argument null),
+/// so no created-card hook hears it as anyone's (Pillar of Creation gives no block for it).
+/// </summary>
+public sealed class WitheringPresencePower : ProcModel
+{
+    /// <summary>One copy per player (Aeonglass.AfterAddedToRoom), each counting its Target's cards: only yours is read (SimReaders.Powers).</summary>
+    public override bool Instanced => true;
+    public override bool Harmful => true;
+    private static readonly SimCard Wither = new(CardId.Wither.Name, SimCardType.Status);
+    public override IReadOnlyList<string> CardsMadeIntoHand => new[] { CardId.Wither.Name };
+    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play)
+    {
+        if (owner < 0 || play.Owner != Who.You) return One(state);
+        var left = Data(state, owner);
+        if (left <= 0) return One(state);
+        left--;
+        Set(state, owner, Amount(state, owner), left <= 0 ? 6 : left);
+        return left <= 0 ? MakeInHand(Fire(state, owner), Wither, count: 1, play.Owner, creator: Who.None) : One(state);
+    }
+}
