@@ -1,0 +1,300 @@
+0 Your plain Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 0.6667 e0 297 e1 300 block 0 draw 2 discard 2 auto 0; w 0.3333 e0 297 e1 300 block 5 draw 2 discard 3 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+1  then Your plain Attack: | w 1 e0 297 block 0 draw 2 discard 1 auto 0; 
+2  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 1 auto 0; 
+3 Your Wah Attack then Your Wah and Cho Attack: | w 1 e0 294 block 0 draw 2 discard 3 auto 0; 
+4  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 2 discard 1 auto 0; 
+5 Your plain Attack then Your Ki Attack played twice: | w 1 e0 291 block 0 draw 4 discard 2 auto 0; 
+6 Your plain Attack then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 0.3333 e0 285 e1 300 block 0 draw 2 discard 5 auto 1; w 0.6667 e0 285 e1 300 block 0 draw 2 discard 5 auto 1; 
+7  then Your plain Attack: | w 1 e0 297 block 0 draw 0 discard 3 auto 0; 
+8 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 4 discard 4 auto 0; 
+9 Your plain Attack then Your Cho Skill: | w 1 e0 297 block 0 draw 5 discard 2 auto 0; 
+10  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 e1 300 block 5 draw 0 discard 2 auto 1; 
+11  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 279 block 0 draw 0 discard 4 auto 3;  ?a card auto-played from your draw pile whose play isn't built
+12 Your plain Skill then Your plain Skill: | w 1 e0 300 block 0 draw 1 discard 2 auto 0; 
+13 Your plain Attack then Your plain Attack: | w 1 e0 294 e1 300 block 0 draw 5 discard 2 auto 0; 
+14  then Your plain Skill: | w 1 e0 300 block 0 draw 0 discard 3 auto 0; 
+15  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 4 discard 3 auto 0; 
+16 Your Wah Attack then Your plain Attack: | w 1 e0 294 block 0 draw 0 discard 4 auto 0; 
+17 Your plain Skill then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 3 discard 2 auto 0; 
+18  then Your Wah Attack: | w 1 e0 297 block 0 draw 3 discard 1 auto 0; 
+19 Your plain Attack then Teammate's Wah Attack: | w 1 e0 294 e1 300 block 0 draw 3 discard 2 auto 0; 
+20 Your plain Attack then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 285 block 0 draw 1 discard 4 auto 1; 
+21 Your Wah Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 2 discard 2 auto 0; 
+22  then Your plain Attack: | w 1 e0 297 block 0 draw 1 discard 3 auto 0; 
+23  then Your Ki Attack played twice: | w 1 e0 294 e1 300 block 0 draw 0 discard 3 auto 0; 
+24 Your plain Attack then Your Ki Skill: | w 1 e0 297 block 0 draw 4 discard 2 auto 0; 
+25  then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 6 discard 1 auto 0; 
+26 Your plain Attack then Your Wah Attack: | w 1 e0 294 block 0 draw 2 discard 2 auto 0; 
+27 Your Wah Attack then Your Ki Skill: proc:LostLutePower plain amount 0; | w 0.5 e0 297 e1 300 block 10 draw 1 discard 2 auto 2; w 0.5 e0 297 e1 300 block 5 draw 1 discard 1 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+28 Your plain Skill then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 5 draw 0 discard 2 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+29 Your plain Attack then Your Cho Skill: | w 1 e0 297 e1 300 block 0 draw 2 discard 4 auto 0; 
+30 Your plain Attack then Your Wah Attack: | w 1 e0 294 block 0 draw 0 discard 2 auto 0; 
+31 Your plain Skill then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 5 discard 3 auto 0; 
+32  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 2 discard 1 auto 0; 
+33  then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 2 draw 1 discard 4 auto 2; 
+34  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 291 block 0 draw 1 discard 2 auto 1; 
+35 Your plain Skill then Your plain Skill: | w 1 e0 300 block 0 draw 3 discard 3 auto 0; 
+36  then Your Cho Skill: | w 1 e0 300 e1 300 block 0 draw 0 discard 2 auto 0; 
+37  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 block 5 draw 1 discard 4 auto 1; 
+38  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 0 draw 0 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+39  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 4 discard 1 auto 0; 
+40 Your plain Attack then Your plain Skill: | w 1 e0 297 e1 300 block 0 draw 3 discard 2 auto 0; 
+41  then Your Cho Skill: proc:LostLutePower plain amount 0; | w 0.3333 e0 294 block 12 draw 1 discard 4 auto 4; w 0.6667 e0 288 block 7 draw 1 discard 4 auto 4; 
+42  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 3 discard 2 auto 0; 
+43 Your plain Skill then Your plain Attack: | w 1 e0 297 block 0 draw 0 discard 3 auto 0; 
+44 Your plain Attack then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 291 e1 300 block 0 draw 0 discard 3 auto 1; 
+45  then Teammate's Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 0 draw 2 discard 0 auto 0;  ?a card auto-played from a draw pile the simulator doesn't read
+46  then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 2 discard 1 auto 0; 
+47 Your plain Attack then Your Cho Skill: | w 1 e0 297 block 0 draw 6 discard 3 auto 0; 
+48  then Your Ki Attack played twice: | w 1 e0 294 e1 300 block 0 draw 2 discard 3 auto 0; 
+49  then Your Cho Skill: | w 1 e0 300 block 0 draw 3 discard 1 auto 0; 
+50  then Your Ki Attack played twice: | w 1 e0 294 e1 300 block 0 draw 0 discard 1 auto 0; 
+51  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 291 block 2 draw 1 discard 3 auto 2; 
+52  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 2 auto 0; 
+53 Your plain Attack then Your plain Attack: | w 1 e0 294 block 0 draw 6 discard 2 auto 0; 
+54 Your Wah Attack then Your Wah and Cho Attack: | w 1 e0 294 e1 300 block 0 draw 0 discard 3 auto 0; 
+55  then Your plain Skill: | w 1 e0 300 block 0 draw 4 discard 3 auto 0; 
+56 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 0 discard 4 auto 0; 
+57  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 2 draw 0 discard 2 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+58  then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 294 block 7 draw 1 discard 4 auto 2; 
+59 Your Wah Attack then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 288 e1 300 block 2 draw 0 discard 4 auto 2; 
+60 Your plain Attack then Your Wah and Cho Attack: | w 1 e0 294 block 0 draw 1 discard 2 auto 0; 
+61  then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 5 draw 0 discard 2 auto 1; 
+62 Your plain Attack then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.5 e0 294 block 2 draw 1 discard 1 auto 1; w 0.5 e0 294 block 4 draw 1 discard 2 auto 2;  ?a card auto-played from your draw pile whose play isn't built
+63  then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 3 auto 0; 
+64  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 5 draw 1 discard 4 auto 1; 
+65 Your plain Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 297 e1 300 block 2 draw 2 discard 3 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+66  then Your Ki Skill: | w 1 e0 300 block 0 draw 0 discard 1 auto 0; 
+67 Your plain Skill then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 3 discard 2 auto 0; 
+68  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 0 draw 0 discard 1 auto 0; 
+69  then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 10 draw 3 discard 3 auto 2; 
+70 Your plain Skill then Your plain Skill: | w 1 e0 300 block 0 draw 0 discard 2 auto 0; 
+71  then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 3 discard 1 auto 0; 
+72 Your plain Skill then Your plain Attack: | w 1 e0 297 block 0 draw 2 discard 2 auto 0; 
+73  then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 6 discard 1 auto 0; 
+74  then Your Cho Skill: | w 1 e0 300 block 0 draw 0 discard 3 auto 0; 
+75  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 0.3333 e0 291 e1 300 block 10 draw 1 discard 3 auto 3; w 0.6667 e0 285 e1 300 block 5 draw 1 discard 3 auto 3;  ?a card auto-played from your draw pile whose play isn't built
+76 Your plain Skill then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 0 draw 0 discard 2 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+77 Your plain Attack then Your plain Attack: | w 1 e0 294 e1 300 block 0 draw 2 discard 2 auto 0; 
+78  then Your plain Attack: | w 1 e0 297 block 0 draw 1 discard 1 auto 0; 
+79  then Your plain Attack: | w 1 e0 297 block 0 draw 3 discard 2 auto 0; 
+80 Your plain Attack then Your Wah and Cho Attack: | w 1 e0 294 e1 300 block 0 draw 3 discard 2 auto 0; 
+81 Your plain Skill then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 0.6667 e0 294 block 5 draw 2 discard 2 auto 1; w 0.3333 e0 294 block 0 draw 2 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+82 Your plain Skill then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 6 discard 2 auto 0; 
+83 Your plain Attack then Your Wah Attack: | w 1 e0 294 block 0 draw 0 discard 3 auto 0; 
+84  then Your Wah and Cho Attack: | w 1 e0 297 e1 300 block 0 draw 4 discard 1 auto 0; 
+85 Your Wah Attack then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 0.5 e0 285 block 0 draw 1 discard 2 auto 1; w 0.5 e0 291 block 0 draw 1 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+86  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 e1 300 block 20 draw 0 discard 2 auto 4; 
+87  then Your Wah Attack: | w 1 e0 297 block 0 draw 4 discard 1 auto 0; 
+88 Your plain Attack then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 5 draw 3 discard 4 auto 1; 
+89  then Your plain Attack: | w 1 e0 297 block 0 draw 4 discard 3 auto 0; 
+90  then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 0 discard 3 auto 0; 
+91  then Your plain Skill: | w 1 e0 300 block 0 draw 6 discard 1 auto 0; 
+92  then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 3 discard 2 auto 0; 
+93 Your plain Skill then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 285 block 10 draw 0 discard 6 auto 4; 
+94 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 0 discard 3 auto 0; 
+95 Your Wah Attack then Your Wah and Cho Attack: | w 1 e0 294 block 5 draw 1 discard 3 auto 1; 
+96 Your plain Attack then Your Wah and Cho Attack: | w 1 e0 294 e1 300 block 0 draw 2 discard 2 auto 0; 
+97 Your plain Skill then Your plain Skill: | w 1 e0 300 block 0 draw 3 discard 3 auto 0; 
+98  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 0 draw 5 discard 2 auto 1; 
+99  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 294 block 5 draw 1 discard 3 auto 2; 
+100  then Your Cho Skill: | w 1 e0 300 e1 300 block 0 draw 4 discard 1 auto 0; 
+101  then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 2 auto 0; 
+102  then Your plain Skill: | w 1 e0 300 block 0 draw 3 discard 2 auto 0; 
+103 Your Wah Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 10 draw 0 discard 4 auto 2; 
+104  then Your Ki Skill: | w 1 e0 300 block 0 draw 3 discard 1 auto 0; 
+105  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 5 draw 1 discard 2 auto 1; 
+106  then Your Wah Attack: | w 1 e0 297 block 0 draw 1 discard 1 auto 0; 
+107 Your plain Skill then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 5 discard 2 auto 0; 
+108 Your plain Skill then Your Cho Skill: proc:LostLutePower plain amount 0; | w 0.6667 e0 300 block 5 draw 2 discard 5 auto 1; w 0.3333 e0 300 block 7 draw 1 discard 6 auto 2; 
+109 Your plain Attack then Your Cho Skill: | w 1 e0 297 e1 300 block 0 draw 7 discard 4 auto 0; 
+110  then Your Wah Attack: | w 1 e0 297 block 0 draw 0 discard 2 auto 0; 
+111  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 5 discard 1 auto 0; 
+112  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 291 block 0 draw 4 discard 2 auto 1; 
+113  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 0.6667 e0 285 e1 300 block 4 draw 2 discard 5 auto 4; w 0.3333 e0 291 e1 300 block 6 draw 2 discard 5 auto 4; 
+114 Your plain Skill then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 4 discard 2 auto 0; 
+115 Your plain Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 0.5 e0 291 e1 300 block 0 draw 1 discard 2 auto 1; w 0.5 e0 297 e1 300 block 0 draw 1 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+116  then Your plain Skill: | w 1 e0 300 block 0 draw 3 discard 1 auto 0; 
+117 Your Wah Attack then Your Ki Skill: proc:LostLutePower plain amount 0; | w 0.75 e0 273 e1 300 block 0 draw 3 discard 2 auto 4; w 0.25 e0 279 e1 300 block 0 draw 3 discard 1 auto 3;  ?a card auto-played from your draw pile whose play isn't built
+118  then Your plain Skill: | w 1 e0 300 block 0 draw 4 discard 1 auto 0; 
+119 Your plain Skill then Your Cho Skill: proc:LostLutePower plain amount 0; | w 0.5 e0 300 e1 300 block 5 draw 1 discard 2 auto 1; w 0.5 e0 300 e1 300 block 0 draw 1 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+120  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 2 discard 1 auto 0; 
+121  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 3 auto 0; 
+122 Your plain Skill then Teammate's Wah Attack: | w 1 e0 297 block 0 draw 4 discard 1 auto 0; 
+123  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 10 draw 0 discard 3 auto 2; 
+124  then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 1 discard 1 auto 0; 
+125  then Your plain Skill: | w 1 e0 300 block 0 draw 0 discard 2 auto 0; 
+126 Your Wah Attack then Your plain Attack: | w 1 e0 294 e1 300 block 5 draw 0 discard 3 auto 1; 
+127 Your plain Attack then Your Ki Attack played twice: | w 1 e0 291 block 0 draw 5 discard 2 auto 0; 
+128  then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 4 discard 2 auto 0; 
+129  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 4 discard 1 auto 0; 
+130 Your Wah Attack then Your plain Attack: | w 1 e0 282 e1 300 block 0 draw 0 discard 4 auto 2; 
+131  then Your Ki Attack played twice: | w 1 e0 294 block 0 draw 0 discard 2 auto 0; 
+132 Your plain Attack then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 0.5 e0 285 e1 300 block 0 draw 3 discard 5 auto 1; w 0.5 e0 285 e1 300 block 0 draw 3 discard 5 auto 1; 
+133 Your plain Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 291 block 0 draw 2 discard 3 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+134 Your plain Skill then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 7 draw 0 discard 4 auto 2; 
+135  then Teammate's Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 0 draw 0 discard 2 auto 0;  ?a card auto-played from a draw pile the simulator doesn't read
+136 Your plain Attack then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 2 draw 2 discard 3 auto 1; 
+137 Your plain Attack then Your Ki Skill: proc:LostLutePower plain amount 0; | w 0.25 e0 297 block 9 draw 3 discard 1 auto 3; w 0.25 e0 297 block 14 draw 3 discard 2 auto 4; w 0.5 e0 297 block 11 draw 3 discard 2 auto 4;  ?a card auto-played from your draw pile whose play isn't built
+138  then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 4 discard 1 auto 0; 
+139  then Your Wah Attack: | w 1 e0 297 block 0 draw 0 discard 3 auto 0; 
+140  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.5 e0 285 e1 300 block 0 draw 3 discard 3 auto 2; w 0.5 e0 291 e1 300 block 2 draw 3 discard 3 auto 2; 
+141 Your plain Skill then Your Wah Attack: | w 1 e0 297 block 0 draw 0 discard 4 auto 0; 
+142  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 3 discard 1 auto 0; 
+143  then Your Ki Skill: | w 1 e0 300 block 0 draw 4 discard 1 auto 0; 
+144  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.6667 e0 291 e1 300 block 2 draw 2 discard 2 auto 2; w 0.3333 e0 297 e1 300 block 4 draw 2 discard 2 auto 2; 
+145 Your Wah Attack then Your plain Attack: | w 1 e0 294 block 0 draw 0 discard 3 auto 0; 
+146  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 block 2 draw 0 discard 2 auto 1; 
+147 Your plain Attack then Your plain Skill: | w 1 e0 297 e1 300 block 0 draw 4 discard 2 auto 0; 
+148  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 1 discard 2 auto 0; 
+149  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 7 discard 3 auto 0; 
+150  then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 288 block 0 draw 0 discard 2 auto 2; 
+151  then Your Cho Skill: | w 1 e0 300 e1 300 block 0 draw 0 discard 3 auto 0; 
+152 Your Wah Attack then Your plain Skill: | w 1 e0 297 block 0 draw 0 discard 4 auto 0; 
+153 Your plain Skill then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 2 draw 2 discard 3 auto 1; 
+154 Your plain Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 291 block 12 draw 0 discard 6 auto 4; 
+155  then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 0 discard 2 auto 0; 
+156  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 291 block 0 draw 1 discard 2 auto 1; 
+157 Your Wah Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 291 e1 300 block 2 draw 1 discard 6 auto 2; 
+158 Your plain Attack then Teammate's Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 294 block 0 draw 2 discard 2 auto 0;  ?a card auto-played from a draw pile the simulator doesn't read
+159 Your plain Attack then Your Wah and Cho Attack: | w 1 e0 294 e1 300 block 0 draw 0 discard 3 auto 0; 
+160 Your plain Attack then Your plain Skill: | w 1 e0 297 block 0 draw 3 discard 2 auto 0; 
+161 Your plain Attack then Your plain Attack: | w 1 e0 294 e1 300 block 0 draw 0 discard 3 auto 0; 
+162  then Your plain Attack: | w 1 e0 297 block 0 draw 3 discard 3 auto 0; 
+163  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 7 discard 1 auto 0; 
+164 Your plain Skill then Your plain Skill: | w 1 e0 300 block 0 draw 1 discard 2 auto 0; 
+165  then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 3 auto 0; 
+166 Your plain Skill then Your Wah Attack: | w 1 e0 297 block 0 draw 1 discard 3 auto 0; 
+167 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 6 discard 2 auto 0; 
+168 Your plain Skill then Teammate's Wah Attack: | w 1 e0 297 e1 300 block 0 draw 5 discard 2 auto 0; 
+169  then Your Cho Skill: | w 1 e0 300 block 0 draw 5 discard 1 auto 0; 
+170 Your plain Attack then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.6667 e0 288 e1 300 block 0 draw 2 discard 2 auto 1; w 0.3333 e0 294 e1 300 block 0 draw 2 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+171 Your plain Attack then Teammate's Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 294 block 0 draw 0 discard 3 auto 0;  ?a card auto-played from a draw pile the simulator doesn't read
+172  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 3 discard 1 auto 0; 
+173  then Your plain Attack: | w 1 e0 297 block 0 draw 3 discard 1 auto 0; 
+174  then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 2 discard 2 auto 0; 
+175 Your plain Attack then Your Wah and Cho Attack: | w 1 e0 294 block 0 draw 0 discard 3 auto 0; 
+176 Your plain Skill then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 5 discard 2 auto 0; 
+177  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 5 draw 1 discard 2 auto 1; 
+178  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 5 draw 3 discard 3 auto 2; 
+179 Your Wah Attack then Your Wah Attack: | w 1 e0 294 block 0 draw 0 discard 4 auto 0; 
+180  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 2 discard 3 auto 0; 
+181  then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 282 block 0 draw 0 discard 3 auto 2; 
+182 Your Wah Attack then Your plain Attack: | w 1 e0 294 e1 300 block 0 draw 1 discard 4 auto 0; 
+183  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 5 draw 3 discard 2 auto 1; 
+184  then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 1 discard 1 auto 0; 
+185  then Teammate's Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 0 draw 0 discard 1 auto 0;  ?a card auto-played from a draw pile the simulator doesn't read
+186 Your Wah Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 1 discard 2 auto 0; 
+187  then Your plain Attack: | w 1 e0 297 block 0 draw 6 discard 3 auto 0; 
+188 Your plain Attack then Your plain Skill: | w 1 e0 297 e1 300 block 0 draw 1 discard 2 auto 0; 
+189 Your plain Attack then Your plain Skill: | w 1 e0 297 block 0 draw 4 discard 2 auto 0; 
+190 Your Wah Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 0 discard 3 auto 0; 
+191 Your plain Skill then Your Wah and Cho Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 3 auto 0; 
+192  then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 0.3333 e0 294 block 10 draw 2 discard 4 auto 2; w 0.6667 e0 294 block 10 draw 2 discard 4 auto 2; 
+193 Your plain Attack then Your Ki Skill: | w 1 e0 297 e1 300 block 0 draw 3 discard 3 auto 0; 
+194 Your plain Skill then Your Wah Attack: | w 1 e0 297 block 0 draw 3 discard 2 auto 0; 
+195 Your Wah Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 0.3333 e0 297 e1 300 block 20 draw 1 discard 3 auto 4; w 0.6667 e0 297 e1 300 block 15 draw 1 discard 2 auto 3;  ?a card auto-played from your draw pile whose play isn't built
+196  then Your Ki Attack played twice: | w 1 e0 294 block 0 draw 3 discard 3 auto 0; 
+197 Your plain Attack then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.5 e0 294 e1 300 block 5 draw 1 discard 2 auto 1; w 0.5 e0 294 e1 300 block 0 draw 1 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+198 Your plain Attack then Your plain Attack: | w 1 e0 294 block 0 draw 4 discard 2 auto 0; 
+199  then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 0 discard 2 auto 0; 
+200 Your plain Skill then Your Wah Attack: | w 1 e0 297 block 0 draw 4 discard 2 auto 0; 
+201  then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 5 draw 0 discard 2 auto 1; 
+202 Your plain Attack then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.5 e0 294 block 2 draw 1 discard 1 auto 1; w 0.5 e0 294 block 4 draw 1 discard 2 auto 2;  ?a card auto-played from your draw pile whose play isn't built
+203 Your plain Attack then Your Ki Attack played twice: | w 1 e0 291 e1 300 block 0 draw 5 discard 2 auto 0; 
+204 Your plain Attack then Your Cho Skill: | w 1 e0 297 block 0 draw 1 discard 4 auto 0; 
+205 Your plain Skill then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.3333 e0 285 e1 300 block 0 draw 1 discard 3 auto 2; w 0.6667 e0 291 e1 300 block 0 draw 1 discard 2 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+206 Your Wah Attack then Your Wah Attack: | w 1 e0 294 block 0 draw 0 discard 3 auto 0; 
+207  then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 5 draw 4 discard 2 auto 1; 
+208 Your plain Attack then Your plain Skill: | w 1 e0 297 block 0 draw 5 discard 2 auto 0; 
+209 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 6 discard 3 auto 0; 
+210  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 0 discard 3 auto 0; 
+211  then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 3 auto 0; 
+212  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 288 block 0 draw 0 discard 4 auto 2; 
+213 Your Wah Attack then Your Ki Attack played twice: | w 1 e0 291 block 0 draw 3 discard 2 auto 0; 
+214  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.6667 e0 297 e1 300 block 2 draw 2 discard 2 auto 1; w 0.3333 e0 297 e1 300 block 5 draw 2 discard 2 auto 1; 
+215  then Your Cho Skill: | w 1 e0 300 block 0 draw 0 discard 2 auto 0; 
+216 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 3 discard 2 auto 0; 
+217 Your Wah Attack then Your Wah Attack: | w 1 e0 294 block 5 draw 1 discard 3 auto 1; 
+218  then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 5 discard 3 auto 0; 
+219 Your plain Attack then Your Ki Skill: proc:LostLutePower plain amount 0; | w 0.3333 e0 297 block 10 draw 1 discard 3 auto 2; w 0.6667 e0 297 block 5 draw 1 discard 2 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+220 Your plain Skill then Your Wah and Cho Attack: | w 1 e0 297 e1 300 block 0 draw 1 discard 3 auto 0; 
+221 Your plain Attack then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.5 e0 288 block 0 draw 1 discard 2 auto 1; w 0.5 e0 294 block 0 draw 1 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+222  then Your Ki Attack played twice: | w 1 e0 294 e1 300 block 0 draw 1 discard 1 auto 0; 
+223 Your plain Attack then Your Cho Skill: | w 1 e0 297 block 0 draw 5 discard 4 auto 0; 
+224 Your plain Attack then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 5 draw 2 discard 3 auto 1; 
+225 Your plain Attack then Your plain Attack: | w 1 e0 294 block 0 draw 0 discard 4 auto 0; 
+226  then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 288 e1 300 block 0 draw 0 discard 3 auto 2; 
+227 Your plain Attack then Your Ki Attack played twice: | w 1 e0 291 block 0 draw 2 discard 4 auto 0; 
+228 Your plain Attack then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 297 e1 300 block 0 draw 3 discard 3 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+229 Your plain Attack then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 294 block 10 draw 0 discard 5 auto 2; 
+230 Your plain Skill then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 4 discard 2 auto 0; 
+231  then Your Cho Skill: | w 1 e0 300 block 0 draw 1 discard 2 auto 0; 
+232 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 5 discard 2 auto 0; 
+233 Your plain Skill then Your Cho Skill: | w 1 e0 300 block 0 draw 0 discard 2 auto 0; 
+234 Your plain Attack then Your plain Attack: | w 1 e0 294 e1 300 block 0 draw 4 discard 2 auto 0; 
+235  then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 3 discard 1 auto 0; 
+236  then Your plain Attack: | w 1 e0 297 block 0 draw 6 discard 2 auto 0; 
+237  then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 0 discard 2 auto 0; 
+238 Your plain Attack then Your Ki Attack played twice: | w 1 e0 291 block 0 draw 3 discard 3 auto 0; 
+239  then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 0 discard 2 auto 0; 
+240 Your plain Skill then Your Ki Attack played twice: | w 1 e0 294 block 0 draw 2 discard 2 auto 0; 
+241  then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 7 draw 0 discard 3 auto 2; 
+242 Your plain Attack then Your Wah Attack: | w 1 e0 294 block 0 draw 2 discard 4 auto 0; 
+243 Your plain Skill then Your Ki Skill: proc:LostLutePower plain amount 0; | w 0.3333 e0 300 e1 300 block 10 draw 1 discard 4 auto 2; w 0.6667 e0 294 e1 300 block 5 draw 1 discard 4 auto 2; 
+244  then Your plain Attack: | w 1 e0 297 block 0 draw 4 discard 2 auto 0; 
+245 Your plain Skill then Your plain Skill: | w 1 e0 300 e1 300 block 0 draw 0 discard 4 auto 0; 
+246 Your plain Attack then Your Ki Skill: | w 1 e0 297 block 0 draw 0 discard 3 auto 0; 
+247  then Your Cho Skill: | w 1 e0 300 e1 300 block 0 draw 2 discard 1 auto 0; 
+248 Your plain Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 297 block 5 draw 3 discard 3 auto 1; 
+249 Your plain Skill then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 e1 300 block 0 draw 0 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+250 Your plain Attack then Your Cho Skill: | w 1 e0 297 block 0 draw 3 discard 4 auto 0; 
+251 Your plain Skill then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 3 discard 2 auto 0; 
+252  then Your plain Skill: | w 1 e0 300 block 0 draw 5 discard 2 auto 0; 
+253  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 285 e1 300 block 0 draw 0 discard 2 auto 2; 
+254  then Your plain Skill: | w 1 e0 300 block 0 draw 3 discard 1 auto 0; 
+255 Your Wah Attack then Your Ki Skill: proc:LostLutePower plain amount 0; | w 0.5 e0 291 e1 300 block 0 draw 1 discard 2 auto 1; w 0.5 e0 297 e1 300 block 0 draw 1 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+256  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 10 draw 3 discard 3 auto 2; 
+257 Your plain Attack then Your plain Skill: | w 1 e0 297 block 0 draw 0 discard 4 auto 0; 
+258 Your plain Skill then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 5 discard 2 auto 0; 
+259 Your plain Skill then Your Wah Attack: proc:LostLutePower plain amount 0; | w 0.6667 e0 297 block 5 draw 2 discard 3 auto 1; w 0.3333 e0 297 block 2 draw 2 discard 3 auto 1; 
+260 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 2 discard 2 auto 0; 
+261 Your Wah Attack then Your Cho Skill: | w 1 e0 297 block 0 draw 0 discard 3 auto 0; 
+262  then Your Ki Skill: | w 1 e0 300 e1 300 block 0 draw 2 discard 1 auto 0; 
+263  then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 294 block 0 draw 0 discard 1 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+264  then Your Wah and Cho Attack: | w 1 e0 297 e1 300 block 0 draw 3 discard 1 auto 0; 
+265  then Your Wah Attack: | w 1 e0 297 block 0 draw 3 discard 1 auto 0; 
+266 Your Wah Attack then Your plain Skill: | w 1 e0 297 e1 300 block 10 draw 0 discard 4 auto 2; 
+267 Your plain Skill then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 4 discard 2 auto 0; 
+268 Your plain Skill then Your Cho Skill: | w 1 e0 300 e1 300 block 0 draw 5 discard 3 auto 0; 
+269 Your plain Attack then Your Wah Attack: | w 1 e0 294 block 0 draw 0 discard 3 auto 0; 
+270 Your plain Skill then Your Wah Attack: | w 1 e0 297 e1 300 block 0 draw 5 discard 2 auto 0; 
+271  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 1 discard 1 auto 0; 
+272  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 291 e1 300 block 5 draw 1 discard 3 auto 2; 
+273 Your plain Attack then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 0.3333 e0 282 block 0 draw 1 discard 3 auto 2; w 0.6667 e0 288 block 0 draw 1 discard 2 auto 1;  ?a card auto-played from your draw pile whose play isn't built
+274 Your plain Skill then Your Ki Attack played twice: | w 1 e0 294 e1 300 block 0 draw 4 discard 2 auto 0; 
+275  then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 294 block 0 draw 1 discard 2 auto 1; 
+276 Your plain Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 297 e1 300 block 0 draw 2 discard 2 auto 0;  ?a card auto-played from your draw pile whose play isn't built
+277  then Your Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 285 block 0 draw 0 discard 2 auto 2; 
+278 Your plain Attack then Your Cho Skill: | w 1 e0 297 e1 300 block 0 draw 2 discard 2 auto 0; 
+279  then Your plain Skill: | w 1 e0 300 block 0 draw 1 discard 1 auto 0; 
+280 Your Wah Attack then Your Wah and Cho Attack: | w 1 e0 288 block 5 draw 0 discard 6 auto 2; 
+281 Your plain Attack then Your Cho Skill: | w 1 e0 297 e1 300 block 0 draw 2 discard 2 auto 0; 
+282 Your plain Attack then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 294 block 2 draw 1 discard 3 auto 1; 
+283  then Your Cho Skill: proc:LostLutePower plain amount 0; | w 0.6667 e0 294 e1 300 block 5 draw 1 discard 5 auto 2; w 0.3333 e0 300 e1 300 block 10 draw 1 discard 5 auto 2; 
+284 Your plain Skill then Your plain Skill: | w 1 e0 300 block 0 draw 6 discard 4 auto 0; 
+285  then Your Ki Attack played twice: | w 1 e0 294 e1 300 block 0 draw 2 discard 2 auto 0; 
+286  then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 5 draw 0 discard 2 auto 1; 
+287 Your plain Attack then Your Ki Skill: proc:LostLutePower plain amount 0; | w 1 e0 297 e1 300 block 4 draw 0 discard 2 auto 2;  ?a card auto-played from your draw pile whose play isn't built
+288  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 2 discard 1 auto 0; 
+289  then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 294 e1 300 block 0 draw 0 discard 1 auto 0; 
+290  then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 0.3333 e0 294 block 4 draw 2 discard 3 auto 2; w 0.6667 e0 294 block 4 draw 2 discard 3 auto 2;  ?a card auto-played from your draw pile whose play isn't built
+291  then Your Cho Skill: | w 1 e0 300 e1 300 block 0 draw 3 discard 1 auto 0; 
+292  then Your plain Skill: | w 1 e0 300 block 0 draw 3 discard 1 auto 0; 
+293 Your Wah Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 0 discard 3 auto 0; 
+294 Your plain Skill then Your Cho Skill: | w 1 e0 300 block 0 draw 1 discard 2 auto 0; 
+295 Your plain Attack then Your Ki Attack played twice: | w 1 e0 291 e1 300 block 0 draw 0 discard 3 auto 0; 
+296 Your plain Skill then Your Wah and Cho Attack: proc:LostLutePower plain amount 0; | w 1 e0 291 block 5 draw 4 discard 4 auto 2; 
+297 Your plain Attack then Your Wah Attack: | w 1 e0 294 e1 300 block 0 draw 4 discard 2 auto 0; 
+298 Your plain Attack then Your plain Attack: | w 1 e0 294 block 0 draw 3 discard 4 auto 0; 
+299 Your plain Skill then Your plain Attack: | w 1 e0 297 e1 300 block 0 draw 3 discard 2 auto 0; 

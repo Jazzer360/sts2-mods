@@ -65,6 +65,7 @@ public static class HookReader
         ["CreatureCmd.Kill"] = "KillStep: the owner killed: an enemy marked killed by its power, a player losing all their HP unless a death prevention holds it back; KillEachStep: each of a list the code works out (a foreach killing its item: DoomPower.DoomKill)",
         ["Hook.AfterDiedToDoom"] = "KillEachStep.Tells: the listeners told the list a kill went over (DoomPower.DoomKill, after its foreach)",
         ["CardPileCmd.Draw"] = "DrawStep: cards drawn by the owner, each a card event",
+        ["CardPileCmd.AutoPlayFromDrawPile"] = "AutoPlayFromDrawStep: cards played from the top of the owner's draw pile, free, as the engine auto-plays them",
         ["PlayerCmd.GainEnergy"] = "GainEnergyStep: energy for the owner, each a card event",
         ["PlayerCmd.GainStars"] = "GainStarsStep: stars for the owner, one stars-gained event (as a card's)",
         ["PowerCmd.Apply"] = "ApplyPowerStep: the power on the owner, every hittable enemy or the creature a power landed on, applied by the owner",
@@ -627,6 +628,7 @@ public static class HookReader
             GainBlockStep gain => gain with { Amount = Map(gain.Amount)!, Props = Map(gain.Props)! },
             DamageStep damage => damage with { Amount = Map(damage.Amount)!, Props = Map(damage.Props)! },
             DrawStep draw => draw with { Count = Map(draw.Count)! },
+            AutoPlayFromDrawStep autoPlay => autoPlay with { Count = Map(autoPlay.Count)! },
             GainEnergyStep energy => energy with { Amount = Map(energy.Amount)! },
             GainStarsStep stars => stars with { Amount = Map(stars.Amount)! },
             HealStep heal => heal with { Amount = Map(heal.Amount)! },
@@ -868,7 +870,7 @@ public static class HookReader
             }
         // A pass of the HP-loss pipeline changes the HP a hit takes: it acts (the hand-written models' trigger: Tungsten Rod, The Boot). A power an
         // attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play (decision #228).
-        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep)
+        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or AutoPlayFromDrawStep)
             || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyHpLostBeforeOsty or HookName.ModifyHpLostBeforeOstyLate or HookName.ModifyHpLostAfterOsty or HookName.ModifyHpLostAfterOstyLate)
             || programs.Any(SpentByAnAttack)
             // A term that changed a damage, told so (Hook.AfterModifyingDamageAmount: Slow's, Hard to Kill's flash): it acts there (decision #229).
@@ -2555,6 +2557,22 @@ public static class HookReader
                         throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: a draw for someone else");
                     var countAt = IndexOf(types, "Decimal");
                     return new DrawStep(countAt < 0 ? new HookConstant(1m) : Value(values[countAt]));
+                }
+                // Cards played from the top of the owner's draw pile (CardPileCmd.AutoPlayFromDrawPile(choiceContext, player, count, CardPilePosition.Top,
+                // forceExhaust): Lost Lute's). Another position (a random card) or a card changed first (the overload with a cardModification) is a gap.
+                case "CardPileCmd.AutoPlayFromDrawPile":
+                {
+                    var playerAt = IndexOf(types, "Player");
+                    var countAt = IndexOf(types, "Int32");
+                    var positionAt = IndexOf(types, "CardPilePosition");
+                    var exhaustAt = IndexOf(types, "Boolean");
+                    if (playerAt < 0 || !IsOwner(values[playerAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: cards auto-played from someone else's draw pile");
+                    if (countAt < 0 || positionAt < 0 || exhaustAt < 0 || types.Any(type => type.StartsWith("Action", StringComparison.Ordinal)))
+                        throw new Gap(ReaderCapabilities.OfCommand(command.Command.FullName), $"gap: auto-play overload {string.Join(",", types)}");
+                    if (values[positionAt] is not ConstantValue position || EnumName(_type.Assembly, "CardPilePosition", position.Value) != "Top")
+                        throw new Gap(ReaderCapabilities.OfCommand(command.Command.FullName), $"gap: cards auto-played from {values[positionAt]} of the draw pile");
+                    if (values[exhaustAt] is not ConstantValue exhaust) throw new Gap(ReaderCapabilities.OfCommand(command.Command.FullName), $"gap: auto-played cards exhausted on {values[exhaustAt]}");
+                    return new AutoPlayFromDrawStep(Value(values[countAt]), ForceExhaust: Convert.ToInt64(exhaust.Value, System.Globalization.CultureInfo.InvariantCulture) != 0);
                 }
                 case "CreatureCmd.Heal":
                     if (!IsOwner(values[0])) throw new Gap(Other(values[0]), $"gap: a heal for {values[0]}");

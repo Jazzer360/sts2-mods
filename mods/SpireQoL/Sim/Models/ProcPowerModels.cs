@@ -44,40 +44,7 @@ public sealed class ImitationLearningPower : ProcModel
 
 // ---- the Fool (v0.113.0): melodies (card tags Wah, Cho, Ki) and arrows
 
-/// <summary>The melodies (Wah, Cho, Ki) and what a play does to them, from its owner's turn counters.</summary>
-internal static class Melodies
-{
-    public static readonly SimCardTag[] Tags = { SimCardTag.Wah, SimCardTag.Cho, SimCardTag.Ki };
-
-    /// <summary>The play is the first this turn with that tag (MelodyCmd.IsFirstPlayThisTurn: the only play started with it).</summary>
-    public static bool First(SimState state, SimCardPlay play, SimCardTag tag) => play.Card.Is(tag) && SimEngine.TurnOf(state, play.Owner)[SimKeys.Plays(PlayStage.Started, tag)] == 1;
-
-    public static bool AnyFirst(SimState state, SimCardPlay play) => Tags.Any(simCardTag => First(state, play, simCardTag));
-
-    /// <summary>Melodies finished this turn, with this play (AfterCardPlayed) and without it.</summary>
-    public static (int Before, int After) Finished(SimState state, SimCardPlay play)
-    {
-        var turn = SimEngine.TurnOf(state, play.Owner);
-        var after = Tags.Count(simCardTag => turn[SimKeys.Plays(PlayStage.Finished, simCardTag)] > 0);
-        var before = Tags.Count(simCardTag => turn[SimKeys.Plays(PlayStage.Finished, simCardTag)] - (play.Card.Is(simCardTag) ? 1 : 0) > 0);
-        return (before, after);
-    }
-}
-
-// Violent Chord and Song Path are read from their code (ReadModel, decision #253).
-
-
-/// <summary>
-/// LostLutePower.AfterCardPlayed: each melody (Wah, Cho, Ki) the card is the first this turn to play auto-plays its amount of cards
-/// from the top of your draw pile (CardPileCmd.AutoPlayFromDrawPile(num * Amount, Top)).
-/// </summary>
-public sealed class LostLutePower : ProcModel
-{
-    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play) =>
-        Mine(play, owner) && Melodies.Tags.Count(simCardTag => Melodies.First(state, play, simCardTag)) is var tagCount and > 0
-            ? Fire(state, owner).SelectMany(branch => SimEngine.AutoPlayFromDraw(branch, owner, tagCount * Amount(branch, owner), forceExhaust: false)).ToList()
-            : One(state);
-}
+// Violent Chord and Song Path are read from their code (ReadModel, decision #253), Lost Lute too (decision #464).
 
 // Explosive Arrows and Covering Fire are read from their code (ReadModel, decision #242).
 

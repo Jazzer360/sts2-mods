@@ -460,7 +460,7 @@ Beside the last number (the heart line when there is one): a skull when this mig
 | Violent Chord (the Fool) | your first Wah this turn (the play itself, as the game asks it: one Lost Lute auto-plays inside it leaves it the first; worked out from its code, decision #253) | damage to every enemy |
 | Song Path (the Fool) | your first Cho this turn (the play itself, as Violent Chord; worked out from its code, decision #253) | block |
 | Lullaby (the Fool) | the card that completes Wah, Cho and Ki this turn (once a turn) | block |
-| Motif, Lost Lute (the Fool) | your first Wah, Cho or Ki this turn | trigger (draws / plays the top of your draw pile) |
+| Motif, Lost Lute (the Fool) | your first Wah, Cho or Ki this turn (worked out from their code; Lost Lute's, decision #464) | trigger (draws / plays the top of your draw pile) |
 | Conductor's Baton | the card that brings you to three melodies this turn | trigger (powered attacks on you deal 75% until your next turn; Incoming Damage counts it from that play on) |
 | Explosive Arrows (the Fool) | Shoot cards, when you have an arrow to shoot | damage to every enemy |
 | Twine | cards that knock your arrows loose (every third of your hits on an enemy your arrow Impales, killing it, Recall, Uproot, Wrest) | block per arrow, from the simulated play (the shot impales after its attack; every third powered hit of yours knocks one loose; a dying enemy drops them all) |

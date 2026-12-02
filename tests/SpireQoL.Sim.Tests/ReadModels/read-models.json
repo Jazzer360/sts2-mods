@@ -27559,6 +27559,2089 @@
     "HelpsOwner": false
   },
   {
+    "Name": "LostLutePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayed",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "PlayIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0107",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "LessOrEqual",
+                    "Left": {
+                      "$kind": "HookWays",
+                      "Ways": [
+                        {
+                          "When": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayIsOwners"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardTag",
+                                      "Of": "Wah"
+                                    }
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Cho"
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Ki"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        },
+                        {
+                          "When": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayIsOwners"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Wah"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Cho"
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Ki"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Wah",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": false
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "When": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PlayIsOwners"
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Cho"
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Ki"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookWays",
+                              "Ways": [
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PlayIsOwners"
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Wah"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                },
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PlayIsOwners"
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "CardTag",
+                                        "Of": "Wah"
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Add",
+                                    "Left": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Greater",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Equal",
+                                        "Left": {
+                                          "$kind": "HookHistory",
+                                          "Query": {
+                                            "Kind": "CardPlayStarted",
+                                            "Scope": "ThisTurn",
+                                            "Whose": "Owner",
+                                            "Details": "None",
+                                            "CardType": "None",
+                                            "CardTag": "Wah",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
+                                          },
+                                          "Any": false
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 1
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Cho",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": false
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "When": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PlayIsOwners"
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardTag",
+                                "Of": "Ki"
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookWays",
+                              "Ways": [
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PlayIsOwners"
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookNot",
+                                        "Inner": {
+                                          "$kind": "HookTest",
+                                          "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "CardTag",
+                                            "Of": "Wah"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Cho"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                },
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PlayIsOwners"
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Wah"
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Cho"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Add",
+                                    "Left": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Greater",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Equal",
+                                        "Left": {
+                                          "$kind": "HookHistory",
+                                          "Query": {
+                                            "Kind": "CardPlayStarted",
+                                            "Scope": "ThisTurn",
+                                            "Whose": "Owner",
+                                            "Details": "None",
+                                            "CardType": "None",
+                                            "CardTag": "Wah",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
+                                          },
+                                          "Any": false
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 1
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PlayIsOwners"
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "CardTag",
+                                        "Of": "Cho"
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Add",
+                                    "Left": {
+                                      "$kind": "HookWays",
+                                      "Ways": [
+                                        {
+                                          "When": {
+                                            "$kind": "HookMath",
+                                            "Operation": "And",
+                                            "Left": {
+                                              "$kind": "HookTest",
+                                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                              "Test": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "PlayIsOwners"
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookNot",
+                                              "Inner": {
+                                                "$kind": "HookTest",
+                                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                                "Test": {
+                                                  "$kind": "HookFactValue",
+                                                  "Fact": "CardTag",
+                                                  "Of": "Wah"
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "Value": {
+                                            "$kind": "HookConstant",
+                                            "Value": 0
+                                          }
+                                        },
+                                        {
+                                          "When": {
+                                            "$kind": "HookMath",
+                                            "Operation": "And",
+                                            "Left": {
+                                              "$kind": "HookTest",
+                                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                              "Test": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "PlayIsOwners"
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookTest",
+                                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                              "Test": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "CardTag",
+                                                "Of": "Wah"
+                                              }
+                                            }
+                                          },
+                                          "Value": {
+                                            "$kind": "HookMath",
+                                            "Operation": "Add",
+                                            "Left": {
+                                              "$kind": "HookConstant",
+                                              "Value": 0
+                                            },
+                                            "Right": {
+                                              "$kind": "HookMath",
+                                              "Operation": "Greater",
+                                              "Left": {
+                                                "$kind": "HookMath",
+                                                "Operation": "Equal",
+                                                "Left": {
+                                                  "$kind": "HookHistory",
+                                                  "Query": {
+                                                    "Kind": "CardPlayStarted",
+                                                    "Scope": "ThisTurn",
+                                                    "Whose": "Owner",
+                                                    "Details": "None",
+                                                    "CardType": "None",
+                                                    "CardTag": "Wah",
+                                                    "PerCardPlay": false,
+                                                    "ExceptThisPlay": false
+                                                  },
+                                                  "Any": false
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookConstant",
+                                                  "Value": 1
+                                                }
+                                              },
+                                              "Right": {
+                                                "$kind": "HookConstant",
+                                                "Value": 0
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Greater",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Equal",
+                                        "Left": {
+                                          "$kind": "HookHistory",
+                                          "Query": {
+                                            "Kind": "CardPlayStarted",
+                                            "Scope": "ThisTurn",
+                                            "Whose": "Owner",
+                                            "Details": "None",
+                                            "CardType": "None",
+                                            "CardTag": "Cho",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
+                                          },
+                                          "Any": false
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 1
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Ki",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": false
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "AutoPlayFromDrawStep",
+            "Count": {
+              "$kind": "HookMath",
+              "Operation": "Multiply",
+              "Left": {
+                "$kind": "HookWays",
+                "Ways": [
+                  {
+                    "When": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PlayIsOwners"
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardTag",
+                                "Of": "Wah"
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CardTag",
+                              "Of": "Cho"
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardTag",
+                            "Of": "Ki"
+                          }
+                        }
+                      }
+                    },
+                    "Value": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  },
+                  {
+                    "When": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PlayIsOwners"
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CardTag",
+                              "Of": "Wah"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CardTag",
+                              "Of": "Cho"
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardTag",
+                            "Of": "Ki"
+                          }
+                        }
+                      }
+                    },
+                    "Value": {
+                      "$kind": "HookMath",
+                      "Operation": "Add",
+                      "Left": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayStarted",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "None",
+                              "CardType": "None",
+                              "CardTag": "Wah",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": false
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "When": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PlayIsOwners"
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardTag",
+                            "Of": "Cho"
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardTag",
+                            "Of": "Ki"
+                          }
+                        }
+                      }
+                    },
+                    "Value": {
+                      "$kind": "HookMath",
+                      "Operation": "Add",
+                      "Left": {
+                        "$kind": "HookWays",
+                        "Ways": [
+                          {
+                            "When": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PlayIsOwners"
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Wah"
+                                  }
+                                }
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          },
+                          {
+                            "When": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PlayIsOwners"
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Wah"
+                                }
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookMath",
+                              "Operation": "Add",
+                              "Left": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "Greater",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookHistory",
+                                    "Query": {
+                                      "Kind": "CardPlayStarted",
+                                      "Scope": "ThisTurn",
+                                      "Whose": "Owner",
+                                      "Details": "None",
+                                      "CardType": "None",
+                                      "CardTag": "Wah",
+                                      "PerCardPlay": false,
+                                      "ExceptThisPlay": false
+                                    },
+                                    "Any": false
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayStarted",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "None",
+                              "CardType": "None",
+                              "CardTag": "Cho",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": false
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "When": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PlayIsOwners"
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CardTag",
+                          "Of": "Ki"
+                        }
+                      }
+                    },
+                    "Value": {
+                      "$kind": "HookMath",
+                      "Operation": "Add",
+                      "Left": {
+                        "$kind": "HookWays",
+                        "Ways": [
+                          {
+                            "When": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayIsOwners"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardTag",
+                                      "Of": "Wah"
+                                    }
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Cho"
+                                  }
+                                }
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          },
+                          {
+                            "When": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayIsOwners"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Wah"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Cho"
+                                  }
+                                }
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookMath",
+                              "Operation": "Add",
+                              "Left": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "Greater",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookHistory",
+                                    "Query": {
+                                      "Kind": "CardPlayStarted",
+                                      "Scope": "ThisTurn",
+                                      "Whose": "Owner",
+                                      "Details": "None",
+                                      "CardType": "None",
+                                      "CardTag": "Wah",
+                                      "PerCardPlay": false,
+                                      "ExceptThisPlay": false
+                                    },
+                                    "Any": false
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "When": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PlayIsOwners"
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Cho"
+                                }
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookMath",
+                              "Operation": "Add",
+                              "Left": {
+                                "$kind": "HookWays",
+                                "Ways": [
+                                  {
+                                    "When": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PlayIsOwners"
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookNot",
+                                        "Inner": {
+                                          "$kind": "HookTest",
+                                          "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "CardTag",
+                                            "Of": "Wah"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "Value": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    }
+                                  },
+                                  {
+                                    "When": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PlayIsOwners"
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Wah"
+                                        }
+                                      }
+                                    },
+                                    "Value": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Add",
+                                      "Left": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      },
+                                      "Right": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Greater",
+                                        "Left": {
+                                          "$kind": "HookMath",
+                                          "Operation": "Equal",
+                                          "Left": {
+                                            "$kind": "HookHistory",
+                                            "Query": {
+                                              "Kind": "CardPlayStarted",
+                                              "Scope": "ThisTurn",
+                                              "Whose": "Owner",
+                                              "Details": "None",
+                                              "CardType": "None",
+                                              "CardTag": "Wah",
+                                              "PerCardPlay": false,
+                                              "ExceptThisPlay": false
+                                            },
+                                            "Any": false
+                                          },
+                                          "Right": {
+                                            "$kind": "HookConstant",
+                                            "Value": 1
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 0
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "Greater",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookHistory",
+                                    "Query": {
+                                      "Kind": "CardPlayStarted",
+                                      "Scope": "ThisTurn",
+                                      "Whose": "Owner",
+                                      "Details": "None",
+                                      "CardType": "None",
+                                      "CardTag": "Cho",
+                                      "PerCardPlay": false,
+                                      "ExceptThisPlay": false
+                                    },
+                                    "Any": false
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayStarted",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "None",
+                              "CardType": "None",
+                              "CardTag": "Ki",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": false
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              "Right": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              }
+            },
+            "ForceExhaust": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "PlayIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0107",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "LessOrEqual",
+                    "Left": {
+                      "$kind": "HookWays",
+                      "Ways": [
+                        {
+                          "When": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayIsOwners"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardTag",
+                                      "Of": "Wah"
+                                    }
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Cho"
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Ki"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        },
+                        {
+                          "When": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayIsOwners"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Wah"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardTag",
+                                    "Of": "Cho"
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Ki"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Wah",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": false
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "When": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PlayIsOwners"
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Cho"
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardTag",
+                                  "Of": "Ki"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookWays",
+                              "Ways": [
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PlayIsOwners"
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Wah"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                },
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PlayIsOwners"
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "CardTag",
+                                        "Of": "Wah"
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Add",
+                                    "Left": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Greater",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Equal",
+                                        "Left": {
+                                          "$kind": "HookHistory",
+                                          "Query": {
+                                            "Kind": "CardPlayStarted",
+                                            "Scope": "ThisTurn",
+                                            "Whose": "Owner",
+                                            "Details": "None",
+                                            "CardType": "None",
+                                            "CardTag": "Wah",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
+                                          },
+                                          "Any": false
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 1
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Cho",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": false
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "When": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PlayIsOwners"
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:00D6",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardTag",
+                                "Of": "Ki"
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookWays",
+                              "Ways": [
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PlayIsOwners"
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookNot",
+                                        "Inner": {
+                                          "$kind": "HookTest",
+                                          "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "CardTag",
+                                            "Of": "Wah"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Cho"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                },
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PlayIsOwners"
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Wah"
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookTest",
+                                        "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardTag",
+                                          "Of": "Cho"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Add",
+                                    "Left": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Greater",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Equal",
+                                        "Left": {
+                                          "$kind": "HookHistory",
+                                          "Query": {
+                                            "Kind": "CardPlayStarted",
+                                            "Scope": "ThisTurn",
+                                            "Whose": "Owner",
+                                            "Details": "None",
+                                            "CardType": "None",
+                                            "CardTag": "Wah",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
+                                          },
+                                          "Any": false
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 1
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "When": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PlayIsOwners"
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookTest",
+                                      "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0091",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "CardTag",
+                                        "Of": "Cho"
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Add",
+                                    "Left": {
+                                      "$kind": "HookWays",
+                                      "Ways": [
+                                        {
+                                          "When": {
+                                            "$kind": "HookMath",
+                                            "Operation": "And",
+                                            "Left": {
+                                              "$kind": "HookTest",
+                                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                              "Test": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "PlayIsOwners"
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookNot",
+                                              "Inner": {
+                                                "$kind": "HookTest",
+                                                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                                "Test": {
+                                                  "$kind": "HookFactValue",
+                                                  "Fact": "CardTag",
+                                                  "Of": "Wah"
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "Value": {
+                                            "$kind": "HookConstant",
+                                            "Value": 0
+                                          }
+                                        },
+                                        {
+                                          "When": {
+                                            "$kind": "HookMath",
+                                            "Operation": "And",
+                                            "Left": {
+                                              "$kind": "HookTest",
+                                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002F",
+                                              "Test": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "PlayIsOwners"
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookTest",
+                                              "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:004E",
+                                              "Test": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "CardTag",
+                                                "Of": "Wah"
+                                              }
+                                            }
+                                          },
+                                          "Value": {
+                                            "$kind": "HookMath",
+                                            "Operation": "Add",
+                                            "Left": {
+                                              "$kind": "HookConstant",
+                                              "Value": 0
+                                            },
+                                            "Right": {
+                                              "$kind": "HookMath",
+                                              "Operation": "Greater",
+                                              "Left": {
+                                                "$kind": "HookMath",
+                                                "Operation": "Equal",
+                                                "Left": {
+                                                  "$kind": "HookHistory",
+                                                  "Query": {
+                                                    "Kind": "CardPlayStarted",
+                                                    "Scope": "ThisTurn",
+                                                    "Whose": "Owner",
+                                                    "Details": "None",
+                                                    "CardType": "None",
+                                                    "CardTag": "Wah",
+                                                    "PerCardPlay": false,
+                                                    "ExceptThisPlay": false
+                                                  },
+                                                  "Any": false
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookConstant",
+                                                  "Value": 1
+                                                }
+                                              },
+                                              "Right": {
+                                                "$kind": "HookConstant",
+                                                "Value": 0
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Greater",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Equal",
+                                        "Left": {
+                                          "$kind": "HookHistory",
+                                          "Query": {
+                                            "Kind": "CardPlayStarted",
+                                            "Scope": "ThisTurn",
+                                            "Whose": "Owner",
+                                            "Details": "None",
+                                            "CardType": "None",
+                                            "CardTag": "Cho",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
+                                          },
+                                          "Any": false
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 1
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Ki",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": false
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tab": "Trigger",
+    "HelpsOwner": false
+  },
+  {
     "Name": "LostWisp",
     "Kind": "Relic",
     "Hooks": [

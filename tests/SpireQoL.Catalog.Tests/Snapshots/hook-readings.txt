@@ -124,7 +124,7 @@ power KnockdownPower: AfterApplied: read | AfterSideTurnEnd: read | ModifyDamage
 power LagavulinMatriarchDominionPower: AfterSideTurnEnd: read
 power LightningRodPower: AfterEnergyReset: read
 power LoopPower: AfterPlayerTurnStart: unknown where it runs: gap: OrbCmd.Passive isn't translated
-power LostLutePower: AfterCardPlayed: gap: CardPileCmd.AutoPlayFromDrawPile isn't translated
+power LostLutePower: AfterCardPlayed: read
 power LullabyPower: AfterApplied: read | AfterCardPlayed: read | BeforeSideTurnStart: read
 power MachineLearningPower: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 power MagicBombPower: AfterDeath: read | AfterSideTurnEnd: read

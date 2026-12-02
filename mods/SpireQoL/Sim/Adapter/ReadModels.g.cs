@@ -203,6 +203,7 @@ public static partial class ReadModels
         nameof(MegaCrit.Sts2.Core.Models.Orbs.LightningOrb),
         PowerId.LightningRod.Name,
         PowerId.Loop.Name,
+        PowerId.LostLute.Name,
         RelicId.LostWisp.Name,
         PowerId.Lullaby.Name,
         RelicId.LunarPastry.Name,

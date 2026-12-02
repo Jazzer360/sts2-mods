@@ -523,7 +523,7 @@ public sealed class ReadModel : SimModel
         {
             // A power an attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play too (decision #228).
             // A play that changes the state its damage term reads (Slow's SlowAmount++ on every card) acts on that play too (decision #229).
-            var acts = step is DrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or StunStep or MonsterStateStep or KillStep or KillEachStep
+            var acts = step is DrawStep or AutoPlayFromDrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or StunStep or MonsterStateStep or KillStep or KillEachStep
                 || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep
                 // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
@@ -555,6 +555,7 @@ public sealed class ReadModel : SimModel
         [nameof(HealStep)] = "CreatureCmd.Heal",
         [nameof(GainMaxHpStep)] = "CreatureCmd.GainMaxHp",
         [nameof(DrawStep)] = "CardPileCmd.Draw",
+        [nameof(AutoPlayFromDrawStep)] = "CardPileCmd.AutoPlayFromDrawPile",
         [nameof(GainEnergyStep)] = "PlayerCmd.GainEnergy",
         [nameof(GainStarsStep)] = "PlayerCmd.GainStars",
         [nameof(ApplyPowerStep)] = "PowerCmd.Apply",
@@ -1144,6 +1145,10 @@ public sealed class ReadModel : SimModel
         bool Acted(SimState branch) => SimOutcome.Acted(branch, Name, owner);
         return now.ActedInAny(Name, owner) ? null : new OutcomeRule(Harmful: true, outcome => outcome.ActedInAny(Name, owner), Acted);
     }
+
+    /// <summary>Its code plays cards from the top of its owner's draw pile (an AutoPlayFromDrawStep: Lost Lute's): the adapter reads how each plays from there.</summary>
+    public bool AutoPlaysFromDrawPile => _autoPlaysFromDrawPile ??= Spec.Steps().Any(step => step is AutoPlayFromDrawStep);
+    private bool? _autoPlaysFromDrawPile;
 
     /// <summary>It keeps its applier as its Data (its code asks base.Applier): the engine lands it so (SimEngine.ApplyPower). Worked out once.</summary>
     public bool UsesApplier => _usesApplier ??= Spec.UsesApplier();
@@ -2020,6 +2025,19 @@ public sealed class ReadModel : SimModel
             {
                 var count = Compile(draw.Count);
                 return args => Cause(args, CardEvent.Drawn, (int)count(in args), fires);
+            }
+            case AutoPlayFromDrawStep autoPlay:
+            {
+                // CardPileCmd.AutoPlayFromDrawPile from the top of its owner's draw pile: none to play does nothing; each card as the engine plays it.
+                var count = Compile(autoPlay.Count);
+                var forceExhaust = autoPlay.ForceExhaust;
+                return args =>
+                {
+                    var cards = (int)count(in args);
+                    if (cards <= 0 || !Who.IsPlayer(args.Owner)) return One(args.State);
+                    if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    return SimEngine.AutoPlayFromDraw(args.State, args.Owner, cards, forceExhaust);
+                };
             }
             case GainEnergyStep energy:
             {

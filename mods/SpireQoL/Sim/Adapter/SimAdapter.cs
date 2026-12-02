@@ -715,7 +715,7 @@ public static partial class SimAdapter
             var sources = player.PileAutoPlays == null ? new List<PileAutoPlaySource>() : PileAutoPlaySources(me);
             var handSources = sources.Where(source => source.Read.Pile == SimPile.Hand).ToList();
             var topPlays = pileAutoPlays || handCards.Any(card => Procs.Programs.CardEffects.AutoPlaysFromDrawPile(card.GetType()) || card.GetType().Name == nameof(LostLute))
-                           || me.Creature.Powers.Any(power => power.GetType().Name == nameof(LostLutePower))
+                           || me.Creature.Powers.Any(power => SimModels.Get(power.GetType().Name) is ReadModel { AutoPlaysFromDrawPile: true })
                            || sources.Any(source => source.Read.Pile is SimPile.Draw or SimPile.Discard);
             var upgradingSources = CardAutoPlaysUpgrading(handCards);
             var topUpgrades = handCards.Any(card => Procs.Programs.BoardCounts.AutoPlaysOf(card) is { Upgrade: true })

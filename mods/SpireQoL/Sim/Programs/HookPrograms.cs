@@ -881,6 +881,12 @@ public sealed record GainMaxHpStep(HookValue Amount) : HookStep;
 /// <summary>CardPileCmd.Draw for the owner: its count of cards, each a card event.</summary>
 public sealed record DrawStep(HookValue Count) : HookStep;
 
+/// <summary>
+/// CardPileCmd.AutoPlayFromDrawPile of the owner's draw pile from its top (CardPilePosition.Top: Lost Lute's): its count of cards, each played free as
+/// the engine plays them (SimEngine.AutoPlayFromDraw), exhausted after when <paramref name="ForceExhaust"/>.
+/// </summary>
+public sealed record AutoPlayFromDrawStep(HookValue Count, bool ForceExhaust) : HookStep;
+
 /// <summary>PlayerCmd.GainEnergy for the owner.</summary>
 public sealed record GainEnergyStep(HookValue Amount) : HookStep
 {
@@ -1493,6 +1499,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             GainBlockStep gain => Inside(gain.Amount).Concat(Inside(gain.Props)),
             DamageStep damage => Inside(damage.Amount).Concat(Inside(damage.Props)),
             DrawStep draw => Inside(draw.Count),
+            AutoPlayFromDrawStep autoPlay => Inside(autoPlay.Count),
             GainEnergyStep energy => Inside(energy.Amount),
             GainStarsStep stars => Inside(stars.Amount),
             HealStep heal => Inside(heal.Amount),
