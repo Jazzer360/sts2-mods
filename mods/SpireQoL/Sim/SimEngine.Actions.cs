@@ -186,6 +186,7 @@ public static partial class SimEngine
             if (keepsJoined && branch.PlayHandChanges == null) (branch.PlayHandChanges, branch.PlayHandChangesBy) = (Array.Empty<SimDrawGroup>(), branch.CurrentPlay.Serial); });
         HookStep(branches, nameof(SimModel.BeforeCardPlayed), (model, owner, branch) => model.BeforeCardPlayed(branch, owner, branch.CurrentPlay!));
         branches.Do(branch => Count(branch, branch.CurrentPlay!, PlayStage.Started));
+        if (play.Card.CostsX || play.Card.StarCostX) branches.Do(XPassesActed);
         foreach (var action in body) Run(branches, action);
         // Its enchantment's OnPlay, after the card's own (CardModel.OnPlayWrapper), read from its code (decision #217), whether or not the card's own
         // ended the fight (the wrapper asks IsOverOrEnding only before each play): each of its commands stops there as the game's does (decisions
@@ -203,6 +204,25 @@ public static partial class SimEngine
     }
 
     private const string UpgradedUnread = "the card was upgraded during its play and its upgraded copy wasn't read: its later plays aren't known";
+
+    /// <summary>
+    /// The X passes of a play of an X-cost card (decision #489): its OnPlay resolves its X (CardModel.ResolveEnergyXValue: Hook.ModifyXValue on the energy
+    /// it captured; ResolveStarXValue: on the stars it spent), each listener in turn on what the ones before it left. The X the play's program uses is the
+    /// game's own, read live (ProgramEvaluator.XValue); a listener whose pass changes it acts on that play (logged as its firing: Chemical X's tab), on
+    /// each play of a replay, as each one's OnPlay resolves it again.
+    /// </summary>
+    private static void XPassesActed(SimState state)
+    {
+        if (state.CurrentPlay is not { } play) return;
+        var xValue = play.Card.CostsX ? play.Card.Energy : play.Card.Stars;
+        foreach (var (model, owner) in Listeners(state))
+        {
+            if (!model.Overrides(nameof(SimModel.ModifyXValue))) continue;
+            var before = xValue;
+            xValue = model.ModifyXValue(state, owner, play, xValue);
+            if (xValue != before) state.LogFired(model.Name, amount: 0, owner);
+        }
+    }
 
     /// <summary>
     /// CardCmd.Upgrade of the card in play (cardPlay.Card): a card that can still be upgraded is (UpgradeInternal), so its later plays in this card

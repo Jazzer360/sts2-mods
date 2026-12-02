@@ -1,0 +1,21 @@
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Relics;
+using MegaCrit.Sts2.Core.Models;
+
+// In a namespace of the game's root, so the hook reader reads its hooks as a game class's (HookReader.RunHooks reads only MegaCrit classes').
+namespace MegaCrit.TestRelics;
+
+/// <summary>
+/// Flashes as its owner plays a rare card (BeforeCardPlayed on the card's rarity, a test the reader has no fact for): an unknown flash, as Chemical X's
+/// was before its X-cost test was read (decision #489). Written for the tests, never in the game; read from its compiled code (RuntimeCode.Read), never made.
+/// </summary>
+internal sealed class RareGlint : RelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Common;
+
+    public override Task BeforeCardPlayed(CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner == Owner && cardPlay.Card.Rarity == CardRarity.Rare) Flash();
+        return Task.CompletedTask;
+    }
+}

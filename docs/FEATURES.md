@@ -477,7 +477,7 @@ Beside the last number (the heart line when there is one): a skull when this mig
 | Mummified Hand | powers, when another card in hand still costs energy or stars (one of them becomes free this turn) | trigger |
 | Helical Dart | Shivs | trigger |
 | Ivory Tile | cards spending ≥ its threshold | trigger |
-| Chemical X | X-cost cards | trigger |
+| Chemical X | X-cost cards (energy or stars) | trigger (read from its code: decision #489; its X pass changing the X of the card played is what sets it off, on each play of it; the X itself is the game's own) |
 | Razor Tooth | upgradable attacks and skills | trigger |
 | Rainbow Ring | the card that completes attack + skill + power this turn | trigger |
 | Mini Regent | star-cost cards, first star spend this turn | trigger |

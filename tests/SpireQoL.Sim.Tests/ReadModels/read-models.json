@@ -8402,6 +8402,111 @@
     "HelpsOwner": false
   },
   {
+    "Name": "ChemicalX",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "BeforeCardPlayed",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "Or",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "ChemicalX.BeforeCardPlayed:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "ChemicalX.BeforeCardPlayed:0029",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardCostsX"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "ChemicalX.BeforeCardPlayed:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "ChemicalX.BeforeCardPlayed:0036",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardStarCostX"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ModifyXValue",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "ChemicalX.ModifyXValue:000C",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "XSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookMath",
+                "Operation": "Add",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "XSoFar"
+                },
+                "Right": {
+                  "$kind": "HookVar",
+                  "Key": "Increase",
+                  "Canonical": 2
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "Tab": "Trigger",
+    "HelpsOwner": false
+  },
+  {
     "Name": "ChildOfTheStarsPower",
     "Kind": "Power",
     "Hooks": [

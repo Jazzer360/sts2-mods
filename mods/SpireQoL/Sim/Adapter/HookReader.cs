@@ -962,6 +962,8 @@ public static class HookReader
         // attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play (decision #228).
         return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoHandStep or AutoPlayFromDrawStep or PickToHandStep)
             || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyHpLostBeforeOsty or HookName.ModifyHpLostBeforeOstyLate or HookName.ModifyHpLostAfterOsty or HookName.ModifyHpLostAfterOstyLate)
+            // An X pass that changes the X of the card being played acts on that play (decision #489: Chemical X).
+            || programs.Any(program => program.Returns != null && program.Hook == HookName.ModifyXValue)
             || programs.Any(SpentByAnAttack)
             // A term that changed a damage, told so (Hook.AfterModifyingDamageAmount: Slow's, Hard to Kill's flash): it acts there (decision #229).
             || programs.Any(program => program.Hook == HookName.AfterModifyingDamageAmount)
@@ -1383,7 +1385,8 @@ public static class HookReader
                 // (`return keywords.Add(CardKeyword.Ethereal)`: its SimKeyword; `return false`: None), the card the one asked as a cost hook's.
                 if (name is HookName.TryModifyKeywordsInCombat && hook.ReturnType.Name == "Boolean")
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(KeywordWays(ProgramReader.ReadReturnedWays(_type, hook, _read))) }, null, null);
-                if (hook.ReturnType.Name is "Decimal" || hook.ReturnType.Name is "Int32" && name is HookName.ModifyCardPlayCount or HookName.ModifyOrbPassiveTriggerCounts)
+                // A number each way (a damage or block term, a play's count, an orb's passive count, a card's X: decision #489).
+                if (hook.ReturnType.Name is "Decimal" || hook.ReturnType.Name is "Int32" && name is HookName.ModifyCardPlayCount or HookName.ModifyOrbPassiveTriggerCounts or HookName.ModifyXValue)
                 {
                     var returns = Pruned(Ways(ProgramReader.ReadReturnedWays(_type, hook, _read)));
                     return (new HookProgram(name, StoresWorkingOut(hook, returns)) { Returns = returns }, null, null);
@@ -3827,6 +3830,11 @@ public static class HookReader
                 // The card played can still be upgraded (Razor Tooth's cardPlay.Card.IsUpgradable).
                 case QueryValue { Name: "IsUpgradable", Of: { } upgradableOf } when IsPlayCard(upgradableOf):
                     return new HookFactValue(HookFact.CardUpgradable);
+                // The card played costs X energy, or its star cost is X (Chemical X's cardPlay.Card.EnergyCost.CostsX, cardPlay.Card.HasStarCostX: decision #489).
+                case QueryValue { Name: "CostsX", Of: QueryValue { Name: "EnergyCost", Of: { } costsXOf } } when IsPlayCard(Unstored(costsXOf)):
+                    return new HookFactValue(HookFact.CardCostsX);
+                case QueryValue { Name: "HasStarCostX", Of: { } starXOf } when IsPlayCard(Unstored(starXOf)):
+                    return new HookFactValue(HookFact.CardStarCostX);
                 // The card played's affliction is a class (Galvanic's cardPlay.Card.Affliction is Galvanized), or the costed card's (Tangled's card.Affliction is
                 // Entangled), by the simulator's name for it.
                 case QueryValue { Name: "is", Of: QueryValue { Name: "Affliction", Of: { } afflictedOf }, Type: var afflictionClass } when IsPlayCard(afflictedOf) || IsCostHook(_hook) && IsEventCard(afflictedOf):
@@ -4478,6 +4486,8 @@ public static class HookReader
                     return new HookFactValue(HookFact.EncounterScaling);
                 // The play count the listeners before it gave (ModifyCardPlayCount's playCount).
                 case ParameterValue { Name: "playCount" } or NamedValue { Name: "playCount" } when _hook == "ModifyCardPlayCount": return new HookFactValue(HookFact.PlayCountSoFar);
+                // The X the listeners before it left (ModifyXValue's originalValue: decision #489).
+                case ParameterValue { Name: "originalValue" } or NamedValue { Name: "originalValue" } when _hook == nameof(HookName.ModifyXValue): return new HookFactValue(HookFact.XSoFar);
                 // The cards the next turn's hand draw has so far (ModifyHandDraw's count), read as none: what's read of the hook is what it adds to them
                 // (decision #483: HandDrawSteps), never the draw itself, which no simulation makes.
                 case ParameterValue { Name: "count" } or NamedValue { Name: "count" } when _hook == "ModifyHandDraw": return new HookConstant(0m);
@@ -5551,7 +5561,7 @@ public static class HookReader
         /// <summary>The card played: cardPlay.Card, or a play-shape hook's card (ModifyCardPlayCount's card: the card whose play it decides).</summary>
         private bool IsPlayCard(ProgramValue value) =>
             value is QueryValue { Type: "CardPlay", Name: "Card", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } }
-            || value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && (PlayShapeHooks.Contains(_hook) || _hook == nameof(HookName.ShouldPlay));
+            || value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && (PlayShapeHooks.Contains(_hook) || _hook is nameof(HookName.ShouldPlay) or nameof(HookName.ModifyXValue));
 
         /// <summary>The hooks that decide a card play's shape before its plays, their card the one played (decision #192).</summary>
         private static readonly HashSet<string> PlayShapeHooks = new(StringComparer.Ordinal) { "ModifyCardPlayCount", "AfterModifyingCardPlayCount", "ModifyCardPlayResultLocation", "AfterModifyingCardPlayResultLocation" };
@@ -5562,7 +5572,8 @@ public static class HookReader
         /// </summary>
         private bool IsPlayedAtItsStart(ProgramValue value) => _hook == nameof(HookName.BeforeCardPlayed) && IsPlayCard(value);
 
-        private bool IsEventCard(ProgramValue value) => value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && _hook != "AfterCardPlayed" && !PlayShapeHooks.Contains(_hook) && _hook != nameof(HookName.ShouldPlay);
+        private bool IsEventCard(ProgramValue value) => value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && _hook != "AfterCardPlayed" && !PlayShapeHooks.Contains(_hook)
+            && _hook is not (nameof(HookName.ShouldPlay) or nameof(HookName.ModifyXValue));
 
         /// <summary>
         /// The card a damage or block comes from, as the hook names it: its cardSource, or (decision #477) a damage hook's own card parameter by another name

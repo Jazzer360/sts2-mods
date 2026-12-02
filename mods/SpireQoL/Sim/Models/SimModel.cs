@@ -747,6 +747,12 @@ public abstract class SimModel
     /// </summary>
     public virtual int ModifyCardPlayCount(SimState state, int owner, SimCardPlay play, int count) => count;
     /// <summary>
+    /// Hook.ModifyXValue (decision #489): the X of the card played, as this model's pass leaves the X it's given (<paramref name="xSoFar"/>: Chemical
+    /// X's +2 on its owner's cards). Pure. The X a play's program uses is read live through the game's hook (ProgramEvaluator.XValue); the engine asks
+    /// the passes only whether they change it (SimEngine.XPassesActed): a pass that does acts on that play.
+    /// </summary>
+    public virtual int ModifyXValue(SimState state, int owner, SimCardPlay play, int xSoFar) => xSoFar;
+    /// <summary>
     /// Hook.AfterModifyingCardPlayCount, told a model whose ModifyCardPlayCount changed the count it was given (<paramref name="countBefore"/>): a model
     /// kept in copies tells only the copies whose own pass changed it (each copy is a listener of its own in the game).
     /// </summary>

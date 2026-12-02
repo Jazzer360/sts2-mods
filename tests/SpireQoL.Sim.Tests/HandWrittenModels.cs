@@ -3320,3 +3320,12 @@ public sealed class StratagemPower : ProcModel
     public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player) =>
         cardEvent == CardEvent.Shuffled && player == owner ? Fire(state, owner) : One(state);
 }
+
+// ---- round eighty-seven: an X pass that changes the X of the card played (Sim/Models/ProcRelicModels.cs), deleted 2026-12-02
+
+/// <summary>ChemicalX.ModifyXValue: X-cost cards (energy or stars) get more.</summary>
+public sealed class ChemicalX : RelicProc
+{
+    public override IEnumerable<SimState> BeforeCardPlayed(SimState state, int owner, SimCardPlay play) =>
+        Mine(play, owner) && play.PlayIndex == 0 && (play.Card.CostsX || play.Card.StarCostX) ? Fire(state, owner) : One(state);
+}

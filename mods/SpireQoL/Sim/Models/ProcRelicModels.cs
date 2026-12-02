@@ -38,14 +38,7 @@ public sealed class UnsettlingLamp : RelicProc
     }
 }
 
-// ---- on play
-
-/// <summary>ChemicalX.ModifyXValue: X-cost cards (energy or stars) get more.</summary>
-public sealed class ChemicalX : RelicProc
-{
-    public override IEnumerable<SimState> BeforeCardPlayed(SimState state, int owner, SimCardPlay play) =>
-        Mine(play, owner) && play.PlayIndex == 0 && (play.Card.CostsX || play.Card.StarCostX) ? Fire(state, owner) : One(state);
-}
+// ---- on play: Chemical X is read from its code (ReadModel, decision #489: an X pass that changes the X of the card played acts on that play).
 
 /// <summary>
 /// UnceasingTop.AfterHandEmptied: a draw (CardPileCmd.Draw) when a play or a potion leaves your hand empty (SimEngine.HandEmptied tells it where the

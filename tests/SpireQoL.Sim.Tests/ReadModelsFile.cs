@@ -70,6 +70,15 @@ internal static class ReadModelsFile
     public static readonly ModelSpec DrawsAsTheTurnEnds = new("DrawsAsTheTurnEndsForTestsPower", ModelKind.Power,
         new[] { new HookProgram(HookName.BeforeSideTurnEndVeryEarly, new HookStep[] { new DrawStep(new HookConstant(1m)) { When = new HookFactValue(HookFact.TakesPart) } }) });
 
+    /// <summary>
+    /// A relic whose X pass raises its owner's X below 2 to 2 (card.Owner == base.Owner &amp;&amp; originalValue &lt; 2 ? 2 : originalValue): an X pass that changes the
+    /// X only on some plays, so it acts on those alone (decision #489: SimXPassTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec XFloor = new("XFloorForTestsRelic", ModelKind.Relic,
+        new[] { new HookProgram(HookName.ModifyXValue, Array.Empty<HookStep>()) { Returns = new HookWays(new[] {
+            new HookWay(new HookMath(HookOperation.And, new HookFactValue(HookFact.PlayIsOwners), new HookMath(HookOperation.Less, new HookFactValue(HookFact.XSoFar), new HookConstant(2m))), new HookConstant(2m)),
+            new HookWay(new HookConstant(1m), new HookFactValue(HookFact.XSoFar)) }) } });
+
     /// <summary>Every power class's PowerCmd rules (decision #234), from ReadModels/power-rules.json, which the catalog tests write from the installed game.</summary>
     public static List<PowerRule> Rules()
     {
@@ -100,7 +109,7 @@ internal static class ReadModelsFile
     [ModuleInitializer]
     internal static void Use()
     {
-        SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds);
+        SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds).Append(XFloor);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;

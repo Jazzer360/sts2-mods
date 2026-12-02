@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using Xunit;
 
 namespace SpireQoL.Sim.Tests;
@@ -82,6 +82,8 @@ public class ReadModelParityTests
     /// </summary>
     private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
     {
+        ["ChemicalX.BeforeCardPlayed"] = "Flash() on its owner's card that costs X energy or X stars, each play of it: its flash log, and no firing logged there (decision #489): it acts where its X pass changes the X of the card played (SimEngine.XPassesActed, its ModifyXValue's scenarios), where the hand-written model logged a firing in BeforeCardPlayed on the first play only; ChemicalXParityTests holds the two to the same tabs on 300 generated fights",
+        ["ChemicalX.ModifyXValue"] = "originalValue + Increase on its owner's card (decision #489): the X a play's program uses is the game's, read live through Hook.ModifyXValue, so the pass only says whether it acts on the play (SimEngine.XPassesActed), where the hand-written model had no pass",
         ["PaelsEye.BeforeCardPlayed"] = "base.Status = RelicStatus.Normal on its owner's first card that isn't an auto-play: only what the game shows (no program reads its Status), and no firing logged: its crossed tab is its extra turn judged on the turn's outcome (decision #486), where the hand-written model logged one there (and missed a card after an auto-play: PaelsEyeParityTests)",
         ["PaelsEye.BeforeSideTurnEndEarly"] = "the loop exhausting its owner's whole hand (ExhaustHandStep) on its own fields and the fight's log (unused, part of the last players' turn, no card played this turn that isn't an auto-play), which the harness's board doesn't seed (WasOwnerPartOfLastPlayerTurn 0, the log's question not asked), where the hand-written model read its Data's armed bit: PaelsEyeParityTests holds the two to the same hands, block and damage on 300 generated fights seeded each way",
         ["PaelsEye.ShouldTakeExtraTurnEarly"] = "its code's answer on its own fields and the fight's log, as its BeforeSideTurnEndEarly's review: PaelsEyeParityTests holds the two to the same extra turns on 300 generated fights",
@@ -368,7 +370,7 @@ public class ReadModelParityTests
         nameof(SimModel.ModifyBlockAdditive), nameof(SimModel.ModifyBlockMultiplicative), nameof(SimModel.AfterModifyingBlockAmount),
         nameof(SimModel.BeforeCardPlayed), nameof(SimModel.AfterCardPlayed), nameof(SimModel.AfterCardEvent), nameof(SimModel.AfterPowerApplied),
         nameof(SimModel.BeforeSideTurnEndVeryEarly), nameof(SimModel.BeforeSideTurnEndEarly), nameof(SimModel.BeforeSideTurnEnd), nameof(SimModel.AfterSideTurnEnd),
-        nameof(SimModel.AfterSideTurnEndLate), nameof(SimModel.ModifyCardPlayCount), nameof(SimModel.AfterModifyingCardPlayCount),
+        nameof(SimModel.AfterSideTurnEndLate), nameof(SimModel.ModifyCardPlayCount), nameof(SimModel.AfterModifyingCardPlayCount), nameof(SimModel.ModifyXValue),
         nameof(SimModel.AfterDamageGiven), nameof(SimModel.AfterDamageReceived), nameof(SimModel.AfterDeath), nameof(SimModel.AfterApplied),
         nameof(SimModel.BeforeSideTurnStart), nameof(SimModel.AfterSideTurnStart), nameof(SimModel.AfterSideTurnStartLate), nameof(SimModel.AfterOrbChanneled),
         nameof(SimModel.ModifyHpLostBeforeOsty), nameof(SimModel.ModifyHpLostBeforeOstyLate), nameof(SimModel.ModifyHpLostAfterOsty), nameof(SimModel.ModifyHpLostAfterOstyLate),
@@ -953,6 +955,16 @@ public class ReadModelParityTests
                         return text.ToString();
                     });
                 break;
+            case nameof(SimModel.ModifyXValue):
+                // Each play's X worked out from none to three, as the engine asks it (SimEngine.XPassesActed): the X each pass leaves, and the state after.
+                foreach (var play in Plays(others))
+                    yield return ($"the X of {Describe(play)}", (model, state) =>
+                    {
+                        var text = new StringBuilder();
+                        foreach (var xValue in new[] { 0, 1, 2, 3 }) text.Append($"{xValue} -> {model.ModifyXValue(state, owner, play, xValue)}; ");
+                        return text.Append(Branches(new[] { state })).ToString();
+                    });
+                break;
             case nameof(SimModel.BeforeSideTurnEndVeryEarly) or nameof(SimModel.BeforeSideTurnEndEarly) or nameof(SimModel.BeforeSideTurnEnd) or nameof(SimModel.AfterSideTurnEnd)
                 or nameof(SimModel.AfterSideTurnEndLate):
                 // The players' turn ending, every hook in the game's order (what an earlier one sets, a later one reads), on the board and with no
@@ -1156,7 +1168,7 @@ public class ReadModelParityTests
                 foreach (var energy in new[] { 0, 1, 2, 3 })
                     foreach (var (index, count) in new[] { (0, 1), (1, 2) })
                     {
-                        var card = new SimCard("Played", type) { Energy = energy, Ethereal = energy == 1, Stars = energy == 2 ? 2 : 0, Upgradable = energy == 3, Tags = energy == 2 ? new() { SimCardTag.Wah } : new(),
+                        var card = new SimCard("Played", type) { Energy = energy, Ethereal = energy == 1, Stars = energy == 2 ? 2 : 0, Upgradable = energy == 3, CostsX = energy == 0, StarCostX = energy == 2, Tags = energy == 2 ? new() { SimCardTag.Wah } : new(),
                             Affliction = energy switch { 1 => SimAffliction.Galvanized, 2 => SimAffliction.Tainted, _ => SimAffliction.None } };
                         // Each card play its own (SimCardPlay.Serial, numbered from 1 as the engine numbers them, a later play of a card play keeping its first's: a play a model keeps is told apart).
                         yield return new SimCardPlay(card, player, Target: 0, index, count, AutoPlay: energy == 3) { Serial = 1 + Array.IndexOf(Types, type) * 16 + energy * 2 + (player == Who.You ? 0 : 1) };

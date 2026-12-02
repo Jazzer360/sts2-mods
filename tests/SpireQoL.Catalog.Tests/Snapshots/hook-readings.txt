@@ -286,7 +286,7 @@ relic CaptainsWheel: AfterBlockCleared: gap: the simulator runs no read model's 
 relic CentennialPuzzle: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterDamageReceived: read
 relic Chandelier: AfterSideTurnStart: read
 relic CharonsAshes: AfterCardExhausted: read
-relic ChemicalX: BeforeCardPlayed: read | ModifyXValue: gap: the simulator runs no read model's ModifyXValue
+relic ChemicalX: BeforeCardPlayed: read | ModifyXValue: read
 relic ChoicesParadox: AfterPlayerTurnStart: unknown where it runs: gap: a loop
 relic CloakClasp: BeforeSideTurnEnd: read
 relic ConductorsBaton: AfterCardPlayed: read | BeforeSideTurnStart: read

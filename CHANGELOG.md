@@ -36,6 +36,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Pael's Tears is read from the game's code, and its crossed tag is judged on the turn's outcome: a card shows it when your turn would end with no energy after it where ending now leaves you some, counting what your turn's end does (a Void drawn then, with its chance); a card that wins the fight doesn't show it.
 - Pael's Eye is read from the game's code, and its crossed tag is judged on the turn's outcome: a card shows it when no extra turn would come after it where ending now gives one; a card that wins the fight doesn't show it.
 - The forecast audit holds a relic's bonus your next turn's start pays, as the forecast had it when your turn ended (paid in every outcome or in none), to the relic's flash as that turn starts.
+- Chemical X is read from the game's code: its tag on your X-cost cards (energy or stars) is as before.
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed

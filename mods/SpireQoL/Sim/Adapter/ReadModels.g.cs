@@ -63,6 +63,7 @@ public static partial class ReadModels
         RelicId.CentennialPuzzle.Name,
         RelicId.Chandelier.Name,
         RelicId.CharonsAshes.Name,
+        RelicId.ChemicalX.Name,
         PowerId.ChildOfTheStars.Name,
         RelicId.ChoicesParadox.Name,
         PowerId.Clarity.Name,

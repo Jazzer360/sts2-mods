@@ -235,6 +235,13 @@ public enum HookName
     /// a hand card Ethereal only through it, as its owner's turn ends).
     /// </summary>
     TryModifyKeywordsInCombat,
+    /// <summary>
+    /// Hook.ModifyXValue (CardModel.ResolveEnergyXValue and ResolveStarXValue, which an X-cost card's OnPlay calls, decision #489): each listener's X
+    /// pass on the X so far (HookFact.XSoFar), its return the X it leaves; its card the card played (HookArgs.Play). The X a play's program uses is the
+    /// game's own, read live through Hook.ModifyXValue (ProgramEvaluator.XValue); the engine asks each read pass of every play of an X-cost card
+    /// (SimEngine.XPassesActed) whether it changes that X, and a pass that does acts on that play (its tab).
+    /// </summary>
+    ModifyXValue,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>
@@ -640,6 +647,15 @@ public enum HookFact
     /// applier (its Data); in AfterRemoved, the applier the copy that came off had.
     /// </summary>
     CopyWithApplier,
+    /// <summary>The card played costs X energy (cardPlay.Card.EnergyCost.CostsX: Chemical X's BeforeCardPlayed).</summary>
+    CardCostsX,
+    /// <summary>The card played's star cost is X (cardPlay.Card.HasStarCostX: Chemical X's BeforeCardPlayed).</summary>
+    CardStarCostX,
+    /// <summary>
+    /// The X a card's X pass is asked about so far (ModifyXValue's originalValue, decision #489: the energy or stars the play spent, CardModel.
+    /// ResolveEnergyXValue's EnergyCost.CapturedXValue or ResolveStarXValue's LastStarsSpent, after the listeners before it).
+    /// </summary>
+    XSoFar,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>

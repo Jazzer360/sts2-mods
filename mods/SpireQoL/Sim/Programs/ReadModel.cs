@@ -38,7 +38,10 @@ internal readonly struct HookArgs
     public int? PowerTarget { get; init; }
     /// <summary>The hit a damage-time hook is told of (AfterDamageGiven, AfterDamageReceived).</summary>
     public DamageEvent? Hit { get; init; }
-    /// <summary>The card play's count so far (ModifyCardPlayCount).</summary>
+    /// <summary>
+    /// The card play's count so far (ModifyCardPlayCount), or the card's X so far (ModifyXValue: HookFact.XSoFar, decision #489), a hook given one or
+    /// the other, so each run's arguments stay their size.
+    /// </summary>
     public int PlayCount { get; init; }
     /// <summary>The HP the hit would take as an HP-loss pass starts (Hook.ModifyHpLost*'s amount).</summary>
     public decimal HpLost { get; init; }
@@ -682,6 +685,7 @@ public sealed class ReadModel : SimModel
         HookName.AfterSideTurnEnd => nameof(AfterSideTurnEnd),
         HookName.AfterSideTurnEndLate => nameof(AfterSideTurnEndLate),
         HookName.ModifyCardPlayCount => nameof(ModifyCardPlayCount),
+        HookName.ModifyXValue => nameof(ModifyXValue),
         HookName.AfterModifyingCardPlayCount => nameof(AfterModifyingCardPlayCount),
         HookName.AfterDamageGiven => nameof(AfterDamageGiven),
         HookName.AfterDamageReceived => nameof(AfterDamageReceived),
@@ -896,6 +900,18 @@ public sealed class ReadModel : SimModel
             count = (int)returns(in args);
         }
         return count;
+    }
+
+    /// <summary>Hook.ModifyXValue (decision #489): the value of its code's first way that holds (originalValue, originalValue + Increase...) for the card played.</summary>
+    public override int ModifyXValue(SimState state, int owner, SimCardPlay play, int xSoFar)
+    {
+        if (_returns[(int)HookName.ModifyXValue] is not { } returns) return xSoFar;
+        foreach (var copy in CopiesOrOne(state, owner))
+        {
+            var args = new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyXValue, Play = play, PlayCount = xSoFar, Copy = copy };
+            xSoFar = (int)returns(in args);
+        }
+        return xSoFar;
     }
 
     /// <summary>
@@ -3137,6 +3153,8 @@ public sealed class ReadModel : SimModel
             }
             // As the plays before left it: once upgraded, the card in play is its upgraded copy (decision #218).
             case HookFact.CardUpgradable: return (in HookArgs args) => args.Play?.Card.Upgradable == true ? 1m : 0m;
+            case HookFact.CardCostsX: return (in HookArgs args) => args.Play?.Card.CostsX == true ? 1m : 0m;
+            case HookFact.CardStarCostX: return (in HookArgs args) => args.Play?.Card.StarCostX == true ? 1m : 0m;
             case HookFact.HpLostSoFar: return (in HookArgs args) => args.HpLost;
             // PowerCmd.Apply's scaling for the players (decision #234): the amount it's given, the players, the fight's scaling.
             case HookFact.ScaledAmount: return (in HookArgs args) => args.PowerAmount;
@@ -3397,6 +3415,7 @@ public sealed class ReadModel : SimModel
                 };
             }
             case HookFact.PlayCountSoFar: return (in HookArgs args) => args.PlayCount;
+            case HookFact.XSoFar: return (in HookArgs args) => args.PlayCount;
             case HookFact.ResultLocationSoFar: return (in HookArgs args) => (int)args.Location;
             case HookFact.OwnerBlock: return (in HookArgs args) => args.State.Player(args.Owner)?.Block ?? args.State.Enemy(args.Owner)?.Block ?? 0;
             case HookFact.OwnerHandCount: return (in HookArgs args) => args.State.Player(args.Owner) is { } player ? SimEngine.ReadsHandSize(args.State, player).HandCount : 0;
@@ -3623,7 +3642,7 @@ public sealed class ReadModel : SimModel
     /// <summary>A hook whose card is the card played (its play's or its count's), not an event's.</summary>
     private static bool IsPlayHook(HookName hook) =>
         hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed or HookName.ModifyCardPlayCount or HookName.AfterModifyingCardPlayCount
-            or HookName.ModifyCardPlayResultLocation or HookName.AfterModifyingCardPlayResultLocation;
+            or HookName.ModifyCardPlayResultLocation or HookName.AfterModifyingCardPlayResultLocation or HookName.ModifyXValue;
 
     /// <summary>
     /// The type of the hook's card: the card played, or the event's card (a made card's, as the code that made it names it; one drawn as its
