@@ -846,7 +846,7 @@ public sealed class CrabRagePower : SimModel
 {
     public override OutcomeRule? OutcomeTab(SimState start, SimOutcome now, int owner) => Who.IsEnemy(owner) ? OutcomeRules.KillsAnother(owner) : null;
 
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
         // Any ally on its side, whatever its own move is (a Buff intent too: a dev review report, Crusher's 99 block missing).
         if (dead == owner || !Who.IsEnemy(dead) || state.Enemy(owner) is not { } enemy || !enemy.Powers.Has(ThisPower)) return;
@@ -868,7 +868,7 @@ public sealed class GremlinHorn : SimModel
 {
     public override OutcomeRule? OutcomeTab(SimState start, SimOutcome now, int owner) => owner == Who.You ? OutcomeRules.KillsOne : null;
 
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
         if (dead < 0 || !Who.IsPlayer(owner)) return;
         SimEngine.Raise(state, CardEvent.EnergyGained, owner, SimEngine.Var(state, owner, Name, "Energy", fallback: 1));
@@ -2015,9 +2015,9 @@ public sealed class RavenousPower : SimModel
 {
     public override OutcomeRule? OutcomeTab(SimState start, SimOutcome now, int owner) => Who.IsEnemy(owner) ? FrozenStunRules.KillsAnother(owner) : null;
 
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
-        if (dead == owner || dead < 0 || state.Enemy(owner) is not { } enemy || enemy.Stunned) return;
+        if (removalPrevented || dead == owner || dead < 0 || state.Enemy(owner) is not { } enemy || enemy.Stunned) return;
         state.LogFired(Name, amount: 0, owner);
         SimEngine.Stun(enemy);
     }
@@ -2393,7 +2393,7 @@ public sealed class StockPower : SimModel
 public sealed class CompostPower : SimModel
 {
     public override OutcomeRule? OutcomeTab(SimState start, SimOutcome now, int owner) => Who.IsPlayer(owner) ? OutcomeRules.KillsOne : null;
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
         if (!Who.IsPlayer(owner) || !Who.IsEnemy(dead)) return;
         var amount = SimEngine.PowerOn(state, owner, ThisPower);

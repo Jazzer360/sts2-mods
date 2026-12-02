@@ -9503,11 +9503,26 @@
           {
             "$kind": "RemovePowerStep",
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__5.MoveNext:002A",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsApplier"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__5.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__5.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsApplier"
+                }
               }
             }
           }
@@ -10093,11 +10108,26 @@
           {
             "$kind": "RemovePowerStep",
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__10.MoveNext:002A",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsApplier"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__10.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__10.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsApplier"
+                }
               }
             }
           }
@@ -15665,11 +15695,26 @@
             },
             "NoDealer": true,
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0020",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsOwner"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0020",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002D",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
               }
             }
           }
@@ -21900,11 +21945,26 @@
           {
             "$kind": "RemovePowerStep",
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002A",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsApplier"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__11.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsApplier"
+                }
               }
             }
           }
@@ -23693,11 +23753,26 @@
               }
             ],
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002D",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsOwner"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:001A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002D",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
               }
             }
           }
@@ -27968,11 +28043,26 @@
           {
             "$kind": "RemovePowerStep",
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__7.MoveNext:002A",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsApplier"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__7.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__7.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsApplier"
+                }
               }
             }
           }
@@ -41131,13 +41221,28 @@
                 "$kind": "HookMath",
                 "Operation": "And",
                 "Left": {
-                  "$kind": "HookTest",
-                  "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0039",
-                  "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
                     "$kind": "HookNot",
                     "Inner": {
-                      "$kind": "HookFactValue",
-                      "Fact": "DeadIsOwner"
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0026",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "RemovalPrevented"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0039",
+                    "Test": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookFactValue",
+                        "Fact": "DeadIsOwner"
+                      }
                     }
                   }
                 },
@@ -41180,13 +41285,28 @@
                 "$kind": "HookMath",
                 "Operation": "And",
                 "Left": {
-                  "$kind": "HookTest",
-                  "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0039",
-                  "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
                     "$kind": "HookNot",
                     "Inner": {
-                      "$kind": "HookFactValue",
-                      "Fact": "DeadIsOwner"
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0026",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "RemovalPrevented"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0039",
+                    "Test": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookFactValue",
+                        "Fact": "DeadIsOwner"
+                      }
                     }
                   }
                 },
@@ -41237,13 +41357,28 @@
                 "$kind": "HookMath",
                 "Operation": "And",
                 "Left": {
-                  "$kind": "HookTest",
-                  "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0039",
-                  "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
                     "$kind": "HookNot",
                     "Inner": {
-                      "$kind": "HookFactValue",
-                      "Fact": "DeadIsOwner"
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0026",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "RemovalPrevented"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDeath\u003Ed__6.MoveNext:0039",
+                    "Test": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookFactValue",
+                        "Fact": "DeadIsOwner"
+                      }
                     }
                   }
                 },
@@ -41653,11 +41788,26 @@
               "$kind": "HookMath",
               "Operation": "And",
               "Left": {
-                "$kind": "HookTest",
-                "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
-                "Test": {
-                  "$kind": "HookFactValue",
-                  "Fact": "DeadIsOwner"
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDeath\u003Ed__11.MoveNext:001A",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "RemovalPrevented"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "DeadIsOwner"
+                  }
                 }
               },
               "Right": {
@@ -41672,11 +41822,26 @@
                       "$kind": "HookMath",
                       "Operation": "And",
                       "Left": {
-                        "$kind": "HookTest",
-                        "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
-                        "Test": {
-                          "$kind": "HookFactValue",
-                          "Fact": "DeadIsOwner"
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterDeath\u003Ed__11.MoveNext:001A",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "RemovalPrevented"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "DeadIsOwner"
+                          }
                         }
                       },
                       "Right": {
@@ -41778,11 +41943,26 @@
                 "$kind": "HookMath",
                 "Operation": "And",
                 "Left": {
-                  "$kind": "HookTest",
-                  "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
-                  "Test": {
-                    "$kind": "HookFactValue",
-                    "Fact": "DeadIsOwner"
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDeath\u003Ed__11.MoveNext:001A",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "RemovalPrevented"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "DeadIsOwner"
+                    }
                   }
                 },
                 "Right": {
@@ -41797,11 +41977,26 @@
                         "$kind": "HookMath",
                         "Operation": "And",
                         "Left": {
-                          "$kind": "HookTest",
-                          "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
-                          "Test": {
-                            "$kind": "HookFactValue",
-                            "Fact": "DeadIsOwner"
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "\u003CAfterDeath\u003Ed__11.MoveNext:001A",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "RemovalPrevented"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterDeath\u003Ed__11.MoveNext:002D",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "DeadIsOwner"
+                            }
                           }
                         },
                         "Right": {
@@ -48707,11 +48902,26 @@
               "Value": 1
             },
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002A",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsOwner"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
               }
             }
           },
@@ -48722,11 +48932,26 @@
               "Value": 999999999
             },
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002A",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsOwner"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
               }
             }
           },
@@ -48735,11 +48960,26 @@
             "Move": "AboutToBlowState",
             "Forced": true,
             "When": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002A",
-              "Test": {
-                "$kind": "HookFactValue",
-                "Fact": "DeadIsOwner"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
               }
             }
           }
@@ -48823,11 +49063,26 @@
               "$kind": "HookMath",
               "Operation": "And",
               "Left": {
-                "$kind": "HookTest",
-                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002D",
-                "Test": {
-                  "$kind": "HookFactValue",
-                  "Fact": "DeadIsOwner"
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterDeath\u003Ed__4.MoveNext:001A",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "RemovalPrevented"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002D",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "DeadIsOwner"
+                  }
                 }
               },
               "Right": {

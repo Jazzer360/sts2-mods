@@ -30,10 +30,11 @@ public abstract class PossessPowerModel : SimModel
         return One(state);
     }
 
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
-        // creature != base.Owner returns; then PowerCmd.Apply(item.Key, -item.Value, applier: null) for each player it took from, in the fight's order.
-        if (dead != owner) return;
+        // wasRemovalPrevented || creature != base.Owner returns; then PowerCmd.Apply(item.Key, -item.Value, applier: null) for each player it took from,
+        // in the fight's order.
+        if (removalPrevented || dead != owner) return;
         foreach (var player in state.PlayerIds)
         {
             var stolen = SimEngine.FieldsOf(state, owner)[SimKeys.PerCreature(Name, StolenData, player)];
@@ -57,9 +58,10 @@ public sealed class DampenPower : SimModel
 
     public override IReadOnlyList<string> OwnData => new[] { Casters, Downgraded };
 
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
-        // if (casters.Contains(creature)) { casters.Remove(creature); if (casters.Count == 0) await PowerCmd.Remove(this); }
+        // if (wasRemovalPrevented) return; if (casters.Contains(creature)) { casters.Remove(creature); if (casters.Count == 0) await PowerCmd.Remove(this); }
+        if (removalPrevented) return;
         var casterKey = SimKeys.PerCreature(Name, Casters, dead);
         if (SimEngine.FieldsOf(state, owner)[casterKey] == 0) return;
         SimEngine.SetField(state, owner, casterKey, 0);

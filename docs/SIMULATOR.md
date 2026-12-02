@@ -67,8 +67,12 @@ Non-goals:
   owner is dead (`DeathListenerTests`, catalog); an enemy its own death's code brings back (Steam Eruption's Waterfall Giant) keeps only those
   powers, listening again (decision #276). A death that adds creatures adds them once its hit is over (`SimEngine.Spawn`), each HP a branch.
   A player's death is told to every listener once the damage that killed them is over (`SimEngine.PlayerDeaths`, decision #454: an enemy's hit
-  after it reaches every player, a play's at its deaths, a kill as it runs); one held back (Fairy in a Bottle, Lizard Tail) isn't, and a dead
-  player's powers, relics and cards still listen (the game removes their powers and quiets their hooks: TRACKER).
+  after it reaches every player, a play's at its deaths, a kill as it runs); one held back (Fairy in a Bottle, Lizard Tail) is told first with
+  wasRemovalPrevented true (`SimPlayer.HeldBackDeathsToTell`, read as `HookFact.RemovalPrevented`). While another player lives, the dead player
+  is then out of the fight (`SimEngine.PutOut`, decision #456): their powers off at once and each one's AfterRemoved told, their Osty killed, their
+  hooks off (`SimPlayer.HooksDeactivated`: none of their powers, relics or cards listens, and a hook under way skips them from then on); on beta,
+  one killed during their own attack (`SimState.AttackingPlayer`) is put out once the attack is over (`SimEngine.AttackOver`), and an attack
+  stops hitting once its attacker is dead. With every player dead the fight is lost, and nothing past the death is followed.
   `ListenerOrderTests` (catalog tests) compares it with the game's list for a fight built from the game's own objects.
   - Cards with a model: Void (its `AfterCardDrawn` loses energy after your powers' and relics' draw reactions: Automation,
     Iteration, Pagestorm) and Regret (its `BeforeSideTurnEnd` counts the hand before the Ethereal cards exhaust).

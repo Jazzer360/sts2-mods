@@ -157,7 +157,7 @@ public sealed class ImpaledPower : SimModel
         SimEngine.TakeArrows(state, owner, count: 1);
         SimEngine.Raise(state, CardEvent.ArrowDislodged, Who.You);
     }
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
         var arrows = SimEngine.PowerOn(state, owner, ThisPower);
         if (dead != owner || arrows <= 0) return;
@@ -232,7 +232,7 @@ public sealed class WitheringPresencePower : ProcModel
 public sealed class TeammatesImpaledPower : SimModel
 {
     public override string Name => "ImpaledPowerOther";
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
         if (dead != owner) return;
         var powers = SimEngine.PowersOf(state, owner);

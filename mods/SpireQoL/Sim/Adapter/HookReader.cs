@@ -3340,10 +3340,9 @@ public static class HookReader
                     return new HookFactValue(HookFact.HasApplier);
                 case var applierPlayer when IsApplierPlayer(applierPlayer):
                     return new HookFactValue(HookFact.ApplierIsPlayer);
-                // A death the game prevented (AfterDeath's wasRemovalPrevented): the simulator's deaths are never prevented (it tells AfterDeath
-                // only of the deaths it follows through: SimEngine.AllyDeaths).
+                // A death the game held back (AfterDeath's wasRemovalPrevented: Fairy in a Bottle, Lizard Tail, told as SimEngine.PlayerDeaths tells it).
                 case ParameterValue { Name: "wasRemovalPrevented" } or NamedValue { Name: "wasRemovalPrevented" } when _hook == "AfterDeath":
-                    return new HookConstant(0m);
+                    return new HookFactValue(HookFact.RemovalPrevented);
                 // Its owner is dead (base.Owner.IsDead).
                 case QueryValue { Name: "IsDead", Of: { } deadOf } when IsOwner(deadOf):
                     return new HookFactValue(HookFact.OwnerDead);

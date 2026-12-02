@@ -36,7 +36,8 @@ public static partial class SimEngine
     /// with each one's owner. A dead enemy's powers aren't listening: the game removes a creature's powers at its death
     /// (Creature.RemoveAllPowersAfterDeath, in CreatureCmd.Kill), for every model, so no model asks whether its owner lives. The hit that
     /// killed it and its own death are told to them still (<see cref="ListenersWith"/>): the game runs both before the removal; on beta, so is the
-    /// rest of a move it died during (SimState.PerformingMove). A power
+    /// rest of a move it died during (SimState.PerformingMove). A player out of the fight (SimPlayer.HooksDeactivated: Player.DeactivateHooks as
+    /// CreatureCmd.Kill puts them out) isn't listening either: neither their powers nor their relics and cards. A power
     /// that stays past its owner's death (it overrides ShouldPowerBeRemovedAfterOwnerDeath) is never modelled (DeathListenerTests).
     /// </summary>
     internal static List<(SimModel Model, int Owner)> Listeners(SimState state)
@@ -59,13 +60,21 @@ public static partial class SimEngine
     internal static List<(SimModel Model, int Owner)> ListenersWith(SimState state, int dead) =>
         state.Enemy(dead) is { Alive: false } enemy && !Listening(state, enemy, alsoDead: null) && AnyModelled(state) ? BuildListeners(state, kinds: null, alsoDead: dead) : Listeners(state);
 
-    /// <summary>The enemies not listening now (dead, past any move of theirs still running), a bit per place in SimState.Enemies (a fight never has 64: past that, the last bit stands for the rest).</summary>
+    /// <summary>
+    /// The creatures not listening now: each enemy dead past any move of its own still running, a bit per place in SimState.Enemies from the lowest (a
+    /// fight never has 56: past that, the last of those bits stands for the rest), and each player out of the fight (SimPlayer.HooksDeactivated), a bit
+    /// per place in player order from the highest.
+    /// </summary>
     private static ulong DeadMask(SimState state)
     {
         ulong mask = 0;
         var enemies = state.Enemies;
         for (var index = 0; index < enemies.Count; index++)
-            if (!Listening(state, enemies[index], alsoDead: null)) mask |= 1UL << Math.Min(index, 63);
+            if (!Listening(state, enemies[index], alsoDead: null)) mask |= 1UL << Math.Min(index, 55);
+        if (state.You.HooksDeactivated) mask |= 1UL << 63;
+        var teammates = state.Teammates;
+        for (var index = 0; index < teammates.Count && index < 7; index++)
+            if (teammates[index].HooksDeactivated) mask |= 1UL << (62 - index);
         return mask;
     }
 
@@ -133,6 +142,8 @@ public static partial class SimEngine
         foreach (var id in state.PlayerIds)
         {
             var player = state.Player(id)!;
+            // A player out of the fight (Player.IsActiveForHooks false): CombatState.Contains drops their powers, relics, potions, orbs and cards.
+            if (player.HooksDeactivated) continue;
             Add(player.Powers.Items.Select(entry => entry.Name.Name), id, ListenerKind.Power);
             Add(player.Relics.Items.Select(entry => entry.Name.Name), id, ListenerKind.Relic);
             // Their potions and orbs come here: none has a model (no potion's or orb's hook changes with its place in the order).
@@ -188,8 +199,9 @@ public static partial class SimEngine
             if (!simModel.Overrides(hook)) continue;
             var model = simModel;
             var listenerOwner = owner;
-            // An enemy killed since the hook started (by an earlier listener): the game removed its powers (CreatureCmd.Kill).
-            states = Then(states, branch => Who.IsEnemy(listenerOwner) && branch.Enemy(listenerOwner) is not { Alive: true } ? new[] { branch } : call(model, listenerOwner, branch));
+            // An enemy killed since the hook started (by an earlier listener): the game removed its powers (CreatureCmd.Kill); a player put out of the
+            // fight since: their hooks are off (Player.DeactivateHooks).
+            states = Then(states, branch => StillListening(branch, listenerOwner) ? call(model, listenerOwner, branch) : new[] { branch });
         }
         return states;
     }

@@ -53,9 +53,10 @@ public sealed class SurroundedPower : SimModel
     /// AfterDeath of an enemy: when every hittable enemy left is on one side (all BackAttackLeftPower or all
     /// BackAttackRightPower), you turn to face the first of them if it's behind you.
     /// </summary>
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
-        if (state.Enemy(dead) == null || !SimEngine.PowersOf(state, owner).Has(ThisPower)) return;
+        // !wasRemovalPrevented && creature.Side != base.Owner.Side.
+        if (removalPrevented || state.Enemy(dead) == null || !SimEngine.PowersOf(state, owner).Has(ThisPower)) return;
         var left = state.Targetable.ToList();
         if (left.Count == 0) return;
         if (!left.All(enemy => enemy.Powers.Has(PowerId.BackAttackLeft)) && !left.All(enemy => enemy.Powers.Has(PowerId.BackAttackRight))) return;

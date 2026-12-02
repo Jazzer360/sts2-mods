@@ -87,10 +87,10 @@ public class ReadModelCopyTests
         Assert.True(SimEngine.ApplyPower(state, 0, 0, PowerId.Guarded, amount: 1, debuff: false));
         Assert.Equal(2, state.Enemies[0].Powers[PowerId.Guarded]);
         state.Enemies[1].Hp = 0;
-        guarded.AfterDeath(state, 0, dead: 1);
+        guarded.AfterDeath(state, 0, dead: 1, removalPrevented: false);
         Assert.Equal(new[] { 2 }, guarded.CopiesOrOne(state, 0));
         Assert.Equal(1, state.Enemies[0].Powers[PowerId.Guarded]);
-        guarded.AfterDeath(state, 0, dead: 0);
+        guarded.AfterDeath(state, 0, dead: 0, removalPrevented: false);
         Assert.False(state.Enemies[0].Powers.Has(PowerId.Guarded));
         Assert.Empty(guarded.CopiesOrOne(state, 0));
     }

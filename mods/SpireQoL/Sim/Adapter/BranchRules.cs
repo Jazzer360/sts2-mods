@@ -45,7 +45,8 @@ internal static class BranchRules
         OnBeta: true, MainRule.PowersGoAtDeath,
         "beta's CreatureCmd.Kill leaves a creature's powers on it while its move runs (IsPerformingMove) and MonsterModel.PerformMove takes them off once " +
         "the move ends; main's Kill takes them off as it dies: a Bowlbug Rock your Thorns kills during its attack still hears its hit fully blocked " +
-        "(Imbalanced's AfterDamageGiven) on beta, and doesn't on main");
+        "(Imbalanced's AfterDamageGiven) on beta, and doesn't on main. The same change keeps a player killed during their own attack (IsAttacking) in " +
+        "the fight's hooks with their powers until AttackCommand.Execute puts them out at its end (decision #456)");
 
     public static IReadOnlyList<BranchRule> All { get; } = new[]
     {

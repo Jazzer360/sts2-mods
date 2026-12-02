@@ -804,7 +804,7 @@ public class ReadModelParityTests
                     yield return ($"enemy {dead} dies, then the players' turn ends", (model, state) =>
                     {
                         state.Enemy(dead)!.Hp = 0;
-                        model.AfterDeath(state, owner, dead);
+                        model.AfterDeath(state, owner, dead, removalPrevented: false);
                         return Branches(new[] { state }) + " // " + Sequence(state, TurnEndHooks, (branch, turnEndHook) => turnEndHook(model, branch, owner));
                     });
                 break;

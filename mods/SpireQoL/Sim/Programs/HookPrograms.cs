@@ -393,6 +393,8 @@ public enum HookFact
     DeadIsApplier,
     /// <summary>The creature that died is the owner (AfterDeath's creature == base.Owner).</summary>
     DeadIsOwner,
+    /// <summary>The death AfterDeath is told was held back (its wasRemovalPrevented: Fairy in a Bottle, Lizard Tail).</summary>
+    RemovalPrevented,
     /// <summary>The power has an applier (base.Applier isn't null): its Data names one (ModelSpec.UsesApplier).</summary>
     HasApplier,
     /// <summary>The power's applier is a player (base.Applier?.Player isn't null).</summary>

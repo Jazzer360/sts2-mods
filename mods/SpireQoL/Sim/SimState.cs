@@ -27,7 +27,8 @@ public enum MainRule
     DebuffSkipsTickOnAnyTurn = 16,
     /// <summary>
     /// A creature's powers go as it dies, during its own move too (CreatureCmd.Kill's RemoveAllPowersAfterDeath; beta, v0.114.0: an enemy killed
-    /// while its move runs keeps them, and the rest of its move's hooks are told to them, until MonsterModel.PerformMove takes them off at its end).
+    /// while its move runs keeps them, and the rest of its move's hooks are told to them, until MonsterModel.PerformMove takes them off at its end;
+    /// a player killed during their own attack keeps them and their hooks until AttackCommand.Execute puts them out at its end).
     /// </summary>
     PowersGoAtDeath = 32,
 }
@@ -804,6 +805,16 @@ public sealed class SimPlayer
     public bool Died, LizardTailUsed;
     /// <summary>Their death told to the AfterDeath listeners (SimEngine.PlayerDeaths: CreatureCmd.Kill's Hook.AfterDeath, once the damage is over).</summary>
     public bool DeathTold;
+    /// <summary>
+    /// Deaths Fairy in a Bottle or Lizard Tail held back that the AfterDeath listeners haven't been told yet (CreatureCmd.Kill tells each with
+    /// wasRemovalPrevented true: SimEngine.PlayerDeaths).
+    /// </summary>
+    public int HeldBackDeathsToTell;
+    /// <summary>
+    /// Out of the fight's hooks (Player.DeactivateHooks, as CreatureCmd.Kill puts a dead player out: their relics, cards and any power left listen
+    /// no more, SimEngine.Listeners).
+    /// </summary>
+    public bool HooksDeactivated;
     public int FairiesUsed;
     /// <summary>
     /// What gives this player another turn before the enemies act, as the players' turn is over (Hook.ShouldTakeExtraTurn: the first listener that
@@ -874,7 +885,7 @@ public sealed class SimPlayer
     internal void Hash(ref BranchKey key)
     {
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
-        key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
+        key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HooksDeactivated ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
         key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(HexFading); key.Add(HexFrom); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
         key.Add(OrbCapacity); key.Add(BeaconGiving ? 1 : 0); key.Add(InvincibleBlock); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
@@ -1406,6 +1417,13 @@ public sealed class SimState
     /// takes them at its death (MainRule.PowersGoAtDeath). The engine's scratch: set and cleared around each move.
     /// </summary>
     public int? PerformingMove;
+    /// <summary>
+    /// The player whose attack is running (AttackCommand.Execute's attacker: Creature.IsAttacking), or Who.None: killed during it (an enemy's Thorns),
+    /// they keep their powers and listen until the attack is over (beta's CreatureCmd.Kill; AttackCommand.Execute puts them out then:
+    /// SimEngine.AttackOver), unless main's rule puts them out at their death (MainRule.PowersGoAtDeath). The engine's scratch: set and cleared
+    /// around each attack of a play.
+    /// </summary>
+    public int AttackingPlayer = Who.None;
 
     /// <summary>
     /// The history ledger's questions (decision #191): every query of the game's log of the fight that the cards, relics and powers on this

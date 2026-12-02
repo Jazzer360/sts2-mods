@@ -688,8 +688,11 @@ public abstract class SimModel
     public virtual IEnumerable<SimState> AfterOrbEvoked(SimState state, int owner, OrbCtx orb) => One(state);
     /// <summary>A power landed on a creature (after Artifact): Sleight of Flesh, Vicious, Shroud.</summary>
     public virtual IEnumerable<SimState> AfterPowerApplied(SimState state, int owner, PowerId power, int amount, int applier, int target, bool debuff) => One(state);
-    /// <summary>A creature died (AfterDeath; once per death): Crab Rage, Ravenous.</summary>
-    public virtual void AfterDeath(SimState state, int owner, int dead) { }
+    /// <summary>
+    /// A creature died (AfterDeath; once per death): Crab Rage, Ravenous. <paramref name="removalPrevented"/>: its wasRemovalPrevented, true for a
+    /// death something held back (Fairy in a Bottle, Lizard Tail: CreatureCmd.Kill tells it before the heal).
+    /// </summary>
+    public virtual void AfterDeath(SimState state, int owner, int dead, bool removalPrevented) { }
 
     /// <summary>A Doom kill killed these creatures (Hook.AfterDiedToDoom, once per kill, with the list it killed): Book Repair Knife.</summary>
     public virtual void AfterDiedToDoom(SimState state, int owner, IReadOnlyList<int> creatures) { }

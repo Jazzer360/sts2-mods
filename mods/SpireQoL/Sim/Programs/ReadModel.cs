@@ -53,6 +53,8 @@ internal readonly struct HookArgs
     public int[]? Told { get; init; }
     /// <summary>The change AfterCurrentHpChanged is told (its delta: HookFact.HpChange).</summary>
     public int HpChange { get; init; }
+    /// <summary>The death AfterDeath is told was held back (its wasRemovalPrevented: HookFact.RemovalPrevented).</summary>
+    public bool RemovalPrevented { get; init; }
 
     /// <summary>
     /// The answers of the code's tests this hook run has asked (HookTest, by its slot: 0 not yet, 1 held, 2 didn't), for a program that stores to
@@ -904,10 +906,13 @@ public sealed class ReadModel : SimModel
             if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: {hook} branched inside a hit");
     }
 
-    /// <summary>A creature died (AfterDeath, once per death, as the engine tells it: SimEngine.AllyDeaths): deterministic, on the state given.</summary>
-    public override void AfterDeath(SimState state, int owner, int dead)
+    /// <summary>
+    /// A creature died, or a death was held back (AfterDeath, once per death, as the engine tells it: SimEngine.AllyDeaths, PlayerDeaths):
+    /// deterministic, on the state given, its wasRemovalPrevented HookFact.RemovalPrevented.
+    /// </summary>
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
-        foreach (var branch in Run(HookName.AfterDeath, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = dead }))
+        foreach (var branch in Run(HookName.AfterDeath, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = dead, RemovalPrevented = removalPrevented }))
             if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterDeath branched");
     }
 
@@ -3108,6 +3113,7 @@ public sealed class ReadModel : SimModel
             }
             case HookFact.DeadIsApplier: return (in HookArgs args) => ApplierOf(in args) is var applier && applier != Who.None && applier == args.Target ? 1m : 0m;
             case HookFact.DeadIsOwner: return (in HookArgs args) => args.Target == args.Owner ? 1m : 0m;
+            case HookFact.RemovalPrevented: return (in HookArgs args) => args.RemovalPrevented ? 1m : 0m;
             case HookFact.HasApplier: return (in HookArgs args) => ApplierOf(in args) != Who.None ? 1m : 0m;
             case HookFact.ApplierIsPlayer: return (in HookArgs args) => Who.IsPlayer(ApplierOf(in args)) ? 1m : 0m;
             case HookFact.PlayIsAppliers: return (in HookArgs args) => args.Play is { } play && ApplierOf(in args) is var applier && applier != Who.None && play.Owner == applier ? 1m : 0m;
@@ -3261,6 +3267,31 @@ public sealed class ReadModel : SimModel
 
     /// <summary>A copy of this power off <paramref name="owner"/> (PowerCmd.Remove of that instance: its AfterRemoved told), decision #454.</summary>
     public void RemoveCopy(SimState state, int owner, int copy) => ChangeCopy(state, owner, copy, delta: null);
+
+    /// <summary>
+    /// Every copy of it on <paramref name="owner"/> taken at once (Creature.RemoveAllPowersAfterDeath: every instance off before any AfterRemoved),
+    /// each one's amount and Data in the order they landed (the power's own entry where none is listed); their fields go, its entry is the caller's.
+    /// </summary>
+    public List<(int Amount, int Data)> TakeCopies(SimState state, int owner)
+    {
+        var copies = new List<(int Amount, int Data)>();
+        var fields = SimEngine.FieldsOf(state, owner);
+        var listed = ListedCopies(fields);
+        if (listed.Count == 0)
+        {
+            var powers = SimEngine.PowersOf(state, owner);
+            if (powers.Has(ThisPower)) copies.Add((powers[ThisPower], powers.DataOf(ThisPower)));
+            return copies;
+        }
+        listed.Sort();
+        foreach (var copy in listed)
+        {
+            copies.Add((fields[CopyKey(copy)], fields.DataOf(CopyKey(copy))));
+            fields = WithoutCopy(fields, copy);
+        }
+        SimEngine.SetFields(state, owner, fields);
+        return copies;
+    }
 
     /// <summary>A card event's hook (the card drawn, exhausted, discarded, made...: SimState.EventCard, a draw's its profile).</summary>
     private static bool IsCardEventHook(HookName hook) => hook is HookName.AfterCardDrawn or HookName.AfterCardExhausted or HookName.AfterCardDiscarded

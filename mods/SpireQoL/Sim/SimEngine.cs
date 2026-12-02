@@ -1570,7 +1570,10 @@ public static partial class SimEngine
         }
     }
 
-    /// <summary>A player at 0 HP: what prevents their death if it can (Fairy in a Bottle, then Lizard Tail), unless forced; else they die.</summary>
+    /// <summary>
+    /// A player at 0 HP: what prevents their death if it can (Fairy in a Bottle, then Lizard Tail), unless forced, the death held back to be told
+    /// (SimPlayer.HeldBackDeathsToTell: PlayerDeaths tells it once the damage is over); else they die.
+    /// </summary>
     private static void AtZero(SimPlayer simPlayer, bool forced)
     {
         if (forced)
@@ -1583,12 +1586,14 @@ public static partial class SimEngine
             simPlayer.Fairies--;
             simPlayer.FairiesUsed++;
             simPlayer.Hp = simPlayer.FairyHeal;
+            simPlayer.HeldBackDeathsToTell++;
         }
         else if (simPlayer.LizardTailHeal > 0)
         {
             simPlayer.Hp = simPlayer.LizardTailHeal;
             simPlayer.LizardTailHeal = 0;
             simPlayer.LizardTailUsed = true;
+            simPlayer.HeldBackDeathsToTell++;
         }
         else
         {
@@ -2139,31 +2144,110 @@ public static partial class SimEngine
     /// <summary>
     /// A player's death, told once the damage that killed them is over (CreatureCmd.Damage kills the creatures its results loop found dead, then
     /// CreatureCmd.Kill runs Hook.AfterDeath, wasRemovalPrevented false): every listener in the game's order, theirs too, on the state given (Covered
-    /// goes as the teammate who gave it dies). A death held back (Fairy in a Bottle, Lizard Tail: AfterDeath with wasRemovalPrevented true) isn't told:
-    /// the reader reads that flag as false. What the death goes on to do (their powers off with their AfterRemoved, their relics' hooks off, Osty's
-    /// death) isn't followed. A projection follows no one's death (decision #308).
+    /// goes as the teammate who gave it dies); then they're out of the fight (<see cref="PutOut"/>). A death held back (Fairy in a Bottle, Lizard
+    /// Tail) is told first, with wasRemovalPrevented true (CreatureCmd.Kill's other path), and leaves them in it. A projection follows no one's death
+    /// (decision #308).
     /// </summary>
     internal static void PlayerDeaths(SimState state)
     {
         if (state.Forecasting || !AnyPlayerDeathToTell(state)) return;
         foreach (var id in state.PlayerIds)
         {
+            while (state.Player(id) is { HeldBackDeathsToTell: > 0 })
+            {
+                state.MutablePlayer(id).HeldBackDeathsToTell--;
+                TellPlayerDeath(state, id, removalPrevented: true);
+            }
             if (state.Player(id) is not { Died: true, DeathTold: false }) continue;
             state.MutablePlayer(id).DeathTold = true;
-            foreach (var (model, owner) in Listeners(state).ToArray())
-            {
-                if (!model.Overrides(nameof(SimModel.AfterDeath))) continue;
-                if (Who.IsEnemy(owner) && state.Enemy(owner) is not { Alive: true }) continue; // its powers went at its death
-                model.AfterDeath(state, owner, id);
-            }
+            TellPlayerDeath(state, id, removalPrevented: false);
+            if (AnyPlayerAlive(state)) PutOut(state, id);
         }
     }
 
+    /// <summary>
+    /// Some player is alive. With none, the fight is lost (CreatureCmd.Kill: CombatManager.LoseCombat once every player is dead): what the game does
+    /// with the dead past that is no part of the fight, so the simulation follows none of it, and goes on counting what would land on them (Incoming
+    /// Damage's total, as before).
+    /// </summary>
+    private static bool AnyPlayerAlive(SimState state)
+    {
+        if (!state.You.Died) return true;
+        foreach (var teammate in state.Teammates) if (!teammate.Died) return true;
+        return false;
+    }
+
+    /// <summary>Hook.AfterDeath of a player, every listener in the game's order on the state given.</summary>
+    private static void TellPlayerDeath(SimState state, int player, bool removalPrevented)
+    {
+        foreach (var (model, owner) in Listeners(state).ToArray())
+        {
+            if (!model.Overrides(nameof(SimModel.AfterDeath)) || !StillListening(state, owner)) continue;
+            model.AfterDeath(state, owner, player, removalPrevented);
+        }
+    }
+
+    /// <summary>
+    /// A listener of the list a hook started with is listening still (the game's IterateHookListeners checks each as it goes: CombatState.Contains): an
+    /// enemy's powers went at its death, a player out of the fight listens no more (Player.IsActiveForHooks).
+    /// </summary>
+    private static bool StillListening(SimState state, int owner) =>
+        Who.IsEnemy(owner) ? state.Enemy(owner) is { Alive: true } : !Who.IsPlayer(owner) || state.Player(owner) is not { HooksDeactivated: true };
+
     private static bool AnyPlayerDeathToTell(SimState state)
     {
-        if (state.You is { Died: true, DeathTold: false }) return true;
-        foreach (var teammate in state.Teammates) if (teammate is { Died: true, DeathTold: false }) return true;
+        static bool ToTell(SimPlayer player) => player.Died && !player.DeathTold || player.HeldBackDeathsToTell > 0;
+        if (ToTell(state.You)) return true;
+        foreach (var teammate in state.Teammates) if (ToTell(teammate)) return true;
         return false;
+    }
+
+    /// <summary>
+    /// A dead player out of the fight, as CreatureCmd.Kill puts them out after Hook.AfterDeath: their powers off (Creature.RemoveAllPowersAfterDeath:
+    /// no player's power stays past its owner's death), then each told its AfterRemoved; their Osty killed (Kill(player.Osty, force)); their hooks off
+    /// (Player.DeactivateHooks: their relics, cards and potions listen no more). On beta, a player killed during their own attack (Creature.IsAttacking:
+    /// SimState.AttackingPlayer) keeps their powers and hooks until the attack is over (<see cref="AttackOver"/>); main's rule puts them out at once
+    /// (MainRule.PowersGoAtDeath, the same game change as an enemy's move). What CombatManager.HandlePlayerDeath does with a teammate left alive
+    /// (their cards out of the fight, their energy and stars set to 0) changes nothing a simulation reads once their hooks are off.
+    /// </summary>
+    private static void PutOut(SimState state, int player)
+    {
+        var attacking = state.AttackingPlayer == player && (state.MainRules & MainRule.PowersGoAtDeath) == 0;
+        if (!attacking) RemovePowersAtDeath(state, player);
+        if (state.Player(player) is { OstyHp: > 0 } owner) OstyLoses(state, player, owner.OstyHp);
+        if (!attacking) state.MutablePlayer(player).HooksDeactivated = true;
+    }
+
+    /// <summary>
+    /// A player's attack is over (AttackCommand.Execute after its hooks): one its own attack's hits got killed is put out now, as beta's
+    /// AttackCommand.Execute does (Creature.RemoveAllPowersAfterDeath, each power's AfterRemoved, Player.DeactivateHooks).
+    /// </summary>
+    internal static void AttackOver(SimState state)
+    {
+        var attacker = state.AttackingPlayer;
+        state.AttackingPlayer = Who.None;
+        if (!Who.IsPlayer(attacker) || state.Player(attacker) is not { Died: true, DeathTold: true, HooksDeactivated: false } || !AnyPlayerAlive(state)) return;
+        RemovePowersAtDeath(state, attacker);
+        state.MutablePlayer(attacker).HooksDeactivated = true;
+    }
+
+    /// <summary>
+    /// Creature.RemoveAllPowersAfterDeath of a player: every power, each copy of a power kept in copies, off at once, then each one's AfterRemoved in
+    /// the order they were on, told the amount and Data it had.
+    /// </summary>
+    private static void RemovePowersAtDeath(SimState state, int player)
+    {
+        var powers = PowersOf(state, player);
+        if (powers.Count == 0) return;
+        var removed = new List<(PowerId Power, int Amount, int Data)>();
+        foreach (var entry in powers.Items)
+        {
+            if (SimModels.Get(entry.Name.Name) is ReadModel { HasCopies: true } read)
+                foreach (var (amount, data) in read.TakeCopies(state, player)) removed.Add((entry.Name, amount, data));
+            else removed.Add((entry.Name, entry.Amount, entry.Data));
+        }
+        SetPowers(state, player, PowerSet.Empty);
+        foreach (var (power, amount, data) in removed) TellRemoved(state, player, power, amount, data);
     }
 
     /// <summary>
@@ -2196,7 +2280,7 @@ public static partial class SimEngine
                         keeper ??= model.Name;
                 // Its own powers hear its death (CreatureCmd.Kill runs AfterDeath before RemoveAllPowersAfterDeath); no other dead one's do.
                 var moveBefore = dead.Move;
-                foreach (var (model, o) in ListenersWith(state, dead.Id)) model.AfterDeath(state, o, dead.Id);
+                foreach (var (model, o) in ListenersWith(state, dead.Id)) model.AfterDeath(state, o, dead.Id, removalPrevented: false);
                 // Brought back by its own death's code (Steam Eruption's TriggerAboutToBlowState: SetHpStep), it's in the fight again with the powers
                 // that stay on their dead owner (CreatureCmd.Kill's RemoveAllPowersAfterDeath runs after AfterDeath, whatever its HP: their
                 // ShouldPowerBeRemovedAfterOwnerDeath false), which listen as any living enemy's do.

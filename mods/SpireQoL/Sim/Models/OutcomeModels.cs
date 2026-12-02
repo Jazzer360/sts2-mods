@@ -37,9 +37,10 @@ public abstract class DeathSetsOff : SimModel
 /// </summary>
 public sealed class SurprisePower : DeathSetsOff
 {
-    public override void AfterDeath(SimState state, int owner, int dead)
+    public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
-        if (dead != owner || state.Enemy(owner)?.Spawns is not { } spawns) return;
+        // wasRemovalPrevented || base.Owner != target returns.
+        if (removalPrevented || dead != owner || state.Enemy(owner)?.Spawns is not { } spawns) return;
         var ordinal = 0;
         foreach (var spawn in spawns)
             if (spawn.Source == ThisPower) state.PendingSpawns = state.PendingSpawns.Add(new PendingSpawn(owner, ThisPower, ordinal++));
