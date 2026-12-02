@@ -2300,6 +2300,17 @@ public static class HookReader
         }
 
         /// <summary>
+        /// A random orb made to channel (OrbModel.GetRandomOrb(rng), its ToMutable() or not, kept in a local or not: decision #480), as the card programs
+        /// read one (CardEffects.OrbOf).
+        /// </summary>
+        private static bool IsRandomOrb(ProgramValue value)
+        {
+            var unstored = Unstored(value);
+            if (unstored is QueryValue { Name: "ToMutable", Of: { } mutableOf }) unstored = Unstored(mutableOf);
+            return unstored is QueryValue { Name: "GetRandomOrb", Type: "OrbModel" };
+        }
+
+        /// <summary>
         /// Its owner's cards (IsOwnersCards), with no filter, or a Where of them (Where(base.Owner.Player.PlayerCombatState.AllCards, c =&gt; c.Type ==
         /// CardType.Attack): Tangled's, a ToList of it or not), with the filter's lambda; (false, null) for any other items.
         /// </summary>
@@ -2800,7 +2811,14 @@ public static class HookReader
                 {
                     var playerAt = IndexOf(types, "Player");
                     if (playerAt < 0 || !IsOwner(values[playerAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: an orb channeled for someone else");
-                    var orb = member.GenericArguments.SingleOrDefault() ?? throw new Gap(ReaderCapability.Orbs, "gap: an orb made first");
+                    // An orb made first and given to it (OrbModel.GetRandomOrb(rng).ToMutable(), kept in a local or not: Trash to Treasure's, decision #480):
+                    // a random orb, a branch per orb it can be (SimEngine.ChannelKind); the roll itself is never read. Any other made orb is a gap.
+                    if (member.GenericArguments.Count == 0)
+                    {
+                        var orbAt = IndexOf(types, "OrbModel");
+                        return orbAt >= 0 && IsRandomOrb(values[orbAt]) ? new ChannelStep(OrbKind.Random) : throw new Gap(ReaderCapability.Orbs, "gap: an orb made first");
+                    }
+                    var orb = member.GenericArguments[0];
                     return Enum.TryParse<OrbKind>(orb.EndsWith("Orb", StringComparison.Ordinal) ? orb[..^3] : orb, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random)
                         ? new ChannelStep(kind) : throw new Gap(ReaderCapability.Orbs, $"gap: channels a {orb}");
                 }

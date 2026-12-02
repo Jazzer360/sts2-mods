@@ -365,6 +365,7 @@ public static partial class ReadModels
         RelicId.TormentousCollar.Name,
         RelicId.ToughBandages.Name,
         PowerId.Tracking.Name,
+        PowerId.TrashToTreasure.Name,
         PowerId.Tune.Name,
         RelicId.TungstenRod.Name,
         RelicId.TuningFork.Name,

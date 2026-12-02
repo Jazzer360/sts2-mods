@@ -3,9 +3,9 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 230, hand-written 11, neither 50 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 231, hand-written 10, neither 50 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 129, hand-written 6, neither 175 (each by its first gap: Snapshots/hook-readings.txt)
-main powers: 265 classes, 235 with hooks; read from code 198, hand-written 11, neither 45 (each by its first gap: Snapshots/hook-readings.txt)
+main powers: 265 classes, 235 with hooks; read from code 199, hand-written 10, neither 45 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 116, hand-written 6, neither 171 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
@@ -163,7 +163,6 @@ the engine runs no read enchantment (its bodies read whole but for that): 3 clas
 the engine runs no read potion (its bodies read whole but for that): 3 classes, 3 alone: ExplosiveAmpoule (potion)*, PotionOfBinding (potion)*, ShacklingPotion (potion)*
 another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionModel.Amount): 2 classes, 2 alone: Goopy (enchantment)*, FoulPotion (potion)*
 commands: another command (no translation): 2 classes, 2 alone: BottledPotential (potion)*, KingsCourage (potion)*
-orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 2 classes, 2 alone: TrashToTreasurePower*, PotionOfCapacity (potion)*
 the simulator's own model (its game class has no hooks: another class's code reads it): 2 classes, 2 alone: ParryPower*, SeekingEdgePower*
 the simulator's own model (no game class by its name): 2 classes, 2 alone: Regret*, Void*
 card costs and keywords (cards' own hooks, Part B3): 2 classes, 1 alone: ChemicalX*, PhantomBladesPower
@@ -171,6 +170,7 @@ queries: a creature's side or presence: 2 classes, 1 alone: EssenceOfDarkness (p
 commands: GainStars: 1 classes, 1 alone: StarPotion (potion)*
 commands: OstyCmd.Summon: 1 classes, 1 alone: BoneBrew (potion)*
 hooks: the hand draw: 1 classes, 1 alone: Pocketwatch*
+orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: PotionOfCapacity (potion)*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
 the owner's energy: 1 classes, 1 alone: PaelsTears*
 queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 2 classes, 0 alone: PhantomBladesPower, UnsettlingLamp

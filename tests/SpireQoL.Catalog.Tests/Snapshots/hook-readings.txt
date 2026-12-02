@@ -234,7 +234,7 @@ power ThornsPower: BeforeDamageReceived: read
 power ThunderPower: AfterOrbEvoked: read
 power ToolsOfTheTradePower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 power ToricToughnessPower: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
-power TrashToTreasurePower: AfterCardGeneratedForCombat: gap: an orb made first
+power TrashToTreasurePower: AfterCardGeneratedForCombat: read
 power TunePower: AfterCardPlayed: read
 power TyrannyPower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 power UnderworldPower: AfterDamageGiven: read | AfterSideTurnEnd: read

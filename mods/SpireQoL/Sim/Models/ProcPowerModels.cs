@@ -65,12 +65,7 @@ public sealed class StratagemPower : ProcModel
         cardEvent == CardEvent.Shuffled && player == owner ? Fire(state, owner) : One(state);
 }
 
-/// <summary>TrashToTreasurePower.AfterCardGeneratedForCombat: its amount of random orbs for each status its owner creates.</summary>
-public sealed class TrashToTreasurePower : ProcModel
-{
-    public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player) =>
-        cardEvent == CardEvent.Generated && state.EventCard?.Type == SimCardType.Status && player == owner ? Channel(Fire(state, owner), owner, OrbKind.Random, Amount(state, owner)) : One(state);
-}
+// Trash to Treasure is read from its code (ReadModel, decision #480).
 
 // ---- enemy powers acting on your plays
 

@@ -1,5 +1,5 @@
 # The hand-written models' gaps (HookGapTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates). Beta. Each hook body's first gap, by the capability the reader names.
-# 19 hand-written models.
+# 18 hand-written models.
 
 ## Capabilities, by the classes each blocks (alone: the classes it's the last one for)
 
@@ -10,7 +10,6 @@ the simulator's own model (no game class by its name): 2 classes, 2 alone: Regre
 card costs and keywords (cards' own hooks, Part B3): 2 classes, 1 alone: ChemicalX*, PhantomBladesPower
 a pick: 1 classes, 1 alone: StratagemPower*
 hooks: the hand draw: 1 classes, 1 alone: Pocketwatch*
-orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: TrashToTreasurePower*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
 the owner's energy: 1 classes, 1 alone: PaelsTears*
 queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 2 classes, 0 alone: PhantomBladesPower, UnsettlingLamp
@@ -36,7 +35,6 @@ SandpitPower: [its own data: a card or a play kept, a field used directly] After
 SeekingEdgePower: [the simulator's own model (its game class has no hooks: another class's code reads it)] no hooks
 StratagemPower: [a pick] AfterShuffle: gap: a pick
 SwordSagePower: [hooks: AfterCardEnteredCombat] AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | [commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn)] AfterPowerAmountChanged: gap: the reader can't follow it: a store on another object: CardModel.BaseReplayCount
-TrashToTreasurePower: [orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first)] AfterCardGeneratedForCombat: gap: an orb made first
 UnceasingTop: [read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule)] read whole
 UnsettlingLamp: [its own data: a card or a play kept, a field used directly] BeforePowerAmountChanged: gap: keeps cardSource in TriggeringCard | [queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust)] ModifyPowerAmountGivenMultiplicative: gap: the value cardSource
 Void: [the simulator's own model (no game class by its name)] no game class
