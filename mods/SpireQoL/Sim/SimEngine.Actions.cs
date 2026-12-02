@@ -1093,8 +1093,11 @@ public static partial class SimEngine
         int HitsOf(SimState state) => CountOf(state, at.HitsFrom, at.Hits) + (at.HitsLogged is { } logged ? (int)logged.More(state, state.CurrentPlay?.Owner ?? Who.You) : 0);
         var mostHits = branches.States.Count == 0 ? 0 : branches.States.Max(HitsOf);
         if (mostHits <= 0) return;
-        // AttackCommand's loop stops once its attacker is dead (an enemy's Thorns killing them with a hit: if (Attacker.IsDead) break).
-        bool Hits(SimState state, int hit) => hit < HitsOf(state) && !(Who.IsPlayer(DealerOf(state)) && state.Player(DealerOf(state)) is { Died: true });
+        // AttackCommand's loop stops once its attacker is dead (an enemy's Thorns killing them with a hit: if (Attacker.IsDead) break): a player, or
+        // the Osty attacking (FromOsty) once the HP he started it with is gone.
+        bool AttackerDead(SimState state) => DealerOf(state) is var attacker
+            && (Who.IsPlayer(attacker) ? state.Player(attacker) is { Died: true } : state.AttackingOsty == attacker && PetHp(state, attacker) <= 0);
+        bool Hits(SimState state, int hit) => hit < HitsOf(state) && !AttackerDead(state);
         var dealer = at.ByOsty ? Who.YourOsty : Who.You;
         branches.Do(branch =>
         {
@@ -1105,8 +1108,9 @@ public static partial class SimEngine
             branch.AttackResults = null;
             // A player's own attack (Creature.IsAttacking): killed during it, they're put out once it's over on beta (SimEngine.AttackOver).
             if (Who.IsPlayer(DealerOf(branch))) branch.AttackingPlayer = DealerOf(branch);
+            else if (Who.IsPet(DealerOf(branch)) && PetHp(branch, DealerOf(branch)) > 0) branch.AttackingOsty = DealerOf(branch);
         });
-        int DealerOf(SimState state) => state.CurrentPlay?.Owner is { } playOwner && !at.ByOsty ? playOwner : dealer;
+        int DealerOf(SimState state) => state.CurrentPlay?.Owner is { } playOwner ? at.ByOsty ? Who.OstyOf(playOwner) : playOwner : dealer;
         AttackInfo Info(SimState state) => new(state.CurrentAttack, DealerOf(state), at.Damage.Props, state.CurrentPlay?.Card);
         HookStep(branches, nameof(SimModel.BeforeAttack), (model, owner, branch) => model.BeforeAttack(branch, owner, Info(branch)));
         for (var i = 0; i < mostHits; i++)
@@ -1143,7 +1147,7 @@ public static partial class SimEngine
                 var owner = branch.CurrentPlay?.Owner ?? Who.You;
                 return branch.AttackDealt > 0 ? ApplyAndTell(branch, owner, owner, PowerId.Stretch, branch.AttackDealt, debuff: false) : new[] { branch };
             });
-        branches.Do(branch => { branch.CurrentAttack = 0; branch.AttackResults = null; branch.AttackingPlayer = Who.None; });
+        branches.Do(branch => { branch.CurrentAttack = 0; branch.AttackResults = null; branch.AttackingPlayer = Who.None; branch.AttackingOsty = Who.None; });
 
         // One hit on every hittable enemy; with RepeatPerKill (Echoing Slash), one more round per enemy it killed.
         IEnumerable<SimState> HitAllRound(SimState state, int rounds)

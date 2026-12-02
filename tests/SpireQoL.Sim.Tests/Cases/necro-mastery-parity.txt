@@ -74,7 +74,7 @@
 73 play 0; proc:NecroMasteryPower plain Damage 16 amount 16 16-16; | checked NecroMasteryPower 1/1; | ends e0 13/5; e1 -1/0; you 46/0 osty 0; mate 13/0 osty 0; mastery 16 0
 74 play 2; | checked NecroMasteryPower 0/0; | ends e0 9/0; you 40/0 osty 2; mastery 18 0
 75 play 2; | checked NecroMasteryPower 0/0; | ends e0 0/0; e1 2/0; e2 7/3; you 43/0 osty 0; mastery 6 0
-76 play 1; | checked NecroMasteryPower 0/0; | ends e0 -4/0; you 40/0 osty 0; mastery 0 0
+76 play 1; | checked NecroMasteryPower 0/0; | ends e0 7/0; you 40/0 osty 0; mastery 0 0
 77 play 1; | checked NecroMasteryPower 0/0; | ends e0 21/4; e1 -1/0; e2 -3/0; you 48/0 osty 8; mastery 12 0
 78 play 2; | checked NecroMasteryPower 0/0; | ends e0 34/0; you 38/0 osty 13; mastery 1 0
 79 play 0; proc:NecroMasteryPower plain Damage 84 amount 84 84-84; | checked NecroMasteryPower 1/1; | ends e0 -16/0; e1 -23/0; e2 -10/1; you 49/0 osty 0; mastery 84 0

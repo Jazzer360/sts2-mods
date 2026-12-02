@@ -1325,6 +1325,9 @@ public static partial class SimEngine
     {
         // A dead player isn't hit while another lives (AttackCommand's targets are the living ones, and CreatureCmd.Damage skips a dead target).
         if (state.Player(player) is { Died: true } && AnyPlayerAlive(state)) return CountedOnTheDead(state, label, player, amount, props, dealer, card);
+        // A damage this one sets off (Thorns hitting back, a death's) is a command of its own, its kills its own.
+        var together = state.PlayersHitTogether;
+        state.PlayersHitTogether = false;
         var listeners = Listeners(state);
         var yours = player == Who.You;
         var unblockable = props.Has(SimProps.Unblockable);
@@ -1399,6 +1402,10 @@ public static partial class SimEngine
         PlayerDamaged(state, player, dealer, props, blocked, lost, card, fullyBlocked: !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0, hpLost);
         if (preBlock != Who.None) PetDamaged(state, preBlock, dealer, props, card, toPreBlock, preBlockKilled);
         if (redirect && !ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
+        // A death the damage brought and Fairy in a Bottle or Lizard Tail holds back: told, then healed, as the damage ends (CreatureCmd.Kill after its
+        // results), or once every player's result is in for an enemy's hit on them all (its caller's PlayerDeaths).
+        state.PlayersHitTogether = together;
+        if (!together) HeldBackDeaths(state, player);
         return new PlayerHit(past, blocked, toOsty, lost);
     }
 
@@ -1498,26 +1505,40 @@ public static partial class SimEngine
     /// <summary>
     /// A player loses HP (after block and the HP-loss modifiers). Taken counts it all; their HP, when tracked, goes down, and
     /// at 0 something prevents death if it can (CreatureCmd.Kill → Hook.ShouldDie: Fairy in a Bottle first, then
-    /// ShouldDieLate: Lizard Tail), healing them from 0; the rest of that hit is lost. With nothing left, they die. The same
-    /// for every player, with their own potions and relics (decision #93).
+    /// ShouldDieLate: Lizard Tail), healing them from 0 once the death held back is told (<see cref="HeldBackDeaths"/>); the rest of
+    /// that hit is lost. With nothing left, they die. The same for every player, with their own potions and relics (decision #93). A
+    /// player whose death is being held back is at 0 until then, and nothing more is taken (the game's damage skips a dead target).
     /// </summary>
     private static void Lose(SimState state, int player, int lost)
     {
         var simPlayer = state.MutablePlayer(player);
         simPlayer.Taken += lost;
         if (lost <= 0 || simPlayer.Hp == int.MaxValue || simPlayer.Died || state.Forecasting) return;
+        if (simPlayer.HeldBackDeathsToTell > 0) return;
         simPlayer.Hp -= lost;
         if (simPlayer.Hp > 0) return;
         AtZero(simPlayer, forced: false);
-        TellPrevented(state, player);
     }
 
     /// <summary>
-    /// A death held back heals its player (Fairy in a Bottle's and Lizard Tail's CreatureCmd.Heal): Hook.AfterCurrentHpChanged told the HP it gave them.
+    /// The deaths held back of <paramref name="player"/>, as CreatureCmd.Kill takes each after the damage: Hook.AfterDeath with wasRemovalPrevented
+    /// true, every listener in the game's order, then the preventer heals them (Fairy in a Bottle's and Lizard Tail's AfterPreventingDeath:
+    /// CreatureCmd.Heal from 0), Hook.AfterCurrentHpChanged told the HP it gave them.
     /// </summary>
-    private static void TellPrevented(SimState state, int player)
+    private static void HeldBackDeaths(SimState state, int player)
     {
-        if (state.Player(player) is { Died: false, Hp: > 0 } saved) TellHpChanged(state, player, saved.Hp);
+        if (state.Player(player) is not { HeldBackDeathsToTell: > 0 }) return;
+        while (state.Player(player) is { HeldBackDeathsToTell: > 0 })
+        {
+            state.MutablePlayer(player).HeldBackDeathsToTell--;
+            TellPlayerDeath(state, player, removalPrevented: true);
+        }
+        var saved = state.MutablePlayer(player);
+        var heal = saved.HeldBackHeal;
+        saved.HeldBackHeal = 0;
+        if (saved.Died || heal <= 0) return;
+        saved.Hp = heal;
+        TellHpChanged(state, player, heal);
     }
 
     /// <summary>
@@ -1536,8 +1557,7 @@ public static partial class SimEngine
         // Creature.LoseHpInternal of all their HP, told (decision #424), before the death's check.
         if (hp != int.MaxValue && hp > 0) TellHpChanged(state, player, -hp);
         AtZero(state.MutablePlayer(player), forced);
-        TellPrevented(state, player);
-        // Their death told as the kill runs it (Hook.AfterDeath inside CreatureCmd.Kill: decision #454).
+        // Their death told as the kill runs it (Hook.AfterDeath inside CreatureCmd.Kill: decision #454), a held-back one healed after.
         PlayerDeaths(state);
     }
 
@@ -1618,12 +1638,14 @@ public static partial class SimEngine
         {
             simPlayer.Fairies--;
             simPlayer.FairiesUsed++;
-            simPlayer.Hp = simPlayer.FairyHeal;
+            simPlayer.Hp = 0;
+            simPlayer.HeldBackHeal = simPlayer.FairyHeal;
             simPlayer.HeldBackDeathsToTell++;
         }
         else if (simPlayer.LizardTailHeal > 0)
         {
-            simPlayer.Hp = simPlayer.LizardTailHeal;
+            simPlayer.Hp = 0;
+            simPlayer.HeldBackHeal = simPlayer.LizardTailHeal;
             simPlayer.LizardTailHeal = 0;
             simPlayer.LizardTailUsed = true;
             simPlayer.HeldBackDeathsToTell++;
@@ -2178,19 +2200,15 @@ public static partial class SimEngine
     /// A player's death, told once the damage that killed them is over (CreatureCmd.Damage kills the creatures its results loop found dead, then
     /// CreatureCmd.Kill runs Hook.AfterDeath, wasRemovalPrevented false): every listener in the game's order, theirs too, on the state given (Covered
     /// goes as the teammate who gave it dies); then they're out of the fight (<see cref="PutOut"/>). A death held back (Fairy in a Bottle, Lizard
-    /// Tail) is told first, with wasRemovalPrevented true (CreatureCmd.Kill's other path), and leaves them in it. A projection follows no one's death
-    /// (decision #308).
+    /// Tail) is told first, with wasRemovalPrevented true (CreatureCmd.Kill's other path), then healed, and leaves them in it. A projection follows no
+    /// one's death (decision #308).
     /// </summary>
     internal static void PlayerDeaths(SimState state)
     {
         if (state.Forecasting || !AnyPlayerDeathToTell(state)) return;
         foreach (var id in state.PlayerIds)
         {
-            while (state.Player(id) is { HeldBackDeathsToTell: > 0 })
-            {
-                state.MutablePlayer(id).HeldBackDeathsToTell--;
-                TellPlayerDeath(state, id, removalPrevented: true);
-            }
+            HeldBackDeaths(state, id);
             if (state.Player(id) is not { Died: true, DeathTold: false }) continue;
             state.MutablePlayer(id).DeathTold = true;
             TellPlayerDeath(state, id, removalPrevented: false);
@@ -2506,11 +2524,13 @@ public static partial class SimEngine
                     }
                     state.CurrentHit = hit;
                     if (enemy.ProjectedMove != null) LandsOnYou(state, enemy, perHit); // a projected turn's hit, for the forecast (decision #304)
+                    state.PlayersHitTogether = true;
                     foreach (var player in players)
                     {
                         if (player == Who.You) TakesHit(player, perHit);
                         else TeammateTakesHit(Who.TeammateIndex(player), hit, perHit);
                     }
+                    state.PlayersHitTogether = false;
                     // The players this hit killed die once it's over (CreatureCmd.Damage's Kill after its results loop): the next hit meets that.
                     PlayerDeaths(state);
                 }

@@ -192,4 +192,46 @@ public class DeadPlayerTests
         Assert.True(after.You.Powers.Has(PowerId.Thorns));
         Assert.Contains(SimEngine.Listeners(after), listener => listener.Owner == Who.You);
     }
+
+    [Fact]
+    public void ADeathHeldBackHealsOnlyOnceTheHitIsOver()
+    {
+        // CreatureCmd.Damage applies the result and tells its hooks (Hook.AfterCurrentHpChanged), then kills the dead (CreatureCmd.Kill): a death held
+        // back is told to AfterDeath(wasRemovalPrevented: true), then Fairy in a Bottle heals (its AfterPreventingDeath). At 30 of 41 HP, Red Skull's
+        // threshold 20.5: the hit takes you to 0, below it (its Strength, and it acts), then the heal of 25 takes you past it (the Strength goes).
+        foreach (var teammates in new[] { 0, 1 })
+        {
+            var state = Board(teammates, Attacker(id: 1, hp: 50, hit: 40, teammates));
+            state.You.Hp = 30;
+            state.You.MaxHp = 41;
+            state.You.Fairies = 1;
+            state.You.FairyHeal = 25;
+            state.You.Relics = state.You.Relics.With(RelicId.RedSkull, amount: 0);
+            state.Vars[$"{Who.You}:{RelicId.RedSkull.Name}:HpThreshold"] = 50;
+            state.Vars[$"{Who.You}:{RelicId.RedSkull.Name}:StrengthPower"] = 3;
+            var outcome = SimEngine.Run(state);
+            var after = Assert.Single(outcome.Branches);
+            Assert.False(after.You.Died);
+            Assert.Equal(25, after.You.Hp);
+            Assert.True(outcome.ActedInAny(RelicId.RedSkull.Name, owner: Who.You));
+            Assert.False(after.You.Powers.Has(PowerId.Strength));
+        }
+    }
+
+    [Fact]
+    public void OstysAttackStopsOnceHeIsDead()
+    {
+        // AttackCommand's loop: if (Attacker.IsDead) break, Osty the attacker (DamageCmd.Attack(...).FromOsty). His first hit meets the enemy's Thorns,
+        // which kills him (3 HP): the second never lands.
+        var state = Board(teammates: 0, Attacker(id: 0, hp: 50, hit: 4, teammates: 0));
+        state.You.OstyHp = 3;
+        state.You.OstyMaxHp = 3;
+        state.You.OstyShields = true;
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Thorns, amount: 5);
+        var poke = new SimPlay { Name = "Poke", IsAttack = true, ByOsty = true, HitTarget = SimPlay.Target.Single, TargetId = 0, HitDamage = { [0] = 5 }, Hits = 2 };
+        SimEngine.ApplyPlayTo(state, poke, out var after, out _);
+        var branch = Assert.Single(after);
+        Assert.Equal(0, branch.You.OstyHp);
+        Assert.Equal(45, branch.Enemy(id: 0)!.Hp);
+    }
 }

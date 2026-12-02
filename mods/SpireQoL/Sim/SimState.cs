@@ -807,9 +807,10 @@ public sealed class SimPlayer
     public bool DeathTold;
     /// <summary>
     /// Deaths Fairy in a Bottle or Lizard Tail held back that the AfterDeath listeners haven't been told yet (CreatureCmd.Kill tells each with
-    /// wasRemovalPrevented true: SimEngine.PlayerDeaths).
+    /// wasRemovalPrevented true: SimEngine.PlayerDeaths), and the HP its preventer heals them to once told (its AfterPreventingDeath): until then
+    /// they're at 0, as the damage's other results and their hooks find them.
     /// </summary>
-    public int HeldBackDeathsToTell;
+    public int HeldBackDeathsToTell, HeldBackHeal;
     /// <summary>
     /// Out of the fight's hooks (Player.DeactivateHooks, as CreatureCmd.Kill puts a dead player out: their relics, cards and any power left listen
     /// no more, SimEngine.Listeners).
@@ -885,7 +886,7 @@ public sealed class SimPlayer
     internal void Hash(ref BranchKey key)
     {
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
-        key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HooksDeactivated ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
+        key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
         key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(HexFading); key.Add(HexFrom); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
         key.Add(OrbCapacity); key.Add(BeaconGiving ? 1 : 0); key.Add(InvincibleBlock); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
@@ -1412,6 +1413,12 @@ public sealed class SimState
     /// </summary>
     public bool KillsNotYetRun;
     /// <summary>
+    /// An enemy's hit is landing on every living player in turn (one CreatureCmd.Damage of them all): the players it kills, a death held back
+    /// among them, are taken once every result is in (CreatureCmd.Kill after the results loop: the caller's SimEngine.PlayerDeaths), not as each
+    /// player's damage ends. The engine's scratch: set and cleared around the hit.
+    /// </summary>
+    public bool PlayersHitTogether;
+    /// <summary>
     /// The enemy whose move is running (MonsterModel.IsPerformingMove), or null: killed during it (your Thorns hitting back), its powers still listen
     /// until the move ends (beta's CreatureCmd.Kill leaves them on it; MonsterModel.PerformMove takes them off after the move), unless main's rule
     /// takes them at its death (MainRule.PowersGoAtDeath). The engine's scratch: set and cleared around each move.
@@ -1424,6 +1431,11 @@ public sealed class SimState
     /// around each attack of a play.
     /// </summary>
     public int AttackingPlayer = Who.None;
+    /// <summary>
+    /// The Osty whose attack is running (AttackCommand.FromOsty), alive as it started, or Who.None: once his HP is gone the attack hits no more
+    /// (AttackCommand's loop: if (Attacker.IsDead) break). The engine's scratch: set and cleared around each attack of a play.
+    /// </summary>
+    public int AttackingOsty = Who.None;
 
     /// <summary>
     /// The history ledger's questions (decision #191): every query of the game's log of the fight that the cards, relics and powers on this
