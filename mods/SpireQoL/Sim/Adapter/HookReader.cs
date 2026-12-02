@@ -3774,6 +3774,13 @@ public static class HookReader
                 && (CardOwnerOf(compare.Left) is { } leftCard && IsPlayCard(leftCard) && IsApplierOrTheirPlayer(compare.Right)
                     || CardOwnerOf(compare.Right) is { } rightCard && IsPlayCard(rightCard) && IsApplierOrTheirPlayer(compare.Left)))
                 return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.PlayIsAppliers) : Not(new HookFactValue(HookFact.PlayIsAppliers));
+            // The card played is the player's this power is aimed at (cardPlay.Card.Owner == base.Target.Player: Withering Presence's, one copy for each
+            // player): the play's player against its own Target's player, kept as its state ("Target.Player", each copy's own: the adapter reads it).
+            if (compare.Op is Comparison.Equal or Comparison.NotEqual
+                && (CardOwnerOf(compare.Left) is { } leftPlayCard && IsPlayCard(leftPlayCard) && IsTargetPlayer(compare.Right)
+                    || CardOwnerOf(compare.Right) is { } rightPlayCard && IsPlayCard(rightPlayCard) && IsTargetPlayer(compare.Left)))
+                return new HookMath(compare.Op == Comparison.Equal ? HookOperation.Equal : HookOperation.NotEqual,
+                    CreatureFact(HookFact.CreatureId, new HookCreature(HookWho.PlayOwner)), new HookField(TargetPlayerField));
             // The creature that died is the one who applied this power (creature == base.Applier).
             if (compare.Op is Comparison.Equal or Comparison.NotEqual && (IsDead(compare.Left) && IsApplier(compare.Right) || IsApplier(compare.Left) && IsDead(compare.Right)))
                 return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.DeadIsApplier) : Not(new HookFactValue(HookFact.DeadIsApplier));
@@ -5113,6 +5120,14 @@ public static class HookReader
 
         /// <summary>The player who applied this power (base.Applier.Player).</summary>
         private static bool IsApplierPlayer(ProgramValue value) => (value is StoredValue stored ? stored.Value : value) is QueryValue { Name: "Player", Of: { } applier } && IsApplier(applier);
+
+        /// <summary>The player of the creature this power is aimed at (base.Target.Player), a power's own property set as it's made.</summary>
+        private static bool IsTargetPlayer(ProgramValue value) =>
+            (value is StoredValue stored ? stored.Value : value) is QueryValue { Name: "Player", Of: { } aimed }
+            && (aimed is StoredValue storedAim ? storedAim.Value : aimed) is QueryValue { Name: "Target", Of: NamedValue { Name: "this" }, Type: "PowerModel" };
+
+        /// <summary>The state a power keeps of its Target's player (base.Target.Player), by the player's id: the adapter reads it for each copy.</summary>
+        internal const string TargetPlayerField = "Target.Player";
 
         private static bool IsDealer(ProgramValue value) => value is ParameterValue { Name: "dealer" } or NamedValue { Name: "dealer" };
 

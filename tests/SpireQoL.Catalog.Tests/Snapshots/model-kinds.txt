@@ -163,14 +163,14 @@ a potion's chosen target (OnUse's target, as a card play's): 29 classes, 28 alon
 commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn): 11 classes, 10 alone: SwordSagePower, AttackPotion (potion)*, BottledSong (potion)*, ColorlessPotion (potion)*, LiquidMemories (potion)*, OrobicAcid (potion)*, PowerPotion (potion)*, SkillPotion (potion)*, SneckoOil (potion)*, SoldiersStew (potion)*, TouchOfInsanity (potion)*
 a command on another creature (the players, a card's owner, a roll's list): 8 classes, 8 alone: Clarity (potion)*, CureAll (potion)*, DistilledChaos (potion)*, Duplicator (potion)*, EnergyPotion (potion)*, FocusPotion (potion)*, RadiantTincture (potion)*, SwiftPotion (potion)*
 a loop over items (creatures, cards): 9 classes, 6 alone: ImpaledPower, PaelsEye, PossessSpeedPower*, PossessStrengthPower*, SmoggyPower, BlessingOfTheForge (potion)*, CosmicConcoction (potion)*, EntropicBrew (potion)*, GlowwaterPotion (potion)*
-its own data: a card or a play kept, a field used directly: 7 classes, 4 alone: DampenPower*, ImitationLearningPower*, SandpitPower, SurroundedPower, UnsettlingLamp, WitheringPresencePower*, Ashwater (potion)*
+its own data: a card or a play kept, a field used directly: 6 classes, 3 alone: DampenPower*, ImitationLearningPower*, SandpitPower, SurroundedPower, UnsettlingLamp, Ashwater (potion)*
 a pick: 3 classes, 3 alone: StratagemPower*, DropletOfPrecognition (potion)*, GamblersBrew (potion)*
 commands: a card made (AddGeneratedCardToCombat, a made card): 3 classes, 3 alone: CrystallineEuphoria (potion)*, CunningPotion (potion)*, PotOfGhouls (potion)*
+commands: another command (no translation): 3 classes, 3 alone: WitheringPresencePower*, BottledPotential (potion)*, KingsCourage (potion)*
 the engine runs no read enchantment (its bodies read whole but for that): 3 classes, 3 alone: Clone (enchantment)*, Imbued (enchantment)*, Slither (enchantment)*
 the engine runs no read potion (its bodies read whole but for that): 3 classes, 3 alone: ExplosiveAmpoule (potion)*, PotionOfBinding (potion)*, ShacklingPotion (potion)*
 the simulator's own model (no game class by its name): 3 classes, 3 alone: ImpaledPowerOther*, Regret*, Void*
 another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionModel.Amount): 2 classes, 2 alone: Goopy (enchantment)*, FoulPotion (potion)*
-commands: another command (no translation): 2 classes, 2 alone: BottledPotential (potion)*, KingsCourage (potion)*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 2 classes, 2 alone: TrashToTreasurePower*, PotionOfCapacity (potion)*
 the simulator's own model (its game class has no hooks: another class's code reads it): 2 classes, 2 alone: ParryPower*, SeekingEdgePower*
 queries: a creature's side or presence: 3 classes, 1 alone: SurroundedPower, EssenceOfDarkness (potion)*, FairyInABottle (potion)
