@@ -119,12 +119,6 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "SlothPower",
-    "Why": "SlothPower acts as your turn starts and isn\u0027t simulated there: BeforeSideTurnStart, its other hooks not read (ShouldPlay: gap: the simulator runs no read model\u0027s ShouldPlay)",
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
     "Name": "SparklingRouge",
     "Why": "SparklingRouge acts as your turn starts and isn\u0027t simulated there: AfterBlockCleared (gap: the simulator runs no read model\u0027s AfterBlockCleared)",
     "ActsForAnEnemy": true,
@@ -150,9 +144,5 @@
     "ActsForAnEnemy": true,
     "ActsForAPlayer": true,
     "ForecastIgnores": true
-  },
-  {
-    "Name": "VelvetChoker",
-    "Why": "VelvetChoker isn\u0027t modelled, and its turn\u0027s-start hooks never act as your turn starts"
   }
 ]

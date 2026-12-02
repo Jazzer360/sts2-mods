@@ -116,6 +116,11 @@ public enum HookName
     ModifyUnblockedDamageTarget,
     /// <summary>Hook.ShouldAllowHitting: whether a creature can be hit and receive powers (Creature.IsHittable, CanReceivePowers): 1 it can.</summary>
     ShouldAllowHitting,
+    /// <summary>
+    /// Hook.ShouldPlay: whether a card auto-played plays (CardCmd.AutoPlay moves it to its result pile unplayed when a listener says no: Smoggy's Smog
+    /// cards, decision #475): 1 it does. The card asked is the auto-play's card (HookArgs.Play).
+    /// </summary>
+    ShouldPlay,
     /// <summary>Hook.ShouldCreatureBeRemovedFromCombatAfterDeath: whether a creature leaves the fight as it dies (CreatureCmd.Kill): 1 it does.</summary>
     ShouldCreatureBeRemovedFromCombatAfterDeath,
     /// <summary>PowerModel.ShouldPowerBeRemovedAfterOwnerDeath: whether the power comes off its owner as it dies (Creature.RemoveAllPowersAfterDeath).</summary>
@@ -1101,6 +1106,19 @@ public sealed record UpgradeCardStep : HookStep;
 /// none, nothing; with any, which ones a roll picks isn't followed (SimState.Unmodelled).
 /// </summary>
 public sealed record UpgradeRandomInHandStep(HookValue Count) : HookStep;
+
+/// <summary>
+/// CardCmd.Afflict of each of its owner's cards (a loop over PlayerCombatState.AllCards, every pile's) of a type with no affliction (Smoggy's Smog on
+/// its owner's Skills, decision #475): every card of theirs of that type with none then has it (SimEngine.AfflictCards), what a card's affliction reads.
+/// Nothing for an owner with no player.
+/// </summary>
+public sealed record AfflictCardsStep(SimAffliction Affliction, SimCardType Type) : HookStep;
+
+/// <summary>
+/// CardCmd.ClearAffliction of each of its owner's cards with an affliction (a loop over PlayerCombatState.AllCards: Smoggy's Smog as its owner's turn
+/// ends, decision #475): none of their cards has it after (SimEngine.ClearAfflictions).
+/// </summary>
+public sealed record ClearAfflictionsStep(SimAffliction Affliction) : HookStep;
 
 /// <summary>
 /// CardCmd.ApplyKeyword of the card played (cardPlay.Card), with the keyword named (the game's CardKeyword): it has it for its later plays in

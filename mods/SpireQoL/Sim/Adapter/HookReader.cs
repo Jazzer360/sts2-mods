@@ -870,7 +870,7 @@ public static class HookReader
             }
         // A pass of the HP-loss pipeline changes the HP a hit takes: it acts (the hand-written models' trigger: Tungsten Rod, The Boot). A power an
         // attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play (decision #228).
-        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoHandStep or AutoPlayFromDrawStep)
+        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoHandStep or AutoPlayFromDrawStep)
             || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyHpLostBeforeOsty or HookName.ModifyHpLostBeforeOstyLate or HookName.ModifyHpLostAfterOsty or HookName.ModifyHpLostAfterOstyLate)
             || programs.Any(SpentByAnAttack)
             // A term that changed a damage, told so (Hook.AfterModifyingDamageAmount: Slow's, Hard to Kill's flash): it acts there (decision #229).
@@ -924,7 +924,9 @@ public static class HookReader
     internal static bool HurtsOwnerOf(IReadOnlyList<HookProgram> programs) =>
         programs.Where(program => program.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed)
             .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps())
-            .Any(step => step is ApplyPowerStep { Target: HookTarget.Owner, Debuff: true })
+            .Any(step => step is ApplyPowerStep { Target: HookTarget.Owner, Debuff: true }
+                // An affliction on its owner's cards (Smoggy's Smog on their Skills, decision #475): each of the game's is against the card's holder.
+                or AfflictCardsStep)
         // A Status or a Curse made into its owner's own draw pile (Biiig Hug's Soot on a shuffle a play sets off).
         || new ModelSpec("", ModelKind.Power, programs).Steps().Any(step => step is MakeIntoDrawStep { Harms: true } make && MadeFor(make.For).All(creature => creature is { Who: HookWho.Owner, PetOwner: false })
             // Or into its owner's own hand.
@@ -1266,7 +1268,7 @@ public static class HookReader
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(LocationWays(ProgramReader.ReadReturnedWays(_type, hook, _read))) }, null, null);
                 // A Should hook the engine asks (a true-or-false: 1 or 0).
                 if (name is HookName.ShouldAllowHitting or HookName.ShouldCreatureBeRemovedFromCombatAfterDeath or HookName.ShouldPowerBeRemovedAfterOwnerDeath or HookName.ShouldStopCombatFromEnding
-                        or HookName.ShouldClearBlock or HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn
+                        or HookName.ShouldClearBlock or HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn or HookName.ShouldPlay
                     && hook.ReturnType.Name == "Boolean")
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(TestWays(ProgramReader.ReadReturnedWays(_type, hook, _read))) }, null, null);
                 // A Try hook (TryModifyPowerAmountReceived): its answer each way (true: it changed the amount), and the amount its out parameter holds there.
@@ -1590,10 +1592,10 @@ public static class HookReader
         /// The true-or-false a static method of its own class returns (Stretch's GainsBlock(card): card.GainsBlock || card.Enchantment?.GainsBlock ?? false),
         /// read from its body, its parameters the call's arguments; null for a method that isn't one (or calls itself).
         /// </summary>
-        private ProgramValue? OwnStaticTest(string method, IReadOnlyList<ProgramValue> arguments, bool isStatic = true)
+        private ProgramValue? OwnStaticTest(string method, IReadOnlyList<ProgramValue> arguments, bool isStatic = true, string returns = "Boolean")
         {
             // Or one of its own (this.ShouldDoomTrigger(participants): Doom's), read the same way, its this its own.
-            var found = _type.GetMethods(Declared | BindingFlags.Static).FirstOrDefault(candidate => candidate.IsStatic == isStatic && candidate.Name == method && candidate.ReturnType.Name == "Boolean"
+            var found = _type.GetMethods(Declared | BindingFlags.Static).FirstOrDefault(candidate => candidate.IsStatic == isStatic && candidate.Name == method && candidate.ReturnType.Name == returns
                 && candidate.GetParameters().Length == arguments.Count && !candidate.IsVirtual);
             if (found == null || !_inlining.Add("static:" + method)) return null;
             try
@@ -2194,6 +2196,10 @@ public static class HookReader
                     if (loop.Items is { } appliedItems && AppliedOnTeammates(appliedItems) is { } applied && loop.Body is [CommandStep { Command.FullName: "PowerCmd.Remove" } removeApplied]
                         && removeApplied.Values is [var removedApplied] && StepValues.IsEach(Unstored(removedApplied)) && removeApplied.Condition is null or { IsAlways: true })
                         return new HookStep[] { new RemoveAppliedStep(applied.Power, HookItems.Teammates, applied.By) { When = Condition(step.Condition) } };
+                    // A loop over its owner's cards (base.Owner.Player.PlayerCombatState.AllCards, through a null-conditional chain or not: every pile's)
+                    // afflicting each of a type that has none, or taking an affliction off each that has it (Smoggy's, decision #475).
+                    if (loop.Items is { } ownersCards && IsOwnersCards(ownersCards) && OwnersCardsStep(loop.Body) is { } cardsStep)
+                        return new[] { cardsStep with { When = Condition(step.Condition) } };
                     // A loop over the fight's players or its hittable enemies (foreach): its body once for each, the item Each inside it.
                     if (loop.Items is { } items && ItemsOf(items) is { } over)
                     {
@@ -2268,6 +2274,61 @@ public static class HookReader
             if (acting is not [CommandStep { Command.FullName: "CreatureCmd.Kill", Values: [var killedValue, ..] } kill] || !StepValues.IsEach(Unstored(killedValue))) return false;
             return kill.Condition == null || kill.Condition.Terms is [var only] && only.All(literal => Unstored(literal.Test) is QueryValue { Of: { } of } tested && StepValues.IsEach(Unstored(of))
                 && (tested.Name == "IsDead" && !literal.Holds || tested.Name is "IsAlive" or "CombatState" && literal.Holds));
+        }
+
+        /// <summary>
+        /// Its owner's cards, every pile's (base.Owner.Player.PlayerCombatState.AllCards), or a null-conditional chain to them whose other ways give
+        /// none (base.Owner.Player?.PlayerCombatState?.AllCards ?? Array.Empty&lt;CardModel&gt;(): none for an owner with no player).
+        /// </summary>
+        private static bool IsOwnersCards(ProgramValue value)
+        {
+            var unstored = Unstored(value);
+            if (unstored is WaysValue ways)
+                return ways.Ways.Any(way => IsOwnersCards(way.Value)) && ways.Ways.All(way => Unstored(way.Value) is NullValue or QueryValue { Name: "Empty", Arguments.Count: 0 } || IsOwnersCards(way.Value));
+            return unstored is QueryValue { Name: "AllCards", Of: QueryValue { Name: "PlayerCombatState", Of: { } stateOf } } && IsOwner(Unstored(stateOf));
+        }
+
+        /// <summary>
+        /// A loop's body over its owner's cards that the simulator follows as one step (decision #475): CardCmd.Afflict&lt;T&gt;(each, amount) on the item
+        /// being of a type and having no affliction (AfflictCardsStep), or CardCmd.ClearAffliction(each) on the item's affliction being a class
+        /// (ClearAfflictionsStep), the affliction one the simulator names (SimAffliction). Null for any other body.
+        /// </summary>
+        private HookStep? OwnersCardsStep(IReadOnlyList<ProgramStep> body)
+        {
+            if (body is not [CommandStep { Values: [var card, ..] } command] || Unstored(card) is not NamedValue { Name: "each" }
+                || command.Condition is not { Terms: [var only] }) return null;
+            static bool IsEachCard(ProgramValue value) => Unstored(value) is NamedValue { Name: "each" };
+            SimAffliction Affliction(string name) => Enum.TryParse<SimAffliction>(name, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
+                ? affliction : throw new Gap(ReaderCapability.CardFacts, $"gap: an affliction {name} the simulator doesn't name");
+            switch (command.Command.FullName)
+            {
+                case "CardCmd.Afflict" when command.Command.GenericArguments is [var afflicted]:
+                {
+                    SimCardType? type = null;
+                    var noneYet = false;
+                    foreach (var literal in only)
+                        switch (literal)
+                        {
+                            // each.Type == T, or each.Type != T not holding.
+                            case { Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: { } typeOf }, Right: ConstantValue typeValue } typeTest }
+                                when literal.Holds == (typeTest.Op == Comparison.Equal) && IsEachCard(typeOf)
+                                && EnumName(_type.Assembly, "CardType", typeValue.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) && parsed != SimCardType.None:
+                                type = parsed;
+                                break;
+                            case { Holds: false, Test: QueryValue { Name: "Affliction", Of: { } afflictionOf } } when IsEachCard(afflictionOf):
+                                noneYet = true;
+                                break;
+                            default:
+                                return null;
+                        }
+                    return type is { } each && noneYet ? new AfflictCardsStep(Affliction(afflicted), each) : null;
+                }
+                case "CardCmd.ClearAffliction" when command.Values.Count == 1
+                    && only is [{ Holds: true, Test: QueryValue { Name: "is", Of: QueryValue { Name: "Affliction", Of: { } clearedOf }, Type: var cleared } }] && IsEachCard(clearedOf):
+                    return new ClearAfflictionsStep(Affliction(cleared));
+                default:
+                    return null;
+            }
         }
 
         /// <summary>The steps of this hook's body that tell a hook a list a kill went over, taken by that kill's step (TellsOf).</summary>
@@ -3971,6 +4032,14 @@ public static class HookReader
         {
             switch (value)
             {
+                // A test of a class (x is T) where a value is returned (Smoggy's ShouldPlay: !(card.Affliction is Smog)): 1 where it holds.
+                case QueryValue { Name: "is" } classTest:
+                    return Test(classTest);
+                // One of its own methods giving a number (Velvet Choker's GetCardsPlayedThisTurn(), beta): its body's returned value, its parameters the
+                // arguments, as its own true-or-false methods are read (decision #475).
+                case QueryValue { Of: NamedValue { Name: "this" }, IsProperty: false, Name: var ownMethod, Arguments: var ownArguments, Type: var ownClass, ValueType: var returns }
+                    when returns is "Int32" or "Decimal" && ownClass == _type.Name && OwnStaticTest(ownMethod, ownArguments, isStatic: false, returns) is { } ownReturned:
+                    return Value(ownReturned);
                 // The run on the Dread ascension (AscensionHelper.IsDread(): Ceremonial Beast's RitualAmount), which a player knows (decision #275).
                 case QueryValue { Type: "AscensionHelper", Name: "IsDread", Arguments.Count: 0 }:
                     return new HookFactValue(HookFact.Dread);
@@ -5122,7 +5191,7 @@ public static class HookReader
         /// <summary>The card played: cardPlay.Card, or a play-shape hook's card (ModifyCardPlayCount's card: the card whose play it decides).</summary>
         private bool IsPlayCard(ProgramValue value) =>
             value is QueryValue { Type: "CardPlay", Name: "Card", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } }
-            || value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && PlayShapeHooks.Contains(_hook);
+            || value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && (PlayShapeHooks.Contains(_hook) || _hook == nameof(HookName.ShouldPlay));
 
         /// <summary>The hooks that decide a card play's shape before its plays, their card the one played (decision #192).</summary>
         private static readonly HashSet<string> PlayShapeHooks = new(StringComparer.Ordinal) { "ModifyCardPlayCount", "AfterModifyingCardPlayCount", "ModifyCardPlayResultLocation", "AfterModifyingCardPlayResultLocation" };
@@ -5133,7 +5202,7 @@ public static class HookReader
         /// </summary>
         private bool IsPlayedAtItsStart(ProgramValue value) => _hook == nameof(HookName.BeforeCardPlayed) && IsPlayCard(value);
 
-        private bool IsEventCard(ProgramValue value) => value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && _hook != "AfterCardPlayed" && !PlayShapeHooks.Contains(_hook);
+        private bool IsEventCard(ProgramValue value) => value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && _hook != "AfterCardPlayed" && !PlayShapeHooks.Contains(_hook) && _hook != nameof(HookName.ShouldPlay);
 
         private static bool IsSourceCard(ProgramValue value) => value is ParameterValue { Name: "cardSource" } or NamedValue { Name: "cardSource" };
 

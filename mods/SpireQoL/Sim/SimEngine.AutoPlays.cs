@@ -129,6 +129,13 @@ public static partial class SimEngine
             branch.Weight = state.Weight / candidates.Count;
             var simPlayer = branch.MutablePlayer(owner);
             simPlayer.AutoHand = simPlayer.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
+            // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
+            if (RefusesToPlay(branch, card.Plays))
+            {
+                simPlayer.HandCount = Math.Max(0, simPlayer.HandCount - 1);
+                result.Add(branch);
+                continue;
+            }
             if (yours) branch.AutoPlayed++;
             if (card.Plays.Count == 0)
             {

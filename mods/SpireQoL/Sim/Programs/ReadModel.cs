@@ -523,7 +523,7 @@ public sealed class ReadModel : SimModel
         {
             // A power an attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play too (decision #228).
             // A play that changes the state its damage term reads (Slow's SlowAmount++ on every card) acts on that play too (decision #229).
-            var acts = step is DrawStep or AutoPlayFromDrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep
+            var acts = step is DrawStep or AutoPlayFromDrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep
                 || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep
                 // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
@@ -689,6 +689,7 @@ public sealed class ReadModel : SimModel
         HookName.ModifyPreBlockDamageTarget => nameof(ModifyPreBlockDamageTarget),
         HookName.ModifyUnblockedDamageTarget => nameof(ModifyUnblockedDamageTarget),
         HookName.ShouldAllowHitting => nameof(ShouldAllowHitting),
+        HookName.ShouldPlay => nameof(ShouldPlay),
         HookName.ShouldCreatureBeRemovedFromCombatAfterDeath => nameof(ShouldCreatureBeRemovedFromCombatAfterDeath),
         HookName.ShouldStopCombatFromEnding => nameof(ShouldStopCombatFromEnding),
         HookName.AfterBlockBroken => nameof(AfterBlockBroken),
@@ -1294,6 +1295,10 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ShouldAllowHitting of <paramref name="creature"/>: its code's answer (Die For You's and Wuppy's Loyalty's: whether it lives).</summary>
     public override bool ShouldAllowHitting(SimState state, int owner, int creature) =>
         _returns[(int)HookName.ShouldAllowHitting] is not { } returns || returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldAllowHitting, Target = creature }) != 0m;
+
+    /// <summary>Hook.ShouldPlay of an auto-played card (decision #475): its code's answer, the card asked the play's (Smoggy's: not one of its owner's with Smog).</summary>
+    public override bool ShouldPlay(SimState state, int owner, SimCardPlay play) =>
+        _returns[(int)HookName.ShouldPlay] is not { } returns || returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldPlay, Play = play }) != 0m;
 
     /// <summary>Hook.ShouldCreatureBeRemovedFromCombatAfterDeath of <paramref name="creature"/>: its code's answer (Die For You keeps its own Osty).</summary>
     public override bool ShouldCreatureBeRemovedFromCombatAfterDeath(SimState state, int owner, int creature) =>
@@ -2344,6 +2349,26 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
+            // Its owner's cards of a type afflicted, or an affliction taken off them all (a loop over their cards: Smoggy's, decision #475).
+            case AfflictCardsStep afflict:
+            {
+                var (affliction, type) = (afflict.Affliction, afflict.Type);
+                return args =>
+                {
+                    if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    SimEngine.AfflictCards(args.State, args.Owner, affliction, type);
+                    return One(args.State);
+                };
+            }
+            case ClearAfflictionsStep clear:
+            {
+                var affliction = clear.Affliction;
+                return args =>
+                {
+                    SimEngine.ClearAfflictions(args.State, args.Owner, affliction);
+                    return One(args.State);
+                };
+            }
             // A card in its owner's hand made free this turn (Mummified Hand's pick): it acts when another card in that hand costs something (the
             // card played's fact, read as it was played), on a card the game picks at random (SimEngine.FreeInHand).
             // A copy of the card played made into its owner's hand (Music Box's): it joins the hand (SimEngine.AddToHand, Ethereal: it exhausts as the
@@ -3028,7 +3053,8 @@ public sealed class ReadModel : SimModel
             {
                 // The card played's affliction, by the simulator's name for its class (SimCard.Affliction).
                 var affliction = Enum.TryParse<SimAffliction>(named, out var parsed) ? parsed : throw new InvalidOperationException($"{Name}: no affliction {named}");
-                return (in HookArgs args) => (IsCostHook(args.Hook) ? args.Costed?.Card : args.Play?.Card)?.Affliction == affliction ? 1m : 0m;
+                // A card played or auto-played, as the simulation has it: a loop of a model's code may have afflicted its owner's cards (decision #475).
+                return (in HookArgs args) => (IsCostHook(args.Hook) ? args.Costed?.Card.Affliction : args.Play is { } play ? SimEngine.AfflictionOf(args.State, play.Owner, play.Card) : null) == affliction ? 1m : 0m;
             }
             case HookFact.CardIs:
                 // The card played (a play hook's: cardPlay.Card is Soul), or the event's card; a card made at random has a class only its roll knows.

@@ -9,13 +9,8 @@ namespace SpireQoL.Sim.Models;
 
 // Devour Life and Sic 'Em are read from their code (ReadModel: OstyCmd.Summon, round nineteen).
 
-/// <summary>SmoggyPower.AfterCardPlayed: each Skill its owner plays afflicts their other Skills with Smog (bad for you).</summary>
-public sealed class SmoggyPower : ProcModel
-{
-    public override bool Harmful => true;
-    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play) =>
-        Mine(play, owner) && play.Card.Type == SimCardType.Skill ? Fire(state, owner) : One(state);
-}
+// Smoggy is read from its code (ReadModel, decision #475): each Skill its owner plays afflicts their Skills with none with Smog (a loop over their cards:
+// AfflictCardsStep), which its ShouldPlay keeps from auto-playing until its owner's turn ends (ClearAfflictionsStep).
 
 // Feral is read from its code (ReadModel, decision #455): the energy its play spent (ModifyCardPlayResultLocation's resources.EnergyValue) and a
 // replay's copy (card.IsDupe) read.

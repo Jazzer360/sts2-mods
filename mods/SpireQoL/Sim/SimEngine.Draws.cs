@@ -227,10 +227,12 @@ public static partial class SimEngine
         var plays = ownPlays.Count == 1 && ownPlays[0].TargetId < 0
             ? ownPlays
             : ownPlays.Where(play => state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
-        if (player == Who.You) state.AutoPlayed++;
+        // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
+        var refused = RefusesToPlay(state, ownPlays);
+        if (player == Who.You && !refused) state.AutoPlayed++;
         var simPlayer = state.MutablePlayer(player);
         if (simPlayer.AutoHand != null) simPlayer.AutoHand = simPlayer.AutoHand.Where(handCard => handCard.Id != id).ToList();
-        if (plays.Count == 0)
+        if (plays.Count == 0 || refused)
         {
             // No enemy to hit: it goes to the discard pile unplayed (CardCmd.AutoPlay).
             simPlayer.HandCount--;
@@ -518,6 +520,12 @@ public static partial class SimEngine
         {
             state.AutoPlaysUnknown = true;
             state.Unmodelled ??= "a card auto-played from your draw pile whose play isn't built";
+            return new[] { state };
+        }
+        // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to the discard pile unplayed (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying).
+        if (RefusesToPlay(state, built.Plays))
+        {
+            Discarded(state, player, card);
             return new[] { state };
         }
         if (player == Who.You) state.AutoPlayed++;

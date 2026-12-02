@@ -3128,3 +3128,13 @@ public sealed class SurroundedPower : SimModel
         if (left[0].Powers.Has(BehindPower(facing))) SimEngine.SetPowers(state, owner, powers.With(ThisPower, powers[ThisPower], 1 - facing));
     }
 }
+
+// ---- round eighty-one: a loop over its owner's cards afflicting them, and ShouldPlay (Sim/Models/ProcPowerModels.cs), deleted 2026-12-02
+
+/// <summary>SmoggyPower.AfterCardPlayed: each Skill its owner plays afflicts their other Skills with Smog (bad for you).</summary>
+public sealed class SmoggyPower : ProcModel
+{
+    public override bool Harmful => true;
+    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play) =>
+        Mine(play, owner) && play.Card.Type == SimCardType.Skill ? Fire(state, owner) : One(state);
+}

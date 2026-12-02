@@ -68,6 +68,22 @@ public static class SimKeys
     public static string PerCreature(string model, string data, int creature) =>
         PerCreatureNames.GetOrAdd((model, data, creature), key => key.Model + "." + key.Data + ">" + key.Creature);
 
+    /// <summary>The card types a loop of a model's code can afflict its owner's cards of (decision #475: SimEngine.AfflictCards), every one but None.</summary>
+    public static readonly IReadOnlyList<SimCardType> AfflictableTypes = Enum.GetValues<SimCardType>().Where(type => type != SimCardType.None).ToArray();
+
+    private static readonly string[] AfflictedNames = Enum.GetValues<SimCardType>().Select(type => "Afflicted:" + type).ToArray();
+
+    /// <summary>
+    /// The affliction a loop of a model's code gave every card of a type a player had with none (decision #475: SimEngine.AfflictCards), in the player's
+    /// fields: "Afflicted:Skill", its amount the SimAffliction.
+    /// </summary>
+    public static string CardsAfflicted(SimCardType type) => AfflictedNames[(int)type];
+
+    private static readonly string[] ClearedNames = Enum.GetValues<SimAffliction>().Select(affliction => "Cleared:" + affliction).ToArray();
+
+    /// <summary>An affliction a loop of a model's code took off every card of a player's (SimEngine.ClearAfflictions), in the player's fields: "Cleared:Smog", 1.</summary>
+    public static string AfflictionCleared(SimAffliction affliction) => ClearedNames[(int)affliction];
+
     /// <summary>The count of a collection of a hand-written model's own data (SimModel.OwnData, decision #328: Dampen's downgraded cards): "Name.data.Count".</summary>
     public static string OwnDataCount(string model, string data) => model + "." + data + ".Count";
 

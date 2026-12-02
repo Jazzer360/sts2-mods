@@ -62,6 +62,7 @@ public class ReadModelParityTests
     /// </summary>
     private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
     {
+        ["SmoggyPower.ShouldPlay"] = "if (card.Owner != base.Owner.Player) return true; return !(card.Affliction is Smog): an auto-play of its owner's Smog card doesn't play (decision #475: SimEngine.ShouldPlay, the card's affliction as read or as a loop of its AfterCardPlayed gave its owner's Skills), where the hand-written model let it play. SimSmogTests holds what that changes; SmoggyParityTests holds the rest to the same tabs, block and damage on 300 generated fights",
         ["BurningSticks.AfterCardEvent"] = "card.Type == CardType.Skill on an exhaust whose card the event doesn't name: unknown (decision #445), where the hand-written model took it as no Skill. Every exhaust the simulation makes names its card where it's known (the card played, a pick's, a roll's, your whole hand's, an Ethereal card's as the turn ends); one left unnamed (a filtered take of no one type, Pael's Eye's hand) is a card the hand-written model guessed at",
         ["RedSkull.AfterCurrentHpChanged"] = "its Strength given or taken back logs it acting (an ApplyPowerStep fires), where the hand-written model logged nothing; it shows nothing: its tab is judged on the outcome (HookOutcome.GivesAtLowHp), and the play check holds it to its code's Flash(). HpChangedParityTests holds the two to the same tabs and outcomes on 300 generated fights (decision #425)",
         // The players' next turn's start, which only a projection runs (decision #306): the hand-written models never ran it (it was past the turns a
@@ -346,7 +347,7 @@ public class ReadModelParityTests
         nameof(SimModel.ModifyOrbValue), nameof(SimModel.ModifyOrbPassiveTriggerCounts), nameof(SimModel.AfterModifyingOrbPassiveTriggerCount), nameof(SimModel.AfterOrbEvoked),
         nameof(SimModel.BeforeAttack), nameof(SimModel.AfterAttack), nameof(SimModel.ModifyDamageCap), nameof(SimModel.AfterModifyingDamageAmount),
         nameof(SimModel.BeforeDamageReceived), nameof(SimModel.AfterArrowShot), nameof(SimModel.AfterArrowImpaled),
-        nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting),
+        nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting), nameof(SimModel.ShouldPlay),
         nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldStopCombatFromEnding),
         nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
@@ -686,6 +687,17 @@ public class ReadModelParityTests
                 break;
             case nameof(SimModel.StaysOnDeadOwner):
                 yield return ("as its owner dies", (model, state) => model.StaysOnDeadOwner(state, owner).ToString());
+                break;
+            case nameof(SimModel.ShouldPlay):
+                // Every play auto-played, its card afflicted as read (a Smog card) or not, and again once its owner's Skills were afflicted with Smog.
+                foreach (var play in Plays(others))
+                    foreach (var affliction in new[] { SimAffliction.None, SimAffliction.Smog })
+                        foreach (var afflictedSkills in new[] { false, true })
+                            yield return ($"auto-playing {Describe(play)} with {affliction}{(afflictedSkills ? ", its owner's Skills afflicted with Smog" : "")}", (model, state) =>
+                            {
+                                if (afflictedSkills) SimEngine.SetField(state, play.Owner, SimKeys.CardsAfflicted(SimCardType.Skill), (int)SimAffliction.Smog);
+                                return model.ShouldPlay(state, owner, play with { Card = play.Card with { Affliction = affliction }, AutoPlay = true }).ToString();
+                            });
                 break;
             case nameof(SimModel.ShouldStopCombatFromEnding):
                 yield return ("as the fight would end", (model, state) => model.ShouldStopCombatFromEnding(state, owner).ToString());

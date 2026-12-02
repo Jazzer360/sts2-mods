@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 40 engine rules naming 222 game methods; 3 adapter rules; 22 hand-written models.
+# 41 engine rules naming 226 game methods; 3 adapter rules; 21 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -25,6 +25,9 @@ A hand card's live energy cost (decision #334): its cost before global modifiers
 A hand card's live star cost (decision #386): its star cost before the listeners' pass, then every listener's star cost pass
   game: CardModel.GetStarCostWithModifiers, CardModel.CurrentStarCost, Hook.ModifyStarCost
   simulator: SimEngine.HandStarCost
+Cards afflicted by a loop over a player's cards (decision #475): one mark per card type a loop gave its cards with none, an affliction a loop took off them all, what a card's affliction reads; an auto-played card a listener's ShouldPlay says no to goes to its result pile unplayed
+  game: CardCmd.Afflict, CardCmd.ClearAffliction, CardModel.Affliction, CardCmd.AutoPlay, Hook.ShouldPlay
+  simulator: SimEngine.AfflictCards, SimEngine.ClearAfflictions, SimEngine.AfflictionOf, SimEngine.ShouldPlay, SimEngine.RefusesToPlay, SimEngine.UnknownWhereAfflicted, SimEngine.AsksShouldPlay, SimEngine.InvincibleCard
 A card in a hand made free this turn: the game's random pick among the cards that cost, what a simulation reads of it (the cheapest card at the turn's end)
   game: CardModel.SetToFreeThisTurn, CardModel.CostsEnergyOrStars
   simulator: SimEngine.FreeInHand
@@ -169,8 +172,6 @@ SandpitPower: SandpitPower.AfterApplied, SandpitPower.AfterCreatureAddedToCombat
   model: AfterAimedCopyRemoved, AfterSideTurnStartLate
 SeekingEdgePower: no hooks of its own
   model: nothing it overrides
-SmoggyPower: SmoggyPower.AfterCardEnteredCombat, SmoggyPower.AfterCardPlayed, SmoggyPower.AfterSideTurnEnd, SmoggyPower.ShouldPlay
-  model: AfterCardPlayed
 StratagemPower: StratagemPower.AfterShuffle
   model: AfterCardEvent
 SwordSagePower: SwordSagePower.AfterCardEnteredCombat, SwordSagePower.AfterPowerAmountChanged, SwordSagePower.AfterRemoved

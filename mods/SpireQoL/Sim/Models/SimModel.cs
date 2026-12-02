@@ -612,6 +612,8 @@ public abstract class SimModel
     public virtual bool ShouldTakeExtraTurn(SimState state, int owner, int player) => false;
     /// <summary>Hook.ShouldAllowHitting: whether <paramref name="creature"/> can be hit and receive powers (Creature.IsHittable, CanReceivePowers). Pure.</summary>
     public virtual bool ShouldAllowHitting(SimState state, int owner, int creature) => true;
+    /// <summary>Hook.ShouldPlay: whether <paramref name="play"/>'s card, auto-played, plays (CardCmd.AutoPlay; SimEngine.ShouldPlay asks it: decision #475). Pure.</summary>
+    public virtual bool ShouldPlay(SimState state, int owner, SimCardPlay play) => true;
     /// <summary>The HP-loss pipeline (Hook.ModifyHpLost*): BeforeOsty, BeforeOstyLate, AfterOsty, AfterOstyLate.</summary>
     public virtual decimal ModifyHpLostBeforeOsty(SimState state, int owner, DamageCtx damage, decimal amount) => amount;
     public virtual decimal ModifyHpLostBeforeOstyLate(SimState state, int owner, DamageCtx damage, decimal amount) => amount;
