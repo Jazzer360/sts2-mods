@@ -1504,6 +1504,8 @@ public static partial class SimEngine
         if (hp != int.MaxValue && hp > 0) TellHpChanged(state, player, -hp);
         AtZero(state.MutablePlayer(player), forced);
         TellPrevented(state, player);
+        // Their death told as the kill runs it (Hook.AfterDeath inside CreatureCmd.Kill: decision #454).
+        PlayerDeaths(state);
     }
 
     /// <summary>
@@ -2135,11 +2137,42 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A player's death, told once the damage that killed them is over (CreatureCmd.Damage kills the creatures its results loop found dead, then
+    /// CreatureCmd.Kill runs Hook.AfterDeath, wasRemovalPrevented false): every listener in the game's order, theirs too, on the state given (Covered
+    /// goes as the teammate who gave it dies). A death held back (Fairy in a Bottle, Lizard Tail: AfterDeath with wasRemovalPrevented true) isn't told:
+    /// the reader reads that flag as false. What the death goes on to do (their powers off with their AfterRemoved, their relics' hooks off, Osty's
+    /// death) isn't followed. A projection follows no one's death (decision #308).
+    /// </summary>
+    internal static void PlayerDeaths(SimState state)
+    {
+        if (state.Forecasting || !AnyPlayerDeathToTell(state)) return;
+        foreach (var id in state.PlayerIds)
+        {
+            if (state.Player(id) is not { Died: true, DeathTold: false }) continue;
+            state.MutablePlayer(id).DeathTold = true;
+            foreach (var (model, owner) in Listeners(state).ToArray())
+            {
+                if (!model.Overrides(nameof(SimModel.AfterDeath))) continue;
+                if (Who.IsEnemy(owner) && state.Enemy(owner) is not { Alive: true }) continue; // its powers went at its death
+                model.AfterDeath(state, owner, id);
+            }
+        }
+    }
+
+    private static bool AnyPlayerDeathToTell(SimState state)
+    {
+        if (state.You is { Died: true, DeathTold: false }) return true;
+        foreach (var teammate in state.Teammates) if (teammate is { Died: true, DeathTold: false }) return true;
+        return false;
+    }
+
+    /// <summary>
     /// Enemies react to an ally's death as it happens (AfterDeath): Ravenous is stunned (and gains
     /// Strength for later turns), Crab Rage gains Strength (its hits) and block, once.
     /// </summary>
     private static void AllyDeaths(SimState state)
     {
+        PlayerDeaths(state);
         // AfterDeath, once for each enemy that has died (Crab Rage, Ravenous as models). A main enemy's death kills the enemies left
         // when every one of them is a Minion (CreatureCmd.Kill: isPrimaryEnemy, teammates all IsSecondaryEnemy), whose deaths are
         // handled the same way, in turn.
@@ -2361,6 +2394,8 @@ public static partial class SimEngine
                         if (player == Who.You) TakesHit(player, perHit);
                         else TeammateTakesHit(Who.TeammateIndex(player), hit, perHit);
                     }
+                    // The players this hit killed die once it's over (CreatureCmd.Damage's Kill after its results loop): the next hit meets that.
+                    PlayerDeaths(state);
                 }
                 if (attack == null) return;
                 EnemyAttackHook(state, nameof(SimModel.AfterAttack), attack);

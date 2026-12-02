@@ -66,6 +66,9 @@ Non-goals:
   from then on. A power that stays past its owner's death (`ShouldPowerBeRemovedAfterOwnerDeath`) answers no hook in the simulator while its
   owner is dead (`DeathListenerTests`, catalog); an enemy its own death's code brings back (Steam Eruption's Waterfall Giant) keeps only those
   powers, listening again (decision #276). A death that adds creatures adds them once its hit is over (`SimEngine.Spawn`), each HP a branch.
+  A player's death is told to every listener once the damage that killed them is over (`SimEngine.PlayerDeaths`, decision #454: an enemy's hit
+  after it reaches every player, a play's at its deaths, a kill as it runs); one held back (Fairy in a Bottle, Lizard Tail) isn't, and a dead
+  player's powers, relics and cards still listen (the game removes their powers and quiets their hooks: TRACKER).
   `ListenerOrderTests` (catalog tests) compares it with the game's list for a fight built from the game's own objects.
   - Cards with a model: Void (its `AfterCardDrawn` loses energy after your powers' and relics' draw reactions: Automation,
     Iteration, Pagestorm) and Regret (its `BeforeSideTurnEnd` counts the hand before the Ethereal cards exhaust).

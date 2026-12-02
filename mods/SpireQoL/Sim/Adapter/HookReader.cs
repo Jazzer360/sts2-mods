@@ -2175,6 +2175,12 @@ public static class HookReader
                     if (loop.Items is { } instances && OwnersPowersOf(instances) is { } powerClass && loop.Body is [CommandStep { Command.FullName: "PowerCmd.Remove" } removeEach]
                         && removeEach.Values is [var removed] && StepValues.IsEach(Unstored(removed)))
                         return new HookStep[] { new RemovePowerStep { Powers = Removable(new[] { powerClass }), When = Condition(step.Condition) } };
+                    // A loop removing each instance of a power class on its owner's side that a creature it names applied (decision #454: Intercept's
+                    // AfterRemoved, foreach over (from c in GetTeammatesOf(oldOwner).SelectMany(t => t.GetPowerInstances<CoveredPower>()) where c.Applier ==
+                    // oldOwner select c).ToList(): PowerCmd.Remove(item)).
+                    if (loop.Items is { } appliedItems && AppliedOnTeammates(appliedItems) is { } applied && loop.Body is [CommandStep { Command.FullName: "PowerCmd.Remove" } removeApplied]
+                        && removeApplied.Values is [var removedApplied] && StepValues.IsEach(Unstored(removedApplied)) && removeApplied.Condition is null or { IsAlways: true })
+                        return new HookStep[] { new RemoveAppliedStep(applied.Power, HookItems.Teammates, applied.By) { When = Condition(step.Condition) } };
                     // A loop over the fight's players or its hittable enemies (foreach): its body once for each, the item Each inside it.
                     if (loop.Items is { } items && ItemsOf(items) is { } over)
                     {
@@ -2629,6 +2635,17 @@ public static class HookReader
                 case "PowerCmd.Remove" when values.Count >= 1 && Unstored(values[0]) is QueryValue { Name: "GetPower", GenericArguments: [var instanceClass], Of: { } instanceOf }
                     && IsOwner(Unstored(instanceOf)):
                     return new RemovePowerStep { Powers = Removable(new[] { instanceClass }) };
+                // Another creature's instance of a power its code holds (decision #454: Covered's PowerCmd.Remove(interceptPower), its applier's
+                // GetPower<InterceptPower>()): that power off that creature, its AfterRemoved told as it goes (read, or unknown where it runs). A power kept
+                // in copies isn't one instance there: a gap.
+                case "PowerCmd.Remove" when values.Count >= 1 && _kind == ModelKind.Power && PowerHolder(values[0]) is { Who: not HookWho.Owner } holder
+                    && HeldPowerClass(values[0]) is { } heldClass:
+                {
+                    var heldType = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + heldClass) ?? throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: no power class {heldClass}");
+                    if (heldType.IsAbstract || new Translation(heldType, ModelKind.Power, _read).Copies() != PowerCopies.One)
+                        throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: removes a copy of {heldClass} on {holder.Who}");
+                    return new RemovePowerStep { Powers = new[] { heldClass }, On = holder };
+                }
                 case "PowerCmd.Remove" or "PowerCmd.Decrement" or "PowerCmd.TickDownDuration":
                     if (values[0] is not NamedValue { Name: "this" }) throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: {member.FullName} of another power");
                     return member.Name == "Remove" ? new RemovePowerStep() : new DecrementPowerStep { TicksDuration = member.Name == "TickDownDuration" };
@@ -2727,6 +2744,69 @@ public static class HookReader
                 }
                 default: return null;
             }
+        }
+
+        /// <summary>The power class a value <see cref="PowerHolder"/> finds the creature of is (GetPower&lt;T&gt;()), the same on every way; or null.</summary>
+        private static string? HeldPowerClass(ProgramValue value)
+        {
+            switch (Unstored(value))
+            {
+                case QueryValue { Name: "GetPower", GenericArguments: [var power] }: return power;
+                case WaysValue ways:
+                {
+                    var classes = ways.Ways.Where(way => Unstored(way.Value) is not NullValue).Select(way => HeldPowerClass(way.Value)).Distinct().ToList();
+                    return classes is [{ } only] ? only : null;
+                }
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// The instances of a power class on its owner's side that a creature the code names applied (decision #454: (from c in
+        /// GetTeammatesOf(oldOwner).SelectMany(t =&gt; t.GetPowerInstances&lt;CoveredPower&gt;()) where c.Applier == oldOwner select c), a ToList of it or not,
+        /// kept in a local or not): the class and the applier; null for any other list.
+        /// </summary>
+        private (string Power, HookCreature By)? AppliedOnTeammates(ProgramValue items)
+        {
+            var unstored = Unstored(items);
+            if (unstored is QueryValue { Type: "Enumerable", Name: "ToList", Arguments: [var listed] }) unstored = Unstored(listed);
+            if (unstored is not QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var instances, LambdaValue appliedBy] }
+                || Unstored(instances) is not QueryValue { Type: "Enumerable", Name: "SelectMany", Arguments: [var side, LambdaValue each] }
+                || ItemsOf(side) != HookItems.Teammates
+                || each.Returned(LambdaValue.Item) is not QueryValue { Name: "GetPowerInstances", GenericArguments: [var power], Of: NamedValue { Name: LambdaValue.ItemName } })
+                return null;
+            static bool ItemsApplier(ProgramValue value) => Unstored(value) is QueryValue { Name: "Applier", Of: NamedValue { Name: LambdaValue.ItemName } };
+            if (appliedBy.Returned(LambdaValue.Item) is not CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }) return null;
+            var other = ItemsApplier(left) ? right : ItemsApplier(right) ? left : null;
+            return other != null && CreatureOf(other) is { } applierCreature ? (power, applierCreature) : null;
+        }
+
+        /// <summary>A lambda that tests its item's applier is this power's (c =&gt; c.Applier == base.Applier, either way round).</summary>
+        private static bool TestsSameApplier(LambdaValue lambda)
+        {
+            static bool ItemsApplier(ProgramValue value) => Unstored(value) is QueryValue { Name: "Applier", Of: NamedValue { Name: LambdaValue.ItemName } };
+            return lambda.Returned(LambdaValue.Item) is CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }
+                && (ItemsApplier(left) && IsApplier(right) || IsApplier(left) && ItemsApplier(right));
+        }
+
+        /// <summary>
+        /// A true-or-false property of another power class whose getter compares the count of a list of its own data that holds creatures with a
+        /// constant (decision #454: InterceptPower.IsCovering, coveredCreatures.Count &gt; 0), on the power on <paramref name="holder"/>: that comparison
+        /// of the list's count (HookFact.ListCount); null for any other property.
+        /// </summary>
+        private HookValue? OtherPowersListTest(string powerClass, string property, HookCreature holder)
+        {
+            if (_type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + powerClass) is not { } powerType) return null;
+            ProgramValue? returned;
+            try { returned = Returned(powerType, "get_" + property); }
+            catch (InvalidOperationException) { return null; }
+            static (string List, ProgramValue Of)? CountedList(ProgramValue value) =>
+                Unstored(value) is QueryValue { Name: "Count", Of: { } countOf } && Unstored(countOf) is QueryValue { Name: var list, Of: { } dataOf } ? (list, dataOf) : null;
+            if (returned is not CompareValue { Left: var left, Right: ConstantValue constant } compare || CountedList(left) is not { } counted
+                || !ProgramReader.IsOwnData(counted.Of) || !HoldsCreatures(powerClass, counted.List))
+                return null;
+            var count = new HookFactValue(HookFact.ListCount) { Of = powerClass + "." + ProgramReader.OwnDataPrefix + counted.List, Creature = holder };
+            return new HookMath(OperationOf(compare.Op), count, new HookConstant(constant.Value));
         }
 
         /// <summary>A list of the power class's own data holds creatures (its Data's field <paramref name="data"/> is a collection of Creature).</summary>
@@ -3178,6 +3258,16 @@ public static class HookReader
                     return new HookMath(HookOperation.NotEqual, CreatureFact(HookFact.AttackUnblockedOn, unblockedOn), new HookConstant(0m));
                 case CompareValue compare:
                     return Compare(compare);
+                // A copy of its own class on its owner with its applier (decision #454: Covered's AfterRemoved,
+                // oldOwner.GetPowerInstances<CoveredPower>().Any(c => c.Applier == base.Applier)): its copies as they stand, each with its applier.
+                case QueryValue { Type: "Enumerable", Name: "Any", Arguments: [var instances, LambdaValue sameApplier] }
+                    when _kind == ModelKind.Power && OwnersPowersOf(instances) == _type.Name && TestsSameApplier(sameApplier):
+                    return new HookFactValue(HookFact.CopyWithApplier) { Creature = new HookCreature(HookWho.Owner) };
+                // A true-or-false property of another power on a creature the code names (decision #454: Covered's interceptPower.IsCovering), whose getter
+                // compares the count of a list of that power's own data that holds creatures with a number: that list's count (HookFact.ListCount).
+                case QueryValue { IsProperty: true, Name: var otherProperty, Of: { } otherOf, Type: var otherClass }
+                    when _kind == ModelKind.Power && otherClass != _type.Name && PowerHolder(otherOf) is { } otherHolder && OtherPowersListTest(otherClass, otherProperty, otherHolder) is { } listTest:
+                    return listTest;
                 // An enchantment's status tested as true or false (Normal is 0: Swift's and Sown's status == Normal): its state, not 0.
                 case QueryValue { Name: "Status", Of: NamedValue { Name: "this" }, Type: "EnchantmentModel" } when _kind == ModelKind.Enchantment:
                     return new HookMath(HookOperation.NotEqual, new HookField("Status"), new HookConstant(0m));

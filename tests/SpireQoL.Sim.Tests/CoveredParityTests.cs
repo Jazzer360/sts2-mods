@@ -9,8 +9,10 @@ namespace SpireQoL.Sim.Tests;
 /// covered already by you or by a teammate (a copy of Covered each, its coverer's Intercept counting each player it covers), enemies hitting each player,
 /// some with an Intercept of yours played first on a teammate (once or twice, on one covered already or not). Each simulated, and every branch's
 /// players' HP and block, Intercept, the players it counts and Covered written out. Recorded with the hand-written model (Cases/covered-parity.txt,
-/// SPIREQOL_RECORD_COVERED=path writes it): read from its code (decision #451) it gives the same in every scenario (a player's death, yours or a
-/// coverer's, is told to no AfterDeath in a simulation, so Covered's removal as its applier dies isn't reached).
+/// SPIREQOL_RECORD_COVERED=path writes it): read from its code (decision #451) it gave the same in every scenario. Recorded again with decision #454,
+/// where 139 scenarios changed, each for one of two reasons the hand-written model had neither of: Covered's AfterRemoved is read (105: the coverer's
+/// list of the players it covers empties as their Covered goes at the enemies' turn's end), and a player's death is told to AfterDeath (34: a coverer
+/// killed in the enemies' turn takes their Covered off, so the players they covered take the hits after it).
 /// </summary>
 public class CoveredParityTests
 {

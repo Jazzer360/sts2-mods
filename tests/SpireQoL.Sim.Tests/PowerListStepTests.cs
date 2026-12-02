@@ -58,7 +58,7 @@ public class PowerListStepTests
         model.AfterApplied(state, Who.Teammate(teammateIndex: 0), Who.You, amount: 1);
         model.AfterApplied(state, Who.Teammate(teammateIndex: 0), Who.You, amount: 1);
         Assert.Equal(2, Count(state));
-        model.AfterRemoved(state, Who.Teammate(teammateIndex: 0), amount: 1);
+        model.AfterRemoved(state, Who.Teammate(teammateIndex: 0), amount: 1, data: DataCreature.Of(Who.You));
         Assert.Equal(1, Count(state));
         Assert.Equal(1, Held(state));
     }
@@ -68,7 +68,7 @@ public class PowerListStepTests
     {
         var model = Model(tested: false);
         var state = Board();
-        model.AfterRemoved(state, Who.Teammate(teammateIndex: 0), amount: 1);
+        model.AfterRemoved(state, Who.Teammate(teammateIndex: 0), amount: 1, data: DataCreature.Of(Who.You));
         Assert.Equal(0, Count(state));
         Assert.Equal(0, Held(state));
     }

@@ -395,14 +395,18 @@ public static partial class SimEngine
         var powers = PowersOf(state, id);
         if (!powers.Has(power)) return;
         var had = amount ?? powers[power];
+        var data = powers.DataOf(power);
         SetPowers(state, id, powers.Without(power));
-        TellRemoved(state, id, power, had);
+        TellRemoved(state, id, power, had, data);
     }
 
-    /// <summary>PowerModel.AfterRemoved of a power already off <paramref name="id"/> (a copy of one kept in copies, the copy's amount).</summary>
-    public static void TellRemoved(SimState state, int id, PowerId power, int amount)
+    /// <summary>
+    /// PowerModel.AfterRemoved of a power already off <paramref name="id"/> (a copy of one kept in copies, the copy's amount), with the Data it had
+    /// (decision #454: its applier, where a read power keeps one).
+    /// </summary>
+    public static void TellRemoved(SimState state, int id, PowerId power, int amount, int data)
     {
-        if (SimModels.Get(power.Name) is { } model && model.Overrides(nameof(SimModel.AfterRemoved))) model.AfterRemoved(state, id, amount);
+        if (SimModels.Get(power.Name) is { } model && model.Overrides(nameof(SimModel.AfterRemoved))) model.AfterRemoved(state, id, amount, data);
     }
 }
 

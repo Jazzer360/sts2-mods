@@ -604,6 +604,17 @@ public enum HookFact
     /// ("InterceptPower.Data.coveredCreatures"), as PowerListStep keeps it (each creature's count there: SimKeys.PerCreature).
     /// </summary>
     ListHolds,
+    /// <summary>
+    /// The count of a list of another power's own data on the creature named in Creature (decision #454: InterceptPower.IsCovering, its getter's
+    /// coveredCreatures.Count &gt; 0, where Covered asks it): Of is the power's class and the list, as <see cref="ListHolds"/>'s, kept as PowerListStep keeps it.
+    /// </summary>
+    ListCount,
+    /// <summary>
+    /// A copy of this power on its owner has the applier this run's copy has (decision #454: Covered's AfterRemoved,
+    /// oldOwner.GetPowerInstances&lt;CoveredPower&gt;().Any(c =&gt; c.Applier == base.Applier)): the copies its owner holds as it's asked, each with its
+    /// applier (its Data); in AfterRemoved, the applier the copy that came off had.
+    /// </summary>
+    CopyWithApplier,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>
@@ -1123,7 +1134,20 @@ public sealed record RemovePowerStep : HookStep
 {
     /// <summary>The powers of its owner it removes, by class; null: the power itself.</summary>
     public IReadOnlyList<string>? Powers { get; init; }
+
+    /// <summary>
+    /// The creature whose <see cref="Powers"/> go, where it isn't the owner (decision #454: Covered's PowerCmd.Remove of its applier's Intercept, the
+    /// GetPower&lt;InterceptPower&gt;() it holds); null: the owner. Each goes as PowerCmd.Remove takes it off, its AfterRemoved told.
+    /// </summary>
+    public HookCreature? On { get; init; }
 }
+
+/// <summary>
+/// PowerCmd.Remove of each instance of a power class on the creatures of a list, the ones a creature the code names applied (decision #454:
+/// InterceptPower.AfterRemoved's foreach over GetTeammatesOf(oldOwner).SelectMany(t =&gt; t.GetPowerInstances&lt;CoveredPower&gt;()) where c.Applier ==
+/// oldOwner): the list worked out first, then each instance off its creature in the list's order, its AfterRemoved told.
+/// </summary>
+public sealed record RemoveAppliedStep(string Power, HookItems Over, HookCreature AppliedBy) : HookStep;
 
 /// <summary>PowerCmd.Decrement(this), PowerCmd.TickDownDuration(this): the power itself goes down by one, gone at 0.</summary>
 public sealed record DecrementPowerStep : HookStep

@@ -68,7 +68,7 @@ public sealed class DampenPower : SimModel
         SimEngine.RemovePower(state, owner, ThisPower);
     }
 
-    public override void AfterRemoved(SimState state, int owner, int amount)
+    public override void AfterRemoved(SimState state, int owner, int amount, int data)
     {
         if (SimEngine.FieldsOf(state, owner)[SimKeys.OwnDataCount(Name, Downgraded)] > 0)
             state.Unmodelled ??= "Dampen goes and upgrades again the cards it took the upgrades off: a card upgraded mid-play isn't followed";

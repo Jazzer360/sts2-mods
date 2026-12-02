@@ -707,16 +707,17 @@ public abstract class SimModel
     public virtual void BeforePowerAmountChanged(SimState state, int owner, PowerId power, int amount, int target, int applier) { }
     /// <summary>
     /// This power came off <paramref name="owner"/> (PowerCmd.Remove: RemoveInternal, then PowerModel.AfterRemoved(oldOwner), told to it alone),
-    /// with <paramref name="amount"/> the amount it had (RemoveInternal leaves it). Deterministic, on the state given (SimEngine.RemovePower).
+    /// with <paramref name="amount"/> the amount it had (RemoveInternal leaves it) and <paramref name="data"/> the Data it had (decision #454: its applier,
+    /// DataCreature, where a read power keeps one; a copy's own). Deterministic, on the state given (SimEngine.RemovePower).
     /// </summary>
-    public virtual void AfterRemoved(SimState state, int owner, int amount) { }
+    public virtual void AfterRemoved(SimState state, int owner, int amount, int data) { }
     /// <summary>
     /// This power's copy aimed at <paramref name="aimedAt"/> came off <paramref name="owner"/> (decision #321: PowerCmd.Remove of that instance), with the
     /// amount it had: its AfterRemoved, for the copy whose Target that player is. A model that doesn't tell its copies apart hears it as AfterRemoved.
     /// </summary>
     public virtual void AfterAimedCopyRemoved(SimState state, int owner, int aimedAt, int amount)
     {
-        if (Overrides(nameof(AfterRemoved))) AfterRemoved(state, owner, amount);
+        if (Overrides(nameof(AfterRemoved))) AfterRemoved(state, owner, amount, data: 0);
     }
     /// <summary>After a block amount it changed was gained (the game's AfterModifyingBlockAmount): Pael's Legion, Vambrace, Stretch.</summary>
     public virtual void AfterModifyingBlockAmount(SimState state, int owner, int amount, SimCardPlay? play) { }

@@ -830,14 +830,14 @@ public sealed class ReadModel : SimModel
 
     /// <summary>
     /// It came off its owner (PowerModel.AfterRemoved, told by SimEngine.RemovePower where PowerCmd.Remove runs it): deterministic, on the state
-    /// given, its amount the one it had (base.Amount: RemoveInternal leaves it).
+    /// given, its amount the one it had (base.Amount: RemoveInternal leaves it), its applier the one it had (its Data: decision #454).
     /// </summary>
-    public override void AfterRemoved(SimState state, int owner, int amount)
+    public override void AfterRemoved(SimState state, int owner, int amount, int data)
     {
         if (_steps[(int)HookName.AfterRemoved] is not { } steps) return;
         var args = new HookArgs
         {
-            State = state, Owner = owner, Hook = HookName.AfterRemoved, Play = state.CurrentPlay, PowerAmount = amount,
+            State = state, Owner = owner, Hook = HookName.AfterRemoved, Play = state.CurrentPlay, PowerAmount = amount, Applier = DataCreature.In(data),
             Asked = _asksOnce[(int)HookName.AfterRemoved] ? new int[_testSlots.Count] : null, Taken = _takes[(int)HookName.AfterRemoved] ? new int[1] : null,
             Locals = _localSlots.Count > 0 ? new decimal[_localSlots.Count] : null,
         };
@@ -1511,6 +1511,7 @@ public sealed class ReadModel : SimModel
         var key = CopyKey(copy);
         if (!fields.Has(key)) return;
         var amount = fields[key];
+        var data = fields.DataOf(key);
         var left = delta is { } change ? amount + change : 0;
         fields = left > 0 ? fields.With(key, left) : WithoutCopy(fields, copy);
         SimEngine.SetFields(state, owner, fields);
@@ -1518,7 +1519,7 @@ public sealed class ReadModel : SimModel
         var total = powers[ThisPower] - (amount - Math.Max(0, left));
         SimEngine.SetPowers(state, owner, total > 0 && ListedCopies(fields).Count > 0 ? powers.With(ThisPower, total, powers.DataOf(ThisPower)) : powers.Without(ThisPower));
         // The copy gone is a power PowerCmd.Remove took off (each copy is an instance of its own): its AfterRemoved, with the amount it had.
-        if (left <= 0) SimEngine.TellRemoved(state, owner, ThisPower, delta == null ? amount : left);
+        if (left <= 0) SimEngine.TellRemoved(state, owner, ThisPower, delta == null ? amount : left, data);
     }
 
     private NamedCounts WithoutCopy(NamedCounts fields, int copy)
@@ -2131,13 +2132,44 @@ public sealed class ReadModel : SimModel
                     return One(state);
                 };
             }
-            case RemovePowerStep { Powers: { } removed }:
+            case RemovePowerStep { Powers: { } removed } removePowers:
             {
                 var powers = removed.Select(PowerId.Of).ToArray();
+                // Off another creature the code names (decision #454: Covered's applier's Intercept), none where there's none.
+                var on = removePowers.On;
                 return args =>
                 {
+                    var holder = on == null ? args.Owner : CreatureOf(in args, on);
+                    if (holder == Who.None) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    foreach (var power in powers) SimEngine.RemovePower(args.State, args.Owner, power);
+                    foreach (var power in powers) SimEngine.RemovePower(args.State, holder, power);
+                    return One(args.State);
+                };
+            }
+            // Each instance of a power on the creatures of a list that a creature the code names applied (decision #454: Intercept's AfterRemoved): the
+            // list first, then each off its creature (its AfterRemoved told), a copy of a power kept in copies on its own.
+            case RemoveAppliedStep applied:
+            {
+                var power = PowerId.Of(applied.Power);
+                var over = applied.Over;
+                var appliedBy = applied.AppliedBy;
+                return args =>
+                {
+                    var applier = CreatureOf(in args, appliedBy);
+                    if (applier == Who.None) return One(args.State);
+                    var model = SimModels.Get(power.Name) as ReadModel;
+                    var listed = new List<(int Holder, int Copy)>();
+                    foreach (var holder in ItemsOf(in args, over))
+                    {
+                        if (model is { HasCopies: true }) foreach (var copy in model.CopiesAppliedBy(args.State, holder, applier)) listed.Add((holder, copy));
+                        else if (SimEngine.PowersOf(args.State, holder) is var powers && powers.Has(power) && DataCreature.In(powers.DataOf(power)) == applier) listed.Add((holder, 0));
+                    }
+                    if (listed.Count > 0 && fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    foreach (var (holder, copy) in listed)
+                    {
+                        if (copy > 0) model!.RemoveCopy(args.State, holder, copy);
+                        else SimEngine.RemovePower(args.State, holder, power);
+                    }
                     return One(args.State);
                 };
             }
@@ -3115,6 +3147,19 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) => CreatureOf(in args, holder) is var id && id != Who.None
                     && SimEngine.FieldsOf(args.State, id)[SimKeys.PerCreature(holderPower, listName, CreatureOf(in args, member))] > 0 ? 1m : 0m;
             }
+            // The count of such a list (decision #454: Intercept's IsCovering), as PowerListStep keeps it.
+            case HookFact.ListCount:
+            {
+                var holder = CreatureNamed(fact);
+                var countKey = named! + ".Count";
+                return (in HookArgs args) => CreatureOf(in args, holder) is var id && id != Who.None ? SimEngine.FieldsOf(args.State, id)[countKey] : 0m;
+            }
+            // A copy of this power on its owner with this run's applier (decision #454: Covered's AfterRemoved), its copies as they stand.
+            case HookFact.CopyWithApplier:
+            {
+                var creature = CreatureNamed(fact);
+                return (in HookArgs args) => CreatureOf(in args, creature) is var id && id != Who.None && HasCopyAppliedBy(args.State, id, ApplierOf(in args)) ? 1m : 0m;
+            }
             case HookFact.CreatureHasRelic:
             {
                 var creature = CreatureNamed(fact);
@@ -3181,9 +3226,40 @@ public sealed class ReadModel : SimModel
         return creature.PetOwner ? Who.PetOwnerOf(id) : id;
     }
 
-    /// <summary>Who applied this power: its Data (DataCreature), as a read power that asks keeps it (ModelSpec.UsesApplier); Who.None when no one.</summary>
+    /// <summary>
+    /// Who applied this power: its Data (DataCreature), as a read power that asks keeps it (ModelSpec.UsesApplier); in its AfterRemoved, the Data the
+    /// instance that came off had (decision #454: SimEngine.TellRemoved); Who.None when no one.
+    /// </summary>
     private int ApplierOf(in HookArgs args) =>
-        DataCreature.In(args.Copy > 0 ? CopyOf(args.State, args.Owner, args.Copy).Data : SimEngine.PowersOf(args.State, args.Owner).DataOf(ThisPower));
+        args.Hook == HookName.AfterRemoved ? args.Applier
+            : DataCreature.In(args.Copy > 0 ? CopyOf(args.State, args.Owner, args.Copy).Data : SimEngine.PowersOf(args.State, args.Owner).DataOf(ThisPower));
+
+    /// <summary>A copy of this power on <paramref name="owner"/> (its one instance where none are listed) was applied by <paramref name="applier"/>.</summary>
+    private bool HasCopyAppliedBy(SimState state, int owner, int applier) => applier != Who.None && CopiesAppliedBy(state, owner, applier).Count > 0;
+
+    /// <summary>
+    /// The copies of this power on <paramref name="owner"/> that <paramref name="applier"/> applied, in the order they landed (its one instance as copy 1
+    /// where none are listed): decision #454.
+    /// </summary>
+    public List<int> CopiesAppliedBy(SimState state, int owner, int applier)
+    {
+        var copies = new List<int>();
+        var fields = SimEngine.FieldsOf(state, owner);
+        var listed = ListedCopies(fields);
+        if (listed.Count == 0)
+        {
+            var powers = SimEngine.PowersOf(state, owner);
+            if (powers.Has(ThisPower) && DataCreature.In(powers.DataOf(ThisPower)) == applier) copies.Add(1);
+            return copies;
+        }
+        listed.Sort();
+        foreach (var copy in listed)
+            if (DataCreature.In(fields.DataOf(CopyKey(copy))) == applier) copies.Add(copy);
+        return copies;
+    }
+
+    /// <summary>A copy of this power off <paramref name="owner"/> (PowerCmd.Remove of that instance: its AfterRemoved told), decision #454.</summary>
+    public void RemoveCopy(SimState state, int owner, int copy) => ChangeCopy(state, owner, copy, delta: null);
 
     /// <summary>A card event's hook (the card drawn, exhausted, discarded, made...: SimState.EventCard, a draw's its profile).</summary>
     private static bool IsCardEventHook(HookName hook) => hook is HookName.AfterCardDrawn or HookName.AfterCardExhausted or HookName.AfterCardDiscarded

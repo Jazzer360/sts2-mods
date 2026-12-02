@@ -39,7 +39,7 @@ power CoolantPower: AfterSideTurnStart: gap: the value Count(GroupBy(this.Owner.
 power CorrosiveWavePower: AfterCardDrawn: read | AfterSideTurnEnd: read
 power CorruptionPower: AfterModifyingCardPlayResultLocation: read | ModifyCardPlayResultLocation: read | TryModifyEnergyCostInCombatLate: read
 power CountdownPower: AfterSideTurnStart: gap: DoomPower on this.Owner.Player.RunState.Rng.CombatTargets.NextItem<Creature>(this.CombatState.HittableEnemies)
-power CoveredPower: AfterApplied: read | AfterDeath: read | AfterRemoved: unknown where it runs: gap: tests Any(oldOwner.GetPowerInstances<CoveredPower>(), c => c.Applier == this.Applier) | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
+power CoveredPower: AfterApplied: read | AfterDeath: read | AfterRemoved: read | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power CoveringFirePower: AfterArrowShot: read
 power CrabRagePower: AfterDeath: read
 power CreativeAiPower: BeforeHandDraw: unknown where it runs: gap: makes FirstOrDefault(GetDistinctForCombat(player, Where(player.Character.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), c => c.Type == Power), 1, player.RunState.Rng.CombatCardGeneration))
@@ -115,7 +115,7 @@ power InfestedPower: AfterDeath: read | ShouldStopCombatFromEnding: read
 power InfiniteBladesPower: BeforeHandDraw: unknown where it runs: gap: makes a Shiv
 power InsatiableDominionPower: AfterApplied: read | AfterSideTurnEndLate: read | AfterSideTurnStart: read
 power IntangiblePower: AfterModifyingDamageAmount: read | AfterModifyingHpLostAfterOsty: read | AfterSideTurnEnd: read | ModifyDamageCap: read | ModifyHpLostAfterOsty: read
-power InterceptPower: AfterRemoved: unknown where it runs: gap: a loop | AfterSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageMultiplicative: read
+power InterceptPower: AfterRemoved: read | AfterSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageMultiplicative: read
 power IterationPower: AfterCardDrawn: read
 power JuggernautPower: AfterBlockGained: gap: the simulator runs no read model's AfterBlockGained
 power JugglingPower: AfterApplied: read | AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
@@ -224,7 +224,7 @@ power SwordSagePower: AfterCardEnteredCombat: gap: the simulator runs no read mo
 power TagTeamPower: AfterModifyingCardPlayCount: read | ModifyCardPlayCount: gap: the value card.Owner.Creature
 power TaintedPower: AfterSideTurnEnd: read | ModifyDamageAdditive: read
 power TangledPower: AfterApplied: gap: a loop | AfterCardEnteredCombat: not run: it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and no simulated play plays a card that entered the fight during the simulation | AfterRemoved: unknown where it runs: gap: a loop | AfterSideTurnEnd: read | TryModifyEnergyCostInCombat: read
-power TankPower: AfterApplied: read | AfterRemoved: unknown where it runs: gap: a loop | ModifyDamageMultiplicative: read
+power TankPower: AfterApplied: read | AfterRemoved: read | ModifyDamageMultiplicative: read
 power TenderPower: AfterCardPlayed: read | AfterSideTurnEnd: read
 power TerritorialPower: AfterSideTurnEnd: read
 power TheBombPower: BeforeSideTurnEnd: read

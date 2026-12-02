@@ -10107,8 +10107,144 @@
         "Hook": "AfterRemoved",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "CoveredPower\u0027s AfterRemoved isn\u0027t read (gap: tests Any(oldOwner.GetPowerInstances\u003CCoveredPower\u003E(), c =\u003E c.Applier == this.Applier))"
+            "$kind": "PowerListStep",
+            "Power": "InterceptPower",
+            "On": {
+              "Who": "Applier",
+              "PetOwner": false
+            },
+            "List": "Data.coveredCreatures",
+            "Item": {
+              "Who": "Owner",
+              "PetOwner": false
+            },
+            "Adds": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterRemoved\u003Ed__11.MoveNext:0028",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterRemoved\u003Ed__11.MoveNext:001B",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "HasApplier"
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHasPower",
+                    "Of": "InterceptPower",
+                    "Creature": {
+                      "Who": "Applier",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterRemoved\u003Ed__11.MoveNext:004B",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CopyWithApplier",
+                    "Creature": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "Powers": [
+              "InterceptPower"
+            ],
+            "On": {
+              "Who": "Applier",
+              "PetOwner": false
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterRemoved\u003Ed__11.MoveNext:0028",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterRemoved\u003Ed__11.MoveNext:001B",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "HasApplier"
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureHasPower",
+                      "Of": "InterceptPower",
+                      "Creature": {
+                        "Who": "Applier",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterRemoved\u003Ed__11.MoveNext:004B",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CopyWithApplier",
+                      "Creature": {
+                        "Who": "Owner",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterRemoved\u003Ed__11.MoveNext:0064",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "ListCount",
+                      "Of": "InterceptPower.Data.coveredCreatures",
+                      "Creature": {
+                        "Who": "Applier",
+                        "PetOwner": false
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
           }
         ]
       },
@@ -23864,8 +24000,17 @@
         "Hook": "AfterRemoved",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "InterceptPower\u0027s AfterRemoved isn\u0027t read (gap: a loop)"
+            "$kind": "RemoveAppliedStep",
+            "Power": "CoveredPower",
+            "Over": "Teammates",
+            "AppliedBy": {
+              "Who": "Owner",
+              "PetOwner": false
+            },
+            "When": {
+              "$kind": "HookConstant",
+              "Value": 1
+            }
           }
         ]
       },
@@ -51702,8 +51847,17 @@
         "Hook": "AfterRemoved",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "TankPower\u0027s AfterRemoved isn\u0027t read (gap: a loop)"
+            "$kind": "RemoveAppliedStep",
+            "Power": "GuardedPower",
+            "Over": "Teammates",
+            "AppliedBy": {
+              "Who": "Owner",
+              "PetOwner": false
+            },
+            "When": {
+              "$kind": "HookConstant",
+              "Value": 1
+            }
           }
         ]
       },

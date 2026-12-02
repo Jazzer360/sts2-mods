@@ -50,6 +50,7 @@ public static class SimPipelines
             "AfterCurrentHpChanged",            // the results loop: the player's (PlayerDamaged: its HP lost), then Osty's (TellOstyHit; main: Osty's first)...
             "AfterDamageGiven",                 // ...each result's hooks in turn...
             "AfterDamageReceived",              // every listener's in order (Flame Barrier and Reflect, read from their code)
+            "AfterDeath",                       // the player it killed, once the damage is over (SimEngine.PlayerDeaths, decision #454)
         }),
         new("AttackCommand.Execute", "AttackCommand.Execute", "SimEngine.RunAttack", new[]
         {
