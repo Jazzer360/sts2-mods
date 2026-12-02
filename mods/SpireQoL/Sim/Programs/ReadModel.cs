@@ -38,11 +38,10 @@ internal readonly struct HookArgs
     public int? PowerTarget { get; init; }
     /// <summary>The hit a damage-time hook is told of (AfterDamageGiven, AfterDamageReceived).</summary>
     public DamageEvent? Hit { get; init; }
-    /// <summary>
-    /// The card play's count so far (ModifyCardPlayCount), or the card's X so far (ModifyXValue: HookFact.XSoFar, decision #489), a hook given one or
-    /// the other, so each run's arguments stay their size.
-    /// </summary>
+    /// <summary>The card play's count so far (ModifyCardPlayCount: HookFact.PlayCountSoFar).</summary>
     public int PlayCount { get; init; }
+    /// <summary>The card's X so far (ModifyXValue's originalValue: HookFact.XSoFar, decision #489), a field of its own since decision #493.</summary>
+    public int XSoFar { get; init; }
     /// <summary>The HP the hit would take as an HP-loss pass starts (Hook.ModifyHpLost*'s amount).</summary>
     public decimal HpLost { get; init; }
     /// <summary>The block a gain came to (AfterModifyingBlockAmount's modifiedAmount).</summary>
@@ -908,7 +907,7 @@ public sealed class ReadModel : SimModel
         if (_returns[(int)HookName.ModifyXValue] is not { } returns) return xSoFar;
         foreach (var copy in CopiesOrOne(state, owner))
         {
-            var args = new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyXValue, Play = play, PlayCount = xSoFar, Copy = copy };
+            var args = new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyXValue, Play = play, XSoFar = xSoFar, Copy = copy };
             xSoFar = (int)returns(in args);
         }
         return xSoFar;
@@ -3440,7 +3439,7 @@ public sealed class ReadModel : SimModel
                 };
             }
             case HookFact.PlayCountSoFar: return (in HookArgs args) => args.PlayCount;
-            case HookFact.XSoFar: return (in HookArgs args) => args.PlayCount;
+            case HookFact.XSoFar: return (in HookArgs args) => args.XSoFar;
             case HookFact.ResultLocationSoFar: return (in HookArgs args) => (int)args.Location;
             case HookFact.OwnerBlock: return (in HookArgs args) => args.State.Player(args.Owner)?.Block ?? args.State.Enemy(args.Owner)?.Block ?? 0;
             case HookFact.OwnerHandCount: return (in HookArgs args) => args.State.Player(args.Owner) is { } player ? SimEngine.ReadsHandSize(args.State, player).HandCount : 0;

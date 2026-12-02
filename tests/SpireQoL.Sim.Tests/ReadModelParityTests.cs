@@ -5,7 +5,8 @@ namespace SpireQoL.Sim.Tests;
 
 /// <summary>
 /// Each model read from the game's code (decision #195) against the hand-written model it replaced (HandWrittenModels.cs, kept as it was): every
-/// hook either answers, called the same way on the same boards (the owner you, a teammate or an enemy; plays of every type, cost and owner;
+/// hook either answers, called the same way on the same boards (the owner you, a teammate or an enemy; plays of every type, cost and owner, their cards
+/// carrying every tag and flag the readers test: decision #493;
 /// every card event for you and for another; powers landing of each kind from each applier; damage and block of every dealer, target, kind and
 /// source), must leave the same branches (each one's state key, weight and play log) or return the same number. A difference the read model
 /// makes on purpose (it follows a line of the game's code the hand-written one left out) is reviewed below with that line, and nothing else is.
@@ -172,6 +173,14 @@ public class ReadModelParityTests
         ["SteamEruptionPower.AfterDeath"] = "!wasRemovalPrevented && creature == base.Owner: ((WaterfallGiant)creature.Monster).TriggerAboutToBlowState(), read where it's called: IsAboutToBlow = true (its own state, on a dead creature: nothing), CreatureCmd.SetMaxAndCurrentHp(base.Creature, 999999999m) (a revive: SimEngine.Revive takes off its powers but this one, as CreatureCmd.Kill's RemoveAllPowersAfterDeath does after AfterDeath), its HpDisplay (shown), SetMoveImmediate(AboutToBlowState, forceTransition: true) (its move the one the adapter read: the scenario's enemy has none read, so it keeps its own). The hand-written model only had its tab: the Giant now stays in the fight, a target for later hits, with no attack this turn (a fix, decision #276); its tabs are held to the recording (MonsterStateTabParityTests)",
         ["SteamEruptionPower.ShouldCreatureBeRemovedFromCombatAfterDeath"] = "creature != base.Owner ? true : false: it keeps its Giant in the fight as it dies (CreatureCmd.Kill asks it before AfterDeath), which its revive uses; the hand-written model left it out. A dead enemy kept and not brought back stays unknown (SimEngine.AllyDeaths)",
         ["SteamEruptionPower.StaysOnDeadOwner"] = "ShouldPowerBeRemovedAfterOwnerDeath false: it stays on its Giant through its death (Creature.RemoveAllPowersAfterDeath), so the revived Giant still has it (its About to Blow takes it off and keeps its amount for its explosion, a turn past every simulation)",
+        // The generated cards' tags and flags (decision #493): differences the generic boards showed once they carried them.
+        ["PhantomBladesPower.TryModifyKeywordsInCombat"] = "card.Tags.Contains(CardTag.Shiv) && card.Owner == base.Owner.Player: Retain added to its owner's Shivs on beta (decision #492), where the hand-written model had no keyword pass. Retain only keeps a card through its owner's hand's flush as the turn ends, which no simulation follows (the turn's end asks a keyword pass for Ethereal only: SimEngine.KeywordAdded): no prediction changes",
+        ["KiVersePower.ModifyCardPlayCount"] = "!card.Tags.Contains(CardTag.Wah) && !card.Tags.Contains(CardTag.Cho): its owner's Wah and Cho cards play once more, a Ki card not, where the hand-written model replayed a Ki card too (a fix the read model has made since Ki Verse was read from its code; the generic boards had no Ki card to show it)",
+        ["KiVersePower.AfterModifyingCardPlayCount"] = "PowerCmd.Decrement(this), told only where its pass changed the count: as its ModifyCardPlayCount's review, a Ki card's play no longer takes a stack",
+        ["TagTeamPower.ModifyCardPlayCount"] = "card.TargetType AnyEnemy at its owner, or AllEnemies: playCount + base.Amount for each copy whose applier isn't the card's player (decision #461), its copies kept apart with their appliers (PowerCopies.EachApplication), where the hand-written model packed each applier's amount into its Data. The generic board gives the power its amount and the hand-written model's Data and no copy (its AfterApplied's review), so on a play aimed at its owner the two read different copies; TagTeamParityTests holds the two to the same plays on 300 generated fights of every target type",
+        ["TagTeamPower.AfterModifyingCardPlayCount"] = "PowerCmd.Remove(this) for each copy whose pass changed the count: as its ModifyCardPlayCount's review, the generic board's copies aren't the hand-written model's packed Data",
+        ["NostalgiaPower.ModifyCardPlayResultLocation"] = "location.pileType != PileType.Discard: it tests the location the listeners before it left, where the hand-written model also tested the card exhausting itself. Such a card starts at the exhaust pile (CardModel.GetResultLocationForCardPlay: SimEngine.DecideCardPlay) and no listener moves it to the discard pile, so the engine never asks it from Default (the generic board does): no prediction changes",
+        ["NostalgiaPower.AfterModifyingCardPlayResultLocation"] = "as its ModifyCardPlayResultLocation's review: the same scenario, its pass changing a self-exhausting card's location from Default, which the engine never asks",
         ["ViciousPower.AfterPowerApplied"] = "amount > 0 && applier == base.Owner && power is VulnerablePower, with no test of the target: Vulnerable you put on a player sets it off too (the hand-written model wanted an enemy). Nothing of yours puts Vulnerable on a player today",
     };
 
@@ -279,6 +288,13 @@ public class ReadModelParityTests
     private static readonly HashSet<string> KeptAttackData = new(StringComparer.Ordinal) { PowerId.Vigor.Name, PowerId.Gigantification.Name, PowerId.Aim.Name, PowerId.Quietus.Name };
 
     /// <summary>
+    /// The powers whose hand-written model kept the card play bound to it in its Data (Stretch's: bound, and its amount as the play started) where the
+    /// read model keeps them in its own data's fields (decision #269): two ways of keeping one thing, left out of the key; the block scenario compares
+    /// what each does with it (decision #493: a play gaining block, generated since).
+    /// </summary>
+    private static readonly HashSet<string> KeptPlayData = new(StringComparer.Ordinal) { PowerId.Stretch.Name };
+
+    /// <summary>
     /// The powers whose hand-written model kept a once-a-turn flag in its Data (PowerUse.UsedThisTurn) where the read model keeps its own data's
     /// field (Yah's triggeredThisTurn): two ways of keeping one thing, left out of the key; what each does with it is compared (a second arrow
     /// knocked loose gives nothing).
@@ -323,15 +339,15 @@ public class ReadModelParityTests
         var compared = 0;
         foreach (var hook in Hooks.Where(hook => hand.Overrides(hook) || read.Overrides(hook)))
         {
-            var difference = new List<string>();
-            foreach (var owner in OwnersOf(read))
-                foreach (var (scenario, call) in Calls(hook, owner))
-                {
-                    compared++;
-                    var handResult = call(hand, Board(read, owner));
-                    var readResult = call(read, Board(read, owner));
-                    if (handResult != readResult) difference.Add($"{name}.{hook} owner {owner}, {scenario}:\n  hand: {handResult}\n  read: {readResult}");
-                }
+            // Each scenario on its own boards, so they run side by side (models keep no state of their own: decision #107), in their order.
+            var scenarios = OwnersOf(read).SelectMany(owner => Calls(hook, owner).Select(entry => (Owner: owner, entry.Scenario, entry.Call))).ToList();
+            compared += scenarios.Count;
+            var difference = scenarios.AsParallel().AsOrdered().Select(entry =>
+            {
+                var handResult = entry.Call(hand, Board(read, entry.Owner));
+                var readResult = entry.Call(read, Board(read, entry.Owner));
+                return handResult == readResult ? null : $"{name}.{hook} owner {entry.Owner}, {entry.Scenario}:\n  hand: {handResult}\n  read: {readResult}";
+            }).OfType<string>().ToList();
             if (difference.Count == 0) continue;
             if (Reviewed.ContainsKey($"{name}.{hook}")) continue;
             differences.AddRange(difference.Take(4));
@@ -793,15 +809,15 @@ public class ReadModelParityTests
             case nameof(SimModel.TryModifyEnergyCostInCombat) or nameof(SimModel.TryModifyEnergyCostInCombatLate):
                 // A card of each type, Ethereal or not, Entangled or not, in your hand or being played, yours or a teammate's, at each cost so far
                 // (SimEngine.HandCost): both passes' answers and the costs they leave.
-                foreach (var type in new[] { SimCardType.Attack, SimCardType.Skill, SimCardType.Power })
+                foreach (var (tags, type) in CostedTags.SelectMany(tags => new[] { SimCardType.Attack, SimCardType.Skill, SimCardType.Power }.Select(type => (tags, type))))
                     foreach (var ethereal in new[] { false, true })
                         foreach (var affliction in new[] { SimAffliction.None, SimAffliction.Entangled })
                             foreach (var pile in new[] { SimCardPile.Hand, SimCardPile.Play })
                                 foreach (var player in new[] { Who.You, Who.Teammate(0) })
                                     foreach (var cost in new[] { 0, 1, 3 })
                                     {
-                                        var costed = new SimCostedCard(new SimCard("Costed", type) { Ethereal = ethereal, Affliction = affliction }, player, pile);
-                                        yield return ($"{type} ethereal {ethereal} {affliction} in {pile} of {player} at {cost}", (model, state) =>
+                                        var costed = new SimCostedCard(new SimCard("Costed", type) { Ethereal = ethereal, Affliction = affliction, Tags = tags }, player, pile);
+                                        yield return ($"{type}{Facts(costed.Card)} ethereal {ethereal} {affliction} in {pile} of {player} at {cost}", (model, state) =>
                                         {
                                             var first = model.TryModifyEnergyCostInCombat(state, owner, costed, cost, out var afterFirst);
                                             var late = model.TryModifyEnergyCostInCombatLate(state, owner, costed, cost, out var afterLate);
@@ -811,25 +827,25 @@ public class ReadModelParityTests
                 break;
             case nameof(SimModel.TryModifyStarCost):
                 // The same cards at each star cost so far (SimEngine.HandStarCost): the answer and the cost it leaves.
-                foreach (var type in new[] { SimCardType.Attack, SimCardType.Skill, SimCardType.Power })
+                foreach (var (tags, type) in CostedTags.SelectMany(tags => new[] { SimCardType.Attack, SimCardType.Skill, SimCardType.Power }.Select(type => (tags, type))))
                     foreach (var pile in new[] { SimCardPile.Hand, SimCardPile.Play })
                         foreach (var player in new[] { Who.You, Who.Teammate(0) })
                             foreach (var cost in new[] { 0, 1, 3 })
                             {
-                                var costed = new SimCostedCard(new SimCard("Costed", type), player, pile);
-                                yield return ($"{type} in {pile} of {player} at {cost} stars", (model, state) =>
+                                var costed = new SimCostedCard(new SimCard("Costed", type) { Tags = tags }, player, pile);
+                                yield return ($"{type}{Facts(costed.Card)} in {pile} of {player} at {cost} stars", (model, state) =>
                                     $"{model.TryModifyStarCost(state, owner, costed, cost, out var after)} {after}");
                             }
                 break;
             case nameof(SimModel.TryModifyKeywordsInCombat):
                 // A card of each type, Hexed or not, Ethereal or not, yours or a teammate's (SimEngine.KeywordAdded): the keyword the pass adds.
-                foreach (var type in new[] { SimCardType.Attack, SimCardType.Skill, SimCardType.Curse })
+                foreach (var (tags, type) in CostedTags.SelectMany(tags => new[] { SimCardType.Attack, SimCardType.Skill, SimCardType.Curse }.Select(type => (tags, type))))
                     foreach (var affliction in new[] { SimAffliction.None, SimAffliction.Hexed })
                         foreach (var ethereal in new[] { false, true })
                             foreach (var player in new[] { Who.You, Who.Teammate(0) })
                             {
-                                var asked = new SimCostedCard(new SimCard("Asked", type) { Affliction = affliction, Ethereal = ethereal }, player, SimCardPile.Hand);
-                                yield return ($"{type} {affliction} ethereal {ethereal} of {player}", (model, state) => model.TryModifyKeywordsInCombat(state, owner, asked).ToString());
+                                var asked = new SimCostedCard(new SimCard("Asked", type) { Affliction = affliction, Ethereal = ethereal, Tags = tags }, player, SimCardPile.Hand);
+                                yield return ($"{type}{Facts(asked.Card)} {affliction} ethereal {ethereal} of {player}", (model, state) => model.TryModifyKeywordsInCombat(state, owner, asked).ToString());
                             }
                 break;
             case nameof(SimModel.AfterCreatureAddedToCombat):
@@ -1161,58 +1177,104 @@ public class ReadModelParityTests
         (model, state, owner) => model.AfterSideTurnEndLate(state, owner),
     };
 
+    /// <summary>
+    /// The facts a played card is generated with besides its type, cost and owner, so every tag and flag the readers test of a card played is asked
+    /// both ways (decision #493): none but the energy-2 card's Wah (variant 0); a Strike, Shiv, Cho and Minion card aimed at one enemy, a replay's copy,
+    /// enchanted, a Skill gaining block (variant 1); a Defend, Ki, Osty-attack and Shoot card aimed at every enemy, exhausting itself, with another card
+    /// in hand that still costs (variant 2).
+    /// </summary>
+    private static SimCard WithFacts(SimCard card, int variant) => variant switch
+    {
+        1 => card with { Tags = new(card.Tags) { SimCardTag.Strike, SimCardTag.Shiv, SimCardTag.Cho, SimCardTag.Minion }, Targets = SimPlay.Target.Single, Dupe = true, Enchanted = true,
+            GainsBlock = card.Type == SimCardType.Skill },
+        2 => card with { Tags = new(card.Tags) { SimCardTag.Defend, SimCardTag.Ki, SimCardTag.OstyAttack, SimCardTag.Shoot }, Targets = SimPlay.Target.All, ExhaustsSelf = true, OthersInHandCost = true },
+        _ => card,
+    };
+
+    private static readonly int[] FactVariants = { 0, 1, 2 };
+
     private static IEnumerable<SimCardPlay> Plays(int[] players)
     {
-        foreach (var player in players.Where(Who.IsPlayer))
-            foreach (var type in Types)
-                foreach (var energy in new[] { 0, 1, 2, 3 })
-                    foreach (var (index, count) in new[] { (0, 1), (1, 2) })
-                    {
-                        var card = new SimCard("Played", type) { Energy = energy, Ethereal = energy == 1, Stars = energy == 2 ? 2 : 0, Upgradable = energy == 3, CostsX = energy == 0, StarCostX = energy == 2, Tags = energy == 2 ? new() { SimCardTag.Wah } : new(),
-                            Affliction = energy switch { 1 => SimAffliction.Galvanized, 2 => SimAffliction.Tainted, _ => SimAffliction.None } };
-                        // Each card play its own (SimCardPlay.Serial, numbered from 1 as the engine numbers them, a later play of a card play keeping its first's: a play a model keeps is told apart).
-                        yield return new SimCardPlay(card, player, Target: 0, index, count, AutoPlay: energy == 3) { Serial = 1 + Array.IndexOf(Types, type) * 16 + energy * 2 + (player == Who.You ? 0 : 1) };
-                    }
+        foreach (var variant in FactVariants)
+            foreach (var player in players.Where(Who.IsPlayer))
+                foreach (var type in Types)
+                    foreach (var energy in new[] { 0, 1, 2, 3 })
+                        foreach (var (index, count) in new[] { (0, 1), (1, 2) })
+                        {
+                            var card = WithFacts(new SimCard("Played", type) { Energy = energy, Ethereal = energy == 1, Stars = energy == 2 ? 2 : 0, Upgradable = energy == 3, CostsX = energy == 0, StarCostX = energy == 2,
+                                Tags = energy == 2 ? new() { SimCardTag.Wah } : new(), Affliction = energy switch { 1 => SimAffliction.Galvanized, 2 => SimAffliction.Tainted, _ => SimAffliction.None } }, variant);
+                            // Each card play its own (SimCardPlay.Serial, numbered from 1 as the engine numbers them, a later play of a card play keeping its first's: a play a model keeps is told apart).
+                            yield return new SimCardPlay(card, player, Target: 0, index, count, AutoPlay: energy == 3) { Serial = 1 + variant * 80 + Array.IndexOf(Types, type) * 16 + energy * 2 + (player == Who.You ? 0 : 1) };
+                        }
     }
+
+    /// <summary>
+    /// The cards a damage comes from (decision #493): one with no tag, a Shiv, a Heavy Shot tagged Strike with its AimMultiplier, and a Sovereign Blade
+    /// tagged Minion, so a damage hook's test of its card's tag, class or value is asked both ways.
+    /// </summary>
+    private static readonly SimCard[] DamageCards =
+    {
+        new("Strike", SimCardType.Attack), new(CardId.Shiv.Name, SimCardType.Attack) { Tags = new() { SimCardTag.Shiv } },
+        new(CardId.HeavyShot.Name, SimCardType.Attack) { Tags = new() { SimCardTag.Strike }, Vars = new Dictionary<string, decimal> { ["AimMultiplier"] = 3m } },
+        new(CardId.SovereignBlade.Name, SimCardType.Attack) { Tags = new() { SimCardTag.Minion } },
+    };
 
     private static IEnumerable<DamageCtx> Damages(int owner)
     {
-        var card = new SimCard("Strike", SimCardType.Attack);
-        foreach (var dealer in new int?[] { owner, Who.You, Who.YourOsty, Who.Teammate(0), 0, null }.Distinct())
-            foreach (var target in new[] { owner, 1, Who.You, Who.Teammate(0) }.Distinct())
-                foreach (var props in new[] { SimProps.Move, SimProps.Move | SimProps.Unpowered, SimProps.Unpowered, SimProps.None, SimProps.Move | SimProps.FromArrow })
-                    foreach (var player in new[] { (int?)null, owner, Who.You, Who.Teammate(0) }.Distinct())
-                    {
-                        var play = player is { } playedBy && Who.IsPlayer(playedBy) ? new SimCardPlay(card, playedBy, target, PlayIndex: 0, PlayCount: 1, AutoPlay: false) : null;
-                        yield return new DamageCtx(dealer, target, props, play?.Card, play);
-                        if (play == null) yield return new DamageCtx(dealer, target, props, card, Play: null);
-                    }
+        foreach (var card in DamageCards)
+            foreach (var dealer in new int?[] { owner, Who.You, Who.YourOsty, Who.Teammate(0), 0, null }.Distinct())
+                foreach (var target in new[] { owner, 1, Who.You, Who.Teammate(0) }.Distinct())
+                    foreach (var props in new[] { SimProps.Move, SimProps.Move | SimProps.Unpowered, SimProps.Unpowered, SimProps.None, SimProps.Move | SimProps.FromArrow })
+                        foreach (var player in new[] { (int?)null, owner, Who.You, Who.Teammate(0) }.Distinct())
+                        {
+                            var play = player is { } playedBy && Who.IsPlayer(playedBy) ? new SimCardPlay(card, playedBy, target, PlayIndex: 0, PlayCount: 1, AutoPlay: false) : null;
+                            yield return new DamageCtx(dealer, target, props, play?.Card, play);
+                            if (play == null) yield return new DamageCtx(dealer, target, props, card, Play: null);
+                        }
     }
 
     private static IEnumerable<DamageEvent> Hits(int owner)
     {
-        var card = new SimCard("Strike", SimCardType.Attack);
-        foreach (var dealer in new int?[] { owner, Who.You, Who.YourOsty, Who.Teammate(0), 0, null }.Distinct())
-            foreach (var target in new[] { owner, 1, Who.You, Who.Teammate(0) }.Distinct())
-                foreach (var props in new[] { SimProps.Move, SimProps.Move | SimProps.Unpowered, SimProps.Unpowered })
-                    foreach (var (blocked, unblocked, killed) in new[] { (5, 0, false), (2, 4, false), (0, 9, true) })
-                        yield return new DamageEvent(dealer, target, props, props.HasFlag(SimProps.Move) ? card : null, blocked + unblocked, blocked, unblocked, killed);
+        foreach (var card in new[] { new SimCard("Strike", SimCardType.Attack), new SimCard(CardId.Shiv.Name, SimCardType.Attack) { Tags = new() { SimCardTag.Shiv, SimCardTag.Strike } } })
+            foreach (var dealer in new int?[] { owner, Who.You, Who.YourOsty, Who.Teammate(0), 0, null }.Distinct())
+                foreach (var target in new[] { owner, 1, Who.You, Who.Teammate(0) }.Distinct())
+                    foreach (var props in new[] { SimProps.Move, SimProps.Move | SimProps.Unpowered, SimProps.Unpowered })
+                        foreach (var (blocked, unblocked, killed) in new[] { (5, 0, false), (2, 4, false), (0, 9, true) })
+                            yield return new DamageEvent(dealer, target, props, props.HasFlag(SimProps.Move) ? card : null, blocked + unblocked, blocked, unblocked, killed);
     }
+
+    /// <summary>
+    /// The cards a block comes from (decision #493): one with no tag, a Defend, one gaining block, one whose enchantment does, so a block hook's test of
+    /// its card's tag or block is asked both ways.
+    /// </summary>
+    private static readonly SimCard[] BlockCards =
+    {
+        new("Defend", SimCardType.Skill), new("Defend", SimCardType.Skill) { Tags = new() { SimCardTag.Defend }, GainsBlock = true },
+        new("Enchanted", SimCardType.Attack) { Enchanted = true, EnchantmentGainsBlock = true, Tags = new() { SimCardTag.Minion } },
+    };
 
     private static IEnumerable<BlockCtx> Blocks(int owner)
     {
-        var card = new SimCard("Defend", SimCardType.Skill);
-        foreach (var target in new[] { owner, Who.You, Who.Teammate(0), 0 }.Distinct())
-            foreach (var props in new[] { SimProps.Move, SimProps.Move | SimProps.Unpowered, SimProps.Unpowered, SimProps.None })
-                foreach (var player in new[] { (int?)null, owner, Who.You, Who.Teammate(0) }.Distinct())
-                {
-                    var play = player is { } playedBy && Who.IsPlayer(playedBy) ? new SimCardPlay(card, playedBy, target, PlayIndex: 0, PlayCount: 1, AutoPlay: false) { Serial = 1 } : null;
-                    yield return new BlockCtx(target, props, play?.Card, play);
-                }
+        foreach (var card in BlockCards)
+            foreach (var target in new[] { owner, Who.You, Who.Teammate(0), 0 }.Distinct())
+                foreach (var props in new[] { SimProps.Move, SimProps.Move | SimProps.Unpowered, SimProps.Unpowered, SimProps.None })
+                    foreach (var player in new[] { (int?)null, owner, Who.You, Who.Teammate(0) }.Distinct())
+                    {
+                        var play = player is { } playedBy && Who.IsPlayer(playedBy) ? new SimCardPlay(card, playedBy, target, PlayIndex: 0, PlayCount: 1, AutoPlay: false) { Serial = 1 } : null;
+                        yield return new BlockCtx(target, props, play?.Card, play);
+                    }
     }
 
+    /// <summary>The tags a costed card or a keyword pass's card is generated with (decision #493): none, a Shiv and a Strike, a Defend and a Minion.</summary>
+    private static readonly HashSet<SimCardTag>[] CostedTags = { new(), new() { SimCardTag.Shiv, SimCardTag.Strike }, new() { SimCardTag.Defend, SimCardTag.Minion } };
+
     private static string Describe(SimCardPlay play) =>
-        $"{play.Card.Type} by {play.Owner} costing {play.Card.Energy}{(play.Card.Ethereal ? " Ethereal" : "")}{(play.Card.Stars > 0 ? $" {play.Card.Stars} stars" : "")} (play {play.PlayIndex + 1} of {play.PlayCount}{(play.AutoPlay ? ", auto" : "")})";
+        $"{play.Card.Type} by {play.Owner} costing {play.Card.Energy}{(play.Card.Ethereal ? " Ethereal" : "")}{(play.Card.Stars > 0 ? $" {play.Card.Stars} stars" : "")}{Facts(play.Card)} (play {play.PlayIndex + 1} of {play.PlayCount}{(play.AutoPlay ? ", auto" : "")})";
+
+    /// <summary>A generated card's tags and flags, for a scenario's name.</summary>
+    private static string Facts(SimCard card) =>
+        (card.Tags.Count > 0 ? " [" + string.Join(",", card.Tags.Order()) + "]" : "") + (card.Targets != SimPlay.Target.None ? $" at {card.Targets}" : "") + (card.Dupe ? " dupe" : "")
+        + (card.Enchanted ? " enchanted" : "") + (card.GainsBlock ? " gains block" : "") + (card.ExhaustsSelf ? " exhausts" : "") + (card.OthersInHandCost ? " others cost" : "");
 
     private static string Number(decimal value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -1232,13 +1294,13 @@ public class ReadModelParityTests
             foreach (var relic in player.Relics.Items) player.Relics = player.Relics.With(relic.Name, amount: 0, data: 0);
             player.Fields = NamedCounts.Empty;
             // A hand-written counter's count in its power's Data (the read model keeps it in its fields).
-            foreach (var power in player.Powers.Items.Where(power => CounterFields.ContainsKey(power.Name.Name) || KeptAttackData.Contains(power.Name.Name) || FlagInData.Contains(power.Name.Name)))
+            foreach (var power in player.Powers.Items.Where(power => CounterFields.ContainsKey(power.Name.Name) || KeptAttackData.Contains(power.Name.Name) || KeptPlayData.Contains(power.Name.Name) || FlagInData.Contains(power.Name.Name)))
                 player.Powers = player.Powers.With(power.Name, power.Amount, data: 0);
         }
         foreach (var enemy in copy.Enemies)
         {
             enemy.Fields = NamedCounts.Empty;
-            foreach (var power in enemy.Powers.Items.Where(power => CounterFields.ContainsKey(power.Name.Name) || KeptAttackData.Contains(power.Name.Name) || FlagInData.Contains(power.Name.Name)))
+            foreach (var power in enemy.Powers.Items.Where(power => CounterFields.ContainsKey(power.Name.Name) || KeptAttackData.Contains(power.Name.Name) || KeptPlayData.Contains(power.Name.Name) || FlagInData.Contains(power.Name.Name)))
                 enemy.Powers = enemy.Powers.With(power.Name, power.Amount, data: 0);
         }
         return copy;
