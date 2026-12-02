@@ -12,6 +12,7 @@ public static partial class ReadModels
     /// </summary>
     internal static readonly IReadOnlySet<string> ReadWholeAtReview = new HashSet<string>(StringComparer.Ordinal)
     {
+        PowerId.Accuracy.Name,
         nameof(MegaCrit.Sts2.Core.Models.Enchantments.Adroit),
         PowerId.AeonglassDominion.Name,
         PowerId.Afterimage.Name,
@@ -131,7 +132,9 @@ public static partial class ReadModels
         RelicId.FakeBloodVial.Name,
         RelicId.FakeHappyFlower.Name,
         RelicId.FakeOrichalcum.Name,
+        RelicId.FakeStrikeDummy.Name,
         RelicId.FakeVenerableTeaSet.Name,
+        PowerId.Fasten.Name,
         PowerId.FeedingFrenzy.Name,
         PowerId.FeelNoPain.Name,
         RelicId.FencingManual.Name,
@@ -349,6 +352,7 @@ public static partial class ReadModels
         PowerId.Stratagem.Name,
         PowerId.Strength.Name,
         PowerId.Stretch.Name,
+        RelicId.StrikeDummy.Name,
         PowerId.Subroutine.Name,
         PowerId.Suck.Name,
         PowerId.SummonNextTurn.Name,
@@ -397,6 +401,7 @@ public static partial class ReadModels
         PowerId.Vigor.Name,
         PowerId.ViolentChord.Name,
         PowerId.VitalSpark.Name,
+        RelicId.VitruvianMinion.Name,
         PowerId.VoidForm.Name,
         PowerId.Vulnerable.Name,
         PowerId.Weak.Name,

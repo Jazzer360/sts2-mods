@@ -28,13 +28,15 @@ public class KeywordPassReadTests
     }
 
     [Fact]
-    public void PhantomBladesPassWaitsOnItsTagTest()
+    public void PhantomBladesPassReadsItsTagTest()
     {
-        // Its pass is run now: what's left of it is its test of the card's Shiv tag (a costed card's tags aren't read), as its damage hook's.
+        // Its pass reads whole (decision #491): its test of the costed card's Shiv tag (SimReaders.CostedFacts reads a card's tags), Retain added.
         GameModels.EnsureLoaded();
         var reading = HookReader.Read(typeof(PhantomBladesPower), RuntimeCode.Read);
-        Assert.Contains(reading.Gaps, gap => gap.Contains("TryModifyKeywordsInCombat", StringComparison.Ordinal) && gap.Contains("Tags", StringComparison.Ordinal));
-        Assert.DoesNotContain(reading.Gaps, gap => gap.Contains("runs no read model's TryModifyKeywordsInCombat", StringComparison.Ordinal));
+        Assert.DoesNotContain(reading.Gaps, gap => gap.Contains("TryModifyKeywordsInCombat", StringComparison.Ordinal));
+        var pass = reading.Spec.Hooks.Single(program => program.Hook == HookName.TryModifyKeywordsInCombat);
+        var tag = Assert.Single(new ModelSpec(reading.Spec.Name, reading.Spec.Kind, new[] { pass }).Values().OfType<HookFactValue>(), fact => fact.Fact == HookFact.CardTag);
+        Assert.Equal(nameof(SimCardTag.Shiv), tag.Of);
     }
 
     [Fact]

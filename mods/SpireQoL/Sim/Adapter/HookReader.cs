@@ -3730,9 +3730,14 @@ public static class HookReader
                 // A value the code kept in a local and tests (int count = ...; if (count != 0)): the value it kept.
                 case StoredValue storedTest:
                     return Test(storedTest.Value);
-                case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } tagsOf }, ConstantValue tag] } when IsPlayCard(tagsOf):
+                // The card played's tag, or the costed card's (a cost or keyword pass's: Phantom Blades' Shivs, decision #491).
+                case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } tagsOf }, ConstantValue tag] } when IsPlayCard(tagsOf) || IsCostHook(_hook) && IsEventCard(tagsOf):
                     return EnumName(_type.Assembly, "CardTag", tag.Value) is { } tagName && Enum.TryParse<SimCardTag>(tagName, out _)
                         ? new HookFactValue(HookFact.CardTag) { Of = tagName } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's tag {tag.Value}");
+                // The tag of the card a damage comes from (cardSource.Tags.Contains: Phantom Blades' Shivs, decision #491), the damage's card's (SimCard.Tags).
+                case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } sourceTagsOf }, ConstantValue sourceTag] } when IsSourceCard(Unstored(sourceTagsOf)):
+                    return EnumName(_type.Assembly, "CardTag", sourceTag.Value) is { } sourceTagName && Enum.TryParse<SimCardTag>(sourceTagName, out _)
+                        ? new HookFactValue(HookFact.SourceCardTag) { Of = sourceTagName } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the damage's card's tag {sourceTag.Value}");
                 // A card drawn in a simulation is never the turn's hand draw.
                 // The card exhausted is an Ethereal one its owner's turn end exhausts (AfterCardExhausted's causedByEthereal).
                 case ParameterValue { Name: "causedByEthereal" } or NamedValue { Name: "causedByEthereal" } when _hook == "AfterCardExhausted":

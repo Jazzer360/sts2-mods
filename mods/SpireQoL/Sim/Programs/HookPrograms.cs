@@ -462,6 +462,8 @@ public enum HookFact
     OpponentsPowerAmount,
     /// <summary>The card a damage or block comes from is the class named in Of (`cardSource is SovereignBlade`: Conqueror's).</summary>
     SourceCardIs,
+    /// <summary>The card a damage or block comes from has the tag named in Of (`cardSource.Tags.Contains(CardTag.Shiv)`: Phantom Blades', decision #491).</summary>
+    SourceCardTag,
     /// <summary>What the hit dealt, its block included (result.TotalDamage: Mighty Wings' threshold, Reaper Form's Doom).</summary>
     HitTotal,
     /// <summary>

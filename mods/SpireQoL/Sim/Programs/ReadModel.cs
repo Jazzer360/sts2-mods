@@ -3189,7 +3189,8 @@ public sealed class ReadModel : SimModel
             case HookFact.CardTag:
             {
                 var tag = Enum.Parse<SimCardTag>(named!);
-                return (in HookArgs args) => args.Play?.Card.Is(tag) == true ? 1m : 0m;
+                // The costed card's for a cost or keyword pass (SimCostedCard: its tags as read, SimReaders.CostedFacts), else the card played's.
+                return (in HookArgs args) => (IsCostHook(args.Hook) ? args.Costed?.Card : args.Play?.Card)?.Is(tag) == true ? 1m : 0m;
             }
             case HookFact.EventIsOwners: return (in HookArgs args) => args.Player == args.Owner ? 1m : 0m;
             case HookFact.CardAffliction:
@@ -3212,6 +3213,11 @@ public sealed class ReadModel : SimModel
                 };
             case HookFact.SourceCardIs:
                 return (in HookArgs args) => (args.Damage?.Card ?? args.Block?.Card)?.Name == named ? 1m : 0m;
+            case HookFact.SourceCardTag:
+            {
+                var sourceTag = Enum.Parse<SimCardTag>(named!);
+                return (in HookArgs args) => (args.Damage?.Card ?? args.Block?.Card)?.Is(sourceTag) == true ? 1m : 0m;
+            }
             case HookFact.OwnersTurn: return (in HookArgs args) => Who.IsPlayer(args.Owner) != args.State.EnemiesSideNow ? 1m : 0m;
             case HookFact.EnemiesTurn: return (in HookArgs args) => args.State.EnemiesSideNow ? 1m : 0m;
             case HookFact.OrbIsOwners: return (in HookArgs args) => args.Orb.Player == args.Owner ? 1m : 0m;

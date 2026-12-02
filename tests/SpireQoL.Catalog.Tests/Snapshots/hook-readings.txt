@@ -74,7 +74,7 @@ power EscapeArtistPower: AfterSideTurnEnd: read
 power ExplosiveArrowsPower: AfterArrowImpaled: read
 power ExplosivePower: AfterDeath: read
 power ExtraTurnPower: AfterTakingExtraTurn: not run: as the extra turn it gave begins: past the simulation's horizon, which ends where the extra turn is decided | ShouldTakeExtraTurn: read
-power FastenPower: AfterModifyingBlockAmount: read | ModifyBlockAdditive: gap: tests Contains(cardSource.Tags, 2)
+power FastenPower: AfterModifyingBlockAmount: read | ModifyBlockAdditive: read
 power FeelNoPainPower: AfterCardExhausted: read
 power FeralPower: AfterApplied: read | AfterModifyingCardPlayResultLocation: read | AfterSideTurnStart: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyCardPlayResultLocation: read
 power FlameBarrierPower: AfterDamageReceived: read | AfterSideTurnEnd: read
@@ -154,7 +154,7 @@ power PaleBlueDotPower: AfterCardPlayed: read | AfterSideTurnEnd: read | AfterSi
 power PanachePower: AfterCardPlayed: read | AfterSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power PaperCutsPower: AfterDamageGiven: read
 power PersonalHivePower: AfterDamageReceived: read
-power PhantomBladesPower: AfterApplied: read | AfterRemoved: read | ModifyDamageAdditive: gap: tests Contains(cardSource.Tags, 5) | TryModifyKeywordsInCombat: gap: tests Contains(card.Tags, 5)
+power PhantomBladesPower: AfterApplied: read | AfterRemoved: read | ModifyDamageAdditive: read | TryModifyKeywordsInCombat: read
 power PillarOfCreationPower: AfterCardGeneratedForCombat: read
 power PlatingPower: AfterApplied: read | AfterSideTurnStart: read | BeforeSideTurnEndEarly: read | BeforeSideTurnStart: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234)
 power PlowPower: AfterDamageReceived: read

@@ -37,10 +37,12 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Pael's Eye is read from the game's code, and its crossed tag is judged on the turn's outcome: a card shows it when no extra turn would come after it where ending now gives one; a card that wins the fight doesn't show it.
 - The forecast audit holds a relic's bonus your next turn's start pays, as the forecast had it when your turn ended (paid in every outcome or in none), to the relic's flash as that turn starts.
 - Chemical X is read from the game's code: its tag on your X-cost cards (energy or stars) is as before.
+- Accuracy, Fasten, Strike Dummy, Fake Strike Dummy and Vitruvian Minion are read from the game's code: the damage and block they add are as before.
 - A bonus paid late in your turn's end (Parrying Shield's) counts as not at stake, rather than unpaid, where an earlier part of the turn's end (an orb's passive) wins the fight first and the game never gets to it. No tag shows differently today.
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed
+- Accuracy or Fasten applied during a prediction (its card played, then a Shiv or a Defend later in the same prediction, such as one your turn's end plays) adds its damage or block to them; only the Accuracy and Fasten already on you counted.
 - Stratagem is read from the game's code: the cards you pick from your draw pile as it shuffles go into your hand in the predictions (a full hand sends the rest to your discard pile), so what the rest of the draw finds and what your hand does as your turn ends (a Burn picked) follow your pick, each way you could pick it. They were left in the draw pile.
 - A card that wins the fight no longer shows Orichalcum's, Fake Orichalcum's, Cloak Clasp's, Obsidian Vice's or Hailstorm's crossed tag: no turn's end comes then, so nothing is given up. Nor does a card after which your turn's end wins the fight before the bonus is paid (Hailstorm's damage killing the last enemy before Orichalcum's block), or one that kills you.
 - Pael's Eye's crossed tag shows on your card played after a card of yours played itself this turn (Cascade's, Havoc's, Lost Lute's), as that card gives up its extra turn too (the game counts only the cards you play); it didn't show there.
