@@ -1323,6 +1323,8 @@ public static partial class SimEngine
     /// </summary>
     internal static PlayerHit Lands(SimState state, string? label, int player, int amount, SimProps props, int? dealer, SimCard? card)
     {
+        // A dead player isn't hit while another lives (AttackCommand's targets are the living ones, and CreatureCmd.Damage skips a dead target).
+        if (state.Player(player) is { Died: true } && AnyPlayerAlive(state)) return CountedOnTheDead(state, label, player, amount, props, dealer, card);
         var listeners = Listeners(state);
         var yours = player == Who.You;
         var unblockable = props.Has(SimProps.Unblockable);
@@ -1398,6 +1400,37 @@ public static partial class SimEngine
         if (preBlock != Who.None) PetDamaged(state, preBlock, dealer, props, card, toPreBlock, preBlockKilled);
         if (redirect && !ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
         return new PlayerHit(past, blocked, toOsty, lost);
+    }
+
+    /// <summary>
+    /// A damage on a dead player while another lives: nothing in the fight (the game hits only the living), and no one told. For you, what Incoming
+    /// Damage shows on a turn you die is counted as it was, through what you had: the hit's amount, your block taking what it can, the HP-loss terms
+    /// worked out with nothing told (beta's dry run), your HP-loss tabs' counts. A teammate's counts stop at their death, as their attacks' did.
+    /// </summary>
+    private static PlayerHit CountedOnTheDead(SimState state, string? label, int player, int amount, SimProps props, int? dealer, SimCard? card)
+    {
+        if (player != Who.You || amount <= 0) return default;
+        var unblockable = props.Has(SimProps.Unblockable);
+        var you = state.MutablePlayer(player);
+        var blocked = unblockable ? 0 : Math.Min(you.Block, amount);
+        var through = amount - blocked;
+        var lost = through <= 0 ? 0 : Math.Max(0, (int)HpLossAmount(state, new DamageCtx(dealer, player, props, card, card == null ? null : state.CurrentPlay), through, out _));
+        you = state.MutablePlayer(player);
+        if (unblockable)
+        {
+            if (label != null && state.Log) state.Unblockable.Add((label, amount));
+            you.UnblockableTaken += lost;
+        }
+        else
+        {
+            you.Incoming += amount;
+            if (label != null && state.Log) state.Blockable.Add((label, amount));
+            you.Through += through;
+        }
+        you.Block -= blocked;
+        you.Taken += lost;
+        if (label != null) PlayHp(state, through, lost);
+        return new PlayerHit(amount, blocked, ToOsty: 0, lost);
     }
 
     /// <summary>

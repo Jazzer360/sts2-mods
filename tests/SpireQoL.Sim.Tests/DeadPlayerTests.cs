@@ -43,6 +43,42 @@ public class DeadPlayerTests
         Assert.False(after.You.Powers.Has(PowerId.Thorns));
     }
 
+    private static SimEnemy TwoHits(int id, int hp, int hit, int teammates) => new()
+    {
+        Id = id, Name = $"E{id}", Hp = hp, Hits = new() { hit, hit }, Intent = new List<IntentHit> { new(Base: hit), new(Base: hit) }, IntendsToAttack = true,
+        TeammateHits = Enumerable.Range(0, teammates).Select(_ => new List<int> { hit, hit }).ToList(),
+    };
+
+    [Fact]
+    public void AnAttackAfterYourDeathHitsTheLivingOnly()
+    {
+        // AttackCommand's hits go to the living (GetPossibleTargets().Where(c => c.IsAlive)), and CreatureCmd.Damage skips a dead target. Its first
+        // hit kills you (5 HP) and your teammate's 20 block takes both of theirs: only the first hit got HP through, so Suck (its AfterAttack: Strength
+        // for each hit with unblocked damage) gives 1 Strength, not 2.
+        var state = Board(teammates: 1, TwoHits(id: 1, hp: 50, hit: 10, teammates: 1));
+        state.You.Hp = 5;
+        state.Teammates[0].Block = 20;
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Suck, amount: 1);
+        var after = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.True(after.You.Died);
+        Assert.Equal(1, after.Enemy(id: 1)!.Powers[PowerId.Strength]);
+        Assert.Equal(40, after.Teammates[0].Hp);
+    }
+
+    [Fact]
+    public void YourIncomingDamageStillCountsTheHitsAfterYourDeath()
+    {
+        // What Incoming Damage shows for you on a turn you die is as it was: every hit counted on you, through what you had (your block), though the
+        // game no longer hits you once you're dead and a teammate lives.
+        var state = Board(teammates: 1, TwoHits(id: 1, hp: 50, hit: 10, teammates: 1));
+        state.You.Hp = 5;
+        state.You.Block = 3;
+        var after = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.True(after.You.Died);
+        Assert.Equal(20, after.You.Incoming);
+        Assert.Equal(17, after.You.Taken);
+    }
+
     [Fact]
     public void TheLastPlayersDeathLosesTheFightAndPutsNoOneOut()
     {
