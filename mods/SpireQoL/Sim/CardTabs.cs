@@ -34,8 +34,8 @@ public enum TabShows
     /// </summary>
     FiresByChance = 16,
     /// <summary>
-    /// Its crossed tabs from its rule judged on the outcome have a settings row and a key of their own (the source's key and ":crossed": CardTabs.KeyOf,
-    /// decision #432): Red Skull's heal past its threshold, switched apart from its plain tab on a play that takes you to it.
+    /// Its crossed tabs from its rule judged on the outcome have a key of their own (the source's key and ":crossed": CardTabs.KeyOf, decision #432):
+    /// Red Skull's heal past its threshold. Its settings row's checkbox switches both keys (decision #453).
     /// </summary>
     CrossedOwnKey = 32,
     /// <summary>Every row's unless it says otherwise: both directions of a payout, as decision #239 showed them.</summary>

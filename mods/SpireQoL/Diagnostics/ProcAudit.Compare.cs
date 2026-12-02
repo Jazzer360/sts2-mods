@@ -50,7 +50,7 @@ public sealed partial class ProcAudit
         var sourceOf = new Dictionary<string, TabSpec>();
         foreach (var tab in window.Predicted)
         {
-            // A source's tab by its class, a facet's own key too (Red Skull's crossed tab, "proc:RedSkull:crossed": decision #432).
+            // A source's tab by its class, a crossed tab's own key too (Red Skull's crossed tab, "proc:RedSkull:crossed": decision #432).
             if (tab.Key.IndexOf(':') > 0) sourceOf[CardTabs.SourceClassOf(tab.Key)] = tab;
         }
 

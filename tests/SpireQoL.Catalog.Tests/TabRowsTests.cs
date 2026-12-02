@@ -17,7 +17,7 @@ public class TabRowsTests
     /// <summary>The rows that show otherwise than the default, by class, as the file holds them.</summary>
     internal static string Text()
     {
-        var rows = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && source.Tag != null && source.Facet == null && source.Shows != TabShows.Default)
+        var rows = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && source.Tag != null && source.Shows != TabShows.Default)
             .OrderBy(source => source.Type, StringComparer.Ordinal).ToList();
         var text = new StringBuilder("{\n");
         for (var i = 0; i < rows.Count; i++)
@@ -66,20 +66,23 @@ public class TabRowsTests
     }
 
     [Fact]
-    public void ACrossedTabWithAKeyOfItsOwnHasItsRowAndOnlyThen()
+    public void ACrossedTabWithAKeyOfItsOwnIsSwitchedOnItsSourcesRow()
     {
-        // Decision #432: a source whose row shows TabShows.CrossedOwnKey puts its crossed tabs under "proc:<Class>:crossed" (CardTabs.KeyOf), which needs
-        // a row of that facet to switch it, crossed and on by default; and a facet row needs its source's row to send its tabs there.
-        var own = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && source.Facet == null && (source.Shows & TabShows.CrossedOwnKey) != 0).Select(source => source.Type).Order().ToList();
-        var facets = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && source.Facet != null).ToList();
-        Assert.Equal(own, facets.Select(source => source.Type).Order().ToList());
-        Assert.Equal(new[] { "RedSkull" }, own);
-        foreach (var facet in facets)
+        // Decision #432: a source whose row shows TabShows.CrossedOwnKey puts its crossed tabs under "proc:<Class>:crossed" (CardTabs.KeyOf). Decision
+        // #453: its own row says what that tag marks and its checkbox switches both keys, each known to the catalog; a row saying so sends its tabs there.
+        var own = SettingsCatalog.Sources.Where(source => source.TagPrefix == "proc:" && (source.Shows & TabShows.CrossedOwnKey) != 0).ToList();
+        Assert.Equal(own, SettingsCatalog.Sources.Where(source => source.CrossedTag != null).ToList());
+        Assert.Equal(new[] { "RedSkull" }, own.Select(source => source.Type).ToArray());
+        foreach (var source in own)
         {
-            Assert.Equal(CardTabs.KeyOf(facet.Type, crossed: true, TabShows.CrossedOwnKey), facet.TagKey);
-            Assert.StartsWith(SettingsCatalog.CrossedPrefix, facet.Tag!, StringComparison.Ordinal);
-            Assert.True(facet.TagDefault);
-            Assert.Equal(facet.Type, CardTabs.SourceClassOf(facet.TagKey!));
+            var crossedKey = CardTabs.KeyOf(source.Type, crossed: true, source.Shows);
+            Assert.Equal(new[] { "proc:" + source.Type, crossedKey }, source.TagKeys);
+            Assert.NotEqual(source.TagKey, crossedKey);
+            Assert.Equal(source.Type, CardTabs.SourceClassOf(crossedKey));
+            Assert.True(SettingsCatalog.IsKnownTabKey(crossedKey));
+            Assert.True(source.TagDefault);
+            Assert.DoesNotContain(crossedKey, SettingsCatalog.TabsOffByDefault);
+            Assert.Single(SettingsCatalog.Sources, sourceEntry => sourceEntry.Type == source.Type && sourceEntry.TagPrefix == "proc:");
         }
     }
 

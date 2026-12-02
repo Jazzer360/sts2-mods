@@ -8,7 +8,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 ### Spire QoL 2.0.2
 #### Added
-- Red Skull: a crossed tag on a card that heals you past its threshold (half your max HP) while its Strength is on, and under a potion that does, since the heal takes the Strength back. When only some outcomes heal you past it, the tag carries the chance. Its own switch (Tags by source, Relics), on by default.
+- Red Skull: a crossed tag on a card that heals you past its threshold (half your max HP) while its Strength is on, and under a potion that does, since the heal takes the Strength back. When only some outcomes heal you past it, the tag carries the chance. Red Skull's one row under Tags by source (Relics) switches both its tags and says what each marks, on by default.
 - Relic Counters: HP to activation rows for Red Skull and Meat on the Bone, the HP you still need to lose to reach their threshold (and Meat on the Bone's heal after the fight), green once you're there. Meat on the Bone's shows only while ending the fight there and healing leaves you higher than you are now.
 
 #### Changed

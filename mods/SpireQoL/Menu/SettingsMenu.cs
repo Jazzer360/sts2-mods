@@ -719,7 +719,7 @@ public sealed partial class SettingsMenu
             var shown = entries
                 .Where(sourceEntry => here == null || here.Contains(sourceEntry.Type))
                 .Select(sourceEntry => (Entry: sourceEntry, Name: DisplayName(sourceEntry.Type)))
-                .Where(entryName => Matches(entryName.Name, entryName.Entry.Type, entryName.Entry.Tag, entryName.Entry.Tracker, entryName.Entry.Reward, entryName.Entry.Event, entryName.Entry.Shop, entryName.Entry.Map))
+                .Where(entryName => Matches(entryName.Name, entryName.Entry.Type, entryName.Entry.Tag, entryName.Entry.CrossedTag, entryName.Entry.Tracker, entryName.Entry.Reward, entryName.Entry.Event, entryName.Entry.Shop, entryName.Entry.Map))
                 .OrderBy(entryName => entryName.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
             var familyMatch = here == null && FamiliesIn(entries).Any(family => Matches(family.Name, family.Description, family.Key));
@@ -760,7 +760,8 @@ public sealed partial class SettingsMenu
         tagHead.AddChild(Label("On cards", size: 20, Accent));
         AllButtons(tagHead, on =>
         {
-            foreach (var (sourceEntry, _) in shown) if (sourceEntry.TagKey != null) Settings.Tabs[sourceEntry.TagKey] = on;
+            foreach (var (sourceEntry, _) in shown)
+                foreach (var key in sourceEntry.TagKeys) Settings.Tabs[key] = on;
         });
         header.AddChild(tagHead);
         if (anyTracker)
@@ -824,10 +825,13 @@ public sealed partial class SettingsMenu
 
         var tagCell = UiKit.Row(separation: 10);
         tagCell.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        if (sourceEntry.TagKey is { } key)
+        if (sourceEntry.TagKey != null)
         {
             var text = crossed ? "Crossed. " + Capitalize(sourceEntry.Tag![SettingsCatalog.CrossedPrefix.Length..]) : sourceEntry.Tag!;
-            tagCell.AddChild(TableCheck(Settings.TabOwn(key), on => SetTab(key, on), text, tagNeeds, dim: !blocked));
+            if (sourceEntry.CrossedTag != null) text += ". Crossed: " + sourceEntry.CrossedTag;
+            // One checkbox for every tag of the row (decision #453): on while any of them is, and setting each; each key keeps its own saved setting.
+            var keys = sourceEntry.TagKeys;
+            tagCell.AddChild(TableCheck(keys.Any(Settings.TabOwn), on => { foreach (var key in keys) SetTab(key, on); }, text, tagNeeds, dim: !blocked));
         }
         else
         {

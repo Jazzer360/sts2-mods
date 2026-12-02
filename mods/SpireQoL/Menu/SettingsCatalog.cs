@@ -26,16 +26,24 @@ public enum SourceGroup { Relic, YourPower, EnemyPower, Card }
 /// Which of what the simulator works out about its bonus its tab shows (decision #244: display configuration, never a gate on the simulation):
 /// a play that sets a payout up, gives it up, or makes it smaller (Sim.TabShows). Both directions of a payout unless it says otherwise.
 /// </param>
-/// <param name="Facet">
-/// A second tab of a source that has a row already, switched on its own (decision #432): its key the source's and ":" and this (CardTabs.KeyOf: Red
-/// Skull's crossed tab on a heal past its threshold, "proc:RedSkull:crossed", its source's row showing Sim.TabShows.CrossedOwnKey). Null: the source's
-/// own row.
+/// <param name="CrossedTag">
+/// What its crossed tag marks, where its crossed tabs have a key of their own (Shows has Sim.TabShows.CrossedOwnKey: Red Skull's heal past its
+/// threshold, "proc:RedSkull:crossed", decision #432). One row for both its tags (decision #453): its On cards checkbox switches both keys. Null: it
+/// has no such tag.
 /// </param>
 public sealed record SourceEntry(string Type, SourceGroup Group, string? Tag, string? Tracker = null,
     string TagPrefix = "proc:", bool TrackerDefault = true, string? Reward = null, string? Event = null, string? Shop = null, string? Map = null,
-    bool TagDefault = true, Sim.TabShows Shows = Sim.TabShows.Default, string? Facet = null)
+    bool TagDefault = true, Sim.TabShows Shows = Sim.TabShows.Default, string? CrossedTag = null)
 {
-    public string? TagKey => Tag == null ? null : Facet == null ? TagPrefix + Type : TagPrefix + Type + ":" + Facet;
+    /// <summary>Its tag's key; null for a source with no tag.</summary>
+    public string? TagKey => Tag == null ? null : TagPrefix + Type;
+
+    /// <summary>
+    /// Every key its row's On cards checkbox switches: its tag's, and its crossed tag's where that has a key of its own (Sim.CardTabs.KeyOf). Each key
+    /// keeps its own saved setting (decision #453).
+    /// </summary>
+    public IReadOnlyList<string> TagKeys => TagKey == null ? Array.Empty<string>()
+        : CrossedTag == null ? new[] { TagKey } : new[] { TagKey, Sim.CardTabs.KeyOf(Type, crossed: true, Shows) };
 
     /// <summary>In fights: an on-card (or potion) tab or a tracker row.</summary>
     public bool InFights => Tag != null || Tracker != null;
@@ -104,11 +112,11 @@ public static class SettingsCatalog
     private const string Crossed = CrossedPrefix;
 
     /// <summary>The tab keys that are off until you turn them on (SourceEntry.TagDefault, decision #153).</summary>
-    public static IReadOnlySet<string> TabsOffByDefault => _tabsOffByDefault ??= Sources.Where(source => !source.TagDefault && source.TagKey != null).Select(source => source.TagKey!).ToHashSet();
+    public static IReadOnlySet<string> TabsOffByDefault => _tabsOffByDefault ??= Sources.Where(source => !source.TagDefault).SelectMany(source => source.TagKeys).ToHashSet();
     private static HashSet<string>? _tabsOffByDefault;
 
     /// <summary>What a class's Proc Tags row shows of its bonus (SourceEntry.Shows, decision #244); the default for a class with no such row.</summary>
-    public static Sim.TabShows ShowsOf(string type) => (_shows ??= Sources.Where(source => source.TagPrefix == "proc:" && source.Tag != null && source.Facet == null)
+    public static Sim.TabShows ShowsOf(string type) => (_shows ??= Sources.Where(source => source.TagPrefix == "proc:" && source.Tag != null)
         .ToDictionary(source => source.Type, source => source.Shows, StringComparer.Ordinal)).TryGetValue(type, out var shows) ? shows : Sim.TabShows.Default;
     private static Dictionary<string, Sim.TabShows>? _shows;
 
@@ -177,9 +185,8 @@ public static class SettingsCatalog
         new(nameof(SelfFormingClay), SourceGroup.Relic, "Plays that make you lose HP (their cost, or enemy Thorns past your block)"),
         new(nameof(DemonTongue), SourceGroup.Relic, "Plays that make you lose HP (their cost, or enemy Thorns past your block): first time this turn"),
         new(nameof(EmotionChip), SourceGroup.Relic, "Plays that make you lose HP (their cost, or enemy Thorns past your block)"),
-        new(nameof(RedSkull), SourceGroup.Relic, "Plays that take you to its threshold (half your max HP) or below: its Strength", "In fights: HP you still need to lose to reach its threshold; active at or below it", Shows: Sim.TabShows.Default | Sim.TabShows.CrossedOwnKey),
-        new(nameof(RedSkull), SourceGroup.Relic, Crossed + "plays that heal you past its threshold while its Strength is on (gives up its Strength)",
-            Facet: Sim.CardTabs.CrossedFacet),
+        new(nameof(RedSkull), SourceGroup.Relic, "Plays that take you to its threshold (half your max HP) or below: its Strength", "In fights: HP you still need to lose to reach its threshold; active at or below it",
+            Shows: Sim.TabShows.Default | Sim.TabShows.CrossedOwnKey, CrossedTag: "plays that heal you past its threshold while its Strength is on (gives up its Strength)"),
         new(nameof(MeatOnTheBone), SourceGroup.Relic, Tag: null, "In fights: HP you still need to lose to reach its threshold, and its heal after the fight; only while that leaves you higher than now; active at or below it"),
         new(nameof(BrilliantScarf), SourceGroup.Relic, Tag: null, "Cards this turn, toward the free one"),
         new(nameof(VelvetChoker), SourceGroup.Relic, Tag: null, "Plays left this turn; red at 1"),
@@ -391,7 +398,7 @@ public static class SettingsCatalog
     {
         _knownKeys ??= CardTabs.Select(tabEntry => tabEntry.Key)
             .Concat(TabGroups.Select(tabEntry => tabEntry.Key))
-            .Concat(Sources.Where(sourceEntry => sourceEntry.TagKey != null).Select(sourceEntry => sourceEntry.TagKey!))
+            .Concat(Sources.SelectMany(sourceEntry => sourceEntry.TagKeys))
             // Run Reminders keep their switches in the same store (one per place); not card tabs, so not under "Other".
             .Concat(Sources.SelectMany(sourceEntry => Enum.GetValues<SpireQoL.Data.ReminderPlace>()
                 .Where(reminderPlace => sourceEntry.Reminder(reminderPlace) != null).Select(reminderPlace => SpireQoL.Data.ChoiceReminders.Key(reminderPlace, sourceEntry.Type))))
@@ -414,8 +421,8 @@ public static class SettingsCatalog
         {
             if (!tracked.Contains(spec.TypeName)) log.Warn($"settings menu: power tracker {spec.TypeName} isn't in SettingsCatalog");
         }
-        // One row per place a source shows: its tag (by its key, a facet's own), its tracker row, its reminders.
-        var dupes = Sources.GroupBy(sourceEntry => (sourceEntry.Type, sourceEntry.TagPrefix, sourceEntry.Facet)).Where(sameRow => sameRow.Count() > 1).Select(sameRow => sameRow.Key.Type)
+        // One row per place a source shows: its tags (a crossed tag's own key on the same row), its tracker row, its reminders.
+        var dupes = Sources.GroupBy(sourceEntry => (sourceEntry.Type, sourceEntry.TagPrefix)).Where(sameRow => sameRow.Count() > 1).Select(sameRow => sameRow.Key.Type)
             .Concat(Sources.Where(sourceEntry => sourceEntry.Tracker != null).GroupBy(sourceEntry => sourceEntry.Type).Where(sameType => sameType.Count() > 1).Select(sameType => sameType.Key)).ToList();
         if (dupes.Count > 0) log.Warn($"settings menu: duplicate catalog rows {string.Join(", ", dupes)}");
     }
