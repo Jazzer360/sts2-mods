@@ -1284,17 +1284,20 @@ public static partial class SimEngine
     /// <summary>
     /// After a damage landed on a player (their HP already lower): AfterDamageGiven and AfterDamageReceived (Beating Remnant counts, Flame Barrier and
     /// Reflect hit back...), told of the player's result whatever it came to: CreatureCmd.Damage tells every result, one Wuppy, Osty or the HP-loss
-    /// pipeline left at 0 included (its results loop). The fight's log has it already (RecordDamageReceived).
+    /// pipeline left at 0 included (its results loop), but AfterDamageReceived of one that killed them. The fight's log has it already (RecordDamageReceived).
     /// </summary>
     /// <param name="hpLost">The HP their result took (its UnblockedDamage), told to Hook.AfterCurrentHpChanged first.</param>
-    private static void PlayerDamaged(SimState state, int player, int? dealer, SimProps props, int blocked, int lost, SimCard? card, bool fullyBlocked, int hpLost)
+    /// <param name="killed">The result took them from above 0 to 0 (its WasTargetKilled; a death held back too, at 0 until CreatureCmd.Kill heals
+    /// them): it isn't told to AfterDamageReceived (CreatureCmd.Damage: !WasTargetKilled || !IsDead, else they're among the killed), on both branches.</param>
+    private static void PlayerDamaged(SimState state, int player, int? dealer, SimProps props, int blocked, int lost, SimCard? card, bool fullyBlocked, int hpLost, bool killed = false)
     {
         RecordAttackResult(state, player, lost);
         var listeners = Listeners(state);
         if (listeners.Count == 0) return;
         TellHpChanged(state, player, -hpLost);
-        var hit = new DamageEvent(dealer, player, props, card, blocked + lost, blocked, lost, Killed: false, fullyBlocked);
+        var hit = new DamageEvent(dealer, player, props, card, blocked + lost, blocked, lost, Killed: killed, fullyBlocked);
         foreach (var (model, o) in listeners) model.AfterDamageGiven(state, o, hit);
+        if (killed) return;
         foreach (var (simModel, o) in Listeners(state)) simModel.AfterDamageReceived(state, o, hit);
     }
 
@@ -1385,6 +1388,8 @@ public static partial class SimEngine
         if (!unblockable) simPlayer.Through += through - toOsty;
         // The HP the player's result took (its UnblockedDamage: no more than they had; all of it where their HP isn't known).
         var hpLost = simPlayer.Hp == int.MaxValue || simPlayer.Died ? lost : Math.Min(lost, Math.Max(0, simPlayer.Hp));
+        // Its result took them to 0 (Creature.LoseHpInternal's killed: above 0 before, the loss at least that), where their HP is followed.
+        var killed = !state.Forecasting && simPlayer.Hp != int.MaxValue && !simPlayer.Died && simPlayer.HeldBackDeathsToTell == 0 && simPlayer.Hp > 0 && lost >= simPlayer.Hp;
         Lose(state, player, lost);
         TellHpLoss(state, new HpLossNotes(null, hpLoss.OverkillAfterOsty));
         if (unblockable) state.MutablePlayer(player).UnblockableTaken += lost;
@@ -1399,7 +1404,7 @@ public static partial class SimEngine
         if (redirect && !ostyFirst) RecordOstyHit(state, player, props, toOsty);
         if (ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
         // DamageResult.WasFullyBlocked: not Unblockable, block before it or block that took some, no HP lost past the pipeline (Osty's when he takes it).
-        PlayerDamaged(state, player, dealer, props, blocked, lost, card, fullyBlocked: !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0, hpLost);
+        PlayerDamaged(state, player, dealer, props, blocked, lost, card, fullyBlocked: !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0, hpLost, killed);
         if (preBlock != Who.None) PetDamaged(state, preBlock, dealer, props, card, toPreBlock, preBlockKilled);
         if (redirect && !ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
         // The death the damage brought (one Fairy in a Bottle or Lizard Tail holds back too): told as the damage ends (CreatureCmd.Kill after its

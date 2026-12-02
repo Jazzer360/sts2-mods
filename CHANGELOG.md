@@ -23,6 +23,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed
+- A hit that kills you, or takes you to 0 before Fairy in a Bottle or Lizard Tail saves you, no longer sets off what reacts to the damage you take, as in the game: Flame Barrier and Reflect don't hit back on it, Centennial Puzzle doesn't draw.
 - Your Thorns, Flame Barrier or Reflect killing an Infested Phrog Parasite or a Gremlin Merc during its own attack, as the last enemy, keeps the fight going with the creatures its death brings in, as in the game: the prediction took the fight as won. What a death in the enemies' turn sets off now comes before the next enemy moves.
 - Multiplayer: a hit back's kill during an enemy's hit that has already killed a player is told before that player's death, as in the game, so their Compost still gives the living its energy. Dead while a teammate lives, you get no Beacon of Hope block in Incoming Damage.
 - Multiplayer: a teammate who covers you (Intercept) or guards you (Tank) and dies in the enemies' turn takes the cover with them, so Incoming Damage counts the hits after their death on you in full (it kept you covered). Intercept and Tank going also take back the cover they gave, as the game does.
