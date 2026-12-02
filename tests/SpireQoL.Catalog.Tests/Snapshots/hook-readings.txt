@@ -76,7 +76,7 @@ power ExplosivePower: AfterDeath: read
 power ExtraTurnPower: AfterTakingExtraTurn: not run: as the extra turn it gave begins: past the simulation's horizon, which ends where the extra turn is decided | ShouldTakeExtraTurn: read
 power FastenPower: AfterModifyingBlockAmount: read | ModifyBlockAdditive: gap: tests Contains(cardSource.Tags, 2)
 power FeelNoPainPower: AfterCardExhausted: read
-power FeralPower: AfterApplied: read | AfterModifyingCardPlayResultLocation: read | AfterSideTurnStart: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyCardPlayResultLocation: gap: the value resources.EnergyValue
+power FeralPower: AfterApplied: read | AfterModifyingCardPlayResultLocation: read | AfterSideTurnStart: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyCardPlayResultLocation: read
 power FlameBarrierPower: AfterDamageReceived: read | AfterSideTurnEnd: read
 power FlankingPower: AfterApplied: read | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power FlutterPower: AfterDamageReceived: read | ModifyDamageMultiplicative: read

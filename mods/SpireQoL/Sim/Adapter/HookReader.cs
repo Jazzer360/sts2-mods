@@ -3394,6 +3394,9 @@ public static class HookReader
                 // The play tested as there (cardPlay != null: Void Form's): a play hook is always given one.
                 case NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } when IsPlayHook(_hook):
                     return new HookConstant(1m);
+                // The card played is a copy a replay made (Feral's card.IsDupe, decision #455).
+                case QueryValue { Name: "IsDupe", Of: { } dupeOf } when IsPlayCard(dupeOf):
+                    return new HookFactValue(HookFact.CardDupe);
                 // The card played can still be upgraded (Razor Tooth's cardPlay.Card.IsUpgradable).
                 case QueryValue { Name: "IsUpgradable", Of: { } upgradableOf } when IsPlayCard(upgradableOf):
                     return new HookFactValue(HookFact.CardUpgradable);
@@ -4014,6 +4017,11 @@ public static class HookReader
                 case var ownField when OwnPlainField(ownField) is { } fieldName:
                     return new HookField(fieldName);
                 case QueryValue { Name: "EnergyValue", Of: { } resources } when (resources is StoredValue stored ? stored.Value : resources) is QueryValue { Name: "Resources", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } }:
+                    return new HookFactValue(HookFact.CardEnergy);
+                // The energy the card played spent, as ModifyCardPlayResultLocation is given it (its ResourceInfo resources: Feral's resources.EnergyValue,
+                // decision #455): the play's, as cardPlay.Resources is.
+                case QueryValue { Name: "EnergyValue", Of: { } given } when Unstored(given) is ParameterValue { Name: "resources" } or NamedValue { Name: "resources" }
+                    && _hook == nameof(HookName.ModifyCardPlayResultLocation):
                     return new HookFactValue(HookFact.CardEnergy);
                 // The stars the card played spent (cardPlay.Resources.StarsSpent: Black Hole's), each play of its card play the same.
                 case QueryValue { Name: "StarsSpent", Of: { } starsOf } when Unstored(starsOf) is QueryValue { Name: "Resources", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } } && IsPlayHook(_hook):

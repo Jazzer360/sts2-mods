@@ -79,9 +79,8 @@ public static class SimReaders
                 amount = Math.Max(1, amount);
                 break;
             case nameof(SurroundedPower): data = Sts2State.Private<object?>(power, "Facing", fallback: null)?.ToString() == "Left" ? Models.SurroundedPower.FacingLeft : Models.SurroundedPower.FacingRight; break;
-            // Counters the proc models count down (the power's own number: DisplayAmount, or its CardsLeft value).
-            // Feral: its zeroCostAttacksPlayed (its own count: the model compares it with its amount, which more Feral raises).
-            case nameof(FeralPower): data = Sts2State.Private<object?>(power, "_internalData", fallback: null) is { } feral ? Sts2State.Private(feral, "zeroCostAttacksPlayed", fallback: 0) : Math.Max(0, power.Amount - power.DisplayAmount); break;
+            // Counters the proc models count down (the power's own number: DisplayAmount, or its CardsLeft value). Feral is read from its code (decision
+            // #455): its zeroCostAttacksPlayed is its own data's field, read as a read model's are.
             case nameof(WitheringPresencePower): data = Math.Max(1, Sts2State.Var(power, "CardsLeft", fallback: 5)); break;
         }
         // A power read from its code that asks who applied it (base.Applier: Constrict's AfterDeath) keeps its applier as its Data (decision #195).

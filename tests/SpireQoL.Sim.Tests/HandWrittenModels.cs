@@ -2860,3 +2860,38 @@ public sealed class CoveredPower : SimModel
     /// <summary>Intercept's count of the creatures it covers (its own data's coveredCreatures.Count, its read model's state).</summary>
     public static readonly string CoveredCount = PowerId.Intercept.Name + ".Data.coveredCreatures.Count";
 }
+
+// ---- round seventy-three: the play's energy and a replay's copy in ModifyCardPlayResultLocation (Sim/Models/ProcPowerModels.cs), deleted 2026-12-02
+
+/// <summary>
+/// FeralPower (Data: its zeroCostAttacksPlayed). ModifyCardPlayResultLocation, decided once before a card play's plays: an Attack its
+/// owner plays for 0 energy (not a copy) goes back to the top of their hand while fewer than its amount came back this turn;
+/// AfterModifyingCardPlayResultLocation counts it and flashes. A new Feral starts its count at the 0-cost Attacks its owner started this
+/// turn (AfterApplied: the fight's log, decision #191); more Feral on it only raises its amount (PowerCmd.Apply).
+/// </summary>
+public sealed class FeralPower : ProcModel
+{
+    /// <summary>FeralPower.AfterApplied's question: CardPlayStartedEntry, this turn, its owner's, an Attack, Resources.EnergyValue == 0.</summary>
+    public static readonly HistoryQuery FreeAttacksStarted =
+        new(HistoryKind.CardPlayStarted, HistoryScope.ThisTurn, HistoryWhose.Owner) { Details = HistoryDetail.ZeroEnergy, CardType = SimCardType.Attack };
+
+    public override IReadOnlyList<HistoryQuery> History => new[] { FreeAttacksStarted };
+
+    public override void AfterApplied(SimState state, int owner, int applier, int amount)
+    {
+        if (SimEngine.HistoryCount(state, owner, FreeAttacksStarted) is { } started) Set(state, owner, Amount(state, owner), started);
+        else state.Unmodelled ??= SimEngine.HistoryUnknown;
+    }
+
+    public override SimResultLocation ModifyCardPlayResultLocation(SimState state, int owner, SimCardPlay play, SimResultLocation location)
+    {
+        if (!Mine(play, owner) || play.Card.Type != SimCardType.Attack || play.Card.Energy > 0 || play.Card.Dupe) return location;
+        return Data(state, owner) >= Amount(state, owner) ? location : SimResultLocation.HandTop;
+    }
+
+    public override void AfterModifyingCardPlayResultLocation(SimState state, int owner, SimCardPlay play, SimResultLocation location)
+    {
+        Set(state, owner, Amount(state, owner), Data(state, owner) + 1);
+        Fire(state, owner);
+    }
+}

@@ -208,6 +208,9 @@ public class ReadModelParityTests
         // HardenedShellPower: the HP it can still lose this turn, which the hand-written model kept as its Data (the adapter's DisplayAmount: its
         // amount less its data's damageReceivedThisTurn): 2 of the board's 3 left, 1 taken.
         [PowerId.HardenedShell.Name] = (2, new[] { ("Data.damageReceivedThisTurn", 1) }),
+        // FeralPower: the 0-energy Attacks it sent back this turn (its data's zeroCostAttacksPlayed), which the hand-written model kept as its Data:
+        // 1 of the board's 3 used.
+        [PowerId.Feral.Name] = (1, new[] { ("Data.zeroCostAttacksPlayed", 1) }),
     };
 
     /// <summary>

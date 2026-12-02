@@ -67,12 +67,6 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "FeralPower",
-    "Why": "FeralPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart, which its hand-written model doesn\u0027t answer",
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
     "Name": "FurnacePower",
     "Why": "FurnacePower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: ForgeCmd.Forge isn\u0027t translated)",
     "ActsForAnEnemy": true,

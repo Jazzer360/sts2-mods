@@ -421,7 +421,7 @@ Beside the last number (the heart line when there is one): a skull when this mig
 | Calamity, Envenom, Concoct, Reaper Form, Monarch's Gaze | attacks (Envenom and Concoct: a hit that gets through block) (the simulator lowers each enemy's attack by the hits it takes; for a random-target attack, per branch) | trigger |
 | Juggling | your 3rd attack this turn | trigger |
 | Master Planner | skills | trigger (gains Sly) |
-| Feral | Attacks that spend 0 energy (not copies), while it has charges left this turn | trigger (returns to your hand; `FeralPower.ModifyCardPlayResultLocation`) |
+| Feral | Attacks that spend 0 energy (not copies), while it has charges left this turn | trigger (returns to your hand; `FeralPower.ModifyCardPlayResultLocation`, read from its code: decision #455) |
 | Nostalgia | Attacks and Skills while you've started fewer than its amount of them this turn (not ones that exhaust) | trigger (onto the top of your draw pile; `NostalgiaPower.ModifyCardPlayResultLocation`) |
 | Monologue, The Sealed Throne | every card | trigger |
 | Pale Blue Dot | your 5th card this turn | trigger |

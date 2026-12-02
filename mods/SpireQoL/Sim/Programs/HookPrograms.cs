@@ -280,6 +280,8 @@ public enum HookFact
     CardType,
     /// <summary>The card played is Ethereal (its Keywords contain Ethereal).</summary>
     CardEthereal,
+    /// <summary>The card played is a copy a replay made (CardModel.IsDupe: decision #455, Feral's test), as SimCard.Dupe has it.</summary>
+    CardDupe,
     /// <summary>The card played can still be upgraded (cardPlay.Card.IsUpgradable: Razor Tooth's test), as the plays before left it.</summary>
     CardUpgradable,
     /// <summary>The card played's affliction is the class named in Of (cardPlay.Card.Affliction is Galvanized: SimCard.Affliction, by name).</summary>

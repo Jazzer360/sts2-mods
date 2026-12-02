@@ -105,9 +105,6 @@ public class HookWriteTests
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> HandWrittenDrops = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["FeralPower.ModifyCardPlayResultLocation: store pileType"] = "a field of the location it returns, set on its copy: read with its returns (ProgramReader.ReadReturnedWays), and hand-written for its play's energy (resources.EnergyValue)",
-        ["FeralPower.ModifyCardPlayResultLocation: store position"] = "a field of the location it returns, set on its copy: read with its returns, as pileType",
-        ["FeralPower.ModifyCardPlayResultLocation: store player"] = "a field of the location it returns, set on its copy: read with its returns, as pileType",
         ["PhantomBladesPower.TryModifyKeywordsInCombat: data Add"] = "Retain added to the keywords a Try hook is given: no read model runs TryModifyKeywordsInCombat (a Shiv's keywords are read live)",
         ["PhantomBladesPower.AfterApplied: changes CardModel.InvokeKeywordsChanged"] = "it only tells its Shivs their keywords changed, for the card's looks: nothing a fight reads",
         ["PhantomBladesPower.AfterRemoved: changes CardModel.InvokeKeywordsChanged"] = "it only tells its Shivs their keywords changed, for the card's looks: nothing a fight reads",

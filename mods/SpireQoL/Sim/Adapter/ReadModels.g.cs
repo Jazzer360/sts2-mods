@@ -130,6 +130,7 @@ public static partial class ReadModels
         PowerId.FeedingFrenzy.Name,
         PowerId.FeelNoPain.Name,
         RelicId.FencingManual.Name,
+        PowerId.Feral.Name,
         RelicId.Fertilizer.Name,
         RelicId.FestivePopper.Name,
         PowerId.FlameBarrier.Name,

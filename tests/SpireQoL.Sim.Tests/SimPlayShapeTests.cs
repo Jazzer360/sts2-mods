@@ -14,6 +14,9 @@ public class SimPlayShapeTests
     private static readonly HistoryQuery FreeAttacksStarted =
         new(HistoryKind.CardPlayStarted, HistoryScope.ThisTurn, HistoryWhose.Owner) { Details = HistoryDetail.ZeroEnergy, CardType = SimCardType.Attack };
 
+    /// <summary>The 0-energy Attacks Feral sent back this turn: its own data's zeroCostAttacksPlayed (read from its code, decision #455).</summary>
+    private static readonly string FeralUsed = PowerId.Feral.Name + ".Data.zeroCostAttacksPlayed";
+
     /// <summary>EchoFormPower.ModifyCardPlayCount's question: plays its owner started this turn, first of their series.</summary>
     private static readonly HistoryQuery FirstPlaysStarted =
         new(HistoryKind.CardPlayStarted, HistoryScope.ThisTurn, HistoryWhose.Owner) { Details = HistoryDetail.FirstInSeries };
@@ -76,7 +79,7 @@ public class SimPlayShapeTests
         var after = After(state, FreeAttack(), FeralCard(), FreeAttack());
         Assert.Equal(4, after.You.HandCount); // 5, the Attack back, Feral gone, the Attack back
         Assert.Equal(2, after.You.Powers[PowerId.Feral]);
-        Assert.Equal(2, after.You.Powers.DataOf(PowerId.Feral));
+        Assert.Equal(2, SimEngine.FieldsOf(after, Who.You)[FeralUsed]);
     }
 
     [Fact]
@@ -87,7 +90,7 @@ public class SimPlayShapeTests
         state.You.Powers = state.You.Powers.With(PowerId.Feral, amount: 2, data: 0);
         var after = After(state, FreeAttack(plays: 2));
         Assert.Equal(5, after.You.HandCount);
-        Assert.Equal(1, after.You.Powers.DataOf(PowerId.Feral));
+        Assert.Equal(1, SimEngine.FieldsOf(after, Who.You)[FeralUsed]);
         // The second charge is still there for the next one.
         Assert.Equal(5, After(state, FreeAttack(plays: 2), FreeAttack()).You.HandCount);
     }

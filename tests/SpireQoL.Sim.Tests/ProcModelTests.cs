@@ -278,7 +278,10 @@ public class ProcModelTests
     {
         var free = new SimCard("Claw", SimCardType.Attack) { Energy = 0 };
         Assert.True(One(Power(State(), PowerId.Feral, amount: 1, data: 0), Play(free, target: 0, plays: 1, Attack(baseDamage: 1))).Fired.Has("FeralPower"));
-        Assert.False(One(Power(State(), PowerId.Feral, amount: 1, data: 1), Play(free, target: 0, plays: 1, Attack(baseDamage: 1))).Fired.Has("FeralPower"));
+        // Its charge used this turn: its own data's zeroCostAttacksPlayed (read from its code, decision #455).
+        var used = Power(State(), PowerId.Feral, amount: 1);
+        SimEngine.SetField(used, Who.You, PowerId.Feral.Name + ".Data.zeroCostAttacksPlayed", value: 1);
+        Assert.False(One(used, Play(free, target: 0, plays: 1, Attack(baseDamage: 1))).Fired.Has("FeralPower"));
         Assert.False(One(Power(State(), PowerId.Feral, amount: 1, data: 0), Play(free with { Dupe = true }, target: 0, plays: 1, Attack(baseDamage: 1))).Fired.Has("FeralPower"));
 
         var state = Power(State(), PowerId.Nostalgia, amount: 1);

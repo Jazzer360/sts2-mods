@@ -95,21 +95,18 @@ public class HistoryQuestionTests
     [MemberData(nameof(Branches))]
     public void EachModelsQuestionsAreItsGameCodes(string branch)
     {
-        // A model that reads the ledger (Feral's AfterApplied, Echo Form's ModifyCardPlayCount) declares its questions; each is one its game
-        // class's code asks, read and translated from that code on each branch.
+        // A model that reads the ledger declares its questions; each is one its game class's code asks, read and translated from that code on each
+        // branch. Every model that asks one is read from its code now (Feral the last: decision #455), its questions its code's, read; a hand-written
+        // model asking one again is held to its code here.
         if (!File.Exists(PathOf(branch))) return;
         var code = BranchCode.Of(PathOf(branch));
         var models = code.Models().GroupBy(type => type.Name).ToDictionary(group => group.Key, group => group.First());
-        var checkedModels = 0;
         foreach (var name in SimModels.Names)
         {
             if (SimModels.Get(name) is not { History.Count: > 0 } model || !models.TryGetValue(name, out var type)) continue;
             var asked = ProgramReader.HistoryQueries(type, code.Read).SelectMany(found => HistoryQueryReader.Read((QueryValue)found.Query, code.EnumName).Counted).ToList();
             foreach (var query in model.History) Assert.True(asked.Contains(query), $"{name} asks {query}; its code asks {string.Join(", ", asked)}");
-            checkedModels++;
         }
-        // Fewer as models are read from their code (Echo Form is: its questions are its code's, read).
-        Assert.True(checkedModels >= 1);
     }
 
 }
