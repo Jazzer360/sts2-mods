@@ -147,7 +147,8 @@ machinery.)
 A run is the play, the end of your turn, the enemies' turn start, the enemy turn, then the enemies' turn end. The enemies' turn start
 (`SimEngine.EnemyTurnStart`, CombatManager.StartTurn) runs every listener's BeforeSideTurnStart, AfterSideTurnStart and
 AfterSideTurnStartLate, its participants the living enemies, in the game's listener order: Hardened Shell's budget resets, each
-enemy's poison ticks (PoisonPower read from its code: a damage per tick, TriggerCount of them), then the enemies move. The
+enemy's poison ticks (PoisonPower read from its code: a damage per tick, TriggerCount of them), then the enemies move, each move step by step (`SimEngine.RunMove`): what a step or a hit set off where hooks
+can't branch runs before its next one, the move stopped there (`SimState.MoveStoppedAt`) and going on once that has run (decision #465). The
 enemies' turn end (`SimEngine.EnemyTurnEnd`, decision #302) runs every listener's turn's-end hooks with the enemies' side ending: a read
 model's code tests the side and the participants itself (`HookFact.EnemiesTurn`, `CreatureOnEndingSide`, `TakesPart`: Weak, Vulnerable
 and Frail tick down, a debuff new on the players' side skipping its first tick as PowerCmd.Apply marks it, `SimState.TickSkips`), on the

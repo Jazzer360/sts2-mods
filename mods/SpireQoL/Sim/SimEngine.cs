@@ -933,8 +933,17 @@ public static partial class SimEngine
         RecordAttackResult(state, enemy.Id, toHp);
         if (props.IsPoweredAttack() && dealer is Who.You or Who.YourOsty) BiggestHit(state, hit.Total);
         var result = new DeferredHit(enemy, hit, blockBroken, dealer);
-        if (deferred != null) deferred.Add(result);
-        else AfterTheHit(state, result);
+        // Its kill waits for the damage's end (CreatureCmd.Kill after the results loop): one with several targets is raised by its caller for them all.
+        if (deferred != null)
+        {
+            if (hit.Killed) enemy.KilledInDamage = state.DamagesRunning;
+            deferred.Add(result);
+            return toHp;
+        }
+        state.DamagesRunning++;
+        if (hit.Killed) enemy.KilledInDamage = state.DamagesRunning;
+        AfterTheHit(state, result);
+        state.DamagesRunning--;
         return toHp;
     }
 
@@ -2340,8 +2349,8 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Enemies react to an ally's death as it happens (AfterDeath): Ravenous is stunned (and gains
-    /// Strength for later turns), Crab Rage gains Strength (its hits) and block, once.
+    /// The enemies' deaths not yet told, each told its AfterDeath (Crab Rage, Ravenous, Stock...) in the fight's order, the players' first; one a damage still
+    /// running killed waits for that damage's end (SimState.DamagesRunning: CreatureCmd.Kill after its results loop), as a player's does.
     /// </summary>
     private static void AllyDeaths(SimState state)
     {
@@ -2357,7 +2366,10 @@ public static partial class SimEngine
             foreach (var dead in state.Enemies)
             {
                 if (dead.Alive || dead.DeathHandled || !dead.StartedAlive) continue;
+                // One a damage still running killed: that damage takes it as it ends (SimState.DamagesRunning).
+                if (dead.KilledInDamage > 0 && dead.KilledInDamage <= state.DamagesRunning) continue;
                 dead.DeathHandled = true;
+                dead.KilledInDamage = 0;
                 handled = true;
                 if (!PowersOf(state, dead.Id).Has(PowerId.Minion)) mainDied = true;
                 // Hook.ShouldCreatureBeRemovedFromCombatAfterDeath, asked as it dies (CreatureCmd.Kill, before AfterDeath): a listener may keep it in the fight. A
@@ -2449,8 +2461,8 @@ public static partial class SimEngine
 
     /// <summary>
     /// The enemies' turn (CombatManager.ExecuteEnemyTurn): it opens (TheirTurnOpens), then each enemy moves in turn (EnemiesMove). What a death or a
-    /// hit set off where hooks can't branch (the creatures a death adds, a card event: SimState.HasPending) runs once the move it came in is over, before
-    /// the next enemy moves (DrainPending, a branch for each way it can go), as the game runs it inside that move; then the turn goes on from there.
+    /// hit set off where hooks can't branch (the creatures a death adds, a card event: SimState.HasPending) runs once the step or the hit it came in is
+    /// over, before the move goes on (DrainPending, a branch for each way it can go: SimState.MoveStoppedAt), as the game runs it inside that step.
     /// </summary>
     private static void EnemyTurn(BranchSet branches)
     {
@@ -2501,8 +2513,9 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The enemies move in turn from SimState.EnemyTurnNext, each as its code runs its move; it stops before the next once a move set off what waits
-    /// for the move to be over (SimState.HasPending), and goes on from there once that has run (EnemyTurn).
+    /// The enemies move in turn from SimState.EnemyTurnNext, each as its code runs its move (<see cref="RunMove"/>). A step or a hit of a move that set
+    /// off what can't run where hooks can't branch (SimState.HasPending: the creatures a death adds, a card event, a power's AfterPowerAmountChanged)
+    /// stops the move there (SimState.MoveStoppedAt), and it goes on from that place once that has run (EnemyTurn), as the game runs it inside the step.
     /// </summary>
     private static void EnemiesMove(SimState state)
     {
@@ -2510,174 +2523,27 @@ public static partial class SimEngine
         var poisoned = state.PoisonedAtTheirTurnStart;
         for (var index = state.EnemyTurnNext; ; index++)
         {
-            if (state.HasPending)
+            // A move that stopped for what it set off goes on from where it stopped, its checks made as it started.
+            var place = state.MoveStoppedAt;
+            state.MoveStoppedAt = null;
+            if (place == null)
             {
+                if (state.HasPending)
+                {
+                    state.EnemyTurnNext = index;
+                    return;
+                }
+                if (index >= state.EnemiesActing) break;
+                if (!MoveStarts(state, state.Enemies[index], poisoned)) continue;
+            }
+            var enemy = state.Enemies[index];
+            if (RunMove(state, enemy, place) is { } stopped)
+            {
+                state.MoveStoppedAt = stopped;
                 state.EnemyTurnNext = index;
                 return;
             }
-            if (index >= state.EnemiesActing) break;
-            var enemy = state.Enemies[index];
-            if (poisoned != null && Array.IndexOf(poisoned, enemy.Id) >= 0) continue;
-            if (!enemy.Alive)
-            {
-                enemy.DiedBeforeActing = true;
-                if (HitCount(enemy) > 0) state.SkippedEndOfTurn++;
-                // Dead and kept in the fight, it takes its turn all the same (decision #431: CombatManager.ExecuteEnemyTurn, every enemy in it): its
-                // move read (Decimillipede's Reattach), its heal bringing it back.
-                if (!enemy.KeptDead || enemy.Move == null) continue;
-            }
-            // A projected turn's move that isn't read from its code (decision #304): what it does isn't followed, so the branch is unknown from here.
-            if (enemy.MoveUnknown is { } unknownMove && !enemy.Stunned)
-            {
-                state.Unmodelled ??= unknownMove;
-                continue;
-            }
-            // One the forecast doesn't give it (past its first random pick): it isn't certain, so it isn't counted (decision #308).
-            if (enemy.MoveNotForecast && !enemy.Stunned) continue;
-            // A stunned enemy makes the stunned move: its code when its stun gave one (Slumbering Beetle's WakeUpMove taking its Plating), else nothing;
-            // stunned on the board, its move read is the stunned one (SimEnemy.MoveIsStunned: Bowlbug Rock's Dizzy), made as any move is.
-            if (enemy.Stunned && !(enemy.MoveIsStunned && enemy.StunnedMove == null))
-            {
-                if (enemy.StunnedMove is { } stunnedMove && !FightEnding(state, enemy.Id))
-                {
-                    var after = stunnedMove.Run(state, enemy.Id).ToList();
-                    if (after.Count != 1 || !ReferenceEquals(after[0], state)) state.Unmodelled ??= $"{enemy.Name}'s stunned move branches, which the enemy turn doesn't follow";
-                }
-                continue;
-            }
-            if (HitCount(enemy) == 0 && enemy.Move == null) continue;
-            // Its move runs (MonsterModel.PerformMove's IsPerformingMove): killed during it, its powers listen to the move's end on beta.
-            state.PerformingMove = enemy.Id;
-
-            var landed = 0;
-            var hitsLanded = 0;
-            // One player takes one hit (CreatureCmd.Damage of each living player: decision #93), through the one damage on a player (Lands):
-            // Thorns before it lands, Wuppy, block, Osty, HP, then Flame Barrier and Reflect, each read from its code, hitting the enemy back
-            // through the damage on it (its block this turn, the read caps, the HP-loss pipeline, its damage hooks). Yours also feeds the breakdown.
-            void TakesHit(int player, int amount)
-            {
-                var hit = Lands(state, label: null, player, amount, SimProps.Move, enemy.Id, card: null);
-                if (player != Who.You) return;
-                landed += hit.Amount;
-                hitsLanded++;
-            }
-            // A teammate takes each hit in their turn order (CreatureCmd.Damage over every living player: a hit still reaches
-            // everyone even if one player's Thorns kills the attacker during it), through the game's damage math for them.
-            void TeammateTakesHit(int teammateIndex, int hitIndex, int mine)
-            {
-                if (state.Teammates[teammateIndex].Hp <= 0) return;
-                var amount = enemy.Intent != null ? IntentDamage(state, enemy, hitIndex, Who.Teammate(teammateIndex))
-                    : teammateIndex < enemy.TeammateHits.Count && hitIndex < enemy.TeammateHits[teammateIndex].Count ? enemy.TeammateHits[teammateIndex][hitIndex] : mine;
-                TakesHit(Who.Teammate(teammateIndex), amount);
-            }
-            var players = state.PlayerIds;
-            // Its attack (AttackCommand.Execute): none at all once it's dead; else Hook.BeforeAttack, its hits until it dies (CreatureCmd.Damage
-            // of a dead dealer deals nothing), Hook.AfterAttack (an enemy's Vigor keeps the attack and is spent by it). A monster's attack has no
-            // card (no ModelSource) and its props are a Move.
-            void Attack(int firstHit, int hits)
-            {
-                AttackInfo? attack = null;
-                if (enemy.Alive)
-                {
-                    state.AttackSerial++;
-                    state.CurrentAttack = state.AttackSerial;
-                    state.AttackResults = null;
-                    attack = new AttackInfo(state.AttackSerial, enemy.Id, SimProps.Move, Card: null);
-                    EnemyAttackHook(state, nameof(SimModel.BeforeAttack), attack);
-                }
-                for (var hit = firstHit; hit < Math.Min(firstHit + hits, HitCount(enemy)); hit++)
-                {
-                    // The hit on you: the intent through the damage pipeline as it lands, or the final number.
-                    var perHit = enemy.Intent != null ? IntentDamage(state, enemy, hit, Who.You) : enemy.Hits[hit];
-                    if (!enemy.Alive)
-                    {
-                        state.CancelledHits++;
-                        continue;
-                    }
-                    state.CurrentHit = hit;
-                    if (enemy.ProjectedMove != null) LandsOnYou(state, enemy, perHit); // a projected turn's hit, for the forecast (decision #304)
-                    var outerDeaths = DamageOnEveryPlayerStarts(state);
-                    foreach (var player in players)
-                    {
-                        if (player == Who.You) TakesHit(player, perHit);
-                        else TeammateTakesHit(Who.TeammateIndex(player), hit, perHit);
-                    }
-                    // The players this hit killed die once it's over (CreatureCmd.Damage's Kill after its results loop), after the deaths a damage it
-                    // set off brought (a hit back's kill): the next hit meets that.
-                    DamageOnEveryPlayerEnds(state, outerDeaths);
-                }
-                if (attack == null) return;
-                EnemyAttackHook(state, nameof(SimModel.AfterAttack), attack);
-                state.CurrentAttack = 0;
-                state.AttackResults = null;
-            }
-            if (enemy.Move == null) Attack(firstHit: 0, HitCount(enemy));
-            else
-            {
-                // Its move as its code runs it (decision #195, MonsterModel.PerformMove): each step in turn, to the move's end even when your
-                // Thorns killed it during its attack (nothing in PerformMove or PowerCmd.Apply stops there), while the fight goes on.
-                Dictionary<WhenAction, bool?>? askedAtStart = null;
-                void MoveActions(IReadOnlyList<SimAction> actions)
-                {
-                    foreach (var action in actions)
-                    {
-                        // The fight is ending (PowerCmd.Apply and the rest stop on CombatManager.IsEnding): no primary enemy alive and nothing
-                        // holding the end back (Stock on the Axebot your Thorns killed during its attack: its next Axebot comes in).
-                        if (FightEnding(state, enemy.Id)) return;
-                        switch (action)
-                        {
-                            case MoveAttackAction moveAttackAction: Attack(moveAttackAction.FirstHit, moveAttackAction.Hits); break;
-                            case MovePowerAction movePowerAction: MovePowers(state, enemy.Id, movePowerAction); break;
-                            case MoveBlockAction moveBlockAction:
-                                foreach (var to in moveBlockAction.To)
-                                {
-                                    if (state.Enemy(to) is not { Alive: true } gainer) continue;
-                                    gainer.MoveBlock += moveBlockAction.Amount;
-                                    gainer.Block += moveBlockAction.Amount;
-                                }
-                                break;
-                            // CreatureCmd.Stun of itself (Creature.StunInternal: nothing once it's dead): its next move is the stunned move.
-                            case MoveStunAction when enemy.Alive: Stun(enemy); break;
-                            // CreatureCmd.Add of a creature its code names (decision #376): it joins now, after the turn's list of who acts.
-                            // One followed in the projection only (an HP among several, and no move this turn: Two-Tailed Rat's rat) joins nothing after a play.
-                            case MoveSpawnAction moveSpawnAction when !moveSpawnAction.ProjectionOnly || state.Forecasting: MoveSpawn(state, enemy, moveSpawnAction.Spawn, moveSpawnAction.AfterJoin); break;
-                            // HP, deaths, escapes and powers taken away, read from its code (decision #417).
-                            case MoveHealAction moveHealAction: foreach (var healed in moveHealAction.To) Heal(state, healed, moveHealAction.Amount); break;
-                            case MoveSetHpAction moveSetHpAction: MoveSetHp(state, moveSetHpAction); break;
-                            case MoveKillAction moveKillAction: KillEach(state, moveKillAction.To, enemy.Name); break;
-                            case MoveEscapeAction moveEscapeAction: Escape(state, moveEscapeAction.To); break;
-                            case MoveRemovePowerAction moveRemovePowerAction: foreach (var holder in moveRemovePowerAction.To) RemovePower(state, holder, moveRemovePowerAction.Power); break;
-                            // Every power but the classes its filter keeps (decision #423: Tough Egg's hatch), as they are now.
-                            case MoveRemovePowersAction moveRemovePowersAction: RemoveEveryPowerBut(state, moveRemovePowersAction); break;
-                            // A number of their own set on every enemy of a class (decision #416: Call for Backup's count), for the projection's later rolls.
-                            case MoveCounterOfEachAction moveCounterOfEachAction when state.Forecasting: MoveCounterOfEach(state, moveCounterOfEachAction); break;
-                            // A random pick of the creature it adds (decision #379) is a branch each before the turn (PickSpawns); one left here wasn't.
-                            // Outside a projection it adds nothing, as before it was read (a reviewed gap: the bot's HP is a roll the enemy turn's
-                            // one state doesn't branch on, and it makes no move this turn).
-                            case MovePickSpawnAction when state.Forecasting:
-                                state.Unmodelled ??= $"{enemy.Name}'s move adds a creature it picks at random on a test of its own, which the enemy turn doesn't branch on";
-                                break;
-                            // A property of its own its attack's damage reads (decision #337): only a projection has a later turn to read it.
-                            case MoveStoreAction moveStoreAction when state.Forecasting: MoveStore(state, enemy, moveStoreAction); break;
-                            // A test guarding only what the projection follows (Call for Backup's free slot, decision #416) isn't asked after a play.
-                            case WhenAction projected when !state.Forecasting && projected.Then.All(then => then is MoveSpawnAction { ProjectionOnly: true }): break;
-                            // A step on its own state (Bowlbug Rock's IsOffBalance: decision #271), asked of it as the step runs.
-                            case WhenAction whenAction:
-                                var holds = whenAction.AskedAtMoveStart && askedAtStart != null && askedAtStart.TryGetValue(whenAction, out var asked) ? asked
-                                    : Holds(state, whenAction.Condition, enemy.Id);
-                                if (holds == null) state.Unmodelled ??= $"{enemy.Name}'s move acts on a test the simulator can't tell";
-                                else if (holds.Value) MoveActions(whenAction.Then);
-                                break;
-                        }
-                    }
-                }
-                // The steps the code tested once before an earlier step changed what they test (WhenAction.AskedAtMoveStart): asked now, as the move starts.
-                foreach (var action in enemy.Move)
-                    if (action is WhenAction { AskedAtMoveStart: true } early) (askedAtStart ??= new Dictionary<WhenAction, bool?>(ReferenceEqualityComparer.Instance))[early] = Holds(state, early.Condition, enemy.Id);
-                MoveActions(enemy.Move);
-            }
             state.PerformingMove = null;
-            if (landed > 0) if (state.Log) state.Blockable.Add((hitsLanded > 1 ? $"{enemy.Name} ({hitsLanded} hits)" : enemy.Name, landed));
             // An enemy killed during the enemy turn (your Thorns, Flame Barrier or Reflect hitting back during its attack): its death hooks ran
             // as it died (the damage on it ends in CreatureCmd.Kill); any left run before the next enemy moves. Poison deaths ran theirs at the
             // turn's start, above.
@@ -2685,6 +2551,270 @@ public static partial class SimEngine
         }
         state.EnemyTurnNext = -1;
         state.PoisonedAtTheirTurnStart = null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="enemy"/> makes its move now: not one the turn's start killed, nor one dead since (unless kept in the fight with a move),
+    /// nor one whose move isn't followed. A stunned one makes its stunned move here. True: its move runs (SimState.PerformingMove set).
+    /// </summary>
+    private static bool MoveStarts(SimState state, SimEnemy enemy, int[]? poisoned)
+    {
+        if (poisoned != null && Array.IndexOf(poisoned, enemy.Id) >= 0) return false;
+        if (!enemy.Alive)
+        {
+            enemy.DiedBeforeActing = true;
+            if (HitCount(enemy) > 0) state.SkippedEndOfTurn++;
+            // Dead and kept in the fight, it takes its turn all the same (decision #431: CombatManager.ExecuteEnemyTurn, every enemy in it): its
+            // move read (Decimillipede's Reattach), its heal bringing it back.
+            if (!enemy.KeptDead || enemy.Move == null) return false;
+        }
+        // A projected turn's move that isn't read from its code (decision #304): what it does isn't followed, so the branch is unknown from here.
+        if (enemy.MoveUnknown is { } unknownMove && !enemy.Stunned)
+        {
+            state.Unmodelled ??= unknownMove;
+            return false;
+        }
+        // One the forecast doesn't give it (past its first random pick): it isn't certain, so it isn't counted (decision #308).
+        if (enemy.MoveNotForecast && !enemy.Stunned) return false;
+        // A stunned enemy makes the stunned move: its code when its stun gave one (Slumbering Beetle's WakeUpMove taking its Plating), else nothing;
+        // stunned on the board, its move read is the stunned one (SimEnemy.MoveIsStunned: Bowlbug Rock's Dizzy), made as any move is.
+        if (enemy.Stunned && !(enemy.MoveIsStunned && enemy.StunnedMove == null))
+        {
+            if (enemy.StunnedMove is { } stunnedMove && !FightEnding(state, enemy.Id))
+            {
+                var after = stunnedMove.Run(state, enemy.Id).ToList();
+                if (after.Count != 1 || !ReferenceEquals(after[0], state)) state.Unmodelled ??= $"{enemy.Name}'s stunned move branches, which the enemy turn doesn't follow";
+            }
+            return false;
+        }
+        if (HitCount(enemy) == 0 && enemy.Move == null) return false;
+        // Its move runs (MonsterModel.PerformMove's IsPerformingMove): killed during it, its powers listen to the move's end on beta.
+        state.PerformingMove = enemy.Id;
+        return true;
+    }
+
+    /// <summary>An enemy's move with none read: its intent's attack, every hit of it.</summary>
+    private static readonly SimAction[] WholeAttack = { new MoveAttackAction(FirstHit: 0, Hits: int.MaxValue) };
+
+    /// <summary>
+    /// One enemy's move as its code runs it (decision #195, MonsterModel.PerformMove), from its start or from where it stopped (<paramref name="from"/>):
+    /// each step in turn, to the move's end even when your Thorns killed it during its attack (nothing in PerformMove or PowerCmd.Apply stops there),
+    /// while the fight goes on. After a step, or a hit of its attack, that set off what waits (SimState.HasPending), it stops: the place to go on from
+    /// once that has run (the game runs it inside that step), or null once the move is over.
+    /// </summary>
+    private static MovePlace? RunMove(SimState state, SimEnemy enemy, MovePlace? from)
+    {
+        var landed = from?.Landed ?? 0;
+        var hitsLanded = from?.HitsLanded ?? 0;
+        var askedAtStart = from?.AskedAtStart;
+        // Where it stopped, while it hasn't got back there: the step at each depth (the last the one to go on with) and the attack's next hit (-1: none).
+        var resumePath = from?.Path;
+        var resumeHit = from?.NextHit ?? -1;
+        // Where it stops now: built as the stop returns through the steps it's inside, innermost first.
+        int[]? stoppedPath = null;
+        var stoppedHit = -1;
+        // One player takes one hit (CreatureCmd.Damage of each living player: decision #93), through the one damage on a player (Lands):
+        // Thorns before it lands, Wuppy, block, Osty, HP, then Flame Barrier and Reflect, each read from its code, hitting the enemy back
+        // through the damage on it (its block this turn, the read caps, the HP-loss pipeline, its damage hooks). Yours also feeds the breakdown.
+        void TakesHit(int player, int amount)
+        {
+            var hit = Lands(state, label: null, player, amount, SimProps.Move, enemy.Id, card: null);
+            if (player != Who.You) return;
+            landed += hit.Amount;
+            hitsLanded++;
+        }
+        // A teammate takes each hit in their turn order (CreatureCmd.Damage over every living player: a hit still reaches
+        // everyone even if one player's Thorns kills the attacker during it), through the game's damage math for them.
+        void TeammateTakesHit(int teammateIndex, int hitIndex, int mine)
+        {
+            if (state.Teammates[teammateIndex].Hp <= 0) return;
+            var amount = enemy.Intent != null ? IntentDamage(state, enemy, hitIndex, Who.Teammate(teammateIndex))
+                : teammateIndex < enemy.TeammateHits.Count && hitIndex < enemy.TeammateHits[teammateIndex].Count ? enemy.TeammateHits[teammateIndex][hitIndex] : mine;
+            TakesHit(Who.Teammate(teammateIndex), amount);
+        }
+        var players = state.PlayerIds;
+        // Its attack (AttackCommand.Execute): none at all once it's dead; else Hook.BeforeAttack, its hits until it dies (CreatureCmd.Damage
+        // of a dead dealer deals nothing), Hook.AfterAttack (an enemy's Vigor keeps the attack and is spent by it). A monster's attack has no
+        // card (no ModelSource) and its props are a Move. It goes on from hit fromHit of an attack under way (-1: it starts). True: it stopped
+        // after its BeforeAttack or a hit for what that set off (stoppedHit the next).
+        bool Attack(int firstHit, int hits, int fromHit)
+        {
+            AttackInfo? attack = null;
+            var start = firstHit;
+            if (fromHit >= 0)
+            {
+                start = fromHit;
+                if (state.CurrentAttack != 0) attack = new AttackInfo(state.CurrentAttack, enemy.Id, SimProps.Move, Card: null);
+            }
+            else if (enemy.Alive)
+            {
+                state.AttackSerial++;
+                state.CurrentAttack = state.AttackSerial;
+                state.AttackResults = null;
+                attack = new AttackInfo(state.AttackSerial, enemy.Id, SimProps.Move, Card: null);
+                EnemyAttackHook(state, nameof(SimModel.BeforeAttack), attack);
+                if (state.HasPending)
+                {
+                    stoppedHit = firstHit;
+                    return true;
+                }
+            }
+            var end = Math.Min(firstHit + hits, HitCount(enemy));
+            for (var hit = start; hit < end; hit++)
+            {
+                // The hit on you: the intent through the damage pipeline as it lands, or the final number.
+                var perHit = enemy.Intent != null ? IntentDamage(state, enemy, hit, Who.You) : enemy.Hits[hit];
+                if (!enemy.Alive)
+                {
+                    state.CancelledHits++;
+                    continue;
+                }
+                state.CurrentHit = hit;
+                if (enemy.ProjectedMove != null) LandsOnYou(state, enemy, perHit); // a projected turn's hit, for the forecast (decision #304)
+                var outerDeaths = DamageOnEveryPlayerStarts(state);
+                foreach (var player in players)
+                {
+                    if (player == Who.You) TakesHit(player, perHit);
+                    else TeammateTakesHit(Who.TeammateIndex(player), hit, perHit);
+                }
+                // The players this hit killed die once it's over (CreatureCmd.Damage's Kill after its results loop), after the deaths a damage it
+                // set off brought (a hit back's kill): the next hit meets that.
+                DamageOnEveryPlayerEnds(state, outerDeaths);
+                // What the hit set off runs before the next (inside the hit, in the game): a hit back's chain that kills the attacker ends its attack.
+                if (state.HasPending)
+                {
+                    stoppedHit = hit + 1;
+                    return true;
+                }
+            }
+            if (attack == null) return false;
+            EnemyAttackHook(state, nameof(SimModel.AfterAttack), attack);
+            state.CurrentAttack = 0;
+            state.AttackResults = null;
+            return false;
+        }
+        // The steps of one list (the move's, or those of a test that held, at the depth given), from where it stopped when that's in it. True: it
+        // stopped (stoppedPath, stoppedHit).
+        bool MoveActions(IReadOnlyList<SimAction> actions, int depth)
+        {
+            var start = 0;
+            // The step it starts at is one it stopped inside (a test that held, an attack's hits), or the next to start.
+            var inside = false;
+            if (resumePath != null)
+            {
+                start = resumePath[depth];
+                inside = depth < resumePath.Length - 1 || resumeHit >= 0;
+                if (!inside) resumePath = null;
+            }
+            for (var index = start; index < actions.Count; index++)
+            {
+                var action = actions[index];
+                if (inside && index == start)
+                {
+                    bool stoppedInside;
+                    if (depth < resumePath!.Length - 1) stoppedInside = MoveActions(((WhenAction)action).Then, depth + 1);
+                    else
+                    {
+                        var attackAction = (MoveAttackAction)action;
+                        var fromHit = resumeHit;
+                        resumePath = null;
+                        resumeHit = -1;
+                        stoppedInside = Attack(attackAction.FirstHit, attackAction.Hits, fromHit);
+                    }
+                    if (stoppedInside)
+                    {
+                        stoppedPath = Prepend(index, stoppedPath);
+                        return true;
+                    }
+                }
+                else
+                {
+                    // The fight is ending (PowerCmd.Apply and the rest stop on CombatManager.IsEnding): no primary enemy alive and nothing
+                    // holding the end back (Stock on the Axebot your Thorns killed during its attack: its next Axebot comes in).
+                    if (enemy.Move != null && FightEnding(state, enemy.Id)) return false;
+                    switch (action)
+                    {
+                        case MoveAttackAction moveAttackAction:
+                            if (Attack(moveAttackAction.FirstHit, moveAttackAction.Hits, fromHit: -1))
+                            {
+                                stoppedPath = Prepend(index, rest: null);
+                                return true;
+                            }
+                            break;
+                        case MovePowerAction movePowerAction: MovePowers(state, enemy.Id, movePowerAction); break;
+                        case MoveBlockAction moveBlockAction:
+                            foreach (var to in moveBlockAction.To)
+                            {
+                                if (state.Enemy(to) is not { Alive: true } gainer) continue;
+                                gainer.MoveBlock += moveBlockAction.Amount;
+                                gainer.Block += moveBlockAction.Amount;
+                            }
+                            break;
+                        // CreatureCmd.Stun of itself (Creature.StunInternal: nothing once it's dead): its next move is the stunned move.
+                        case MoveStunAction when enemy.Alive: Stun(enemy); break;
+                        // CreatureCmd.Add of a creature its code names (decision #376): it joins now, after the turn's list of who acts.
+                        // One followed in the projection only (an HP among several, and no move this turn: Two-Tailed Rat's rat) joins nothing after a play.
+                        case MoveSpawnAction moveSpawnAction when !moveSpawnAction.ProjectionOnly || state.Forecasting: MoveSpawn(state, enemy, moveSpawnAction.Spawn, moveSpawnAction.AfterJoin); break;
+                        // HP, deaths, escapes and powers taken away, read from its code (decision #417).
+                        case MoveHealAction moveHealAction: foreach (var healed in moveHealAction.To) Heal(state, healed, moveHealAction.Amount); break;
+                        case MoveSetHpAction moveSetHpAction: MoveSetHp(state, moveSetHpAction); break;
+                        case MoveKillAction moveKillAction: KillEach(state, moveKillAction.To, enemy.Name); break;
+                        case MoveEscapeAction moveEscapeAction: Escape(state, moveEscapeAction.To); break;
+                        case MoveRemovePowerAction moveRemovePowerAction: foreach (var holder in moveRemovePowerAction.To) RemovePower(state, holder, moveRemovePowerAction.Power); break;
+                        // Every power but the classes its filter keeps (decision #423: Tough Egg's hatch), as they are now.
+                        case MoveRemovePowersAction moveRemovePowersAction: RemoveEveryPowerBut(state, moveRemovePowersAction); break;
+                        // A number of their own set on every enemy of a class (decision #416: Call for Backup's count), for the projection's later rolls.
+                        case MoveCounterOfEachAction moveCounterOfEachAction when state.Forecasting: MoveCounterOfEach(state, moveCounterOfEachAction); break;
+                        // A random pick of the creature it adds (decision #379) is a branch each before the turn (PickSpawns); one left here wasn't.
+                        // Outside a projection it adds nothing, as before it was read (a reviewed gap: the bot's HP is a roll the enemy turn's
+                        // one state doesn't branch on, and it makes no move this turn).
+                        case MovePickSpawnAction when state.Forecasting:
+                            state.Unmodelled ??= $"{enemy.Name}'s move adds a creature it picks at random on a test of its own, which the enemy turn doesn't branch on";
+                            break;
+                        // A property of its own its attack's damage reads (decision #337): only a projection has a later turn to read it.
+                        case MoveStoreAction moveStoreAction when state.Forecasting: MoveStore(state, enemy, moveStoreAction); break;
+                        // A test guarding only what the projection follows (Call for Backup's free slot, decision #416) isn't asked after a play.
+                        case WhenAction projected when !state.Forecasting && projected.Then.All(then => then is MoveSpawnAction { ProjectionOnly: true }): break;
+                        // A step on its own state (Bowlbug Rock's IsOffBalance: decision #271), asked of it as the step runs.
+                        case WhenAction whenAction:
+                            var holds = whenAction.AskedAtMoveStart && askedAtStart != null && askedAtStart.TryGetValue(whenAction, out var asked) ? asked
+                                : Holds(state, whenAction.Condition, enemy.Id);
+                            if (holds == null) state.Unmodelled ??= $"{enemy.Name}'s move acts on a test the simulator can't tell";
+                            else if (holds.Value && MoveActions(whenAction.Then, depth + 1))
+                            {
+                                stoppedPath = Prepend(index, stoppedPath);
+                                return true;
+                            }
+                            break;
+                    }
+                }
+                // What the step set off runs before the next step (inside it, in the game).
+                if (state.HasPending)
+                {
+                    stoppedPath = Prepend(index + 1, rest: null);
+                    stoppedHit = -1;
+                    return true;
+                }
+            }
+            return false;
+        }
+        // The steps the code tested once before an earlier step changed what they test (WhenAction.AskedAtMoveStart): asked now, as the move starts.
+        if (from == null && enemy.Move != null)
+            foreach (var action in enemy.Move)
+                if (action is WhenAction { AskedAtMoveStart: true } early) (askedAtStart ??= new Dictionary<WhenAction, bool?>(ReferenceEqualityComparer.Instance))[early] = Holds(state, early.Condition, enemy.Id);
+        if (MoveActions(enemy.Move ?? WholeAttack, depth: 0)) return new MovePlace(stoppedPath!, stoppedHit, askedAtStart, landed, hitsLanded);
+        if (landed > 0) if (state.Log) state.Blockable.Add((hitsLanded > 1 ? $"{enemy.Name} ({hitsLanded} hits)" : enemy.Name, landed));
+        return null;
+    }
+
+    /// <summary>A step's place in front of the places inside it (<paramref name="rest"/>; none: it's the innermost).</summary>
+    private static int[] Prepend(int index, int[]? rest)
+    {
+        if (rest == null) return new[] { index };
+        var path = new int[rest.Length + 1];
+        path[0] = index;
+        rest.CopyTo(path, 1);
+        return path;
     }
 
     /// <summary>

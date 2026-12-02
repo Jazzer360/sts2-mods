@@ -28,7 +28,7 @@ public class SimKeyCoverageTests
         ["SimPlayer.PotionSlots"] = "the same in every branch: the belt's slots are read from the board and nothing in a fight changes them",
         ["SimState.CardPlaysStarted"] = "a card play's identity within the run (SimCardPlay.Serial): what a model binds is keyed by it, and every bound entry is scratch",
         // Read from the game once and never changed.
-        ["SimState.Vars"] = Constant, ["SimState.Fractions"] = Constant, ["SimState.TurnNumber"] = Constant, ["SimState.RoundNumber"] = Constant, ["SimState.Dread"] = Constant, ["SimState.HeldOpenByTheDead"] = Constant, ["SimState.RemovedByItsHook"] = Scratch, ["SimState.KillsNotYetRun"] = Scratch, ["SimState.PerformingMove"] = Scratch, ["SimState.AttackingPlayer"] = Scratch, ["SimState.AttackingOsty"] = Scratch, ["SimState.PlayersHitTogether"] = Scratch, ["SimState.DeathsAwaitingTheirDamage"] = Scratch, ["SimState.EnemiesActing"] = Scratch, ["SimState.PoisonedAtTheirTurnStart"] = Scratch, ["SimState.MainRules"] = Constant, ["SimState.History"] = Constant, ["SimState.Titles"] = Constant, ["SimState.TeammatesBeforeMe"] = Constant, ["SimState.CostsUnknown"] = Constant,
+        ["SimState.Vars"] = Constant, ["SimState.Fractions"] = Constant, ["SimState.TurnNumber"] = Constant, ["SimState.RoundNumber"] = Constant, ["SimState.Dread"] = Constant, ["SimState.HeldOpenByTheDead"] = Constant, ["SimState.RemovedByItsHook"] = Scratch, ["SimState.KillsNotYetRun"] = Scratch, ["SimState.PerformingMove"] = "the engine's scratch around a move: held across steps only while the move is stopped (SimState.MoveStoppedAt and EnemyTurnNext, both keyed, name it)", ["SimState.AttackingPlayer"] = Scratch, ["SimState.AttackingOsty"] = Scratch, ["SimState.PlayersHitTogether"] = Scratch, ["SimState.DeathsAwaitingTheirDamage"] = Scratch, ["SimState.DamagesRunning"] = Scratch, ["SimState.EnemiesActing"] = Scratch, ["SimState.PoisonedAtTheirTurnStart"] = Scratch, ["SimState.MainRules"] = Constant, ["SimState.History"] = Constant, ["SimState.Titles"] = Constant, ["SimState.TeammatesBeforeMe"] = Constant, ["SimState.CostsUnknown"] = Constant,
         ["SimEnemy.Name"] = Constant, ["SimEnemy.Monster"] = Constant, ["SimEnemy.Hittable"] = Constant, ["SimEnemy.SetMoves"] = Constant,
         ["SimEnemy.StartedAlive"] = Constant, ["SimEnemy.AddedBy"] = "set as a creature a death adds joins, beside its Id (in the key), and never changed",
         ["SimEnemy.Intent"] = SetByAMove, ["SimEnemy.TeammateHits"] = SetByAMove, ["SimEnemy.Move"] = SetByAMove,
@@ -59,6 +59,7 @@ public class SimKeyCoverageTests
         ["SimEnemy.HpAtTurnEnd"] = "a copy of Hp taken once your end of turn is over (Hp is in the key)",
         ["SimEnemy.UnblockedAtTurnEnd"] = "a copy of UnblockedInstances taken once your end of turn is over (that is in the key)",
         ["SimEnemy.DeathHandled"] = "follows Hp: a dead enemy's death is handled in the same step",
+        ["SimEnemy.KilledInDamage"] = "the engine's scratch: read only while the damage that killed it runs (SimState.DamagesRunning), and its death is told in the same step",
         ["SimEnemy.StunnedThisTurn"] = "follows Stunned, which is in the key",
         ["SimEnemy.InSlot"] = "as the adapter read the board, or the slot a joining creature's code puts it in (decision #416), the same on every branch where it joined: never different between branches of one run",
         ["SimEnemy.MaxHp"] = "as the adapter read the board, or a joining creature's HP, changed only by a move's SetMaxHp (decision #417), which every branch where the move ran runs alike: its HP, which is keyed, differs first",
@@ -113,6 +114,7 @@ public class SimKeyCoverageTests
         if (type == typeof(IReadOnlyList<SimCardType>)) return new List<SimCardType>((IReadOnlyList<SimCardType>?)v ?? Array.Empty<SimCardType>()) { SimCardType.Curse };
         if (type == typeof(IReadOnlyList<SimDrawGroup>)) return new List<SimDrawGroup>((IReadOnlyList<SimDrawGroup>?)v ?? Array.Empty<SimDrawGroup>()) { new(new SimDrawCard("probe"), Count: -1) };
         if (type == typeof(AttackResult)) return new AttackResult(Hit: 0, Receiver: 0, Unblocked: 4, (AttackResult?)v);
+        if (type == typeof(MovePlace)) return new MovePlace(new[] { ((MovePlace?)v)?.Path.Length ?? 0 }, NextHit: 1, AskedAtStart: null, Landed: 0, HitsLanded: 0);
         if (type == typeof(SimStunnedMove)) return new SimStunnedMove(((SimStunnedMove?)v)?.Name + "x", (state, _) => new[] { state });
         if (type == typeof(List<SimEnemy>) || type == typeof(List<SimPlayer>) || type == typeof(SimPlayer)) return null; // their fields are checked one by one
         return null;

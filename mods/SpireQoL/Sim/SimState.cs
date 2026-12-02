@@ -214,6 +214,12 @@ public sealed class SimEnemy
 
     /// <summary>Its death has been handled (AfterDeath dispatched once).</summary>
     public bool DeathHandled;
+    /// <summary>
+    /// Where the damage that killed it stands among those running (SimState.DamagesRunning as its results' hooks run), 0 for a death no damage brought:
+    /// its death waits for that damage's end (CreatureCmd.Kill after its results loop), so a damage set off inside it tells only its own kills. The
+    /// engine's scratch: set by the kill, read only while that damage runs.
+    /// </summary>
+    [JsonIgnore] internal int KilledInDamage;
 
     /// <summary>Its powers the simulator reads or changes (docs/SIMULATOR.md), in the order they were applied.</summary>
     public PowerSet Powers = PowerSet.Empty;
@@ -1427,11 +1433,22 @@ public sealed class SimState
     /// <summary>The bit of a player in <see cref="DeathsAwaitingTheirDamage"/>: you the first, teammate k the k+2nd.</summary>
     internal static int DeathBit(int player) => 1 << (-1 - player);
     /// <summary>
+    /// How many damages on enemies are running their results' hooks now, one inside another (CreatureCmd.Damage's results loop): an enemy one of them
+    /// killed (SimEnemy.KilledInDamage) dies as that damage ends, after the kills of a damage it set off (SimEngine.AllyDeaths skips it till then), as
+    /// a player's death waits for its damage (<see cref="DeathsAwaitingTheirDamage"/>). The engine's scratch: raised and lowered around the damage.
+    /// </summary>
+    [JsonIgnore] internal int DamagesRunning;
+    /// <summary>
     /// Where the enemies' turn is (SimEngine.EnemyTurn): the place in its list of who acts of the next enemy to move, once what a move set off (a
     /// death's creatures, its card events) has run, or -1 outside it. In the key while set: a branch that stopped for that stays apart from one
     /// that didn't.
     /// </summary>
     [JsonIgnore] internal int EnemyTurnNext = -1;
+    /// <summary>
+    /// Where the move of the enemy at <see cref="EnemyTurnNext"/> stopped for what one of its steps or hits set off (SimEngine.RunMove), to go on from
+    /// once that has run; null when no move is stopped. In the key while set, with the enemy whose move it is (<see cref="PerformingMove"/>).
+    /// </summary>
+    [JsonIgnore] internal MovePlace? MoveStoppedAt;
     /// <summary>How many enemies act this enemies' turn (CombatManager.ExecuteEnemyTurn's Enemies.ToList()). The engine's scratch for the turn.</summary>
     [JsonIgnore] internal int EnemiesActing;
     /// <summary>The enemies the enemies' turn's start killed (their poison), which never act. The engine's scratch for the turn; never changed once made.</summary>
@@ -1862,6 +1879,7 @@ public sealed class SimState
         if (PlayChanges.Keywords.Count > 0) PlayChanges.Keywords.Hash(ref key);
         key.Add(AutoPlaysUnknown ? 1 : 0); key.Add(AutoPlayed); key.Add(DrawnTally); key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
         if (EnemyTurnNext >= 0) key.Add(-5_000_000 - EnemyTurnNext); // stopped in the enemies' turn for what a move set off
+        MoveStoppedAt?.Hash(ref key); // stopped inside a move: where it goes on
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
         HashChoices(ref key, withChoices);
@@ -1901,6 +1919,7 @@ public sealed class SimState
         AttackResult.Hash(AttackResults, ref key);
         key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
         if (EnemyTurnNext >= 0) key.Add(-5_000_000 - EnemyTurnNext);
+        MoveStoppedAt?.Hash(ref key); // stopped inside a move: where it goes on
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         HashChoices(ref key, withChoices);
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);
@@ -2058,4 +2077,21 @@ public sealed record IntentHit(decimal Base)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int BasePowerAtRead { get; init; }
     public CapturedTerms TermsOn(int player) => Captured != null && Captured.TryGetValue(player, out var terms) ? terms : CapturedTerms.None;
+}
+
+/// <summary>
+/// Where an enemy's move stopped for what one of its steps or hits set off (SimState.HasPending), to go on from once that has run (SimEngine.RunMove):
+/// the step at each depth of the tests it's inside (<paramref name="Path"/>, outermost first, the last the step to go on with), the attack's next hit
+/// when it stopped inside one (<paramref name="NextHit"/>, -1: none), the tests the move asked as it started, and what its hits landed on you so far
+/// (Incoming Damage's breakdown). Made once as the move stops and never changed: the branches that go on from it share it.
+/// </summary>
+internal sealed record MovePlace(int[] Path, int NextHit, Dictionary<WhenAction, bool?>? AskedAtStart, int Landed, int HitsLanded)
+{
+    /// <summary>Into a branch key: where the move goes on (what it landed on you is the breakdown's).</summary>
+    internal void Hash(ref BranchKey key)
+    {
+        key.Add(-6_000_000 - Path.Length);
+        foreach (var index in Path) key.Add(index);
+        key.Add(NextHit);
+    }
 }

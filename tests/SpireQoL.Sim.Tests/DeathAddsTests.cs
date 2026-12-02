@@ -145,6 +145,46 @@ public class DeathAddsTests
         Assert.False(ended.You.Powers.Has(PowerId.Weak));
     }
 
+    [Fact]
+    public void TheAxebotADeathInAMoveAddsJoinsBeforeWhatTheRestOfTheMoveAdds()
+    {
+        // The Axebot's move attacks, then adds an Eye (CreatureCmd.Add). Your Thorns kills it during the attack: StockPower.AfterDeath adds the next Axebot
+        // then, inside the attack, so it's the next creature in the fight and the Eye the move adds after it the one after.
+        var eye = new SimSpawn("Eye with Teeth", new[] { 6 }) { Monster = "EyeWithTeeth", UniqueFromEarlier = true };
+        var axebot = new SimEnemy
+        {
+            Id = 0, Name = "Axebot", Monster = "Axebot", Hp = 2, Hits = new() { 5 }, IntendsToAttack = true, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 1),
+            Spawns = new List<SimSpawn> { new("Axebot", new[] { 90 }) { Source = PowerId.Stock, Monster = "Axebot", UniqueFromEarlier = true } },
+            Move = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new MoveSpawnAction(eye) },
+        };
+        var state = Fight(axebot);
+        state.You.Powers = PowerSet.Empty.With(PowerId.Thorns, amount: 3);
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(new[] { "Axebot", "Axebot", "EyeWithTeeth" }, branch.Enemies.Select(enemy => enemy.Monster));
+        Assert.Equal(new[] { 0, 1, 2 }, branch.Enemies.Select(enemy => enemy.Id));
+    }
+
+    [Fact]
+    public void OnMainTheAxebotTheDeathAddsJoinsInsideTheMoveSoItsWeakStillLands()
+    {
+        // Main's CreatureCmd.Kill takes the dying Axebot's powers as it dies (MainRule.PowersGoAtDeath), but StockPower.AfterDeath has added the next
+        // Axebot before that (CreatureCmd.Add inside the kill, inside the attack): the fight isn't ending, so the move's Weak lands, as on beta.
+        var axebot = new SimEnemy
+        {
+            Id = 0, Name = "Axebot", Monster = "Axebot", Hp = 2, Hits = new() { 5 }, IntendsToAttack = true, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 1),
+            Spawns = new List<SimSpawn> { new("Axebot", new[] { 90 }) { Source = PowerId.Stock, Monster = "Axebot", UniqueFromEarlier = true } },
+            Move = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new MovePowerAction(PowerId.Weak, Amount: 2, To: new[] { Who.You }, Debuff: true) },
+        };
+        var state = Fight(axebot);
+        state.MainRules |= MainRule.PowersGoAtDeath;
+        state.You.Powers = PowerSet.Empty.With(PowerId.Thorns, amount: 3);
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.True(branch.Enemy(id: 1) is { Alive: true, Hp: 90 });
+        Assert.Equal(2, branch.You.Powers[PowerId.Weak]);
+    }
+
     private static SimEnemy Giant(int hp) => new()
     {
         Id = 0, Name = "Waterfall Giant", Monster = "WaterfallGiant", Hp = hp, Hits = new() { 20 }, IntendsToAttack = true,

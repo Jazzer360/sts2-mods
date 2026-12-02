@@ -1159,6 +1159,9 @@ public static partial class SimEngine
             // Strength giving your Strength back) comes after every target's hit.
             var deferred = new List<DeferredHit>();
             var dealer = Info(state).Dealer;
+            // The damage runs from its first target to its kills: an enemy it killed waits for its end (SimState.DamagesRunning), whatever a target's
+            // hit back sets off on the way (Thorns hitting you, your Inferno hitting every enemy for it).
+            state.DamagesRunning++;
             foreach (var id in ids)
                 if (state.Enemy(id) is { Alive: true }) HitDamage(state, dealer, id, at, deferred);
             // The results' hooks and what they set off run before the kills, while the fight goes on (SimState.KillsNotYetRun).
@@ -1167,6 +1170,7 @@ public static partial class SimEngine
             var told = Then(DrainPending(state), branch =>
             {
                 branch.KillsNotYetRun = false;
+                branch.DamagesRunning--;
                 AllyDeaths(branch);
                 return DrainPending(branch);
             });

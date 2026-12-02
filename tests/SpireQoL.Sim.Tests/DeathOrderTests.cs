@@ -79,4 +79,57 @@ public class DeathOrderTests
         state.Teammates.Add(new SimPlayer { Hp = 40, Plating = 6, BeaconOfHope = true });
         Assert.Equal(10, SimEngine.Run(state).TakenMax);
     }
+
+    private static SimPlay AttackOnEveryEnemy(int damage, params int[] targets)
+    {
+        var play = new SimPlay { Name = "Cleave", IsAttack = true, HitTarget = SimPlay.Target.All, TargetId = targets[0], Hits = 1,
+            Card = new SimCardPlay(new SimCard("Cleave", SimCardType.Attack) { Energy = 1 }, Who.You, Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
+        foreach (var target in targets) play.HitDamage[target] = damage;
+        return play;
+    }
+
+    [Fact]
+    public void AnEnemyAnOuterDamageKilledDiesAsThatDamageEndsNotAsADamageItSetOffEnds()
+    {
+        // One CreatureCmd.Damage of every enemy: the first enemy dies to it, then the second's Thorns hits you back (its BeforeDamageReceived), your
+        // Inferno hits every enemy for that (a damage of its own, inside the attack's), and the third takes the attack's 10. The first's death comes as
+        // the attack's damage ends, after every target's result: Crab Rage's 99 block comes after the third's 10, not before it (the Inferno damage's
+        // end isn't the attack's).
+        var state = new SimState { TurnNumber = 1 };
+        state.You.Hp = 50;
+        state.You.MaxHp = 70;
+        state.You.Powers = state.You.Powers.With(PowerId.Inferno, amount: 5);
+        state.Enemies.Add(new SimEnemy { Id = 0, Name = "E0", Hp = 1 });
+        state.Enemies.Add(new SimEnemy { Id = 1, Name = "E1", Hp = 50, Powers = PowerSet.Empty.With(PowerId.Thorns, amount: 3) });
+        state.Enemies.Add(new SimEnemy { Id = 2, Name = "E2", Hp = 50, Powers = PowerSet.Empty.With(PowerId.CrabRage, amount: 1) });
+        var after = Assert.Single(SimEngine.Run(state, AttackOnEveryEnemy(damage: 10, targets: [0, 1, 2])).Branches);
+        Assert.Null(after.Unmodelled);
+        Assert.False(after.Enemy(id: 0)!.Alive);
+        Assert.Equal(50 - 5 - 10, after.Enemy(id: 1)!.Hp);
+        Assert.Equal(50 - 5 - 10, after.Enemy(id: 2)!.Hp);
+        Assert.Equal(99, after.Enemy(id: 2)!.Block);
+    }
+
+    [Fact]
+    public void AHitBacksChainThatKillsTheAttackerEndsItsAttack()
+    {
+        // The enemy's move gains it 3 block, then attacks three times. Its first hit: your Thorns breaks the block (HandDrill.AfterBlockBroken: Vulnerable
+        // on it, applied by you, told as it lands), and Sleight of Flesh hears that debuff (AfterPowerAmountChanged, inside the Thorns damage) and deals
+        // its 10: the enemy dies inside its first hit, so its other two never come.
+        var state = new SimState { TurnNumber = 1 };
+        state.You.Hp = 50;
+        state.You.MaxHp = 70;
+        state.You.Powers = state.You.Powers.With(PowerId.Thorns, amount: 5).With(PowerId.SleightOfFlesh, amount: 10);
+        state.You.Relics = state.You.Relics.With(RelicId.HandDrill, 0);
+        state.Enemies.Add(new SimEnemy
+        {
+            Id = 0, Name = "E0", Hp = 12, Hits = new() { 4, 4, 4 }, IntendsToAttack = true,
+            Move = new SimAction[] { new MoveBlockAction(Amount: 3, To: new[] { 0 }), new MoveAttackAction(FirstHit: 0, Hits: 3) },
+        });
+        state.Enemies.Add(new SimEnemy { Id = 1, Name = "E1", Hp = 30 });
+        var after = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Null(after.Unmodelled);
+        Assert.False(after.Enemy(id: 0)!.Alive);
+        Assert.Equal(4, after.You.Taken);
+    }
 }
