@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -2077,15 +2078,35 @@ public sealed record IntentHit(decimal Base)
 /// Where an enemy's move stopped for what one of its steps or hits set off (SimState.HasPending), to go on from once that has run (SimEngine.RunMove):
 /// the step at each depth of the tests it's inside (<paramref name="Path"/>, outermost first, the last the step to go on with), the attack's next hit
 /// when it stopped inside one (<paramref name="NextHit"/>, -1: none), the tests the move asked as it started, and what its hits landed on you so far
-/// (Incoming Damage's breakdown). Made once as the move stops and never changed: the branches that go on from it share it.
+/// (Incoming Damage's breakdown). Stopped inside a hit on every living player (<see cref="InsideTheHit"/>), the hit goes on with the player at
+/// <see cref="NextPlayer"/> in player order (one past the last: only the hit's deaths are left), the deaths of the damage it's inside waiting for
+/// its end (<see cref="OuterDeaths"/>: SimState.DeathsAwaitingTheirDamage as it started) and its own so far (<see cref="HitDeaths"/>). Made once as
+/// the move stops and never changed, its parts read-only: the branches that go on from it share it.
 /// </summary>
-internal sealed record MovePlace(int[] Path, int NextHit, Dictionary<WhenAction, bool?>? AskedAtStart, int Landed, int HitsLanded)
+internal sealed record MovePlace(ImmutableArray<int> Path, int NextHit, IReadOnlyDictionary<WhenAction, bool?>? AskedAtStart, int Landed, int HitsLanded)
 {
+    /// <summary>It stopped inside a hit on every living player, between two of its targets or before its deaths (NextHit the hit it's inside).</summary>
+    internal bool InsideTheHit { get; init; }
+    /// <summary>Inside a hit (InsideTheHit): the next player it lands on, by their place in player order.</summary>
+    internal int NextPlayer { get; init; }
+    /// <summary>Inside a hit (InsideTheHit): the deaths a damage it's inside brought, waiting for that damage's end (a bit per player).</summary>
+    internal int OuterDeaths { get; init; }
+    /// <summary>Inside a hit (InsideTheHit): the players it has killed so far, waiting for its end (a bit per player).</summary>
+    internal int HitDeaths { get; init; }
+
+    /// <summary>The tests a move asked as it started, made read-only for the place that keeps them (null: none).</summary>
+    internal static IReadOnlyDictionary<WhenAction, bool?>? Frozen(Dictionary<WhenAction, bool?>? asked) =>
+        asked?.ToFrozenDictionary(ReferenceEqualityComparer.Instance);
+
     /// <summary>Into a branch key: where the move goes on (what it landed on you is the breakdown's).</summary>
     internal void Hash(ref BranchKey key)
     {
         key.Add(-6_000_000 - Path.Length);
         foreach (var index in Path) key.Add(index);
         key.Add(NextHit);
+        if (!InsideTheHit) return;
+        key.Add(-6_100_000 - NextPlayer);
+        key.Add(OuterDeaths);
+        key.Add(HitDeaths);
     }
 }

@@ -110,6 +110,86 @@ public class DeathOrderTests
         Assert.Equal(99, after.Enemy(id: 2)!.Block);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCreaturesADeathInsideAnEnemysHitAddsJoinBeforeTheHitOnTheNextPlayer(bool main)
+    {
+        // The Phrog Parasite's hit lands on you, then on your teammate (one CreatureCmd.Damage of every living player). Your Thorns kills it inside
+        // the hit on you, and InfestedPower.AfterDeath adds its four Wrigglers there (CreatureCmd.Add inside CreatureCmd.Kill). The hit goes on to
+        // your teammate with the fight still on, so their Self-Forming Clay hears the HP they lose and its power lands (PowerCmd.Apply returns only
+        // once the fight is ending, which it isn't with the Wrigglers in it). On main the Parasite's Infested goes as it dies (CreatureCmd.Kill), so
+        // only the Wrigglers keep the fight going; on beta it stays to the move's end and holds the fight open too.
+        var state = new SimState { TurnNumber = 1 };
+        if (main) state.MainRules |= MainRule.PowersGoAtDeath;
+        state.You.Hp = 50;
+        state.You.MaxHp = 70;
+        state.You.Thorns = 5;
+        state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60, HandCount = 0 });
+        state.Teammates[0].Relics = state.Teammates[0].Relics.With(RelicId.SelfFormingClay, 0);
+        var parasite = Parasite(hp: 3, hits: [4]);
+        parasite.TeammateHits = new() { new List<int> { 4 } };
+        state.Enemies.Add(parasite);
+        var outcome = SimEngine.Run(state);
+        Assert.Equal(120, outcome.Branches.Count);
+        Assert.All(outcome.Branches, branch =>
+        {
+            Assert.Null(branch.Unmodelled);
+            Assert.Equal(4, branch.Enemies.Count(enemy => enemy.Alive));
+            Assert.Equal(36, branch.Teammates[0].Hp);
+            Assert.True(branch.Teammates[0].Powers.Has(PowerId.SelfFormingClay));
+        });
+    }
+
+    [Fact]
+    public void AStoppedMovesPlaceCantBeChangedOnceKept()
+    {
+        // The branches that go on from a stopped move share its place (SimState.MoveStoppedAt): every part of it is read-only, so nothing a branch
+        // does can change where another goes on from or what the move asked as it started.
+        foreach (var property in typeof(MovePlace).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+        {
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            Assert.True(type.IsPrimitive || type == typeof(System.Collections.Immutable.ImmutableArray<int>) || type == typeof(IReadOnlyDictionary<WhenAction, bool?>)
+                || property.Name == "EqualityContract", $"MovePlace.{property.Name} is a {type.Name}");
+        }
+        var asked = new Dictionary<WhenAction, bool?>(ReferenceEqualityComparer.Instance) { [new WhenAction(Condition: null!, Then: Array.Empty<SimAction>())] = true };
+        Assert.IsNotType<Dictionary<WhenAction, bool?>>(MovePlace.Frozen(asked));
+        Assert.Null(MovePlace.Frozen(asked: null));
+    }
+
+    [Fact]
+    public void WhatADeathInsideAnEnemysHitSetsOffRunsBeforeTheHitOnTheNextPlayer()
+    {
+        // The enemy's hit lands on you, then on your teammate (one CreatureCmd.Damage of every living player, each target's damage worked out as its
+        // turn comes). Your Thorns breaks its 3 block (HandDrill.AfterBlockBroken: Vulnerable on it), Sleight of Flesh hears that debuff and deals its
+        // 10: the enemy dies inside the hit on you. On main its powers go as it dies (CreatureCmd.Kill), its Strength with them, so the hit on your
+        // teammate is 6, not 9; on beta they stay to its move's end.
+        static int TeammateTaken(bool main)
+        {
+            var state = new SimState { TurnNumber = 1 };
+            if (main) state.MainRules |= MainRule.PowersGoAtDeath;
+            state.You.Hp = 50;
+            state.You.MaxHp = 70;
+            state.You.Powers = state.You.Powers.With(PowerId.Thorns, amount: 5).With(PowerId.SleightOfFlesh, amount: 10);
+            state.You.Relics = state.You.Relics.With(RelicId.HandDrill, 0);
+            state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60, HandCount = 0 });
+            state.Enemies.Add(new SimEnemy
+            {
+                Id = 0, Name = "E0", Hp = 12, Hits = new() { 9 }, Intent = new List<IntentHit> { new(Base: 6) }, IntendsToAttack = true,
+                TeammateHits = new() { new List<int> { 9 } }, Powers = PowerSet.Empty.With(PowerId.Strength, amount: 3),
+                Move = new SimAction[] { new MoveBlockAction(Amount: 3, To: new[] { 0 }), new MoveAttackAction(FirstHit: 0, Hits: 1) },
+            });
+            state.Enemies.Add(new SimEnemy { Id = 1, Name = "E1", Hp = 30 });
+            var after = Assert.Single(SimEngine.Run(state).Branches);
+            Assert.Null(after.Unmodelled);
+            Assert.False(after.Enemy(id: 0)!.Alive);
+            Assert.Equal(9, after.You.Taken);
+            return 40 - after.Teammates[0].Hp;
+        }
+        Assert.Equal(9, TeammateTaken(main: false));
+        Assert.Equal(6, TeammateTaken(main: true));
+    }
+
     [Fact]
     public void AHitBacksChainThatKillsTheAttackerEndsItsAttack()
     {

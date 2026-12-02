@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace SpireQoL.Sim;
 
 /// <summary>An enemy's intent against you right after a play (SimOutcome.IntentsAfterPlay): a hit's damage before and after, and its hits.</summary>
@@ -2626,13 +2628,16 @@ public static partial class SimEngine
     {
         var landed = from?.Landed ?? 0;
         var hitsLanded = from?.HitsLanded ?? 0;
-        var askedAtStart = from?.AskedAtStart;
-        // Where it stopped, while it hasn't got back there: the step at each depth (the last the one to go on with) and the attack's next hit (-1: none).
-        var resumePath = from?.Path;
+        IReadOnlyDictionary<WhenAction, bool?>? askedAtStart = from?.AskedAtStart;
+        // Where it stopped, while it hasn't got back there: the step at each depth (the last the one to go on with), the attack's next hit (-1: none),
+        // and inside a hit on every living player, the next of them and the deaths it holds (MovePlace.InsideTheHit).
+        var resumePath = from?.Path.ToArray();
         var resumeHit = from?.NextHit ?? -1;
+        var resumeInside = from is { InsideTheHit: true } ? from : null;
         // Where it stops now: built as the stop returns through the steps it's inside, innermost first.
         int[]? stoppedPath = null;
         var stoppedHit = -1;
+        MovePlace? stoppedInsideTheHit = null;
         // One player takes one hit (CreatureCmd.Damage of each living player: decision #93), through the one damage on a player (Lands):
         // Thorns before it lands, Wuppy, block, Osty, HP, then Flame Barrier and Reflect, each read from its code, hitting the enemy back
         // through the damage on it (its block this turn, the read caps, the HP-loss pipeline, its damage hooks). Yours also feeds the breakdown.
@@ -2655,9 +2660,10 @@ public static partial class SimEngine
         var players = state.PlayerIds;
         // Its attack (AttackCommand.Execute): none at all once it's dead; else Hook.BeforeAttack, its hits until it dies (CreatureCmd.Damage
         // of a dead dealer deals nothing), Hook.AfterAttack (an enemy's Vigor keeps the attack and is spent by it). A monster's attack has no
-        // card (no ModelSource) and its props are a Move. It goes on from hit fromHit of an attack under way (-1: it starts). True: it stopped
-        // after its BeforeAttack or a hit for what that set off (stoppedHit the next).
-        bool Attack(int firstHit, int hits, int fromHit)
+        // card (no ModelSource) and its props are a Move. It goes on from hit fromHit of an attack under way (-1: it starts), inside that hit when
+        // it stopped there (inside). True: it stopped after its BeforeAttack, a hit, or a player's part of a hit, for what that set off (stoppedHit
+        // the next, or the one it's inside: stoppedInsideTheHit).
+        bool Attack(int firstHit, int hits, int fromHit, MovePlace? inside)
         {
             AttackInfo? attack = null;
             var start = firstHit;
@@ -2684,18 +2690,45 @@ public static partial class SimEngine
             {
                 // The hit on you: the intent through the damage pipeline as it lands, or the final number.
                 var perHit = enemy.Intent != null ? IntentDamage(state, enemy, hit, Who.You) : enemy.Hits[hit];
-                if (!enemy.Alive)
+                int outerDeaths, firstPlayer;
+                if (hit == start && inside != null)
                 {
-                    state.CancelledHits++;
-                    continue;
+                    // Back inside the hit it stopped in: the players it hasn't reached yet, its deaths still held (CreatureCmd.Damage's loop goes on
+                    // through its targets whoever died meanwhile, the attacker too).
+                    (outerDeaths, firstPlayer) = (inside.OuterDeaths, inside.NextPlayer);
+                    state.DeathsAwaitingTheirDamage |= inside.HitDeaths;
+                    state.PlayersHitTogether = true;
                 }
-                state.CurrentHit = hit;
-                if (enemy.ProjectedMove != null) LandsOnYou(state, enemy, perHit); // a projected turn's hit, for the forecast (decision #304)
-                var outerDeaths = DamageOnEveryPlayerStarts(state);
-                foreach (var player in players)
+                else
                 {
+                    if (!enemy.Alive)
+                    {
+                        state.CancelledHits++;
+                        continue;
+                    }
+                    state.CurrentHit = hit;
+                    if (enemy.ProjectedMove != null) LandsOnYou(state, enemy, perHit); // a projected turn's hit, for the forecast (decision #304)
+                    outerDeaths = DamageOnEveryPlayerStarts(state);
+                    firstPlayer = 0;
+                }
+                for (var place = firstPlayer; place < players.Length; place++)
+                {
+                    var player = players[place];
                     if (player == Who.You) TakesHit(player, perHit);
                     else TeammateTakesHit(Who.TeammateIndex(player), hit, perHit);
+                    // What this player's part set off (a death a hit back brought: the creatures it adds, a card event) runs before the hit goes
+                    // on to the next player and before its deaths (inside the hit, as the game runs it): the hit stops here, its deaths held, and
+                    // what runs meanwhile is a command of its own.
+                    if (state.HasPending)
+                    {
+                        stoppedHit = hit;
+                        stoppedInsideTheHit = new MovePlace(ImmutableArray<int>.Empty, hit, AskedAtStart: null, Landed: 0, HitsLanded: 0)
+                        {
+                            InsideTheHit = true, NextPlayer = place + 1, OuterDeaths = outerDeaths, HitDeaths = state.DeathsAwaitingTheirDamage,
+                        };
+                        state.PlayersHitTogether = false;
+                        return true;
+                    }
                 }
                 // The players this hit killed die once it's over (CreatureCmd.Damage's Kill after its results loop), after the deaths a damage it
                 // set off brought (a hit back's kill): the next hit meets that.
@@ -2737,9 +2770,11 @@ public static partial class SimEngine
                     {
                         var attackAction = (MoveAttackAction)action;
                         var fromHit = resumeHit;
+                        var insideTheHit = resumeInside;
                         resumePath = null;
                         resumeHit = -1;
-                        stoppedInside = Attack(attackAction.FirstHit, attackAction.Hits, fromHit);
+                        resumeInside = null;
+                        stoppedInside = Attack(attackAction.FirstHit, attackAction.Hits, fromHit, insideTheHit);
                     }
                     if (stoppedInside)
                     {
@@ -2755,7 +2790,7 @@ public static partial class SimEngine
                     switch (action)
                     {
                         case MoveAttackAction moveAttackAction:
-                            if (Attack(moveAttackAction.FirstHit, moveAttackAction.Hits, fromHit: -1))
+                            if (Attack(moveAttackAction.FirstHit, moveAttackAction.Hits, fromHit: -1, inside: null))
                             {
                                 stoppedPath = Prepend(index, rest: null);
                                 return true;
@@ -2819,10 +2854,18 @@ public static partial class SimEngine
             return false;
         }
         // The steps the code tested once before an earlier step changed what they test (WhenAction.AskedAtMoveStart): asked now, as the move starts.
+        Dictionary<WhenAction, bool?>? askedNow = null;
         if (from == null && enemy.Move != null)
             foreach (var action in enemy.Move)
-                if (action is WhenAction { AskedAtMoveStart: true } early) (askedAtStart ??= new Dictionary<WhenAction, bool?>(ReferenceEqualityComparer.Instance))[early] = Holds(state, early.Condition, enemy.Id);
-        if (MoveActions(enemy.Move ?? WholeAttack, depth: 0)) return new MovePlace(stoppedPath!, stoppedHit, askedAtStart, landed, hitsLanded);
+                if (action is WhenAction { AskedAtMoveStart: true } early) (askedNow ??= new Dictionary<WhenAction, bool?>(ReferenceEqualityComparer.Instance))[early] = Holds(state, early.Condition, enemy.Id);
+        askedAtStart ??= askedNow;
+        if (MoveActions(enemy.Move ?? WholeAttack, depth: 0))
+        {
+            // Read-only once it's kept (MovePlace): the branches that go on from it share what the move asked as it started.
+            var stoppedAt = new MovePlace(ImmutableArray.Create(stoppedPath!), stoppedHit, from?.AskedAtStart ?? MovePlace.Frozen(askedNow), landed, hitsLanded);
+            return stoppedInsideTheHit == null ? stoppedAt
+                : stoppedAt with { InsideTheHit = true, NextPlayer = stoppedInsideTheHit.NextPlayer, OuterDeaths = stoppedInsideTheHit.OuterDeaths, HitDeaths = stoppedInsideTheHit.HitDeaths };
+        }
         if (landed > 0) if (state.Log) state.Blockable.Add((hitsLanded > 1 ? $"{enemy.Name} ({hitsLanded} hits)" : enemy.Name, landed));
         return null;
     }
