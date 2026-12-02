@@ -125,6 +125,23 @@ internal static class ScriptBuilder
         return branches;
     }
 
+    /// <summary>
+    /// Pael's Eye on a player, read from its code (decision #486), as the adapter reads its fields from the game: unused this combat
+    /// (UsedThisCombat 0) and its owner part of the last players' turn (WasOwnerPartOfLastPlayerTurn 1), or used (<paramref name="unused"/> false).
+    /// With no card of theirs played this turn that isn't an auto-play (the fight's log), it gives its owner an extra turn and exhausts their hand.
+    /// </summary>
+    public static void GivePaelsEye(SimState state, int player = Who.You, bool unused = true)
+    {
+        SimEngine.SetRelics(state, player, SimEngine.RelicsOf(state, player).With(RelicId.PaelsEye, amount: 0));
+        SimEngine.SetField(state, player, RelicId.PaelsEye.Name + ".UsedThisCombat", unused ? 0 : 1);
+        SimEngine.SetField(state, player, RelicId.PaelsEye.Name + ".WasOwnerPartOfLastPlayerTurn", 1);
+        // Its question to the fight's log, seeded as the adapter seeds a model's (HistoryLedger.QueriesFor): none played this turn yet.
+        if (!state.History.Contains(PaelsEyesPlays)) state.History = state.History.Append(PaelsEyesPlays).ToList();
+    }
+
+    /// <summary>Pael's Eye's question to the fight's log (AnyCardsPlayedThisTurn): its owner's card plays finished this turn that aren't auto-plays.</summary>
+    public static readonly HistoryQuery PaelsEyesPlays = new(HistoryKind.CardPlayFinished, HistoryScope.ThisTurn, HistoryWhose.Owner) { Details = HistoryDetail.NotAutoPlay };
+
     /// <summary>Captured terms that are the same for every target.</summary>
     private sealed class AllTargets : IReadOnlyDictionary<int, CapturedTerms>
     {

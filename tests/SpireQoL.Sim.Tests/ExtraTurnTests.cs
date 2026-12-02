@@ -51,16 +51,14 @@ public class ExtraTurnTests
     public void PaelsEyeArmedAnswersFirstAndACardYouPlayGivesItUp()
     {
         var armed = Board();
-        armed.You.Relics = armed.You.Relics.With(RelicId.PaelsEye, 0);
-        armed.You.PaelsEyeExhaust = true;
+        GivePaelsEye(armed);
         // Its Early pass comes before Extra Turn's: the source is Pael's Eye.
         armed.You.Powers = armed.You.Powers.With(PowerId.ExtraTurn, 1);
         Assert.Equal(RelicId.PaelsEye.Name, SimEngine.Run(armed).ExtraTurnFrom(Who.You));
 
         // A card played disarms it: with nothing else, no extra turn.
         var alone = Board();
-        alone.You.Relics = alone.You.Relics.With(RelicId.PaelsEye, 0);
-        alone.You.PaelsEyeExhaust = true;
+        GivePaelsEye(alone);
         Assert.Equal(RelicId.PaelsEye.Name, SimEngine.Run(alone).ExtraTurnFrom(Who.You));
         var played = SimEngine.Run(alone, new SimPlay { Name = "Defend", HandDelta = -1 });
         Assert.Null(played.ExtraTurnFrom(Who.You));

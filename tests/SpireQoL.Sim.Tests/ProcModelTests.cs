@@ -760,16 +760,20 @@ public class ProcModelTests
     [Fact]
     public void ArtOfWarAndPaelsEyeWarnOnTheTurnsFirstPlays()
     {
-        var state = Relic(Relic(State(), RelicId.ArtOfWar), RelicId.PaelsEye);
+        var state = Relic(State(), RelicId.ArtOfWar);
+        ScriptBuilder.GivePaelsEye(state);
         state.TurnNumber = 1; // the game numbers its turns from 1 (ArtOfWar.AfterEnergyReset pays from the second)
-        var after = One(state, Play(Card("Strike"), target: 0, plays: 2, Attack(baseDamage: 1)));
+        var strike = Play(Card("Strike"), target: 0, plays: 2, Attack(baseDamage: 1));
+        var after = One(state, strike);
         Assert.Equal(1, after.Fired["ArtOfWar"]);
-        Assert.Equal(1, after.Fired["PaelsEye"]);
-        state.You.Turn = state.You.Turn.Add("Started", delta: 1).Add(SimKeys.Plays(PlayStage.Started, SimCardType.Attack), delta: 1);
+        // Pael's Eye, read from its code (decision #486): its extra turn as the players' turn is over, judged on the turn's outcome (decision #483).
+        Assert.True(CrossedByTheTurnsOutcome(RelicId.PaelsEye, state, strike));
+        state.You.Turn = state.You.Turn.Add("Started", delta: 1).Add(SimKeys.Plays(PlayStage.Started, SimCardType.Attack), delta: 1)
+            .Add(new HistoryQuery(HistoryKind.CardPlayFinished, HistoryScope.ThisTurn, HistoryWhose.Owner) { Details = HistoryDetail.NotAutoPlay }.Key, delta: 1);
         SimEngine.SetField(state, Who.You, "ArtOfWar.AnyAttacksPlayedThisTurn", 1); // its own record of that Attack, as the game keeps it
-        var later = One(state, Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 1)));
-        Assert.False(later.Fired.Has("ArtOfWar"));
-        Assert.False(later.Fired.Has("PaelsEye"));
+        var laterStrike = Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 1));
+        Assert.False(One(state, laterStrike).Fired.Has("ArtOfWar"));
+        Assert.False(CrossedByTheTurnsOutcome(RelicId.PaelsEye, state, laterStrike));
     }
 
     [Fact]

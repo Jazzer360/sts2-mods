@@ -37945,6 +37945,1104 @@
     "HelpsOwner": false
   },
   {
+    "Name": "PaelsEye",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterSideTurnStart",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "WasOwnerPartOfLastPlayerTurn",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "PaelsEye.AfterSideTurnStart:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureOnEndingSide",
+                    "Creature": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "PaelsEye.AfterSideTurnStart:001F",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "UsedThisCombat"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "PaelsEye.AfterSideTurnStart:0038",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "WasOwnerPartOfLastPlayerTurn",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "PaelsEye.AfterSideTurnStart:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureOnEndingSide",
+                    "Creature": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "PaelsEye.AfterSideTurnStart:001F",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "UsedThisCombat"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "PaelsEye.AfterSideTurnStart:0038",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TakesPart"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforeSideTurnEndEarly",
+        "Steps": [
+          {
+            "$kind": "ExhaustHandStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "\u003CBeforeSideTurnEndEarly\u003Ed__16.MoveNext:0027",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "TakesPart"
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CBeforeSideTurnEndEarly\u003Ed__16.MoveNext:0034",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "UsedThisCombat"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CBeforeSideTurnEndEarly\u003Ed__16.MoveNext:0041",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CreatureIsPlayer",
+                                "Creature": {
+                                  "Who": "Owner",
+                                  "PetOwner": false
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "TurnNumber"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHasRelic",
+                            "Of": "WhisperingEarring",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Or",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CreatureIsPlayer",
+                                    "Creature": {
+                                      "Who": "Owner",
+                                      "PetOwner": false
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                                  "Test": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "TurnNumber"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 1
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CreatureHasRelic",
+                                "Of": "WhisperingEarring",
+                                "Creature": {
+                                  "Who": "Owner",
+                                  "PetOwner": false
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookHistory",
+                          "Query": {
+                            "Kind": "CardPlayFinished",
+                            "Scope": "ThisTurn",
+                            "Whose": "Owner",
+                            "Details": "NotAutoPlay",
+                            "CardType": "None",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
+                          },
+                          "Any": true
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeSideTurnEndEarly\u003Ed__16.MoveNext:004E",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "WasOwnerPartOfLastPlayerTurn"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ShouldTakeExtraTurnEarly",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "PaelsEye.ShouldTakeExtraTurnEarly:0006",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "UsedThisCombat"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "PaelsEye.ShouldTakeExtraTurnEarly:000E",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CreatureIsPlayer",
+                                  "Creature": {
+                                    "Who": "Owner",
+                                    "PetOwner": false
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                                "Test": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "TurnNumber"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CreatureHasRelic",
+                              "Of": "WhisperingEarring",
+                              "Creature": {
+                                "Who": "Owner",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Or",
+                            "Left": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                                "Test": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookTest",
+                                    "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CreatureIsPlayer",
+                                      "Creature": {
+                                        "Who": "Owner",
+                                        "PetOwner": false
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                                    "Test": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Equal",
+                                      "Left": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "TurnNumber"
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 1
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CreatureHasRelic",
+                                  "Of": "WhisperingEarring",
+                                  "Creature": {
+                                    "Who": "Owner",
+                                    "PetOwner": false
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayFinished",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "NotAutoPlay",
+                              "CardType": "None",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "PaelsEye.ShouldTakeExtraTurnEarly:0016",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "WasOwnerPartOfLastPlayerTurn"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "Or",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "PaelsEye.ShouldTakeExtraTurnEarly:0006",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "UsedThisCombat"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "PaelsEye.ShouldTakeExtraTurnEarly:000E",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CreatureIsPlayer",
+                                "Creature": {
+                                  "Who": "Owner",
+                                  "PetOwner": false
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "TurnNumber"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHasRelic",
+                            "Of": "WhisperingEarring",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Or",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CreatureIsPlayer",
+                                    "Creature": {
+                                      "Who": "Owner",
+                                      "PetOwner": false
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                                  "Test": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "TurnNumber"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 1
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CreatureHasRelic",
+                                "Of": "WhisperingEarring",
+                                "Creature": {
+                                  "Who": "Owner",
+                                  "PetOwner": false
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookHistory",
+                          "Query": {
+                            "Kind": "CardPlayFinished",
+                            "Scope": "ThisTurn",
+                            "Whose": "Owner",
+                            "Details": "NotAutoPlay",
+                            "CardType": "None",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
+                          },
+                          "Any": true
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "PaelsEye.ShouldTakeExtraTurnEarly:0016",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "WasOwnerPartOfLastPlayerTurn"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false,
+    "Payouts": [
+      {
+        "Hook": "ShouldTakeExtraTurnEarly",
+        "Condition": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "PaelsEye.ShouldTakeExtraTurnEarly:0006",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "UsedThisCombat"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "PaelsEye.ShouldTakeExtraTurnEarly:000E",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CreatureIsPlayer",
+                                  "Creature": {
+                                    "Who": "Owner",
+                                    "PetOwner": false
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                                "Test": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "TurnNumber"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CreatureHasRelic",
+                              "Of": "WhisperingEarring",
+                              "Creature": {
+                                "Who": "Owner",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Or",
+                            "Left": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                                "Test": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookTest",
+                                    "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CreatureIsPlayer",
+                                      "Creature": {
+                                        "Who": "Owner",
+                                        "PetOwner": false
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                                    "Test": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Equal",
+                                      "Left": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "TurnNumber"
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 1
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CreatureHasRelic",
+                                  "Of": "WhisperingEarring",
+                                  "Creature": {
+                                    "Who": "Owner",
+                                    "PetOwner": false
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayFinished",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "NotAutoPlay",
+                              "CardType": "None",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "PaelsEye.ShouldTakeExtraTurnEarly:0016",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "WasOwnerPartOfLastPlayerTurn"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "Or",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "PaelsEye.ShouldTakeExtraTurnEarly:0006",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "UsedThisCombat"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "PaelsEye.ShouldTakeExtraTurnEarly:000E",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CreatureIsPlayer",
+                                "Creature": {
+                                  "Who": "Owner",
+                                  "PetOwner": false
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "TurnNumber"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHasRelic",
+                            "Of": "WhisperingEarring",
+                            "Creature": {
+                              "Who": "Owner",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Or",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:001A",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "PaelsEye.AnyCardsPlayedThisTurn:000C",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CreatureIsPlayer",
+                                    "Creature": {
+                                      "Who": "Owner",
+                                      "PetOwner": false
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "PaelsEye.AnyCardsPlayedThisTurn:0018:value",
+                                  "Test": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "TurnNumber"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 1
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "PaelsEye.AnyCardsPlayedThisTurn:004B",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CreatureHasRelic",
+                                "Of": "WhisperingEarring",
+                                "Creature": {
+                                  "Who": "Owner",
+                                  "PetOwner": false
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookHistory",
+                          "Query": {
+                            "Kind": "CardPlayFinished",
+                            "Scope": "ThisTurn",
+                            "Whose": "Owner",
+                            "Details": "NotAutoPlay",
+                            "CardType": "None",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
+                          },
+                          "Any": true
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "PaelsEye.ShouldTakeExtraTurnEarly:0016",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "WasOwnerPartOfLastPlayerTurn"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          ]
+        },
+        "ExtraTurn": true
+      }
+    ]
+  },
+  {
     "Name": "PaelsFlesh",
     "Kind": "Relic",
     "Hooks": [

@@ -4,6 +4,26 @@ namespace SpireQoL.Sim;
 public static partial class SimEngine
 {
     /// <summary>
+    /// CardCmd.Exhaust of every card in <paramref name="player"/>'s hand, in turn (ExhaustHandStep, decision #486: Pael's Eye's BeforeSideTurnEndEarly):
+    /// each an exhaust its listeners hear (Feel No Pain, Charon's Ashes, Forgotten Soul react to each), its card not known (the hand isn't held card by
+    /// card outside a play); then nothing is left in that hand to act or exhaust as Ethereal as the turn ends.
+    /// </summary>
+    internal static IEnumerable<SimState> ExhaustWholeHand(SimState state, int player)
+    {
+        if (state.Player(player) is not { HandCount: > 0 } simPlayer) return new[] { state };
+        var cards = ReadsHandSize(state, simPlayer).HandCount;
+        return ProcCardEvent(state, CardEvent.Exhausted, cards, player, indirect: false).Select(branch =>
+        {
+            var emptied = branch.MutablePlayer(player);
+            emptied.HandCount = 0;
+            emptied.Fading = 0;
+            emptied.FadingCleared();
+            emptied.TurnEndCards = new();
+            return branch;
+        }).ToList();
+    }
+
+    /// <summary>
     /// CardCmd.Upgrade of a player's cards in <paramref name="piles"/> (UpgradeCardsAction; <paramref name="source"/> names what upgrades them). The command
     /// runs no hook (UpgradeInternal, FinalizeUpgradeInternal on each card), so what it changes is what the simulator reads of an upgraded card later:
     /// in the hand (UpgradeInHand); in the draw and discard piles, a card drawn or taken from there, or played off the top, whose profile an upgrade

@@ -1131,6 +1131,13 @@ public sealed record AfflictCardsStep(SimAffliction Affliction, SimCardType? Typ
 public sealed record ClearAfflictionsStep(SimAffliction Affliction) : HookStep;
 
 /// <summary>
+/// CardCmd.Exhaust of every card in its owner's hand (a loop over CardPile.GetCards(owner, PileType.Hand), its ToList or not: Pael's Eye's
+/// BeforeSideTurnEndEarly, decision #486): each one exhausted in turn, each an exhaust its listeners hear (SimEngine.ExhaustWholeHand), and nothing
+/// left in that hand to act or exhaust as Ethereal as the turn ends.
+/// </summary>
+public sealed record ExhaustHandStep : HookStep;
+
+/// <summary>
 /// CardCmd.ApplyKeyword of the card played (cardPlay.Card), with the keyword named (the game's CardKeyword): it has it for its later plays in
 /// this card play (SimEngine.KeywordCardInPlay, decision #218).
 /// </summary>

@@ -47,7 +47,6 @@ public static partial class SimEngine
         if (cardResolvedAction.TurnEndLeaving is { } leaving
             && player.TurnEndCards.FindIndex(card => card.Card == leaving.Card && card.Amount == leaving.Amount) is var at and >= 0)
             player.TurnEndCards = player.TurnEndCards.Where((_, index) => index != at).ToList();
-        if (!cardResolvedAction.AutoPlay) player.PaelsEyeExhaust = false;
         if (player.AutoHand != null)
         {
             if (cardResolvedAction.HandCard != 0) player.AutoHand = player.AutoHand.Where(handCard => handCard.Id != cardResolvedAction.HandCard).ToList();

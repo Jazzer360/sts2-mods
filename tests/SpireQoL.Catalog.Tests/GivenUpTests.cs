@@ -40,7 +40,6 @@ public class GivenUpTests
         var seen = CrossedRelics().ToDictionary(crossedRelic => crossedRelic.Name, crossedRelic => crossedRelic.Seen);
         Assert.Equal(ActedSeen.StatusCleared, seen["ArtOfWar"]);
         Assert.Equal(ActedSeen.StatusCleared, seen["RippleBasin"]);
-        Assert.Equal(ActedSeen.StatusCleared, seen["PaelsEye"]);
         Assert.Equal(ActedSeen.Flash, seen["BiiigHug"]);
     }
 

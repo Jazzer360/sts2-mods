@@ -21,7 +21,7 @@ public class OutcomeTabTests
         var expected = new[]
         {
             "AsleepPower", "BurrowedPower", "CloakClasp", "CompostPower", "CrabRagePower", "DemonTongue", "EmotionChip", "ExplosivePower", "ExtraTurnUntilAPlayForTestsRelic", "FakeOrichalcum", "FlutterPower",
-            "GremlinHorn", "HailstormPower", "HandDrill", "ImbalancedPower", "InfestedPower", "ObsidianVice", "Orichalcum", "PaelsTears", "ParryingShield", "PaysForAHandForTestsRelic", "PlowPower", "Pocketwatch", "RavenousPower", "RedSkull",
+            "GremlinHorn", "HailstormPower", "HandDrill", "ImbalancedPower", "InfestedPower", "ObsidianVice", "Orichalcum", "PaelsEye", "PaelsTears", "ParryingShield", "PaysForAHandForTestsRelic", "PlowPower", "Pocketwatch", "RavenousPower", "RedSkull",
             "RupturePower", "ScreamingFlagon", "SelfFormingClay", "ShriekPower", "SlipperyPower", "SlumberPower", "SteamEruptionPower", "StockPower",
             "SurprisePower", "TheGambitPower",
         };

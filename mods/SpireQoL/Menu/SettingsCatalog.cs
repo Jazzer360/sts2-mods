@@ -127,7 +127,7 @@ public static class SettingsCatalog
         new(nameof(ArtOfWar), SourceGroup.Relic, Crossed + "your first attack this turn (gives up its energy next turn)"),
         new(nameof(RippleBasin), SourceGroup.Relic, Crossed + "your first attack this turn (gives up its end-of-turn block)"),
         new(nameof(PaelsTears), SourceGroup.Relic, Crossed + "cards after which your turn ends with no energy left, judged on the turn's outcome (gives up next turn's carry-over)", Shows: Sim.TabShows.GivesUp),
-        new(nameof(PaelsEye), SourceGroup.Relic, Crossed + "any card while armed and nothing played yet (gives up the extra turn)"),
+        new(nameof(PaelsEye), SourceGroup.Relic, Crossed + "cards after which your turn ends with no extra turn from it where ending now gives one, judged on the turn's outcome (gives up the extra turn)", Shows: Sim.TabShows.GivesUp),
         new(nameof(Vambrace), SourceGroup.Relic, "Cards that gain block, while unused this combat"),
         new("PaelsLegion", SourceGroup.Relic, "Cards that gain block, while it's off cooldown (double block)"),
         new(nameof(BurningSticks), SourceGroup.Relic, "Skills that exhaust themselves, while unused this combat"),

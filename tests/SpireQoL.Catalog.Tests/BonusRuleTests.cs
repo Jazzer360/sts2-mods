@@ -15,7 +15,7 @@ public class BonusRuleTests
     /// <summary>A relic whose play hook darkens it with no payout the rule reads, or the other way round: the class, and why.</summary>
     private static readonly Dictionary<string, string> ReviewedStatus = new(StringComparer.Ordinal)
     {
-        ["PaelsEye"] = "BeforeCardPlayed goes dark on its owner's first card of the turn, giving up its extra turn (ShouldTakeExtraTurnEarly, AfterTakingExtraTurn) and its hand's exhaust as the turn ends (BeforeSideTurnEndEarly's loop): hooks the reader doesn't read yet, so no payout is read; its hand-written model keeps its crossed tab (going dark)",
+        ["PaelsEye"] = "BeforeCardPlayed goes dark on its owner's first card of the turn, as its extra turn (ShouldTakeExtraTurnEarly) is given up: a bonus judged on the turn's outcome (decision #486: Payout.ExtraTurn), no payout the play decides",
         ["PaelsLegion"] = "AfterCardPlayed goes dark as its block doubling is used on the play (ModifyBlockMultiplicative, then its Cooldown): a bonus spent, not given up; its hand-written model's tab is its proc",
         ["UnsettlingLamp"] = "AfterCardPlayed goes dark once it has doubled the powers a card gave (ModifyPowerAmountGivenMultiplicative): a bonus spent, not given up; its hand-written model's tab is its proc",
     };

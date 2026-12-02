@@ -3,48 +3,8 @@ namespace SpireQoL.Sim.Models;
 // Relics that act on your plays and card events (decompile v0.113.1). Amount: the relic's counter; Data bit 1: armed (unused
 // this combat or turn, RelicCountersFeature.IsArmed), unless a model says otherwise.
 
-// ---- giving up a relic's bonus (crossed tabs; Art of War's and Ripple Basin's are read from their code: decision #239)
-
-/// <summary>PaelsEye.BeforeCardPlayed: while armed, the turn's first card you play (not an auto-play) gives up its extra turn (bad for you).</summary>
-public sealed class PaelsEye : RelicProc
-{
-    public override bool Harmful => true;
-    /// <summary>The turn's first card clears its Active status (BeforeCardPlayed: Status = Normal); it doesn't flash.</summary>
-    public override ActedSeen Seen => ActedSeen.StatusCleared;
-    /// <summary>Its BeforeSideTurnEndEarly waits on its owner, a player, taking part: never as the enemies' turn ends.</summary>
-    public override bool MayActOnTheEnemiesSide(string hook, int owner) => false;
-
-    /// <summary>
-    /// ShouldTakeExtraTurnEarly: still armed as the players' turn is over (unused this combat, its owner took part and played no card this turn:
-    /// SimPlayer.PaelsEyeExhaust), its owner takes another turn before the enemies act.
-    /// </summary>
-    public override bool ShouldTakeExtraTurnEarly(SimState state, int owner, int player) => player == owner && state.Player(owner) is { PaelsEyeExhaust: true };
-
-    /// <summary>
-    /// BeforeSideTurnEndEarly: still armed (no card played this turn: SimPlayer.PaelsEyeExhaust), its owner's whole hand is
-    /// exhausted (Feel No Pain, Charon's Ashes... react to each card); nothing is left to act in hand or exhaust as Ethereal.
-    /// </summary>
-    public override IEnumerable<SimState> BeforeSideTurnEndEarly(SimState state, int owner)
-    {
-        if (!state.EndsTheirTurn(owner) || state.Player(owner) is not { PaelsEyeExhaust: true, HandCount: > 0 } player) return One(state);
-        var cards = SimEngine.ReadsHandSize(state, player).HandCount;
-        return SimEngine.ProcCardEvent(state, CardEvent.Exhausted, cards, owner, indirect: false).Select(branch =>
-        {
-            var simPlayer = branch.MutablePlayer(owner);
-            simPlayer.HandCount = 0;
-            simPlayer.Fading = 0;
-            simPlayer.FadingCleared();
-            simPlayer.TurnEndCards = new();
-            return branch;
-        }).ToList();
-    }
-    public override IEnumerable<SimState> BeforeCardPlayed(SimState state, int owner, SimCardPlay play)
-    {
-        if (!Mine(play, owner) || play.AutoPlay || !Armed(state, owner) || SimEngine.TurnOf(state, owner)[SimKeys.Plays(PlayStage.Started)] != 0) return One(state);
-        Disarm(state, owner);
-        return Fire(state, owner);
-    }
-}
+// ---- giving up a relic's bonus (crossed tabs): Art of War's and Ripple Basin's are read from their code (decision #239); Pocketwatch's, Pael's Tears'
+// and Pael's Eye's are read from their code, judged on the turn's outcome (decisions #483 to #486).
 
 // Biiig Hug is read from its code (ReadModel, decision #257).
 

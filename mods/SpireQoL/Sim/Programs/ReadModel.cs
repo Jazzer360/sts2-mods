@@ -2450,6 +2450,9 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
+            // Its owner's whole hand exhausted, each card in turn (a loop over its cards: Pael's Eye's, decision #486).
+            case ExhaustHandStep:
+                return args => SimEngine.ExhaustWholeHand(args.State, args.Owner);
             // A card in its owner's hand made free this turn (Mummified Hand's pick): it acts when another card in that hand costs something (the
             // card played's fact, read as it was played), on a card the game picks at random (SimEngine.FreeInHand).
             // A copy of the card played made into its owner's hand (Music Box's): it joins the hand (SimEngine.AddToHand, Ethereal: it exhausts as the

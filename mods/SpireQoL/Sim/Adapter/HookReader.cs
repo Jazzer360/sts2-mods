@@ -2328,6 +2328,13 @@ public static class HookReader
                     if (loop.Items is { } ownersCards && OwnersCardsFilter(ownersCards) is var (isOwnersCards, cardsFilter) && isOwnersCards
                         && OwnersCardsStep(loop.Body, cardsFilter) is { } cardsStep)
                         return new[] { cardsStep with { When = Condition(step.Condition) } };
+                    // A loop over its owner's hand exhausting each card (foreach over CardPile.GetCards(base.Owner, PileType.Hand).ToList(): CardCmd.Exhaust(each),
+                    // on nothing else: Pael's Eye's, decision #486): its whole hand exhausted.
+                    if (loop.Items is { } handItems && IsOwnersHandItems(handItems) && loop.Body is [CommandStep { Command.FullName: "CardCmd.Exhaust", Values: [_, var exhausted, ..] } exhaustEach]
+                        && exhaustEach.Condition is null or { IsAlways: true } && Unstored(exhausted) is NamedValue { Name: "each" }
+                        // Its other arguments (causedByEthereal, skipVisuals) false: an exhaust of its own, not an Ethereal card's.
+                        && exhaustEach.Values.Skip(2).All(argument => argument is ConstantValue { Value: 0 }))
+                        return new HookStep[] { new ExhaustHandStep { When = Condition(step.Condition) } };
                     // A loop over the fight's players or its hittable enemies (foreach): its body once for each, the item Each inside it.
                     if (loop.Items is { } items && ItemsOf(items) is { } over)
                     {
@@ -3888,10 +3895,17 @@ public static class HookReader
             // (Player.PlayerCombatState, made as the fight starts), so it's the creature being a player.
             if (test is QueryValue { Name: "PlayerCombatState", Of: QueryValue { Name: "Player" } player } && CreatureOf(player) is { } fighter)
                 return CreatureFact(HookFact.CreatureIsPlayer, fighter);
+            // A player holds a relic of a class (base.Owner.Relics.Any(r => r is WhisperingEarring): Pael's Eye's), as Player.GetRelic<T>() asks it.
+            if (test is QueryValue { Type: "Enumerable", Name: "Any", Arguments: [QueryValue { Name: "Relics", Of: { } relicsOf }, LambdaValue isRelic] }
+                && CreatureOf(relicsOf) is { } holder && RelicClassTested(isRelic) is { } relicClass)
+                return CreatureFact(HookFact.CreatureHasRelic, holder) with { Of = RelicClass(relicClass) };
             if (test is not QueryValue { Of: { } of } query || CreatureOf(of) is not { } creature) return null;
             switch (query.Name)
             {
                 case "IsPlayer": return CreatureFact(HookFact.CreatureIsPlayer, creature);
+                // A player's own combat state is there (a relic's base.Owner.PlayerCombatState != null: Pael's Eye's AnyCardsPlayedThisTurn): every
+                // player has one in a fight, so it's the creature being a player.
+                case "PlayerCombatState": return CreatureFact(HookFact.CreatureIsPlayer, creature);
                 case "IsMonster": return CreatureFact(HookFact.CreatureIsMonster, creature);
                 case "IsAlive": return CreatureFact(HookFact.CreatureAlive, creature);
                 case "IsDead": return Not(CreatureFact(HookFact.CreatureAlive, creature));
@@ -3905,6 +3919,14 @@ public static class HookReader
         }
 
         private static HookFactValue CreatureFact(HookFact fact, HookCreature creature) => new(fact) { Creature = creature };
+
+        /// <summary>The class a lambda over relics tests its item to be (r =&gt; r is T, read as `r is T != null`), or null for any other lambda.</summary>
+        private static string? RelicClassTested(LambdaValue lambda) => lambda.Returned(LambdaValue.Item) switch
+        {
+            QueryValue { Name: "is", Type: var relic, Of: NamedValue { Name: LambdaValue.ItemName } } => relic,
+            CompareValue { Op: Comparison.NotEqual, Left: QueryValue { Name: "is", Type: var relic, Of: NamedValue { Name: LambdaValue.ItemName } }, Right: NullValue } => relic,
+            _ => null,
+        };
 
         /// <summary>A power class of this branch, by name (a gap for anything else: an interface, a base class).</summary>
         private string PowerClass(string name) =>
@@ -5139,6 +5161,20 @@ public static class HookReader
         private bool IsOwnersHand(ProgramValue value) =>
             (value is StoredValue stored ? stored.Value : value) is QueryValue { Name: "GetPile", Arguments: [ConstantValue pileType, var whose] }
             && EnumName(_type.Assembly, "PileType", pileType.Value) == "Hand" && IsOwner(whose);
+
+        /// <summary>
+        /// The cards in the owner's hand as a loop goes over them: CardPile.GetCards(base.Owner, PileType.Hand) or GetPile(Hand, base.Owner).Cards, its
+        /// ToList or not, kept in a local or not (decision #486).
+        /// </summary>
+        private bool IsOwnersHandItems(ProgramValue value)
+        {
+            var unstored = Unstored(value);
+            if (unstored is QueryValue { Type: "Enumerable", Name: "ToList", Arguments: [var listed] }) unstored = Unstored(listed);
+            // GetCards(Player, params PileType[]): its piles an array of one, Hand.
+            if (unstored is QueryValue { Type: "CardPile", Name: "GetCards", Arguments: [var whose, var piles] } && IsOwner(Unstored(whose)))
+                return (piles is ArrayValue { Items: [var only] } ? only : piles) is ConstantValue pileType && EnumName(_type.Assembly, "PileType", pileType.Value) == "Hand";
+            return IsOwnersHandCards(unstored);
+        }
 
         /// <summary>The cards in the owner's hand: GetPile(Hand, base.Owner).Cards, kept in a local or not.</summary>
         private bool IsOwnersHandCards(ProgramValue value) =>

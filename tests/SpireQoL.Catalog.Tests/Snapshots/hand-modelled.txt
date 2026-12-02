@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 43 engine rules naming 234 game methods; 2 adapter rules; 16 hand-written models.
+# 44 engine rules naming 235 game methods; 2 adapter rules; 15 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -31,6 +31,9 @@ A hand card's live star cost (decision #386): its star cost before the listeners
 Cards afflicted by a loop over a player's cards (decision #475): one mark per card type a loop gave its cards with none, an affliction a loop took off them all, what a card's affliction reads; an auto-played card a listener's ShouldPlay says no to goes to its result pile unplayed
   game: CardCmd.Afflict, CardCmd.ClearAffliction, CardModel.Affliction, CardCmd.AutoPlay, Hook.ShouldPlay
   simulator: SimEngine.AfflictCards, SimEngine.ClearAfflictions, SimEngine.AfflictionOf, SimEngine.ShouldPlay, SimEngine.RefusesToPlay, SimEngine.AsksShouldPlay, SimEngine.InvincibleRefused
+A player's whole hand exhausted by a loop over its cards (decision #486: Pael's Eye's): each card an exhaust its listeners hear, its card not known; nothing left in the hand after
+  game: CardCmd.Exhaust, CardPile.GetCards
+  simulator: SimEngine.ExhaustWholeHand
 A card in a hand made free this turn: the game's random pick among the cards that cost, what a simulation reads of it (the cheapest card at the turn's end)
   game: CardModel.SetToFreeThisTurn, CardModel.CostsEnergyOrStars
   simulator: SimEngine.FreeInHand
@@ -151,8 +154,6 @@ DampenPower: DampenPower.AfterApplied, DampenPower.AfterDeath, DampenPower.After
   model: AfterDeath, AfterRemoved
 ImitationLearningPower: ImitationLearningPower.AfterCardPlayed, ImitationLearningPower.BeforeCardPlayed, ImitationLearningPower.InitInternalData
   model: AfterCardPlayed
-PaelsEye: PaelsEye.AfterCombatEnd, PaelsEye.AfterObtained, PaelsEye.AfterSideTurnStart, PaelsEye.AfterTakingExtraTurn, PaelsEye.BeforeCardPlayed, PaelsEye.BeforeSideTurnEndEarly, PaelsEye.ShouldTakeExtraTurnEarly (beta only)
-  model: BeforeCardPlayed, BeforeSideTurnEndEarly, MayActOnTheEnemiesSide, ShouldTakeExtraTurnEarly
 ParryPower: no hooks of its own
   model: nothing it overrides
 PhantomBladesPower: PhantomBladesPower.AfterApplied, PhantomBladesPower.AfterRemoved, PhantomBladesPower.ModifyDamageAdditive, PhantomBladesPower.TryModifyKeywordsInCombat

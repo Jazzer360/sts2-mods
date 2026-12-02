@@ -249,6 +249,7 @@ public static partial class ReadModels
         PowerId.Orbit.Name,
         RelicId.Orichalcum.Name,
         RelicId.OrnamentalFan.Name,
+        RelicId.PaelsEye.Name,
         RelicId.PaelsFlesh.Name,
         RelicId.PaelsLegion.Name,
         RelicId.PaelsTears.Name,

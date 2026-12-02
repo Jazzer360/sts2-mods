@@ -1222,18 +1222,6 @@ public static partial class SimAdapter
         player.Fields = SimReaders.Fields(creature.Powers.Cast<AbstractModel>().Concat(me.Relics.Where(relic => !relic.IsMelted)), idOf);
         player.Cards = SimReaders.Cards(me);
         player.Turn = SimReaders.Turn(me, combat);
-        foreach (var relic in me.Relics)
-        {
-            switch (relic.GetType().Name)
-            {
-                case nameof(PaelsEye):
-                    // Status Active: unused, and no card played this turn (BeforeCardPlayed sets it back); Whispering
-                    // Earring's turn 1 counts as played (PaelsEye.AnyCardsPlayedThisTurn).
-                    player.PaelsEyeExhaust = relic.Status == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active
-                        && !(Sts2State.TurnNumber == 1 && me.Relics.Any(otherRelic => otherRelic is WhisperingEarring));
-                    break;
-            }
-        }
 
         player.HandCount = hand.Count;
         player.ExhaustPile = SafeInt(() => PileType.Exhaust.GetPile(me).Cards.Count);

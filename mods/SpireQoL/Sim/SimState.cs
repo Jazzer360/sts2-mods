@@ -595,21 +595,6 @@ public sealed class SimPlayer
     /// </summary>
     [JsonIgnore] public int Inferno { get => Powers[PowerId.Inferno]; set => Set(PowerId.Inferno, value); }
 
-    // Relics (amount: their block or damage; Data where said).
-    /// <summary>
-    /// Pael's Eye is armed (unused this combat, no card played this turn): BeforeSideTurnEndEarly exhausts your whole hand.
-    /// A card you play disarms it (BeforeCardPlayed); auto-plays don't.
-    /// </summary>
-    [JsonIgnore] public bool PaelsEyeExhaust
-    {
-        get => Relics.Has(RelicId.PaelsEye) && (Relics.DataOf(RelicId.PaelsEye) & 1) != 0;
-        set
-        {
-            if (!value && !Relics.Has(RelicId.PaelsEye)) return;
-            Relics = Relics.With(RelicId.PaelsEye, Relics[RelicId.PaelsEye], value ? Relics.DataOf(RelicId.PaelsEye) | 1 : Relics.DataOf(RelicId.PaelsEye) & ~1);
-        }
-    }
-
     // Hand and turn counters.
     public int HandCount;
     /// <summary>
