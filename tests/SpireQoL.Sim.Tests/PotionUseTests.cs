@@ -166,7 +166,7 @@ public class PotionUseTests
             },
         };
         state.You.Hp = 100;
-        state.You.Powers = state.You.Powers.With(PowerId.Surrounded, amount: 1, data: 1);
+        ScriptBuilder.GiveSurrounded(state, facingLeft: true);
         Assert.Equal(8 + 15, SimEngine.Run(state).TakenMax);
         var fire = Potion("FirePotion", target: 2, new DamageAction(new DamageSpec(1, SimProps.Unpowered)) { TargetId = 2 });
         Assert.Equal(12 + 10, SimEngine.Run(state, fire).TakenMax);

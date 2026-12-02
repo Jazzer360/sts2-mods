@@ -3295,9 +3295,9 @@ public static class HookReader
                 // tested as true or false).
                 case var countedList when CountOfList(countedList) is { } counted:
                     return new HookMath(HookOperation.NotEqual, counted, new HookConstant(0m));
-                // Every creature of its side the code works out passes a test (decision #431: Reattach's All(GetOtherSegments(), s => s.IsDead)): none of
-                // them fails it.
-                case QueryValue { Type: "Enumerable", Name: "All", Arguments: [var allOf, LambdaValue everyOne] } when CreatureList(allOf) is { Over: HookItems.Teammates } allListed:
+                // Every creature of a list the code works out passes a test (decision #431: Reattach's All(GetOtherSegments(), s => s.IsDead); Surrounded's
+                // All(HittableEnemies, e => e.HasPower<BackAttackLeftPower>())): none of them fails it.
+                case QueryValue { Type: "Enumerable", Name: "All", Arguments: [var allOf, LambdaValue everyOne] } when CreatureList(allOf) is { } allListed:
                 {
                     var fails = Not(ItemTest(everyOne, isResult: false));
                     return new HookMath(HookOperation.Equal, new HookCount(allListed.Over, allListed.Where == null ? fails : Simplified(new HookMath(HookOperation.And, allListed.Where, fails))), new HookConstant(0m));
@@ -3643,6 +3643,16 @@ public static class HookReader
             if (value is QueryValue { Name: "Owner", Of: { } attackCardOf } && IsAttackCard(attackCardOf)) return new HookCreature(HookWho.AttackCardOwner);
             // The player who played the card (cardPlay.Card.Owner, its Creature: Withering Presence's Wither into their hand).
             if (value is QueryValue { Name: "Owner", Of: { } playCardOf } && IsPlayCard(playCardOf)) return new HookCreature(HookWho.PlayOwner);
+            // The creature the card play is aimed at (a play hook's cardPlay.Target: Surrounded's), none for a card aimed at no one.
+            if (value is QueryValue { Name: "Target", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } } && IsPlayHook(_hook)) return new HookCreature(HookWho.PlayTarget);
+            // The creature a potion is used on (BeforePotionUsed's and AfterPotionUsed's target: Surrounded's), none for a potion used on no one.
+            if (value is ParameterValue { Name: "target" } or NamedValue { Name: "target" } && _hook is nameof(HookName.BeforePotionUsed) or nameof(HookName.AfterPotionUsed))
+                return new HookCreature(HookWho.PotionTarget);
+            // The first creature of a list the code works out, unfiltered (HittableEnemies[0], First(list): Surrounded's AfterDeath), none when it's empty.
+            if (value is QueryValue { Name: "Item" or "get_Item", Of: { } indexedOf, Arguments: [ConstantValue { Value: 0 }] } && CreatureList(indexedOf) is { Where: null } indexed)
+                return new HookCreature(HookWho.FirstListed) { Listed = indexed.Over };
+            if (value is QueryValue { Type: "Enumerable", Name: "First" or "FirstOrDefault", Arguments: [var firstOf] } && CreatureList(firstOf) is { Where: null } firstListed)
+                return new HookCreature(HookWho.FirstListed) { Listed = firstListed.Over };
             // The owner of a model got from a creature (a called model's base.Owner): that creature.
             if (value is QueryValue { Name: "Owner", Of: { } ownerOf } && Getter(ownerOf) is { } got) return got.Holder;
             return null;

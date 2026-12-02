@@ -218,7 +218,7 @@ power SubroutinePower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInte
 power SuckPower: AfterAttack: read
 power SummonNextTurnPower: AfterPlayerTurnStart: unknown where it runs: gap: tests this.AmountOnTurnStart
 power SurprisePower: AfterDeath: read | ShouldStopCombatFromEnding: read
-power SurroundedPower: AfterDeath: gap: tests All(this.Owner.CombatState.HittableEnemies, e => e.HasPower<BackAttackLeftPower>()) | BeforeCardPlayed: gap: tests cardPlay.Target | BeforePotionUsed: gap: tests target | ModifyDamageMultiplicative: read
+power SurroundedPower: AfterDeath: read | BeforeCardPlayed: read | BeforePotionUsed: read | ModifyDamageMultiplicative: read
 power SwipePower: BeforeDeath: gap: the simulator runs no read model's BeforeDeath
 power SwordSagePower: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterPowerAmountChanged: gap: the reader can't follow it: a store on another object: CardModel.BaseReplayCount | AfterRemoved: unknown where it runs: gap: the reader can't follow it: a store on another object: CardModel.BaseReplayCount
 power TagTeamPower: AfterModifyingCardPlayCount: read | ModifyCardPlayCount: read

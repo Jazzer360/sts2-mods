@@ -215,6 +215,8 @@ public class ReadModelParityTests
         // WitheringPresencePower: its CardsLeft value, which the hand-written model kept as its Data for your copy (the adapter read only yours): the
         // copy aimed at you (its Target.Player your creature's id), 3 left either way.
         [PowerId.WitheringPresence.Name] = (3, new[] { (HookField.VarPrefix + "CardsLeft", 3), ("Target.Player", Who.You) }),
+        // SurroundedPower: the way its owner faces (its Facing, Direction.Right 0), which the hand-written model kept as its Data: right either way.
+        [PowerId.Surrounded.Name] = (0, new[] { ("Facing", 0) }),
     };
 
     /// <summary>

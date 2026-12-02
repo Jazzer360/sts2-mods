@@ -3396,6 +3396,9 @@ public sealed class ReadModel : SimModel
             HookWho.AttackCardOwner => args.Attack?.Card != null ? args.Play?.Owner ?? Who.None : Who.None,
             HookWho.PlayOwner => args.Play?.Owner ?? Who.None,
             HookWho.SourceCardOwner => (args.Damage?.Play ?? args.Block?.Play)?.Owner ?? Who.None,
+            HookWho.PlayTarget => args.Play?.Target ?? Who.None,
+            HookWho.PotionTarget => args.Hook is HookName.BeforePotionUsed or HookName.AfterPotionUsed ? args.Target : Who.None,
+            HookWho.FirstListed when creature.Listed is { } listed => ItemsOf(in args, listed) is { Count: > 0 } items ? items[0] : Who.None,
             _ => Who.None,
         };
         return creature.PetOwner ? Who.PetOwnerOf(id) : id;

@@ -44,6 +44,33 @@ internal static class ScriptBuilder
             .With(key + "." + HookField.VarPrefix + "CardsLeft", cardsLeft).With(key + ".Target.Player", aimedAt));
     }
 
+    /// <summary>
+    /// Surrounded on you (the Kaiser Crab's), facing left or right, as the adapter reads it: the power, and the way you face (SurroundedPower.Facing: Left
+    /// 1, Right 0) as its own field, or as its Data while a hand-written model keeps it there.
+    /// </summary>
+    public static void GiveSurrounded(SimState state, bool facingLeft)
+    {
+        var facing = facingLeft ? 1 : 0;
+        if (SimModels.Get(PowerId.Surrounded.Name) is ReadModel read)
+        {
+            state.You.Powers = state.You.Powers.With(PowerId.Surrounded, amount: 1);
+            SimEngine.SetField(state, Who.You, read.FieldKey(FacingMember), facing);
+        }
+        else state.You.Powers = state.You.Powers.With(PowerId.Surrounded, amount: 1, data: facing);
+    }
+
+    /// <summary>The way you face (true: left), as <see cref="GiveSurrounded"/> keeps it; null without Surrounded.</summary>
+    public static bool? SurroundedFacing(SimState state)
+    {
+        if (!state.You.Powers.Has(PowerId.Surrounded)) return null;
+        return SimModels.Get(PowerId.Surrounded.Name) is ReadModel read
+            ? SimEngine.FieldsOf(state, Who.You)[read.FieldKey(FacingMember)] == 1
+            : state.You.Powers.DataOf(PowerId.Surrounded) == 1;
+    }
+
+    /// <summary>SurroundedPower's own member for the way you face (its Facing property: Direction.Right 0, Left 1).</summary>
+    private const string FacingMember = "Facing";
+
     /// <summary>The board with a <see cref="Bystander"/> added after its enemies (the next id): the fight goes on past their deaths.</summary>
     public static SimState WithBystander(SimState state)
     {

@@ -337,6 +337,7 @@ public static partial class ReadModels
         PowerId.Suck.Name,
         PowerId.SummonNextTurn.Name,
         PowerId.Surprise.Name,
+        PowerId.Surrounded.Name,
         nameof(MegaCrit.Sts2.Core.Models.Enchantments.Swift),
         RelicId.SymbioticVirus.Name,
         PowerId.TagTeam.Name,

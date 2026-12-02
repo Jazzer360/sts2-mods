@@ -9,7 +9,7 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimSurroundedTests
 {
-    // Facing left (Data 1): the crab with BackAttackRightPower is behind you.
+    // Facing left (its Facing, Direction.Left): the crab with BackAttackRightPower is behind you.
     private static SimState Fight(int leftHp = 5, int rightHp = 100)
     {
         var state = new SimState
@@ -20,7 +20,7 @@ public class SimSurroundedTests
                 new SimEnemy { Id = 2, Name = "Rocket", Hp = rightHp, Hits = new() { 10 }, Intent = new() { new(Base: 10) }, Powers = PowerSet.Empty.With(PowerId.BackAttackRight, amount: 1) },
             },
         };
-        state.You.Powers = state.You.Powers.With(PowerId.Surrounded, amount: 1, data: 1);
+        ScriptBuilder.GiveSurrounded(state, facingLeft: true);
         return state;
     }
 
@@ -44,7 +44,7 @@ public class SimSurroundedTests
         // Issue #336: the Crusher dies, only the Rocket is left, so you turn to face it and it no longer back-attacks.
         var state = Fight();
         SimEngine.ApplyPlayTo(state, Strike(target: 1, damage: 5), out var after, out _);
-        Assert.Equal(0, after[0].You.Powers.DataOf(PowerId.Surrounded));
+        Assert.False(ScriptBuilder.SurroundedFacing(after[0]));
         Assert.Equal(10, SimEngine.Run(state, Strike(target: 1, damage: 5)).TakenMax);
     }
 
@@ -53,10 +53,10 @@ public class SimSurroundedTests
     {
         // Facing right, the Crusher is behind you. Killing the Rocket in front leaves only the Crusher: you turn to face it.
         var state = Fight(leftHp: 100, rightHp: 5);
-        state.You.Powers = state.You.Powers.With(PowerId.Surrounded, amount: 1, data: 0); // facing right: the Crusher is behind you
+        ScriptBuilder.GiveSurrounded(state, facingLeft: false); // facing right: the Crusher is behind you
         SimEngine.ApplyPlayTo(state, new SimPlay { Name = "Bash", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = 2, HitDamage = { [2] = 5 }, Hits = 1 }, out var after, out _);
         // The Rocket was in front (no turn on the play); with only the Crusher left, you turn to face it.
-        Assert.Equal(1, after[0].You.Powers.DataOf(PowerId.Surrounded));
+        Assert.True(ScriptBuilder.SurroundedFacing(after[0]));
     }
 
     [Fact]
@@ -66,6 +66,6 @@ public class SimSurroundedTests
         var state = Fight();
         state.Enemies.Insert(0, new SimEnemy { Id = 3, Name = "Add", Hp = 3, Hits = new() { 2 }, Intent = new() { new(Base: 2) } });
         SimEngine.ApplyPlayTo(state, Strike(target: 3, damage: 3), out var after, out _);
-        Assert.Equal(1, after[0].You.Powers.DataOf(PowerId.Surrounded));
+        Assert.True(ScriptBuilder.SurroundedFacing(after[0]));
     }
 }

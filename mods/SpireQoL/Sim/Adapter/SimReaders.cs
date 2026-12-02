@@ -71,7 +71,6 @@ public static class SimReaders
                 data = power.Applier is { } nextCreature && idOf(nextCreature) is { } taId && Who.TeammateIndex(taId) is var teammateIndex and >= 0 and < 7 ? Math.Min(15, amount) << (4 * teammateIndex) : 0;
                 amount = Math.Max(1, amount);
                 break;
-            case nameof(SurroundedPower): data = Sts2State.Private<object?>(power, "Facing", fallback: null)?.ToString() == "Left" ? Models.SurroundedPower.FacingLeft : Models.SurroundedPower.FacingRight; break;
         }
         // A power read from its code that asks who applied it (base.Applier: Constrict's AfterDeath) keeps its applier as its Data (decision #195).
         if (SimModels.Get(name) is ReadModel { UsesApplier: true }) data = DataCreature.Of(power.Applier is { } applier ? idOf(applier) : null);
@@ -434,6 +433,8 @@ public static class SimReaders
                     int number => number,
                     bool flag => flag ? 1 : 0,
                     decimal number => (int)number,
+                    // One of its class's own enums (Surrounded's Facing: Direction.Right 0, Left 1), by its number, as its code stores and compares it.
+                    Enum named => Convert.ToInt32(named, System.Globalization.CultureInfo.InvariantCulture),
                     // What an attack it keeps names (decision #228): its card by its identity (the HandId the simulator's cards carry), its attacker by id.
                     CardModel card when field.EndsWith(".ModelSource", StringComparison.Ordinal) => SimAdapter.HandId(card),
                     // A card it keeps (Pen Nib's AttackToDouble, Vambrace's TriggeringCard: decision #272), the identity of the card play it was kept from:

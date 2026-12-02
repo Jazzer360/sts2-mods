@@ -54523,6 +54523,1219 @@
     "Outcome": "KillsIt"
   },
   {
+    "Name": "SurroundedPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Facing",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "Or",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterDeath\u003Ed__13.MoveNext:001A",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "RemovalPrevented"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0037",
+                          "Test": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookFactValue",
+                              "Fact": "SameSide",
+                              "Creature": {
+                                "Who": "Dead",
+                                "PetOwner": false
+                              },
+                              "Other": {
+                                "Who": "Owner",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0055",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "HittableEnemyCount"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0081",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Equal",
+                        "Left": {
+                          "$kind": "HookCount",
+                          "Over": "HittableEnemies",
+                          "Where": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "\u003C\u003Ec.\u003CAfterDeath\u003Eb__13_0:0006",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CreatureHasPower",
+                                "Of": "BackAttackLeftPower",
+                                "Creature": {
+                                  "Who": "Each",
+                                  "PetOwner": false
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0020",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "Facing"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0036",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHasPower",
+                    "Of": "BackAttackLeftPower",
+                    "Creature": {
+                      "Who": "FirstListed",
+                      "PetOwner": false,
+                      "Listed": "HittableEnemies"
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterDeath\u003Ed__13.MoveNext:001A",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "RemovalPrevented"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0037",
+                          "Test": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookFactValue",
+                              "Fact": "SameSide",
+                              "Creature": {
+                                "Who": "Dead",
+                                "PetOwner": false
+                              },
+                              "Other": {
+                                "Who": "Owner",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0055",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "HittableEnemyCount"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterDeath\u003Ed__13.MoveNext:00A8",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Equal",
+                        "Left": {
+                          "$kind": "HookCount",
+                          "Over": "HittableEnemies",
+                          "Where": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "\u003C\u003Ec.\u003CAfterDeath\u003Eb__13_1:0006",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CreatureHasPower",
+                                "Of": "BackAttackRightPower",
+                                "Creature": {
+                                  "Who": "Each",
+                                  "PetOwner": false
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0020",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "Facing"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0036",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHasPower",
+                    "Of": "BackAttackLeftPower",
+                    "Creature": {
+                      "Who": "FirstListed",
+                      "PetOwner": false,
+                      "Listed": "HittableEnemies"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Facing",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "Or",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "\u003CAfterDeath\u003Ed__13.MoveNext:001A",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "RemovalPrevented"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0037",
+                            "Test": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookFactValue",
+                                "Fact": "SameSide",
+                                "Creature": {
+                                  "Who": "Dead",
+                                  "PetOwner": false
+                                },
+                                "Other": {
+                                  "Who": "Owner",
+                                  "PetOwner": false
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0055",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "HittableEnemyCount"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0081",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookCount",
+                            "Over": "HittableEnemies",
+                            "Where": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003C\u003Ec.\u003CAfterDeath\u003Eb__13_0:0006",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CreatureHasPower",
+                                  "Of": "BackAttackLeftPower",
+                                  "Creature": {
+                                    "Who": "Each",
+                                    "PetOwner": false
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0020",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "Facing"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0024",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Equal",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "Facing"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 1
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:00A4",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHasPower",
+                    "Of": "BackAttackRightPower",
+                    "Creature": {
+                      "Who": "FirstListed",
+                      "PetOwner": false,
+                      "Listed": "HittableEnemies"
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "\u003CAfterDeath\u003Ed__13.MoveNext:001A",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "RemovalPrevented"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0037",
+                            "Test": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookFactValue",
+                                "Fact": "SameSide",
+                                "Creature": {
+                                  "Who": "Dead",
+                                  "PetOwner": false
+                                },
+                                "Other": {
+                                  "Who": "Owner",
+                                  "PetOwner": false
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterDeath\u003Ed__13.MoveNext:0055",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "HittableEnemyCount"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterDeath\u003Ed__13.MoveNext:00A8",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookCount",
+                            "Over": "HittableEnemies",
+                            "Where": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003C\u003Ec.\u003CAfterDeath\u003Eb__13_1:0006",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CreatureHasPower",
+                                  "Of": "BackAttackRightPower",
+                                  "Creature": {
+                                    "Who": "Each",
+                                    "PetOwner": false
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0020",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "Facing"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0024",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Equal",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "Facing"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 1
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:00A4",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHasPower",
+                    "Of": "BackAttackRightPower",
+                    "Creature": {
+                      "Who": "FirstListed",
+                      "PetOwner": false,
+                      "Listed": "HittableEnemies"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforeCardPlayed",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Facing",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "\u003CBeforeCardPlayed\u003Ed__11.MoveNext:001C",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureThere",
+                      "Creature": {
+                        "Who": "PlayTarget",
+                        "PetOwner": false
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CBeforeCardPlayed\u003Ed__11.MoveNext:003E",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PlayIsOwners"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0020",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "Facing"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0036",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureHasPower",
+                  "Of": "BackAttackLeftPower",
+                  "Creature": {
+                    "Who": "PlayTarget",
+                    "PetOwner": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Facing",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookTest",
+                      "At": "\u003CBeforeCardPlayed\u003Ed__11.MoveNext:001C",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CreatureThere",
+                        "Creature": {
+                          "Who": "PlayTarget",
+                          "PetOwner": false
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CBeforeCardPlayed\u003Ed__11.MoveNext:003E",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "PlayIsOwners"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0020",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "Facing"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0024",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Facing"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:00A4",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureHasPower",
+                  "Of": "BackAttackRightPower",
+                  "Creature": {
+                    "Who": "PlayTarget",
+                    "PetOwner": false
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforePotionUsed",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Facing",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "\u003CBeforePotionUsed\u003Ed__12.MoveNext:0028",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureThere",
+                      "Creature": {
+                        "Who": "PotionTarget",
+                        "PetOwner": false
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CBeforePotionUsed\u003Ed__12.MoveNext:0045",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "EventIsOwners"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0020",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "Facing"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0036",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureHasPower",
+                  "Of": "BackAttackLeftPower",
+                  "Creature": {
+                    "Who": "PotionTarget",
+                    "PetOwner": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Facing",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookTest",
+                      "At": "\u003CBeforePotionUsed\u003Ed__12.MoveNext:0028",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CreatureThere",
+                        "Creature": {
+                          "Who": "PotionTarget",
+                          "PetOwner": false
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CBeforePotionUsed\u003Ed__12.MoveNext:0045",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "EventIsOwners"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0020",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "Facing"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:0024",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Facing"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CUpdateDirection\u003Ed__14.MoveNext:00A4",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureHasPower",
+                  "Of": "BackAttackRightPower",
+                  "Creature": {
+                    "Who": "PotionTarget",
+                    "PetOwner": false
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ModifyDamageMultiplicative",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "SurroundedPower.ModifyDamageMultiplicative:0002",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureThere",
+                    "Creature": {
+                      "Who": "Dealer",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "SurroundedPower.ModifyDamageMultiplicative:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TargetIsOwner"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookWays",
+                "Ways": [
+                  {
+                    "When": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "SurroundedPower.ModifyDamageMultiplicative:0021",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "Facing"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "SurroundedPower.ModifyDamageMultiplicative:0030",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHasPower",
+                            "Of": "BackAttackLeftPower",
+                            "Creature": {
+                              "Who": "Dealer",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Value": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  },
+                  {
+                    "When": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "SurroundedPower.ModifyDamageMultiplicative:0021",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "Facing"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "SurroundedPower.ModifyDamageMultiplicative:0025",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "Equal",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "Facing"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 1
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "SurroundedPower.ModifyDamageMultiplicative:0041",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHasPower",
+                            "Of": "BackAttackRightPower",
+                            "Creature": {
+                              "Who": "Dealer",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Value": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  },
+                  {
+                    "When": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "SurroundedPower.ModifyDamageMultiplicative:0021",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "NotEqual",
+                              "Left": {
+                                "$kind": "HookField",
+                                "Field": "Facing"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "SurroundedPower.ModifyDamageMultiplicative:0025",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "Facing"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "SurroundedPower.ModifyDamageMultiplicative:0021",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "Facing"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "SurroundedPower.ModifyDamageMultiplicative:0030",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CreatureHasPower",
+                              "Of": "BackAttackLeftPower",
+                              "Creature": {
+                                "Who": "Dealer",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "SurroundedPower.ModifyDamageMultiplicative:0021",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "Facing"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "SurroundedPower.ModifyDamageMultiplicative:0041",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHasPower",
+                            "Of": "BackAttackRightPower",
+                            "Creature": {
+                              "Who": "Dealer",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Value": {
+                      "$kind": "HookConstant",
+                      "Value": 1.5
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "Swift",
     "Kind": "Enchantment",
     "Hooks": [

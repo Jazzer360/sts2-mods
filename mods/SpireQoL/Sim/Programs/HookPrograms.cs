@@ -666,6 +666,12 @@ public enum HookWho
     SourceCardOwner,
     /// <summary>Who broke a creature's block (AfterBlockBroken's breaker: the damage's dealer, a block loss's card's player), or no one.</summary>
     Breaker,
+    /// <summary>The creature the card play is aimed at (a play hook's cardPlay.Target: SimCardPlay.Target), or none.</summary>
+    PlayTarget,
+    /// <summary>The creature a potion is used on (BeforePotionUsed's and AfterPotionUsed's target: SimPotionUse.Target), or none.</summary>
+    PotionTarget,
+    /// <summary>The first creature of a list the code works out (list[0], First(list): Surrounded's first hittable enemy), its list the creature's Listed; none when it's empty.</summary>
+    FirstListed,
 }
 
 /// <summary>A creature a hook's code names (HookWho), or the player who owns it when it's a pet (creature.PetOwner.Creature: Osty's player).</summary>
@@ -673,7 +679,10 @@ public sealed record HookCreature(HookWho Who)
 {
     public bool PetOwner { get; init; }
 
-    public override string ToString() => PetOwner ? Who + ".PetOwner" : Who.ToString();
+    /// <summary>The list whose first creature a FirstListed is (its items, unfiltered); null for any other.</summary>
+    public HookItems? Listed { get; init; }
+
+    public override string ToString() => (Listed is { } listed ? $"{Who}({listed})" : Who.ToString()) + (PetOwner ? ".PetOwner" : "");
 }
 
 /// <summary>
