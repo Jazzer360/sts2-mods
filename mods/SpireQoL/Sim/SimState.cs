@@ -1419,6 +1419,24 @@ public sealed class SimState
     /// </summary>
     public bool PlayersHitTogether;
     /// <summary>
+    /// The players a damage still running killed (or whose death it brought and something holds back), a bit each (<see cref="DeathBit"/>): taken
+    /// once that damage is over (CreatureCmd.Kill after its results loop), so a damage it sets off meanwhile (Thorns hitting back, a death's) tells
+    /// its own kills as it ends and leaves these for it. The engine's scratch: set and cleared around the damage.
+    /// </summary>
+    [JsonIgnore] internal int DeathsAwaitingTheirDamage;
+    /// <summary>The bit of a player in <see cref="DeathsAwaitingTheirDamage"/>: you the first, teammate k the k+2nd.</summary>
+    internal static int DeathBit(int player) => 1 << (-1 - player);
+    /// <summary>
+    /// Where the enemies' turn is (SimEngine.EnemyTurn): the place in its list of who acts of the next enemy to move, once what a move set off (a
+    /// death's creatures, its card events) has run, or -1 outside it. In the key while set: a branch that stopped for that stays apart from one
+    /// that didn't.
+    /// </summary>
+    [JsonIgnore] internal int EnemyTurnNext = -1;
+    /// <summary>How many enemies act this enemies' turn (CombatManager.ExecuteEnemyTurn's Enemies.ToList()). The engine's scratch for the turn.</summary>
+    [JsonIgnore] internal int EnemiesActing;
+    /// <summary>The enemies the enemies' turn's start killed (their poison), which never act. The engine's scratch for the turn; never changed once made.</summary>
+    [JsonIgnore] internal int[]? PoisonedAtTheirTurnStart;
+    /// <summary>
     /// The enemy whose move is running (MonsterModel.IsPerformingMove), or null: killed during it (your Thorns hitting back), its powers still listen
     /// until the move ends (beta's CreatureCmd.Kill leaves them on it; MonsterModel.PerformMove takes them off after the move), unless main's rule
     /// takes them at its death (MainRule.PowersGoAtDeath). The engine's scratch: set and cleared around each move.
@@ -1605,8 +1623,17 @@ public sealed class SimState
     /// <summary>A player by id, to change (a teammate shared between branches is copied for this branch first).</summary>
     public SimPlayer MutablePlayer(int id) => id == Who.You ? You : MutableTeammate(Who.TeammateIndex(id));
 
-    /// <summary>The player takes part in what their side does (you always; a teammate while alive).</summary>
-    public bool TakesPart(int id) => id == Who.You || Player(id) is { Hp: > 0 };
+    /// <summary>
+    /// The player takes part in what their side does: a teammate while alive; you unless you're dead while a teammate lives (decision #456: a dead
+    /// player is out of the fight). With every player dead the fight is lost, and you're followed as before (what would land on you through what you had).
+    /// </summary>
+    public bool TakesPart(int id) => id == Who.You ? !You.Died || !AnyTeammateAlive() : Player(id) is { Hp: > 0 };
+
+    private bool AnyTeammateAlive()
+    {
+        foreach (var teammate in Teammates) if (!teammate.Died) return true;
+        return false;
+    }
 
     /// <summary>
     /// The creature is among the participants of the side's turn now ending (a SideTurnEnd hook's participants.Contains): a player taking part as
@@ -1834,6 +1861,7 @@ public sealed class SimState
         if (PlayChanges.Upgrades != 0) key.Add(-1000 - PlayChanges.Upgrades);
         if (PlayChanges.Keywords.Count > 0) PlayChanges.Keywords.Hash(ref key);
         key.Add(AutoPlaysUnknown ? 1 : 0); key.Add(AutoPlayed); key.Add(DrawnTally); key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
+        if (EnemyTurnNext >= 0) key.Add(-5_000_000 - EnemyTurnNext); // stopped in the enemies' turn for what a move set off
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
         HashChoices(ref key, withChoices);
@@ -1872,6 +1900,7 @@ public sealed class SimState
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
         AttackResult.Hash(AttackResults, ref key);
         key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
+        if (EnemyTurnNext >= 0) key.Add(-5_000_000 - EnemyTurnNext);
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         HashChoices(ref key, withChoices);
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);

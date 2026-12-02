@@ -387,7 +387,7 @@ public static partial class SimEngine
     {
         if (choices != null) GiveMoves(branches, choices);
         PickTheirSpawns(branches);
-        branches.Do(EnemyTurn);
+        EnemyTurn(branches);
         branches.Do(StunsSpent);
         if (choices != null && row != null) Landed(branches.States, choices, row);
         Fighting(branches, () => EnemyTurnEnd(branches));

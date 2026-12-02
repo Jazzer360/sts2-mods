@@ -1900,9 +1900,12 @@ public sealed class ReadModel : SimModel
                         var label = OwnerLabel(in args);
                         var dealt = amount(in args);
                         var dealtProps = (SimProps)(int)props(in args);
+                        // One CreatureCmd.Damage of them all: the players it kills are taken once every one's result is in.
+                        var outerDeaths = SimEngine.DamageOnEveryPlayerStarts(args.State);
                         foreach (var player in args.State.PlayerIds)
                             if (args.State.Player(player) is { Hp: > 0 })
                                 SimEngine.DamagePlayer(args.State, label, player, dealt, dealtProps, noDealer ? null : args.Owner, card: null);
+                        SimEngine.DamageOnEveryPlayerEnds(args.State, outerDeaths);
                         return One(args.State);
                     },
                     // The player who played the card (cardPlay.Card.Owner.Creature: Galvanic's), through the damage on a player, while they live.

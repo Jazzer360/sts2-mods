@@ -369,7 +369,7 @@ public static partial class SimEngine
                     Fighting(branches, () => EnemyTurnStart(branches));
                     // The enemy turn of a branch whose fight is over moves no one (each move asks FightEnding first): it only marks the dead.
                     PickTheirSpawns(branches);
-                    branches.Do(EnemyTurn);
+                    EnemyTurn(branches);
                     // Then the enemies' side's turn ends, while the fight goes on (CombatManager.ExecuteEnemyTurn: EndEnemyTurn after the last move).
                     Fighting(branches, () => EnemyTurnEnd(branches));
                     foreach (var branch in branches.States) TurnEndBlockBack(branch); // not a step of the search: no work counted
@@ -1402,10 +1402,11 @@ public static partial class SimEngine
         PlayerDamaged(state, player, dealer, props, blocked, lost, card, fullyBlocked: !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0, hpLost);
         if (preBlock != Who.None) PetDamaged(state, preBlock, dealer, props, card, toPreBlock, preBlockKilled);
         if (redirect && !ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
-        // A death the damage brought and Fairy in a Bottle or Lizard Tail holds back: told, then healed, as the damage ends (CreatureCmd.Kill after its
-        // results), or once every player's result is in for an enemy's hit on them all (its caller's PlayerDeaths).
+        // The death the damage brought (one Fairy in a Bottle or Lizard Tail holds back too): told as the damage ends (CreatureCmd.Kill after its
+        // results), or, for an enemy's hit on every living player, once every player's result is in (DamageOnEveryPlayerEnds).
         state.PlayersHitTogether = together;
-        if (!together) HeldBackDeaths(state, player);
+        if (!together) PlayerDeath(state, player);
+        else if (state.Player(player) is { } hitPlayer && (hitPlayer.Died && !hitPlayer.DeathTold || hitPlayer.HeldBackDeathsToTell > 0)) state.DeathsAwaitingTheirDamage |= SimState.DeathBit(player);
         return new PlayerHit(past, blocked, toOsty, lost);
     }
 
@@ -2208,12 +2209,44 @@ public static partial class SimEngine
         if (state.Forecasting || !AnyPlayerDeathToTell(state)) return;
         foreach (var id in state.PlayerIds)
         {
-            HeldBackDeaths(state, id);
-            if (state.Player(id) is not { Died: true, DeathTold: false }) continue;
-            state.MutablePlayer(id).DeathTold = true;
-            TellPlayerDeath(state, id, removalPrevented: false);
-            if (AnyPlayerAlive(state)) PutOut(state, id);
+            // One a damage still running brought: that damage tells it as it ends (SimState.DeathsAwaitingTheirDamage).
+            if ((state.DeathsAwaitingTheirDamage & SimState.DeathBit(id)) != 0) continue;
+            PlayerDeath(state, id);
         }
+    }
+
+    /// <summary>One player's deaths to tell (<see cref="PlayerDeaths"/>): one held back first, then theirs, and they're out of the fight.</summary>
+    private static void PlayerDeath(SimState state, int player)
+    {
+        if (state.Forecasting) return;
+        HeldBackDeaths(state, player);
+        if (state.Player(player) is not { Died: true, DeathTold: false }) return;
+        state.MutablePlayer(player).DeathTold = true;
+        TellPlayerDeath(state, player, removalPrevented: false);
+        if (AnyPlayerAlive(state)) PutOut(state, player);
+    }
+
+    /// <summary>
+    /// One damage of every living player starts (an enemy's hit, a death's damage on them all: one CreatureCmd.Damage of each): the deaths it brings
+    /// wait for its end (SimState.PlayersHitTogether, DeathsAwaitingTheirDamage); those of a damage it's inside wait on. Returns those, for its end.
+    /// </summary>
+    internal static int DamageOnEveryPlayerStarts(SimState state)
+    {
+        var outer = state.DeathsAwaitingTheirDamage;
+        state.DeathsAwaitingTheirDamage = 0;
+        state.PlayersHitTogether = true;
+        return outer;
+    }
+
+    /// <summary>
+    /// The damage of every living player is over: the players it killed are taken in player order (CreatureCmd.Kill after its results loop), a death
+    /// held back among them told and healed; the deaths of a damage it was inside (<paramref name="outer"/>) wait on for that one's end.
+    /// </summary>
+    internal static void DamageOnEveryPlayerEnds(SimState state, int outer)
+    {
+        state.PlayersHitTogether = false;
+        state.DeathsAwaitingTheirDamage = outer;
+        PlayerDeaths(state);
     }
 
     /// <summary>
@@ -2409,7 +2442,22 @@ public static partial class SimEngine
         TurnCountsStartOver(state); // nothing of the players' turn happened "this turn" now (decision #191)
     }
 
-    private static void EnemyTurn(SimState state)
+    /// <summary>
+    /// The enemies' turn (CombatManager.ExecuteEnemyTurn): it opens (TheirTurnOpens), then each enemy moves in turn (EnemiesMove). What a death or a
+    /// hit set off where hooks can't branch (the creatures a death adds, a card event: SimState.HasPending) runs once the move it came in is over, before
+    /// the next enemy moves (DrainPending, a branch for each way it can go), as the game runs it inside that move; then the turn goes on from there.
+    /// </summary>
+    private static void EnemyTurn(BranchSet branches)
+    {
+        branches.Do(TheirTurnOpens);
+        while (branches.States.Any(branch => branch.EnemyTurnNext >= 0))
+        {
+            branches.Each(branch => branch.EnemyTurnNext >= 0 ? DrainPending(branch) : new[] { branch });
+            branches.Do(EnemiesMove);
+        }
+    }
+
+    private static void TheirTurnOpens(SimState state)
     {
         if (!state.EnemyTurnNow) StartTheEnemiesTurn(state);
         AllyDeaths(state); // deaths in the enemies' turn start
@@ -2441,11 +2489,30 @@ public static partial class SimEngine
         }
         // The enemies that act are the ones in the fight as the turn starts (CombatManager.ExecuteEnemyTurn's Enemies.ToList()): one a move adds
         // (MoveSpawnAction) joins after them and makes no move this turn.
-        var acting = state.Enemies.Count;
-        for (var index = 0; index < acting; index++)
+        state.EnemiesActing = state.Enemies.Count;
+        state.PoisonedAtTheirTurnStart = poisoned?.ToArray();
+        state.EnemyTurnNext = 0;
+        EnemiesMove(state);
+    }
+
+    /// <summary>
+    /// The enemies move in turn from SimState.EnemyTurnNext, each as its code runs its move; it stops before the next once a move set off what waits
+    /// for the move to be over (SimState.HasPending), and goes on from there once that has run (EnemyTurn).
+    /// </summary>
+    private static void EnemiesMove(SimState state)
+    {
+        if (state.EnemyTurnNext < 0) return;
+        var poisoned = state.PoisonedAtTheirTurnStart;
+        for (var index = state.EnemyTurnNext; ; index++)
         {
+            if (state.HasPending)
+            {
+                state.EnemyTurnNext = index;
+                return;
+            }
+            if (index >= state.EnemiesActing) break;
             var enemy = state.Enemies[index];
-            if (poisoned?.Contains(enemy.Id) == true) continue;
+            if (poisoned != null && Array.IndexOf(poisoned, enemy.Id) >= 0) continue;
             if (!enemy.Alive)
             {
                 enemy.DiedBeforeActing = true;
@@ -2524,15 +2591,15 @@ public static partial class SimEngine
                     }
                     state.CurrentHit = hit;
                     if (enemy.ProjectedMove != null) LandsOnYou(state, enemy, perHit); // a projected turn's hit, for the forecast (decision #304)
-                    state.PlayersHitTogether = true;
+                    var outerDeaths = DamageOnEveryPlayerStarts(state);
                     foreach (var player in players)
                     {
                         if (player == Who.You) TakesHit(player, perHit);
                         else TeammateTakesHit(Who.TeammateIndex(player), hit, perHit);
                     }
-                    state.PlayersHitTogether = false;
-                    // The players this hit killed die once it's over (CreatureCmd.Damage's Kill after its results loop): the next hit meets that.
-                    PlayerDeaths(state);
+                    // The players this hit killed die once it's over (CreatureCmd.Damage's Kill after its results loop), after the deaths a damage it
+                    // set off brought (a hit back's kill): the next hit meets that.
+                    DamageOnEveryPlayerEnds(state, outerDeaths);
                 }
                 if (attack == null) return;
                 EnemyAttackHook(state, nameof(SimModel.AfterAttack), attack);
@@ -2611,6 +2678,8 @@ public static partial class SimEngine
             // turn's start, above.
             if (state.Enemies.Any(simEnemy => simEnemy.StartedAlive && !simEnemy.Alive && !simEnemy.DeathHandled)) AllyDeaths(state);
         }
+        state.EnemyTurnNext = -1;
+        state.PoisonedAtTheirTurnStart = null;
     }
 
     /// <summary>
