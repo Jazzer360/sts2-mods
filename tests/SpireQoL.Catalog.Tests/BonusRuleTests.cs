@@ -23,6 +23,7 @@ public class BonusRuleTests
     /// <summary>The classes whose code pays out on a condition a play changes, or reacts to its owner losing HP, but that have no settings row: no tab.</summary>
     private static readonly Dictionary<string, string> WithoutARow = new(StringComparer.Ordinal)
     {
+        ["ExtraTurnPower"] = "the extra turn its ShouldTakeExtraTurn gives its owner while its amount is above 0 (decision #483: a bonus judged on the turn's outcome): no play gives it up; no tab",
         ["RegenPower"] = "its heal as your turn ends, while its owner lives: a play would give it up only by your death; no tab, the owner's call (decision #245)",
         ["RitualPower"] = "its Strength as its owner's turn ends, an enemy's (not one it got on its own turn): the rule shows yours only; no tab, the owner's call (decision #245)",
         ["TheBombPower"] = "its damage as your turn ends once its countdown is over: no tab (the owner's call), a Relic Counters row instead (decision #248: the turns left and its damage)",

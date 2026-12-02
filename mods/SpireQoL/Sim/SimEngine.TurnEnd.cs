@@ -61,6 +61,18 @@ public static partial class SimEngine
         }
     }
 
+    /// <summary>
+    /// The bonuses the players' next turn's start pays, judged on the turn's outcome (decision #483: ReadModel.PaysNextTurn, Pocketwatch's draws, Pael's
+    /// Tears' energy, Pael's Eye's extra turn): each listener's for its owner, a player, worked out as the players' turn is over (after Hook.ShouldTakeExtraTurn's
+    /// ask) and kept in the branch (SimState.Payouts), for its tab against ending the turn now.
+    /// </summary>
+    private static void NextTurnPayouts(SimState state)
+    {
+        var listeners = Listeners(state);
+        for (var i = 0; i < listeners.Count; i++)
+            if (listeners[i].Model is ReadModel { PaysNextTurn: true } read && Who.IsPlayer(listeners[i].Owner)) read.PaidNextTurn(state, listeners[i].Owner);
+    }
+
     /// <summary>Hook.ShouldTakeExtraTurn's answer for <paramref name="player"/>: the name of the first listener that says yes (Early first), or null.</summary>
     private static string? ExtraTurnSource(SimState state, int player)
     {

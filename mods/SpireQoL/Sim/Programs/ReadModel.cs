@@ -174,6 +174,46 @@ public sealed class ReadModel : SimModel
     private readonly Dictionary<HookName, (Evaluate Condition, Evaluate Amount)[]> _paidWhere = new();
 
     /// <summary>
+    /// Its payouts of the players' next turn's start judged on the turn's outcome (decision #483: Payout.AtTheTurnsEnd), each condition as it stands as
+    /// the players' turn is over, what it pays, and its hook (for the turn number it asks: the next one).
+    /// </summary>
+    private readonly (Evaluate Condition, Evaluate Amount, HookName? Hook)[] _paidNextTurn = Array.Empty<(Evaluate, Evaluate, HookName?)>();
+
+    /// <summary>Its ShouldTakeExtraTurn pass gives its owner an extra turn, a bonus judged on the turn's outcome (decision #483: Payout.ExtraTurn, Pael's Eye's).</summary>
+    private readonly bool _paysExtraTurn;
+
+    /// <summary>
+    /// It has a bonus the players' next turn's start pays (or an extra turn) judged on the turn's outcome (decision #483): the engine asks it as the
+    /// players' turn is over (SimEngine.NextTurnPayouts, PaidNextTurn), and its tab compares that with ending the turn now (PaidWhere).
+    /// </summary>
+    public bool PaysNextTurn => _paidNextTurn.Length > 0 || _paysExtraTurn;
+
+    /// <summary>It has a bonus a hook of the players' next turn's start pays (not an extra turn): the forecast check holds it to its flash as that turn starts.</summary>
+    public bool PaysAsTheNextTurnStarts => _paidNextTurn.Length > 0;
+
+    /// <summary>
+    /// Its bonuses of the players' next turn judged on the turn's outcome (decision #483), as the players' turn is over in <paramref name="state"/>: kept
+    /// in the branch (SimState.Payouts, its source's key) where one is paid, with what it pays: an extra turn where the engine's ask gave its owner one
+    /// from it (SimPlayer.ExtraTurnFrom), else the first payout whose condition holds, asked of the next turn (its turn number the next one).
+    /// </summary>
+    public void PaidNextTurn(SimState state, int owner)
+    {
+        var key = PaidKey(owner);
+        if (_paysExtraTurn && state.Player(owner)?.ExtraTurnFrom == Name)
+        {
+            state.Payouts = state.Payouts.With(key, 1, data: 1);
+            return;
+        }
+        foreach (var (condition, amount, hook) in _paidNextTurn)
+        {
+            var args = new HookArgs { State = state, Owner = owner, Player = owner, Hook = hook ?? default, NextTurn = true };
+            if (condition(in args) == 0m) continue;
+            state.Payouts = state.Payouts.With(key, 1, data: (int)amount(in args));
+            return;
+        }
+    }
+
+    /// <summary>
     /// Its AfterDeath gives each player on its owner's side (a loop over them, a command to each: Compost's energy), not its owner alone: a teammate's
     /// reward is yours too.
     /// </summary>
@@ -188,7 +228,7 @@ public sealed class ReadModel : SimModel
     /// It has a payout decided where it's paid (Parrying Shield's block as your turn ends): its tab is about the end of your turn, never set off
     /// during the play (the play check leaves it to the forecast check).
     /// </summary>
-    public bool PaysWhereItsDecided => _paidWhere.Count > 0;
+    public bool PaysWhereItsDecided => _paidWhere.Count > 0 || PaysNextTurn;
 
     /// <summary>It has a payout a play decides: its tab is a crossed trigger on the play that gives it up.</summary>
     public bool GivesUpDuringTheTurn => _duringTheTurn.Length > 0;
@@ -275,7 +315,9 @@ public sealed class ReadModel : SimModel
 
     public ReadModel(ModelSpec spec) : base(spec.Name, spec.Hooks.Select(program => SimHookOf(program.Hook))
         .Append(spec.Outcome != null || spec.Payouts?.Any(payout => payout.DuringTheTurn == null) == true ? nameof(OutcomeTab) : "")
-        .Concat(spec.Payouts?.Where(payout => payout.DuringTheTurn == null && Enum.TryParse<HookName>(payout.Hook, out _)).Select(payout => SimHookOf(Enum.Parse<HookName>(payout.Hook))) ?? Array.Empty<string>())
+        // A payout decided where it's paid runs in its hook; one of the next turn's start, or an extra turn, is asked as the players' turn is over.
+        .Concat(spec.Payouts?.Where(payout => payout.DuringTheTurn == null && !payout.NextTurn && !payout.ExtraTurn && Enum.TryParse<HookName>(payout.Hook, out _))
+            .Select(payout => SimHookOf(Enum.Parse<HookName>(payout.Hook))) ?? Array.Empty<string>())
         .Where(hook => hook.Length > 0).Distinct())
     {
         Spec = spec;
@@ -295,6 +337,9 @@ public sealed class ReadModel : SimModel
                 _payoutFields.UnionWith(new ModelSpec(Name, spec.Kind, Array.Empty<HookProgram>()) { Payouts = new[] { new Payout(payout.Hook, during) } }.Values().OfType<HookField>().Select(field => field.Field));
                 PayoutReadsThePlayLog |= new ModelSpec(Name, spec.Kind, Array.Empty<HookProgram>()) { Payouts = new[] { new Payout(payout.Hook, during) } }.Values().OfType<HookHistory>().Any();
             }
+            else if (payout.ExtraTurn) _paysExtraTurn = true;
+            else if (payout.NextTurn && payout.AtTheTurnsEnd is { } atTheTurnsEnd)
+                _paidNextTurn = _paidNextTurn.Append((Compile(atTheTurnsEnd), Compile(payout.Amount ?? new HookConstant(1m)), hook)).ToArray();
             else if (hook is { } paidIn && !payout.NextTurn)
                 _paidWhere[paidIn] = (_paidWhere.TryGetValue(paidIn, out var those) ? those : Array.Empty<(Evaluate, Evaluate)>())
                     .Append((Compile(payout.Condition), Compile(PaidAmount(spec, paidIn, payout.Condition)))).ToArray();
@@ -1041,7 +1086,7 @@ public sealed class ReadModel : SimModel
         // A block its owner breaks: your play's breaks are yours (every step waits on the breaker), a bonus when every outcome breaks some enemy's.
         HookOutcome.BreaksBlock => owner == Who.You ? new(Harmful: false, outcome => outcome.PlayBreaksBlockInAll) : null,
         HookOutcome.GivesAtLowHp => GivesAtLowHp(start, owner),
-        _ => _paidWhere.Count > 0 ? PaidWhere(now, owner) : null,
+        _ => PaysWhereItsDecided ? PaidWhere(now, owner) : null,
     };
 
     /// <summary>
@@ -1157,12 +1202,18 @@ public sealed class ReadModel : SimModel
     {
         if (owner != Who.You) return null;
         var key = PaidKey(owner);
-        bool Paid(SimState branch) => branch.Payouts.Has(key);
+        // A bonus of the next turn's start (decision #483) where no next turn comes (the fight over, its owner dead): nothing to give up or set up there.
+        var nextTurn = PaysNextTurn;
+        bool NoNextTurn(SimState branch) => nextTurn && (SimEngine.FightOver(branch) || branch.Player(owner) is not { Died: false, Hp: > 0 });
+        bool Paid(SimState branch) => branch.Payouts.Has(key) || NoNextTurn(branch);
         if (!now.InEvery(Paid))
-            return new OutcomeRule(Harmful: false, outcome => outcome.InEvery(Paid), InPlay: false, Change: branch => Paid(branch) ? TabShows.SetsUp : TabShows.None);
-        var least = now.Branches.Count == 0 ? 0 : now.Branches.Min(branch => branch.Payouts.DataOf(key));
+            return new OutcomeRule(Harmful: false, outcome => outcome.InEvery(Paid), InPlay: false,
+                Change: branch => Paid(branch) && !NoNextTurn(branch) ? TabShows.SetsUp : TabShows.None);
+        var least = now.Branches.Count == 0 ? 0 : now.Branches.Min(branch => NoNextTurn(branch) ? int.MaxValue : branch.Payouts.DataOf(key));
+        if (least == int.MaxValue) least = 0;
         return new OutcomeRule(Harmful: true, outcome => !outcome.InEvery(Paid), branch => !Paid(branch), InPlay: false,
-            Change: branch => !Paid(branch) ? TabShows.GivesUp | TabShows.Reduces : branch.Payouts.DataOf(key) < least ? TabShows.Reduces : TabShows.None);
+            Change: branch => NoNextTurn(branch) ? TabShows.None : !Paid(branch) ? TabShows.GivesUp | TabShows.Reduces
+                : branch.Payouts.DataOf(key) < least ? TabShows.Reduces : TabShows.None);
     }
 
     /// <summary>
@@ -1173,23 +1224,24 @@ public sealed class ReadModel : SimModel
     private static HookValue PaidAmount(ModelSpec spec, HookName hook, HookValue condition)
     {
         foreach (var step in spec.Of(hook)?.Steps ?? (IReadOnlyList<HookStep>)Array.Empty<HookStep>())
-        {
-            if (!Equals(step.When, condition)) continue;
-            switch (step)
-            {
-                case GainBlockStep gain: return gain.Amount;
-                case DamageStep damage: return damage.Amount;
-                case GainEnergyStep energy: return energy.Amount;
-                case DrawStep draw: return draw.Count;
-                case HealStep heal: return heal.Amount;
-                case GainMaxHpStep maxHp: return maxHp.Amount;
-                case SummonStep summon: return summon.Amount;
-                case GainStarsStep stars: return stars.Amount;
-                case ApplyPowerStep apply: return apply.Amount;
-            }
-        }
+            if (Equals(step.When, condition) && GivenBy(step) is { } amount) return amount;
         return new HookConstant(1m);
     }
+
+    /// <summary>The amount a giving command gives (block, damage, energy, cards drawn, a heal, max HP, a summon, stars, a power's amount); null for any other.</summary>
+    public static HookValue? GivenBy(HookStep step) => step switch
+    {
+        GainBlockStep gain => gain.Amount,
+        DamageStep damage => damage.Amount,
+        GainEnergyStep energy => energy.Amount,
+        DrawStep draw => draw.Count,
+        HealStep heal => heal.Amount,
+        GainMaxHpStep maxHp => maxHp.Amount,
+        SummonStep summon => summon.Amount,
+        GainStarsStep stars => stars.Amount,
+        ApplyPowerStep apply => apply.Amount,
+        _ => null,
+    };
 
     /// <summary>
     /// Its reaction to its owner losing HP (HookOutcome.ReactsToHpLoss, decision #239), as its acting or flash log says it acted: on you, a bonus when

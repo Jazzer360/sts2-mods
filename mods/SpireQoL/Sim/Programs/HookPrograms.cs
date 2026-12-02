@@ -1347,6 +1347,26 @@ public sealed record Payout(string Hook, HookValue Condition)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public HookValue? DuringTheTurn { get; init; }
+
+    /// <summary>
+    /// A payout of the players' next turn's start (<see cref="NextTurn"/>) judged on the turn's outcome (decision #483: Pocketwatch's draws, Pael's Tears'
+    /// energy): its condition as it stands as the players' turn is over, the next turn's start's stores before it put in place of the fields they store
+    /// (Pocketwatch's BeforeSideTurnStart: its count this turn as last turn's), asked of each branch there (SimState.Payouts) and judged against ending
+    /// the turn now. Null for any other.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HookValue? AtTheTurnsEnd { get; init; }
+
+    /// <summary>What it pays (its giving command's amount, or the cards a hand draw's hook adds), for a payout judged on the turn's outcome; null: worked out from its hook.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HookValue? Amount { get; init; }
+
+    /// <summary>
+    /// The extra turn its ShouldTakeExtraTurn pass gives its owner (decision #483: Pael's Eye's), a bonus judged on the turn's outcome: paid in a branch
+    /// where the engine's ask gives its owner that turn from it (SimPlayer.ExtraTurnFrom).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExtraTurn { get; init; }
 }
 
 /// <summary>
@@ -1587,7 +1607,8 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             .Concat((Commands ?? Array.Empty<CommandProgram>()).SelectMany(command => command.Steps.SelectMany(OfStep)))
             .Concat((OrbValues ?? new Dictionary<string, HookValue>()).Values.SelectMany(Inside))
             .Concat((Tests ?? new Dictionary<string, HookValue>()).Values.SelectMany(Inside))
-            .Concat((Payouts ?? Array.Empty<Payout>()).SelectMany(payout => Inside(payout.Condition).Concat(Inside(payout.DuringTheTurn))));
+            .Concat((Payouts ?? Array.Empty<Payout>()).SelectMany(payout => Inside(payout.Condition).Concat(Inside(payout.DuringTheTurn)).Concat(Inside(payout.AtTheTurnsEnd))
+                .Concat(Inside(payout.Amount))));
     }
 
     /// <summary>Every step of its programs, a counter loop's included.</summary>

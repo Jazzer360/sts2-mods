@@ -281,18 +281,18 @@ public static class HookReader
                 .Select(variable => VarFieldPrefix + variable.Key) : Array.Empty<string>())
             .ToHashSet(StringComparer.Ordinal);
         if (storedVars.Count > 0) programs = programs.Select(program => VarsAsState(program, storedVars)).ToList();
-        // What it pays out after the play, on what (decision #239): read from its turn-end hooks and its next turn's start, which never run.
-        var nextTurn = RunHooks(type).Where(hook => PlayersTurnStartHooks.Contains(hook.Name)).OrderBy(hook => hook.Name, StringComparer.Ordinal)
-            .Select(hook => (hook.Name, Steps: reader.NextTurnSteps(hook))).ToList();
+        // What it pays out after the play, on what (decision #239): read from its turn-end hooks and its next turn's start, which never run, in the order
+        // the next turn's start runs them (decision #483: a store there before a payout is put in place of its field).
+        var nextTurn = NextTurnHooks(type, reader, programs, kind);
         // Its tab, payouts and flags are what it does through the turn a play is in: the players' next turn's start, which only a projection runs
         // (decision #306), left out of them.
         var inTheTurn = InTheTurn(programs, kind);
         // A model whose commands act during the play too (Joss Paper's draw as a card exhausts) keeps its play tab: its payouts give none.
         var actsDuringThePlay = TabOf(inTheTurn.Where(program => !TurnEndHooks.Contains(program.Hook) && !StartsATurn(program.Hook.ToString())).ToList()) != null;
-        var payouts = actsDuringThePlay ? new List<Payout>() : PayoutsOf(inTheTurn, nextTurn);
         // A play hook that sets the relic's Status to Normal (RelicStatus.Normal, 0): it goes dark, the game's sign of a bonus given up.
         var darkens = kind == ModelKind.Relic && programs.Where(program => program.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed)
             .SelectMany(program => new ModelSpec(type.Name, kind, new[] { program }).Steps()).Any(step => step is StoreFieldStep { Field: StatusField, Value: HookConstant { Value: 0m } });
+        var payouts = actsDuringThePlay ? new List<Payout>() : PayoutsOf(inTheTurn, nextTurn, darkens);
         // A store to a field no program reads changes only what the game shows (Kunai's IsActivating): left out.
         var fieldsRead = new ModelSpec(type.Name, kind, programs) { Payouts = payouts }.Values().OfType<HookField>().Select(field => field.Field).ToHashSet(StringComparer.Ordinal);
         programs = programs.Select(program => program with { Steps = program.Steps.Where(step => step is not StoreFieldStep store || fieldsRead.Contains(store.Field)).ToList() })
@@ -709,31 +709,114 @@ public static class HookReader
     /// What a model pays out after the play (decision #239): each command that gives (block for its owner, damage to the enemies, energy, cards, an
     /// orb, a heal, stars, a buff on its owner or a debuff on the enemies) in a hook of the players' turn's end or of their next turn's start
     /// (<paramref name="nextTurn"/>: those hooks' commands, null where the reader stops), on a test of its code beyond its owner taking part:
-    /// that test is the payout's condition. A payout whose condition only a play changes (DuringTheTurn) is decided by the play; one in the
-    /// next turn's start that isn't can't be judged from a simulation (what it reads then isn't what the simulation ends with): left out.
+    /// that test is the payout's condition. A payout whose condition only a play changes (DuringTheTurn) is decided by the play where a play hook turns the
+    /// relic dark; any other of the next turn's start is judged on the turn's outcome where all it reads is settled then (decision #483), else left out.
     /// </summary>
-    internal static List<Payout> PayoutsOf(IReadOnlyList<HookProgram> programs, IEnumerable<(string Hook, IReadOnlyList<HookStep>? Steps)> nextTurn)
+    internal static List<Payout> PayoutsOf(IReadOnlyList<HookProgram> programs, IReadOnlyList<(string Hook, IReadOnlyList<HookStep>? Steps)> nextTurn, bool darkensOnPlay)
     {
         var payouts = new List<Payout>();
-        void Add(string hook, IEnumerable<HookStep> steps, bool next, int turnEndHooksBefore)
+        void Add(string hook, IEnumerable<HookStep> steps, bool next, int turnEndHooksBefore, int nextTurnHooksBefore)
         {
             foreach (var step in steps)
             {
                 if (!Gives(step) || step.When is not { } when || OnlyTakesPart(when) || payouts.Any(payout => payout.Hook == hook && Equals(payout.Condition, when))) continue;
                 // A step its code runs only as the enemies' side's turn ends (side == CombatSide.Enemy) pays nothing as yours does.
                 if (Requires(when, fact => fact.Fact == HookFact.EnemiesTurn, holds: true)) continue;
-                var during = DuringTheTurn(when, programs, turnEndHooksBefore, next);
+                // A next turn's payout as it stands as the players' turn is over: the next turn's start's stores before it in place of their fields
+                // (Pocketwatch's BeforeSideTurnStart: its count this turn is last turn's then); null where one can't be put in place.
+                var asTheTurnEnds = next ? BeforeTheNextTurnsStores(when, nextTurn, nextTurnHooksBefore) : when;
+                var during = asTheTurnEnds == null ? null : DuringTheTurn(asTheTurnEnds, programs, turnEndHooksBefore, next);
                 // Decided during the turn by nothing a play changes (Stone Calendar's turn number): no play gives it up or sets it up.
                 if (during != null && !PlayChanges(during, programs)) continue;
-                payouts.Add(new Payout(hook, when) { NextTurn = next, DuringTheTurn = during });
+                // Given up on the play itself only where the game shows it so, a play hook turning the relic dark (Art of War, Ripple Basin: decision
+                // #239); any other is judged on the turn's outcome (decision #483), as one decided where it's paid is.
+                if (!darkensOnPlay) during = null;
+                // A next turn's payout not decided by the play: judged on the turn's outcome, from its condition as the players' turn is over, where all it
+                // reads is settled then (decision #483); else, as before, it can't be judged from a simulation (what it reads then isn't what one ends with).
+                HookValue? atTheTurnsEnd = null;
+                if (next && during == null)
+                {
+                    if (asTheTurnEnds == null || !SettledAsTheTurnEnds(asTheTurnEnds)) continue;
+                    atTheTurnsEnd = asTheTurnEnds;
+                }
+                payouts.Add(new Payout(hook, when) { NextTurn = next, DuringTheTurn = during, AtTheTurnsEnd = atTheTurnsEnd, Amount = atTheTurnsEnd != null ? ReadModel.GivenBy(step) : null });
             }
         }
         for (var i = 0; i < TurnEndHooks.Length; i++)
-            if (programs.FirstOrDefault(program => program.Hook == TurnEndHooks[i]) is { } program) Add(program.Hook.ToString(), program.Steps, next: false, i);
-        foreach (var (hook, steps) in nextTurn)
-            if (steps != null) Add(hook, steps, next: true, TurnEndHooks.Length);
-        return payouts.Where(payout => !payout.NextTurn || payout.DuringTheTurn != null).ToList();
+            if (programs.FirstOrDefault(program => program.Hook == TurnEndHooks[i]) is { } program) Add(program.Hook.ToString(), program.Steps, next: false, i, nextTurnHooksBefore: 0);
+        for (var i = 0; i < nextTurn.Count; i++)
+            if (nextTurn[i].Steps is { } steps) Add(nextTurn[i].Hook, steps, next: true, TurnEndHooks.Length, nextTurnHooksBefore: i);
+        // An extra turn its ShouldTakeExtraTurn pass gives its owner (Pael's Eye's): a bonus judged on the turn's outcome, asked as the players' turn is over.
+        if (programs.FirstOrDefault(program => program.Hook is HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn && program.Returns != null) is { } extraTurn)
+            payouts.Add(new Payout(extraTurn.Hook.ToString(), extraTurn.Returns!) { ExtraTurn = true });
+        return payouts;
     }
+
+    /// <summary>
+    /// The hooks of the players' next turn's start, in the order it runs them (CombatManager.StartTurn: BeforeSideTurnStart, SetupPlayerTurn's
+    /// AfterEnergyReset, BeforeHandDraw, the hand draw (ModifyHandDraw) and AfterPlayerTurnStart, then AfterSideTurnStart and the auto-pre-play phase).
+    /// </summary>
+    private static readonly string[] NextTurnOrder =
+    {
+        "BeforeSideTurnStart", "AfterEnergyReset", "AfterEnergyResetLate", "BeforeHandDraw", "BeforeHandDrawLate", "ModifyHandDraw", "AfterPlayerTurnStartEarly",
+        "AfterPlayerTurnStart", "AfterPlayerTurnStartLate", "AfterSideTurnStart", "AfterSideTurnStartLate", "AfterAutoPrePlayPhaseEntered",
+    };
+
+    /// <summary>
+    /// A class's hooks of the players' next turn's start, in the order it runs them (decision #483), each with its commands read for what it pays out
+    /// (null where the reader stops): a player's SetupPlayerTurn hooks and the auto-pre-play phase (never run but in a projection), the hand draw's
+    /// ModifyHandDraw (the cards it adds: Translation.HandDrawSteps), and a side turn's start's steps that run only as the players' turn starts
+    /// (a relic's on its owner taking part: Pael's Tears' energy, Pocketwatch's count kept as last turn's).
+    /// </summary>
+    private static List<(string Hook, IReadOnlyList<HookStep>? Steps)> NextTurnHooks(Type type, Translation reader, IReadOnlyList<HookProgram> programs, ModelKind kind)
+    {
+        var hooks = RunHooks(type).ToDictionary(hook => hook.Name, StringComparer.Ordinal);
+        var result = new List<(string Hook, IReadOnlyList<HookStep>? Steps)>();
+        foreach (var name in NextTurnOrder)
+        {
+            if (!hooks.TryGetValue(name, out var hook)) continue;
+            if (PlayersTurnStartHooks.Contains(name)) result.Add((name, reader.NextTurnSteps(hook)));
+            else if (name == "ModifyHandDraw") result.Add((name, reader.HandDrawSteps(hook)));
+            else if (programs.FirstOrDefault(program => program.Hook.ToString() == name) is { } program)
+                result.Add((name, program.Steps.Where(step => AsTheEnemiesTurnStarts(step.When, kind) == 0m).ToList()));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// A next turn's payout's condition with the stores of the next turn's start's hooks before it (its first <paramref name="hooksBefore"/>) put in place
+    /// of the fields they store (backwards, as the code runs them forwards), each on its owner taking part; null where a store it waits on can't be.
+    /// </summary>
+    private static HookValue? BeforeTheNextTurnsStores(HookValue condition, IReadOnlyList<(string Hook, IReadOnlyList<HookStep>? Steps)> nextTurn, int hooksBefore)
+    {
+        for (var i = hooksBefore - 1; i >= 0; i--)
+        {
+            if (nextTurn[i].Steps is not { } steps) continue;
+            foreach (var store in steps.OfType<StoreFieldStep>().Reverse())
+            {
+                if (!Reads(condition, store.Field)) continue;
+                if (store.When != null && !OnlyTakesPart(store.When)) return null;
+                condition = Substituted(condition, store.Field, store.Value);
+            }
+        }
+        return condition;
+    }
+
+    /// <summary>
+    /// A next turn's payout's condition (as the players' turn is over) reads only what's settled then (decision #483): its own fields (what the turn's
+    /// play and turn's-end hooks stored, which a simulation runs), its values, constants, its owner taking part, the hook's player, the turn number (the
+    /// next one) and the side whose turn it is. Not the fight's log of this turn (the next turn's is a new one), nor anything a player has then (block,
+    /// hand, energy: the next turn's start changes them).
+    /// </summary>
+    private static bool SettledAsTheTurnEnds(HookValue condition) => condition switch
+    {
+        HookConstant or HookVar or HookField => true,
+        HookFactValue fact => fact.Fact is HookFact.TakesPart or HookFact.EventIsOwners or HookFact.TurnNumber or HookFact.EnemiesTurn,
+        HookTest test => SettledAsTheTurnEnds(test.Test),
+        HookNot not => SettledAsTheTurnEnds(not.Inner),
+        HookMath math => SettledAsTheTurnEnds(math.Left) && SettledAsTheTurnEnds(math.Right),
+        _ => false,
+    };
 
     /// <summary>A command that gives its owner's side something (a payout's command).</summary>
     private static bool Gives(HookStep step) => step switch
@@ -1405,6 +1488,38 @@ public static class HookReader
         {
             _hook = hook.Name;
             try { return BodySteps(hook).Steps; }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>
+        /// What a ModifyHandDraw adds to the players' next turn's hand draw (decision #483), as the draws it pays: a DrawStep of what each way adds to
+        /// the count it's given (read as none: `count + Cards` is Cards), on that way's test with the ways before it failing. A way that leaves the
+        /// count as it is adds nothing; any other (a count it multiplies or takes from) is where the reader stops (null), as is a body it can't read.
+        /// </summary>
+        public IReadOnlyList<HookStep>? HandDrawSteps(MethodInfo hook)
+        {
+            _hook = hook.Name;
+            try
+            {
+                var returns = Pruned(Ways(ProgramReader.ReadReturnedWays(_type, hook, _read)));
+                var ways = returns is HookWays several ? several.Ways : new[] { new HookWay(new HookConstant(1m), returns) };
+                var steps = new List<HookStep>();
+                HookValue before = new HookConstant(1m);
+                foreach (var way in ways)
+                {
+                    var added = way.Value switch
+                    {
+                        HookConstant { Value: 0m } => null,
+                        HookMath { Operation: HookOperation.Add, Left: HookConstant { Value: 0m }, Right: var right } => right,
+                        HookMath { Operation: HookOperation.Add, Left: var left, Right: HookConstant { Value: 0m } } => left,
+                        _ => throw new Gap(ReaderCapability.ValueNotFollowed, "gap: a hand draw it changes otherwise than by adding to it"),
+                    };
+                    var when = new HookMath(HookOperation.And, before, way.When);
+                    if (added != null) steps.Add(new DrawStep(added) { When = Pruned(when) });
+                    before = new HookMath(HookOperation.And, before, new HookNot(way.When));
+                }
+                return steps;
+            }
             catch (Exception) { return null; }
         }
 
@@ -4138,7 +4253,7 @@ public static class HookReader
             // The potion's owner (BeforePotionUsed's and AfterPotionUsed's potion.Owner, a player, or its Creature): the hook's player (decision #313).
             if (_hook is "BeforePotionUsed" or "AfterPotionUsed" or "AfterPotionProcured" && IsPotionOwner(other)) return new HookFactValue(HookFact.EventIsOwners);
             // The player whose next turn starts (AfterEnergyReset's, AfterPlayerTurnStart's player: a payout's hook, decision #239): asked of its owner's.
-            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && PlayersTurnStartHooks.Contains(_hook))
+            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && (PlayersTurnStartHooks.Contains(_hook) || _hook == "ModifyHandDraw"))
                 return new HookFactValue(HookFact.EventIsOwners);
             // The player asked whether they take an extra turn (ShouldTakeExtraTurn's player): the hook's player, the one the engine asks it for.
             if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && _hook is nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn))
@@ -4329,6 +4444,9 @@ public static class HookReader
                     return new HookFactValue(HookFact.EncounterScaling);
                 // The play count the listeners before it gave (ModifyCardPlayCount's playCount).
                 case ParameterValue { Name: "playCount" } or NamedValue { Name: "playCount" } when _hook == "ModifyCardPlayCount": return new HookFactValue(HookFact.PlayCountSoFar);
+                // The cards the next turn's hand draw has so far (ModifyHandDraw's count), read as none: what's read of the hook is what it adds to them
+                // (decision #483: HandDrawSteps), never the draw itself, which no simulation makes.
+                case ParameterValue { Name: "count" } or NamedValue { Name: "count" } when _hook == "ModifyHandDraw": return new HookConstant(0m);
                 // Where the played card goes so far (ModifyCardPlayResultLocation's and AfterModifyingCardPlayResultLocation's location), and its pile.
                 case ParameterValue { Name: "location" } or NamedValue { Name: "location" } when _hook is "ModifyCardPlayResultLocation" or "AfterModifyingCardPlayResultLocation":
                     return new HookFactValue(HookFact.ResultLocationSoFar);

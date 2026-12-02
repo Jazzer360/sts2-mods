@@ -114,7 +114,11 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// <summary>Checks the frozen turn, or counts it as not checked when its forecast never had a result.</summary>
     private void CheckFrozen(CombatHistory history, Player me, bool youDied = false)
     {
-        if (Frozen() is { } forecast) Compare(forecast, history, _frozenAt, me, youDied);
+        // Its bonuses of your next turn's start (decision #483), held once that turn's play starts; none after your death.
+        var frozen = Frozen();
+        if (youDied) StopWatchingBonuses();
+        else BonusesDue(frozen);
+        if (frozen is { } forecast) Compare(forecast, history, _frozenAt, me, youDied);
         else
         {
             Skip("the forecast had no result by the enemy turn");
@@ -338,6 +342,79 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
 
     private static void CountIn(Dictionary<string, int> counts, string reason) => counts[reason] = (counts.TryGetValue(reason, out var count) ? count : 0) + 1;
 
+    // ---- the bonuses your next turn's start pays (decision #483)
+
+    /// <summary>
+    /// Your relics with a bonus your next turn's start pays, judged on the turn's outcome (ReadModel.PaysAsTheNextTurnStarts: Pocketwatch's draws, Pael's
+    /// Tears' energy), watched for their flash from your turn's end until your next turn's play phase: each one's code flashes as it pays, and only then
+    /// (Pocketwatch.AfterModifyingHandDraw, told only to a listener whose ModifyHandDraw changed the count; PaelsTears.AfterSideTurnStart on its kept flag).
+    /// </summary>
+    private readonly List<MegaCrit.Sts2.Core.Models.RelicModel> _bonusRelics = new();
+    private readonly HashSet<MegaCrit.Sts2.Core.Models.RelicModel> _bonusFlashed = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>What the frozen forecast said of each watched relic's bonus (paid in every branch, in some), or why it can't say; held as your next turn's play starts.</summary>
+    private List<(MegaCrit.Sts2.Core.Models.RelicModel Relic, bool Every, bool Some, string? NotChecked)>? _bonusDue;
+
+    private void OnBonusFlashed(MegaCrit.Sts2.Core.Models.RelicModel relic, IEnumerable<MegaCrit.Sts2.Core.Entities.Creatures.Creature> _) => _bonusFlashed.Add(relic);
+
+    /// <summary>As your turn ends: your relics with a bonus your next turn's start pays, watched for their flash.</summary>
+    private void WatchBonuses(Player me)
+    {
+        StopWatchingBonuses();
+        foreach (var relic in me.Relics)
+        {
+            if (SimModels.Get(relic.GetType().Name) is not ReadModel { PaysAsTheNextTurnStarts: true }) continue;
+            relic.Flashed += OnBonusFlashed;
+            _bonusRelics.Add(relic);
+        }
+    }
+
+    private void StopWatchingBonuses()
+    {
+        foreach (var relic in _bonusRelics) relic.Flashed -= OnBonusFlashed;
+        _bonusRelics.Clear();
+        _bonusFlashed.Clear();
+        _bonusDue = null;
+    }
+
+    /// <summary>As the frozen turn is checked: what its forecast said of each watched relic's bonus, held once your next turn's play starts (CheckBonuses).</summary>
+    private void BonusesDue(TurnEndModel? forecast)
+    {
+        if (_bonusRelics.Count == 0) return;
+        _bonusDue = new();
+        foreach (var relic in _bonusRelics)
+        {
+            var name = relic.GetType().Name;
+            string? notChecked = forecast == null ? "the forecast had no result by the enemy turn"
+                : forecast.Outcome.Truncated ? "the forecast's search stopped at a cap"
+                : forecast.Outcome.AnyUnmodelled ? "the forecast met something not modelled"
+                : null;
+            _bonusDue.Add((relic, forecast?.Outcome.PaidInEvery(name, owner: null) == true, forecast?.Outcome.PaidInSome(name, owner: null) == true, notChecked));
+        }
+    }
+
+    /// <summary>
+    /// Your next turn's play has started: each watched relic's bonus as the forecast frozen at your turn's end said (paid in every branch, in none), against
+    /// whether it flashed as the turn started. One paid in some branches only is a chance, never a mismatch.
+    /// </summary>
+    private void CheckBonuses()
+    {
+        foreach (var (relic, every, some, notChecked) in _bonusDue ?? new())
+        {
+            var name = relic.GetType().Name;
+            if (notChecked != null) { Telemetry.Audits.Skipped(Telemetry.Audits.Forecast, "next turn's bonus: " + notChecked, name); continue; }
+            var flashed = _bonusFlashed.Contains(relic);
+            if (some && !every) { Telemetry.Audits.Skipped(Telemetry.Audits.Forecast, "next turn's bonus: paid in some outcomes only", name); continue; }
+            var matched = every == flashed;
+            var details = $"{name}: the forecast at your turn {_frozenTurn}'s end had it {(every ? "paid" : "not paid")} as your next turn starts; it {(flashed ? "flashed" : "didn't flash")}";
+            ModEntry.Log.Detail($"[audit] [bonus] {details}{(matched ? ", matched" : "")}");
+            Telemetry.Audits.Done(Telemetry.Audits.Forecast, matched, name);
+            if (!matched) Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("forecast", $"Forecast audit: next turn's bonus: {name} {(every ? "not paid" : "paid")}",
+                new[] { "next turn's bonus", name }, details);
+        }
+        StopWatchingBonuses();
+    }
+
     /// <summary>A turn (or part of one) not checked: counted for the combat summary, and in the session's counts (decision #108).</summary>
     private void Skip(string reason, int? turn = null)
     {
@@ -360,6 +437,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (HasFrozen && _history != null && me != null && _youDied) CheckFrozen(_history, me, youDied: true);
             Summarize();
             Unfreeze(cancel: true);
+            StopWatchingBonuses();
             _wasPlayerTurn = false;
             _history = null;
             return;
@@ -383,6 +461,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 CheckProjection(history);
                 DropProjection();
             }
+            // Your next turn's start is over once its play phase starts (CombatManager.RunAutoPrePlayPhase, after AfterSideTurnStart): its bonuses paid.
+            if (_bonusDue != null && me.PlayerCombatState is { Phase: PlayerTurnPhase.Play }) CheckBonuses();
             _last = TurnEndModel.Compute();
             _lastHistoryCount = history.Entries.Count();
             _lastTurn = Sts2State.TurnNumber;
@@ -412,6 +492,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (_frozen?.Job is { } frozenJob) frozenJob.Pinned = true;
             _frozenAt = _lastHistoryCount;
             _frozenTurn = _lastTurn;
+            WatchBonuses(me);
             // The Intent Forecast's projection from the same board (decision #304), checked as your next turn starts.
             // Its start is read here, on the game's thread; the search runs on a worker through the enemy turn (decision #107).
             if (_projectionDue) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: the game never rolled the moves for the turn it was checked on");

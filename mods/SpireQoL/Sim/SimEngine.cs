@@ -2258,6 +2258,7 @@ public static partial class SimEngine
         {
             (branch.EndOfTurnNow, branch.SideEnding) = (false, TurnSide.None);
             ExtraTurns(branch);
+            NextTurnPayouts(branch);
             branch.BlockAtEnemyTurn = branch.You.Block;
             foreach (var enemy in branch.Enemies) { enemy.HpAtTurnEnd = Math.Max(0, enemy.Hp); enemy.UnblockedAtTurnEnd = enemy.UnblockedInstances; }
         });

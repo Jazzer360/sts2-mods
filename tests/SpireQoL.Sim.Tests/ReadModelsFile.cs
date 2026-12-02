@@ -35,6 +35,34 @@ internal static class ReadModelsFile
             new HookWay(new HookFactValue(HookFact.SourceCardIs) { Of = CardId.Burn.Name }, new HookConstant(0m)),
             new HookWay(new HookConstant(1m), new HookFactValue(HookFact.HpLostSoFar)) }) } });
 
+    /// <summary>
+    /// A relic that pays its owner 2 energy as their next turn starts when they ended the turn with cards in hand: its BeforeSideTurnEnd keeps whether
+    /// they did, its AfterSideTurnStart pays on it, a bonus judged on the turn's outcome (decision #483: NextTurnBonusTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec PaysForAHand = new("PaysForAHandForTestsRelic", ModelKind.Relic,
+        new[] { new HookProgram(HookName.BeforeSideTurnEnd, new HookStep[] {
+            new StoreFieldStep("HadCards", new HookMath(HookOperation.Greater, new HookFactValue(HookFact.OwnerHandCount), new HookConstant(0m))) { When = new HookFactValue(HookFact.TakesPart) } }) })
+    {
+        Payouts = new[] { new Payout(nameof(HookName.AfterSideTurnStart), new HookMath(HookOperation.And, new HookFactValue(HookFact.TakesPart), new HookField("HadCards")))
+        {
+            NextTurn = true, AtTheTurnsEnd = new HookMath(HookOperation.And, new HookFactValue(HookFact.TakesPart), new HookField("HadCards")), Amount = new HookConstant(2m),
+        } },
+    };
+
+    /// <summary>
+    /// A relic that gives its owner an extra turn while no card of theirs was played this turn (the fight's log), a bonus judged on the turn's outcome
+    /// (decision #483: NextTurnBonusTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec ExtraTurnUntilAPlay = new("ExtraTurnUntilAPlayForTestsRelic", ModelKind.Relic,
+        new[] { new HookProgram(HookName.ShouldTakeExtraTurnEarly, Array.Empty<HookStep>())
+        {
+            Returns = new HookMath(HookOperation.And, new HookFactValue(HookFact.EventIsOwners),
+                new HookMath(HookOperation.Equal, new HookHistory(new HistoryQuery(HistoryKind.CardPlayFinished, HistoryScope.ThisTurn, HistoryWhose.Owner)), new HookConstant(0m))),
+        } })
+    {
+        Payouts = new[] { new Payout(nameof(HookName.ShouldTakeExtraTurnEarly), new HookConstant(1m)) { ExtraTurn = true } },
+    };
+
     /// <summary>Every power class's PowerCmd rules (decision #234), from ReadModels/power-rules.json, which the catalog tests write from the installed game.</summary>
     public static List<PowerRule> Rules()
     {
@@ -65,7 +93,7 @@ internal static class ReadModelsFile
     [ModuleInitializer]
     internal static void Use()
     {
-        SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns);
+        SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;
