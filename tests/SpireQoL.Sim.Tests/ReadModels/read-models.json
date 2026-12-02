@@ -54552,6 +54552,45 @@
     "Copies": "PerApplier"
   },
   {
+    "Name": "StratagemPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterShuffle",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterShuffle\u003Ed__4.MoveNext:002C",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          },
+          {
+            "$kind": "PickToHandStep",
+            "Count": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterShuffle\u003Ed__4.MoveNext:002C",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tab": "Trigger",
+    "HelpsOwner": false
+  },
+  {
     "Name": "StrengthPower",
     "Kind": "Power",
     "Hooks": [

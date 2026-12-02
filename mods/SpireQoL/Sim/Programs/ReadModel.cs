@@ -568,7 +568,7 @@ public sealed class ReadModel : SimModel
         {
             // A power an attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play too (decision #228).
             // A play that changes the state its damage term reads (Slow's SlowAmount++ on every card) acts on that play too (decision #229).
-            var acts = step is DrawStep or AutoPlayFromDrawStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep
+            var acts = step is DrawStep or AutoPlayFromDrawStep or PickToHandStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep
                 || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep
                 // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
@@ -605,6 +605,7 @@ public sealed class ReadModel : SimModel
         [nameof(LoseBlockStep)] = "CreatureCmd.LoseBlock",
         [nameof(DrawStep)] = "CardPileCmd.Draw",
         [nameof(AutoPlayFromDrawStep)] = "CardPileCmd.AutoPlayFromDrawPile",
+        [nameof(PickToHandStep)] = "CardSelectCmd.FromCombatPile",
         [nameof(GainEnergyStep)] = "PlayerCmd.GainEnergy",
         [nameof(GainStarsStep)] = "PlayerCmd.GainStars",
         [nameof(ApplyPowerStep)] = "PowerCmd.Apply",
@@ -2191,6 +2192,18 @@ public sealed class ReadModel : SimModel
                     if (cards <= 0 || !Who.IsPlayer(args.Owner)) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     return SimEngine.AutoPlayFromDraw(args.State, args.Owner, cards, forceExhaust);
+                };
+            }
+            case PickToHandStep pick:
+            {
+                // Its owner's pick of its count of cards from their draw pile into their hand (decision #488): their later decision, a branch per way.
+                var count = Compile(pick.Count);
+                return args =>
+                {
+                    var cards = (int)count(in args);
+                    if (cards <= 0 || !Who.IsPlayer(args.Owner)) return One(args.State);
+                    if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    return SimEngine.PickFromDrawToHand(args.State, args.Owner, cards);
                 };
             }
             case GainEnergyStep energy:

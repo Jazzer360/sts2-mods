@@ -915,6 +915,14 @@ public sealed record DrawStep(HookValue Count) : HookStep;
 /// </summary>
 public sealed record AutoPlayFromDrawStep(HookValue Count, bool ForceExhaust) : HookStep;
 
+/// <summary>
+/// The owner's pick of its count of cards from their draw pile, each put into their hand (decision #488: StratagemPower.AfterShuffle's
+/// CardSelectCmd.FromCombatPile of their draw pile with CardSelectorPrefs(prompt, Amount), then CardPileCmd.Add of each to PileType.Hand): exactly its
+/// count, or every card when the pile holds fewer; a full hand sends the rest to the discard pile. Which cards is the player's later decision, a branch
+/// per way of picking (SimEngine.PickFromDrawToHand).
+/// </summary>
+public sealed record PickToHandStep(HookValue Count) : HookStep;
+
 /// <summary>PlayerCmd.GainEnergy for the owner.</summary>
 public sealed record GainEnergyStep(HookValue Amount) : HookStep
 {
@@ -1590,6 +1598,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             DamageStep damage => Inside(damage.Amount).Concat(Inside(damage.Props)),
             DrawStep draw => Inside(draw.Count),
             AutoPlayFromDrawStep autoPlay => Inside(autoPlay.Count),
+            PickToHandStep pick => Inside(pick.Count),
             GainEnergyStep energy => Inside(energy.Amount),
             GainStarsStep stars => Inside(stars.Amount),
             HealStep heal => Inside(heal.Amount),

@@ -347,6 +347,31 @@ public static partial class SimEngine
         return TakeToHand(state, player, take, take.Eligible, count);
     }
 
+    /// <summary>
+    /// A player's pick of <paramref name="count"/> cards from their draw pile, each put into their hand (decision #488: StratagemPower.AfterShuffle's
+    /// CardSelectCmd.FromCombatPile with CardSelectorPrefs(prompt, Amount), then CardPileCmd.Add of each to PileType.Hand): exactly that many, or every
+    /// card when the pile holds fewer (the selector's least and most both its count); each joins the hand as it's taken, into a full hand going to the
+    /// discard pile instead (CardPileCmd.Add). Which cards is their later decision: a branch per way of picking (decisions #437, #440), as a play's take
+    /// from the pile is (TakeToHand). None for a dead player (FromCombatPile's own test). With no draw pile read, what it takes isn't known.
+    /// </summary>
+    internal static IEnumerable<SimState> PickFromDrawToHand(SimState state, int player, int count)
+    {
+        if (count <= 0 || state.Player(player) is not { Died: false }) return new[] { state };
+        if (!DrawsFromPile(state, player))
+        {
+            state.Unmodelled ??= "a pick from a draw pile that wasn't read (Stratagem's)";
+            return new[] { state };
+        }
+        var pile = state.Player(player)!.Draw!;
+        var eligible = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var card in pile.Top) eligible[card.Key] = eligible.GetValueOrDefault(card.Key) + 1;
+        foreach (var group in pile.Rest) eligible[group.Card.Key] = eligible.GetValueOrDefault(group.Card.Key) + group.Count;
+        return TakeToHand(state, player, PickedIntoHand, eligible, count);
+    }
+
+    /// <summary>A pick's take as TakeToHand runs it: from the draw pile, the player's choice, each card joining the hand as it comes.</summary>
+    private static readonly TakeToHandAction PickedIntoHand = new(Count: 0, new Dictionary<string, int>()) { JoinsHand = true };
+
     /// <summary>The profile with this key in the pile a take comes from.</summary>
     private static SimDrawCard? ProfileIn(SimDrawPile pile, bool fromDiscard, string key) => fromDiscard
         ? pile.Discard.FirstOrDefault(group => group.Card.Key == key)?.Card

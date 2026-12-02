@@ -212,7 +212,7 @@ power SteamEruptionPower: AfterDeath: read | ShouldCreatureBeRemovedFromCombatAf
 power StockPower: AfterDeath: read | ShouldStopCombatFromEnding: read
 power StormPower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power StranglePower: AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
-power StratagemPower: AfterShuffle: gap: a pick
+power StratagemPower: AfterShuffle: read
 power StretchPower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyBlockAdditive: read
 power SubroutinePower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power SuckPower: AfterAttack: read

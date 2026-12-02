@@ -345,6 +345,7 @@ public static partial class ReadModels
         PowerId.Storm.Name,
         RelicId.Storyteller.Name,
         PowerId.Strangle.Name,
+        PowerId.Stratagem.Name,
         PowerId.Strength.Name,
         PowerId.Stretch.Name,
         PowerId.Subroutine.Name,

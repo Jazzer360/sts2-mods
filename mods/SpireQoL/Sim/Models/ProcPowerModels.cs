@@ -58,12 +58,7 @@ public sealed class SwordSagePower : SovereignBladeBuff { }
 
 // ---- card events: exhausts, draws, discards, stars, energy, shuffles, created cards
 
-/// <summary>StratagemPower.AfterShuffle: a pick from the draw pile on each shuffle.</summary>
-public sealed class StratagemPower : ProcModel
-{
-    public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player) =>
-        cardEvent == CardEvent.Shuffled && player == owner ? Fire(state, owner) : One(state);
-}
+// Stratagem is read from its code (ReadModel, decision #488).
 
 // Trash to Treasure is read from its code (ReadModel, decision #480).
 

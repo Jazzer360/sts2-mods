@@ -3311,3 +3311,12 @@ internal static class HandWrittenPaelsEye
 {
     public static bool Armed(SimPlayer? player) => player != null && player.Relics.Has(RelicId.PaelsEye) && (player.Relics.DataOf(RelicId.PaelsEye) & 1) != 0;
 }
+
+// ---- round eighty-six: a pick from the draw pile into the hand (Sim/Models/ProcPowerModels.cs), deleted 2026-12-02
+
+/// <summary>StratagemPower.AfterShuffle: a pick from the draw pile on each shuffle.</summary>
+public sealed class StratagemPower : ProcModel
+{
+    public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player) =>
+        cardEvent == CardEvent.Shuffled && player == owner ? Fire(state, owner) : One(state);
+}

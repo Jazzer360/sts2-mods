@@ -66,6 +66,7 @@ public static class HookReader
         ["Hook.AfterDiedToDoom"] = "KillEachStep.Tells: the listeners told the list a kill went over (DoomPower.DoomKill, after its foreach)",
         ["CardPileCmd.Draw"] = "DrawStep: cards drawn by the owner, each a card event",
         ["CardPileCmd.AutoPlayFromDrawPile"] = "AutoPlayFromDrawStep: cards played from the top of the owner's draw pile, free, as the engine auto-plays them",
+        ["CardPileCmd.Add"] = "PickToHandStep: each card the owner picked from their draw pile put into their hand (a loop over the pick), the rest to the discard pile once it's full",
         ["PlayerCmd.GainEnergy"] = "GainEnergyStep: energy for the owner, each a card event",
         ["PlayerCmd.GainStars"] = "GainStarsStep: stars for the owner, one stars-gained event (as a card's)",
         ["PowerCmd.Apply"] = "ApplyPowerStep: the power on the owner, every hittable enemy or the creature a power landed on, applied by the owner",
@@ -634,6 +635,7 @@ public static class HookReader
             DamageStep damage => damage with { Amount = Map(damage.Amount)!, Props = Map(damage.Props)! },
             DrawStep draw => draw with { Count = Map(draw.Count)! },
             AutoPlayFromDrawStep autoPlay => autoPlay with { Count = Map(autoPlay.Count)! },
+            PickToHandStep pick => pick with { Count = Map(pick.Count)! },
             GainEnergyStep energy => energy with { Amount = Map(energy.Amount)! },
             GainStarsStep stars => stars with { Amount = Map(stars.Amount)! },
             HealStep heal => heal with { Amount = Map(heal.Amount)! },
@@ -958,7 +960,7 @@ public static class HookReader
             }
         // A pass of the HP-loss pipeline changes the HP a hit takes: it acts (the hand-written models' trigger: Tungsten Rod, The Boot). A power an
         // attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play (decision #228).
-        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoHandStep or AutoPlayFromDrawStep)
+        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoHandStep or AutoPlayFromDrawStep or PickToHandStep)
             || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyHpLostBeforeOsty or HookName.ModifyHpLostBeforeOstyLate or HookName.ModifyHpLostAfterOsty or HookName.ModifyHpLostAfterOstyLate)
             || programs.Any(SpentByAnAttack)
             // A term that changed a damage, told so (Hook.AfterModifyingDamageAmount: Slow's, Hard to Kill's flash): it acts there (decision #229).
@@ -2307,6 +2309,8 @@ public static class HookReader
                     // A loop over items setting up the powers a creature its death adds starts with (Surprise's Heist on its Fat Gremlin for each Thievery
                     // instance of its owner's, decision #458): what the adapter reads with that creature (SimAdapter.SpawnsOf's starting powers), no step.
                     if (loop.Items != null && SetsUpAddedCreature(loop)) return Array.Empty<HookStep>();
+                    // The loop putting each card its owner picked from their draw pile into their hand: the pick's PickToHandStep (decision #488).
+                    if (loop.Items is { } pickedItems && IsPickFromOwnersDraw(pickedItems) && PutsEachIntoHand(loop.Body)) return Array.Empty<HookStep>();
                     // A kill of each creature of a list the code works out (DoomPower.DoomKill's foreach over GetDoomedCreatures: CreatureCmd.Kill of each
                     // one not dead yet, beside what only shows), then the hook its code tells that list (Hook.AfterDiedToDoom): KillEachStep.
                     if (loop.Items is { } killedItems && KillsEach(loop) && CreatureList(killedItems) is { } killed)
@@ -2393,6 +2397,10 @@ public static class HookReader
                     catch (Gap gap) { return new HookStep[] { new FlashStep { Unknown = gap.Message } }; }
                     return new HookStep[] { new FlashStep { When = when } };
                 }
+                // Its owner's pick from their draw pile, each card picked put into their hand (StratagemPower.AfterShuffle, decision #488): PickToHandStep,
+                // its count the selector's. The loop over what it picked is read with it (no step of its own). Any other pick is a gap.
+                case ChoiceStep choice when PickedIntoHand(choice) is { } picked:
+                    return new HookStep[] { new PickToHandStep(Value(picked)) { When = Condition(step.Condition) } };
                 case ChoiceStep:
                     throw new Gap(ReaderCapability.Pick, "gap: a pick");
                 // A card its code makes (CombatState.CreateCard<T>) that a command of the body adds to a pile: that command's step makes it (MakeIntoDrawStep).
@@ -5158,9 +5166,35 @@ public static class HookReader
         };
 
         /// <summary>The owner's hand: PileType.Hand.GetPile(base.Owner) (the pile type read by its name on this branch).</summary>
-        private bool IsOwnersHand(ProgramValue value) =>
+        private bool IsOwnersHand(ProgramValue value) => IsOwnersPile(value, "Hand");
+
+        /// <summary>One of the owner's piles: GetPile(pile, base.Owner) (PileType.Draw.GetPile(base.Owner.Player)), kept in a local or not.</summary>
+        private bool IsOwnersPile(ProgramValue value, string pile) =>
             (value is StoredValue stored ? stored.Value : value) is QueryValue { Name: "GetPile", Arguments: [ConstantValue pileType, var whose] }
-            && EnumName(_type.Assembly, "PileType", pileType.Value) == "Hand" && IsOwner(whose);
+            && EnumName(_type.Assembly, "PileType", pileType.Value) == pile && IsOwner(whose);
+
+        /// <summary>
+        /// The count of its owner's pick from their draw pile whose every card the body puts into their hand (decision #488: StratagemPower.AfterShuffle's
+        /// CardSelectCmd.FromCombatPile(choiceContext, PileType.Draw.GetPile(base.Owner.Player), base.Owner.Player, new CardSelectorPrefs(prompt, Amount)), then
+        /// foreach over what it picked: CardPileCmd.Add(item, PileType.Hand)): the selector's one count (exactly that many: its least and most). Null for any
+        /// other pick: another pile or player, a filter, a least and a most of their own, or what it picked going anywhere else.
+        /// </summary>
+        private ProgramValue? PickedIntoHand(ChoiceStep choice)
+        {
+            if (choice.Command is not { DeclaringType: "CardSelectCmd", Name: "FromCombatPile" } || choice.Values is not [_, var pile, var picker, var prefs]) return null;
+            if (!IsOwnersPile(pile, "Draw") || !IsOwner(Unstored(picker))) return null;
+            if (Unstored(prefs) is not QueryValue { Name: ".ctor", Type: "CardSelectorPrefs", Arguments: [_, var count] }) return null;
+            var putIntoHand = _body?.All().OfType<LoopStep>().Any(loop => loop.Items is { } items && IsPickFromOwnersDraw(items) && PutsEachIntoHand(loop.Body)) == true;
+            return putIntoHand ? count : null;
+        }
+
+        /// <summary>What a pick from a combat pile gave (the result of CardSelectCmd.FromCombatPile), kept in a local or not.</summary>
+        private static bool IsPickFromOwnersDraw(ProgramValue items) => Unstored(items) is ResultValue { Command: "CardSelectCmd.FromCombatPile" };
+
+        /// <summary>A loop's body that puts its item into its owner's hand and does nothing else (CardPileCmd.Add(item, PileType.Hand), on no condition).</summary>
+        private bool PutsEachIntoHand(IReadOnlyList<ProgramStep> body) =>
+            body is [CommandStep { Command.FullName: "CardPileCmd.Add", Values: [var card, ConstantValue pile, ..] } add] && add.Condition is null or { IsAlways: true }
+            && Unstored(card) is NamedValue { Name: "each" } && EnumName(_type.Assembly, "PileType", pile.Value) == "Hand";
 
         /// <summary>
         /// The cards in the owner's hand as a loop goes over them: CardPile.GetCards(base.Owner, PileType.Hand) or GetPile(Hand, base.Owner).Cards, its
