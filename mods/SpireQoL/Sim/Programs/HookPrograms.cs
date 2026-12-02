@@ -228,6 +228,13 @@ public enum HookName
     /// after the side's turn-start hooks and their orbs' passives, run in a projection; the hook's player theirs (HookFact.EventIsOwners).
     /// </summary>
     AfterAutoPrePlayPhaseEntered,
+    /// <summary>
+    /// Hook.ModifyKeywordsInCombat (CardModel.GetKeywordsWithSources with its Global source: CardModel.Keywords, decision #481): each listener's
+    /// TryModifyKeywordsInCombat on a card, its return read as the keyword it adds (SimKeyword; None where it adds none); its card the one asked, as a
+    /// cost hook's (HookArgs.Costed). The engine asks it wherever a simulation reads the keywords of a card it holds by its facts (SimEngine.KeywordAdded:
+    /// a hand card Ethereal only through it, as its owner's turn ends).
+    /// </summary>
+    TryModifyKeywordsInCombat,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>

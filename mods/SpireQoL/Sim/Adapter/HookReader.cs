@@ -1290,6 +1290,10 @@ public static class HookReader
                     var costs = Pruned(Ways(ProgramReader.ReadOutWays(_type, hook, costName, _read) ?? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: no out parameter {costName}")));
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = costs, Modifies = answers }, null, null);
                 }
+                // A card's keyword pass (decision #481: Hook.ModifyKeywordsInCombat, CardModel.Keywords' Global source): each way's test and the keyword it adds
+                // (`return keywords.Add(CardKeyword.Ethereal)`: its SimKeyword; `return false`: None), the card the one asked as a cost hook's.
+                if (name is HookName.TryModifyKeywordsInCombat && hook.ReturnType.Name == "Boolean")
+                    return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(KeywordWays(ProgramReader.ReadReturnedWays(_type, hook, _read))) }, null, null);
                 if (hook.ReturnType.Name is "Decimal" || hook.ReturnType.Name is "Int32" && name is HookName.ModifyCardPlayCount or HookName.ModifyOrbPassiveTriggerCounts)
                 {
                     var returns = Pruned(Ways(ProgramReader.ReadReturnedWays(_type, hook, _read)));
@@ -4144,9 +4148,30 @@ public static class HookReader
             throw new Gap(ReaderCapabilities.OfValue(other, otherwise: ReaderCapability.CreatureSide), $"gap: compares the owner with {other}");
         }
 
-        /// <summary>A card's cost hook (decision #332): TryModifyEnergyCostInCombat, its Late pass, TryModifyStarCost.</summary>
+        /// <summary>
+        /// A card's cost hook (decision #332): TryModifyEnergyCostInCombat, its Late pass, TryModifyStarCost; or its keyword pass (TryModifyKeywordsInCombat,
+        /// decision #481), whose card is asked about the same way.
+        /// </summary>
         private static bool IsCostHook(string? hook) =>
-            hook is nameof(HookName.TryModifyEnergyCostInCombat) or nameof(HookName.TryModifyEnergyCostInCombatLate) or nameof(HookName.TryModifyStarCost);
+            hook is nameof(HookName.TryModifyEnergyCostInCombat) or nameof(HookName.TryModifyEnergyCostInCombatLate) or nameof(HookName.TryModifyStarCost)
+                or nameof(HookName.TryModifyKeywordsInCombat);
+
+        /// <summary>
+        /// A keyword pass's returns (TryModifyKeywordsInCombat, decision #481): each way's test and the keyword it adds, by the simulator's name for the game's
+        /// CardKeyword (SimKeyword): a way returning the Add of a keyword to the set it's given adds it, one returning false adds none. Any other return is a gap.
+        /// </summary>
+        private HookValue KeywordWays(WaysValue ways)
+        {
+            if (ways.Ways.Count == 0) throw new Gap(ReaderCapability.ValueNotFollowed, "gap: no return read");
+            HookValue KeywordValue(ProgramValue value) => Unstored(value) switch
+            {
+                ConstantValue { Value: 0 } => new HookConstant((int)SimKeyword.None),
+                QueryValue { Name: "Add", Of: ParameterValue { Name: "keywords" } or NamedValue { Name: "keywords" }, Arguments: [ConstantValue keyword] }
+                    when EnumName(_type.Assembly, "CardKeyword", keyword.Value) is { } keywordName && Enum.TryParse<SimKeyword>(keywordName, out var added) => new HookConstant((int)added),
+                var other => throw new Gap(ReaderCapability.CardCosts, $"gap: changes a card's keywords the reader can't follow ({other})"),
+            };
+            return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), KeywordValue(way.Value))).ToList());
+        }
 
         /// <summary>The power a hook is told of (its power or canonicalPower parameter).</summary>
         private static bool IsPowerTold(ProgramValue value) => value is NamedValue { Name: "power" or "canonicalPower" } or ParameterValue { Name: "power" or "canonicalPower" };

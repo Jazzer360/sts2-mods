@@ -16,7 +16,7 @@ public class SimTeammateHandFieldsTests
     private static readonly HashSet<string> FromTheirHand = new()
     {
         nameof(SimPlayer.Fading),          // Ethereal cards that exhaust (Feel No Pain, Charon's Ashes, Forgotten Soul)
-        nameof(SimPlayer.HexFading),       // of those, Ethereal only through Hex
+        nameof(SimPlayer.KeywordFading),   // of those, Ethereal only through a keyword pass (Hex's), by their facts (decision #481)
         nameof(SimPlayer.FadingTypes),     // of those, their types (decision #445)
         nameof(SimPlayer.UpgradableAtTurnEnd), // of their cards, the upgradable ones that act as the turn ends
         nameof(SimPlayer.Draw),            // their draw pile: never filled for a teammate (decision #90), cleared all the same
@@ -33,7 +33,6 @@ public class SimTeammateHandFieldsTests
     private static readonly HashSet<string> Known = new()
     {
         nameof(SimPlayer.Block),
-        nameof(SimPlayer.HexFrom),         // who cast Hex on them (its power is on screen)
         nameof(SimPlayer.Fields),          // what their powers and relics read from code keep (a count, a flag): theirs, not their hand's
         nameof(SimPlayer.Drawn),           // cards drawn: you watch them draw (the simulation's own count)
         nameof(SimPlayer.TakenToHand),     // cards taken from their piles into their hand in the simulation: its own count
@@ -114,6 +113,7 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(NamedCounts)) field.SetValue(player, NamedCounts.Empty.Add(SimKeys.Plays(PlayStage.Started), delta: 2));
         else if (type == typeof(List<SimOrb>)) field.SetValue(player, new List<SimOrb> { new() { Kind = OrbKind.Frost, Passive = 2, Evoke = 5 } });
         else if (type == typeof(IReadOnlyList<SimCardType>)) field.SetValue(player, new[] { SimCardType.Skill });
+        else if (type == typeof(IReadOnlyList<SimCard>)) field.SetValue(player, new[] { new SimCard("", SimCardType.Skill) { Affliction = SimAffliction.Hexed } });
         else if (type == typeof(SimDrawPile)) field.SetValue(player, new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("burn"), Count: 2) } });
         else if (type == typeof(SimCard)) field.SetValue(player, new SimCard("IAmInvincible", SimCardType.Skill));
         else if (type == typeof(SimPileAutoPlays)) field.SetValue(player, new SimPileAutoPlays(new[] { "TheFool#0" }) { FromHand = true });

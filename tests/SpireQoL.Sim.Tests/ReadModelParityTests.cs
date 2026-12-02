@@ -362,7 +362,7 @@ public class ReadModelParityTests
         nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative), nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.AfterModifyingPowerAmountGiven),
         nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.AfterModifyingPowerAmountReceived),
         nameof(SimModel.TryModifyEnergyCostInCombat), nameof(SimModel.TryModifyEnergyCostInCombatLate), nameof(SimModel.TryModifyStarCost),
-        nameof(SimModel.AfterCreatureAddedToCombat),
+        nameof(SimModel.TryModifyKeywordsInCombat), nameof(SimModel.AfterCreatureAddedToCombat),
         nameof(SimModel.AfterRemoved), nameof(SimModel.BeforeApplied), nameof(SimModel.BeforePowerAmountChanged),
         nameof(SimModel.AfterEnergyReset), nameof(SimModel.AfterEnergyResetLate), nameof(SimModel.BeforeHandDraw), nameof(SimModel.BeforeHandDrawLate),
         nameof(SimModel.AfterPlayerTurnStartEarly), nameof(SimModel.AfterPlayerTurnStart), nameof(SimModel.AfterPlayerTurnStartLate), nameof(SimModel.AfterAutoPrePlayPhaseEntered),
@@ -796,6 +796,17 @@ public class ReadModelParityTests
                                 var costed = new SimCostedCard(new SimCard("Costed", type), player, pile);
                                 yield return ($"{type} in {pile} of {player} at {cost} stars", (model, state) =>
                                     $"{model.TryModifyStarCost(state, owner, costed, cost, out var after)} {after}");
+                            }
+                break;
+            case nameof(SimModel.TryModifyKeywordsInCombat):
+                // A card of each type, Hexed or not, Ethereal or not, yours or a teammate's (SimEngine.KeywordAdded): the keyword the pass adds.
+                foreach (var type in new[] { SimCardType.Attack, SimCardType.Skill, SimCardType.Curse })
+                    foreach (var affliction in new[] { SimAffliction.None, SimAffliction.Hexed })
+                        foreach (var ethereal in new[] { false, true })
+                            foreach (var player in new[] { Who.You, Who.Teammate(0) })
+                            {
+                                var asked = new SimCostedCard(new SimCard("Asked", type) { Affliction = affliction, Ethereal = ethereal }, player, SimCardPile.Hand);
+                                yield return ($"{type} {affliction} ethereal {ethereal} of {player}", (model, state) => model.TryModifyKeywordsInCombat(state, owner, asked).ToString());
                             }
                 break;
             case nameof(SimModel.AfterCreatureAddedToCombat):

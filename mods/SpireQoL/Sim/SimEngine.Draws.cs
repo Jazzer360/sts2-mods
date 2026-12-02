@@ -124,7 +124,7 @@ public static partial class SimEngine
                 if (card.TurnEnd != null && simPlayer.TurnEndCards.IndexOf(card.TurnEnd) is var at and >= 0)
                     simPlayer.TurnEndCards = simPlayer.TurnEndCards.Where((_, index) => index != at).ToList();
                 if (card.Fading) { simPlayer.Fading--; simPlayer.FadingLeaves(card.Type); }
-                if (card.HexFading) simPlayer.HexFading--;
+                if (card.KeywordFading != null) simPlayer.KeywordFadingLeaves(card.KeywordFading);
                 if (simPlayer.AutoHand != null) simPlayer.AutoHand = simPlayer.AutoHand.Where(handCard => handCard.Id != id).ToList();
                 if (simPlayer.UnplayableHand != null) simPlayer.UnplayableHand = simPlayer.UnplayableHand.Where(handCard => handCard.Id != id).ToList();
             }
@@ -315,7 +315,7 @@ public static partial class SimEngine
         if (card.TurnEnd != null) simPlayer.TurnEndCards = new List<TurnEndCard>(simPlayer.TurnEndCards) { card.TurnEnd };
         if (card.Exhausting != null) simPlayer.ExhaustingInHand = new List<ExhaustingCard>(simPlayer.ExhaustingInHand) { card.Exhausting with { HandCard = id } };
         if (card.Fading) { simPlayer.Fading++; simPlayer.FadingJoins(card.Type); }
-        if (card.HexFading) simPlayer.HexFading++;
+        if (card.KeywordFading is { } keywordFading) simPlayer.KeywordFadingJoins(keywordFading);
         if (simPlayer.AutoHand != null && card.Pickable)
         {
             // Its own id in your hand (two copies are two cards, with one key: SimHandCard.Key); plays as the adapter built it for a card in hand.

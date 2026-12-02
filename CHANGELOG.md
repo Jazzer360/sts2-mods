@@ -26,6 +26,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Smoggy (Living Fog) is read from the game's code: its tag on your Skills is as before.
 - Impaled (the Fool's arrows) is read from the game's code: your arrows, Twine's and Yah's tags and Ki Hop's draw are as before.
 - Trash to Treasure is read from the game's code: the random orbs it channels for each Status you make, and its tag, are as before.
+- Hex (Spectral Knight's) is read from the game's code: its Hexed cards exhausting as your turn ends, and staying in hand once its caster dies, are as before, and Intent Details shows its Hex move's power read from the move's code.
 - The play audit explains a power a play changes beside the ones its card applies by the play's own simulation (a shot's Impaled and Aim, an attack's count on Impaled, a block card's Stretch), where it named the Fool's powers; Ki Hop's draw on a replay's later plays follows your hits through Impaled as read from the game's code (nothing shown changes).
 - Mayhem is read from the game's code: with it, Intent Forecast's turns after your next turn's start stay unknown, as before (the card it plays then comes after a draw the forecast leaves out).
 - The play audit and the potion audit compare your HP after the play or the potion with the prediction, a play that wins the fight included.

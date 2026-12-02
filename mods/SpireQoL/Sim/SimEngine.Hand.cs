@@ -36,18 +36,19 @@ public static partial class SimEngine
 
     /// <summary>
     /// A card of a player's hand they pick made Ethereal (EtherealInHandAction; decision #348): one there that isn't Ethereal on its own (the pick's filter,
-    /// Sculpting Strike's), none when there's none (the pick finds nothing). It exhausts as the turn ends (SimPlayer.Fading); a Hexed card, already fading
-    /// through Hex, is picked only when no other is left, and then fades on its own (Hex's caster dying no longer keeps it: SimPlayer.HexFading). What
-    /// depends on which card it is (one acting in hand as the turn ends, which doesn't exhaust) isn't simulated (decision #188).
+    /// Sculpting Strike's), none when there's none (the pick finds nothing). It exhausts as the turn ends (SimPlayer.Fading); a card already fading only
+    /// through a keyword pass (Hex's Hexed cards, not Ethereal of their own: KeywordSources.Local), is picked only when no other is left, and then fades on
+    /// its own (the pass no longer decides it: SimPlayer.KeywordFading). What depends on which card it is (one acting in hand as the turn ends, which doesn't
+    /// exhaust) isn't simulated (decision #188).
     /// </summary>
     internal static void EtherealInHand(SimState state, int player)
     {
         if (state.Player(player) is not { } simPlayer) return;
         var inHand = simPlayer.HandCount - simPlayer.PlayingFromHand;
-        if (inHand - (simPlayer.Fading - simPlayer.HexFading) <= 0) return;
+        if (inHand - (simPlayer.Fading - simPlayer.KeywordFading.Count) <= 0) return;
         var changed = state.MutablePlayer(player);
         if (inHand - simPlayer.Fading > 0) { changed.Fading++; changed.FadingJoins(SimCardType.None); }
-        else changed.HexFading--;
+        else changed.KeywordFadingLeaves(card: null);
     }
 
     /// <summary>

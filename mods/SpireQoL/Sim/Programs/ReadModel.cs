@@ -706,6 +706,7 @@ public sealed class ReadModel : SimModel
         HookName.TryModifyEnergyCostInCombat => nameof(TryModifyEnergyCostInCombat),
         HookName.TryModifyEnergyCostInCombatLate => nameof(TryModifyEnergyCostInCombatLate),
         HookName.TryModifyStarCost => nameof(TryModifyStarCost),
+        HookName.TryModifyKeywordsInCombat => nameof(TryModifyKeywordsInCombat),
         // Its power's own question as its owner dies (Creature.RemoveAllPowersAfterDeath): asked of it, never of every listener.
         HookName.ShouldPowerBeRemovedAfterOwnerDeath => nameof(StaysOnDeadOwner),
         // An orb's own programs: the engine runs them where OrbCmd and OrbQueue do (RunOrb), never as a listener's hook; an enchantment's OnPlay
@@ -1377,6 +1378,12 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ModifyStarCost: its code's answer on the star cost so far (Brilliant Scarf's card played as its count says: 0).</summary>
     public override bool TryModifyStarCost(SimState state, int owner, SimCostedCard costed, int cost, out int modified) =>
         TryCost(HookName.TryModifyStarCost, state, owner, costed, cost, out modified);
+
+    /// <summary>Hook.ModifyKeywordsInCombat: the keyword its code adds to the card (Hex's Ethereal on its owner's Hexed cards), None where it adds none.</summary>
+    public override SimKeyword TryModifyKeywordsInCombat(SimState state, int owner, SimCostedCard costed) =>
+        _returns[(int)HookName.TryModifyKeywordsInCombat] is not { } returns ? SimKeyword.None
+            // The card asked about is the hook's player's where it's theirs (card.Owner == base.Owner.Player: HookFact.EventIsOwners).
+            : (SimKeyword)(int)returns(new HookArgs { State = state, Owner = owner, Hook = HookName.TryModifyKeywordsInCombat, Play = state.CurrentPlay, Costed = costed, Player = costed.Owner });
 
     private bool TryCost(HookName hook, SimState state, int owner, SimCostedCard costed, int cost, out int modified)
     {
@@ -3521,8 +3528,9 @@ public sealed class ReadModel : SimModel
         or HookName.AfterCardGeneratedForCombat or HookName.AfterShuffle or HookName.AfterStarsSpent or HookName.AfterStarsGained or HookName.AfterEnergySpent
         or HookName.AfterArrowDislodged;
 
-    /// <summary>A card's cost pass (SimEngine.HandCost, HandStarCost): its card the one costed (HookArgs.Costed).</summary>
-    private static bool IsCostHook(HookName hook) => hook is HookName.TryModifyEnergyCostInCombat or HookName.TryModifyEnergyCostInCombatLate or HookName.TryModifyStarCost;
+    /// <summary>A card's cost pass (SimEngine.HandCost, HandStarCost) or its keyword pass (SimEngine.KeywordAdded): its card the one asked (HookArgs.Costed).</summary>
+    private static bool IsCostHook(HookName hook) => hook is HookName.TryModifyEnergyCostInCombat or HookName.TryModifyEnergyCostInCombatLate or HookName.TryModifyStarCost
+        or HookName.TryModifyKeywordsInCombat;
 
     /// <summary>A hook whose card is the card played (its play's or its count's), not an event's.</summary>
     private static bool IsPlayHook(HookName hook) =>

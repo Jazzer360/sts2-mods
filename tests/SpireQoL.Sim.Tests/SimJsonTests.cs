@@ -97,11 +97,9 @@ public class SimJsonTests
         state.You.ExhaustAutoPlays.Add(new SimPlay { Name = "HowlFromBeyond" });
         var json = state.ToJson();
         Assert.Contains("\"TargetId\":null", json);
-        Assert.Contains("\"HexFrom\":null", json);
         Assert.Equal(Who.None, SimState.FromJson(json).You.ExhaustAutoPlays[0].TargetId);
-        var old = SimState.FromJson(json.Replace("\"TargetId\":null", "\"TargetId\":-1").Replace("\"HexFrom\":null", "\"HexFrom\":-1"));
+        var old = SimState.FromJson(json.Replace("\"TargetId\":null", "\"TargetId\":-1"));
         Assert.Equal(Who.None, old.You.ExhaustAutoPlays[0].TargetId);
-        Assert.Equal(Who.None, old.You.HexFrom);
         Assert.Equal(2, SimState.FromJson(json.Replace("\"TargetId\":null", "\"TargetId\":2")).You.ExhaustAutoPlays[0].TargetId);
     }
 

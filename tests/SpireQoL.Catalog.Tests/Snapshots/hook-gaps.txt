@@ -7,12 +7,12 @@ its own data: a card or a play kept, a field used directly: 4 classes, 2 alone: 
 a loop over items (creatures, cards): 3 classes, 2 alone: PaelsEye, PossessSpeedPower*, PossessStrengthPower*
 the simulator's own model (its game class has no hooks: another class's code reads it): 2 classes, 2 alone: ParryPower*, SeekingEdgePower*
 the simulator's own model (no game class by its name): 2 classes, 2 alone: Regret*, Void*
-card costs and keywords (cards' own hooks, Part B3): 2 classes, 1 alone: ChemicalX*, PhantomBladesPower
+queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 2 classes, 1 alone: PhantomBladesPower*, UnsettlingLamp
 a pick: 1 classes, 1 alone: StratagemPower*
+card costs and keywords (cards' own hooks, Part B3): 1 classes, 1 alone: ChemicalX*
 hooks: the hand draw: 1 classes, 1 alone: Pocketwatch*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
 the owner's energy: 1 classes, 1 alone: PaelsTears*
-queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 2 classes, 0 alone: PhantomBladesPower, UnsettlingLamp
 a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place): 1 classes, 0 alone: PaelsEye
 commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn): 1 classes, 0 alone: SwordSagePower
 hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower
@@ -26,7 +26,7 @@ ImitationLearningPower: [its own data: a card or a play kept, a field used direc
 PaelsEye: [a loop over items (creatures, cards)] BeforeSideTurnEndEarly: gap: a loop | [a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place)] ShouldTakeExtraTurnEarly: gap: tests this.Owner.PlayerCombatState
 PaelsTears: [the owner's energy] BeforeSideTurnEnd: gap: the value this.Owner.PlayerCombatState.Energy
 ParryPower: [the simulator's own model (its game class has no hooks: another class's code reads it)] no hooks
-PhantomBladesPower: [queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust)] ModifyDamageAdditive: gap: tests Contains(cardSource.Tags, 5) | [card costs and keywords (cards' own hooks, Part B3)] TryModifyKeywordsInCombat: gap: the simulator runs no read model's TryModifyKeywordsInCombat
+PhantomBladesPower: [queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust)] ModifyDamageAdditive: gap: tests Contains(cardSource.Tags, 5) | [queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust)] TryModifyKeywordsInCombat: gap: tests Contains(card.Tags, 5)
 Pocketwatch: [hooks: the hand draw] AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | [hooks: the hand draw] ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
 PossessSpeedPower: [a loop over items (creatures, cards)] AfterDeath: gap: a loop
 PossessStrengthPower: [a loop over items (creatures, cards)] AfterDeath: gap: a loop

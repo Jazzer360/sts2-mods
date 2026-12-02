@@ -46,8 +46,7 @@ internal static class MoveBranches
         // Its first respawn gains Painful Stabs, its second Nemesis (Respawns counts them; the move adds one first).
         ["TestSubject.RespawnMove"] = new(new[] { nameof(PainfulStabsPower), nameof(NemesisPower) }, (monster, all) =>
             Sts2State.Private(monster, "Respawns", fallback: -1) switch { 0 => new[] { all[0] }, 1 => new[] { all[1] }, _ => Array.Empty<Applied>() }),
-        // A loop over the move's targets, which always include you: every one of them gets it.
-        ["SpectralKnight.HexMove"] = new(new[] { nameof(HexPower) }, (_, all) => all),
+        // A loop over the move's targets, which always include you: every one of them gets it (its Sandpit made first, its Target set).
         ["TheInsatiable.LiquifyMove"] = new(new[] { nameof(SandpitPower) }, (_, all) => all),
         // One Swipe for each card it steals: one from each target's draw and discard piles, which are never both empty in a fight.
         ["ThievingHopper.ThieveryMove"] = new(new[] { nameof(SwipePower) }, (_, all) => all),
@@ -118,8 +117,16 @@ internal static class MoveBranches
         var program = Procs.Programs.ModelPrograms.Of(owner, perform.Name);
         if (program.Unknowns.Any()) return null;
         static bool IsApply(Procs.Programs.ProgramStep step) => step is Procs.Programs.CommandStep { Command.FullName: "PowerCmd.Apply" };
-        // Each outside a loop: one in a loop (Queen's Strength for each ally) runs as many times as its loop does, which this can't tell.
-        var applies = program.Steps.Where(IsApply).Cast<Procs.Programs.CommandStep>().ToList();
+        // Each outside a loop: one in a loop (Queen's Strength for each ally) runs as many times as its loop does, which this can't tell. But one in a loop
+        // over the move's targets, on each of them, with no condition (Spectral Knight's Hex: decision #481): the targets are every player's creature
+        // (MonsterModel.PerformMove: combatState.PlayerCreatures), so it lands on you once.
+        var targets = perform.GetParameters() is [{ Name: { } targetsName }] ? targetsName : null;
+        bool IsTargets(Procs.Programs.ProgramValue? items) => targets != null
+            && (items is Procs.Programs.ParameterValue parameter && parameter.Name == targets || items is Procs.Programs.NamedValue named && named.Name == targets);
+        bool OnEachTarget(Procs.Programs.ProgramStep step) => step is Procs.Programs.LoopStep { Condition: null } loop && IsTargets(loop.Items)
+            && loop.Body.All(inner => IsApply(inner) && inner is Procs.Programs.CommandStep { Condition: null, Values: [_, Procs.Programs.NamedValue { Name: "each" }, ..] });
+        var applies = program.Steps.SelectMany(step => OnEachTarget(step) ? ((Procs.Programs.LoopStep)step).Body : new[] { step })
+            .Where(IsApply).Cast<Procs.Programs.CommandStep>().ToList();
         if (program.All().Count(IsApply) != applies.Count) return null;
         if (applies.Count != powers.Count || applies.Where((apply, index) => apply.Command.GenericArguments is not [var power] || power != powers[index]).Any()) return null;
         // A test of a field of its own the move stores (Test Subject's Respawns, counted up before its switch): asked now, it would read the count before.

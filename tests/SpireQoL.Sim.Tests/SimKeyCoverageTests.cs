@@ -112,6 +112,7 @@ public class SimKeyCoverageTests
         if (type == typeof(SimDrawCard)) return new SimDrawCard("probe");
         if (type == typeof(IReadOnlyList<SimDrawCard>)) return new List<SimDrawCard>((IReadOnlyList<SimDrawCard>?)v ?? Array.Empty<SimDrawCard>()) { new("probe") };
         if (type == typeof(IReadOnlyList<SimCardType>)) return new List<SimCardType>((IReadOnlyList<SimCardType>?)v ?? Array.Empty<SimCardType>()) { SimCardType.Curse };
+        if (type == typeof(IReadOnlyList<SimCard>)) return new List<SimCard>((IReadOnlyList<SimCard>?)v ?? Array.Empty<SimCard>()) { new("", SimCardType.Curse) { Affliction = SimAffliction.Hexed } };
         if (type == typeof(IReadOnlyList<SimDrawGroup>)) return new List<SimDrawGroup>((IReadOnlyList<SimDrawGroup>?)v ?? Array.Empty<SimDrawGroup>()) { new(new SimDrawCard("probe"), Count: -1) };
         if (type == typeof(AttackResult)) return new AttackResult(Hit: 0, Receiver: 0, Unblocked: 4, (AttackResult?)v);
         if (type == typeof(MovePlace)) return new MovePlace(System.Collections.Immutable.ImmutableArray.Create(((MovePlace?)v)?.Path.Length ?? 0), NextHit: 1, AskedAtStart: null, Landed: 0, HitsLanded: 0);

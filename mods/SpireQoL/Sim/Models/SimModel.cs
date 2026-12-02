@@ -47,6 +47,9 @@ public enum SimCardType { None, Attack, Skill, Power, Status, Curse }
 /// </summary>
 public enum SimCardTag { Strike, Defend, Minion, OstyAttack, Shiv, Wah, Cho, Ki, Shoot }
 
+/// <summary>A card's keyword (the game's CardKeyword, mapped by name: decision #481), as a keyword pass adds it (SimModel.TryModifyKeywordsInCombat).</summary>
+public enum SimKeyword { None, Exhaust, Ethereal, Innate, Unplayable, Retain, Sly, Eternal }
+
 /// <summary>The affliction on a card (the game's AfflictionModel classes, by name; Other for one this list doesn't know yet).</summary>
 public enum SimAffliction { None, Bound, Entangled, Galvanized, Hexed, Ringing, Smog, Tainted, Other }
 
@@ -544,6 +547,11 @@ public abstract class SimModel
         modified = cost;
         return false;
     }
+    /// <summary>
+    /// Hook.ModifyKeywordsInCombat (CardModel.Keywords' Global source, decision #481): the keyword the model adds to <paramref name="costed"/>'s
+    /// (Hex's Ethereal on its owner's Hexed cards), None for none. Pure (SimEngine.KeywordAdded).
+    /// </summary>
+    public virtual SimKeyword TryModifyKeywordsInCombat(SimState state, int owner, SimCostedCard costed) => SimKeyword.None;
 
     // ---- hooks (may branch)
 

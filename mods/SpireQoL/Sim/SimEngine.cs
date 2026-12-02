@@ -2197,11 +2197,29 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// A player's Ethereal cards that exhaust at their turn end: without the ones Ethereal only through Hex once its caster is
-    /// dead (HexPower.AfterDeath removes it, and its Ethereal goes with it; decision #85).
+    /// A player's Ethereal cards that exhaust at their turn end (CombatManager.DoTurnEnd: card.Keywords contains Ethereal): without the ones Ethereal only
+    /// through a keyword pass that no listener's pass makes Ethereal now (decision #481: Hex's, removed as its caster dies, HexPower.AfterDeath, or its
+    /// Hexed taken off).
     /// </summary>
-    private static int Exhausting(SimState state, SimPlayer player)
-        => player.HexFading > 0 && player.HexFrom >= 0 && state.Enemy(player.HexFrom) is { Alive: false } ? Math.Max(0, player.Fading - player.HexFading) : player.Fading;
+    private static int Exhausting(SimState state, int player, SimPlayer simPlayer)
+    {
+        var exhausting = simPlayer.Fading;
+        foreach (var card in simPlayer.KeywordFading)
+            if (!KeywordAdded(state, player, card, SimKeyword.Ethereal)) exhausting--;
+        return Math.Max(0, exhausting);
+    }
+
+    /// <summary>
+    /// Hook.ModifyKeywordsInCombat on a card of <paramref name="player"/>'s in their hand, held by its facts (decision #481): whether some listener's
+    /// TryModifyKeywordsInCombat adds <paramref name="keyword"/> to it, each in the game's order (Hex's Ethereal on its owner's Hexed cards).
+    /// </summary>
+    internal static bool KeywordAdded(SimState state, int player, SimCard card, SimKeyword keyword)
+    {
+        var costed = new SimCostedCard(card, player, SimCardPile.Hand);
+        foreach (var (model, owner) in Listeners(state))
+            if (model.Overrides(nameof(SimModel.TryModifyKeywordsInCombat)) && model.TryModifyKeywordsInCombat(state, owner, costed) == keyword) return true;
+        return false;
+    }
 
     /// <summary>
     /// A player's Ethereal cards exhaust as their turn ends (CombatManager.DoTurnEnd: each Ethereal card left in hand, CardCmd.Exhaust, causedByEthereal),
@@ -2210,7 +2228,7 @@ public static partial class SimEngine
     /// </summary>
     private static IEnumerable<SimState> EtherealExhausts(SimState state, int player)
     {
-        if (state.Player(player) is not { } simPlayer || Exhausting(state, simPlayer) is not (> 0 and var exhausting) || !state.TakesPart(player)) return new[] { state };
+        if (state.Player(player) is not { } simPlayer || Exhausting(state, player, simPlayer) is not (> 0 and var exhausting) || !state.TakesPart(player)) return new[] { state };
         var types = simPlayer.FadingTypes is { } kept && kept.Count == simPlayer.Fading && exhausting == simPlayer.Fading ? kept : null;
         IEnumerable<SimState> states = new[] { state };
         for (var i = 0; i < exhausting; i++)

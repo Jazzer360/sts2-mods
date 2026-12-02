@@ -3,9 +3,9 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 231, hand-written 10, neither 50 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 232, hand-written 10, neither 49 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 129, hand-written 6, neither 175 (each by its first gap: Snapshots/hook-readings.txt)
-main powers: 265 classes, 235 with hooks; read from code 199, hand-written 10, neither 45 (each by its first gap: Snapshots/hook-readings.txt)
+main powers: 265 classes, 235 with hooks; read from code 200, hand-written 10, neither 44 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 116, hand-written 6, neither 171 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
@@ -39,7 +39,7 @@ Vigorous (both; not modelled by name; ledger: covered): AfterCardPlayed: read | 
 Bound (both; read from its code (nothing to run); SimAffliction.Bound, a fact of its card and named in Diagnostics/ModelAmountCheck.cs; ledger: no review): no hooks
 Entangled (both; read from its code (nothing to run); SimAffliction.Entangled, a fact of its card; ledger: no review): no hooks
 Galvanized (both; read from its code (nothing to run); SimAffliction.Galvanized, a fact of its card; ledger: no review): no hooks
-Hexed (both; read from its code (nothing to run); SimAffliction.Hexed, a fact of its card and named in Sim/Adapter/SimAdapter.cs; ledger: covered): AfterCardEnteredCombat: not run (it acts on its own card as it enters the fight, which no simulated play plays)
+Hexed (both; read from its code (nothing to run); SimAffliction.Hexed, a fact of its card; ledger: covered): AfterCardEnteredCombat: not run (it acts on its own card as it enters the fight, which no simulated play plays)
 Ringing (both; read from its code (nothing to run); SimAffliction.Ringing, a fact of its card; ledger: no review): no hooks
 Smog (both; read from its code (nothing to run); SimAffliction.Smog, a fact of its card; ledger: no review): no hooks
 Tainted (both; read from its code (nothing to run); SimAffliction.Tainted, a fact of its card; ledger: no review): CanAfflictCardType: not run (it decides which cards it can afflict, as a card is afflicted)
@@ -137,7 +137,6 @@ name gate: FreeAttackPower in Procs/FreeCards.cs: read from code: a gate its rea
 name gate: FreePowerPower in Procs/FreeCards.cs: read from code: a gate its reading could replace
 name gate: FreeSkillPower in Procs/FreeCards.cs: read from code: a gate its reading could replace
 name gate: HellraiserPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
-name gate: HexPower in Sim/Adapter/MoveBranches.cs: not modelled from code: a gate to replace by a rule
 name gate: JuggernautPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: MinionPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
 name gate: NemesisPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
@@ -165,15 +164,15 @@ another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionMo
 commands: another command (no translation): 2 classes, 2 alone: BottledPotential (potion)*, KingsCourage (potion)*
 the simulator's own model (its game class has no hooks: another class's code reads it): 2 classes, 2 alone: ParryPower*, SeekingEdgePower*
 the simulator's own model (no game class by its name): 2 classes, 2 alone: Regret*, Void*
-card costs and keywords (cards' own hooks, Part B3): 2 classes, 1 alone: ChemicalX*, PhantomBladesPower
 queries: a creature's side or presence: 2 classes, 1 alone: EssenceOfDarkness (potion)*, FairyInABottle (potion)
+queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 2 classes, 1 alone: PhantomBladesPower*, UnsettlingLamp
+card costs and keywords (cards' own hooks, Part B3): 1 classes, 1 alone: ChemicalX*
 commands: GainStars: 1 classes, 1 alone: StarPotion (potion)*
 commands: OstyCmd.Summon: 1 classes, 1 alone: BoneBrew (potion)*
 hooks: the hand draw: 1 classes, 1 alone: Pocketwatch*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: PotionOfCapacity (potion)*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
 the owner's energy: 1 classes, 1 alone: PaelsTears*
-queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 2 classes, 0 alone: PhantomBladesPower, UnsettlingLamp
 a model's own method (its body read where it's called): 1 classes, 0 alone: FairyInABottle (potion)
 a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place): 1 classes, 0 alone: PaelsEye
 hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower

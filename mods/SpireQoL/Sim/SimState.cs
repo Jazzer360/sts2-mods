@@ -705,13 +705,32 @@ public sealed class SimPlayer
     /// <summary>Cards taken from your draw pile into your hand in this simulation (each one's id in AutoHand: TakenId).</summary>
     public int TakenToHand;
     /// <summary>
-    /// Of those, the ones Ethereal only through Hex (HexPower.TryModifyKeywordsInCombat on its Hexed cards), and the enemy that
-    /// cast it (Who.None: none). Hex is removed when its caster dies (HexPower.AfterDeath), and those cards stop being Ethereal: they
-    /// stay in hand at end of turn (decision #85).
+    /// Of those, the ones Ethereal only through a listener's keyword pass (not of their own: Hex's TryModifyKeywordsInCombat on its owner's Hexed cards),
+    /// each by its facts (its type, affliction and tags, as SimReaders.CostedFacts reads them: decision #481). The pass is asked again as their turn ends
+    /// (SimEngine.KeywordAdded): a card it no longer makes Ethereal (Hex removed with its caster's death, Hexed taken off) stays in hand. Never changed in
+    /// place (shared between clones).
     /// </summary>
-    public int HexFading;
-    [JsonConverter(typeof(CreatureIdJson))]
-    public int HexFrom = Who.None;
+    public IReadOnlyList<SimCard> KeywordFading = Array.Empty<SimCard>();
+
+    /// <summary>A card Ethereal only through a keyword pass joined the hand (KeywordFading).</summary>
+    internal void KeywordFadingJoins(SimCard card) => KeywordFading = new List<SimCard>(KeywordFading) { card };
+
+    /// <summary>
+    /// A card Ethereal only through a keyword pass left the hand, or became Ethereal of its own (KeywordFading): the one with its type and affliction, else
+    /// the first (they're one count either way); none where none is held.
+    /// </summary>
+    internal void KeywordFadingLeaves(SimCard? card)
+    {
+        if (KeywordFading.Count == 0) return;
+        var at = 0;
+        if (card != null)
+            for (var i = 0; i < KeywordFading.Count; i++)
+                if (KeywordFading[i].Type == card.Type && KeywordFading[i].Affliction == card.Affliction) { at = i; break; }
+        var left = new List<SimCard>(KeywordFading.Count - 1);
+        for (var i = 0; i < KeywordFading.Count; i++)
+            if (i != at) left.Add(KeywordFading[i]);
+        KeywordFading = left;
+    }
     /// <summary>
     /// Cards in hand that act when the turn ends (CardModel.OnTurnEndInHand), in hand order: what each does is the simulator's
     /// (SimEngine.HandAtTurnEnd). Never changed in place (shared between clones).
@@ -899,7 +918,7 @@ public sealed class SimPlayer
     {
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
         key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
-        key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(HexFading); key.Add(HexFrom); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
+        key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
         key.Add(OrbCapacity); key.Add(BeaconGiving ? 1 : 0); key.Add(InvincibleBlock); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
         Draw?.Hash(ref key);
@@ -908,6 +927,13 @@ public sealed class SimPlayer
         // By what each one does, in any order (copies that act the same are the same hand, as for AutoHand). Sorted only when
         // there's an order to choose: the key is made for every copy of the state.
         // The Ethereal cards' types in any order (decision #445): a count of each type, four bits a type (a hand holds ten at most).
+        // The cards Ethereal only through a keyword pass, in any order: their count, and the sum of each one's type and affliction.
+        if (KeywordFading.Count > 0)
+        {
+            var facts = 0;
+            for (var i = 0; i < KeywordFading.Count; i++) facts += 1 + (int)KeywordFading[i].Type * 16 + (int)KeywordFading[i].Affliction * 256;
+            key.Add(KeywordFading.Count); key.Add(facts);
+        }
         if (FadingTypes != null)
         {
             var byType = 1 << 30;
@@ -1710,7 +1736,8 @@ public sealed class SimState
             var player = shown.MutableTeammate(teammateIndex);
             player.TurnEndCards = new();
             player.ExhaustingInHand = new();
-            player.Fading = player.HexFading = player.UpgradableAtTurnEnd = 0;
+            player.Fading = player.UpgradableAtTurnEnd = 0;
+            player.KeywordFading = Array.Empty<SimCard>();
             player.FadingTypes = null;
             player.Draw = null;
             player.MadeCards = null;

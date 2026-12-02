@@ -61,7 +61,7 @@ public static partial class SimEngine
         }
         player.Fading = Math.Max(0, player.Fading + cardResolvedAction.FadingDelta);
         if (cardResolvedAction.FadingDelta < 0) player.FadingLeaves(cardResolvedAction.FadingType);
-        player.HexFading = Math.Max(0, player.HexFading + cardResolvedAction.HexFadingDelta);
+        if (cardResolvedAction.KeywordFadingLeaves != null) player.KeywordFadingLeaves(cardResolvedAction.KeywordFadingLeaves);
         AllyDeaths(state);
     }
 }

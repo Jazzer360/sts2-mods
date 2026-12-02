@@ -46,7 +46,7 @@ public static partial class SimAdapter
             BroughtBack = ReturnToHand.Back(card, me, playCount).Count,
             TurnEndLeaving = card.Pile?.Type == PileType.Hand ? TurnEndOf(card) : null,
             FadingDelta = IsFading(card, combat) ? -1 : 0,
-            HexFadingDelta = IsFading(card, combat) && EtherealOnlyFromHex(card) ? -1 : 0,
+            KeywordFadingLeaves = IsFading(card, combat) && EtherealOnlyFromKeywordPasses(card, combat) ? SimReaders.CostedFacts(card) with { Name = "" } : null,
         };
         // Aimed at a teammate: what lands on them goes to them (never to you, even with no teammate to aim at).
         Creature? ally = null;

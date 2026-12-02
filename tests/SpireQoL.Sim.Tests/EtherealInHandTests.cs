@@ -57,9 +57,9 @@ public class EtherealInHandTests
         // The only card left fades through Hex alone: picked, it's Ethereal on its own, still one exhaust.
         var state = You(hand: 2);
         state.You.Fading = 1;
-        state.You.HexFading = 1;
+        SimHexTests.Hexed(state, caster: 0, cards: 1);
         var outcome = SimEngine.Run(state, SculptingStrike());
         var branch = Assert.Single(outcome.Branches);
-        Assert.Equal(0, branch.You.HexFading);
+        Assert.Empty(branch.You.KeywordFading);
     }
 }

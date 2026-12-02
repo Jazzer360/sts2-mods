@@ -16,8 +16,11 @@ public sealed record SimDrawCard(string Key)
     public ExhaustingCard? Exhausting { get; init; }
     /// <summary>Ethereal, and it exhausts at the end of your turn (Feel No Pain, Charon's Ashes...).</summary>
     public bool Fading { get; init; }
-    /// <summary>Ethereal only through Hex (decision #85).</summary>
-    public bool HexFading { get; init; }
+    /// <summary>
+    /// Ethereal only through a listener's keyword pass (Hex's: decision #481), its facts the pass asks of it once it's in your hand (SimPlayer.KeywordFading);
+    /// null: Ethereal of its own, or not at all.
+    /// </summary>
+    public SimCard? KeywordFading { get; init; }
     /// <summary>A Status (Iteration draws on the first one drawn each turn).</summary>
     public bool Status { get; init; }
     /// <summary>Ethereal (Pagestorm draws on each one drawn).</summary>

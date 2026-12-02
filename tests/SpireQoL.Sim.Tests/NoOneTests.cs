@@ -12,8 +12,8 @@ public class NoOneTests
     private static readonly Regex[] MinusOneAsNoOne =
     {
         new(@"(?:TryGetValue|ContainsKey)\(-1\b"),                                     // a lookup by -1
-        new(@"\b(?:[Tt]arget(?:Id)?|[Aa]im|allyId|channelTo|HexFrom|ArrowAwayAt)\s*[!=]=\s*-1\b"), // a creature id tested against -1
-        new(@"\b(?:[Tt]arget(?:Id)?|[Aa]im|allyId|HexFrom|ArrowAwayAt)\s*=\s*-1\s*[;,]"), // or set to it
+        new(@"\b(?:[Tt]arget(?:Id)?|[Aa]im|allyId|channelTo|ArrowAwayAt)\s*[!=]=\s*-1\b"), // a creature id tested against -1
+        new(@"\b(?:[Tt]arget(?:Id)?|[Aa]im|allyId|ArrowAwayAt)\s*=\s*-1\s*[;,]"), // or set to it
         new(@"\?\?\s*-1\b.*\b(?:Target|Enemy)\b|\b(?:Target|Enemy)\b.*\?\?\s*-1\b"),  // a missing target taken as -1
         new(@"PlayByTarget\.(?:TryGetValue|ContainsKey)\((?!aim\b|handAim\b|lethalAim\b|key\b|Who\.None\b)"), // a play looked up without AimFor
     };

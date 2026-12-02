@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 41 engine rules naming 231 game methods; 3 adapter rules; 18 hand-written models.
+# 42 engine rules naming 233 game methods; 2 adapter rules; 18 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -19,6 +19,9 @@ Cards in a player's piles upgraded (decision #347): no hook runs, so what change
 A card in a hand you pick made Ethereal (decision #348): one there not Ethereal on its own, which then exhausts as the turn ends
   game: CardCmd.ApplyKeyword, CardModel.AddKeyword, CombatManager.DoTurnEnd
   simulator: SimEngine.EtherealInHand
+A card's keywords (decision #481): its own (KeywordSources.Local), then every listener's keyword pass on it (Hex's Ethereal on its owner's Hexed cards); a hand card Ethereal only through a pass is asked it again as its owner's turn ends, and exhausts only if it's Ethereal then
+  game: CardModel.GetKeywordsWithSources, Hook.ModifyKeywordsInCombat, CombatManager.DoTurnEnd
+  simulator: SimEngine.KeywordAdded
 A hand card's live energy cost (decision #334): its cost before global modifiers, then every listener's cost pass, then every Late pass, at least 0; Simpleton's cheapest by it
   game: CardEnergyCost.GetWithModifiers, CardEnergyCost.GetResolved, Hook.ModifyEnergyCostInCombat, SimpletonPower.AfterAutoPostPlayPhaseEntered (beta only)
   simulator: SimEngine.HandCost, SimEngine.LiveCost, SimEngine.Cheapest
@@ -133,9 +136,6 @@ The listeners: who hears a hook, in the game's order, a dead enemy's powers left
 Enchantments' damage and block math on a replay (the game's own math, called live, for the first play): Momentum, Goopy, Vigorous
   game: Momentum.OnPlay, Goopy.AfterCardPlayed, Vigorous.AfterCardPlayed, EnchantmentModel.EnchantDamageAdditive, EnchantmentModel.EnchantBlockAdditive
   simulator: PlayGrowth.Of
-Hexed's Ethereal, granted by Hex while it lasts and gone when its applier dies, read by the affliction's name (the afflictions themselves are read from their code: decision #225)
-  game: HexPower.TryModifyKeywordsInCombat, HexPower.AfterDeath
-  simulator: SimAdapter.EtherealOnlyFromHex, SimEngine.Exhausting
 Fairy in a Bottle and Lizard Tail: a death held back, healed from 0
   game: FairyInABottle.ShouldDie, FairyInABottle.AfterPreventingDeath, LizardTail.ShouldDieLate, LizardTail.AfterPreventingDeath
   simulator: SimEngine.Lose, SimEngine.AtZero

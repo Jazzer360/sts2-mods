@@ -748,7 +748,7 @@ public static partial class SimAdapter
                 // Its keywords read once (CardModel.Keywords builds a new set each time: a profile asked it up to four times).
                 var keywords = card.Keywords;
                 var fading = IsFading(card, combat, keywords);
-                var hexFading = fading && EtherealOnlyFromHex(card);
+                var keywordFading = fading && EtherealOnlyFromKeywordPasses(card, combat) ? SimReaders.CostedFacts(card) with { Name = "" } : null;
                 var status = statusAsked && card.Type == CardType.Status;
                 var ethereal = etherealAsked && keywords.Contains(CardKeyword.Ethereal);
                 var strike = hellraiser && card.Tags.Contains(CardTag.Strike);
@@ -791,7 +791,7 @@ public static partial class SimAdapter
                 var energyLost = CardEnergy.LostWhenDrawn(card);
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
-                var key = $"{who}|{turnEnd}|{fading}{hexFading}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{energyLost}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
+                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{energyLost}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -818,7 +818,7 @@ public static partial class SimAdapter
                     FromPile = fromPile.Plain, FromPileUpgraded = fromPile.Upgraded,
                     EnergyLostOnDraw = energyLost,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card)) : null,
-                    TurnEnd = turnEnd, Fading = fading, HexFading = hexFading, Status = status, Ethereal = ethereal, Strike = strike,
+                    TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Strike = strike,
                     Pickable = pickable, Auto = auto, InvincibleBlock = invincible, InvincibleCard = invincibleCard, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                 };
                 // One an upgrade could change (something about it is followed): an upgrade of its pile or its hand makes what it does unknown, unless its upgraded
@@ -1249,12 +1249,10 @@ public static partial class SimAdapter
             && !(handUpgraded && UpgradeReadAtTurnEnd(card, combat)));
         player.ExhaustingInHand = hand.Where(card => CardEnergy.WhenExhausted(card) > 0)
             .Select(card => new ExhaustingCard(HandId(card), CardEnergy.WhenExhausted(card), SimReaders.TypeOf(card))).ToList();
-        // Hex (decision #85): its cards' Ethereal goes when its caster dies.
-        if (creature.GetPower<HexPower>() is { Applier: { } hexer } && idOf(hexer) is { } hexId && hexId >= 0)
-        {
-            player.HexFrom = hexId;
-            player.HexFading = hand.Count(card => IsFading(card, combat) && EtherealOnlyFromHex(card));
-        }
+        // The cards Ethereal only through a keyword pass the simulator runs (decision #481: Hex's on its owner's Hexed cards), by their facts: the pass is
+        // asked again as the turn ends, so their Ethereal goes with Hex as its caster dies (HexPower.AfterDeath).
+        var keywordFading = hand.Where(card => IsFading(card, combat) && EtherealOnlyFromKeywordPasses(card, combat)).Select(card => SimReaders.CostedFacts(card) with { Name = "" }).ToList();
+        if (keywordFading.Count > 0) player.KeywordFading = keywordFading;
         // Cards that act in hand at the end of the turn (the simulator's list): their Damage or HpLoss as the card shows it.
         foreach (var card in hand)
             if (TurnEndOf(card) is { } turnEnd) player.TurnEndCards.Add(handUpgraded ? turnEnd with { Upgraded = UpgradedTurnEnd(card) } : turnEnd);
@@ -1310,19 +1308,39 @@ public static partial class SimAdapter
         }
     }
 
-    /// <summary>Ethereal only through Hex: Hexed, and not Ethereal on its own (its own or Music Box's, KeywordSources.Local).</summary>
-    internal static bool EtherealOnlyFromHex(CardModel card)
+    /// <summary>
+    /// A card Ethereal (CardModel.Keywords) only through a keyword pass the simulator runs (decision #481): not Ethereal of its own (its own or Music Box's,
+    /// KeywordSources.Local), and no hook listener whose TryModifyKeywordsInCombat the simulator doesn't run makes it Ethereal (asked of that listener's own
+    /// pass, as Hook.ModifyKeywordsInCombat asks it). Such a card's Ethereal is the simulation's to ask again (SimEngine.KeywordAdded: Hex's Hexed cards).
+    /// </summary>
+    internal static bool EtherealOnlyFromKeywordPasses(CardModel card, ICombatState combat)
     {
         try
         {
-            return card.Affliction is MegaCrit.Sts2.Core.Models.Afflictions.Hexed
-                   && !card.GetKeywordsWithSources(KeywordSources.Local).Contains(CardKeyword.Ethereal);
+            var local = card.GetKeywordsWithSources(KeywordSources.Local);
+            if (local.Contains(CardKeyword.Ethereal)) return false;
+            foreach (var model in combat.IterateHookListeners())
+            {
+                var type = model.GetType();
+                if (!KeywordPassOf(type) || SimModels.Get(type.Name) is { } simModel && simModel.Overrides(nameof(SimModel.TryModifyKeywordsInCombat))) continue;
+                var keywords = new HashSet<CardKeyword>(local);
+                model.TryModifyKeywordsInCombat(card, keywords);
+                if (keywords.Contains(CardKeyword.Ethereal)) return false;
+            }
+            return true;
         }
         catch
         {
             return false;
         }
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> KeywordPasses = new();
+
+    /// <summary>A class overrides TryModifyKeywordsInCombat (its own or a base class's below AbstractModel).</summary>
+    private static bool KeywordPassOf(Type type) => KeywordPasses.GetOrAdd(type, modelType =>
+        modelType.GetMethod(nameof(AbstractModel.TryModifyKeywordsInCombat), System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } method
+        && method.DeclaringType != typeof(AbstractModel));
 
     private static bool IsFading(CardModel card, ICombatState combat)
     {

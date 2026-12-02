@@ -23340,6 +23340,116 @@
     "HelpsOwner": false
   },
   {
+    "Name": "HexPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterApplied",
+        "Steps": [
+          {
+            "$kind": "AfflictCardsStep",
+            "Affliction": "Hexed"
+          }
+        ]
+      },
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__9.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__9.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsApplier"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "AfterRemoved",
+        "Steps": [
+          {
+            "$kind": "ClearAfflictionsStep",
+            "Affliction": "Hexed"
+          }
+        ]
+      },
+      {
+        "Hook": "TryModifyKeywordsInCombat",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "HexPower.TryModifyKeywordsInCombat:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "HexPower.TryModifyKeywordsInCombat:0020",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardAffliction",
+                    "Of": "Hexed"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 2
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "Hexed",
     "Kind": "Affliction",
     "Hooks": [],

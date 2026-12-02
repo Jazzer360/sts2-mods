@@ -39,6 +39,16 @@ public class MoveBranchTests
     }
 
     [Fact]
+    public void AnApplyOnEachOfTheMovesTargetsIsReadFromItsCode()
+    {
+        // Spectral Knight's Hex: PowerCmd.Apply<HexPower> on each of the move's targets (every player's creature), with no condition: it lands on you
+        // once, read from its code (decision #481), where a rule by its name said so. Queen's Strength for each ally (a loop over her side) still isn't.
+        Assert.False(MoveBranches.Rules.ContainsKey("SpectralKnight.HexMove"));
+        Assert.True(MoveBranches.Readable(Moves().Single(move => move.Key == "SpectralKnight.HexMove").Method, new[] { "HexPower" }));
+        Assert.False(MoveBranches.Readable(Moves().Single(move => move.Key == "Queen.BurnBrightForMeMove").Method, new[] { "StrengthPower" }));
+    }
+
+    [Fact]
     public void ANegatedAmountIsMinus()
     {
         // Toadpole's Spike Spit applies -SpikenAmount Thorns (takes its Thorns away): a dev-mode report showed +2 against the -2 applied.

@@ -93,7 +93,8 @@ public static partial class SimEngine
             player.HandCount = player.MaybeSkipped = 0;
             player.TurnEndCards = new();
             player.ExhaustingInHand = new();
-            player.Fading = player.HexFading = player.UpgradableAtTurnEnd = 0;
+            player.Fading = player.UpgradableAtTurnEnd = 0;
+            player.KeywordFading = Array.Empty<SimCard>();
             player.FadingCleared();
             player.Stampede = player.Simpleton = 0;
             player.AutoHand = player.UnplayableHand = null;

@@ -785,7 +785,7 @@ public static partial class SimEngine
             if (player.Fading > 0) { player.Fading--; player.FadingLeaves(card.Type); }
             else held = false;
         }
-        if (card.HexFading && player.HexFading > 0) player.HexFading--;
+        if (card.KeywordFading != null) player.KeywordFadingLeaves(card.KeywordFading);
         if (card.Auto is { } auto && player.AutoHand is { } hand)
         {
             var at = hand.FindIndex(other => other.Key == auto.Key);
@@ -901,7 +901,8 @@ public static partial class SimEngine
             return;
         }
         player.TurnEndCards = new();
-        player.Fading = player.HexFading = 0;
+        player.Fading = 0;
+        player.KeywordFading = Array.Empty<SimCard>();
         player.FadingCleared();
         player.ExhaustingInHand = new();
         if (player.AutoHand != null) player.AutoHand = new();
