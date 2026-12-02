@@ -1971,8 +1971,7 @@ public static partial class SimEngine
         {
             if (P(branch).Draw is { } pile && Alive(branch)) return InvincibleFromPile(branch, player, pile);
             if (P(branch).InvincibleBlock <= 0 || !Alive(branch)) return new[] { branch };
-            UnknownWhereAfflicted(branch, player, "I Am Invincible auto-played");
-            if (!ShouldPlay(branch, InvincibleCard(player))) return new[] { branch };
+            if (InvincibleRefused(branch, player, P(branch).InvincibleCard)) return new[] { branch };
             if (yours) branch.AutoPlayed++; // the outcome audit counts your auto-plays
             return GainBlock(branch, P(branch).InvincibleBlock, "I Am Invincible", player);
         });
@@ -1982,20 +1981,40 @@ public static partial class SimEngine
         {
             var play = branches.States.Select(branch => P(branch).ExhaustAutoPlays).First(plays => plays.Count > i)[i];
             if (!branches.States.Any(Alive)) break;
-            // A listener's ShouldPlay saying no in some branches and not others (decision #475) isn't followed here: unknown.
-            var refused = branches.States.Count(branch => RefusesToPlay(branch, new[] { play }));
-            if (refused == branches.States.Count) continue;
-            if (refused > 0) branches.Do(branch => branch.Unmodelled ??= "Howl from Beyond auto-played: a listener's ShouldPlay keeps it from playing in some outcomes only");
-            if (yours) branches.Do(branch => branch.AutoPlayed++);
-            ApplyPlay(branches, play);
+            // A listener's ShouldPlay says no (decision #475) in some branches only (Sloth past its limit after a play only some outcomes made): those stay
+            // as they are (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying), set aside while it plays in the others (decision #476).
+            var refused = new List<SimState>();
+            var playing = new List<SimState>();
+            var asked = new[] { play };
+            foreach (var branch in branches.States) (RefusesToPlay(branch, asked) ? refused : playing).Add(branch);
+            if (playing.Count == 0) continue;
+            branches.States = playing;
+            branches.Aside += refused.Count;
+            try
+            {
+                if (yours) branches.Do(branch => branch.AutoPlayed++);
+                ApplyPlay(branches, play);
+            }
+            finally
+            {
+                // Stopped at a cap or not, the branches set aside are kept (as they are), after the ones it played in.
+                branches.Aside -= refused.Count;
+                branches.States.AddRange(refused);
+            }
         }
     }
 
     /// <summary>
-    /// I Am Invincible auto-played as a player's card for a listener's ShouldPlay (decision #475): its type isn't held with its block, so a listener
-    /// asking it (Smoggy's Smog on a type) is unknown where it could say no (UnknownWhereAfflicted); one asking its owner and a count answers.
+    /// I Am Invincible playing itself: a listener's Hook.ShouldPlay asked of its card (decision #476) as its draw-pile profile holds it (its class, type and
+    /// affliction: SimDrawCard.InvincibleCard), its affliction through the player's marks (Smoggy's Smog on Skills: SimEngine.AfflictionOf). One with no card
+    /// held (no listener of ShouldPlay was on the board as it was read) is unknown where one answers now.
     /// </summary>
-    private static SimCardPlay InvincibleCard(int player) => new(new SimCard(CardId.IAmInvincible.Name, SimCardType.None), player, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true);
+    private static bool InvincibleRefused(SimState state, int player, SimCard? card)
+    {
+        if (card != null) return !ShouldPlay(state, new SimCardPlay(card, player, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true));
+        if (AsksShouldPlay(state)) state.Unmodelled ??= "I Am Invincible auto-played: its card isn't held, and a listener's ShouldPlay asks";
+        return false;
+    }
 
     /// <summary>
     /// I Am Invincible (IAmInvincible.AfterAutoPostPlayPhaseEntered): a copy that's the top card of your draw pile plays itself,
@@ -2007,10 +2026,9 @@ public static partial class SimEngine
     {
         IEnumerable<SimState> Play(SimState branch, SimDrawCard card, SimDrawPile after)
         {
-            UnknownWhereAfflicted(branch, player, "I Am Invincible auto-played");
             branch.MutablePlayer(player).Draw = after.WithDiscarded(card);
-            // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, decision #475): to the discard pile unplayed, no block.
-            if (!ShouldPlay(branch, InvincibleCard(player))) return new[] { branch };
+            // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, Smog on it: decisions #475, #476): to the discard pile unplayed, no block.
+            if (InvincibleRefused(branch, player, card.InvincibleCard)) return new[] { branch };
             if (player == Who.You) branch.AutoPlayed++;
             return GainBlock(branch, card.InvincibleBlock, "I Am Invincible", player);
         }

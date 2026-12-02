@@ -66,17 +66,6 @@ public static partial class SimEngine
         return false;
     }
 
-    /// <summary>
-    /// An auto-play whose card the simulator doesn't hold (I Am Invincible off the top of the draw pile: its block only) while a loop of a model's code
-    /// afflicted a player's cards and a listener answers ShouldPlay (decision #475): whether it plays isn't known.
-    /// </summary>
-    internal static void UnknownWhereAfflicted(SimState state, int player, string what)
-    {
-        if (!AsksShouldPlay(state) || state.Player(player) == null) return;
-        var fields = FieldsOf(state, player);
-        if (SimKeys.AfflictableTypes.Any(type => fields[SimKeys.CardsAfflicted(type)] != 0)) state.Unmodelled ??= $"{what}: its card may be afflicted by now, and a listener's ShouldPlay asks";
-    }
-
     /// <summary>Some listener answers Hook.ShouldPlay.</summary>
     private static bool AsksShouldPlay(SimState state)
     {

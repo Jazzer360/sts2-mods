@@ -67,6 +67,37 @@ public class SimShouldPlayTests
         Assert.Equal(5, BlockAfter(WithSloth(amount: 3, played: 1), Cascade()));
     }
 
+    /// <summary>Howl from Beyond in your exhaust pile: an Attack on every enemy, played as your turn ends.</summary>
+    private static SimPlay Howl(int damage) => new()
+    {
+        Name = "HowlFromBeyond", IsAttack = true, AutoPlay = true, HitTarget = SimPlay.Target.All, Hits = 1, HitDamage = { [1] = damage }, HandDelta = 0,
+        Card = new SimCardPlay(new SimCard("HowlFromBeyond", SimCardType.Attack), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+    };
+
+    [Fact]
+    public void HowlFromBeyondPlaysInTheOutcomesItsListenerLetsItAndNotTheOthers()
+    {
+        // Sloth at 3, one card played before: Cascade is your second, and it plays the top of your draw pile, a Defend (your third: Sloth's limit then)
+        // or an Unplayable card (not played: still two). Howl from Beyond, as your turn ends, is past Sloth's limit in the first outcome only
+        // (decision #476): it hits in the second and not the first, where the whole turn was unknown.
+        var state = WithSloth(amount: 3, played: 1);
+        state.You.Draw = new SimDrawPile
+        {
+            Rest = new()
+            {
+                new SimDrawGroup(new SimDrawCard("defend") { FromPile = new SimHandCard { Name = "DefendIronclad", Plays = { Blocks(block: 5) } } }, Count: 1),
+                new SimDrawGroup(new SimDrawCard("unplayable") { FromPile = new SimHandCard { Name = "Unplayable" } }, Count: 1),
+            },
+        };
+        state.You.ExhaustAutoPlays.Add(Howl(damage: 18));
+        var outcome = SimEngine.Run(state, SimScript.Of(Cascade()));
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(2, outcome.Branches.Count);
+        // The auto-plays counted: the Defend alone in the first; the Unplayable card (to the discard pile) and Howl from Beyond in the second.
+        Assert.Contains(outcome.Branches, branch => branch.You.Block == 5 && branch.Enemy(id: 1)!.Hp == 50 && branch.AutoPlayed == 1);
+        Assert.Contains(outcome.Branches, branch => branch.You.Block == 0 && branch.Enemy(id: 1)!.Hp == 32 && branch.AutoPlayed == 2);
+    }
+
     [Fact]
     public void VelvetChokerKeepsAnAutoPlayPastItsCardsFromPlaying()
     {

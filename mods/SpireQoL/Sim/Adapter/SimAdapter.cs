@@ -459,6 +459,8 @@ public static partial class SimAdapter
             {
                 player.InvincibleBlock = CardBlock(drawPile[0], combat, me);
                 player.InvincibleDrawPile = drawPile.Count;
+                // Its card, what a listener's ShouldPlay asks as it plays itself (decision #476).
+                if (ShouldPlayAsked(combat)) player.InvincibleCard = SimReaders.CostedFacts(drawPile[0]);
             }
         }
         catch
@@ -637,6 +639,14 @@ public static partial class SimAdapter
     internal static bool TakenTypeAsked(ICombatState combat) =>
         AsksTakenType(combat.Creatures.SelectMany(creature => creature.Powers).Cast<AbstractModel>().Concat(combat.Players.SelectMany(fightPlayer => fightPlayer.Relics)));
 
+    /// <summary>
+    /// Whether a model of the fight answers Hook.ShouldPlay (decision #476: Smoggy, Sloth, Velvet Choker, read from their code), its powers' and its players'
+    /// relics': a card that plays itself off the top of a draw pile (I Am Invincible) then carries its card (SimDrawCard.InvincibleCard), what the listener asks.
+    /// </summary>
+    internal static bool ShouldPlayAsked(ICombatState combat) =>
+        combat.Creatures.SelectMany(creature => creature.Powers).Cast<AbstractModel>().Concat(combat.Players.SelectMany(fightPlayer => fightPlayer.Relics))
+            .Any(model => SimModels.Get(SimReaders.ModelName(model)) is { } listener && listener.Overrides(nameof(SimModel.ShouldPlay)));
+
     private static bool AsksItsTakenType(string name)
     {
         if (TakenTypeAskedBy.TryGetValue(name, out var asked)) return asked;
@@ -704,7 +714,8 @@ public static partial class SimAdapter
             // carry their cards' types (SimEngine.PickedCard), so each profile keeps its type.
             var takesOthers = PileType.Hand.GetPile(me).Cards.Any(card => Procs.Programs.CardEffects.ExhaustsOfOthers(card.GetType()).Count > 0 || Procs.Programs.CardEffects.Discards(card.GetType()).Count > 0);
             var takenTypeAsked = TakenTypeAsked(combat);
-            var readsType = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Type) || takesOthers && takenTypeAsked;
+            var shouldPlayAsked = ShouldPlayAsked(combat);
+            var readsType =readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Type) || takesOthers && takenTypeAsked;
             var readsCost = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Cost);
             var autoByKey = new Dictionary<string, SimHandCard?>();
             // Something that auto-plays the top of your draw pile (Havoc, Cascade, The Devil in your hand; Lost Lute's power): how each
@@ -764,6 +775,9 @@ public static partial class SimAdapter
                     : "";
                 // I Am Invincible plays from the top of the draw pile at the end of your turn: its block.
                 var invincible = ActsFromTopOfDrawPile(card) ? CardBlock(card, combat, me) : 0;
+                // Its card as it plays itself there, where a listener's ShouldPlay asks it (decision #476: Smoggy's Smog on its type, its affliction as read).
+                var invincibleCard = invincible > 0 && shouldPlayAsked ? SimReaders.CostedFacts(card) : null;
+                var invincibleKey = invincibleCard == null ? "" : $"/{invincibleCard.Type}/{invincibleCard.Affliction}/{invincibleCard.Ethereal}";
                 var perfectFit = SimReaders.OnTopWhenShuffled(card);
                 // An Ethereal card's type where a listener tests the type of a card exhausted (decision #445): it exhausts as your turn ends once drawn.
                 var type = readsType || fading && takenTypeAsked ? SimReaders.TypeOf(card) : SimCardType.None;
@@ -777,7 +791,7 @@ public static partial class SimAdapter
                 var energyLost = CardEnergy.LostWhenDrawn(card);
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
-                var key = $"{who}|{turnEnd}|{fading}{hexFading}{status}{ethereal}{strike}|{invincible}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{energyLost}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
+                var key = $"{who}|{turnEnd}|{fading}{hexFading}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{energyLost}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -805,7 +819,7 @@ public static partial class SimAdapter
                     EnergyLostOnDraw = energyLost,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card)) : null,
                     TurnEnd = turnEnd, Fading = fading, HexFading = hexFading, Status = status, Ethereal = ethereal, Strike = strike,
-                    Pickable = pickable, Auto = auto, InvincibleBlock = invincible, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
+                    Pickable = pickable, Auto = auto, InvincibleBlock = invincible, InvincibleCard = invincibleCard, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                 };
                 // One an upgrade could change (something about it is followed): an upgrade of its pile or its hand makes what it does unknown, unless its upgraded
                 // profile is read (decision #363: a card of yours upgrades every card there).

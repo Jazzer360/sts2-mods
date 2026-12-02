@@ -865,6 +865,11 @@ public sealed class SimPlayer
     /// order stays hidden otherwise); 0 = not certain. It auto-plays from the top (AutoPlayFromDrawPile).
     /// </summary>
     public int InvincibleBlock;
+    /// <summary>
+    /// With <see cref="InvincibleBlock"/>, the card on top as it plays itself (its class, type and affliction as read), what a listener's Hook.ShouldPlay asks of
+    /// it (decision #476: SimDrawCard.InvincibleCard's), while a listener on the board answers ShouldPlay; null otherwise.
+    /// </summary>
+    public SimCard? InvincibleCard;
     /// <summary>Cards in your draw pile then (all I Am Invincible): a play that draws them all leaves it uncertain.</summary>
     public int InvincibleDrawPile;
 

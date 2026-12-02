@@ -90,6 +90,67 @@ public class SimSmogTests
         Assert.Equal(0, After(You(new SimHandCard { Name = "DefendIronclad", Plays = { Blocks(block: 5, SimAffliction.Smog) } }), Cascade()).You.Block);
     }
 
+    /// <summary>I Am Invincible as its draw-pile profile carries it while a listener answers ShouldPlay (decision #476): its class, type and affliction.</summary>
+    private static SimCard Invincible(SimAffliction affliction = SimAffliction.None) => new("IAmInvincible", SimCardType.Skill) { Affliction = affliction };
+
+    /// <summary>Your draw pile with I Am Invincible known on top, Smoggy on you, an enemy hitting 10.</summary>
+    private static SimState InvincibleOnTop(SimAffliction affliction = SimAffliction.None)
+    {
+        var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "Living Fog", Hp = 50, Hits = { 10 } } } };
+        state.You.HandCount = 5;
+        state.You.Hp = 50;
+        state.You.Draw = new SimDrawPile { Top = { new SimDrawCard("invincible") { InvincibleBlock = 10, InvincibleCard = Invincible(affliction) } } };
+        state.You.Powers = state.You.Powers.With(PowerId.Smoggy, amount: 1);
+        return state;
+    }
+
+    [Fact]
+    public void IAmInvincibleOnTopAfterYourSkillDoesntPlay()
+    {
+        // Your Skill afflicts your Skills with Smog, I Am Invincible among them: as your turn ends it doesn't play off the top of your draw pile, and the
+        // enemy's 10 lands. It was unknown, its card's type not held (decision #476).
+        var outcome = SimEngine.Run(InvincibleOnTop(), SimScript.Of(Skill()));
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(10, outcome.TakenMax);
+        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.AutoPlayed));
+    }
+
+    [Fact]
+    public void IAmInvincibleOnTopPlaysWithoutASkillOrWithSmogTakenOff()
+    {
+        // No Skill played: no mark, and its block comes. An Attack played: Smog is on Skills only.
+        var attack = new SimPlay { Name = "Strike", HandCard = 6, HandDelta = -1, Card = new SimCardPlay(new SimCard("Strike", SimCardType.Attack), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
+        foreach (var outcome in new[] { SimEngine.Run(InvincibleOnTop()), SimEngine.Run(InvincibleOnTop(), SimScript.Of(attack)) })
+        {
+            Assert.Empty(outcome.UnmodelledReasons);
+            Assert.Equal(0, outcome.TakenMax);
+        }
+    }
+
+    [Fact]
+    public void IAmInvincibleWithSmogAsReadDoesntPlay()
+    {
+        // Smog on it before the board was read: no Skill needed.
+        var outcome = SimEngine.Run(InvincibleOnTop(SimAffliction.Smog));
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(10, outcome.TakenMax);
+    }
+
+    [Fact]
+    public void IAmInvincibleKnownOnlyByItsBlockDoesntPlayAfterYourSkill()
+    {
+        // Every card of your draw pile an I Am Invincible, its pile not read card by card (SimPlayer.InvincibleBlock): its card is held beside its block.
+        var state = InvincibleOnTop();
+        state.You.Draw = null;
+        state.You.InvincibleBlock = 10;
+        state.You.InvincibleDrawPile = 1;
+        state.You.InvincibleCard = Invincible();
+        var outcome = SimEngine.Run(state, SimScript.Of(Skill()));
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(10, outcome.TakenMax);
+        Assert.Equal(0, SimEngine.Run(state).TakenMax);
+    }
+
     [Fact]
     public void YourTurnsEndTakesSmogOffYourCards()
     {
