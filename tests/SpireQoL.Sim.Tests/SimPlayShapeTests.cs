@@ -162,19 +162,32 @@ public class SimPlayShapeTests
         Assert.Equal(10, After(verse, BlockSkill(), kiCard).You.Block);
     }
 
+    /// <summary>
+    /// Tag Team's copies on the first enemy, each its applier's amount: one instance of an instanced power each (read from its code, decision #461),
+    /// kept as its copies ("TagTeamPower@id": the amount, the applier as Data), the power's amount their total.
+    /// </summary>
+    private static void TagTeam(SimState state, params (int Applier, int Amount)[] copies)
+    {
+        var enemy = state.Enemies[0];
+        enemy.Powers = enemy.Powers.With(PowerId.TagTeam, copies.Sum(copy => copy.Amount), DataCreature.Of(copies[^1].Applier));
+        var fields = SimEngine.FieldsOf(state, enemy.Id);
+        for (var i = 0; i < copies.Length; i++) fields = fields.With($"{PowerId.TagTeam.Name}@{i + 1}", copies[i].Amount, DataCreature.Of(copies[i].Applier));
+        SimEngine.SetFields(state, enemy.Id, fields);
+    }
+
     [Fact]
     public void TagTeamReplaysAnotherPlayersAttackAtItsEnemy()
     {
         // Tag Team 1 on the enemy, applied by your teammate: your Attack at it plays once more and Tag Team goes; applied by you, it doesn't.
         var state = Board();
-        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.TagTeam, amount: 1, data: Models.TagTeamPower.DataFor(Who.Teammate(teammateIndex: 0), amount: 1));
+        TagTeam(state, (Who.Teammate(teammateIndex: 0), 1));
         var attack = FreeAttack();
         attack.Card = attack.Card! with { Card = attack.Card.Card with { Targets = SimPlay.Target.Single } };
         var after = After(state, attack, attack);
         Assert.Equal(500 - 3 * 3, after.Enemies[0].Hp);
         Assert.False(after.Enemies[0].Powers.Has(PowerId.TagTeam));
         var yours = Board();
-        yours.Enemies[0].Powers = yours.Enemies[0].Powers.With(PowerId.TagTeam, amount: 1, data: Models.TagTeamPower.DataFor(Who.You, amount: 1));
+        TagTeam(yours, (Who.You, 1));
         Assert.Equal(500 - 3, After(yours, attack).Enemies[0].Hp);
     }
 
@@ -185,8 +198,7 @@ public class SimPlayShapeTests
         // and only a copy that replayed a card goes (AfterModifyingCardPlayCount: PowerCmd.Remove(this)). Yours and a teammate's on one enemy:
         // your Attack plays once more for theirs, which goes; yours stays.
         var state = Board();
-        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.TagTeam, amount: 2,
-            data: Models.TagTeamPower.DataFor(Who.You, amount: 1) | Models.TagTeamPower.DataFor(Who.Teammate(teammateIndex: 0), amount: 1));
+        TagTeam(state, (Who.You, 1), (Who.Teammate(teammateIndex: 0), 1));
         var attack = FreeAttack();
         attack.Card = attack.Card! with { Card = attack.Card.Card with { Targets = SimPlay.Target.Single } };
         var after = After(state, attack);

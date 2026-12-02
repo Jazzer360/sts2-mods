@@ -336,6 +336,7 @@ public static partial class ReadModels
         PowerId.Surprise.Name,
         nameof(MegaCrit.Sts2.Core.Models.Enchantments.Swift),
         RelicId.SymbioticVirus.Name,
+        PowerId.TagTeam.Name,
         nameof(MegaCrit.Sts2.Core.Models.Afflictions.Tainted),
         PowerId.Tainted.Name,
         PowerId.Tank.Name,

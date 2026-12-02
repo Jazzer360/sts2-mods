@@ -52509,6 +52509,1009 @@
     "HelpsOwner": false
   },
   {
+    "Name": "TagTeamPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterModifyingCardPlayCount",
+        "Steps": [
+          {
+            "$kind": "RemovePowerStep"
+          }
+        ]
+      },
+      {
+        "Hook": "ModifyCardPlayCount",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardType"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "PlayCountSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardType"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "TagTeamPower.ModifyCardPlayCount:001C",
+                    "Test": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookFactValue",
+                        "Fact": "PlayIsAppliers"
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "PlayCountSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Equal",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CardType"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 1
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:001C",
+                      "Test": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PlayIsAppliers"
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:0027",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PlayCardTargets"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "TagTeamPower.ModifyCardPlayCount:0030",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "TargetIsOwner"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "PlayCountSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardType"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "TagTeamPower.ModifyCardPlayCount:001C",
+                        "Test": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PlayIsAppliers"
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:0027",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PlayCardTargets"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 1
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:0048",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardType"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:0027",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PlayCardTargets"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:003F",
+                              "Test": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Or",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayCardTargets"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 1
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayCardTargets"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 2
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardType"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:0030",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "TargetIsOwner"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:003F",
+                              "Test": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Or",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayCardTargets"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 1
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayCardTargets"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 2
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardType"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "TagTeamPower.ModifyCardPlayCount:001C",
+                        "Test": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PlayIsAppliers"
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:0030",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "TargetIsOwner"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:0048",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Equal",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardType"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:0027",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PlayCardTargets"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 1
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:003F",
+                              "Test": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Or",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayCardTargets"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 1
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayCardTargets"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 2
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "Equal",
+                              "Left": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardType"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 1
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "TagTeamPower.ModifyCardPlayCount:003F",
+                              "Test": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Or",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayCardTargets"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 1
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Equal",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayCardTargets"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 2
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "PlayCountSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardType"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "TagTeamPower.ModifyCardPlayCount:001C",
+                        "Test": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PlayIsAppliers"
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:0027",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PlayCardTargets"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 1
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "TagTeamPower.ModifyCardPlayCount:0048",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "Equal",
+                              "Left": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardType"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 1
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:0027",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "NotEqual",
+                              "Left": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PlayCardTargets"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 1
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:003F",
+                            "Test": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayCardTargets"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayCardTargets"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 2
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "Equal",
+                              "Left": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardType"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 1
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:0030",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "TargetIsOwner"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:003F",
+                            "Test": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayCardTargets"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayCardTargets"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 2
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardType"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "TagTeamPower.ModifyCardPlayCount:001C",
+                        "Test": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PlayIsAppliers"
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "TagTeamPower.ModifyCardPlayCount:0030",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "TargetIsOwner"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "TagTeamPower.ModifyCardPlayCount:0048",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "Equal",
+                              "Left": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardType"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 1
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:0027",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "NotEqual",
+                              "Left": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PlayCardTargets"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 1
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:003F",
+                            "Test": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayCardTargets"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayCardTargets"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 2
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookTest",
+                          "At": "TagTeamPower.ModifyCardPlayCount:0007",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "Equal",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CardType"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 1
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "TagTeamPower.ModifyCardPlayCount:003F",
+                            "Test": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayCardTargets"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 1
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Equal",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayCardTargets"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 2
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookMath",
+                "Operation": "Add",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "PlayCountSoFar"
+                },
+                "Right": {
+                  "$kind": "HookFactValue",
+                  "Fact": "Amount"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false,
+    "Copies": "EachApplication"
+  },
+  {
     "Name": "Tainted",
     "Kind": "Affliction",
     "Hooks": [],

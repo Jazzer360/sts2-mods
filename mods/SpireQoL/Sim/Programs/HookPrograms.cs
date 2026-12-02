@@ -461,6 +461,8 @@ public enum HookFact
     PlayIsModelCard,
     /// <summary>Whom the model's own card is aimed at (base.Card.TargetType), as SimPlay.Target's number (an enchantment's card: Inky's every enemy).</summary>
     ModelCardTargets,
+    /// <summary>Whom the card played is aimed at (a play-shape hook's card.TargetType: Tag Team's AnyEnemy or AllEnemies), as SimPlay.Target's number.</summary>
+    PlayCardTargets,
     /// <summary>
     /// The damage's or block's props have the flag named in Of (props.HasFlag(ValueProp.Unpowered): a SimProps name, the game's flag by its name),
     /// or an attack's (command.DamageProps.HasFlag(ValueProp.FromArrow)).

@@ -209,7 +209,7 @@ Every indicator about a specific card in your hand uses the **same form**: a **t
 - **Double play:** one tag per source, with that source's own icon: the power (Echo Form, Burst, Duplication, One-Two Punch, Signal Boost, Tag Team, Ki Verse) or the relic (Throwing Axe). Replay on the card itself is the `2×` tag instead. The game's query reports which models changed the count, so new sources get their own icon automatically.
   - The count comes from the game's own play-count query, the one it runs when you play the card: enchanted replays + 1, then `Hook.ModifyCardPlayCount`. So it covers Echo Form (first N cards each turn), Burst (skills), Duplication, One-Two Punch (attacks), Signal Boost (powers), Throwing Axe (first card each combat), Tag Team, enchantments, and anything added later. A card whose numbers grow with each play (Claw, Rampage, Maul, The Ball: decision #160) has its growth on every replay, Echo Form's too, which the simulator decides as the play starts.
   - Not on a card that can't be played (curses, Unplayable statuses, cards blocked outright), the same check the proc tags use; the `2×` tag neither.
-  - Tag Team only doubles attacks aimed at the enemy that has it. Single-target cards are checked against each enemy, and the best case is shown.
+  - Tag Team only doubles attacks aimed at the enemy that has it (or at every enemy), and never its applier's own; each copy goes once it played a card again (the prediction reads it from its code: decision #461). Single-target cards are checked against each enemy, and the best case is shown.
 
 **Settings:** the `card-indicators` switch (In fights); the Retain, Sly and Replay switches and the double-play family under it (In fights, On your cards).
 

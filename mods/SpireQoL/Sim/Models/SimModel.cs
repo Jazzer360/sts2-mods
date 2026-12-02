@@ -735,7 +735,11 @@ public abstract class SimModel
     /// count the simulator decides (CardPlayAction.CountByModels); a model that changes it is told after (AfterModifyingCardPlayCount).
     /// </summary>
     public virtual int ModifyCardPlayCount(SimState state, int owner, SimCardPlay play, int count) => count;
-    public virtual void AfterModifyingCardPlayCount(SimState state, int owner, SimCardPlay play) { }
+    /// <summary>
+    /// Hook.AfterModifyingCardPlayCount, told a model whose ModifyCardPlayCount changed the count it was given (<paramref name="countBefore"/>): a model
+    /// kept in copies tells only the copies whose own pass changed it (each copy is a listener of its own in the game).
+    /// </summary>
+    public virtual void AfterModifyingCardPlayCount(SimState state, int owner, SimCardPlay play, int countBefore) { }
     /// <summary>
     /// Hook.ModifyCardPlayResultLocation: where the card goes once its plays are over (Feral: back to your hand). Asked once, before its
     /// first play; a model that changes it is told after (AfterModifyingCardPlayResultLocation), still before the plays.

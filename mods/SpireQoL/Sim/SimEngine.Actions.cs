@@ -282,14 +282,14 @@ public static partial class SimEngine
         var count = Math.Max(1, play.PlayCount);
         if (cardPlayAction.CountByModels)
         {
-            List<(SimModel Model, int Owner)>? counted = null;
+            List<(SimModel Model, int Owner, int Before)>? counted = null;
             foreach (var (model, owner) in Listeners(state))
             {
                 var before = count;
                 count = model.ModifyCardPlayCount(state, owner, play, count);
-                if (count != before) (counted ??= new()).Add((model, owner));
+                if (count != before) (counted ??= new()).Add((model, owner, before));
             }
-            if (counted != null) foreach (var (model, owner) in counted) model.AfterModifyingCardPlayCount(state, owner, play);
+            if (counted != null) foreach (var (model, owner, before) in counted) model.AfterModifyingCardPlayCount(state, owner, play, before);
         }
         state.PlayCountNow = Math.Max(1, count);
         state.PlayChanges = SimState.CardChanges.None with { Upgraded = cardPlayAction.Upgraded };

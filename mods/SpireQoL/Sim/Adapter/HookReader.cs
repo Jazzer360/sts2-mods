@@ -3732,24 +3732,29 @@ public static class HookReader
             if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Enchantment
                 && (IsPlayCard(compare.Left) && IsModelCard(compare.Right) || IsPlayCard(compare.Right) && IsModelCard(compare.Left)))
                 return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.PlayIsModelCard) : Not(new HookFactValue(HookFact.PlayIsModelCard));
-            // Whom the enchantment's card is aimed at against a target type named (base.Card.TargetType != TargetType.AllEnemies): SimPlay.Target's
-            // number for the game's, a type the simulator doesn't tell apart a gap.
-            if (_kind == ModelKind.Enchantment && IsModelCardTargets(compare.Left) && compare.Right is ConstantValue targetType)
+            // Whom the enchantment's card or the card played is aimed at against a target type named (base.Card.TargetType != TargetType.AllEnemies,
+            // Tag Team's card.TargetType == TargetType.AnyEnemy): SimPlay.Target's number for the game's, a type the simulator doesn't tell apart a gap.
+            if (TargetsFact(compare.Left) is { } targets && compare.Right is ConstantValue targetType)
+                return new HookMath(OperationOf(compare.Op), targets, new HookConstant((int)SimTargetOf(targetType.Value)));
+            // The compiler's range test of a target type ((uint)(targetType - 2) > 1u: neither AnyEnemy nor AllEnemies), as a card type's below.
+            if (compare is { Unsigned: true, Op: Comparison.Greater or Comparison.LessOrEqual, Left: ArithmeticValue { Op: "sub", Left: var rangedTargets, Right: ConstantValue { Value: var lowest } }, Right: ConstantValue { Value: var width } }
+                && TargetsFact(rangedTargets) is { } rangedFact && width is >= 0 and < 8)
             {
-                var simTarget = EnumName(_type.Assembly, "TargetType", targetType.Value) switch
+                HookValue? anyOf = null;
+                for (var value = lowest; value <= lowest + width; value++)
                 {
-                    "AnyEnemy" => SimPlay.Target.Single,
-                    "AllEnemies" => SimPlay.Target.All,
-                    "RandomEnemy" => SimPlay.Target.Random,
-                    var other => throw new Gap(ReaderCapability.CardFacts, $"gap: a target type {other}"),
-                };
-                return new HookMath(OperationOf(compare.Op), new HookFactValue(HookFact.ModelCardTargets), new HookConstant((int)simTarget));
+                    var isIt = new HookMath(HookOperation.Equal, rangedFact, new HookConstant((int)SimTargetOf(value)));
+                    anyOf = anyOf == null ? isIt : new HookMath(HookOperation.Or, anyOf, isIt);
+                }
+                return compare.Op == Comparison.LessOrEqual ? anyOf! : Not(anyOf!);
             }
             if (compare.Op is Comparison.Equal or Comparison.NotEqual && OwnerFact(compare.Left, compare.Right) is { } fact)
                 return compare.Op == Comparison.Equal ? fact : Not(fact);
-            // The card played is its applier's (cardPlay.Card.Owner == base.Applier.Player).
+            // The card played is its applier's (cardPlay.Card.Owner == base.Applier.Player; card.Owner.Creature == base.Applier: Tag Team's).
+            static bool IsApplierOrTheirPlayer(ProgramValue value) => IsApplierPlayer(value) || IsApplier(Unstored(value));
             if (compare.Op is Comparison.Equal or Comparison.NotEqual
-                && (CardOwnerOf(compare.Left) is { } leftCard && IsPlayCard(leftCard) && IsApplierPlayer(compare.Right) || CardOwnerOf(compare.Right) is { } rightCard && IsPlayCard(rightCard) && IsApplierPlayer(compare.Left)))
+                && (CardOwnerOf(compare.Left) is { } leftCard && IsPlayCard(leftCard) && IsApplierOrTheirPlayer(compare.Right)
+                    || CardOwnerOf(compare.Right) is { } rightCard && IsPlayCard(rightCard) && IsApplierOrTheirPlayer(compare.Left)))
                 return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.PlayIsAppliers) : Not(new HookFactValue(HookFact.PlayIsAppliers));
             // The creature that died is the one who applied this power (creature == base.Applier).
             if (compare.Op is Comparison.Equal or Comparison.NotEqual && (IsDead(compare.Left) && IsApplier(compare.Right) || IsApplier(compare.Left) && IsDead(compare.Right)))
@@ -4051,8 +4056,8 @@ public static class HookReader
                     return new HookFactValue(HookFact.Amount);
                 case QueryValue { Name: "Status", Of: NamedValue { Name: "this" }, Type: "EnchantmentModel" } when _kind == ModelKind.Enchantment:
                     return new HookField("Status");
-                case var targetType when _kind == ModelKind.Enchantment && IsModelCardTargets(targetType):
-                    return new HookFactValue(HookFact.ModelCardTargets);
+                case var targetType when TargetsFact(targetType) is { } targets:
+                    return targets;
                 // One of its own properties (Kunai's AttacksPlayedThisTurn): simulator state, seeded from the game.
                 case QueryValue { Of: NamedValue { Name: "this" }, IsProperty: true, Name: var property, Type: var declaring } when declaring == _type.Name && IsOwnMember(property):
                     return OwnProperty(property);
@@ -5028,6 +5033,25 @@ public static class HookReader
 
         /// <summary>Whom an enchantment's own card is aimed at (base.Card.TargetType).</summary>
         private static bool IsModelCardTargets(ProgramValue value) => Unstored(value) is QueryValue { Name: "TargetType", Of: { } card } && IsModelCard(card);
+
+        /// <summary>
+        /// Whom a card is aimed at, as SimPlay.Target's number: the enchantment's own card's (base.Card.TargetType: HookFact.ModelCardTargets) or the
+        /// card played's (card.TargetType in a play-shape hook, cardPlay.Card.TargetType: HookFact.PlayCardTargets); null for any other value.
+        /// </summary>
+        private HookValue? TargetsFact(ProgramValue value)
+        {
+            if (_kind == ModelKind.Enchantment && IsModelCardTargets(value)) return new HookFactValue(HookFact.ModelCardTargets);
+            return Unstored(value) is QueryValue { Name: "TargetType", Of: { } card } && IsPlayCard(card) ? new HookFactValue(HookFact.PlayCardTargets) : null;
+        }
+
+        /// <summary>SimPlay.Target for one of the game's TargetType values: one the simulator doesn't tell apart is a gap.</summary>
+        private SimPlay.Target SimTargetOf(long targetType) => EnumName(_type.Assembly, "TargetType", targetType) switch
+        {
+            "AnyEnemy" => SimPlay.Target.Single,
+            "AllEnemies" => SimPlay.Target.All,
+            "RandomEnemy" => SimPlay.Target.Random,
+            var other => throw new Gap(ReaderCapability.CardFacts, $"gap: a target type {other}"),
+        };
 
         /// <summary>The card play's target (cardPlay.Target), as an enchantment's OnPlay is given it.</summary>
         private bool IsPlayTarget(ProgramValue value) =>

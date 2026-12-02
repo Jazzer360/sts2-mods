@@ -3,9 +3,9 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 220, hand-written 17, neither 54 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 221, hand-written 16, neither 54 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 127, hand-written 6, neither 177 (each by its first gap: Snapshots/hook-readings.txt)
-main powers: 265 classes, 235 with hooks; read from code 190, hand-written 15, neither 49 (each by its first gap: Snapshots/hook-readings.txt)
+main powers: 265 classes, 235 with hooks; read from code 191, hand-written 14, neither 49 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 114, hand-written 6, neither 173 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
@@ -125,7 +125,6 @@ PlasmaOrb (both; read from its code (ReadModel); OrbKind.Plasma; ledger: covered
 
 ## The adapter's per-class readings and name gates (what a read model's own fields and values would replace)
 
-SimReaders.Read (powers): TagTeamPower: hand-written; reads the game's Applier: needs more than its own fields and values
 SimReaders.Read (powers): ImpaledPower: hand-written; reads the game's Applier, the game's ArrowsIn, the game's HitCounter: needs more than its own fields and values
 SimReaders.Read (powers): ImpaledPower: hand-written; reads the game's Applier, the game's ArrowsIn: needs more than its own fields and values
 SimReaders.Read (powers): SurroundedPower: hand-written; reads its own field Facing: a read model's own fields and values replace it
@@ -177,7 +176,6 @@ commands: another command (no translation): 2 classes, 2 alone: BottledPotential
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 2 classes, 2 alone: TrashToTreasurePower*, PotionOfCapacity (potion)*
 the simulator's own model (its game class has no hooks: another class's code reads it): 2 classes, 2 alone: ParryPower*, SeekingEdgePower*
 queries: a creature's side or presence: 3 classes, 1 alone: SurroundedPower, EssenceOfDarkness (potion)*, FairyInABottle (potion)
-queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 3 classes, 1 alone: PhantomBladesPower, TagTeamPower*, UnsettlingLamp
 card costs and keywords (cards' own hooks, Part B3): 2 classes, 1 alone: ChemicalX*, PhantomBladesPower
 commands: GainStars: 1 classes, 1 alone: StarPotion (potion)*
 commands: OstyCmd.Summon: 1 classes, 1 alone: BoneBrew (potion)*
@@ -186,5 +184,6 @@ read whole: a parity proof (its hand-written model does more than its hooks: a t
 the owner's energy: 1 classes, 1 alone: PaelsTears*
 a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place): 4 classes, 0 alone: ImpaledPower, PaelsEye, SmoggyPower, SurroundedPower
 hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...): 2 classes, 0 alone: SandpitPower, SmoggyPower
+queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 2 classes, 0 alone: PhantomBladesPower, UnsettlingLamp
 a model's own method (its body read where it's called): 1 classes, 0 alone: FairyInABottle (potion)
 hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower

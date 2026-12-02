@@ -847,11 +847,42 @@ public sealed class ReadModel : SimModel
             if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterRemoved branched");
     }
 
-    /// <summary>After it changed a card play's count (a stack used: PowerCmd.Decrement; Throwing Axe's UsedThisCombat): deterministic, on the state given.</summary>
-    public override void AfterModifyingCardPlayCount(SimState state, int owner, SimCardPlay play)
+    /// <summary>
+    /// After it changed a card play's count (a stack used: PowerCmd.Decrement; Throwing Axe's UsedThisCombat; Tag Team's copy off): deterministic, on
+    /// the state given. A power kept in copies tells the copies whose own pass changed the count (Hook.AfterModifyingCardPlayCount's modifiers, each
+    /// copy one), their passes replayed from <paramref name="countBefore"/> before any is told, as the game decided them all first.
+    /// </summary>
+    public override void AfterModifyingCardPlayCount(SimState state, int owner, SimCardPlay play, int countBefore)
     {
-        foreach (var branch in Run(HookName.AfterModifyingCardPlayCount, new HookArgs { State = state, Owner = owner, Play = play }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingCardPlayCount branched");
+        var args = new HookArgs { State = state, Owner = owner, Play = play };
+        if (!HasCopies)
+        {
+            foreach (var branch in Run(HookName.AfterModifyingCardPlayCount, args))
+                if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingCardPlayCount branched");
+            return;
+        }
+        if (_returns[(int)HookName.ModifyCardPlayCount] is not { } returns || _steps[(int)HookName.AfterModifyingCardPlayCount] is not { } steps) return;
+        List<int>? changed = null;
+        var count = countBefore;
+        foreach (var copy in CopiesOrOne(state, owner))
+        {
+            var passArgs = args with { Hook = HookName.ModifyCardPlayCount, PlayCount = count, Copy = copy };
+            var now = (int)returns(in passArgs);
+            if (now != count) (changed ??= new()).Add(copy);
+            count = now;
+        }
+        if (changed == null) return;
+        foreach (var copy in changed)
+        {
+            if (!HasCopy(state, owner, copy)) continue;
+            var copyArgs = args with
+            {
+                Hook = HookName.AfterModifyingCardPlayCount, Copy = copy, Asked = _asksOnce[(int)HookName.AfterModifyingCardPlayCount] ? new int[_testSlots.Count] : null,
+                Taken = _takes[(int)HookName.AfterModifyingCardPlayCount] ? new int[1] : null, Locals = _localSlots.Count > 0 ? new decimal[_localSlots.Count] : null,
+            };
+            foreach (var branch in RunSteps(steps, copyArgs))
+                if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingCardPlayCount branched");
+        }
     }
 
     /// <summary>A hit it dealt or took (inside the damage: SimEngine.Damage): deterministic, on the state given, as the hand-written models' are.</summary>
@@ -2781,6 +2812,7 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) => args.Card?.Enchantment?.Amount ?? 0;
             case HookFact.PlayIsModelCard: return (in HookArgs args) => args.Card != null && ReferenceEquals(args.Play?.Card, args.Card) ? 1m : 0m;
             case HookFact.ModelCardTargets: return (in HookArgs args) => (int)(args.Card?.Targets ?? SimPlay.Target.None);
+            case HookFact.PlayCardTargets: return (in HookArgs args) => (int)(args.Play?.Card.Targets ?? SimPlay.Target.None);
             case HookFact.Amount:
                 // As it comes off (AfterRemoved), the amount it had: it's off its owner by then.
                 return Spec.Kind == ModelKind.Power
@@ -3025,7 +3057,9 @@ public sealed class ReadModel : SimModel
             case HookFact.DealerIsOwner: return (in HookArgs args) => (args.Damage?.Dealer ?? args.Hit?.Dealer) == args.Owner ? 1m : 0m;
             case HookFact.DealerIsOwnersPet: return (in HookArgs args) => Who.IsPlayer(args.Owner) && Who.PetOwnerOf(args.Damage?.Dealer ?? args.Hit?.Dealer ?? Who.None) == args.Owner ? 1m : 0m;
             case HookFact.TargetIsOwner: return (in HookArgs args) =>
-                (args.Damage?.Target ?? args.Block?.Target ?? args.Hit?.Target ?? (args.Hook is HookName.AfterBlockBroken or HookName.TryModifyPowerAmountReceived ? args.Target : null)) == args.Owner ? 1m : 0m;
+                (args.Damage?.Target ?? args.Block?.Target ?? args.Hit?.Target ?? (args.Hook is HookName.AfterBlockBroken or HookName.TryModifyPowerAmountReceived ? args.Target
+                    // The card play's target (ModifyCardPlayCount's target: Tag Team's).
+                    : args.Hook == HookName.ModifyCardPlayCount ? args.Play?.Target : null)) == args.Owner ? 1m : 0m;
             case HookFact.PoweredAttack: return (in HookArgs args) => (args.Damage?.Props ?? args.Hit?.Props ?? args.Attack?.Props)?.IsPoweredAttack() == true ? 1m : 0m;
             case HookFact.PoweredBlock: return (in HookArgs args) => args.Block?.Props.IsPoweredBlock() == true ? 1m : 0m;
             case HookFact.CardOrMonsterMove: return (in HookArgs args) => (args.Damage?.Props ?? args.Block?.Props ?? args.Hit?.Props)?.IsCardOrMonsterMove() == true ? 1m : 0m;

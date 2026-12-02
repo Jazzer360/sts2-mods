@@ -19,6 +19,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Feral is read from the game's code: the 0-energy Attacks it sends back to your hand and its tag are as before.
 - Unmovable is read from the game's code: the block it doubles is as before on the beta branch.
 - Surprise is read from the game's code: the gremlins its death brings in, and its tag, are as before.
+- Multiplayer: Tag Team is read from the game's code: the Attacks it plays again and the copies it takes off are as before.
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed
