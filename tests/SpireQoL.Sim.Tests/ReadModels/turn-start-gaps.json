@@ -54,12 +54,6 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "PaelsTears",
-    "Why": "PaelsTears acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart, which its hand-written model doesn\u0027t answer",
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
     "Name": "RampartPower",
     "Why": "RampartPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: a loop)",
     "ActsForAnEnemy": true,

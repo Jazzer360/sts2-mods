@@ -112,8 +112,6 @@ public static class SimReaders
             int amount = 0, data = 0;
             switch (name)
             {
-                // Its Data is the model's own: energy spent during the play being simulated (PaelsTears), so none yet.
-                case nameof(PaelsTears): data = 0; break;
                 case nameof(UnsettlingLamp):
                     data = Sts2State.Private<object?>(relic, "TriggeringCard", fallback: null) == null && !Sts2State.Private(relic, "IsFinishedTriggering", fallback: true) ? (int)RelicUse.Armed : 0;
                     break;

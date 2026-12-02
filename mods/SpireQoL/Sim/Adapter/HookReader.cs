@@ -4557,6 +4557,9 @@ public static class HookReader
                 // The players' turn number (base.Owner.PlayerCombatState.TurnNumber).
                 case QueryValue { Name: "TurnNumber", Of: QueryValue { Name: "PlayerCombatState", Of: { } turnOf } } when IsOwner(turnOf):
                     return new HookFactValue(HookFact.TurnNumber);
+                // The owner's energy as it stands (base.Owner.PlayerCombatState.Energy: Pael's Tears' as its owner's turn ends).
+                case QueryValue { Name: "Energy", Of: QueryValue { Name: "PlayerCombatState", Of: { } energyOf } } when IsOwner(energyOf):
+                    return new HookFactValue(HookFact.OwnerEnergy);
                 // The fight's round (combatState.RoundNumber, base.Owner.CombatState.RoundNumber).
                 case QueryValue { Name: "RoundNumber", Of: { } roundOf } when IsTheFight(roundOf):
                     return new HookFactValue(HookFact.RoundNumber);

@@ -3236,3 +3236,27 @@ public sealed class Pocketwatch : RelicProc
         return count == Data(state, owner) + 1 ? Fire(state, owner) : One(state);
     }
 }
+
+/// <summary>
+/// PaelsTears (BeforeSideTurnEnd: any energy left gives energy next turn): a play that spends energy and leaves you with none gives
+/// that up (bad for you). Judged once the play has resolved (AfterPlayResolved), so energy the play gets back first (Orbit, Ivory
+/// Tile, Subroutine, the card's own) keeps the bonus and shows no warning. Data: energy was spent during this play (1), not the armed bit.
+/// ActedSeen's NoEnergyLeft went with it (decision #485): its Seen override is left out here.
+/// </summary>
+public sealed class PaelsTears : RelicProc
+{
+    /// <summary>Its Data: energy was spent during the play under way (none: 0).</summary>
+    private const int SpentThisPlay = 1;
+    public override bool Harmful => true;
+    public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player)
+    {
+        if (cardEvent == CardEvent.EnergySpent && player == owner && Data(state, owner) == 0) Set(state, owner, Amount(state, owner), data: SpentThisPlay);
+        return One(state);
+    }
+    public override IEnumerable<SimState> AfterPlayResolved(SimState state, int owner, int player)
+    {
+        if (player != owner || Data(state, owner) == 0) return One(state);
+        Set(state, owner, Amount(state, owner), data: 0);
+        return state.Player(owner) is { Energy: <= 0 } ? Fire(state, owner) : One(state);
+    }
+}

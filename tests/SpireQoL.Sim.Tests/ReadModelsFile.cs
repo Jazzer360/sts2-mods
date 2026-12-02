@@ -63,6 +63,13 @@ internal static class ReadModelsFile
         Payouts = new[] { new Payout(nameof(HookName.ShouldTakeExtraTurnEarly), new HookConstant(1m)) { ExtraTurn = true } },
     };
 
+    /// <summary>
+    /// A power that draws its owner a card as their turn starts ending (BeforeSideTurnEndVeryEarly, before Pael's Tears looks at their energy): a Void
+    /// drawn after you end your turn (decision #485: PaelsTearsTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec DrawsAsTheTurnEnds = new("DrawsAsTheTurnEndsForTestsPower", ModelKind.Power,
+        new[] { new HookProgram(HookName.BeforeSideTurnEndVeryEarly, new HookStep[] { new DrawStep(new HookConstant(1m)) { When = new HookFactValue(HookFact.TakesPart) } }) });
+
     /// <summary>Every power class's PowerCmd rules (decision #234), from ReadModels/power-rules.json, which the catalog tests write from the installed game.</summary>
     public static List<PowerRule> Rules()
     {
@@ -93,7 +100,7 @@ internal static class ReadModelsFile
     [ModuleInitializer]
     internal static void Use()
     {
-        SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay);
+        SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;

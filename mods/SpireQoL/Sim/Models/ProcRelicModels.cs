@@ -5,30 +5,6 @@ namespace SpireQoL.Sim.Models;
 
 // ---- giving up a relic's bonus (crossed tabs; Art of War's and Ripple Basin's are read from their code: decision #239)
 
-/// <summary>
-/// PaelsTears (BeforeSideTurnEnd: any energy left gives energy next turn): a play that spends energy and leaves you with none gives
-/// that up (bad for you). Judged once the play has resolved (AfterPlayResolved), so energy the play gets back first (Orbit, Ivory
-/// Tile, Subroutine, the card's own) keeps the bonus and shows no warning. Data: energy was spent during this play (1), not the armed bit.
-/// </summary>
-public sealed class PaelsTears : RelicProc
-{
-    /// <summary>Its Data: energy was spent during the play under way (none: 0).</summary>
-    private const int SpentThisPlay = 1;
-    public override bool Harmful => true;
-    public override ActedSeen Seen => ActedSeen.NoEnergyLeft;
-    public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player)
-    {
-        if (cardEvent == CardEvent.EnergySpent && player == owner && Data(state, owner) == 0) Set(state, owner, Amount(state, owner), data: SpentThisPlay);
-        return One(state);
-    }
-    public override IEnumerable<SimState> AfterPlayResolved(SimState state, int owner, int player)
-    {
-        if (player != owner || Data(state, owner) == 0) return One(state);
-        Set(state, owner, Amount(state, owner), data: 0);
-        return state.Player(owner) is { Energy: <= 0 } ? Fire(state, owner) : One(state);
-    }
-}
-
 /// <summary>PaelsEye.BeforeCardPlayed: while armed, the turn's first card you play (not an auto-play) gives up its extra turn (bad for you).</summary>
 public sealed class PaelsEye : RelicProc
 {

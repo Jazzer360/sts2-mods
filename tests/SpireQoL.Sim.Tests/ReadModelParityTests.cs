@@ -71,6 +71,7 @@ public class ReadModelParityTests
     /// </summary>
     private static readonly Dictionary<string, string> JudgedOnTheTurnsOutcome = new(StringComparer.Ordinal)
     {
+        ["PaelsTears"] = "decision #485: its next turn's energy as your turn is over (AfterSideTurnStart's GainEnergy on the HadLeftoverEnergy its BeforeSideTurnEnd keeps from your energy then), crossed where the play leaves it unpaid in some outcome; PaelsTearsParityTests holds the tabs, energy and damage on 300 generated fights",
         ["Pocketwatch"] = "decision #484: its next turn's draws as your turn is over (ModifyHandDraw's count + Cards while its count this turn, last turn's then, is within CardThreshold), crossed where the play leaves them unpaid in some outcome; PocketwatchParityTests holds the tabs, counts and damage on 300 generated fights",
     };
 

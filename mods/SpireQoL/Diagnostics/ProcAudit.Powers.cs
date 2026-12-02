@@ -114,11 +114,10 @@ public sealed partial class ProcAudit
     /// Crossed tabs for giving up a relic's bonus, which the game doesn't flash (decision #117), held to what it shows instead, both
     /// ways (a tab when the bonus wasn't given up, or the bonus given up with no tab):
     /// <list type="bullet">
-    /// <item>the relic going dark (ActedSeen.StatusCleared): Art of War and Ripple Basin on the turn's first Attack, Pael's Eye on
-    /// its first card, each clearing its Active status in the play's hooks;</item>
-    /// <item>no energy left (ActedSeen.NoEnergyLeft): Pael's Tears, whose bonus needs energy left as your turn ends; the tab says
-    /// the play spends energy and leaves none, so it's held to the energy spent in the play and what's left once it's over.</item>
+    /// <item>the relic going dark (ActedSeen.StatusCleared): Art of War and Ripple Basin on the turn's first Attack, each clearing its Active status in
+    /// the play's hooks.</item>
     /// </list>
+    /// A bonus judged on the turn's outcome (decision #483: Pocketwatch, Pael's Tears) is after the play: the forecast check holds it.
     /// </summary>
     private static void GivenUpIssues(Window window, Player me, List<CombatHistoryEntry> entries, Dictionary<string, TabSpec> sourceOf,
         List<string> issues, ModelLines model)
@@ -131,23 +130,12 @@ public sealed partial class ProcAudit
         foreach (var (relic, (_, statusBefore)) in window.FullBefore.Relics)
         {
             var name = relic.GetType().Name;
-            if (SimModels.Get(name) is not { } simModel || !simModel.HarmfulFor(Who.You) || simModel.Seen == ActedSeen.Flash) continue;
+            if (SimModels.Get(name) is not { } simModel || !simModel.HarmfulFor(Who.You) || simModel.Seen != ActedSeen.StatusCleared) continue;
             var tabbed = sourceOf.TryGetValue(name, out var tab) && tab.Crossed;
-            bool givenUp;
-            string what;
-            if (simModel.Seen == ActedSeen.StatusCleared)
-            {
-                var statusAfter = window.FullAfter.Relics.TryGetValue(relic, out var otherRelic) ? otherRelic.Status : statusBefore;
-                givenUp = statusBefore == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active
+            var statusAfter = window.FullAfter.Relics.TryGetValue(relic, out var otherRelic) ? otherRelic.Status : statusBefore;
+            var givenUp = statusBefore == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active
                           && statusAfter != MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active;
-                what = givenUp ? "it went dark" : statusBefore == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active ? "it stayed lit" : "it was already dark";
-            }
-            else
-            {
-                var spent = entries.OfType<EnergySpentEntry>().Where(energySpentEntry => energySpentEntry.Actor == me.Creature).Sum(energySpentEntry => energySpentEntry.Amount);
-                givenUp = spent > 0 && window.FullAfter.Energy <= 0;
-                what = $"spent {spent}, {window.FullAfter.Energy} energy left";
-            }
+            var what = givenUp ? "it went dark" : statusBefore == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active ? "it stayed lit" : "it was already dark";
             if (tabbed == givenUp) continue;
             // The fight's cleanup clears the relics' status as the play ends it (AfterCombatEnd: Status = Normal).
             if (window.FightEnded) { model.Skip(tabbed ? "didn't fire" : "no tab", FightEndedSkip, name); continue; }

@@ -35,14 +35,22 @@ public class CardEnergyTests
 
     private static SimState One(SimState state, SimScript script) => Assert.Single(After(state, script));
 
+    /// <summary>Pael's Tears' crossed tab on the play, judged on the turn's outcome (decisions #483, #485): your turn ends with no energy where ending now wouldn't.</summary>
+    private static bool TearsCrossed(SimState state, SimScript play)
+    {
+        var tabs = new CardTabs();
+        tabs.Add(new[] { new TabSource(RelicId.PaelsTears.Name, RelicId.PaelsTears.Name, Who.You, OutcomePass: 1, Shows: TabShows.GivesUp) }, state, SimEngine.Run(state), new[] { SimEngine.Run(state, play) });
+        return tabs.Tabs.TryGetValue("proc:" + RelicId.PaelsTears.Name, out var tab) && tab.Crossed;
+    }
+
     [Fact]
     public void APlainGainReachesYourEnergyAndKeepsPaelsTearsBonus()
     {
         // Your last energy on a 1-cost card that gains 2 (Production): 2 left, so Pael's Tears keeps its bonus.
         var state = WithTears(State(energy: 1));
-        var after = One(state, Spending(new SimCard("Production", SimCardType.Skill) { Energy = 1 }, cost: 1, new CardEventAction(CardEvent.EnergyGained, Count: 2)));
-        Assert.Equal(2, after.You.Energy);
-        Assert.False(after.Fired.Has("PaelsTears"));
+        var production = Spending(new SimCard("Production", SimCardType.Skill) { Energy = 1 }, cost: 1, new CardEventAction(CardEvent.EnergyGained, Count: 2));
+        Assert.Equal(2, One(state, production).You.Energy);
+        Assert.False(TearsCrossed(state, production));
     }
 
     [Fact]
@@ -52,13 +60,14 @@ public class CardEnergyTests
         var sunder = new SimCard("Sunder", SimCardType.Attack) { Energy = 3 };
         // Another enemy keeps the fight going (decision #301: with the last one dead, PlayerCmd.GainEnergy gives nothing).
         var board = WithBystander(WithTears(State(hp: 10)));
-        var kills = One(board, Spending(sunder, cost: 3, Attack(baseDamage: 24), new WhenAction(new AttackKilledCondition(), new SimAction[] { new CardEventAction(CardEvent.EnergyGained, Count: 3) })));
+        var play = Spending(sunder, cost: 3, Attack(baseDamage: 24), new WhenAction(new AttackKilledCondition(), new SimAction[] { new CardEventAction(CardEvent.EnergyGained, Count: 3) }));
+        var kills = One(board, play);
         Assert.False(kills.Enemy(id: 0)!.Alive);
         Assert.Equal(3, kills.You.Energy);
-        Assert.False(kills.Fired.Has("PaelsTears"));
-        var survives = One(WithTears(State(hp: 50)), Spending(sunder, cost: 3, Attack(baseDamage: 24), new WhenAction(new AttackKilledCondition(), new SimAction[] { new CardEventAction(CardEvent.EnergyGained, Count: 3) })));
-        Assert.Equal(0, survives.You.Energy);
-        Assert.True(survives.Fired.Has("PaelsTears"));
+        Assert.False(TearsCrossed(board, play));
+        var alive = WithTears(State(hp: 50));
+        Assert.Equal(0, One(alive, play).You.Energy);
+        Assert.True(TearsCrossed(alive, play));
     }
 
     [Fact]
@@ -67,9 +76,10 @@ public class CardEnergyTests
         var after = One(State(energy: 4), Spending(new SimCard("DoubleEnergy", SimCardType.Skill) { Energy = 1 }, cost: 1, new GainEnergyAsHeldAction()));
         Assert.Equal(6, after.You.Energy);
         // With nothing left after its cost, there's nothing to double.
-        var empty = One(WithTears(State(energy: 1)), Spending(new SimCard("DoubleEnergy", SimCardType.Skill) { Energy = 1 }, cost: 1, new GainEnergyAsHeldAction()));
-        Assert.Equal(0, empty.You.Energy);
-        Assert.True(empty.Fired.Has("PaelsTears"));
+        var withOne = WithTears(State(energy: 1));
+        var doubled = Spending(new SimCard("DoubleEnergy", SimCardType.Skill) { Energy = 1 }, cost: 1, new GainEnergyAsHeldAction());
+        Assert.Equal(0, One(withOne, doubled).You.Energy);
+        Assert.True(TearsCrossed(withOne, doubled));
     }
 
     [Fact]

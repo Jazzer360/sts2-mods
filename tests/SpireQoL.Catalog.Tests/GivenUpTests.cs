@@ -41,7 +41,6 @@ public class GivenUpTests
         Assert.Equal(ActedSeen.StatusCleared, seen["ArtOfWar"]);
         Assert.Equal(ActedSeen.StatusCleared, seen["RippleBasin"]);
         Assert.Equal(ActedSeen.StatusCleared, seen["PaelsEye"]);
-        Assert.Equal(ActedSeen.NoEnergyLeft, seen["PaelsTears"]);
         Assert.Equal(ActedSeen.Flash, seen["BiiigHug"]);
     }
 
@@ -57,10 +56,6 @@ public class GivenUpTests
                     // Its card-play hook sets its status, and doesn't flash (a flash would be checked as one).
                     Assert.True(hooks.Any(hook => hook.Contains("set_Status")), $"{name}: no card-play hook sets its status");
                     Assert.False(hooks.Any(hook => hook.Contains("Flash")), $"{name}: flashes on a play, so its tab can be checked by the flash");
-                    break;
-                case ActedSeen.NoEnergyLeft:
-                    // It reads your energy as the turn ends.
-                    Assert.Contains("get_Energy", CallsIn(relic, "BeforeSideTurnEnd"));
                     break;
                 case ActedSeen.Flash:
                     // Some hook of it flashes when it acts (Biiig Hug: AfterShuffle).

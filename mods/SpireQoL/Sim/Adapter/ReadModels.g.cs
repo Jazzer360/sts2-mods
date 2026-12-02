@@ -251,6 +251,7 @@ public static partial class ReadModels
         RelicId.OrnamentalFan.Name,
         RelicId.PaelsFlesh.Name,
         RelicId.PaelsLegion.Name,
+        RelicId.PaelsTears.Name,
         PowerId.Pagestorm.Name,
         PowerId.PaleBlueDot.Name,
         PowerId.Panache.Name,

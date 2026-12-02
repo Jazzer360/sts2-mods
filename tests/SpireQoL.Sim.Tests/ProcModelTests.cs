@@ -777,13 +777,15 @@ public class ProcModelTests
     {
         var state = Relic(State(), RelicId.PaelsTears, data: 0);
         state.You.Energy = 2;
+        // Read from its code (decision #485): its BeforeSideTurnEnd keeps whether its owner has energy left, its AfterSideTurnStart pays on it, a
+        // bonus judged on the turn's outcome (decision #483).
         var spend = Spend(new SimCard("Big", SimCardType.Skill) { Energy = 2 }, energy: 2);
-        Assert.True(One(state, spend).Fired.Has("PaelsTears"));
+        Assert.True(CrossedByTheTurnsOutcome(RelicId.PaelsTears, state, spend));
         state.You.Energy = 3;
-        Assert.False(One(state, spend).Fired.Has("PaelsTears"));
-        // Already at 0 before a free card: nothing given up by this play.
+        Assert.False(CrossedByTheTurnsOutcome(RelicId.PaelsTears, state, spend));
+        // Already at 0 before a free card: ending now gives it up as well, so nothing is given up by this play.
         state.You.Energy = 0;
-        Assert.False(One(state, Spend(new SimCard("Free", SimCardType.Skill), energy: 0)).Fired.Has("PaelsTears"));
+        Assert.False(CrossedByTheTurnsOutcome(RelicId.PaelsTears, state, Spend(new SimCard("Free", SimCardType.Skill), energy: 0)));
     }
 
     [Fact]
@@ -819,10 +821,15 @@ public class ProcModelTests
     {
         var state = Field(Relic(State(), RelicId.Pocketwatch, data: 0), RelicId.Pocketwatch, "_cardsPlayedThisTurn", played);
         state.TurnNumber = 2;
+        return CrossedByTheTurnsOutcome(RelicId.Pocketwatch, state, Play(Card("Strike"), target: 0, plays, Attack(baseDamage: 1)));
+    }
+
+    /// <summary>A relic's crossed tab on the play, judged on the turn's outcome (decision #483), its row showing the bonus given up.</summary>
+    private static bool CrossedByTheTurnsOutcome(RelicId relic, SimState state, SimScript play)
+    {
         var tabs = new CardTabs();
-        tabs.Add(new[] { new TabSource(RelicId.Pocketwatch.Name, RelicId.Pocketwatch.Name, Who.You, OutcomePass: 1, Shows: TabShows.GivesUp) }, state, SimEngine.Run(state),
-            new[] { SimEngine.Run(state, Play(Card("Strike"), target: 0, plays, Attack(baseDamage: 1))) });
-        return tabs.Tabs.TryGetValue("proc:" + RelicId.Pocketwatch.Name, out var tab) && tab.Crossed;
+        tabs.Add(new[] { new TabSource(relic.Name, relic.Name, Who.You, OutcomePass: 1, Shows: TabShows.GivesUp) }, state, SimEngine.Run(state), new[] { SimEngine.Run(state, play) });
+        return tabs.Tabs.TryGetValue("proc:" + relic.Name, out var tab) && tab.Crossed;
     }
 
     /// <summary>A play as SimScript.Of compiles it: the energy it spends first, the play, then the card resolved.</summary>
@@ -841,20 +848,21 @@ public class ProcModelTests
         // end of the turn and nothing is given up (the owner's feedback, 1.21.1).
         var state = Copy(Relic(State(), RelicId.PaelsTears, data: 0), PowerId.Orbit, amount: 1, ("Data.energySpent", 3));
         state.You.Energy = 1;
-        var after = One(state, Spend(new SimCard("Strike", SimCardType.Attack) { Energy = 1 }, energy: 1));
+        var strike = Spend(new SimCard("Strike", SimCardType.Attack) { Energy = 1 }, energy: 1);
+        var after = One(state, strike);
         Assert.True(after.Fired.Has("OrbitPower"));
         Assert.Equal(1, after.You.Energy);
-        Assert.False(after.Fired.Has("PaelsTears"));
+        Assert.False(CrossedByTheTurnsOutcome(RelicId.PaelsTears, state, strike));
         // Ivory Tile on a 3-cost card at 3 energy: the same, from a relic reacting after the play.
         var tile = Relic(Relic(State(), RelicId.PaelsTears, data: 0), RelicId.IvoryTile, vars: new[] { ("Energy", 1), ("EnergyThreshold", 3) });
         tile.You.Energy = 3;
-        var big = One(tile, Spend(new SimCard("Big", SimCardType.Skill) { Energy = 3 }, energy: 3));
-        Assert.Equal(1, big.You.Energy);
-        Assert.False(big.Fired.Has("PaelsTears"));
+        var bigPlay = Spend(new SimCard("Big", SimCardType.Skill) { Energy = 3 }, energy: 3);
+        Assert.Equal(1, One(tile, bigPlay).You.Energy);
+        Assert.False(CrossedByTheTurnsOutcome(RelicId.PaelsTears, tile, bigPlay));
         // Without them, the warning stands.
         var plain = Relic(State(), RelicId.PaelsTears, data: 0);
         plain.You.Energy = 1;
-        Assert.True(One(plain, Spend(new SimCard("Strike", SimCardType.Attack) { Energy = 1 }, energy: 1)).Fired.Has("PaelsTears"));
+        Assert.True(CrossedByTheTurnsOutcome(RelicId.PaelsTears, plain, Spend(new SimCard("Strike", SimCardType.Attack) { Energy = 1 }, energy: 1)));
     }
 
     [Fact]

@@ -38510,6 +38510,181 @@
     "TermActs": true
   },
   {
+    "Name": "PaelsTears",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterSideTurnStart",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__11.MoveNext:0027",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__11.MoveNext:0034",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "HadLeftoverEnergy"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "GainEnergyStep",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Energy",
+              "Canonical": 2
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__11.MoveNext:0027",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__11.MoveNext:0034",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "HadLeftoverEnergy"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforeSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "HadLeftoverEnergy",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Greater",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "OwnerEnergy"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "PaelsTears.BeforeSideTurnEnd:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false,
+    "Payouts": [
+      {
+        "Hook": "AfterSideTurnStart",
+        "Condition": {
+          "$kind": "HookMath",
+          "Operation": "And",
+          "Left": {
+            "$kind": "HookTest",
+            "At": "\u003CAfterSideTurnStart\u003Ed__11.MoveNext:0027",
+            "Test": {
+              "$kind": "HookFactValue",
+              "Fact": "TakesPart"
+            }
+          },
+          "Right": {
+            "$kind": "HookTest",
+            "At": "\u003CAfterSideTurnStart\u003Ed__11.MoveNext:0034",
+            "Test": {
+              "$kind": "HookMath",
+              "Operation": "NotEqual",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "HadLeftoverEnergy"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          }
+        },
+        "NextTurn": true,
+        "AtTheTurnsEnd": {
+          "$kind": "HookMath",
+          "Operation": "And",
+          "Left": {
+            "$kind": "HookTest",
+            "At": "\u003CAfterSideTurnStart\u003Ed__11.MoveNext:0027",
+            "Test": {
+              "$kind": "HookFactValue",
+              "Fact": "TakesPart"
+            }
+          },
+          "Right": {
+            "$kind": "HookTest",
+            "At": "\u003CAfterSideTurnStart\u003Ed__11.MoveNext:0034",
+            "Test": {
+              "$kind": "HookMath",
+              "Operation": "NotEqual",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "HadLeftoverEnergy"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          }
+        },
+        "Amount": {
+          "$kind": "HookVar",
+          "Key": "Energy",
+          "Canonical": 2
+        }
+      }
+    ]
+  },
+  {
     "Name": "PagestormPower",
     "Kind": "Power",
     "Hooks": [

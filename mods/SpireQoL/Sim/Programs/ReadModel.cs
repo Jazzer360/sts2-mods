@@ -3375,6 +3375,7 @@ public sealed class ReadModel : SimModel
             case HookFact.ResultLocationSoFar: return (in HookArgs args) => (int)args.Location;
             case HookFact.OwnerBlock: return (in HookArgs args) => args.State.Player(args.Owner)?.Block ?? args.State.Enemy(args.Owner)?.Block ?? 0;
             case HookFact.OwnerHandCount: return (in HookArgs args) => args.State.Player(args.Owner) is { } player ? SimEngine.ReadsHandSize(args.State, player).HandCount : 0;
+            case HookFact.OwnerEnergy: return (in HookArgs args) => args.State.Player(args.Owner)?.Energy ?? 0;
             case HookFact.OwnerPotionCount: return (in HookArgs args) => args.State.Player(args.Owner)?.Potions ?? 0;
             case HookFact.OwnerOrbCount when named == null:
                 return (in HookArgs args) => args.State.Player(args.Owner)?.Orbs.Count ?? 0;

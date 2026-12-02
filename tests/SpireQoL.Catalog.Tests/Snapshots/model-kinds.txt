@@ -4,9 +4,9 @@
 ## Powers and relics
 
 beta powers: 303 classes, 272 with hooks; read from code 237, hand-written 10, neither 44 (each by its first gap: Snapshots/hook-readings.txt)
-beta relics: 316 classes, 310 with hooks; read from code 133, hand-written 5, neither 172 (each by its first gap: Snapshots/hook-readings.txt)
+beta relics: 316 classes, 310 with hooks; read from code 134, hand-written 4, neither 172 (each by its first gap: Snapshots/hook-readings.txt)
 main powers: 265 classes, 235 with hooks; read from code 203, hand-written 10, neither 41 (each by its first gap: Snapshots/hook-readings.txt)
-main relics: 299 classes, 293 with hooks; read from code 120, hand-written 5, neither 168 (each by its first gap: Snapshots/hook-readings.txt)
+main relics: 299 classes, 293 with hooks; read from code 121, hand-written 4, neither 168 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
 
@@ -125,7 +125,6 @@ PlasmaOrb (both; read from its code (ReadModel); OrbKind.Plasma; ledger: covered
 
 ## The adapter's per-class readings and name gates (what a read model's own fields and values would replace)
 
-SimReaders.Relics: PaelsTears: hand-written; reads nothing named: needs more than its own fields and values
 SimReaders.Relics: UnsettlingLamp: hand-written; reads its own field TriggeringCard, its own field IsFinishedTriggering, the game's DisplayAmount: needs more than its own fields and values
 name gate: AccelerantPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: ArtifactPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: a gate its reading could replace
@@ -170,7 +169,6 @@ commands: GainStars: 1 classes, 1 alone: StarPotion (potion)*
 commands: OstyCmd.Summon: 1 classes, 1 alone: BoneBrew (potion)*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: PotionOfCapacity (potion)*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
-the owner's energy: 1 classes, 1 alone: PaelsTears*
 a model's own method (its body read where it's called): 1 classes, 0 alone: FairyInABottle (potion)
 a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place): 1 classes, 0 alone: PaelsEye
 hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower

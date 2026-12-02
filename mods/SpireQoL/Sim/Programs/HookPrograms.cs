@@ -395,6 +395,8 @@ public enum HookFact
     OwnerBlock,
     /// <summary>The cards in the owner's hand (PileType.Hand.GetPile(base.Owner).Cards.Count; IsEmpty is this at 0).</summary>
     OwnerHandCount,
+    /// <summary>The owner's energy as it stands (base.Owner.PlayerCombatState.Energy: SimPlayer.Energy; Pael's Tears' as its owner's turn ends).</summary>
+    OwnerEnergy,
     /// <summary>The owner is dead (base.Owner.IsDead): a player who died, an enemy with no HP left.</summary>
     OwnerDead,
     /// <summary>The players' turn number this turn (base.Owner.PlayerCombatState.TurnNumber: SimState.TurnNumber).</summary>
