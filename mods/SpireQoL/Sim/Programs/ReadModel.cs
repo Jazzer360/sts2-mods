@@ -545,22 +545,19 @@ public sealed class ReadModel : SimModel
 
     /// <summary>
     /// The read steps whose game command returns at its start once the fight is ending (its IsEnding or IsOverOrEnding guard, decision #301), each
-    /// with that command: FightEndTests read its guard on both branches.
+    /// with that command: FightEndTests read its guard on both branches. A step whose command has no such guard runs there as its command goes
+    /// (decision #469: SimEngine.CommandsFollowedAsTheFightEnds: a heal, max HP, a summon, a damage).
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> StoppedOnceTheFightEnds = new Dictionary<string, string>
     {
         [nameof(GainBlockStep)] = "CreatureCmd.GainBlock",
-        [nameof(DamageStep)] = "CreatureCmd.Damage",
         [nameof(LoseBlockStep)] = "CreatureCmd.LoseBlock",
-        [nameof(HealStep)] = "CreatureCmd.Heal",
-        [nameof(GainMaxHpStep)] = "CreatureCmd.GainMaxHp",
         [nameof(DrawStep)] = "CardPileCmd.Draw",
         [nameof(AutoPlayFromDrawStep)] = "CardPileCmd.AutoPlayFromDrawPile",
         [nameof(GainEnergyStep)] = "PlayerCmd.GainEnergy",
         [nameof(GainStarsStep)] = "PlayerCmd.GainStars",
         [nameof(ApplyPowerStep)] = "PowerCmd.Apply",
         [nameof(ChannelStep)] = "OrbCmd.Channel",
-        [nameof(SummonStep)] = "OstyCmd.Summon",
         [nameof(MakeCopyStep)] = "CardPileCmd.AddGeneratedCardToCombat",
         [nameof(MakeRandomInHandStep)] = "CardPileCmd.AddGeneratedCardToCombat",
         [nameof(MakeIntoDrawStep)] = "CardPileCmd.AddGeneratedCardToCombat",

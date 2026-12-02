@@ -187,9 +187,10 @@ public static partial class SimEngine
         HookStep(branches, nameof(SimModel.BeforeCardPlayed), (model, owner, branch) => model.BeforeCardPlayed(branch, owner, branch.CurrentPlay!));
         branches.Do(branch => Count(branch, branch.CurrentPlay!, PlayStage.Started));
         foreach (var action in body) Run(branches, action);
-        // Its enchantment's OnPlay, after the card's own (CardModel.OnPlayWrapper), read from its code (decision #217): its commands do nothing once
-        // the card's own ended the fight (decision #301).
-        Fighting(branches, () => RunEnchantment(branches, play.Card, HookName.OnPlay));
+        // Its enchantment's OnPlay, after the card's own (CardModel.OnPlayWrapper), read from its code (decision #217), whether or not the card's own
+        // ended the fight (the wrapper asks IsOverOrEnding only before each play): each of its commands stops there as the game's does (decisions
+        // #301, #469: Corrupted's CreatureCmd.Damage of its owner still lands).
+        RunEnchantment(branches, play.Card, HookName.OnPlay);
         // Then its affliction's (CardModel.OnPlayWrapper: Affliction.OnPlay after the enchantment's): none has one to run (decision #225); one whose
         // code a game update made unreadable makes the play unknown.
         if (play.Card.Affliction is not (SimAffliction.None or SimAffliction.Other) && SimModels.UnreadReason(play.Card.Affliction.ToString()) is { } afflictionUnread)

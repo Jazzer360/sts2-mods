@@ -192,17 +192,14 @@ public sealed partial class ProcAudit
         var me = window.Card.Owner;
         int? drawn = startP.Draw == null ? null : entries.OfType<CardDrawnEntry>().Count(cardDrawnEntry => cardDrawnEntry.Actor == me.Creature && !cardDrawnEntry.FromHandDraw);
 
-        // The play won the fight: the simulator stops each command there, and CreatureCmd.Kill has no guard of its own (Bone Shards' Osty dies
-        // after its winning hit), but nothing reads Osty's HP once the fight is over (as OstyCmd.Summon's: FightEndTests' reviewed list).
-        const string OstyHp = "after play Osty HP";
-        // So are your orbs' values: Focus reaches them through ModifyOrbValue, a combat hook that reaches no one once the fight is ending, so the
-        // game's orbs read at their base then (Dualcast's second evoke on the last Nibbit: Lightning 3/8 with Focus 1). Which orbs you have still counts.
+        // The play won the fight: Osty's HP is held to the simulation as for any play, as the simulator follows the commands with no guard of their own
+        // there (decision #469: CreatureCmd.Kill, Bone Shards' Osty dying after its winning hit; OstyCmd.Summon, his max HP with no heal). Your orbs'
+        // values aren't: Focus reaches them through ModifyOrbValue, a combat hook that reaches no one once the fight is ending, so the game's orbs read at
+        // their base then (Dualcast's second evoke on the last Nibbit: Lightning 3/8 with Focus 1). Which orbs you have still counts.
         const string Orbs = "after play orbs";
         static bool SameKinds(SimState pred, SimState game) => pred.You.Orbs.Select(orb => orb.Kind).SequenceEqual(game.You.Orbs.Select(orb => orb.Kind));
         List<string> Diff(SimState pred) => StateDifferences(pred, after, sim.Ids, afterIds, startP, drawn, "after play")
-            .Where(difference => !(window.FightEnded && difference.StartsWith(OstyHp, StringComparison.Ordinal)))
             .Where(difference => !(window.FightEnded && difference.StartsWith(Orbs, StringComparison.Ordinal) && SameKinds(pred, after))).ToList();
-        if (window.FightEnded && branches.All(branch => branch.You.OstyHp != after.You.OstyHp)) model.Skip("Osty HP", FightEndedSkip, $"Osty at {after.You.OstyHp} as it ended");
 
         var best = branches.Select(Diff).OrderBy(differences => differences.Count).First();
         if (best.Count == 0) return;

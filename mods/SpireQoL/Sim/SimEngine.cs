@@ -1783,13 +1783,38 @@ public static partial class SimEngine
 
     /// <summary>
     /// An action on every branch whose fight goes on (decision #301: the game's command returns at its start once the fight is ending); the card
-    /// resolving is the simulator's own bookkeeping and runs on all.
+    /// resolving is the simulator's own bookkeeping and runs on all, and so does an action whose game command has no guard at its start
+    /// (<see cref="RunsAsTheFightEnds"/>): it follows the command's own path there.
     /// </summary>
     private static void Run(BranchSet branches, SimAction action)
     {
-        if (action is CardResolvedAction || !AnyEnding(branches)) RunAction(branches, action);
+        if (action is CardResolvedAction || RunsAsTheFightEnds(action) || !AnyEnding(branches)) RunAction(branches, action);
         else RunWhileFighting(branches, action);
     }
+
+    /// <summary>
+    /// The actions whose game command doesn't return at its start once the fight is ending (decision #469; <see cref="CommandsFollowedAsTheFightEnds"/>),
+    /// each run there as its command goes: OstyCmd.Summon (SimEngine.Summon), CreatureCmd.Heal and GainMaxHp of a player (Osty's heal returns:
+    /// HealOsty), CreatureCmd.Damage (an HP cost, a damage: the dead are skipped as its loop skips them, and the fight's log has no entry), and
+    /// CreatureCmd.Kill (your Osty, the enemies a Doom kill takes: the living ones its question picks) and LoseMaxHp (a damage, then SetMaxHp).
+    /// </summary>
+    private static bool RunsAsTheFightEnds(SimAction action) =>
+        action is SummonAction or HealAction or GainMaxHpAction or LoseHpAction or DamageAction or KillOstyAction or KillEachAction or LoseMaxHpAction;
+
+    /// <summary>
+    /// The game commands with no guard at their start for the fight's end that the simulator runs there as they go (decision #469), each with what
+    /// they do then; FightEndTests holds each to its code (no such guard, on both branches), and every other command the simulator translates to
+    /// one (a guard at its start, or a reviewed reason).
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> CommandsFollowedAsTheFightEnds = new Dictionary<string, string>
+    {
+        ["OstyCmd.Summon"] = "Hook.ModifySummonAmount and AfterSummon reach no one; Osty alive gains the max HP and isn't healed (CreatureCmd.Heal returns for him); a dead or new Osty is set to it and stays at 0, with no Die For You; the fight's log has the summon",
+        ["CreatureCmd.Heal"] = "a player is healed (its guard is IsEnding and not a player); Osty and an enemy aren't",
+        ["CreatureCmd.GainMaxHp"] = "SetMaxHp, then that Heal: a player's max HP and heal come",
+        ["CreatureCmd.Damage"] = "the damage lands on the living targets with its hooks; CombatHistory.DamageReceived is logged only while the fight isn't ending",
+        ["CreatureCmd.Kill"] = "the creature dies, its death told",
+        ["CreatureCmd.LoseMaxHp"] = "CreatureCmd.Damage of the HP above the new max, then SetMaxHp",
+    };
 
     /// <summary>The action on the branches whose fight goes on (its own method: the fast path above captures nothing).</summary>
     private static void RunWhileFighting(BranchSet branches, SimAction action) => WhileFighting(branches, () => RunAction(branches, action));

@@ -98,10 +98,13 @@ public static partial class SimEngine
     /// </summary>
     private static SimCardType DrawnType(SimState state) => state.DrawnCard is { Status: true } ? SimCardType.Status : state.DrawnCard?.Type ?? SimCardType.None;
 
-    /// <summary>DamageReceivedEntry for a player: the HP they lost (Result.UnblockedDamage) and the damage's props.</summary>
+    /// <summary>
+    /// DamageReceivedEntry for a player: the HP they lost (Result.UnblockedDamage) and the damage's props. CreatureCmd.Damage logs it only while the
+    /// fight is in progress and not ending (decision #469), asked as the damage's results are applied.
+    /// </summary>
     private static void RecordDamageReceived(SimState state, int player, SimProps props, int lost)
     {
-        if (state.History.Count == 0) return;
+        if (state.History.Count == 0 || FightOver(state)) return;
         var details = lost > 0 ? HistoryDetail.Unblocked : HistoryDetail.None;
         if (props.IsPoweredAttack()) details |= HistoryDetail.PoweredAttack;
         Record(state, new HistoryEvent(HistoryKind.DamageReceived, player) { Details = details });

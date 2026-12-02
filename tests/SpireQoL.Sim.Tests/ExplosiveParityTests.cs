@@ -10,7 +10,8 @@ namespace SpireQoL.Sim.Tests;
 /// engine's hand-coded rule it replaced (SimEnemy.Explosive, its explosion after each death and end-of-turn step): 300 generated fights with Explosive
 /// enemies killed by your card, by a Lightning orb at your turn's end or by their poison at the enemies' turn start, you and a teammate with block,
 /// Plating and HP. Each outcome's fingerprint (every branch's HP taken, block, HP, enemies, teammates and Incoming Damage's breakdown) was recorded by
-/// the hand-coded rule (Cases/explosive-parity.txt) and must stay.
+/// the hand-coded rule (Cases/explosive-parity.txt) and must stay, but for the reviewed change of decision #469: the explosions of the enemies
+/// whose deaths end the fight land (CreatureCmd.Damage has no guard of its own for the fight's end).
 /// </summary>
 public class ExplosiveParityTests
 {

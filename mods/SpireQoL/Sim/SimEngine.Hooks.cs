@@ -360,8 +360,8 @@ public static partial class SimEngine
             return;
         }
         // A dead enemy kept in the fight comes back (decision #431: Creature.HealInternal, Decimillipede's Reattach), its powers as they stayed on it; a
-        // death of it after is told.
-        if (state.Enemy(creature) is not { } enemy || !enemy.Alive && !enemy.KeptDead) return;
+        // death of it after is told. Once the fight is ending CreatureCmd.Heal returns for anyone but a player (decision #469).
+        if (state.Enemy(creature) is not { } enemy || !enemy.Alive && !enemy.KeptDead || FightOver(state)) return;
         if (enemy.MaxHp is not { } max)
         {
             state.Unmodelled ??= "an enemy's heal (its max HP isn't read)";

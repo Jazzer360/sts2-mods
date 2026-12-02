@@ -6,7 +6,7 @@ namespace SpireQoL.Sim.Tests;
 /// <summary>
 /// The fight's end inside a turn (decision #301): once no primary enemy is alive and nothing holds the end back (CombatManager.IsCombatEnding),
 /// the game's commands return at their start, its combat hooks reach no one, a card's later plays don't happen (OnPlayWrapper's loop breaks) and no
-/// end of turn follows.
+/// end of turn follows. A command with no guard of its own goes on as the game's does (decision #469: a damage, a player's heal, a summon, a kill).
 /// </summary>
 public class FightEndTests
 {
@@ -149,6 +149,107 @@ public class FightEndTests
                 Assert.Equal(2, after.You.Powers[PowerId.Strength]);
             });
         }
+    }
+
+    /// <summary>
+    /// OstyCmd.Summon has no guard of its own: once the fight is ending, Hook.ModifySummonAmount reaches no one, and with Osty alive
+    /// CreatureCmd.GainMaxHp raises his max HP while its Heal returns (CreatureCmd.Heal: IsEnding and not a player); the fight's log still has the
+    /// summon (CombatHistory.Summoned), and Hook.AfterSummon reaches no one. A dead Osty is set to the amount's max HP and stays at 0 (the heal
+    /// returns), and a player with no Osty gets one at 0 HP without Die For You (PowerCmd.Apply returns).
+    /// </summary>
+    [Fact]
+    public void ASummonAsTheFightEndsRaisesOstysMaxHpAndNothingElse()
+    {
+        var summoned = new HistoryQuery(HistoryKind.Summoned, HistoryScope.ThisTurn, HistoryWhose.Owner);
+        static SimScript KillThenSummon() => Play(Card("Reap"), target: 0, plays: 1, Attack(baseDamage: 10), new SummonAction(Amount: 4));
+        SimState Board(int ostyHp, bool hasOsty = true)
+        {
+            var state = new SimState { Enemies = { Enemy(id: 0, hp: 5) }, History = new[] { summoned } };
+            if (hasOsty)
+            {
+                state.You.WithOsty(hp: ostyHp);
+                state.You.OstyMaxHp = 10;
+            }
+            else state.You.OstyShields = false;
+            return state;
+        }
+        var alive = Assert.Single(After(Board(ostyHp: 3), KillThenSummon()));
+        Assert.Equal(14, alive.You.OstyMaxHp);
+        Assert.Equal(3, alive.You.OstyHp);
+        Assert.Equal(1, SimEngine.HistoryCount(alive, Who.You, summoned));
+        var dead = Assert.Single(After(Board(ostyHp: 0), KillThenSummon()));
+        Assert.Equal(4, dead.You.OstyMaxHp);
+        Assert.Equal(0, dead.You.OstyHp);
+        var none = Assert.Single(After(Board(ostyHp: 0, hasOsty: false), KillThenSummon()));
+        Assert.True(none.You.OstyShields);
+        Assert.Equal(4, none.You.OstyMaxHp);
+        Assert.Equal(0, none.You.OstyHp);
+        Assert.False(none.You.OstyPowers.Has(PowerId.DieForYou));
+        // With another enemy left, the summon is whole: max HP and the heal.
+        var goesOn = Board(ostyHp: 3);
+        goesOn.Enemies.Add(Bystander(id: 1));
+        var whole = Assert.Single(After(goesOn, KillThenSummon()));
+        Assert.Equal(7, whole.You.OstyHp);
+    }
+
+    /// <summary>
+    /// CreatureCmd.Heal returns once the fight is ending only for a creature that isn't a player (IsEnding and not IsPlayer), and GainMaxHp has no
+    /// guard of its own (SetMaxHp, then that Heal): a player's max HP and heal still come after the play's kill of the last enemy (Feed's Fatal),
+    /// Osty's heal doesn't.
+    /// </summary>
+    [Fact]
+    public void APlayersHealAndMaxHpStillComeAsTheFightEnds()
+    {
+        SimState Board()
+        {
+            var state = new SimState { Enemies = { Enemy(id: 0, hp: 5) } };
+            state.You.Hp = 30;
+            state.You.MaxHp = 70;
+            state.You.WithOsty(hp: 2);
+            state.You.OstyMaxHp = 10;
+            return state;
+        }
+        var fed = Assert.Single(After(Board(), Play(Card("Feed"), target: 0, plays: 1, Attack(baseDamage: 10), new GainMaxHpAction(Amount: 3))));
+        Assert.Equal(73, fed.You.MaxHp);
+        Assert.Equal(33, fed.You.Hp);
+        var healed = Assert.Single(After(Board(), Play(Card("Mend"), target: 0, plays: 1, Attack(baseDamage: 10),
+            new HealAction(Amount: 5), new HealAction(Amount: 5) { Osty = true })));
+        Assert.Equal(35, healed.You.Hp);
+        Assert.Equal(2, healed.You.OstyHp);
+    }
+
+    /// <summary>
+    /// CreatureCmd.Damage has no guard of its own: a damage after the play's kill of the last enemy still lands (an HP cost after the attack), and
+    /// only its entry in the fight's log is left out (CombatHistory.DamageReceived is logged while the fight is in progress and not ending).
+    /// </summary>
+    [Fact]
+    public void DamageAsTheFightEndsLandsUnlogged()
+    {
+        var hurt = new HistoryQuery(HistoryKind.DamageReceived, HistoryScope.ThisTurn, HistoryWhose.Owner);
+        SimState Board(bool another)
+        {
+            var state = new SimState { Enemies = { Enemy(id: 0, hp: 5) }, History = new[] { hurt } };
+            if (another) state.Enemies.Add(Bystander(id: 1));
+            state.You.Hp = 30;
+            return state;
+        }
+        static SimScript KillThenPay() => Play(Card("Recklessness"), target: 0, plays: 1, Attack(baseDamage: 10), new LoseHpAction(Amount: 4));
+        var ended = Assert.Single(After(Board(another: false), KillThenPay()));
+        Assert.Equal(26, ended.You.Hp);
+        Assert.Equal(0, SimEngine.HistoryCount(ended, Who.You, hurt));
+        var goesOn = Assert.Single(After(Board(another: true), KillThenPay()));
+        Assert.Equal(26, goesOn.You.Hp);
+        Assert.Equal(1, SimEngine.HistoryCount(goesOn, Who.You, hurt));
+    }
+
+    /// <summary>CreatureCmd.Kill has no guard of its own: Osty killed after the play's kill of the last enemy dies (Bone Shards' winning hit).</summary>
+    [Fact]
+    public void OstyKilledAsTheFightEndsDies()
+    {
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 5) } };
+        state.You.WithOsty(hp: 6);
+        var after = Assert.Single(After(state, Play(Card("BoneShards", SimCardType.Skill), target: 0, plays: 1, Attack(baseDamage: 10), new KillOstyAction())));
+        Assert.Equal(0, after.You.OstyHp);
     }
 
     [Fact]

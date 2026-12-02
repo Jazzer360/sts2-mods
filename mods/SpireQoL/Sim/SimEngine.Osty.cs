@@ -71,8 +71,13 @@ public static partial class SimEngine
     internal static IEnumerable<SimState> Summon(SimState state, int player, decimal amount, string? log = null, int? logOwner = null, bool firing = true)
     {
         if (state.Player(player) == null) return new[] { state };
-        foreach (var (model, owner) in Listeners(state))
-            if (model.Overrides(nameof(SimModel.ModifySummonAmount))) amount = model.ModifySummonAmount(state, owner, player, amount);
+        // Once the fight is ending (decision #469) the command goes on with no guard of its own, but its combat hooks reach no one
+        // (Hook.IterateCombatHookListeners: ModifySummonAmount, AfterOstyRevived, AfterSummon), CreatureCmd.Heal returns for Osty (IsEnding and not a
+        // player) and PowerCmd.Apply of Die For You returns: his max HP changes, and the fight's log has the summon.
+        var ending = FightOver(state);
+        if (!ending)
+            foreach (var (model, owner) in Listeners(state))
+                if (model.Overrides(nameof(SimModel.ModifySummonAmount))) amount = model.ModifySummonAmount(state, owner, player, amount);
         if (amount == 0m) return new[] { state };
         var summoned = (int)amount;
         var summoner = state.MutablePlayer(player);
@@ -82,7 +87,7 @@ public static partial class SimEngine
         {
             // GainMaxHp: SetMaxHp(MaxHp + amount), then Heal by the change.
             if (summoner.OstyMaxHp != int.MaxValue) summoner.OstyMaxHp += summoned;
-            summoner.OstyHp = (int)Math.Min(summoner.OstyMaxHp, (long)summoner.OstyHp + summoned);
+            if (!ending) summoner.OstyHp = (int)Math.Min(summoner.OstyMaxHp, (long)summoner.OstyHp + summoned);
         }
         else
         {
@@ -90,12 +95,17 @@ public static partial class SimEngine
             added = !revived;
             summoner.OstyShields = true;
             summoner.OstyMaxHp = summoned;
-            summoner.OstyHp = summoned;
+            if (!ending) summoner.OstyHp = summoned;
         }
         // The heal by it (CreatureCmd.Heal) tells AfterCurrentHpChanged his gain.
-        if (summoned > 0) TellHpChanged(state, Who.OstyOf(player), summoned);
+        if (summoned > 0 && !ending) TellHpChanged(state, Who.OstyOf(player), summoned);
         if (log != null && firing) state.LogFired(log, summoned, logOwner ?? player);
         else if (log != null) state.LogAmount(log, summoned, logOwner ?? player);
+        if (ending)
+        {
+            Record(state, new HistoryEvent(HistoryKind.Summoned, player));
+            return new[] { state };
+        }
         IEnumerable<SimState> states = new[] { state };
         // A new Osty (PlayerCmd.AddPet) gets Die For You (PowerCmd.Apply<DieForYouPower>(osty, 1, null, null)), its listeners told.
         if (added) states = ApplyAndTell(state, applier: Who.None, Who.OstyOf(player), PowerId.DieForYou, amount: 1, debuff: false);
@@ -117,7 +127,8 @@ public static partial class SimEngine
     /// </summary>
     internal static void HealOsty(SimState state, int player, int amount)
     {
-        if (amount <= 0 || state.Player(player) is not { OstyShields: true }) return;
+        // CreatureCmd.Heal returns once the fight is ending for a creature that isn't a player (decision #469).
+        if (amount <= 0 || state.Player(player) is not { OstyShields: true } || FightOver(state)) return;
         var healed = state.MutablePlayer(player);
         healed.OstyHp = (int)Math.Min(healed.OstyMaxHp, (long)healed.OstyHp + amount);
         TellHpChanged(state, Who.OstyOf(player), amount);

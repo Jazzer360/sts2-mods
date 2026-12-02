@@ -14,14 +14,15 @@ public class SimExplosiveTests
     private static void Explosive(SimEnemy enemy, int amount) => enemy.Powers = enemy.Powers.With(PowerId.Explosive, amount);
 
     [Fact]
-    public void TheLastEnemysExplosionHitsNoOne()
+    public void TheLastEnemysExplosionStillHitsYou()
     {
-        // Its death ends the fight: CreatureCmd.Damage returns at its start once CombatManager.IsOverOrEnding (decision #301).
+        // Its death ends the fight, but CreatureCmd.Damage has no guard of its own for that (decision #469: only the fight's log entry is left out),
+        // and Hook.AfterDeath reaches every listener: its 6 lands on you.
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 5) } };
         Explosive(state.Enemies[0], amount: 6);
         var outcome = SimEngine.Run(state, Strike(target: 1, damage: 5));
         Assert.True(outcome.DeadInAll(enemyId: 1));
-        Assert.Equal(0, outcome.TakenMax);
+        Assert.Equal(6, outcome.TakenMax);
     }
 
     private static SimPlay Strike(int target, int damage)
