@@ -803,16 +803,26 @@ public class ProcModelTests
     }
 
     [Fact]
-    public void PocketwatchWarnsOnThePlayThatPassesItsLimit()
+    public void PocketwatchWarnsOnThePlayAfterWhichTheTurnEndsPastItsLimit()
     {
-        // Pocketwatch (AfterCardPlayed counts each card played; ModifyHandDraw: 3 more next turn when no more than 3 were played):
-        // with 3 played, the 4th gives up next turn's draws. Data is the threshold, Amount the count.
-        Assert.True(One(Relic(State(), RelicId.Pocketwatch, amount: 3, data: 3), Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 1))).Fired.Has("Pocketwatch"));
-        // The 3rd stays within it; the 5th was already past it: nothing more is given up.
-        Assert.False(One(Relic(State(), RelicId.Pocketwatch, amount: 2, data: 3), Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 1))).Fired.Has("Pocketwatch"));
-        Assert.False(One(Relic(State(), RelicId.Pocketwatch, amount: 4, data: 3), Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 1))).Fired.Has("Pocketwatch"));
-        // Each play of a replay counts: two plays from 2 played take it to 4, past the limit.
-        Assert.True(One(Relic(State(), RelicId.Pocketwatch, amount: 2, data: 3), Play(Card("Strike"), target: 0, plays: 2, Attack(baseDamage: 1))).Fired.Has("Pocketwatch"));
+        // Pocketwatch, read from its code (decision #484): AfterCardPlayed counts each card its owner plays; its ModifyHandDraw gives 3 more next turn while
+        // that count (last turn's then, its BeforeSideTurnStart's store) is within CardThreshold, judged on the turn's outcome (decision #483). With 3
+        // played, the 4th gives up next turn's draws; the 3rd stays within it; the 5th was already past it; each play of a replay counts.
+        Assert.True(PocketwatchCrossed(played: 3, plays: 1));
+        Assert.False(PocketwatchCrossed(played: 2, plays: 1));
+        Assert.False(PocketwatchCrossed(played: 4, plays: 1));
+        Assert.True(PocketwatchCrossed(played: 2, plays: 2));
+    }
+
+    /// <summary>Pocketwatch's tab on a Strike played <paramref name="plays"/> times with <paramref name="played"/> cards played this turn (its own count).</summary>
+    private static bool PocketwatchCrossed(int played, int plays)
+    {
+        var state = Field(Relic(State(), RelicId.Pocketwatch, data: 0), RelicId.Pocketwatch, "_cardsPlayedThisTurn", played);
+        state.TurnNumber = 2;
+        var tabs = new CardTabs();
+        tabs.Add(new[] { new TabSource(RelicId.Pocketwatch.Name, RelicId.Pocketwatch.Name, Who.You, OutcomePass: 1, Shows: TabShows.GivesUp) }, state, SimEngine.Run(state),
+            new[] { SimEngine.Run(state, Play(Card("Strike"), target: 0, plays, Attack(baseDamage: 1))) });
+        return tabs.Tabs.TryGetValue("proc:" + RelicId.Pocketwatch.Name, out var tab) && tab.Crossed;
     }
 
     /// <summary>A play as SimScript.Of compiles it: the energy it spends first, the play, then the card resolved.</summary>

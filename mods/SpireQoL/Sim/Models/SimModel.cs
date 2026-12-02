@@ -134,7 +134,7 @@ public sealed record SimEnchantment(string Name, int Amount)
 }
 
 /// <summary>How the game shows a model acted (SimModel.Seen).</summary>
-public enum ActedSeen { Flash, StatusCleared, NoEnergyLeft, CounterPassedLimit }
+public enum ActedSeen { Flash, StatusCleared, NoEnergyLeft }
 
 /// <summary>A tab judged on how the turn ends (SimModel.OutcomeTab): crossed or plain, and whether one play's outcome sets it off.</summary>
 /// <param name="InBranch">
@@ -434,12 +434,9 @@ public abstract class SimModel
     /// <summary>
     /// How the game shows that it acted, for the play check (decision #117): a flash (the default), or, for a relic whose crossed tab
     /// means the play gives up its bonus, the relic going dark (its Active status cleared: Art of War, Ripple Basin, Pael's Eye) or
-    /// no energy left after the play (Pael's Tears, which judges the energy as your turn ends), or its counter going past its limit
-    /// (Pocketwatch: <see cref="LimitVar"/>).
+    /// no energy left after the play (Pael's Tears, which judges the energy as your turn ends).
     /// </summary>
     public virtual ActedSeen Seen => ActedSeen.Flash;
-    /// <summary>For <see cref="ActedSeen.CounterPassedLimit"/>: the relic's value (DynamicVars) its counter must stay within.</summary>
-    public virtual string? LimitVar => null;
 
     protected static IEnumerable<SimState> One(SimState state) => new[] { state };
 

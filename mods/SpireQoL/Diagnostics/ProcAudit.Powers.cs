@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Cards;
 using SpireQoL.Sim;
-using Sts2Mods.Core.Game;
 using MegaCrit.Sts2.Core.Models.Powers;
 
 namespace SpireQoL.Diagnostics;
@@ -142,15 +141,6 @@ public sealed partial class ProcAudit
                 givenUp = statusBefore == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active
                           && statusAfter != MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active;
                 what = givenUp ? "it went dark" : statusBefore == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active ? "it stayed lit" : "it was already dark";
-            }
-            else if (simModel.Seen == ActedSeen.CounterPassedLimit)
-            {
-                // Pocketwatch: its counter (cards this turn) went from within its limit to past it.
-                var limit = Sts2State.Var(relic, simModel.LimitVar ?? "", int.MaxValue);
-                var before = window.FullBefore.Relics[relic].Display;
-                var after = window.FullAfter.Relics.TryGetValue(relic, out var otherRelic) ? otherRelic.Display : before;
-                givenUp = before <= limit && after > limit;
-                what = $"its count went {before} → {after}, limit {limit}";
             }
             else
             {

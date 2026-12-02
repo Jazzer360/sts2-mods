@@ -4,7 +4,7 @@ power AfterimagePower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInte
 power AggressionPower: BeforeSideTurnStart: gap: a loop
 power AimPower: AfterAttack: read | BeforeAttack: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageAdditive: read
 power AllIsWellPower: AfterCardGeneratedForCombat: read
-power AmnesiaPower: AfterPlayerTurnStart: unknown where it runs: gap: PlayerCmd.LoseEnergy isn't translated | AfterSideTurnEnd: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+power AmnesiaPower: AfterPlayerTurnStart: unknown where it runs: gap: PlayerCmd.LoseEnergy isn't translated | AfterSideTurnEnd: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power ArcheryPower: AfterSideTurnStart: read
 power ArsenalPower: AfterCardGeneratedForCombat: read
 power ArtifactPower: AfterModifyingPowerAmountReceived: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | TryModifyPowerAmountReceived: read
@@ -26,7 +26,7 @@ power CalamityPower: AfterCardPlayed: read | BeforeCardPlayed: read | InitIntern
 power CallOfTheVoidPower: BeforeHandDraw: unknown where it runs: gap: a keyword on First(GetDistinctForCombat(player, ToList(Where(this.Owner.Player.Character.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), c => (c.Rarity == 1 or c.Rarity == 5) == 0)), 1, this.Owner.Player.RunState.Rng.CombatCardGeneration)), not the card played
 power ChainsOfBindingPower: AfterCardDrawn: gap: CardCmd.AfflictAndPreview<Bound> isn't translated | BeforeCardPlayed: gap: tests cardPlay.Card.IsDupe | BeforeSideTurnEnd: gap: changes a collection (IEnumerator`1.get_Current) where the reader reads no step | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldPlay: read
 power ChildOfTheStarsPower: AfterStarsSpent: read
-power ClarityPower: AfterSideTurnStart: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+power ClarityPower: AfterSideTurnStart: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power ColossusPower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power CompostPower: AfterDeath: read
 power ConcoctPower: AfterDamageGiven: read | AfterSideTurnEnd: read
@@ -50,7 +50,7 @@ power DampenPower: AfterApplied: gap: changes a collection (IEnumerator`1.get_Cu
 power DanseMacabrePower: BeforeCardPlayed: read
 power DarkEmbracePower: AfterCardExhausted: read | AfterSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power DebilitatePower: AfterSideTurnEnd: read
-power DemesnePower: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
+power DemesnePower: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483) | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 power DemisePower: AfterSideTurnEnd: read
 power DemonFormPower: AfterApplied: read | AfterRemoved: read | AfterSideTurnStart: read
 power DevourLifePower: AfterCardPlayed: read
@@ -59,13 +59,13 @@ power DisintegrationPower: AfterSideTurnEndLate: read
 power DislikeYouPower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power DoomPower: AfterSideTurnEnd: read | BeforeSideTurnEnd: read
 power DoubleDamagePower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
-power DrawCardsNextTurnPower: AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+power DrawCardsNextTurnPower: AfterModifyingHandDraw: not run: the players' next turn's hand draw, which no simulation makes | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power DuplicationPower: AfterModifyingCardPlayCount: read | AfterSideTurnEnd: read | ModifyCardPlayCount: read
 power EchoFormPower: AfterApplied: read | AfterCardPlayed: read | AfterModifyingCardPlayCount: read | AfterRemoved: read | BeforeSideTurnStart: not run: nothing in its body acts | ModifyCardPlayCount: read
 power EcstasyPower: AfterPlayerTurnStart: unknown where it runs: gap: a loop
 power EncorePower: AfterApplied: gap: the value Max(0, (this.Amount sub this.GetInternalData<Data>().numberOfCardsPlayedSinceApplied())) | AfterCardPlayed: gap: changes a collection (List`1.Remove) where the reader reads no step | AfterSideTurnEnd: read | BeforeCardPlayed: gap: changes its own data (cardsBeingPlayed.Add) | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldPlay: read
 power EnergyNextTurnPower: AfterEnergyReset: unknown where it runs: gap: energy for someone else
-power EnnuiPower: BeforeHandDraw: unknown where it runs: gap: makes a Sadness | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+power EnnuiPower: BeforeHandDraw: unknown where it runs: gap: makes a Sadness | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power EnragePower: AfterCardPlayed: read
 power EnsemblePower: AfterCardPlayed: read | TryModifyEnergyCostInCombatLate: read
 power EntropyPower: AfterPlayerTurnStart: unknown where it runs: gap: a pick
@@ -126,11 +126,11 @@ power LightningRodPower: AfterEnergyReset: read
 power LoopPower: AfterPlayerTurnStart: unknown where it runs: gap: OrbCmd.Passive isn't translated
 power LostLutePower: AfterCardPlayed: read
 power LullabyPower: AfterApplied: read | AfterCardPlayed: read | BeforeSideTurnStart: read
-power MachineLearningPower: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+power MachineLearningPower: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power MagicBombPower: AfterDeath: read | AfterSideTurnEnd: read
 power MasterPlannerPower: AfterCardPlayed: read
 power MayhemPower: AfterAutoPrePlayPhaseEntered: read
-power MindRotPower: AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+power MindRotPower: AfterModifyingHandDraw: not run: the players' next turn's hand draw, which no simulation makes | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power MinionPower: ShouldOwnerDeathTriggerFatal: not run: read by the adapter for the creature it's on (SimAdapter.DeathSetsOffFatal: a constant answer, else unknown), which Fatal's test asks (SimEnemy.DeathSetsOffFatal) | ShouldPowerBeRemovedAfterOwnerDeath: read
 power MonarchsGazePower: AfterDamageGiven: read
 power MonologuePower: AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
@@ -232,11 +232,11 @@ power TheGambitPower: AfterDamageReceived: read
 power TheSealedThronePower: BeforeCardPlayed: read
 power ThornsPower: BeforeDamageReceived: read
 power ThunderPower: AfterOrbEvoked: read
-power ToolsOfTheTradePower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+power ToolsOfTheTradePower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power ToricToughnessPower: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
 power TrashToTreasurePower: AfterCardGeneratedForCombat: read
 power TunePower: AfterCardPlayed: read
-power TyrannyPower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+power TyrannyPower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power UnderworldPower: AfterDamageGiven: read | AfterSideTurnEnd: read
 power VeilpiercerPower: BeforeCardPlayed: read | TryModifyEnergyCostInCombatLate: read
 power ViciousPower: AfterPowerAmountChanged: read
@@ -256,13 +256,13 @@ power YouAreMinePower: AfterPlayerTurnStart: unknown where it runs: gap: acts on
 relic Akabeko: AfterSideTurnStart: read
 relic ArtOfWar: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterEnergyReset: read | AfterSideTurnEnd: read
 relic BagOfMarbles: BeforeSideTurnStart: read
-relic BagOfPreparation: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic BagOfPreparation: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic BathTowel: AfterPlayerTurnStartLate: read
 relic BeatingRemnant: AfterDamageReceived: read | AfterModifyingHpLostAfterOsty: read | BeforeSideTurnStart: read | ModifyHpLostAfterOsty: read
 relic Bellows: AfterPlayerTurnStart: unknown where it runs: gap: upgrades GetPile(2, this.Owner).Cards, not the card played
 relic BeltBuckle: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterCombatVictory: not run: after the fight: no prediction reaches it | AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterPotionDiscarded: not run: a potion discarded: no simulated decision discards one | AfterPotionProcured: read | AfterPotionUsed: read | BeforeCombatStart: not run: before the fight: the state is read after it
 relic BigHat: AfterSideTurnStart: unknown where it runs: gap: CardPileCmd.AddGeneratedCardsToCombat isn't translated
-relic BigMushroom: AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterRoomEntered: not run: entering a room: outside the fight's turns | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic BigMushroom: AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterRoomEntered: not run: entering a room: outside the fight's turns | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic BiiigHug: AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterShuffle: read
 relic BingBong: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic BizarreLamp: BeforeHandDraw: unknown where it runs: gap: makes a Joy
@@ -274,7 +274,7 @@ relic BoneTea: AfterPlayerTurnStart: unknown where it runs: gap: a loop
 relic BookOfFiveRings: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic BookRepairKnife: AfterDiedToDoom: read
 relic Bookmark: AfterFlush: gap: the simulator runs no read model's AfterFlush
-relic BoomingConch: AfterSideTurnStart: unknown where it runs: gap: tests combatState.RunState.CurrentRoom | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic BoomingConch: AfterSideTurnStart: unknown where it runs: gap: tests combatState.RunState.CurrentRoom | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic BoundPhylactery: AfterEnergyResetLate: read | BeforeCombatStart: not run: before the fight: the state is read after it
 relic Bread: AfterSideTurnStart: unknown where it runs: gap: PlayerCmd.LoseEnergy isn't translated | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic BrilliantScarf: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read | TryModifyEnergyCostInCombatLate: read | TryModifyStarCost: read
@@ -308,7 +308,7 @@ relic FakeVenerableTeaSet: AfterEnergyReset: read | AfterRoomEntered: not run: e
 relic FencingManual: AfterSideTurnStart: unknown where it runs: gap: ForgeCmd.Forge isn't translated
 relic Fertilizer: AfterCardGeneratedForCombat: read
 relic FestivePopper: AfterPlayerTurnStart: read
-relic Fiddle: AfterPreventingDraw: gap: the simulator runs no read model's AfterPreventingDraw | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw | ShouldDraw: gap: the simulator runs no read model's ShouldDraw
+relic Fiddle: AfterPreventingDraw: gap: the simulator runs no read model's AfterPreventingDraw | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483) | ShouldDraw: gap: the simulator runs no read model's ShouldDraw
 relic ForgottenSoul: AfterCardExhausted: read
 relic FuneraryMask: BeforeHandDraw: unknown where it runs: gap: makes combatState.CreateCard(Card<Soul>(), this.Owner)
 relic FurCoat: AfterCreatureAddedToCombat: gap: CreatureCmd.SetCurrentHp isn't translated | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyGeneratedMapLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
@@ -354,19 +354,19 @@ relic Ocarina: BeforeHandDraw: unknown where it runs: gap: CardPileCmd.AddGenera
 relic OrangeDough: AfterSideTurnStart: unknown where it runs: gap: CardPileCmd.AddGeneratedCardsToCombat isn't translated
 relic Orichalcum: BeforeSideTurnEnd: read | BeforeSideTurnEndVeryEarly: read | BeforeSideTurnStart: read
 relic OrnamentalFan: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read
-relic PaelsBlood: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic PaelsBlood: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic PaelsEye: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterSideTurnStart: read | AfterTakingExtraTurn: not run: as the extra turn it gave begins: past the simulation's horizon, which ends where the extra turn is decided | BeforeCardPlayed: read | BeforeSideTurnEndEarly: gap: a loop | ShouldTakeExtraTurnEarly: gap: tests this.Owner.PlayerCombatState
 relic PaelsFlesh: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterSideTurnStart: unknown where it runs: gap: the value this.Status | BeforeCombatStart: not run: before the fight: the state is read after it | BeforeSideTurnStart: not run: nothing in its body acts | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic PaelsLegion: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingBlockAmount: read | AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterSideTurnStart: read | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyBlockMultiplicative: read
 relic PaelsTears: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterSideTurnStart: read | BeforeSideTurnEnd: gap: the value this.Owner.PlayerCombatState.Energy
 relic ParryingShield: AfterSideTurnEnd: read
 relic PenNib: AfterCardPlayed: read | BeforeCardPlayed: read | ModifyDamageMultiplicative: read
-relic Pendulum: AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeHandDraw: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic Pendulum: AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeHandDraw: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic Permafrost: AfterCardPlayed: read | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic PhilosophersStone: AfterCreatureAddedToCombat: read | AfterRoomEntered: not run: entering a room: outside the fight's turns | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic PhylacteryUnbound: AfterSideTurnStart: read | BeforeCombatStart: not run: before the fight: the state is read after it
-relic Pocketwatch: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | AfterSideTurnStart: read | BeforeSideTurnStart: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
-relic PollinousCore: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingHandDraw: gap: the simulator runs no read model's AfterModifyingHandDraw | BeforeHandDraw: read | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic Pocketwatch: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingHandDraw: not run: the players' next turn's hand draw, which no simulation makes | AfterSideTurnStart: read | BeforeSideTurnStart: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
+relic PollinousCore: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingHandDraw: not run: the players' next turn's hand draw, which no simulation makes | BeforeHandDraw: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic PowerCell: BeforeSideTurnStart: unknown where it runs: gap: CardPileCmd.Add isn't translated
 relic PrismaticGem: ModifyCardRewardCreationOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic PumpkinCandle: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterObtained: not run: when the relic is obtained: outside the fight's turns | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
@@ -377,8 +377,8 @@ relic RedMask: BeforeSideTurnStart: read
 relic RedSkull: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterCurrentHpChanged: read | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic Regalite: AfterCardGeneratedForCombat: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read
 relic ReptileTrinket: AfterPotionUsed: read
-relic RingOfTheDrake: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
-relic RingOfTheSnake: ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic RingOfTheDrake: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
+relic RingOfTheSnake: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic RippleBasin: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnEnd: read | BeforeSideTurnStart: read
 relic RoyalPoison: AfterPlayerTurnStart: read
 relic RuinedHelmet: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingPowerAmountReceived: read | TryModifyPowerAmountReceived: read
@@ -389,7 +389,7 @@ relic ScreamingFlagon: BeforeSideTurnEnd: read
 relic SealOfGold: AfterSideTurnStart: unknown where it runs: gap: the value this.Owner.Gold
 relic SelfFormingClay: AfterDamageReceived: read
 relic Shuriken: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read
-relic SneckoEye: AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyHandDraw: gap: the simulator runs no read model's ModifyHandDraw
+relic SneckoEye: AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic SneckoSkull: AfterModifyingPowerAmountGiven: read | ModifyPowerAmountGivenAdditive: read
 relic Sozu: ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy | ShouldProcurePotion: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic SparklingRouge: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared

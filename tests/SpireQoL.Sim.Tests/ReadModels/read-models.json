@@ -1493,6 +1493,42 @@
     "HelpsOwner": false
   },
   {
+    "Name": "AmnesiaPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterPlayerTurnStart",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "AmnesiaPower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: PlayerCmd.LoseEnergy isn\u0027t translated)",
+            "ForecastIgnores": true
+          }
+        ]
+      },
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__8.MoveNext:0018",
+              "Test": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EnemiesTurn"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "AnticipatePower",
     "Kind": "Power",
     "Hooks": [
@@ -4295,6 +4331,27 @@
                   "Value": 0
                 }
               }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "BoomingConch",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterSideTurnStart",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "BoomingConch\u0027s AfterSideTurnStart isn\u0027t read (gap: tests combatState.RunState.CurrentRoom)",
+            "ForecastIgnores": true,
+            "When": {
+              "$kind": "HookFactValue",
+              "Fact": "TakesPart"
             }
           }
         ]
@@ -8446,6 +8503,29 @@
             "$kind": "UnknownStep",
             "Why": "ChoicesParadox\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a loop)",
             "ForecastIgnores": true
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "ClarityPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterSideTurnStart",
+        "Steps": [
+          {
+            "$kind": "DecrementPowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnStart\u003Ed__5.MoveNext:0022",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
           }
         ]
       }
@@ -14992,6 +15072,23 @@
                 "Fact": "TakesPart"
               }
             }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "EnnuiPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "BeforeHandDraw",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "EnnuiPower\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Sadness)",
+            "ForecastIgnores": true
           }
         ]
       }
@@ -40333,6 +40430,85 @@
     "HelpsOwner": false
   },
   {
+    "Name": "Pendulum",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "BeforeHandDraw",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "TurnsSeen",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Remainder",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "Add",
+                "Left": {
+                  "$kind": "HookField",
+                  "Field": "TurnsSeen"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                }
+              },
+              "Right": {
+                "$kind": "HookVar",
+                "Key": "Turns",
+                "Canonical": 3
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "Pendulum.BeforeHandDraw:0007",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          },
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Pendulum.BeforeHandDraw:0007",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "Pendulum.BeforeHandDraw:0062",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "TurnsSeen"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "PerfectFit",
     "Kind": "Enchantment",
     "Hooks": [],
@@ -42306,6 +42482,322 @@
     "Outcome": "Stuns"
   },
   {
+    "Name": "Pocketwatch",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayed",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "_cardsPlayedThisTurn",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Add",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "_cardsPlayedThisTurn"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "Pocketwatch.AfterCardPlayed:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "PlayIsOwners"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforeSideTurnStart",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "_cardsPlayedLastTurn",
+            "Value": {
+              "$kind": "HookField",
+              "Field": "_cardsPlayedThisTurn"
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "Pocketwatch.BeforeSideTurnStart:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "_cardsPlayedThisTurn",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "Pocketwatch.BeforeSideTurnStart:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false,
+    "Payouts": [
+      {
+        "Hook": "ModifyHandDraw",
+        "Condition": {
+          "$kind": "HookMath",
+          "Operation": "And",
+          "Left": {
+            "$kind": "HookMath",
+            "Operation": "And",
+            "Left": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Pocketwatch.ModifyHandDraw:0007",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "Pocketwatch.ModifyHandDraw:001C",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            },
+            "Right": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "Pocketwatch.ModifyHandDraw:001C",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "TurnNumber"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "Pocketwatch.ModifyHandDraw:0045",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "_cardsPlayedLastTurn"
+                    },
+                    "Right": {
+                      "$kind": "HookVar",
+                      "Key": "CardThreshold",
+                      "Canonical": 3
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Right": {
+            "$kind": "HookMath",
+            "Operation": "And",
+            "Left": {
+              "$kind": "HookTest",
+              "At": "Pocketwatch.ModifyHandDraw:001C",
+              "Test": {
+                "$kind": "HookMath",
+                "Operation": "NotEqual",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TurnNumber"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                }
+              }
+            },
+            "Right": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "Pocketwatch.ModifyHandDraw:0045",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Greater",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "_cardsPlayedLastTurn"
+                  },
+                  "Right": {
+                    "$kind": "HookVar",
+                    "Key": "CardThreshold",
+                    "Canonical": 3
+                  }
+                }
+              }
+            }
+          }
+        },
+        "NextTurn": true,
+        "AtTheTurnsEnd": {
+          "$kind": "HookMath",
+          "Operation": "And",
+          "Left": {
+            "$kind": "HookMath",
+            "Operation": "And",
+            "Left": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Pocketwatch.ModifyHandDraw:0007",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "Pocketwatch.ModifyHandDraw:001C",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            },
+            "Right": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "Pocketwatch.ModifyHandDraw:001C",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "TurnNumber"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "Pocketwatch.ModifyHandDraw:0045",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "_cardsPlayedThisTurn"
+                    },
+                    "Right": {
+                      "$kind": "HookVar",
+                      "Key": "CardThreshold",
+                      "Canonical": 3
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Right": {
+            "$kind": "HookMath",
+            "Operation": "And",
+            "Left": {
+              "$kind": "HookTest",
+              "At": "Pocketwatch.ModifyHandDraw:001C",
+              "Test": {
+                "$kind": "HookMath",
+                "Operation": "NotEqual",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TurnNumber"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                }
+              }
+            },
+            "Right": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "Pocketwatch.ModifyHandDraw:0045",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Greater",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "_cardsPlayedThisTurn"
+                  },
+                  "Right": {
+                    "$kind": "HookVar",
+                    "Key": "CardThreshold",
+                    "Canonical": 3
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Amount": {
+          "$kind": "HookVar",
+          "Key": "Cards",
+          "Canonical": 3
+        }
+      }
+    ]
+  },
+  {
     "Name": "PoisonPower",
     "Kind": "Power",
     "Hooks": [
@@ -42437,6 +42929,42 @@
         ]
       }
     ]
+  },
+  {
+    "Name": "PollinousCore",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "BeforeHandDraw",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "TurnsSeen",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Add",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "TurnsSeen"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "PollinousCore.BeforeHandDraw:0007",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
   },
   {
     "Name": "PowerCell",
@@ -59915,6 +60443,23 @@
     "HelpsOwner": false
   },
   {
+    "Name": "ToolsOfTheTradePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterPlayerTurnStart",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "ToolsOfTheTradePower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a pick)",
+            "ForecastIgnores": true
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "TormentousCollar",
     "Kind": "Relic",
     "Hooks": [
@@ -60940,6 +61485,23 @@
                 }
               }
             }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "TyrannyPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterPlayerTurnStart",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "TyrannyPower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a pick)",
+            "ForecastIgnores": true
           }
         ]
       }

@@ -17,8 +17,8 @@ BottledPotential [you]: TakeFromHandAction { Way = Each, Event = , Made = , Even
 BottledPotential [teammate]: ? BottledPotential: CardPileCmd.Add on a teammate's cards: not followed; ? BottledPotential: CardPileCmd.Shuffle on a teammate's cards: not followed
 BottledSong [you]: Generated 3
 BottledSong [teammate]: ? BottledSong: CardPileCmd.AddGeneratedCardsToCombat on a teammate's cards: not followed
-Clarity [you]: Drawn 1
-Clarity [teammate]: nothing
+Clarity [you]: Drawn 1; ClarityPower 3 on You
+Clarity [teammate]: ClarityPower 3 on teammate
 ColorlessPotion [you]: Generated 1
 ColorlessPotion [teammate]: ? ColorlessPotion: CardPileCmd.AddGeneratedCardToCombat on a teammate's cards: not followed
 CosmicConcoction [you]: Generated 3

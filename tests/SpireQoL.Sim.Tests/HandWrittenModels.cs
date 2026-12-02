@@ -3215,3 +3215,24 @@ public sealed class TrashToTreasurePower : ProcModel
     public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player) =>
         cardEvent == CardEvent.Generated && state.EventCard?.Type == SimCardType.Status && player == owner ? Channel(Fire(state, owner), owner, OrbKind.Random, Amount(state, owner)) : One(state);
 }
+
+// ---- round eighty-five: a bonus the next turn pays, judged on the turn's outcome (Sim/Models/ProcRelicModels.cs), deleted 2026-12-02. ActedSeen's
+// CounterPassedLimit and SimModel.LimitVar went with Pocketwatch (its tab is after the play, which the play check doesn't hold: decision #484), so its
+// Seen and LimitVar overrides are left out here.
+
+/// <summary>
+/// Pocketwatch (ModifyHandDraw: 3 more cards at the start of your next turn when you played no more than its CardThreshold this
+/// turn; AfterCardPlayed counts each card its owner plays, auto-plays and each play of a replay included): the play that takes the
+/// count past the threshold gives that up (bad for you). Amount: cards played this turn (its counter); Data: the threshold.
+/// </summary>
+public sealed class Pocketwatch : RelicProc
+{
+    public override bool Harmful => true;
+    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play)
+    {
+        if (!Mine(play, owner)) return One(state);
+        var count = Amount(state, owner) + 1;
+        Set(state, owner, count, Data(state, owner));
+        return count == Data(state, owner) + 1 ? Fire(state, owner) : One(state);
+    }
+}

@@ -1642,6 +1642,16 @@ public sealed class ReadModel : SimModel
         return true;
     }
 
+    /// <summary>
+    /// Its code reads this value of its own somewhere a simulation runs it (a HookVar its programs ask, or its state: the field its stores keep for it).
+    /// One it never reads (Ennui's Cards, read only by its BeforeHandDraw, which isn't read and changes nothing a projection follows) changes nothing a
+    /// simulation follows when a play sets it. Worked out once.
+    /// </summary>
+    public bool ReadsVar(string var) => (_varsRead ??= Spec.Values().OfType<HookVar>().Select(read => read.Key)
+        .Concat(Spec.Fields().Where(field => field.StartsWith(HookField.VarPrefix, StringComparison.Ordinal)).Select(field => field[HookField.VarPrefix.Length..]))
+        .ToHashSet(StringComparer.Ordinal)).Contains(var);
+    private HashSet<string>? _varsRead;
+
     /// <summary>A model kept as one: its single run, copy 0.</summary>
     private static readonly int[] AsOne = { 0 };
 

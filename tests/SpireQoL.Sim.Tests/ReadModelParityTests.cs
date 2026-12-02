@@ -64,11 +64,23 @@ public class ReadModelParityTests
     };
 
     /// <summary>
-    /// Differences reviewed: "Model.Hook" â†’ the game's line the read model follows and the hand-written one didn't, and why it changes no
+    /// Classes whose crossed tab is judged on the turn's outcome since their conversion (decision #483, the owner's call of 2026-12-02): its bonus as the
+    /// players' turn is over in each outcome against ending it now, where the hand-written model's tab fired on the play that turned the relic off. Its
+    /// tab, how the play check sees it and its crossing aren't the hand-written model's; its own parity recording holds the tabs (each class's reviewed
+    /// differences there are the boards where what follows the play changes it), and what it does is compared as before.
+    /// </summary>
+    private static readonly Dictionary<string, string> JudgedOnTheTurnsOutcome = new(StringComparer.Ordinal)
+    {
+        ["Pocketwatch"] = "decision #484: its next turn's draws as your turn is over (ModifyHandDraw's count + Cards while its count this turn, last turn's then, is within CardThreshold), crossed where the play leaves them unpaid in some outcome; PocketwatchParityTests holds the tabs, counts and damage on 300 generated fights",
+    };
+
+    /// <summary>
+    /// Differences reviewed: "Model.Hook"â†’ the game's line the read model follows and the hand-written one didn't, and why it changes no
     /// prediction (or which, a fix).
     /// </summary>
     private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
     {
+        ["Pocketwatch.AfterCardPlayed"] = "_cardsPlayedThisTurn++ on its owner's card: the same count (its own field, which the board's key holds as the hand-written model's amount did), and no firing logged: its crossed tab is judged on the turn's outcome (decision #484), where the hand-written model logged one on the play that took the count past its limit",
         ["SmoggyPower.ShouldPlay"] = "if (card.Owner != base.Owner.Player) return true; return !(card.Affliction is Smog): an auto-play of its owner's Smog card doesn't play (decision #475: SimEngine.ShouldPlay, the card's affliction as read or as a loop of its AfterCardPlayed gave its owner's Skills), where the hand-written model let it play. SimSmogTests holds what that changes; SmoggyParityTests holds the rest to the same tabs, block and damage on 300 generated fights",
         ["BurningSticks.AfterCardEvent"] = "card.Type == CardType.Skill on an exhaust whose card the event doesn't name: unknown (decision #445), where the hand-written model took it as no Skill. Every exhaust the simulation makes names its card where it's known (the card played, a pick's, a roll's, your whole hand's, an Ethereal card's as the turn ends); one left unnamed (a filtered take of no one type, Pael's Eye's hand) is a card the hand-written model guessed at",
         ["RedSkull.AfterCurrentHpChanged"] = "its Strength given or taken back logs it acting (an ApplyPowerStep fires), where the hand-written model logged nothing; it shows nothing: its tab is judged on the outcome (HookOutcome.GivesAtLowHp), and the play check holds it to its code's Flash(). HpChangedParityTests holds the two to the same tabs and outcomes on 300 generated fights (decision #425)",
@@ -281,15 +293,18 @@ public class ReadModelParityTests
     {
         var hand = HandWritten[name];
         var read = Assert.IsType<ReadModel>(SimModels.Get(name));
-        if (RemovedTabs.ContainsKey(name)) Assert.Null(read.Tab);
+        var judgedOnTheOutcome = JudgedOnTheTurnsOutcome.ContainsKey(name);
+        if (RemovedTabs.ContainsKey(name) || judgedOnTheOutcome) Assert.Null(read.Tab);
         else if (NewLogTabs.TryGetValue(name, out var newTab)) Assert.Equal(newTab, read.Tab);
         else Assert.Equal(hand.Tab, read.Tab);
-        Assert.Equal(hand.Seen, read.Seen);
+        if (!judgedOnTheOutcome) Assert.Equal(hand.Seen, read.Seen);
         Assert.Equal(hand.Instanced, read.Instanced);
-        if (!NewTabs.ContainsKey(name)) Assert.Equal(hand.JudgedOnOutcome, read.JudgedOnOutcome);
+        if (judgedOnTheOutcome) Assert.True(read.JudgedOnOutcome && read.PaysNextTurn, $"{name}: not judged on the turn's outcome");
+        else if (!NewTabs.ContainsKey(name)) Assert.Equal(hand.JudgedOnOutcome, read.JudgedOnOutcome);
         // A tab judged on the outcome: the same rule for each owner (none, or a warning or a bonus, set off by the play or later).
         foreach (var owner in OwnersOf(read))
         {
+            if (judgedOnTheOutcome) break;
             // Crossed for each owner as the hand-written model was (a read model's crossing is by whose side it helps: decision #198).
             if (!ReviewedCrossing.ContainsKey(name))
                 Assert.True(hand.HarmfulFor(owner) == read.HarmfulFor(owner), $"{name}: crossed {read.HarmfulFor(owner)} for owner {owner}, the hand-written model {hand.HarmfulFor(owner)}");

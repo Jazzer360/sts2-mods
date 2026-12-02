@@ -102,6 +102,10 @@ public static class HookReader
         // PlayerCombatState.MaxEnergy is read only as a player's turn starts (ResetEnergy, AddMaxEnergyToCurrent in CombatManager.SetupPlayerTurn), and a
         // projection of a later turn doesn't follow energy (decision #308).
         ["ModifyMaxEnergy"] = "a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy",
+        // Hook.ModifyHandDraw and AfterModifyingHandDraw are asked only as a player's turn starts (CombatManager.SetupPlayerTurn's hand draw), which a
+        // projection leaves out (decision #306: a roll). What a ModifyHandDraw adds is read for the bonus it pays then (decision #483: HandDrawSteps).
+        ["ModifyHandDraw"] = "the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)",
+        ["AfterModifyingHandDraw"] = "the players' next turn's hand draw, which no simulation makes",
     };
 
     /// <summary>

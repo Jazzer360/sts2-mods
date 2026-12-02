@@ -1,9 +1,5 @@
 [
   {
-    "Name": "AmnesiaPower",
-    "Why": "AmnesiaPower isn\u0027t modelled, and its turn\u0027s-end hooks never act as the enemies\u0027 turn ends"
-  },
-  {
     "Name": "BattlewornDummyTimeLimitPower",
     "Why": "BattlewornDummyTimeLimitPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd (gap: sets BattlewornDummyEventEncounter.RanOutOfTime where the reader reads no store)",
     "ActsForAnEnemy": true,

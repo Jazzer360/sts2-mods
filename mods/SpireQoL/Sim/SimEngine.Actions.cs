@@ -1962,13 +1962,14 @@ public static partial class SimEngine
 
     /// <summary>
     /// A play's value set on the power it just applied (SetAppliedPowerVarAction, decision #434: Monologue's Strength): on the newest copy, as its code keeps
-    /// it. Where the power didn't land (the result its code tests first is null) nothing; where its model keeps no such state, unknown.
+    /// it. Where the power didn't land (the result its code tests first is null) nothing; where its model keeps no such state, unknown, unless its code
+    /// never reads the value where a simulation runs it (ReadModel.ReadsVar: Ennui's Cards), when it changes nothing followed.
     /// </summary>
     private static void SetAppliedPowerVar(SimState state, SetAppliedPowerVarAction action)
     {
         var player = state.CurrentPlay?.Owner ?? Who.You;
         if (!PowersOf(state, player).Has(action.Power)) return;
-        if (SimModels.Get(action.Power.Name) is ReadModel read && read.SetNewestVar(state, player, action.Var, action.Value, action.Adds)) return;
+        if (SimModels.Get(action.Power.Name) is ReadModel read && (read.SetNewestVar(state, player, action.Var, action.Value, action.Adds) || !read.ReadsVar(action.Var))) return;
         state.Unmodelled ??= $"{action.Power.Name}'s {action.Var} set by the play that applied it, which its model doesn't keep";
     }
 }

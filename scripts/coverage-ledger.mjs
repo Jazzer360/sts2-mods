@@ -154,9 +154,12 @@ for (const m of catalog.matchAll(new RegExp(String.raw`new\((?:nameof\((\w+)\)|"
   // A relic can have several rows (its plain tab, a crossed facet of it, a potion tag: decision #432): their tabs are listed in the catalog's order.
   const kind = rest.includes('TagPrefix: "double-play:"') ? "Double-play tab" : rest.includes('TagPrefix: "potion:"') ? "Potion tab" : "Tab";
   const tab = m[4] == null ? null : m[3] ? `Crossed ${kind.toLowerCase()}: ${unq(m[4])}` : `${kind}: ${unq(m[4])}`;
+  // A crossed tag with a key of its own on the same row (CrossedTag, decision #453: Red Skull's heal past its threshold).
+  const crossedTag = rest.match(new RegExp(String.raw`CrossedTag: ${strRe}`));
+  const crossed = crossedTag ? `Crossed ${kind.toLowerCase()}: ${unq(crossedTag[1])}` : null;
   const had = rowsByRelic.get(m[1] || m[2]);
   rowsByRelic.set(m[1] || m[2], {
-    tabs: [...(had?.tabs ?? []), ...(tab ? [tab] : [])], tracker: had?.tracker ?? unq(m[5]),
+    tabs: [...(had?.tabs ?? []), ...(tab ? [tab] : []), ...(crossed ? [crossed] : [])], tracker: had?.tracker ?? unq(m[5]),
     reminder: had?.reminder ?? (places.length ? places.join("; ") : null),
   });
 }

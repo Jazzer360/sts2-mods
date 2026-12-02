@@ -29,26 +29,6 @@ public sealed class PaelsTears : RelicProc
     }
 }
 
-/// <summary>
-/// Pocketwatch (ModifyHandDraw: 3 more cards at the start of your next turn when you played no more than its CardThreshold this
-/// turn; AfterCardPlayed counts each card its owner plays, auto-plays and each play of a replay included): the play that takes the
-/// count past the threshold gives that up (bad for you). Amount: cards played this turn (its counter); Data: the threshold.
-/// </summary>
-public sealed class Pocketwatch : RelicProc
-{
-    public override bool Harmful => true;
-    /// <summary>It doesn't flash: its counter (cards this turn) goes past the threshold.</summary>
-    public override ActedSeen Seen => ActedSeen.CounterPassedLimit;
-    public override string? LimitVar => "CardThreshold";
-    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play)
-    {
-        if (!Mine(play, owner)) return One(state);
-        var count = Amount(state, owner) + 1;
-        Set(state, owner, count, Data(state, owner));
-        return count == Data(state, owner) + 1 ? Fire(state, owner) : One(state);
-    }
-}
-
 /// <summary>PaelsEye.BeforeCardPlayed: while armed, the turn's first card you play (not an auto-play) gives up its extra turn (bad for you).</summary>
 public sealed class PaelsEye : RelicProc
 {
