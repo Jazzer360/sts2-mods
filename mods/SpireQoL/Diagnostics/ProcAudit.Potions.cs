@@ -140,6 +140,8 @@ public sealed partial class ProcAudit
             .OrderBy(differences => differences.Count).First();
         var note = branches!.Count > 1 ? $" (closest of {branches.Count} branches)" : "";
         issues.AddRange(best.Select(difference => difference + note));
+        // Each creature's powers against the simulation's range over the use's outcomes (decision #482), as a play's are.
+        issues.AddRange(PowerRangeDifferences(branches, record.Start!, record.After!, record.Ids!, record.AfterIds!, "after potion"));
         if (issues.Count > 0 && record.RanDuringPause != null)
         {
             ModEntry.Log.Detail($"[audit] [potion] {record.Name}: outcome not checked (another action ran during your choice: {record.RanDuringPause}: {string.Join("; ", issues)})");

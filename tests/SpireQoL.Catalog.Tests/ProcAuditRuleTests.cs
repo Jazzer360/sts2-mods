@@ -75,4 +75,37 @@ public class ProcAuditRuleTests
         Assert.DoesNotContain(ProcAudit.StateDifferences(predicted, after, none, none, predicted.You, drawn: null, what: "after play"),
             difference => difference.Contains("your HP", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void ThePowersAfterAPlayAreHeldToTheSimulationsRange()
+    {
+        // Each creature's powers after the play against the least and the most its simulation gave over its outcomes (decision #482): a wrong amount of a
+        // power the simulation runs (Aim) or changed is reported, an amount inside the range a roll could give isn't, and a change the simulation knows
+        // nothing of (a power with no model it didn't touch) is the explanation check's (PowerChangeIssues), not this one's.
+        var fight = new GameFight();
+        var enemy = fight.Combat.CreateCreature(MegaCrit.Sts2.Core.Models.ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Seapunk>().ToMutable(),
+            MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slot: null);
+        var ids = new Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> { [enemy] = 0 };
+        Assert.Null(SimModels.Get(PowerId.Confused.Name));
+        SimState Board(int aim, int vulnerable, int confused, int enemyHp = 30)
+        {
+            var state = new SimState { You = { Hp = 50 }, Enemies = { new SimEnemy { Id = 0, Name = "Seapunk", Hp = enemyHp } } };
+            state.You.Powers = state.You.Powers.With(PowerId.Aim, aim).With(PowerId.Confused, confused);
+            state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Vulnerable, vulnerable);
+            return state;
+        }
+        var start = Board(aim: 1, vulnerable: 0, confused: 1);
+        var branches = new[] { Board(aim: 2, vulnerable: 2, confused: 1), Board(aim: 4, vulnerable: 2, confused: 1) };
+        List<string> Differences(SimState after) => ProcAudit.PowerRangeDifferences(branches, start, after, ids, ids, what: "after play");
+        Assert.Empty(Differences(Board(aim: 3, vulnerable: 2, confused: 1)));
+        Assert.Contains("after play power: AimPower on you predicted 2 to 4, actual 5", Differences(Board(aim: 5, vulnerable: 2, confused: 1)));
+        Assert.Contains("after play power: VulnerablePower on Seapunk predicted 2, actual 1", Differences(Board(aim: 2, vulnerable: 1, confused: 1)));
+        Assert.Empty(Differences(Board(aim: 2, vulnerable: 2, confused: 3)));
+        // Your Thorns: held to the closest outcome by StateDifferences already, not twice.
+        var thorns = Board(aim: 2, vulnerable: 2, confused: 1);
+        thorns.You.Powers = thorns.You.Powers.With(PowerId.Thorns, amount: 3);
+        Assert.Empty(Differences(thorns));
+        // A creature dead after the play: its powers came off (not compared).
+        Assert.Empty(Differences(Board(aim: 2, vulnerable: 0, confused: 1, enemyHp: 0)));
+    }
 }

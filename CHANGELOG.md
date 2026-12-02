@@ -30,6 +30,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The play audit explains a power a play changes beside the ones its card applies by the play's own simulation (a shot's Impaled and Aim, an attack's count on Impaled, a block card's Stretch), where it named the Fool's powers; Ki Hop's draw on a replay's later plays follows your hits through Impaled as read from the game's code (nothing shown changes).
 - Mayhem is read from the game's code: with it, Intent Forecast's turns after your next turn's start stay unknown, as before (the card it plays then comes after a draw the forecast leaves out).
 - The play audit and the potion audit compare your HP after the play or the potion with the prediction, a play that wins the fight included.
+- The play audit and the potion audit hold each creature's powers after the play or the potion to the least and the most its prediction gave over its outcomes, so a power the prediction changes by the wrong amount (a shot's Aim, Stretch) is reported, where only which powers changed was checked.
 - A card made as a play wins the fight is counted in the fight's log as the game counts it (it joins no pile), and the play audit checks a winning play's created cards against the game's log.
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 

@@ -202,9 +202,84 @@ public sealed partial class ProcAudit
             .Where(difference => !(window.FightEnded && difference.StartsWith(Orbs, StringComparison.Ordinal) && SameKinds(pred, after))).ToList();
 
         var best = branches.Select(Diff).OrderBy(differences => differences.Count).First();
-        if (best.Count == 0) return;
         var note = branches.Count > 1 ? $" (closest of {branches.Count} branches)" : "";
         foreach (var difference in best) issues.Add(difference + note);
+        // Each creature's powers against the simulation's range over its outcomes (decision #482): by how much, beside which ones changed.
+        issues.AddRange(PowerRangeDifferences(branches, sim.FullStart ?? sim.Start, after, sim.Ids, afterIds, "after play"));
+    }
+
+    /// <summary>The powers StateDifferences holds to the closest outcome on you: Plating, Juggernaut, Thorns, Flame Barrier, Feel No Pain.</summary>
+    private static readonly IReadOnlySet<string> ComparedOnYou = new HashSet<string>
+    {
+        PowerId.Plating.Name, PowerId.Juggernaut.Name, PowerId.Thorns.Name, PowerId.FlameBarrier.Name, PowerId.FeelNoPain.Name,
+    };
+
+    /// <summary>The powers StateDifferences holds to the closest outcome on an enemy: Poison, Flutter.</summary>
+    private static readonly IReadOnlySet<string> ComparedOnEnemies = new HashSet<string> { PowerId.Poison.Name, PowerId.Flutter.Name };
+
+    /// <summary>
+    /// Each creature's powers after the play (or the potion) against its simulation's range over the outcomes right after it (decision #482): the least and
+    /// the most of each power's amount over the branches where the creature lives, a line for each amount the game left outside it ('<paramref name="what"/>
+    /// power: Name on who predicted least to most, actual n'). Both sides are read alike (SimReaders.Powers: the game's amounts, an instanced power's copies
+    /// summed), so a wrong simulated amount shows (Aim a shot spends, Stretch, any read model's). Held to it: a power the simulation runs a model for, and one
+    /// its outcomes changed from <paramref name="start"/>; a change to a power with no model the simulation didn't touch is the explanation check's
+    /// (PowerChangeIssues), which knows the play's code. Not compared: a creature dead after the play or in every outcome (its powers come off as it dies),
+    /// and Data (the models' own notes). What a roll decides is a branch, so it's inside the range; what the simulation doesn't follow (an auto-play, a pick
+    /// of yours, a cap, a branch not modelled) is skipped by the caller before this. The powers StateDifferences holds to the closest outcome already
+    /// (ComparedOnYou, ComparedOnEnemies) are left to it.
+    /// </summary>
+    internal static List<string> PowerRangeDifferences(IReadOnlyList<SimState> branches, SimState start, SimState after, IReadOnlyDictionary<Creature, int> ids,
+        IReadOnlyDictionary<Creature, int> afterIds, string what)
+    {
+        var differences = new List<string>();
+        void Compare(string who, PowerSet startPowers, IReadOnlyList<PowerSet> predicted, PowerSet actual, IReadOnlySet<string>? comparedAlready = null)
+        {
+            if (predicted.Count == 0) return;
+            var names = new List<PowerId>();
+            void Collect(PowerSet set)
+            {
+                foreach (var entry in set.Items) if (!names.Contains(entry.Name)) names.Add(entry.Name);
+            }
+            Collect(startPowers);
+            Collect(actual);
+            foreach (var set in predicted) Collect(set);
+            foreach (var name in names)
+            {
+                if (comparedAlready?.Contains(name.Name) == true) continue;
+                int least = int.MaxValue, most = int.MinValue;
+                foreach (var set in predicted) { least = Math.Min(least, set[name]); most = Math.Max(most, set[name]); }
+                var changed = least != startPowers[name] || most != startPowers[name];
+                if (SimModels.Get(name.Name) == null && !changed) continue;
+                var amount = actual[name];
+                if (amount >= least && amount <= most) continue;
+                differences.Add($"{what} power: {name.Name} on {who} predicted {(least == most ? $"{least}" : $"{least} to {most}")}, actual {amount}");
+            }
+        }
+        // You (alive after the play), and your Osty while he lives in every outcome and after.
+        if (after.You.Hp > 0)
+        {
+            var living = branches.Where(branch => branch.You.Hp > 0).ToList();
+            Compare("you", start.You.Powers, living.Select(branch => branch.You.Powers).ToList(), after.You.Powers, ComparedOnYou);
+            if (after.You.OstyHp > 0 && living.Count > 0 && living.All(branch => branch.You.OstyHp > 0))
+                Compare("Osty", start.You.OstyPowers, living.Select(branch => branch.You.OstyPowers).ToList(), after.You.OstyPowers);
+        }
+        // Each enemy, by its id before the play and after it.
+        foreach (var (creature, id) in ids)
+        {
+            if (!afterIds.TryGetValue(creature, out var afterId) || after.Enemy(afterId) is not { Hp: > 0 } actual || start.Enemy(id) is not { } before) continue;
+            var living = branches.Select(branch => branch.Enemy(id)).Where(enemy => enemy is { Hp: > 0 }).Select(enemy => enemy!.Powers).ToList();
+            Compare(before.Name, before.Powers, living, actual.Powers, ComparedOnEnemies);
+        }
+        // The living teammates, in player order (the state after the play reads the living ones only: SimAdapter.IsTeammate).
+        var teammates = start.Teammates.Select((teammate, index) => (Teammate: teammate, Index: index)).Where(entry => entry.Teammate.Hp > 0).ToList();
+        if (teammates.Count == after.Teammates.Count)
+            for (var i = 0; i < teammates.Count; i++)
+            {
+                var index = teammates[i].Index;
+                var living = branches.Where(branch => index < branch.Teammates.Count && branch.Teammates[index].Hp > 0).Select(branch => branch.Teammates[index].Powers).ToList();
+                if (after.Teammates[i].Hp > 0) Compare($"teammate {i + 1}", teammates[i].Teammate.Powers, living, after.Teammates[i].Powers);
+            }
+        return differences;
     }
 
     /// <summary>
