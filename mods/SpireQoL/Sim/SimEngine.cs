@@ -1789,7 +1789,12 @@ public static partial class SimEngine
     private static void Run(BranchSet branches, SimAction action)
     {
         if (action is CardResolvedAction || RunsAsTheFightEnds(action) || !AnyEnding(branches)) RunAction(branches, action);
-        else RunWhileFighting(branches, action);
+        else
+        {
+            // Cards made as the fight ends are logged, and nothing else (decision #473: CardPileCmd.AddGeneratedCardsToCombat).
+            if (action is CardEventAction { Event: CardEvent.Generated, LoggedAsTheFightEnds: true, YouMaySkip: false } made) MadeAsTheFightEnds(branches, made);
+            RunWhileFighting(branches, action);
+        }
     }
 
     /// <summary>
@@ -1814,6 +1819,10 @@ public static partial class SimEngine
         ["CreatureCmd.Damage"] = "the damage lands on the living targets with its hooks; CombatHistory.DamageReceived is logged only while the fight isn't ending",
         ["CreatureCmd.Kill"] = "the creature dies, its death told",
         ["CreatureCmd.LoseMaxHp"] = "CreatureCmd.Damage of the HP above the new max, then SetMaxHp",
+        // Decision #473: a card made then is in the fight's log and nowhere else (SimEngine.MadeAsTheFightEnds).
+        ["CardPileCmd.AddGeneratedCardsToCombat"] = "the fight's log has each card made (CombatHistory.CardGenerated), then CardPileCmd.Add returns (IsEnding) and Hook.AfterCardGeneratedForCombat reaches no one: no pile gets it, nothing hears it",
+        ["CardPileCmd.AddGeneratedCardToCombat"] = "it hands the card to AddGeneratedCardsToCombat",
+        ["CardPileCmd.AddToCombatAndPreview"] = "each card through AddGeneratedCardToCombat (for a living player), then its preview (the screen only)",
     };
 
     /// <summary>The action on the branches whose fight goes on (its own method: the fast path above captures nothing).</summary>

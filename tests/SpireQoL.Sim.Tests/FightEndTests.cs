@@ -243,6 +243,53 @@ public class FightEndTests
         Assert.Equal(1, SimEngine.HistoryCount(goesOn, Who.You, hurt));
     }
 
+    /// <summary>
+    /// CardPileCmd.AddGeneratedCardsToCombat logs the card made (CombatHistory.CardGenerated) before CardPileCmd.Add returns once the fight is ending
+    /// (both branches): a card the play makes after its kill of the last enemy joins no pile and nothing hears it, but the fight's log and the play's
+    /// count of cards made have it (Collision Course's Debris after its killing hit).
+    /// </summary>
+    [Fact]
+    public void ACardMadeAsTheFightEndsIsLoggedAndJoinsNothing()
+    {
+        var made = new HistoryQuery(HistoryKind.CardGenerated, HistoryScope.ThisTurn, HistoryWhose.Owner);
+        SimState Board(bool another)
+        {
+            var state = new SimState { Enemies = { Enemy(id: 0, hp: 5) }, History = new[] { made } };
+            if (another) state.Enemies.Add(Bystander(id: 1));
+            state.You.HandCount = 4;
+            return state;
+        }
+        static SimScript KillThenMake() => Play(Card("CollisionCourse"), target: 0, plays: 1, Attack(baseDamage: 10),
+            new CardEventAction(CardEvent.Generated, Count: 1) { JoinsHand = true, Card = new SimCard("Debris", SimCardType.Status), LoggedAsTheFightEnds = true });
+        var ended = Assert.Single(After(Board(another: false), KillThenMake()));
+        Assert.Equal(4, ended.You.HandCount);
+        Assert.Equal(1, SimEngine.HistoryCount(ended, Who.You, made));
+        Assert.Equal(1, ended.Fired[SimKeys.PlayEvent(CardEvent.Generated)]);
+        var goesOn = Assert.Single(After(Board(another: true), KillThenMake()));
+        Assert.Equal(5, goesOn.You.HandCount);
+        Assert.Equal(1, SimEngine.HistoryCount(goesOn, Who.You, made));
+        Assert.Equal(1, goesOn.Fired[SimKeys.PlayEvent(CardEvent.Generated)]);
+    }
+
+    /// <summary>
+    /// The same for a card a read model makes as the fight ends (Hook.AfterCardPlayed reaches every listener then): Music Box's copy of the Attack
+    /// that killed the last enemy is logged as made and joins no hand (its copy would exhaust as the turn ends), and its tab doesn't show.
+    /// </summary>
+    [Fact]
+    public void ACardAReadModelMakesAsTheFightEndsIsLoggedAndJoinsNothing()
+    {
+        var made = new HistoryQuery(HistoryKind.CardGenerated, HistoryScope.ThisTurn, HistoryWhose.Owner);
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 5) }, History = new[] { made } };
+        state.You.HandCount = 4;
+        state.You.Relics = state.You.Relics.With(RelicId.MusicBox, amount: 0, data: 0);
+        var ended = Assert.Single(After(state, Play(Card("StrikeSilent"), target: 0, plays: 1, Attack(baseDamage: 10))));
+        Assert.Equal(4, ended.You.HandCount);
+        Assert.Equal(0, ended.You.Fading);
+        Assert.Equal(1, SimEngine.HistoryCount(ended, Who.You, made));
+        Assert.Equal(1, ended.Fired[SimKeys.PlayEvent(CardEvent.Generated)]);
+        Assert.False(ended.Fired.Has(RelicId.MusicBox.Name));
+    }
+
     /// <summary>CreatureCmd.Kill has no guard of its own: Osty killed after the play's kill of the last enemy dies (Bone Shards' winning hit).</summary>
     [Fact]
     public void OstyKilledAsTheFightEndsDies()

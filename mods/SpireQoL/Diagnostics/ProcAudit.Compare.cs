@@ -13,6 +13,10 @@ namespace SpireQoL.Diagnostics;
 /// <summary>ProcAudit, part: A play's tabs against what the game did: procs, block, damage, draws and the rest of what the card itself does.</summary>
 public sealed partial class ProcAudit
 {
+    /// <summary>The simulated play of the card at the target it was played at (SimInputs.AimFor); null without one.</summary>
+    private static SimPlay? SimulatedPlay(Window window) =>
+        window.Prediction?.Sim is { } sim && sim.AimFor(window.Target) is { } aim && sim.PlayByTarget.TryGetValue(aim, out var play) ? play : null;
+
     /// <summary>The summons in a simulated play's actions, those under a condition too (the most it can make).</summary>
     private static int SummonsIn(IEnumerable<SimAction> actions) => SummonActions(actions).Count();
 
@@ -407,8 +411,9 @@ public sealed partial class ProcAudit
                 // range beyond: the budget would call them unexplained (a source read as a model explains only powers and summons: EffectsOf).
                 // A play that won the fight: CardPileCmd.AddGeneratedCardsToCombat logs the card made (History.CardGenerated) before its add, which
                 // returns without adding it once the fight is ending (CardPileCmd.Add: IsEnding), so the log has cards no pile got (Collision Course's
-                // Debris after its killing hit). The simulation makes none then (decision #301).
-                if (window.FightEnded && generated > made)
+                // Debris after its killing hit). The simulation logs them so too (decision #473), but for a make under a condition of the card's code or
+                // on its first play only, which it doesn't run once the fight is ending (TRACKER): not checked where the play has one.
+                if (window.FightEnded && generated > made && (SimulatedPlay(window) is not { } simulatedPlay || SimEngine.MakesUnloggedAsTheFightEnds(simulatedPlay)))
                     modelLines.Skip("unexplained created cards", FightEndedSkip + ": the game logs a card made before its add fails", $"{generated - made} more than the card's own {made}");
                 else if (!sourceOf.Values.Any(tab => tab.Kind == TabAmount.CardsMade)) Budget(Effect.Generate, "created cards", generated, made);
                 MadeByTabs(made);

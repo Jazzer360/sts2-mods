@@ -2469,6 +2469,7 @@ public static partial class SimAdapter
                 YouMaySkip = intoHand && MadeCards.YouMaySkip(make),
                 IntoHandOf = intoHand && player != creator ? player : null,
                 TakenBy = yours ? takenBy : Array.Empty<string>(), MadeCard = intoHand && yours ? madeCard : null,
+                LoggedAsTheFightEnds = true,
             });
         }
         return actions;

@@ -669,6 +669,13 @@ public sealed record CardEventAction(CardEvent Event, int Count) : SimAction
     /// profile (SimPlayer.MadeCards). Null: not known (it isn't followed into the pile).
     /// </summary>
     public string? MadeCard { get; init; }
+    /// <summary>
+    /// The cards are made through CardPileCmd.AddGeneratedCardsToCombat (AddGeneratedCardToCombat, AddToCombatAndPreview), which logs each one
+    /// (CombatHistory.CardGenerated) before CardPileCmd.Add returns once the fight is ending: made as the fight ends, they're in the fight's log and
+    /// nowhere else (decision #473). False: a command that returns at its start then (CardCmd.Transform, ForgeCmd.Forge), or not known.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LoggedAsTheFightEnds { get; init; }
 }
 
 /// <summary>

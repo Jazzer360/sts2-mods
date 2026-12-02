@@ -24,6 +24,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Withering Presence is read from the game's code: the Wither it puts into your hand and its tag are as before. Multiplayer: each teammate's copy counts their own cards, and the Wither a teammate's card completes goes into their hand.
 - Mayhem is read from the game's code: with it, Intent Forecast's turns after your next turn's start stay unknown, as before (the card it plays then comes after a draw the forecast leaves out).
 - The play audit and the potion audit compare your HP after the play or the potion with the prediction, a play that wins the fight included.
+- A card made as a play wins the fight is counted in the fight's log as the game counts it (it joins no pile), and the play audit checks a winning play's created cards against the game's log.
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed

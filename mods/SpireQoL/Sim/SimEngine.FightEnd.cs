@@ -73,6 +73,50 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// Cards made once the fight is ending (decision #473): CardPileCmd.AddGeneratedCardsToCombat logs each one (CombatHistory.CardGenerated, for its
+    /// creator) before CardPileCmd.Add returns at its start (IsEnding) and Hook.AfterCardGeneratedForCombat reaches no one (both branches). So no
+    /// pile gets it and nothing hears it, but the fight's log has it, and so does the play's count of the cards made into its player's piles (what the
+    /// play audit holds to the game's log). <paramref name="owner"/>: whose pile it was for; one made by someone else into the pile of the player whose
+    /// play is under way is that play's too.
+    /// </summary>
+    internal static void MadeAsTheFightEnds(SimState state, int creator, int owner, int count, SimCard? card)
+    {
+        var outerCard = state.EventCard;
+        state.EventCard = card;
+        for (var i = 0; i < count; i++)
+        {
+            CountEvent(state, CardEvent.Generated, creator);
+            if (creator != owner && owner == (state.CurrentPlay?.Owner ?? Who.You)) state.LogFired(SimKeys.PlayEvent(CardEvent.Generated));
+        }
+        state.EventCard = outerCard;
+    }
+
+    /// <summary>
+    /// The play makes cards the simulation doesn't log once the fight is ending (decision #473's open part): a make under a condition of the card's
+    /// code (WhenAction) or on its first play only (FirstPlayOnly), whose container doesn't run then, or one you may skip (its pick isn't followed).
+    /// </summary>
+    public static bool MakesUnloggedAsTheFightEnds(SimPlay play) => play.Body.Any(action => UnloggedAsTheFightEnds(action, nested: false));
+
+    private static bool UnloggedAsTheFightEnds(SimAction action, bool nested) => action switch
+    {
+        CardEventAction { Event: CardEvent.Generated, LoggedAsTheFightEnds: true } made => nested || made.YouMaySkip,
+        WhenAction whenAction => whenAction.Then.Any(inner => UnloggedAsTheFightEnds(inner, nested: true)),
+        FirstPlayOnly firstPlay => firstPlay.Actions.Concat(firstPlay.LaterPlays ?? Array.Empty<SimAction>()).Any(inner => UnloggedAsTheFightEnds(inner, nested: true)),
+        _ => false,
+    };
+
+    /// <summary>A play's cards made, on its branches whose fight is ending: logged only (<see cref="MadeAsTheFightEnds(SimState, int, int, int, SimCard?)"/>).</summary>
+    private static void MadeAsTheFightEnds(BranchSet branches, CardEventAction made)
+    {
+        foreach (var branch in branches.States)
+        {
+            if (!FightOver(branch) || made.FirstPlayOnly && branch.CurrentPlay is { PlayIndex: > 0 }) continue;
+            var creator = made.Player ?? branch.CurrentPlay?.Owner ?? Who.You;
+            MadeAsTheFightEnds(branch, creator, made.IntoHandOf ?? creator, CountOf(branch, made.CountFrom, made.Count), made.Card);
+        }
+    }
+
+    /// <summary>
     /// Runs <paramref name="step"/> on the branches whose fight goes on: one whose fight is ending (FightEnding) is set aside untouched, as the
     /// game's commands and combat hooks do nothing then, and kept after the others.
     /// </summary>

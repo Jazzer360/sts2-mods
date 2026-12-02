@@ -538,6 +538,12 @@ public sealed class ReadModel : SimModel
                 var guarded = runner;
                 runner = args => SimEngine.FightOver(args.State) ? One(args.State) : guarded(args);
             }
+            // A card made then is logged, and nothing else (decision #473: CardPileCmd.AddGeneratedCardsToCombat logs it before its add returns).
+            else if (MadeAsTheFightEnds(step) is { } logged)
+            {
+                var makes = runner;
+                runner = args => SimEngine.FightOver(args.State) ? logged(args) : makes(args);
+            }
             compiled.Add(new CompiledStep(step.When == null ? null : Compile(step.When), runner) { RemovesItself = step is RemovePowerStep { Powers: null } && Spec.Kind == ModelKind.Power });
         }
         return compiled.ToArray();
@@ -546,7 +552,7 @@ public sealed class ReadModel : SimModel
     /// <summary>
     /// The read steps whose game command returns at its start once the fight is ending (its IsEnding or IsOverOrEnding guard, decision #301), each
     /// with that command: FightEndTests read its guard on both branches. A step whose command has no such guard runs there as its command goes
-    /// (decision #469: SimEngine.CommandsFollowedAsTheFightEnds: a heal, max HP, a summon, a damage).
+    /// (decision #469: SimEngine.CommandsFollowedAsTheFightEnds: a heal, max HP, a summon, a damage; a card made, logged only: decision #473).
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> StoppedOnceTheFightEnds = new Dictionary<string, string>
     {
@@ -558,12 +564,65 @@ public sealed class ReadModel : SimModel
         [nameof(GainStarsStep)] = "PlayerCmd.GainStars",
         [nameof(ApplyPowerStep)] = "PowerCmd.Apply",
         [nameof(ChannelStep)] = "OrbCmd.Channel",
-        [nameof(MakeCopyStep)] = "CardPileCmd.AddGeneratedCardToCombat",
-        [nameof(MakeRandomInHandStep)] = "CardPileCmd.AddGeneratedCardToCombat",
-        [nameof(MakeIntoDrawStep)] = "CardPileCmd.AddGeneratedCardToCombat",
-        [nameof(MakeIntoHandStep)] = "CardPileCmd.AddToCombatAndPreview",
         [nameof(UpgradeCardStep)] = "CardCmd.Upgrade",
     };
+
+    /// <summary>
+    /// What a step that makes cards does once the fight is ending (decision #473): CardPileCmd.AddGeneratedCardToCombat (AddToCombatAndPreview's
+    /// for each card) logs each card it makes, then its add returns and Hook.AfterCardGeneratedForCombat reaches no one, so only the fight's log and
+    /// the play's count of cards made have them (SimEngine.MadeAsTheFightEnds). No tab: nothing the play does there shows. Null for a step that makes none.
+    /// </summary>
+    private Func<HookArgs, IEnumerable<SimState>>? MadeAsTheFightEnds(HookStep step)
+    {
+        switch (step)
+        {
+            case MakeCopyStep copy:
+                return args =>
+                {
+                    var card = copy.OfEventCard ? args.State.EventCard : args.Play?.Card;
+                    if (!copy.OfEventCard && args.Play == null) return One(args.State);
+                    if (card != null && copy.Ethereal && !card.Ethereal) card = card with { Ethereal = true };
+                    SimEngine.MadeAsTheFightEnds(args.State, creator: args.Owner, owner: args.Owner, count: 1, card);
+                    return One(args.State);
+                };
+            case MakeRandomInHandStep random:
+            {
+                var count = Compile(random.Count);
+                var card = new SimCard("", random.Type) { RandomClass = true };
+                return args =>
+                {
+                    SimEngine.MadeAsTheFightEnds(args.State, creator: args.Owner, owner: args.Owner, count: Math.Max(0, (int)count(in args)), card);
+                    return One(args.State);
+                };
+            }
+            case MakeIntoDrawStep make:
+            {
+                var into = Compile(make.For);
+                var card = new SimCard(make.Card, make.Type) { Tags = make.Tags.ToHashSet() };
+                return args =>
+                {
+                    var player = (int)into(in args);
+                    if (Who.IsPlayer(player)) SimEngine.MadeAsTheFightEnds(args.State, creator: make.ByOwner ? args.Owner : Who.None, owner: player, count: 1, card);
+                    return One(args.State);
+                };
+            }
+            case MakeIntoHandStep intoHand:
+            {
+                var into = Compile(intoHand.For);
+                var count = Compile(intoHand.Count);
+                var card = new SimCard(intoHand.Card, intoHand.Type) { Tags = intoHand.Tags.ToHashSet() };
+                return args =>
+                {
+                    var player = (int)into(in args);
+                    if (Who.IsPlayer(player))
+                        SimEngine.MadeAsTheFightEnds(args.State, creator: intoHand.ByOwner ? args.Owner : Who.None, owner: player, count: Math.Max(0, (int)count(in args)), card);
+                    return One(args.State);
+                };
+            }
+            default:
+                return null;
+        }
+    }
 
     /// <summary>The SimModel method a game hook is answered in (the card events' in AfterCardEvent, a power landing in AfterPowerApplied).</summary>
     public static string SimHookOf(HookName hook) => hook switch
