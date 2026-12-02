@@ -1413,12 +1413,6 @@ public sealed class SimState
     /// </summary>
     public (int Owner, PowerId Power, int Amount)? RemovedByItsHook;
     /// <summary>
-    /// A damage with several targets has dealt them all and its results' hooks are running, before its kills (decision #402: CreatureCmd.Damage kills
-    /// the killed after its results loop): the fight isn't ending yet, so what those hooks set off runs (Personal Hive's Dazed beside the last kill).
-    /// The engine's scratch: set and cleared inside the round.
-    /// </summary>
-    public bool KillsNotYetRun;
-    /// <summary>
     /// An enemy's hit is landing on every living player in turn (one CreatureCmd.Damage of them all): the players it kills, a death held back
     /// among them, are taken once every result is in (CreatureCmd.Kill after the results loop: the caller's SimEngine.PlayerDeaths), not as each
     /// player's damage ends. The engine's scratch: set and cleared around the hit.

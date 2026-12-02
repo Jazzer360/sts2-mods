@@ -2194,21 +2194,41 @@ public static partial class SimEngine
 
     /// <summary>
     /// CombatManager.IsEnding (IsCombatEnding): no primary enemy alive (one without a power whose OwnerIsSecondaryEnemy is true: Minion's) and no
-    /// listener's Hook.ShouldStopCombatFromEnding (Infested's, Stock's, Steam Eruption's: their deaths bring creatures in). An enemy that died during
-    /// its own move keeps its powers until the move is over (CreatureCmd.Kill removes them only when it isn't performing one), so they're asked too
-    /// (<paramref name="performer"/>).
+    /// listener's Hook.ShouldStopCombatFromEnding (Infested's, Stock's, Steam Eruption's: their deaths bring creatures in). The game asks the enemies'
+    /// HP (Creature.IsAlive), not their kills: an attack on every enemy that killed them all is ending the fight while its results' hooks run, as a
+    /// hit on the last one is. Hook.ShouldStopCombatFromEnding asks the powers of every creature in the fight (CombatState.IterateHookListeners): a
+    /// dead enemy's too while they're on it, until CreatureCmd.Kill takes them once the damage that killed it is over (<see cref="KillNotYetRun"/>),
+    /// and on beta to the end of a move it died during (<see cref="Listening"/>).
     /// </summary>
-    internal static bool FightEnding(SimState state, int? performer = null)
+    internal static bool FightEnding(SimState state)
     {
-        if (state.HeldOpenByTheDead || state.KillsNotYetRun) return false;
+        if (state.HeldOpenByTheDead) return false;
         foreach (var enemy in state.Enemies)
             if (enemy.Alive && !PowersOf(state, enemy.Id).Has(PowerId.Minion)) return false;
         foreach (var (model, owner) in Listeners(state))
             if (model.Overrides(nameof(SimModel.ShouldStopCombatFromEnding)) && model.ShouldStopCombatFromEnding(state, owner)) return false;
-        if (performer is { } id && state.Enemy(id) is { Alive: false })
-            foreach (var (model, owner) in ListenersWith(state, id))
-                if (owner == id && model.Overrides(nameof(SimModel.ShouldStopCombatFromEnding)) && model.ShouldStopCombatFromEnding(state, owner)) return false;
+        foreach (var enemy in state.Enemies)
+            if (KillNotYetRun(enemy) && !Listening(state, enemy, alsoDead: null) && DeadHoldsTheFightOpen(state, enemy)) return false;
         return true;
+    }
+
+    /// <summary>
+    /// A dead enemy whose CreatureCmd.Kill hasn't run yet (the damage that killed it is still going: SimEnemy.DeathHandled not set): its powers are
+    /// still on it.
+    /// </summary>
+    private static bool KillNotYetRun(SimEnemy enemy) => !enemy.Alive && enemy.StartedAlive && !enemy.DeathHandled;
+
+    /// <summary>
+    /// A dead enemy's powers or its monster answer ShouldStopCombatFromEnding (what it adds to the game's listeners, in their order), with no list
+    /// built: FightEnding is asked before most steps.
+    /// </summary>
+    private static bool DeadHoldsTheFightOpen(SimState state, SimEnemy enemy)
+    {
+        foreach (var entry in PowersOf(state, enemy.Id).Items)
+            if (SimModels.Get(entry.Name.Name) is { } model && model is not CardListener && model.Overrides(nameof(SimModel.ShouldStopCombatFromEnding))
+                && model.ShouldStopCombatFromEnding(state, enemy.Id)) return true;
+        return SimModels.Monster(enemy.Monster) is { } monster && monster.Overrides(nameof(SimModel.ShouldStopCombatFromEnding))
+            && monster.ShouldStopCombatFromEnding(state, enemy.Id);
     }
 
     /// <summary>
@@ -2580,7 +2600,7 @@ public static partial class SimEngine
         // stunned on the board, its move read is the stunned one (SimEnemy.MoveIsStunned: Bowlbug Rock's Dizzy), made as any move is.
         if (enemy.Stunned && !(enemy.MoveIsStunned && enemy.StunnedMove == null))
         {
-            if (enemy.StunnedMove is { } stunnedMove && !FightEnding(state, enemy.Id))
+            if (enemy.StunnedMove is { } stunnedMove && !FightEnding(state))
             {
                 var after = stunnedMove.Run(state, enemy.Id).ToList();
                 if (after.Count != 1 || !ReferenceEquals(after[0], state)) state.Unmodelled ??= $"{enemy.Name}'s stunned move branches, which the enemy turn doesn't follow";
@@ -2731,7 +2751,7 @@ public static partial class SimEngine
                 {
                     // The fight is ending (PowerCmd.Apply and the rest stop on CombatManager.IsEnding): no primary enemy alive and nothing
                     // holding the end back (Stock on the Axebot your Thorns killed during its attack: its next Axebot comes in).
-                    if (enemy.Move != null && FightEnding(state, enemy.Id)) return false;
+                    if (enemy.Move != null && FightEnding(state)) return false;
                     switch (action)
                     {
                         case MoveAttackAction moveAttackAction:

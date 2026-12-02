@@ -103,6 +103,54 @@ public class FightEndTests
         Assert.Equal(0, outcome.TakenMax);
     }
 
+    /// <summary>
+    /// Mighty Wings gives you 2 Strength for each powered hit that takes 30 or more off its target (its AfterDamageGiven: PowerCmd.Apply, which
+    /// returns once the fight is ending; DamageResult.TotalDamage leaves the overkill out). An attack on every enemy that kills them all is ending
+    /// the fight as its results loop tells its hooks (CombatManager.IsEnding asks the enemies' HP, not their kills), so no Strength comes; with a
+    /// third enemy left alive, the first's and the third's hits give 2 each.
+    /// </summary>
+    [Fact]
+    public void AnAttackOnEveryEnemyThatKillsThemAllEndsTheFightBeforeItsHooksAct()
+    {
+        static int StrengthAfter(params SimEnemy[] enemies)
+        {
+            var state = new SimState();
+            state.Enemies.AddRange(enemies);
+            state.You.Relics = state.You.Relics.With(RelicId.MightyWings, 0);
+            var after = Assert.Single(SimEngine.Run(state, Play(Card("Cleave"), target: Who.None, plays: 1, Attack(baseDamage: 30, mode: SimPlay.Target.All))).Branches);
+            Assert.Null(after.Unmodelled);
+            return after.You.Powers[PowerId.Strength];
+        }
+        Assert.Equal(0, StrengthAfter(Enemy(id: 0, hp: 30), Enemy(id: 1, hp: 20)));
+        Assert.Equal(4, StrengthAfter(Enemy(id: 0, hp: 30), Enemy(id: 1, hp: 20), Enemy(id: 2, hp: 50)));
+    }
+
+    /// <summary>
+    /// A dead enemy keeps its powers until CreatureCmd.Kill takes them, after the damage that killed it is over, and CombatState.IterateHookListeners
+    /// still lists them: an Infested Phrog Parasite at 0 HP holds the fight open (InfestedPower.ShouldStopCombatFromEnding) while its killing hit's
+    /// hooks run, so Mighty Wings' Strength lands, for one hit on it as for an attack on every enemy.
+    /// </summary>
+    [Fact]
+    public void ADeadEnemysPowersHoldTheFightOpenUntilItsKill()
+    {
+        static SimState Board()
+        {
+            var state = new SimState();
+            state.Enemies.Add(new SimEnemy { Id = 0, Name = "Phrog Parasite", Hp = 30, Powers = PowerSet.Empty.With(PowerId.Infested, amount: 1) });
+            state.You.Relics = state.You.Relics.With(RelicId.MightyWings, 0);
+            return state;
+        }
+        foreach (var mode in new[] { SimPlay.Target.Single, SimPlay.Target.All })
+        {
+            var outcome = SimEngine.Run(Board(), Play(Card("Strike"), target: 0, plays: 1, Attack(baseDamage: 30, mode: mode)));
+            Assert.All(outcome.Branches, after =>
+            {
+                Assert.False(after.Enemy(id: 0)!.Alive);
+                Assert.Equal(2, after.You.Powers[PowerId.Strength]);
+            });
+        }
+    }
+
     [Fact]
     public void ABoardWithNoEnemyIsNoFightThatEnded()
     {

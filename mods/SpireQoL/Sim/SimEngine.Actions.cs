@@ -1164,12 +1164,11 @@ public static partial class SimEngine
             state.DamagesRunning++;
             foreach (var id in ids)
                 if (state.Enemy(id) is { Alive: true }) HitDamage(state, dealer, id, at, deferred);
-            // The results' hooks and what they set off run before the kills, while the fight goes on (SimState.KillsNotYetRun).
-            state.KillsNotYetRun = true;
+            // The results' hooks and what they set off run before the kills. The fight is ending meanwhile if no primary enemy's HP is left and
+            // nothing holds it open (CombatManager.IsEnding asks their HP: SimEngine.FightEnding), the dead ones' powers still on them till their kills.
             TellDeferred(state, deferred);
             var told = Then(DrainPending(state), branch =>
             {
-                branch.KillsNotYetRun = false;
                 branch.DamagesRunning--;
                 AllyDeaths(branch);
                 return DrainPending(branch);
