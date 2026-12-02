@@ -49,6 +49,23 @@ public static class SimKeys
     /// <summary>The play log's entry for a source: "Name" for yours, "Name@id" for anyone else's (an enemy's is also under "Name").</summary>
     public static string Logged(string name, int? owner) => owner is { } id && id != Who.You ? Owned(name, id) : name;
 
+    /// <summary>
+    /// A branch's payouts' entry (SimState.Payouts) for a player no turn's end comes to (decision #487: the fight over as the players' turn would end, or
+    /// that player out of it): "!turn end" for you, "!turn end@id" for a teammate. A payout of the turn's end is neither given up nor set up there.
+    /// </summary>
+    public static string NoTurnEnd(int player) => Logged(NoTurnEndName, player);
+
+    private const string NoTurnEndName = "!turn end";
+
+    private static readonly ConcurrentDictionary<string, string> NotAtStakeNames = new();
+
+    /// <summary>
+    /// A branch's payouts' entry (SimState.Payouts) for a payout of the turn's end whose hook was asked once the fight was over (decision #487: Hailstorm's
+    /// damage took the last enemy's last HP before Orichalcum's block, a CreatureCmd.GainBlock that returns at its start then): "!" before its key. It's
+    /// neither given up nor set up there.
+    /// </summary>
+    public static string NotAtStake(string key) => NotAtStakeNames.GetOrAdd(key, plain => "!" + plain);
+
     private static readonly ConcurrentDictionary<(string Power, int Player), string> AimedNames = new();
 
     /// <summary>

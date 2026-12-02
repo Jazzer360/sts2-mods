@@ -62,6 +62,21 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// The players no turn's end comes to (decision #487), as the players' turn would end, kept in the branch (SimState.Payouts, SimKeys.NoTurnEnd):
+    /// every player where the fight is over (CombatManager's CheckWinCondition after the play ends the combat before EndPlayerTurnPhaseOne's
+    /// Hook.BeforeSideTurnEnd, both branches: decision #301), and a player out of the fight (dead: their relics and powers hear no hook). A payout of
+    /// the turn's end (decision #239: Orichalcum's block, Cloak Clasp's, Hailstorm's damage) is neither given up nor set up for them there
+    /// (ReadModel.PaidWhere), as a bonus of a next turn that doesn't come isn't (decision #483). One whose hook is asked once the turn's end has won the
+    /// fight is the same (ReadModel.TurnEnd: SimKeys.NotAtStake).
+    /// </summary>
+    private static void NoTurnEnds(SimState state)
+    {
+        var over = FightOver(state);
+        foreach (var player in state.PlayerIds)
+            if (over || state.Player(player) is not { Died: false, Hp: > 0 }) state.Payouts = state.Payouts.With(SimKeys.NoTurnEnd(player), 1);
+    }
+
+    /// <summary>
     /// The bonuses the players' next turn's start pays, judged on the turn's outcome (decision #483: ReadModel.PaysNextTurn, Pocketwatch's draws, Pael's
     /// Tears' energy, Pael's Eye's extra turn): each listener's for its owner, a player, worked out as the players' turn is over (after Hook.ShouldTakeExtraTurn's
     /// ask) and kept in the branch (SimState.Payouts), for its tab against ending the turn now.

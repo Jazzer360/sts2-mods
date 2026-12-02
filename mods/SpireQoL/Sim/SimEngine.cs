@@ -2252,6 +2252,8 @@ public static partial class SimEngine
     private static void EndOfTurn(BranchSet branches)
     {
         // No end of turn follows a fight that's over (decision #301: the turn loop ends the combat instead); one that ends during it stops there.
+        // Where none comes to a player, their payouts of the turn's end are neither given up nor set up (decision #487): a mark, no step of its own.
+        foreach (var branch in branches.States) NoTurnEnds(branch);
         if (AnyEnding(branches)) WhileFighting(branches, () => EndOfTurnSteps(branches));
         else EndOfTurnSteps(branches);
         branches.Do(branch =>

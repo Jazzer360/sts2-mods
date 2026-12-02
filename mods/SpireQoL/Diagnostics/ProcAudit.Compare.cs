@@ -175,7 +175,10 @@ public sealed partial class ProcAudit
             // the play, which the play can't show; the forecast check holds what it pays as the turn ends. Counted, not passed.
             if (SimModels.Get(name) is ReadModel { PaysWhereItsDecided: true })
             {
-                modelLines.Skip(otherTab.Crossed ? "given up" : "didn't fire", "a payout decided as your turn ends: the forecast check holds what it pays", name);
+                // A play that ended the fight: no turn's end came, and its tab is only where some outcome of the play didn't win (decision #487: a roll's).
+                modelLines.Skip(otherTab.Crossed ? "given up" : "didn't fire", window.FightEnded
+                    ? FightEndedSkip + ": a payout decided as your turn ends, shown for the outcomes that didn't end it"
+                    : "a payout decided as your turn ends: the forecast check holds what it pays", name);
                 continue;
             }
             if (otherTab.Crossed) continue;

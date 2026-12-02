@@ -241,6 +241,93 @@ public class BonusTabRowTests
         Assert.Equal(2, seen.Count);
     }
 
+    // ---- A play that wins the fight: no turn's end comes (CombatManager's CheckWinCondition after the play ends the combat, and
+    // EndPlayerTurnPhaseOne's Hook.BeforeSideTurnEnd is never reached: both branches, decision #301), so no payout of the turn's end is given up or
+    // set up there (decision #487), as no bonus of the next turn is (decision #483).
+
+    private static SimPlay KillingStrike(int damage = 6) => new()
+    {
+        Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, Hits = 1, HitDamage = { [1] = damage }, TargetId = 1, HandDelta = -1,
+    };
+
+    private static SimState LastEnemy(int hp, int hand, int block = 0)
+    {
+        var state = Board(block: block, hand: hand);
+        state.Enemies.RemoveAll(enemy => enemy.Id == 2);
+        state.Enemies[0].Hp = hp;
+        return state;
+    }
+
+    [Theory]
+    [InlineData("Orichalcum", "Block", 6)]
+    [InlineData("FakeOrichalcum", "Block", 3)]
+    [InlineData("CloakClasp", "Block", 1)]
+    [InlineData("ObsidianVice", "Damage", 1)]
+    public void APlayThatWinsTheFightGivesUpNoPayoutOfTheTurnsEnd(string relic, string value, int amount)
+    {
+        // Ending the turn now pays it (no block, four cards in hand); a Strike that takes the last enemy's last HP wins the fight first.
+        var state = LastEnemy(hp: 5, hand: 4).WithRelic(Who.You, RelicId.Of(relic), value, amount);
+        Assert.True(SimEngine.Run(state).PaidInEvery(relic, owner: null));
+        Assert.Null(Tab(TabsOf(state, KillingStrike()), relic));
+        // Your last card winning it: the same.
+        Assert.Null(Tab(TabsOf(LastEnemy(hp: 5, hand: 1).WithRelic(Who.You, RelicId.Of(relic), value, amount), KillingStrike()), relic));
+        // The same Strike on an enemy it doesn't kill: the hand relics' warning (a card fewer), none for Orichalcum (no block gained).
+        var lives = LastEnemy(hp: 50, hand: 4).WithRelic(Who.You, RelicId.Of(relic), value, amount);
+        Assert.Equal(relic is "CloakClasp" or "ObsidianVice" ? new SourceTab("proc:" + relic, Crossed: true) : null, Tab(TabsOf(lives, KillingStrike()), relic));
+    }
+
+    [Fact]
+    public void APlayThatWinsTheFightGivesUpNoHailstorm()
+    {
+        // A Frost in your one slot: ending now pays Hailstorm; a Strike that wins the fight comes before any turn's end.
+        var state = Defect(OrbKind.Frost);
+        state.Enemies.RemoveAll(enemy => enemy.Id == 2);
+        state.Enemies[0].Hp = 5;
+        Assert.True(SimEngine.Run(state).PaidInEvery(PowerId.Hailstorm.Name, owner: null));
+        Assert.Null(Tab(TabsOf(state, KillingStrike()), "HailstormPower"));
+    }
+
+    [Fact]
+    public void APlayThatWinsTheFightSetsUpNoPayoutOfTheTurnsEnd()
+    {
+        // Screaming Flagon pays on an empty hand: your last card emptying it sets it up, but not where it wins the fight.
+        var last = LastEnemy(hp: 5, hand: 1).WithRelic(Who.You, RelicId.ScreamingFlagon, "Damage", value: 20);
+        Assert.Null(Tab(TabsOf(last, KillingStrike()), "ScreamingFlagon"));
+        Assert.Equal(new SourceTab("proc:ScreamingFlagon", Crossed: false), Tab(TabsOf(LastEnemy(hp: 50, hand: 1).WithRelic(Who.You, RelicId.ScreamingFlagon, "Damage", value: 20), KillingStrike()), "ScreamingFlagon"));
+    }
+
+    [Fact]
+    public void APlayThatKillsYouGivesUpNoPayoutOfTheTurnsEnd()
+    {
+        // A card costing more HP than you have: you're out of the fight before your turn's end (a loss, or your relics deactivated), so Cloak Clasp's
+        // block for a card fewer is nothing you give up there.
+        var state = Board(hand: 4).WithRelic(Who.You, RelicId.CloakClasp, "Block", value: 1);
+        state.You.Hp = 3;
+        Assert.Null(Tab(TabsOf(state, new SimPlay { Name = "Bloodletting", HpCost = 5, HpCostTimes = 1, HandDelta = -1 }), "CloakClasp"));
+        // One that leaves you alive: the warning, a card fewer.
+        Assert.Equal(new SourceTab("proc:CloakClasp", Crossed: true), Tab(TabsOf(state, new SimPlay { Name = "Bloodletting", HpCost = 2, HpCostTimes = 1, HandDelta = -1 }), "CloakClasp"));
+    }
+
+    [Fact]
+    public void NoPayoutIsGivenUpWhereTheTurnsEndWinsTheFight()
+    {
+        // Hailstorm (a power: before the relics in the listener order) takes the last enemy's last HP in BeforeSideTurnEnd; Orichalcum's and Cloak
+        // Clasp's block after it is a CreatureCmd.GainBlock that returns at its start once the fight is ending. The Defend gives nothing up there.
+        var state = Defect(OrbKind.Frost).WithRelic(Who.You, RelicId.Orichalcum, "Block", value: 6).WithRelic(Who.You, RelicId.CloakClasp, "Block", value: 1);
+        state.Enemies.RemoveAll(enemy => enemy.Id == 2);
+        state.Enemies[0].Hp = 4;
+        var defend = Defend;
+        defend.HandDelta = -1;
+        var tabs = TabsOf(state, defend);
+        Assert.Null(Tab(tabs, "Orichalcum"));
+        Assert.Null(Tab(tabs, "CloakClasp"));
+        // An enemy Hailstorm doesn't kill: both warnings.
+        state.Enemies[0].Hp = 40;
+        tabs = TabsOf(state, defend);
+        Assert.True(Tab(tabs, "Orichalcum")?.Crossed);
+        Assert.True(Tab(tabs, "CloakClasp")?.Crossed);
+    }
+
     // ---- on generated boards: each end-of-turn payout's tab against what its code did as the turn ended
 
     /// <summary>The end-of-turn payouts given rows (decision #244), each with the value its code reads and that value.</summary>
@@ -270,6 +357,11 @@ public class BonusTabRowTests
                 state.You.Orbs = Enumerable.Range(0, random.Next(0, state.You.OrbCapacity + 1))
                     .Select(_ => new SimOrb { Kind = new[] { OrbKind.Frost, OrbKind.Lightning, OrbKind.Dark }[random.Next(3)], Passive = 2, Evoke = 5 }).ToList();
             }
+            // Sometimes an enemy a Strike can kill: the last one, a play that wins the fight (decision #487). Only where nothing of the turn's end deals
+            // damage (Hailstorm, Obsidian Vice, Screaming Flagon, orbs), so an enemy at 0 HP as the turn ended was the play's kill (WonByThePlay);
+            // NoPayoutIsGivenUpWhereTheTurnsEndWinsTheFight holds a win during the turn's end.
+            var damagesAtTheTurnsEnd = state.You.Powers.Has(PowerId.Hailstorm) || state.You.Relics.Has(RelicId.ObsidianVice) || state.You.Relics.Has(RelicId.ScreamingFlagon);
+            if (!damagesAtTheTurnsEnd && random.Next(3) == 0) state.Enemies[0].Hp = random.Next(3, 9);
             var play = random.Next(5) switch
             {
                 0 => new SimPlay { Name = "Defend", BlockGains = 1, BlockAmount = random.Next(2, 9) },
@@ -283,35 +375,47 @@ public class BonusTabRowTests
             var tabs = TabsOf(state, play);
             var now = SimEngine.Run(state);
             var after = SimEngine.Run(state, play);
+            // The Strike takes the last enemy's last HP: the fight is won before any turn's end, so no payout of it is judged (decision #487).
+            var wins = play.IsAttack && state.Enemies.Count == 1 && play.HitDamage[1] >= state.Enemies[0].Hp;
+            if (wins) seen.Add("won by the play");
             foreach (var source in state.You.Relics.Items.Select(relic => relic.Name.Name).Concat(state.You.Powers.Items.Select(power => power.Name.Name)))
             {
                 var expected = Expected(source, TabRowsFile.ShowsOf(source), now, after);
+                if (wins) Assert.Null(expected);
                 Assert.True(expected == Tab(tabs, source)?.Crossed, $"scenario {scenario}, {source}: expected {(expected == null ? "no tab" : expected.Value ? "crossed" : "plain")}, shown {Tab(tabs, source)}");
                 if (expected is { } crossed) seen.Add($"{source} {(crossed ? "crossed" : "plain")}");
             }
         }
         // Every direction each row shows came up.
-        foreach (var direction in new[] { "Orichalcum crossed", "FakeOrichalcum crossed", "CloakClasp crossed", "ObsidianVice crossed", "ScreamingFlagon plain", "HailstormPower plain", "HailstormPower crossed" })
+        foreach (var direction in new[] { "Orichalcum crossed", "FakeOrichalcum crossed", "CloakClasp crossed", "ObsidianVice crossed", "ScreamingFlagon plain", "HailstormPower plain", "HailstormPower crossed", "won by the play" })
             Assert.Contains(direction, seen);
     }
+
+    /// <summary>Every enemy at 0 HP as your turn's end was over (SimEnemy.HpAtTurnEnd): on these boards, the play won the fight (nothing of the turn's end kills).</summary>
+    private static bool WonByThePlay(SimState branch) => branch.Enemies.All(enemy => enemy.HpAtTurnEnd <= 0);
 
     /// <summary>
     /// A payout's tab from what its code did as the turn ended (its flash, and what it logged it gave), ending the turn now against after the play, as
     /// its row shows it: crossed where ending now pays in every outcome and the play pays nothing (or less) in some; plain where ending now doesn't
-    /// pay in every outcome and the play pays in every one; null for no tab.
+    /// pay in every outcome and the play pays in every one; null for no tab. A branch whose fight the play won comes to no turn's end and
+    /// gives nothing up (decision #487): paid, and no change.
     /// </summary>
     private static bool? Expected(string source, TabShows shows, SimOutcome now, SimOutcome after)
     {
-        bool Paid(SimState branch) => branch.FlashedAny.Has(source);
+        bool Paid(SimState branch) => WonByThePlay(branch) || branch.FlashedAny.Has(source);
         int Amount(SimState branch) => branch.FiredAny.DataOf(source);
         if (now.InEvery(Paid))
         {
-            var least = now.Branches.Min(Amount);
-            var crossed = ((shows & TabShows.GivesUp) != 0 && !after.InEvery(Paid)) || ((shows & TabShows.Reduces) != 0 && !after.InEvery(branch => Paid(branch) && Amount(branch) >= least));
+            var counted = now.Branches.Where(branch => !WonByThePlay(branch)).ToList();
+            var least = counted.Count == 0 ? 0 : counted.Min(Amount);
+            bool GivesUp(SimState branch) => !WonByThePlay(branch) && !Paid(branch);
+            bool Reduces(SimState branch) => !WonByThePlay(branch) && (!Paid(branch) || Amount(branch) < least);
+            var crossed = ((shows & TabShows.GivesUp) != 0 && after.Branches.Any(GivesUp)) || ((shows & TabShows.Reduces) != 0 && after.Branches.Any(Reduces));
             return crossed ? true : null;
         }
         // Plain where every outcome pays; where only some do, plain too for a row that shows a bonus by chance (decision #249: chances on here).
-        var setsUp = (shows & TabShows.SetsUpByChance) != 0 ? after.Branches.Any(Paid) : after.InEvery(Paid);
+        bool SetsUp(SimState branch) => !WonByThePlay(branch) && Paid(branch);
+        var setsUp = (shows & TabShows.SetsUpByChance) != 0 ? after.Branches.Any(SetsUp) : after.InEvery(SetsUp);
         return (shows & TabShows.SetsUp) != 0 && setsUp ? false : null;
     }
 }

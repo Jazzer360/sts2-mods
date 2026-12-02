@@ -1202,17 +1202,22 @@ public sealed class ReadModel : SimModel
     {
         if (owner != Who.You) return null;
         var key = PaidKey(owner);
-        // A bonus of the next turn's start (decision #483) where no next turn comes (the fight over, its owner dead): nothing to give up or set up there.
-        var nextTurn = PaysNextTurn;
-        bool NoNextTurn(SimState branch) => nextTurn && (SimEngine.FightOver(branch) || branch.Player(owner) is not { Died: false, Hp: > 0 });
-        bool Paid(SimState branch) => branch.Payouts.Has(key) || NoNextTurn(branch);
+        // Where its turn doesn't come, nothing to give up or set up: a bonus of the next turn's start (decision #483) where no next turn comes (the fight
+        // over, its owner dead); a payout of the turn's end where no turn's end comes to its owner (decision #487: the fight won before it, its owner
+        // dead, SimEngine.NoTurnEnds) or where its hook is asked once the turn's end has won the fight (SimKeys.NotAtStake).
+        var noTurnEnd = SimKeys.NoTurnEnd(owner);
+        var notAtStake = SimKeys.NotAtStake(key);
+        bool NoTurn(SimState branch) => PaysNextTurn
+            ? SimEngine.FightOver(branch) || branch.Player(owner) is not { Died: false, Hp: > 0 }
+            : branch.Payouts.Has(noTurnEnd) || branch.Payouts.Has(notAtStake);
+        bool Paid(SimState branch) => branch.Payouts.Has(key) || NoTurn(branch);
         if (!now.InEvery(Paid))
             return new OutcomeRule(Harmful: false, outcome => outcome.InEvery(Paid), InPlay: false,
-                Change: branch => Paid(branch) && !NoNextTurn(branch) ? TabShows.SetsUp : TabShows.None);
-        var least = now.Branches.Count == 0 ? 0 : now.Branches.Min(branch => NoNextTurn(branch) ? int.MaxValue : branch.Payouts.DataOf(key));
+                Change: branch => Paid(branch) && !NoTurn(branch) ? TabShows.SetsUp : TabShows.None);
+        var least = now.Branches.Count == 0 ? 0 : now.Branches.Min(branch => NoTurn(branch) ? int.MaxValue : branch.Payouts.DataOf(key));
         if (least == int.MaxValue) least = 0;
         return new OutcomeRule(Harmful: true, outcome => !outcome.InEvery(Paid), branch => !Paid(branch), InPlay: false,
-            Change: branch => NoNextTurn(branch) ? TabShows.None : !Paid(branch) ? TabShows.GivesUp | TabShows.Reduces
+            Change: branch => NoTurn(branch) ? TabShows.None : !Paid(branch) ? TabShows.GivesUp | TabShows.Reduces
                 : branch.Payouts.DataOf(key) < least ? TabShows.Reduces : TabShows.None);
     }
 
@@ -1296,7 +1301,11 @@ public sealed class ReadModel : SimModel
         var args = new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay };
         // A payout decided where it's paid (Parrying Shield's block as your turn ends): whether its condition holds here, kept in the branch for the
         // tab judged on how the turn ends (decision #239). Its tests are asked as the hook starts, before any of its steps.
-        if (_paidWhere.TryGetValue(hook, out var payouts))
+        // Asked once an earlier listener's damage won the fight (Hailstorm's before Orichalcum's, in the same Hook.BeforeSideTurnEnd: its listeners are
+        // asked to the end), what it gives comes to nothing (CreatureCmd.GainBlock returns at its start once the fight is ending): not at stake (decision #487).
+        if (_paidWhere.TryGetValue(hook, out var payouts) && SimEngine.FightOver(state))
+            state.Payouts = state.Payouts.With(SimKeys.NotAtStake(PaidKey(owner)), 1);
+        else if (payouts != null)
         {
             var asked = args with { Hook = hook };
             foreach (var (condition, amount) in payouts)
