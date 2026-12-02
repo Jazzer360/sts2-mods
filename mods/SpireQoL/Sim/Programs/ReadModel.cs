@@ -2360,7 +2360,8 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
-            // Its owner's cards of a type afflicted, or an affliction taken off them all (a loop over their cards: Smoggy's, decision #475).
+            // Its owner's cards of a type or every one afflicted, or an affliction taken off them all (a loop over their cards: Smoggy's, decision #475;
+            // Hex's, Ringing's and Tangled's, decision #478).
             case AfflictCardsStep afflict:
             {
                 var (affliction, type) = (afflict.Affliction, afflict.Type);
@@ -3064,8 +3065,10 @@ public sealed class ReadModel : SimModel
             {
                 // The card played's affliction, by the simulator's name for its class (SimCard.Affliction).
                 var affliction = Enum.TryParse<SimAffliction>(named, out var parsed) ? parsed : throw new InvalidOperationException($"{Name}: no affliction {named}");
-                // A card played or auto-played, as the simulation has it: a loop of a model's code may have afflicted its owner's cards (decision #475).
-                return (in HookArgs args) => (IsCostHook(args.Hook) ? args.Costed?.Card.Affliction : args.Play is { } play ? SimEngine.AfflictionOf(args.State, play.Owner, play.Card) : null) == affliction ? 1m : 0m;
+                // A card played, auto-played or costed, as the simulation has it: a loop of a model's code may have afflicted its owner's cards (decisions
+                // #475, #478: Tangled's Entangled Attacks cost more once it's applied).
+                return (in HookArgs args) => (IsCostHook(args.Hook) ? args.Costed is { } costed ? SimEngine.AfflictionOf(args.State, costed.Owner, costed.Card) : null
+                    : args.Play is { } play ? SimEngine.AfflictionOf(args.State, play.Owner, play.Card) : null) == affliction ? 1m : 0m;
             }
             case HookFact.CardIs:
                 // The card played (a play hook's: cardPlay.Card is Soul), or the event's card; a card made at random has a class only its roll knows.

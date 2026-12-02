@@ -68,8 +68,11 @@ public static class SimKeys
     public static string PerCreature(string model, string data, int creature) =>
         PerCreatureNames.GetOrAdd((model, data, creature), key => key.Model + "." + key.Data + ">" + key.Creature);
 
-    /// <summary>The card types a loop of a model's code can afflict its owner's cards of (decision #475: SimEngine.AfflictCards), every one but None.</summary>
-    public static readonly IReadOnlyList<SimCardType> AfflictableTypes = Enum.GetValues<SimCardType>().Where(type => type != SimCardType.None).ToArray();
+    /// <summary>
+    /// The card types a loop of a model's code can afflict its owner's cards of (decision #475: SimEngine.AfflictCards), each a mark of its own: every
+    /// one, None among them, which a loop over every card marks alone (decision #478: a card of a type the simulator doesn't name, a Quest).
+    /// </summary>
+    public static readonly IReadOnlyList<SimCardType> AfflictableTypes = Enum.GetValues<SimCardType>();
 
     private static readonly string[] AfflictedNames = Enum.GetValues<SimCardType>().Select(type => "Afflicted:" + type).ToArray();
 

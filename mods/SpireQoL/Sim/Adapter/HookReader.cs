@@ -2199,9 +2199,11 @@ public static class HookReader
                     if (loop.Items is { } appliedItems && AppliedOnTeammates(appliedItems) is { } applied && loop.Body is [CommandStep { Command.FullName: "PowerCmd.Remove" } removeApplied]
                         && removeApplied.Values is [var removedApplied] && StepValues.IsEach(Unstored(removedApplied)) && removeApplied.Condition is null or { IsAlways: true })
                         return new HookStep[] { new RemoveAppliedStep(applied.Power, HookItems.Teammates, applied.By) { When = Condition(step.Condition) } };
-                    // A loop over its owner's cards (base.Owner.Player.PlayerCombatState.AllCards, through a null-conditional chain or not: every pile's)
-                    // afflicting each of a type that has none, or taking an affliction off each that has it (Smoggy's, decision #475).
-                    if (loop.Items is { } ownersCards && IsOwnersCards(ownersCards) && OwnersCardsStep(loop.Body) is { } cardsStep)
+                    // A loop over its owner's cards (base.Owner.Player.PlayerCombatState.AllCards, through a null-conditional chain or not: every pile's),
+                    // or a Where of them, afflicting each of a type or every one that has none, or taking an affliction off each that has it (Smoggy's,
+                    // decision #475; Hex's, Ringing's and Tangled's, decision #478).
+                    if (loop.Items is { } ownersCards && OwnersCardsFilter(ownersCards) is var (isOwnersCards, cardsFilter) && isOwnersCards
+                        && OwnersCardsStep(loop.Body, cardsFilter) is { } cardsStep)
                         return new[] { cardsStep with { When = Condition(step.Condition) } };
                     // A loop over the fight's players or its hittable enemies (foreach): its body once for each, the item Each inside it.
                     if (loop.Items is { } items && ItemsOf(items) is { } over)
@@ -2298,14 +2300,35 @@ public static class HookReader
         }
 
         /// <summary>
-        /// A loop's body over its owner's cards that the simulator follows as one step (decision #475): CardCmd.Afflict&lt;T&gt;(each, amount) on the item
-        /// being of a type and having no affliction (AfflictCardsStep), or CardCmd.ClearAffliction(each) on the item's affliction being a class
-        /// (ClearAfflictionsStep), the affliction one the simulator names (SimAffliction). Null for any other body.
+        /// Its owner's cards (IsOwnersCards), with no filter, or a Where of them (Where(base.Owner.Player.PlayerCombatState.AllCards, c =&gt; c.Type ==
+        /// CardType.Attack): Tangled's, a ToList of it or not), with the filter's lambda; (false, null) for any other items.
         /// </summary>
-        private HookStep? OwnersCardsStep(IReadOnlyList<ProgramStep> body)
+        private static (bool IsOwnersCards, LambdaValue? Filter) OwnersCardsFilter(ProgramValue items)
         {
-            if (body is not [CommandStep { Values: [var card, ..] } command] || Unstored(card) is not NamedValue { Name: "each" }
-                || command.Condition is not { Terms: [var only] }) return null;
+            if (IsOwnersCards(items)) return (true, null);
+            var unstored = Unstored(items);
+            if (unstored is QueryValue { Type: "Enumerable", Name: "ToList", Arguments: [var listed] }) unstored = Unstored(listed);
+            return unstored is QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var cards, LambdaValue filter] } && IsOwnersCards(cards) ? (true, filter) : (false, null);
+        }
+
+        /// <summary>
+        /// A loop's body over its owner's cards that the simulator follows as one step (decisions #475, #478): CardCmd.Afflict&lt;T&gt;(each, amount) on
+        /// the item being of a type or of any, having no affliction (AfflictCardsStep), or CardCmd.ClearAffliction(each) on the item's affliction being a
+        /// class (ClearAfflictionsStep), the affliction one the simulator names (SimAffliction). The tests are the command's and the Where's it goes over
+        /// (<paramref name="filter"/>, asked of the item), together. An Afflict with no test of the item having none reads the same where the affliction
+        /// can't stack (CardCmd.Afflict's AfflictionModel.CanAfflict refuses a card with one: AfflictedAsTheyAre). Null for any other body.
+        /// </summary>
+        private HookStep? OwnersCardsStep(IReadOnlyList<ProgramStep> body, LambdaValue? filter)
+        {
+            if (body is not [CommandStep { Values: [var card, ..] } command] || Unstored(card) is not NamedValue { Name: "each" }) return null;
+            var tests = new List<ConditionLiteral>();
+            foreach (var condition in new[] { command.Condition, filter?.Applied(new NamedValue(LambdaValue.LoopItem)) })
+            {
+                if (condition == null || condition.IsAlways) continue;
+                if (condition is not { Terms: [var only] }) return null;
+                // x != null holding reads as x (a type test's isinst: c.Affliction is Entangled).
+                tests.AddRange(only.Select(literal => literal.Test is CompareValue { Op: Comparison.NotEqual, Left: var tested, Right: NullValue } ? literal with { Test = tested } : literal));
+            }
             static bool IsEachCard(ProgramValue value) => Unstored(value) is NamedValue { Name: "each" };
             SimAffliction Affliction(string name) => Enum.TryParse<SimAffliction>(name, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
                 ? affliction : throw new Gap(ReaderCapability.CardFacts, $"gap: an affliction {name} the simulator doesn't name");
@@ -2315,12 +2338,12 @@ public static class HookReader
                 {
                     SimCardType? type = null;
                     var noneYet = false;
-                    foreach (var literal in only)
+                    foreach (var literal in tests)
                         switch (literal)
                         {
                             // each.Type == T, or each.Type != T not holding.
                             case { Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: { } typeOf }, Right: ConstantValue typeValue } typeTest }
-                                when literal.Holds == (typeTest.Op == Comparison.Equal) && IsEachCard(typeOf)
+                                when type == null && literal.Holds == (typeTest.Op == Comparison.Equal) && IsEachCard(typeOf)
                                 && EnumName(_type.Assembly, "CardType", typeValue.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) && parsed != SimCardType.None:
                                 type = parsed;
                                 break;
@@ -2330,14 +2353,31 @@ public static class HookReader
                             default:
                                 return null;
                         }
-                    return type is { } each && noneYet ? new AfflictCardsStep(Affliction(afflicted), each) : null;
+                    AfflictedAsTheyAre(afflicted, noneYet);
+                    return new AfflictCardsStep(Affliction(afflicted), type);
                 }
                 case "CardCmd.ClearAffliction" when command.Values.Count == 1
-                    && only is [{ Holds: true, Test: QueryValue { Name: "is", Of: QueryValue { Name: "Affliction", Of: { } clearedOf }, Type: var cleared } }] && IsEachCard(clearedOf):
+                    && tests is [{ Holds: true, Test: QueryValue { Name: "is", Of: QueryValue { Name: "Affliction", Of: { } clearedOf }, Type: var cleared } }] && IsEachCard(clearedOf):
                     return new ClearAfflictionsStep(Affliction(cleared));
                 default:
                     return null;
             }
+        }
+
+        /// <summary>
+        /// CardCmd.Afflict's own tests of a card (AfflictionModel.CanAfflict, both branches), read from the affliction's class: a class that limits the cards
+        /// it afflicts (its own CanAfflict, CanAfflictCardType or CanAfflictUnplayableCards: Tainted's Skills alone) is a gap, as the marks a loop sets cover
+        /// every card of a type; and where the loop doesn't test the card having none (<paramref name="noneTested"/>), one that stacks (its IsStackable:
+        /// a card already afflicted with it gains its amount) is a gap. Any other refuses every card with an affliction, as a test of having none does.
+        /// </summary>
+        private void AfflictedAsTheyAre(string affliction, bool noneTested)
+        {
+            var afflictionType = Afflictions(_type.Assembly.GetTypes()).FirstOrDefault(candidate => candidate.Name == affliction)
+                ?? throw new Gap(ReaderCapability.CardFacts, $"gap: an affliction {affliction} whose class isn't found");
+            var own = afflictionType.GetMethods(Declared).Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
+            if (own.Overlaps(new[] { "CanAfflict", "CanAfflictCardType", "get_CanAfflictUnplayableCards" }))
+                throw new Gap(ReaderCapability.CardFacts, $"gap: {affliction} limits the cards it afflicts");
+            if (!noneTested && own.Contains("get_IsStackable")) throw new Gap(ReaderCapability.CardFacts, $"gap: {affliction} stacks on a card that has it");
         }
 
         /// <summary>The steps of this hook's body that tell a hook a list a kill went over, taken by that kill's step (TellsOf).</summary>

@@ -66,12 +66,6 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "RingingPower",
-    "Why": "RingingPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterApplied: gap: a loop)",
-    "ActsForAnEnemy": true,
-    "ForecastIgnores": true
-  },
-  {
     "Name": "ShowOffPower",
     "Why": "ShowOffPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterDeath: gap: changes a game object outside a command (ShowOff.IncreaseAim))",
     "ActsForAnEnemy": true,
@@ -86,11 +80,5 @@
     "Name": "SynchronizePower",
     "Why": "SynchronizePower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterPowerAmountChanged: gap: FocusPower applied by someone else)",
     "ActsForAnEnemy": true
-  },
-  {
-    "Name": "TangledPower",
-    "Why": "TangledPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterApplied: gap: a loop)",
-    "ActsForAnEnemy": true,
-    "ForecastIgnores": true
   }
 ]

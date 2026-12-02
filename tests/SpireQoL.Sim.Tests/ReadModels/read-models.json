@@ -47047,6 +47047,129 @@
     "HelpsOwner": false
   },
   {
+    "Name": "RingingPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterApplied",
+        "Steps": [
+          {
+            "$kind": "AfflictCardsStep",
+            "Affliction": "Ringing"
+          }
+        ]
+      },
+      {
+        "Hook": "AfterRemoved",
+        "Steps": [
+          {
+            "$kind": "ClearAfflictionsStep",
+            "Affliction": "Ringing"
+          }
+        ]
+      },
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__6.MoveNext:0022",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__6.MoveNext:0022",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ShouldPlay",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "RingingPower.ShouldPlay:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "RingingPower.ShouldPlay:0020",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardAffliction",
+                    "Of": "Ringing"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookMath",
+                "Operation": "Equal",
+                "Left": {
+                  "$kind": "HookHistory",
+                  "Query": {
+                    "Kind": "CardPlayStarted",
+                    "Scope": "ThisTurn",
+                    "Whose": "Owner",
+                    "Details": "None",
+                    "CardType": "None",
+                    "PerCardPlay": false,
+                    "ExceptThisPlay": false
+                  },
+                  "Any": true
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 0
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "RippleBasin",
     "Kind": "Relic",
     "Hooks": [
@@ -57693,6 +57816,167 @@
               "Value": {
                 "$kind": "HookFactValue",
                 "Fact": "Amount"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "TangledPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterApplied",
+        "Steps": [
+          {
+            "$kind": "AfflictCardsStep",
+            "Affliction": "Entangled",
+            "Type": "Attack"
+          }
+        ]
+      },
+      {
+        "Hook": "AfterRemoved",
+        "Steps": [
+          {
+            "$kind": "ClearAfflictionsStep",
+            "Affliction": "Entangled"
+          }
+        ]
+      },
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__8.MoveNext:0022",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__8.MoveNext:0022",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "TryModifyEnergyCostInCombat",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "TangledPower.TryModifyEnergyCostInCombat:000B",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardAffliction",
+                      "Of": "Entangled"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "TangledPower.TryModifyEnergyCostInCombat:001E",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "EventIsOwners"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "CostSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookMath",
+                "Operation": "Add",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CostSoFar"
+                },
+                "Right": {
+                  "$kind": "HookFactValue",
+                  "Fact": "Amount"
+                }
+              }
+            }
+          ]
+        },
+        "Modifies": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "TangledPower.TryModifyEnergyCostInCombat:000B",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardAffliction",
+                      "Of": "Entangled"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "TangledPower.TryModifyEnergyCostInCombat:001E",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "EventIsOwners"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
               }
             }
           ]

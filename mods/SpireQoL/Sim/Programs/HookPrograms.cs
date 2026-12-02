@@ -1108,11 +1108,12 @@ public sealed record UpgradeCardStep : HookStep;
 public sealed record UpgradeRandomInHandStep(HookValue Count) : HookStep;
 
 /// <summary>
-/// CardCmd.Afflict of each of its owner's cards (a loop over PlayerCombatState.AllCards, every pile's) of a type with no affliction (Smoggy's Smog on
-/// its owner's Skills, decision #475): every card of theirs of that type with none then has it (SimEngine.AfflictCards), what a card's affliction reads.
-/// Nothing for an owner with no player.
+/// CardCmd.Afflict of each of its owner's cards (a loop over PlayerCombatState.AllCards, every pile's, or a Where of them) of a type with no affliction
+/// (Smoggy's Smog on its owner's Skills, decision #475; Tangled's Entangled on their Attacks), or of every one with none where <see cref="Type"/> is null
+/// (Hex's Hexed, Ringing's Ringing: decision #478): every card of theirs it covers with none then has it (SimEngine.AfflictCards), what a card's
+/// affliction reads. Nothing for an owner with no player.
 /// </summary>
-public sealed record AfflictCardsStep(SimAffliction Affliction, SimCardType Type) : HookStep;
+public sealed record AfflictCardsStep(SimAffliction Affliction, SimCardType? Type) : HookStep;
 
 /// <summary>
 /// CardCmd.ClearAffliction of each of its owner's cards with an affliction (a loop over PlayerCombatState.AllCards: Smoggy's Smog as its owner's turn

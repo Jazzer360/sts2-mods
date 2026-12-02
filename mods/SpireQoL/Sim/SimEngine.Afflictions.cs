@@ -5,16 +5,21 @@ namespace SpireQoL.Sim;
 public static partial class SimEngine
 {
     /// <summary>
-    /// CardCmd.Afflict of each of a player's cards of a type with no affliction (a loop over PlayerCombatState.AllCards: Smoggy's Smog on their Skills):
-    /// every card of theirs of that type with none then has it, kept on the player as one mark per type (SimKeys.CardsAfflicted, in their fields), what
-    /// a card's affliction reads (AfflictionOf). Cards of that type already marked keep the affliction they have. Nothing for a creature with no player.
+    /// CardCmd.Afflict of each of a player's cards of a type with no affliction (a loop over PlayerCombatState.AllCards: Smoggy's Smog on their Skills,
+    /// Tangled's Entangled on their Attacks), or of every card with none where <paramref name="type"/> is null (Hex's Hexed, Ringing's Ringing: decision
+    /// #478): every card of theirs it covers with none then has it, kept on the player as one mark per type (SimKeys.CardsAfflicted, in their fields; a
+    /// card of a type the simulator doesn't name has the None mark, which only a loop over every card sets), what a card's affliction reads
+    /// (AfflictionOf). Cards of a type already marked keep the affliction they have. Nothing for a creature with no player.
     /// </summary>
-    internal static void AfflictCards(SimState state, int player, SimAffliction affliction, SimCardType type)
+    internal static void AfflictCards(SimState state, int player, SimAffliction affliction, SimCardType? type)
     {
         if (!Who.IsPlayer(player) || state.Player(player) == null) return;
-        var key = SimKeys.CardsAfflicted(type);
-        if (FieldsOf(state, player)[key] != 0) return;
-        SetField(state, player, key, (int)affliction);
+        foreach (var each in SimKeys.AfflictableTypes)
+        {
+            if (type is { } only && each != only) continue;
+            var key = SimKeys.CardsAfflicted(each);
+            if (FieldsOf(state, player)[key] == 0) SetField(state, player, key, (int)affliction);
+        }
     }
 
     /// <summary>
@@ -31,7 +36,7 @@ public static partial class SimEngine
 
     /// <summary>
     /// A player's card's affliction as the simulation has it (decision #475): its own as read, unless a loop took that one off their cards, else what a loop
-    /// gave their cards of its type (AfflictCards).
+    /// gave their cards of its type (AfflictCards; a card of a type the simulator doesn't name, what a loop over every card gave).
     /// </summary>
     public static SimAffliction AfflictionOf(SimState state, int player, SimCard card)
     {
@@ -39,7 +44,7 @@ public static partial class SimEngine
         var fields = FieldsOf(state, player);
         var affliction = card.Affliction;
         if (affliction is not (SimAffliction.None or SimAffliction.Other) && fields[SimKeys.AfflictionCleared(affliction)] != 0) affliction = SimAffliction.None;
-        if (affliction == SimAffliction.None && card.Type != SimCardType.None) affliction = (SimAffliction)fields[SimKeys.CardsAfflicted(card.Type)];
+        if (affliction == SimAffliction.None) affliction = (SimAffliction)fields[SimKeys.CardsAfflicted(card.Type)];
         return affliction;
     }
 
