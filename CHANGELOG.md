@@ -38,6 +38,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The forecast audit holds a relic's bonus your next turn's start pays, as the forecast had it when your turn ended (paid in every outcome or in none), to the relic's flash as that turn starts.
 - Chemical X is read from the game's code: its tag on your X-cost cards (energy or stars) is as before.
 - Accuracy, Fasten, Strike Dummy, Fake Strike Dummy and Vitruvian Minion are read from the game's code: the damage and block they add are as before.
+- Phantom Blades is read from the game's code: the damage it adds to your first Shiv each turn is as before.
 - A bonus paid late in your turn's end (Parrying Shield's) counts as not at stake, rather than unpaid, where an earlier part of the turn's end (an orb's passive) wins the fight first and the game never gets to it. No tag shows differently today.
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 

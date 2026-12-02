@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 45 engine rules naming 239 game methods; 2 adapter rules; 13 hand-written models.
+# 45 engine rules naming 239 game methods; 2 adapter rules; 12 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -157,8 +157,6 @@ ImitationLearningPower: ImitationLearningPower.AfterCardPlayed, ImitationLearnin
   model: AfterCardPlayed
 ParryPower: no hooks of its own
   model: nothing it overrides
-PhantomBladesPower: PhantomBladesPower.AfterApplied, PhantomBladesPower.AfterRemoved, PhantomBladesPower.ModifyDamageAdditive, PhantomBladesPower.TryModifyKeywordsInCombat
-  model: ModifyDamageAdditive
 PossessSpeedPower: PossessSpeedPower.AfterDeath, PossessSpeedPower.AfterPowerAmountChanged, PossessSpeedPower.InitInternalData
   model: nothing it overrides
 PossessStrengthPower: PossessStrengthPower.AfterDeath, PossessStrengthPower.AfterPowerAmountChanged, PossessStrengthPower.InitInternalData

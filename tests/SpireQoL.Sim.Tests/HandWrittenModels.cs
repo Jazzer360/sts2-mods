@@ -3329,3 +3329,16 @@ public sealed class ChemicalX : RelicProc
     public override IEnumerable<SimState> BeforeCardPlayed(SimState state, int owner, SimCardPlay play) =>
         Mine(play, owner) && play.PlayIndex == 0 && (play.Card.CostsX || play.Card.StarCostX) ? Fire(state, owner) : One(state);
 }
+
+// ---- round eighty-seven: a damage's card's tags, its owner's Shivs given Retain (Sim/Models/StatModels.cs), deleted 2026-12-02
+
+/// <summary>PhantomBladesPower.ModifyDamageAdditive: its amount on the owner's first Shiv each turn (no Shiv play finished yet).</summary>
+public sealed class PhantomBladesPower : SimModel
+{
+    public override decimal ModifyDamageAdditive(SimState state, int owner, DamageCtx damage)
+    {
+        if (!damage.Props.IsPoweredAttack() || damage.Card == null || !damage.Card.Is(SimCardTag.Shiv) || damage.Dealer != owner) return 0m;
+        var player = state.Player(owner);
+        return player != null && player.Turn[SimKeys.Plays(PlayStage.Finished, SimCardTag.Shiv)] > 0 ? 0m : SimEngine.PowerOn(state, owner, ThisPower);
+    }
+}

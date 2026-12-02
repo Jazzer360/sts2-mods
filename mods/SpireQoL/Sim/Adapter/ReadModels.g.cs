@@ -267,6 +267,7 @@ public static partial class ReadModels
         nameof(MegaCrit.Sts2.Core.Models.Enchantments.PerfectFit),
         RelicId.Permafrost.Name,
         PowerId.PersonalHive.Name,
+        PowerId.PhantomBlades.Name,
         RelicId.PhilosophersStone.Name,
         RelicId.PhylacteryUnbound.Name,
         PowerId.PiercingWail.Name,

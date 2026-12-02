@@ -42632,6 +42632,210 @@
     "HurtsPlayOwner": true
   },
   {
+    "Name": "PhantomBladesPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "ModifyDamageAdditive",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "PhantomBladesPower.ModifyDamageAdditive:0006",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PoweredAttack"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "PhantomBladesPower.ModifyDamageAdditive:0010",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "FromCard"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "PhantomBladesPower.ModifyDamageAdditive:001F",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "SourceCardTag",
+                      "Of": "Shiv"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "PhantomBladesPower.ModifyDamageAdditive:002F",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "DealerIsOwner"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "PhantomBladesPower.ModifyDamageAdditive:005A",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "LessOrEqual",
+                    "Left": {
+                      "$kind": "HookHistory",
+                      "Query": {
+                        "Kind": "CardPlayFinished",
+                        "Scope": "ThisTurn",
+                        "Whose": "Owner",
+                        "Details": "None",
+                        "CardType": "None",
+                        "CardTag": "Shiv",
+                        "PerCardPlay": false,
+                        "ExceptThisPlay": false
+                      },
+                      "Any": false
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "PhantomBladesPower.ModifyDamageAdditive:005A",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookHistory",
+                    "Query": {
+                      "Kind": "CardPlayFinished",
+                      "Scope": "ThisTurn",
+                      "Whose": "Owner",
+                      "Details": "None",
+                      "CardType": "None",
+                      "CardTag": "Shiv",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
+                    },
+                    "Any": false
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Hook": "TryModifyKeywordsInCombat",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "PhantomBladesPower.TryModifyKeywordsInCombat:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "PhantomBladesPower.TryModifyKeywordsInCombat:0021",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardTag",
+                    "Of": "Shiv"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 5
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "PhilosophersStone",
     "Kind": "Relic",
     "Hooks": [

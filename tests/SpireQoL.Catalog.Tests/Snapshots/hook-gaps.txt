@@ -1,13 +1,13 @@
 # The hand-written models' gaps (HookGapTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates). Beta. Each hook body's first gap, by the capability the reader names.
-# 13 hand-written models.
+# 12 hand-written models.
 
 ## Capabilities, by the classes each blocks (alone: the classes it's the last one for)
 
 its own data: a card or a play kept, a field used directly: 4 classes, 2 alone: DampenPower*, ImitationLearningPower*, SandpitPower, UnsettlingLamp
 a loop over items (creatures, cards): 2 classes, 2 alone: PossessSpeedPower*, PossessStrengthPower*
-read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 2 classes, 2 alone: PhantomBladesPower*, UnceasingTop*
 the simulator's own model (its game class has no hooks: another class's code reads it): 2 classes, 2 alone: ParryPower*, SeekingEdgePower*
 the simulator's own model (no game class by its name): 2 classes, 2 alone: Regret*, Void*
+read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
 commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn): 1 classes, 0 alone: SwordSagePower
 hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower
 hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...): 1 classes, 0 alone: SandpitPower
@@ -18,7 +18,6 @@ queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Eth
 DampenPower: [its own data: a card or a play kept, a field used directly] AfterApplied: gap: changes a collection (IEnumerator`1.get_Current) where the reader reads no step | [its own data: a card or a play kept, a field used directly] AfterDeath: gap: changes its own data (casters.Remove) by creature
 ImitationLearningPower: [its own data: a card or a play kept, a field used directly] AfterCardPlayed: gap: changes a collection (List`1.FindIndex) where the reader reads no step | [its own data: a card or a play kept, a field used directly] BeforeCardPlayed: gap: uses its own field (_playerTarget) directly: what a call on it changes isn't read
 ParryPower: [the simulator's own model (its game class has no hooks: another class's code reads it)] no hooks
-PhantomBladesPower: [read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule)] read whole
 PossessSpeedPower: [a loop over items (creatures, cards)] AfterDeath: gap: a loop
 PossessStrengthPower: [a loop over items (creatures, cards)] AfterDeath: gap: a loop
 Regret: [the simulator's own model (no game class by its name)] no game class

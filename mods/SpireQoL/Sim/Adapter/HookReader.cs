@@ -1338,6 +1338,9 @@ public static class HookReader
                 // entered the fight during the simulation. Any other change to the entering card (a keyword: Ghost Seed) stays a gap.
                 if (hook.Name == "AfterCardEnteredCombat" && AfflictsTheEnteringCardOnly(hook))
                     return (null, null, "it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and no simulated play plays a card that entered the fight during the simulation");
+                // One that gives the entering card Retain and nothing else (main's Phantom Blades, decision #492): only the hand's flush reads it, which no simulation follows.
+                if (hook.Name == "AfterCardEnteredCombat" && RetainsTheEnteringCardOnly(hook))
+                    return (null, null, "it gives a card Retain as it enters the fight: Retain only keeps a card from the hand's flush as the turn ends, which no simulation follows");
                 if (ChangesCostsAtFlushOnly(hook)) return (null, null, CostsAtFlush);
                 if (SetsShownOnly(hook)) return (null, null, "it only sets what its cards show (an affliction's amount): no code a fight runs reads it");
                 if (StartsATurn(hook.Name) && PastTheHorizon(hook) is { } horizon)
@@ -2335,6 +2338,11 @@ public static class HookReader
                     if (loop.Items is { } ownersCards && OwnersCardsFilter(ownersCards) is var (isOwnersCards, cardsFilter) && isOwnersCards
                         && OwnersCardsStep(loop.Body, cardsFilter) is { } cardsStep)
                         return new[] { cardsStep with { When = Condition(step.Condition) } };
+                    // A loop over its owner's cards (or a Where of them) giving each Retain and nothing else (main's PhantomBladesPower.AfterApplied on its owner's
+                    // Shivs, decision #492): Retain only keeps a card from the hand's flush as its owner's turn ends, which moves cards to the discard pile with
+                    // no hook and which no simulation follows (SimAdapter.KeywordGivenOf, decision #348): no step, whichever cards it gives it to.
+                    if (loop.Items is { } retainedItems && OwnersCardsFilter(retainedItems).IsOwnersCards && GivesEachRetainOnly(loop.Body))
+                        return Array.Empty<HookStep>();
                     // A loop over its owner's hand exhausting each card (foreach over CardPile.GetCards(base.Owner, PileType.Hand).ToList(): CardCmd.Exhaust(each),
                     // on nothing else: Pael's Eye's, decision #486): its whole hand exhausted.
                     if (loop.Items is { } handItems && IsOwnersHandItems(handItems) && loop.Body is [CommandStep { Command.FullName: "CardCmd.Exhaust", Values: [_, var exhausted, ..] } exhaustEach]
@@ -3239,6 +3247,33 @@ public static class HookReader
             return steps.Count > 0 && steps.All(step => step is CommandStep { Command: { FullName: "CardCmd.Afflict" } } command
                 && command.Values.Count > 0 && command.Values[0] is ParameterValue { Name: "card" } or NamedValue { Name: "card" });
         }
+
+        /// <summary>
+        /// The hook's every command gives the card entering the fight Retain (main's PhantomBladesPower.AfterCardEnteredCombat on its owner's Shivs,
+        /// decision #492): Retain only keeps a card from the hand's flush as its owner's turn ends, which no simulation follows (SimAdapter.KeywordGivenOf).
+        /// </summary>
+        private bool RetainsTheEnteringCardOnly(MethodInfo hook)
+        {
+            ModelProgram program;
+            try { program = ProgramReader.Read(_type, _read, hook.Name); }
+            catch (InvalidOperationException) { return false; }
+            if (program.Unknowns.Any() || OwnData(hook, program) != null) return false;
+            var steps = program.All().ToList();
+            return steps.Count > 0 && steps.All(step => step is CommandStep { Command.FullName: "CardCmd.ApplyKeyword", Values: [var card, var keywords] }
+                && Unstored(card) is ParameterValue { Name: "card" } or NamedValue { Name: "card" } && IsRetainOnly(keywords));
+        }
+
+        /// <summary>A loop's body over its owner's cards that gives the item Retain and does nothing else (decision #492).</summary>
+        private bool GivesEachRetainOnly(IReadOnlyList<ProgramStep> body) =>
+            body is [CommandStep { Command.FullName: "CardCmd.ApplyKeyword", Values: [var card, var keywords] } command] && command.Condition is null or { IsAlways: true }
+            && Unstored(card) is NamedValue { Name: "each" } && IsRetainOnly(keywords);
+
+        /// <summary>The keywords an ApplyKeyword gives are Retain alone (CardKeyword.Retain, in a params array or not).</summary>
+        private bool IsRetainOnly(ProgramValue keywords) => Unstored(keywords) switch
+        {
+            ConstantValue single => EnumName(_type.Assembly, "CardKeyword", single.Value) == nameof(SimKeyword.Retain),
+            var many => KeywordsOf(many) is [nameof(SimKeyword.Retain)],
+        };
 
         /// <summary>The keywords a params array of the game's CardKeyword names (ApplyKeyword(card, CardKeyword.Sly)), each by its name; null for any other value.</summary>
         private List<string>? KeywordsOf(ProgramValue value)

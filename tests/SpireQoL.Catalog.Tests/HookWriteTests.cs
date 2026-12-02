@@ -20,10 +20,13 @@ public class HookWriteTests
 
     public static TheoryData<string> Branches => new() { "beta", "main" };
 
-    /// <summary>What only shows something (the game's flash, its async machinery, its log): no write.</summary>
+    /// <summary>
+    /// What only shows something (the game's flash, its async machinery, its log): no write. CardModel.InvokeKeywordsChanged tells a card's own looks its keywords
+    /// changed (only NHandCardHolder listens, to flash it: Phantom Blades' AfterApplied and AfterRemoved on beta, decision #492).
+    /// </summary>
     private static readonly HashSet<string> ShowsOnly = new(StringComparer.Ordinal)
     {
-        "Flash", "InvokeDisplayAmountChanged", "AssertMutable", "SetResult", "Start", "AwaitUnsafeOnCompleted", "AwaitOnCompleted", "SetStateMachine", "SetException",
+        "Flash", "InvokeDisplayAmountChanged", "InvokeKeywordsChanged", "AssertMutable", "SetResult", "Start", "AwaitUnsafeOnCompleted", "AwaitOnCompleted", "SetStateMachine", "SetException",
     };
 
     /// <summary>
@@ -94,8 +97,11 @@ public class HookWriteTests
                     .Select(step => ProgramReader.LocalKey((StoredValue)step.Values[0])).ToHashSet(StringComparer.Ordinal);
                 var setUp = hook.Name == nameof(HookName.AfterDeath)
                     ? steps.OfType<CommandStep>().Count(step => step.Command.FullName == "PowerCmd.Apply" && SimAdapter.MadeTarget(step) is { } madeTarget && added.Contains(madeTarget)) : 0;
+                // Retain given to its owner's cards (decision #492: main's Phantom Blades' loop over its Shivs): only the hand's flush as the turn ends reads it,
+                // which no simulation follows: no step.
+                var retained = steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardCmd.ApplyKeyword" && step.Values.Count == 2 && GivesRetainOnly(step.Values[1], code));
                 var commands = steps.OfType<CommandStep>().Count(step => step.Condition is not { IsNever: true } && !SimAdapter.CommandsOutsideTheFight.ContainsKey(step.Command.FullName))
-                    + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp;
+                    + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained;
                 var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or BindStep or BindAddStep or UnbindStep or RepeatStep or ForEachStep or LetStep or FlashStep));
                 if (commands != commandSteps) dropped.Add($"{type.Name}.{hook.Name}: {commands} commands, {commandSteps} translated");
                 foreach (var store in steps.OfType<StoreStep>())
@@ -107,15 +113,25 @@ public class HookWriteTests
         Assert.True(dropped.Count == 0, $"{branch}: what read hooks change that their programs drop:\n" + string.Join("\n", dropped));
     }
 
+    /// <summary>An ApplyKeyword's keywords are Retain alone (CardKeyword.Retain, in a params array or not), by the branch's own enum.</summary>
+    private static bool GivesRetainOnly(ProgramValue keywords, BranchCode code)
+    {
+        // The branch's assembly is read as metadata (no runtime enum): the field's constant.
+        var retain = Convert.ToInt32(code.Assembly.GetTypes().First(type => type.IsEnum && type.Name == "CardKeyword").GetField("Retain")!.GetRawConstantValue(), System.Globalization.CultureInfo.InvariantCulture);
+        return keywords switch
+        {
+            ConstantValue single => (int)single.Value == retain,
+            ArrayValue { Items: [ConstantValue only] } => (int)only.Value == retain,
+            _ => false,
+        };
+    }
+
     /// <summary>
     /// What a hand-written model's hook changes that its program has no step for, and why it's no silent drop: each is what keeps that class
     /// hand-written (docs/TRACKER.md section 22), so a reading of it has to give it a step first. Keyed "Class.Hook: write".
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> HandWrittenDrops = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["PhantomBladesPower.TryModifyKeywordsInCombat: data Add"] = "Retain added to the keywords a Try hook is given: no read model runs TryModifyKeywordsInCombat (a Shiv's keywords are read live)",
-        ["PhantomBladesPower.AfterApplied: changes CardModel.InvokeKeywordsChanged"] = "it only tells its Shivs their keywords changed, for the card's looks: nothing a fight reads",
-        ["PhantomBladesPower.AfterRemoved: changes CardModel.InvokeKeywordsChanged"] = "it only tells its Shivs their keywords changed, for the card's looks: nothing a fight reads",
         ["PossessSpeedPower.AfterPowerAmountChanged: data Add"] = "its own data's dictionary of the Dexterity it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature",
         ["PossessSpeedPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Dexterity it took by creature (decision #326), as its Add",
         ["PossessStrengthPower.AfterPowerAmountChanged: data Add"] = "its own data's dictionary of the Strength it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature",

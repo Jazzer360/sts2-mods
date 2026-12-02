@@ -15,15 +15,7 @@ namespace SpireQoL.Sim.Models;
 
 // Lethality is read from its code (ReadModel, decision #231).
 
-/// <summary>PhantomBladesPower.ModifyDamageAdditive: its amount on the owner's first Shiv each turn (no Shiv play finished yet).</summary>
-public sealed class PhantomBladesPower : SimModel
-{
-    public override decimal ModifyDamageAdditive(SimState state, int owner, DamageCtx damage)
-    {
-        if (!damage.Props.IsPoweredAttack() || damage.Card == null || !damage.Card.Is(SimCardTag.Shiv) || damage.Dealer != owner) return 0m;
-        var player = state.Player(owner);
-        return player != null && player.Turn[SimKeys.Plays(PlayStage.Finished, SimCardTag.Shiv)] > 0 ? 0m : SimEngine.PowerOn(state, owner, ThisPower);
-    }
-}
+// Phantom Blades is read from its code (ReadModel, decision #492): its first-Shiv damage, its Retain on its owner's Shivs (beta's keyword pass, main's
+// ApplyKeyword), which no simulation follows.
 
 // Pen Nib is read from its code (ReadModel, decision #272): the 10th Attack kept as its card play's identity.
