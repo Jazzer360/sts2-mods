@@ -180,6 +180,14 @@ public class HistoryLedgerTests
             Now(new PowerReceivedEntry(doom, 2, mate.Creature, round, side, history, players));
             Now(new CreatureAttackedEntry(me.Creature, Array.Empty<DamageResult>(), round, side, history, players));
             Now(new OrbChanneledEntry(lightning, round, side, history, players));
+            // Block: your Defend's play gaining block twice and another's once, an unpowered gain of no play, a teammate's play's, an earlier turn's.
+            var twice = PlayOf(defend, me);
+            Now(new BlockGainedEntry(5, ValueProp.Move, twice, me.Creature, round, side, history, players));
+            Now(new BlockGainedEntry(3, ValueProp.Move, twice, me.Creature, round, side, history, players));
+            Now(new BlockGainedEntry(5, ValueProp.Move, PlayOf(defend, me), me.Creature, round, side, history, players));
+            Now(new BlockGainedEntry(4, ValueProp.Unpowered, null, me.Creature, round, side, history, players));
+            Now(new BlockGainedEntry(6, ValueProp.Move, PlayOf(theirs, mate), mate.Creature, round, side, history, players));
+            entries.Add(new BlockGainedEntry(5, ValueProp.Move, PlayOf(defend, me), me.Creature, round - 1, side, history, players));
 
             var compared = 0;
             var counted = 0;
@@ -192,7 +200,8 @@ public class HistoryLedgerTests
                     // value's card your Strike.
                     object self = typeof(PowerModel).IsAssignableFrom(type) ? strength : strike;
                     var board = new ProgramBoard(strike) { Self = self };
-                    var answer = ProgramEvaluator.Value(found, board, ModelProgram.Empty, new Dictionary<string, object?> { ["card"] = strike });
+                    // No play under way (cardPlay: none), as when the adapter seeds the board.
+                    var answer = ProgramEvaluator.Value(found, board, ModelProgram.Empty, new Dictionary<string, object?> { ["card"] = strike, ["cardPlay"] = null });
                     var expected = answer switch { bool any => any ? 1 : 0, decimal count => (int)count, int count => count, _ => (int?)null };
                     var turn = NamedSet<string>.Empty;
                     var fight = HistoryLedger.Seed(new[] { query }, me, combat, ref turn);

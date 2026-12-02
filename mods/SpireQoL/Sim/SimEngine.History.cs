@@ -8,7 +8,11 @@ namespace SpireQoL.Sim;
 /// </summary>
 public static partial class SimEngine
 {
-    /// <summary>Counts an event the game logs into every player's ledger whose queries count it.</summary>
+    /// <summary>
+    /// Counts an event the game logs into every player's ledger whose queries count it. A query that counts a card play once (PerCardPlay) counts
+    /// only the play in progress's first such entry, and one that leaves the hook's play out (ExceptThisPlay) keeps what the play logged
+    /// (SimState.PlayLogged): such a query counts only entries of a card play, in that play's player's ledger alone (HistoryQueryReader reads no other).
+    /// </summary>
     internal static void Record(SimState state, HistoryEvent entry)
     {
         var queries = state.History;
@@ -16,6 +20,9 @@ public static partial class SimEngine
         foreach (var query in queries)
         {
             if (query.Kind != entry.Kind || query.IsTurnPlayCount) continue;
+            var byPlay = query.PerCardPlay || query.ExceptThisPlay;
+            if (byPlay && (entry.PlayOwner == null || state.CurrentPlay == null)) continue;
+            if (query.PerCardPlay && state.PlayLogged[query.Key] > 0) continue;
             foreach (var id in state.PlayerIds)
             {
                 if (state.Player(id) == null) continue;
@@ -26,21 +33,28 @@ public static partial class SimEngine
                 counts = unknown ? counts.With(query.Key, counts[query.Key], data: 1) : counts.Add(query.Key, delta: 1);
                 if (query.Scope == HistoryScope.ThisTurn) player.Turn = counts;
                 else player.Fight = counts;
+                if (byPlay && !unknown) state.PlayLogged = state.PlayLogged.Add(query.Key, delta: 1);
             }
         }
     }
 
     /// <summary>
     /// A player's count of a query (its ledger entry); null when an event it may count wasn't read (its card's kind), or when the start state
-    /// has no seed for it.
+    /// has no seed for it. <paramref name="play"/>: the hook's card play, whose own entries a query that leaves them out doesn't count (the play in
+    /// progress: what it logged, SimState.PlayLogged; one not started yet logged nothing); null where the hook has none.
     /// </summary>
-    public static int? HistoryCount(SimState state, int player, HistoryQuery query)
+    public static int? HistoryCount(SimState state, int player, HistoryQuery query, SimCardPlay? play = null)
     {
         if (state.Player(player) is not { } simPlayer) return 0;
         // A question the adapter didn't seed has no count to go on: unknown, never 0.
         if (!query.IsTurnPlayCount && !state.History.Contains(query)) return null;
         var counts = query.Scope == HistoryScope.ThisTurn ? simPlayer.Turn : simPlayer.Fight;
-        return counts.DataOf(query.Key) != 0 && !query.IsTurnPlayCount ? null : counts[query.Key];
+        if (counts.DataOf(query.Key) != 0 && !query.IsTurnPlayCount) return null;
+        var count = counts[query.Key];
+        if (!query.ExceptThisPlay || play == null || state.CurrentPlay == null) return count;
+        // Another play than the one in progress: what it logged isn't kept.
+        if (play != state.CurrentPlay) return null;
+        return play.Owner == player ? count - state.PlayLogged[query.Key] : count;
     }
 
     /// <summary>A card play's entry (CardPlayStartedEntry, CardPlayFinishedEntry) for the ledger's queries of plays.</summary>

@@ -360,6 +360,7 @@ public static partial class ReadModels
         RelicId.Twine.Name,
         RelicId.TwistedFunnel.Name,
         PowerId.Underworld.Name,
+        PowerId.Unmovable.Name,
         RelicId.Vambrace.Name,
         PowerId.Veilpiercer.Name,
         RelicId.VenerableTeaSet.Name,

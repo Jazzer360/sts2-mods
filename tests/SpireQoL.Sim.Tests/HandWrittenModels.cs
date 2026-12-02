@@ -2895,3 +2895,26 @@ public sealed class FeralPower : ProcModel
         Fire(state, owner);
     }
 }
+
+// ---- round seventy-four: the fight's log's block gains, each card play once, the play in progress apart (Sim/Models/BlockModels.cs), deleted 2026-12-02
+
+/// <summary>
+/// UnmovablePower.ModifyBlockMultiplicative: doubles its owner's block from cards (Move) while their card plays this turn that gained block, other
+/// than the play in progress, are fewer than its amount (v0.114.0: DistinctBy the entries' CardPlay, so a play gaining block twice counts once).
+/// Unchanged but for the engine's scratch it read: its count (SimKeys.CardBlock, "CardBlock") and the play in progress's block gains, which the engine
+/// now keeps as what the play logged of the fight's log (SimState.PlayLogged); the engine no longer counts the former.
+/// </summary>
+public sealed class UnmovablePower : SimModel
+{
+    /// <summary>The count it read (SimKeys.CardBlock, deleted with it): card plays this turn that gained block, each once.</summary>
+    public const string CardBlock = "CardBlock";
+
+    public override decimal ModifyBlockMultiplicative(SimState state, int owner, BlockCtx block)
+    {
+        if (block.Target >= 0 || !block.Props.IsCardOrMonsterMove()) return 1m;
+        if (block.Play != null && block.Play.Owner != owner) return 1m;
+        var turn = SimEngine.TurnOf(state, owner);
+        var earlier = turn[CardBlock] - (block.Play != null && state.PlayLogged.Count > 0 ? 1 : 0);
+        return earlier >= SimEngine.PowerOn(state, owner, ThisPower) ? 1m : 2m;
+    }
+}

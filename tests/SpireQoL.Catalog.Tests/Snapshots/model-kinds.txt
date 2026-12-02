@@ -3,9 +3,9 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 218, hand-written 19, neither 54 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 219, hand-written 18, neither 54 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 127, hand-written 6, neither 177 (each by its first gap: Snapshots/hook-readings.txt)
-main powers: 265 classes, 235 with hooks; read from code 188, hand-written 17, neither 49 (each by its first gap: Snapshots/hook-readings.txt)
+main powers: 265 classes, 235 with hooks; read from code 189, hand-written 16, neither 49 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 114, hand-written 6, neither 173 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
@@ -183,7 +183,6 @@ commands: GainStars: 1 classes, 1 alone: StarPotion (potion)*
 commands: OstyCmd.Summon: 1 classes, 1 alone: BoneBrew (potion)*
 hooks: the hand draw: 1 classes, 1 alone: Pocketwatch*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
-the fight's log (the history ledger, decision #191): 1 classes, 1 alone: UnmovablePower*
 the owner's energy: 1 classes, 1 alone: PaelsTears*
 a value the reader can't follow (a nullable's GetValueOrDefault, a local it can't place): 4 classes, 0 alone: ImpaledPower, PaelsEye, SmoggyPower, SurroundedPower
 hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...): 2 classes, 0 alone: SandpitPower, SmoggyPower

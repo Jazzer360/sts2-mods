@@ -83,9 +83,6 @@ public static class SimKeys
     /// <summary>The turn's plays of cards with this tag: "Finished#Shiv", "Started#Wah".</summary>
     public static string Plays(PlayStage stage, SimCardTag tag) => TagNames[(int)stage][(int)tag];
 
-    /// <summary>Card plays this turn that gained block, each once (Unmovable counts the earlier ones).</summary>
-    public const string CardBlock = "CardBlock";
-
     /// <summary>Block a play gave its player from evoking orbs (Frost's: the log's amount), for the play audit's block check.</summary>
     public const string OrbEvokeBlock = "OrbEvokeBlock";
 

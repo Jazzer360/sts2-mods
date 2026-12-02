@@ -4,7 +4,6 @@ using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Combat;
-using MegaCrit.Sts2.Core.Combat.History.Entries;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -180,7 +179,7 @@ public static class SimReaders
 
     /// <summary>
     /// A player's turn counters (SimPlayer.Turn) from the combat history: card plays started and finished this turn (all, by
-    /// type, by tag), and block gains from their card plays (Unmovable).
+    /// type, by tag).
     /// </summary>
     public static NamedCounts Turn(Player player, ICombatState combat)
     {
@@ -198,10 +197,6 @@ public static class SimReaders
                 if (!cardPlayFinishedEntry.HappenedThisTurn(combat) || cardPlayFinishedEntry.CardPlay.Player != player) continue;
                 counts = SimKeys.CountPlay(counts, PlayStage.Finished, TypeOf(cardPlayFinishedEntry.CardPlay.Card), TagsOf(cardPlayFinishedEntry.CardPlay.Card));
             }
-            // Each card play that gained block once (UnmovablePower, v0.114.0: DistinctBy the entries' CardPlay).
-            var blocks = history.Entries.OfType<BlockGainedEntry>()
-                .Where(blockGainedEntry => blockGainedEntry.HappenedThisTurn(combat) && blockGainedEntry.CardPlay != null && blockGainedEntry.CardPlay.Player == player && blockGainedEntry.Props.IsCardOrMonsterMove()).Select(blockGainedEntry => blockGainedEntry.CardPlay).Distinct().Count();
-            if (blocks > 0) counts = counts.Add(SimKeys.CardBlock, blocks);
         }
         catch
         {

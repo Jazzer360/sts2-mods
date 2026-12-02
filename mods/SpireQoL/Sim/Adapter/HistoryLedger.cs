@@ -1,6 +1,7 @@
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Combat.History;
 using MegaCrit.Sts2.Core.Combat.History.Entries;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.ValueProps;
@@ -115,8 +116,11 @@ internal static class HistoryLedger
         foreach (var query in queries)
         {
             var count = 0;
+            // Counted once per card play (DistinctBy(e => e.CardPlay)); a question leaving the hook's play out leaves none out here, as no play of the
+            // simulation's is under way when the board is read.
+            HashSet<CardPlay>? plays = query.PerCardPlay ? new() : null;
             foreach (var entry in history.Entries)
-                if (Counts(query, entry, player, combat)) count++;
+                if (Counts(query, entry, player, combat) && (plays == null || PlayOf(entry) is { } play && plays.Add(play))) count++;
             if (query.Scope == HistoryScope.ThisTurn) turn = turn.With(query.Key, count);
             else fight = fight.With(query.Key, count);
         }
@@ -135,10 +139,12 @@ internal static class HistoryLedger
         {
             case HistoryWhose.Owner when !OwnersEntry(entry, player):
             case HistoryWhose.OwnersOsty when player.Osty == null || entry.Actor != player.Osty:
+            case HistoryWhose.OwnersPlay when PlayOf(entry)?.Player != player:
                 return false;
         }
         var play = entry switch { CardPlayStartedEntry started => started.CardPlay, CardPlayFinishedEntry finished => finished.CardPlay, _ => null };
         var details = query.Details;
+        if (details.HasFlag(HistoryDetail.CardOrMove) && !(entry is BlockGainedEntry block && block.Props.IsCardOrMonsterMove())) return false;
         if (details.HasFlag(HistoryDetail.FirstInSeries) && play?.IsFirstInSeries != true) return false;
         if (details.HasFlag(HistoryDetail.NotAutoPlay) && play?.IsAutoPlay != false) return false;
         if (details.HasFlag(HistoryDetail.ZeroEnergy) && play?.Resources.EnergyValue != 0) return false;
@@ -170,6 +176,15 @@ internal static class HistoryLedger
         CardGeneratedEntry generated => generated.Creator == player,
         PowerReceivedEntry received => received.Applier == player.Creature,
         _ => entry.Actor == player.Creature,
+    };
+
+    /// <summary>The card play an entry is of (a play's started and finished entries, a block gain's CardPlay), or null.</summary>
+    private static CardPlay? PlayOf(CombatHistoryEntry entry) => entry switch
+    {
+        CardPlayStartedEntry started => started.CardPlay,
+        CardPlayFinishedEntry finished => finished.CardPlay,
+        BlockGainedEntry block => block.CardPlay,
+        _ => null,
     };
 
     private static bool IsA(Type type, string className)

@@ -467,7 +467,7 @@ public static class ProgramEvaluator
 
     /// <summary>The LINQ queries over a collection the evaluator follows (Linq); any other is unknown.</summary>
     private static readonly HashSet<string> LinqKnown = new(StringComparer.Ordinal)
-        { "ToList", "ToArray", "AsEnumerable", "Distinct", "Any", "All", "Count", "Where", "FirstOrDefault", "Except", "Contains", "OfType", "Take" };
+        { "ToList", "ToArray", "AsEnumerable", "Distinct", "DistinctBy", "Any", "All", "Count", "Where", "FirstOrDefault", "Except", "Contains", "OfType", "Take" };
 
     /// <summary>
     /// The LINQ queries in <paramref name="value"/> the evaluator doesn't follow (none: it can count the collection on the board). The card scan
@@ -508,6 +508,25 @@ public static class ProgramEvaluator
                 return Filtered() is { } counted ? (decimal)counted.Count : Unknown;
             case "Where":
                 return Filtered() is { } where ? where : Unknown;
+            // The first item of each key its selector gives (Unmovable's DistinctBy(..., e => e.CardPlay)), in order.
+            case "DistinctBy" when predicate != null:
+            {
+                if (predicate.Lambda.Body.Literals.ToList() is not [{ Holds: true } selector]) return Unknown;
+                var keys = new List<object?>();
+                var firsts = new List<object?>();
+                foreach (var item in items)
+                {
+                    var key = Evaluate(selector.Test, predicate.Context with
+                    {
+                        Parameters = new Dictionary<string, object?>(predicate.Context.Parameters) { [predicate.Lambda.Parameter] = item },
+                    });
+                    if (key == Unknown) return Unknown;
+                    if (keys.Any(seen => Equals(seen, key))) continue;
+                    keys.Add(key);
+                    firsts.Add(item);
+                }
+                return firsts;
+            }
             case "FirstOrDefault":
                 // The first of your draw pile's cards is its hidden order (CLAUDE.md, "Only knowable information"): unknown when more
                 // than one could be first. Which one is never read; its count and contents are.

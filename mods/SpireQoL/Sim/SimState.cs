@@ -1536,8 +1536,11 @@ public sealed class SimState
     internal int[]? OrbTargets;
     /// <summary>Card events during the current card play, for its player (Unceasing Top: nothing drawn or created).</summary>
     internal CardEventCounts PlayEvents = CardEventCounts.None;
-    /// <summary>Block gains from the current card play (Unmovable doesn't count them).</summary>
-    internal int PlayCardBlockGains;
+    /// <summary>
+    /// What the current card play logged of the questions that leave a play's own entries out or count a play once (HistoryQuery.ExceptThisPlay,
+    /// PerCardPlay: Unmovable's block gains), by the question's key, in its player's ledger; empty at each play's start.
+    /// </summary>
+    internal NamedCounts PlayLogged = NamedCounts.Empty;
     /// <summary>The cards the current play's last take took (TakeFromHandAction; SimCount.CardsTaken), 0 at each play's start.</summary>
     internal int PlayTaken;
     /// <summary>
@@ -1565,15 +1568,15 @@ public sealed class SimState
     internal ChangeCostsAction? PlayPickedCost;
 
     /// <summary>What a card play inside another (an auto-play) puts aside and gives back: the outer play's own scratch.</summary>
-    internal readonly record struct PlayFrame(SimCardPlay? Play, CardEventCounts Events, int BlockGains, int Attack, int Taken, NamedCounts Matching, bool Killed, NamedCounts Tests,
+    internal readonly record struct PlayFrame(SimCardPlay? Play, CardEventCounts Events, NamedCounts Logged, int Attack, int Taken, NamedCounts Matching, bool Killed, NamedCounts Tests,
         int PlayCount, SimResultLocation Location, CardChanges Changes, AttackResult? Results, int? Picked);
 
     internal PlayFrame SaveFrame() =>
-        new(CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults, PlayPicked);
+        new(CurrentPlay, PlayEvents, PlayLogged, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults, PlayPicked);
 
     internal void RestoreFrame(PlayFrame frame) =>
-        (CurrentPlay, PlayEvents, PlayCardBlockGains, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults, PlayPicked) =
-        (frame.Play, frame.Events, frame.BlockGains, frame.Attack, frame.Taken, frame.Matching, frame.Killed, frame.Tests, frame.PlayCount, frame.Location, frame.Changes, frame.Results, frame.Picked);
+        (CurrentPlay, PlayEvents, PlayLogged, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults, PlayPicked) =
+        (frame.Play, frame.Events, frame.Logged, frame.Attack, frame.Taken, frame.Matching, frame.Killed, frame.Tests, frame.PlayCount, frame.Location, frame.Changes, frame.Results, frame.Picked);
 
     /// <summary>The listeners (SimEngine.Listeners) and the power and relic sets they were built from: rebuilt when one changes.</summary>
     internal List<(SimModel Model, int Owner)>? ListenerCache;

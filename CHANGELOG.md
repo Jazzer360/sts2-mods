@@ -17,11 +17,13 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Prepared+ and Hidden Daggers follow each pair of cards you could discard once, not each order you could pick them in, so their previews take less work (nothing shown changes). The same goes inside the play itself, and for the cards a play draws before a pick or a discard of your hand: Calculated Gamble's and Wheel of Fortune's previews with a big hand follow a few outcomes where they followed hundreds.
 - Multiplayer: Intercept's cover of a teammate is read from the game's code (nothing shown changes).
 - Feral is read from the game's code: the 0-energy Attacks it sends back to your hand and its tag are as before.
+- Unmovable is read from the game's code: the block it doubles is as before on the beta branch.
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed
 - Multiplayer: a teammate who covers you (Intercept) or guards you (Tank) and dies in the enemies' turn takes the cover with them, so Incoming Damage counts the hits after their death on you in full (it kept you covered). Intercept and Tank going also take back the cover they gave, as the game does.
 - Multiplayer: a player who dies while another lives is out of the fight in the predictions, as in the game: their powers come off (Covered off a covered teammate takes them off your Intercept, and your Intercept with the last), their relics and cards stop reacting, their Osty dies with them. Your Thorns no longer hits back an enemy that attacks after your death, and an attack of yours stops hitting once an enemy's Thorns kills you.
+- Unmovable: a teammate's counts their own card plays that gained block (it doubled every one of theirs), and on the main branch each block gain counts, as the game counts them there (a card gaining block twice is two).
 - Thrash's random exhaust is each Attack of your hand it could take, by its chance: an Ethereal Attack it exhausts no longer exhausts again as your turn ends in Incoming Damage (Feel No Pain's block).
 - A card made into your hand during a play is taken as the card it is by the same play's exhaust, discard or pick from your hand, where the prediction knows what the made card is: an Ethereal one exhausted no longer exhausts again as your turn ends, and Burning Sticks' copy of it shows where it showed `?`.
 - Incoming Damage while you hold a card with a pick inside it: an outcome's lines (what each source deals, your block) come from a way of picking that makes it as likely as its chance shows, not from whichever branch the picks' shares made heaviest.

@@ -19,9 +19,10 @@ public enum HistoryScope { ThisTurn, ThisFight }
 /// <summary>
 /// Whose entries a query counts, by the entry's own creature or player (the play's player, who drew or exhausted the card, who made it,
 /// who applied the power, who took the damage, who attacked): anyone's, the owner's (the player whose card, relic or power asks), or the
-/// owner's Osty's.
+/// owner's Osty's; or an entry whose card play is the owner's (OwnersPlay: BlockGainedEntry's e.CardPlay.Player, whose own creature is the one
+/// that gained the block).
 /// </summary>
-public enum HistoryWhose { Anyone, Owner, OwnersOsty }
+public enum HistoryWhose { Anyone, Owner, OwnersOsty, OwnersPlay }
 
 /// <summary>The tests of an entry's detail a query makes besides its kind, scope and whose (each one the game's code makes: decision #191).</summary>
 [Flags]
@@ -42,6 +43,8 @@ public enum HistoryDetail
     NotHandDraw = 32,
     /// <summary>The damage's props are a powered attack (Result.Props.IsPoweredAttack()).</summary>
     PoweredAttack = 64,
+    /// <summary>BlockGainedEntry: its props are a card's or a monster's move (Props.IsCardOrMonsterMove(): Unmovable).</summary>
+    CardOrMove = 128,
 }
 
 /// <summary>
@@ -64,6 +67,16 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
     public CardId? Card { get; init; }
     /// <summary>OrbChanneledEntry.Orb is of this kind (None: any).</summary>
     public OrbKind? Orb { get; init; }
+    /// <summary>
+    /// The entries counted once per card play (DistinctBy(..., e => e.CardPlay): Unmovable's card plays that gained block, beta): the ledger counts a
+    /// play's first entry only. Read only where every entry counted has its owner's card play (the play's player's ledger alone counts it).
+    /// </summary>
+    public bool PerCardPlay { get; init; }
+    /// <summary>
+    /// The entries of the hook's own card play left out (e.CardPlay != cardPlay: Unmovable's the block it's asked about): its count less what the play
+    /// in progress logged (SimState.PlayLogged), as the play's player's ledger has them.
+    /// </summary>
+    public bool ExceptThisPlay { get; init; }
 
     /// <summary>
     /// Its name in the ledger. The plays of the turn a player started or finished, by type or by one tag, keep the names their counts
@@ -98,6 +111,8 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
         if (Power is { } power) parts.Add("power " + power.Name);
         if (Card is { } card) parts.Add("card " + card.Name);
         if (Orb is { } orb) parts.Add("orb " + orb);
+        if (PerCardPlay) parts.Add("once per play");
+        if (ExceptThisPlay) parts.Add("not this play");
         return string.Join("/", parts);
     }
 
@@ -118,6 +133,8 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
     public OrbKind? Orb { get; init; }
     /// <summary>Whether the event's detail is known: an event whose card isn't read can't say whether a query by type or class counts it.</summary>
     public bool CardKnown { get; init; }
+    /// <summary>The player whose card play logged it, the play in progress (BlockGainedEntry.CardPlay); null for an entry of no card play.</summary>
+    public int? PlayOwner { get; init; }
 
     /// <summary>Whether <paramref name="query"/> counts this event for the player <paramref name="player"/> (whose ledger it is).</summary>
     public bool CountsFor(HistoryQuery query, int player)
@@ -127,6 +144,7 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
         {
             HistoryWhose.Anyone => true,
             HistoryWhose.Owner => Whose == player,
+            HistoryWhose.OwnersPlay => PlayOwner == player,
             _ => Whose == Who.OstyOf(player),
         };
         if (!whose) return false;

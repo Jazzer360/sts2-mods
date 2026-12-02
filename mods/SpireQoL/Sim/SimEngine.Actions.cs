@@ -179,7 +179,7 @@ public static partial class SimEngine
         // The card play's serial: its first play's, kept by its later ones (a card play inside it has its own, and the frame gives this one back).
         var keepsJoined = KeepsHandChanges(body);
         branches.Do(branch => { branch.CurrentPlay = play with { Card = WithKeywords(play.Card, branch.PlayChanges.Keywords), PlayIndex = index, PlayCount = branch.PlayCountNow,
-            Serial = index > 0 && branch.CurrentPlay is { Serial: > 0 } earlier ? earlier.Serial : ++branch.CardPlaysStarted }; branch.PlayCardBlockGains = 0; branch.PlayEvents = CardEventCounts.None; branch.PlayTaken = 0; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty;
+            Serial = index > 0 && branch.CurrentPlay is { Serial: > 0 } earlier ? earlier.Serial : ++branch.CardPlaysStarted }; branch.PlayLogged = NamedCounts.Empty; branch.PlayEvents = CardEventCounts.None; branch.PlayTaken = 0; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty;
             branch.PlayPicked = null; branch.PlayPickedCost = null;
             // How the hand changes during the card play is kept for a pick from it onto the draw pile's top (decision #439): from its first play to its end,
             // so a replay's pick finds what the earlier plays put back gone, and a card play inside another keeps adding to the outer one's (decision #440).
@@ -1281,10 +1281,16 @@ public static partial class SimEngine
         // Before the gain (CreatureCmd.GainBlock): what changed the amount hears it first, then the block lands.
         if (mods != null && amount > 0) foreach (var (model, o) in mods) model.AfterModifyingBlockAmount(state, o, amount, state.CurrentPlay);
         var states = GainBlock(state, amount, state.EndOfTurnNow && gainBlockAction.To == Who.You && state.Log ? state.CurrentPlay?.Card.Name ?? "block" : null, gainBlockAction.To);
-        // Block from a card play this turn: the turn counts each play that gained any once (Unmovable counts the earlier plays, v0.114.0: DistinctBy
-        // their card play).
-        if (amount > 0 && state.CurrentPlay != null && gainBlockAction.Props.IsCardOrMonsterMove())
-            states = states.Select(branch => { if (branch.PlayCardBlockGains++ == 0 && branch.CurrentPlay!.Owner == Who.You) branch.You.Turn = branch.You.Turn.Add(SimKeys.CardBlock, delta: 1); return branch; }).ToList();
+        // The gain in the fight's log (CombatHistory.BlockGained, after Creature.GainBlockInternal): who gained it, its props, its card play (Unmovable's
+        // question, decision #457). A card play's block step is the one block gain the ledger's questions count (HistoryWhose.OwnersPlay).
+        if (amount > 0 && state.History.Count > 0)
+        {
+            var logged = new HistoryEvent(HistoryKind.BlockGained, gainBlockAction.To)
+            {
+                Details = gainBlockAction.Props.IsCardOrMonsterMove() ? HistoryDetail.CardOrMove : HistoryDetail.None, PlayOwner = state.CurrentPlay?.Owner,
+            };
+            states = states.Select(branch => { Record(branch, logged); return branch; }).ToList();
+        }
         return Then(states, branch => Hook(branch, nameof(SimModel.AfterBlockGained), (model, owner, copy) => model.AfterBlockGained(copy, owner, gainBlockAction.To, amount, copy.CurrentPlay?.Card)));
     }
 

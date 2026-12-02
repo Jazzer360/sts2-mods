@@ -7,20 +7,7 @@ namespace SpireQoL.Sim.Models;
 
 // Vambrace is read from its code (ReadModel, decision #272): the card whose block it doubled kept as its card play's identity.
 
-/// <summary>
-/// UnmovablePower.ModifyBlockMultiplicative: doubles its owner's block from cards (Move) while their card plays this turn that gained block, other
-/// than the play in progress, are fewer than its amount (v0.114.0: DistinctBy the entries' CardPlay, so a play gaining block twice counts once).
-/// </summary>
-public sealed class UnmovablePower : SimModel
-{
-    public override decimal ModifyBlockMultiplicative(SimState state, int owner, BlockCtx block)
-    {
-        if (block.Target >= 0 || !block.Props.IsCardOrMonsterMove()) return 1m;
-        if (block.Play != null && block.Play.Owner != owner) return 1m;
-        var turn = SimEngine.TurnOf(state, owner);
-        var earlier = turn[SimKeys.CardBlock] - (block.Play != null && state.PlayCardBlockGains > 0 ? 1 : 0);
-        return earlier >= SimEngine.PowerOn(state, owner, ThisPower) ? 1m : 2m;
-    }
-}
+// Unmovable is read from its code (ReadModel, decision #457): the fight's log's block gains of its owner's card plays this turn, each play once on beta
+// (HistoryQuery.PerCardPlay), the play its block is asked about left out (HistoryQuery.ExceptThisPlay).
 
 // Shadowmeld is read from its code (ReadModel, decision #280).

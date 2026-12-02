@@ -118,7 +118,9 @@ don't change. Added:
   log of the fight (`SimState.History`: an entry kind, this turn or the fight, whose, the detail the code tests), each player's count
   of each (`SimPlayer.Turn`, `SimPlayer.Fight`) seeded once by the adapter from the game's log and counted forward by the simulator's
   own events where the game logs them; this turn's counts start over as the enemies' turn starts. A condition reads one as a count
-  (`CountCondition` of `SimCounted.History`).
+  (`CountCondition` of `SimCounted.History`). A question of a card play's entries can count each play once (`HistoryQuery.PerCardPlay`:
+  DistinctBy the entries' card play) and leave the hook's own play out (`ExceptThisPlay`: what the play in progress logged, `SimState.PlayLogged`):
+  Unmovable's block gains of its owner's card plays (`HistoryWhose.OwnersPlay`, decision #457).
 
 ### Models (`Sim/Models/`)
 `SimModel` has virtual methods with the game's names and meaning: the pipeline terms (`ModifyDamageAdditive`,

@@ -2737,7 +2737,7 @@ public sealed class ReadModel : SimModel
                 {
                     // The owner's player's ledger (a player's model); anyone's entries are in every player's.
                     var player = Who.IsPlayer(args.Owner) ? args.Owner : query.Whose == HistoryWhose.Anyone ? Who.You : Who.None;
-                    if (player == Who.None || SimEngine.HistoryCount(args.State, player, query) is not { } count)
+                    if (player == Who.None || SimEngine.HistoryCount(args.State, player, query, args.Play) is not { } count)
                     {
                         args.State.Unmodelled ??= SimEngine.HistoryUnknown;
                         return 0m;

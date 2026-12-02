@@ -43,8 +43,7 @@ public static class HistoryQueryReader
     {
         ["the last turn"] = "HappenedLastPlayerTurn: asked as the player's next turn starts (Bolas, Bounce, Thrumming Hatchet, Emotion Chip, History Course), outside the simulated turn; each hook is reviewed in the CoverageLedger",
         ["this card's plays"] = "a test of the card itself (e.CardPlay.Card == this): Fetch's is SimCounted.CardPlaysFinished (this card's plays before the card play, then each play of a replay); Helix Drill's energy is read before the play",
-        ["one card play"] = "a test of one card play (e.CardPlay == cardPlay or !=): Helix Drill's energy is read before the play",
-        ["plays counted once"] = "entries counted once per card play (DistinctBy(..., e => e.CardPlay): Unmovable's card plays this turn that gained block, v0.114.0, the play in progress apart): its model reads its own counter, SimKeys.CardBlock (one for each play that gained block, less the play in progress when it has)",
+        ["one card play"] = "a test of one card play (e.CardPlay == cardPlay or !=) other than a block gain's leaving the hook's play out (Unmovable's, read: HistoryQuery.ExceptThisPlay): Helix Drill's energy is read before the play",
         ["the target's"] = "the damage the card's target took (e.Receiver == target: Gang Up, Beat Into Shape): a calculated value on the target, worked out by the adapter for each target before the play",
         ["an affliction"] = "cards afflicted (CardAfflictedEntry: Chains of Binding): the simulator doesn't afflict cards; the power's hook is reviewed in the CoverageLedger",
         ["not a count"] = "a value that isn't a count of entries (Sum of an amount, LastOrDefault: Helix Drill's energy spent, Radiate's stars, History Course's card): read before the play",
@@ -63,10 +62,17 @@ public static class HistoryQueryReader
         HistoryReading Gap(string kind, string why) => new(code) { Gap = kind, Why = why };
         if (code.Name is not ("Count" or "Any")) return Gap("not a count", code.Name);
         if (code.Arguments.Count == 0) return Gap("unknown", "no source");
-        // Entries counted once per card play (Unmovable: DistinctBy(Where(the entries, its tests), e => e.CardPlay)).
-        if (code.Arguments[0] is QueryValue { Name: "DistinctBy", Arguments: [QueryValue { Name: "Where" } kept, LambdaValue { Body: var key }] } && Source(kept.Arguments[0]) != null
-            && key.Literals.Any(literal => literal.Test.Parts().Any(part => part is QueryValue { Name: "CardPlay" })))
-            return Gap("plays counted once", code.ToString());
+        // Entries counted once per card play (Unmovable on beta: DistinctBy(Where(the entries, its tests), e => e.CardPlay)): the Where's question, each
+        // card play's first entry counted (HistoryQuery.PerCardPlay), where every entry it counts is of its owner's card play (HistoryWhose.OwnersPlay).
+        if (code.Arguments[0] is QueryValue { Name: "DistinctBy", Arguments: [QueryValue { Name: "Where", Arguments: [var source, LambdaValue test] } kept, LambdaValue distinctBy] }
+            && Source(kept.Arguments[0]) != null && distinctBy.Body.Literals.Any(literal => literal.Test.Parts().Any(part => part is QueryValue { Name: "CardPlay" })))
+        {
+            var inner = Read(code with { Arguments = new ProgramValue[] { source, test } }, enumName);
+            var keys = distinctBy.Body.Literals.ToList();
+            if (keys is not [{ Holds: true, Test: QueryValue keyed }] || PathOf(keyed, distinctBy.Parameter) is not ["CardPlay"] || inner.Query is not { Whose: HistoryWhose.OwnersPlay } byPlays)
+                return Gap("unknown", "entries counted once per card play, not of its owner's card plays: " + code);
+            return inner with { Query = byPlays with { PerCardPlay = true } };
+        }
         if (Source(code.Arguments[0]) is not { } kind) return Gap("unknown", "source " + code.Arguments[0]);
         var lambda = code.Arguments.Count > 1 ? code.Arguments[1] as LambdaValue : null;
         if (code.Arguments.Count > 1 && lambda == null) return Gap("unknown", "a predicate that isn't a lambda");
@@ -95,6 +101,8 @@ public static class HistoryQueryReader
             }
             if (unknown != null) return Gap("unknown", unknown);
         }
+        // A block gain is counted of its owner's card play only: the simulation logs a card play's block steps (SimEngine.BlockOnce), none other.
+        if (query.Kind == HistoryKind.BlockGained && query.Whose != HistoryWhose.OwnersPlay) return Gap("unknown", "a block gain not asked of its owner's card play: " + code);
         if (types != null)
         {
             if (query.CardType != SimCardType.None) return Gap("unknown", "a card's type tested twice");
@@ -188,6 +196,8 @@ public static class HistoryQueryReader
         if (path is ["CardPlay", "Resources", "EnergyValue"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.ZeroEnergy });
         if (test is QueryValue { Name: "IsPoweredAttack", Arguments: [QueryValue props] } && PathOf(props, entry) is ["Result", "Props"] && literal.Holds)
             return With(query with { Details = query.Details | HistoryDetail.PoweredAttack });
+        if (test is QueryValue { Name: "IsCardOrMonsterMove", Arguments: [QueryValue blockProps] } && PathOf(blockProps, entry) is ["Props"] && query.Kind == HistoryKind.BlockGained && literal.Holds)
+            return With(query with { Details = query.Details | HistoryDetail.CardOrMove });
         // A card's tag (e.CardPlay.Card.Tags.Contains(CardTag.Shiv)).
         if (test is QueryValue { Name: "Contains", Arguments: [QueryValue tags, ConstantValue tag] } && PathOf(tags, entry) is ["CardPlay", "Card", "Tags"] or ["Card", "Tags"] && literal.Holds)
             return enumName("CardTag", tag.Value) is { } tagName && Enum.TryParse<SimCardTag>(tagName, out var simTag) && query.CardTag == null
@@ -218,11 +228,16 @@ public static class HistoryQueryReader
                 return With(query with { Details = query.Details | HistoryDetail.Unblocked });
             case (Comparison.Equal or Comparison.NotEqual, ["CardPlay", "Card"]):
                 return (query, "this card's plays", literal.ToString());
+            // The hook's own card play left out of a block gain's (e.CardPlay != cardPlay: Unmovable's), its whose its owner's play (Read holds it to that).
+            case (Comparison.NotEqual, ["CardPlay"]) when query.Kind == HistoryKind.BlockGained && compare.Right is ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" }:
+                return With(query with { ExceptThisPlay = true });
             case (Comparison.Equal or Comparison.NotEqual, ["CardPlay"]):
                 return (query, "one card play", literal.ToString());
             case (Comparison.Equal, ["Receiver"]) when compare.Right is ParameterValue { Name: "target" } or NamedValue { Name: "target" }:
                 return (query, "the target's", literal.ToString());
             case (Comparison.Equal, _) when Whose(left, query.Kind) && OwnerOf(compare.Right) is { } whose:
+                // A block gain's card play's player (e.CardPlay.Player.Creature == base.Owner): the owner's play, not the creature that gained it.
+                if (query.Kind == HistoryKind.BlockGained && whose == HistoryWhose.Owner) whose = HistoryWhose.OwnersPlay;
                 return query.Whose == HistoryWhose.Anyone || query.Whose == whose ? With(query with { Whose = whose }) : Unknown();
         }
         return Unknown();
@@ -258,7 +273,9 @@ public static class HistoryQueryReader
         ["CardPlay", "Player"] or ["CardPlay", "Player", "Creature"] => kind is HistoryKind.CardPlayStarted or HistoryKind.CardPlayFinished or HistoryKind.BlockGained,
         ["Creator"] => kind == HistoryKind.CardGenerated,
         ["Applier"] => kind == HistoryKind.PowerReceived,
-        ["Receiver"] => kind is HistoryKind.DamageReceived or HistoryKind.BlockGained,
+        // A block gain's receiver isn't asked: the simulation logs a card play's block steps only (SimEngine.BlockOnce), so a question of the creature
+        // that gained block, whatever gave it, would miss the rest.
+        ["Receiver"] => kind == HistoryKind.DamageReceived,
         _ => false,
     };
 

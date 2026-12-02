@@ -8973,7 +8973,9 @@
                               "Whose": "Owner",
                               "Details": "None",
                               "CardType": "None",
-                              "CardTag": "Wah"
+                              "CardTag": "Wah",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
                             },
                             "Any": true
                           },
@@ -8994,7 +8996,9 @@
                             "Whose": "Owner",
                             "Details": "None",
                             "CardType": "None",
-                            "CardTag": "Cho"
+                            "CardTag": "Cho",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
                           },
                           "Any": true
                         },
@@ -9015,7 +9019,9 @@
                           "Whose": "Owner",
                           "Details": "None",
                           "CardType": "None",
-                          "CardTag": "Ki"
+                          "CardTag": "Ki",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
                         },
                         "Any": true
                       },
@@ -9099,7 +9105,9 @@
                               "Whose": "Owner",
                               "Details": "None",
                               "CardType": "None",
-                              "CardTag": "Wah"
+                              "CardTag": "Wah",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
                             },
                             "Any": true
                           },
@@ -9120,7 +9128,9 @@
                             "Whose": "Owner",
                             "Details": "None",
                             "CardType": "None",
-                            "CardTag": "Cho"
+                            "CardTag": "Cho",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
                           },
                           "Any": true
                         },
@@ -9141,7 +9151,9 @@
                           "Whose": "Owner",
                           "Details": "None",
                           "CardType": "None",
-                          "CardTag": "Ki"
+                          "CardTag": "Ki",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
                         },
                         "Any": true
                       },
@@ -9233,7 +9245,9 @@
                               "Whose": "Owner",
                               "Details": "None",
                               "CardType": "None",
-                              "CardTag": "Wah"
+                              "CardTag": "Wah",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
                             },
                             "Any": true
                           },
@@ -9254,7 +9268,9 @@
                             "Whose": "Owner",
                             "Details": "None",
                             "CardType": "None",
-                            "CardTag": "Cho"
+                            "CardTag": "Cho",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
                           },
                           "Any": true
                         },
@@ -9275,7 +9291,9 @@
                           "Whose": "Owner",
                           "Details": "None",
                           "CardType": "None",
-                          "CardTag": "Ki"
+                          "CardTag": "Ki",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
                         },
                         "Any": true
                       },
@@ -14713,7 +14731,9 @@
                         "Scope": "ThisTurn",
                         "Whose": "Owner",
                         "Details": "FirstInSeries",
-                        "CardType": "None"
+                        "CardType": "None",
+                        "PerCardPlay": false,
+                        "ExceptThisPlay": false
                       },
                       "Any": false
                     },
@@ -14743,7 +14763,9 @@
                       "Scope": "ThisTurn",
                       "Whose": "Owner",
                       "Details": "FirstInSeries",
-                      "CardType": "None"
+                      "CardType": "None",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": false
                   },
@@ -16616,7 +16638,9 @@
                 "Scope": "ThisTurn",
                 "Whose": "Owner",
                 "Details": "ZeroEnergy",
-                "CardType": "Attack"
+                "CardType": "Attack",
+                "PerCardPlay": false,
+                "ExceptThisPlay": false
               },
               "Any": false
             }
@@ -24817,7 +24841,9 @@
                       "Scope": "ThisTurn",
                       "Whose": "Owner",
                       "Details": "None",
-                      "CardType": "Status"
+                      "CardType": "Status",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": false
                   },
@@ -24879,7 +24905,9 @@
                       "Scope": "ThisTurn",
                       "Whose": "Owner",
                       "Details": "None",
-                      "CardType": "Status"
+                      "CardType": "Status",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": false
                   },
@@ -25471,7 +25499,9 @@
                 "Scope": "ThisTurn",
                 "Whose": "Owner",
                 "Details": "None",
-                "CardType": "Attack"
+                "CardType": "Attack",
+                "PerCardPlay": false,
+                "ExceptThisPlay": false
               },
               "Any": false
             }
@@ -26879,7 +26909,9 @@
                             "Scope": "ThisTurn",
                             "Whose": "Owner",
                             "Details": "None",
-                            "CardType": "Attack"
+                            "CardType": "Attack",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
                           },
                           "Any": false
                         },
@@ -26925,7 +26957,9 @@
                             "Scope": "ThisTurn",
                             "Whose": "Owner",
                             "Details": "None",
-                            "CardType": "Attack"
+                            "CardType": "Attack",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
                           },
                           "Any": false
                         },
@@ -27016,7 +27050,9 @@
                           "Scope": "ThisTurn",
                           "Whose": "Owner",
                           "Details": "None",
-                          "CardType": "Attack"
+                          "CardType": "Attack",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
                         },
                         "Any": false
                       },
@@ -27059,7 +27095,9 @@
                           "Scope": "ThisTurn",
                           "Whose": "Owner",
                           "Details": "None",
-                          "CardType": "Attack"
+                          "CardType": "Attack",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
                         },
                         "Any": false
                       },
@@ -27638,7 +27676,9 @@
                       "Whose": "Owner",
                       "Details": "None",
                       "CardType": "None",
-                      "CardTag": "Cho"
+                      "CardTag": "Cho",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": true
                   }
@@ -27654,7 +27694,9 @@
                       "Whose": "Owner",
                       "Details": "None",
                       "CardType": "None",
-                      "CardTag": "Wah"
+                      "CardTag": "Wah",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": true
                   }
@@ -27671,7 +27713,9 @@
                     "Whose": "Owner",
                     "Details": "None",
                     "CardType": "None",
-                    "CardTag": "Ki"
+                    "CardTag": "Ki",
+                    "PerCardPlay": false,
+                    "ExceptThisPlay": false
                   },
                   "Any": true
                 }
@@ -27736,7 +27780,9 @@
                         "Whose": "Owner",
                         "Details": "None",
                         "CardType": "None",
-                        "CardTag": "Cho"
+                        "CardTag": "Cho",
+                        "PerCardPlay": false,
+                        "ExceptThisPlay": false
                       },
                       "Any": true
                     }
@@ -27753,7 +27799,9 @@
                       "Whose": "Owner",
                       "Details": "None",
                       "CardType": "None",
-                      "CardTag": "Wah"
+                      "CardTag": "Wah",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": true
                   }
@@ -27770,7 +27818,9 @@
                     "Whose": "Owner",
                     "Details": "None",
                     "CardType": "None",
-                    "CardTag": "Ki"
+                    "CardTag": "Ki",
+                    "PerCardPlay": false,
+                    "ExceptThisPlay": false
                   },
                   "Any": true
                 }
@@ -27835,7 +27885,9 @@
                         "Whose": "Owner",
                         "Details": "None",
                         "CardType": "None",
-                        "CardTag": "Cho"
+                        "CardTag": "Cho",
+                        "PerCardPlay": false,
+                        "ExceptThisPlay": false
                       },
                       "Any": true
                     }
@@ -27852,7 +27904,9 @@
                       "Whose": "Owner",
                       "Details": "None",
                       "CardType": "None",
-                      "CardTag": "Wah"
+                      "CardTag": "Wah",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": true
                   }
@@ -27869,7 +27923,9 @@
                     "Whose": "Owner",
                     "Details": "None",
                     "CardType": "None",
-                    "CardTag": "Ki"
+                    "CardTag": "Ki",
+                    "PerCardPlay": false,
+                    "ExceptThisPlay": false
                   },
                   "Any": true
                 }
@@ -27937,7 +27993,9 @@
                         "Whose": "Owner",
                         "Details": "None",
                         "CardType": "None",
-                        "CardTag": "Cho"
+                        "CardTag": "Cho",
+                        "PerCardPlay": false,
+                        "ExceptThisPlay": false
                       },
                       "Any": true
                     }
@@ -27954,7 +28012,9 @@
                       "Whose": "Owner",
                       "Details": "None",
                       "CardType": "None",
-                      "CardTag": "Wah"
+                      "CardTag": "Wah",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": true
                   }
@@ -27971,7 +28031,9 @@
                     "Whose": "Owner",
                     "Details": "None",
                     "CardType": "None",
-                    "CardTag": "Ki"
+                    "CardTag": "Ki",
+                    "PerCardPlay": false,
+                    "ExceptThisPlay": false
                   },
                   "Any": true
                 }
@@ -29531,7 +29593,9 @@
                                     "Whose": "Owner",
                                     "Details": "None",
                                     "CardType": "None",
-                                    "CardTag": "Wah"
+                                    "CardTag": "Wah",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
                                   },
                                   "Any": false
                                 },
@@ -29664,7 +29728,9 @@
                                             "Whose": "Owner",
                                             "Details": "None",
                                             "CardType": "None",
-                                            "CardTag": "Wah"
+                                            "CardTag": "Wah",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
                                           },
                                           "Any": false
                                         },
@@ -29696,7 +29762,9 @@
                                     "Whose": "Owner",
                                     "Details": "None",
                                     "CardType": "None",
-                                    "CardTag": "Cho"
+                                    "CardTag": "Cho",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
                                   },
                                   "Any": false
                                 },
@@ -29845,7 +29913,9 @@
                                             "Whose": "Owner",
                                             "Details": "None",
                                             "CardType": "None",
-                                            "CardTag": "Wah"
+                                            "CardTag": "Wah",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
                                           },
                                           "Any": false
                                         },
@@ -29962,7 +30032,9 @@
                                                     "Whose": "Owner",
                                                     "Details": "None",
                                                     "CardType": "None",
-                                                    "CardTag": "Wah"
+                                                    "CardTag": "Wah",
+                                                    "PerCardPlay": false,
+                                                    "ExceptThisPlay": false
                                                   },
                                                   "Any": false
                                                 },
@@ -29994,7 +30066,9 @@
                                             "Whose": "Owner",
                                             "Details": "None",
                                             "CardType": "None",
-                                            "CardTag": "Cho"
+                                            "CardTag": "Cho",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
                                           },
                                           "Any": false
                                         },
@@ -30026,7 +30100,9 @@
                                     "Whose": "Owner",
                                     "Details": "None",
                                     "CardType": "None",
-                                    "CardTag": "Ki"
+                                    "CardTag": "Ki",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
                                   },
                                   "Any": false
                                 },
@@ -30198,7 +30274,9 @@
                               "Whose": "Owner",
                               "Details": "None",
                               "CardType": "None",
-                              "CardTag": "Wah"
+                              "CardTag": "Wah",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
                             },
                             "Any": false
                           },
@@ -30331,7 +30409,9 @@
                                       "Whose": "Owner",
                                       "Details": "None",
                                       "CardType": "None",
-                                      "CardTag": "Wah"
+                                      "CardTag": "Wah",
+                                      "PerCardPlay": false,
+                                      "ExceptThisPlay": false
                                     },
                                     "Any": false
                                   },
@@ -30363,7 +30443,9 @@
                               "Whose": "Owner",
                               "Details": "None",
                               "CardType": "None",
-                              "CardTag": "Cho"
+                              "CardTag": "Cho",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
                             },
                             "Any": false
                           },
@@ -30512,7 +30594,9 @@
                                       "Whose": "Owner",
                                       "Details": "None",
                                       "CardType": "None",
-                                      "CardTag": "Wah"
+                                      "CardTag": "Wah",
+                                      "PerCardPlay": false,
+                                      "ExceptThisPlay": false
                                     },
                                     "Any": false
                                   },
@@ -30629,7 +30713,9 @@
                                               "Whose": "Owner",
                                               "Details": "None",
                                               "CardType": "None",
-                                              "CardTag": "Wah"
+                                              "CardTag": "Wah",
+                                              "PerCardPlay": false,
+                                              "ExceptThisPlay": false
                                             },
                                             "Any": false
                                           },
@@ -30661,7 +30747,9 @@
                                       "Whose": "Owner",
                                       "Details": "None",
                                       "CardType": "None",
-                                      "CardTag": "Cho"
+                                      "CardTag": "Cho",
+                                      "PerCardPlay": false,
+                                      "ExceptThisPlay": false
                                     },
                                     "Any": false
                                   },
@@ -30693,7 +30781,9 @@
                               "Whose": "Owner",
                               "Details": "None",
                               "CardType": "None",
-                              "CardTag": "Ki"
+                              "CardTag": "Ki",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
                             },
                             "Any": false
                           },
@@ -30875,7 +30965,9 @@
                                     "Whose": "Owner",
                                     "Details": "None",
                                     "CardType": "None",
-                                    "CardTag": "Wah"
+                                    "CardTag": "Wah",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
                                   },
                                   "Any": false
                                 },
@@ -31008,7 +31100,9 @@
                                             "Whose": "Owner",
                                             "Details": "None",
                                             "CardType": "None",
-                                            "CardTag": "Wah"
+                                            "CardTag": "Wah",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
                                           },
                                           "Any": false
                                         },
@@ -31040,7 +31134,9 @@
                                     "Whose": "Owner",
                                     "Details": "None",
                                     "CardType": "None",
-                                    "CardTag": "Cho"
+                                    "CardTag": "Cho",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
                                   },
                                   "Any": false
                                 },
@@ -31189,7 +31285,9 @@
                                             "Whose": "Owner",
                                             "Details": "None",
                                             "CardType": "None",
-                                            "CardTag": "Wah"
+                                            "CardTag": "Wah",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
                                           },
                                           "Any": false
                                         },
@@ -31306,7 +31404,9 @@
                                                     "Whose": "Owner",
                                                     "Details": "None",
                                                     "CardType": "None",
-                                                    "CardTag": "Wah"
+                                                    "CardTag": "Wah",
+                                                    "PerCardPlay": false,
+                                                    "ExceptThisPlay": false
                                                   },
                                                   "Any": false
                                                 },
@@ -31338,7 +31438,9 @@
                                             "Whose": "Owner",
                                             "Details": "None",
                                             "CardType": "None",
-                                            "CardTag": "Cho"
+                                            "CardTag": "Cho",
+                                            "PerCardPlay": false,
+                                            "ExceptThisPlay": false
                                           },
                                           "Any": false
                                         },
@@ -31370,7 +31472,9 @@
                                     "Whose": "Owner",
                                     "Details": "None",
                                     "CardType": "None",
-                                    "CardTag": "Ki"
+                                    "CardTag": "Ki",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
                                   },
                                   "Any": false
                                 },
@@ -33340,7 +33444,9 @@
                             "Scope": "ThisTurn",
                             "Whose": "Owner",
                             "Details": "None",
-                            "CardType": "Attack"
+                            "CardType": "Attack",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
                           },
                           "Any": false
                         },
@@ -33351,7 +33457,9 @@
                             "Scope": "ThisTurn",
                             "Whose": "Owner",
                             "Details": "None",
-                            "CardType": "Skill"
+                            "CardType": "Skill",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
                           },
                           "Any": false
                         }
@@ -33542,7 +33650,9 @@
                           "Scope": "ThisTurn",
                           "Whose": "Owner",
                           "Details": "None",
-                          "CardType": "Attack"
+                          "CardType": "Attack",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
                         },
                         "Any": false
                       },
@@ -33553,7 +33663,9 @@
                           "Scope": "ThisTurn",
                           "Whose": "Owner",
                           "Details": "None",
-                          "CardType": "Skill"
+                          "CardType": "Skill",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
                         },
                         "Any": false
                       }
@@ -35672,7 +35784,9 @@
                         "Scope": "ThisTurn",
                         "Whose": "Owner",
                         "Details": "None",
-                        "CardType": "None"
+                        "CardType": "None",
+                        "PerCardPlay": false,
+                        "ExceptThisPlay": false
                       },
                       "Any": false
                     },
@@ -35744,7 +35858,9 @@
                         "Scope": "ThisTurn",
                         "Whose": "Owner",
                         "Details": "None",
-                        "CardType": "None"
+                        "CardType": "None",
+                        "PerCardPlay": false,
+                        "ExceptThisPlay": false
                       },
                       "Any": false
                     },
@@ -44319,7 +44435,9 @@
                       "Scope": "ThisTurn",
                       "Whose": "Owner",
                       "Details": "None",
-                      "CardType": "Attack"
+                      "CardType": "Attack",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": true
                   }
@@ -44362,7 +44480,9 @@
                       "Scope": "ThisTurn",
                       "Whose": "Owner",
                       "Details": "None",
-                      "CardType": "Attack"
+                      "CardType": "Attack",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
                     },
                     "Any": true
                   }
@@ -44401,7 +44521,9 @@
                   "Scope": "ThisTurn",
                   "Whose": "Owner",
                   "Details": "None",
-                  "CardType": "Attack"
+                  "CardType": "Attack",
+                  "PerCardPlay": false,
+                  "ExceptThisPlay": false
                 },
                 "Any": true
               }
@@ -44431,7 +44553,9 @@
                   "Scope": "ThisTurn",
                   "Whose": "Owner",
                   "Details": "None",
-                  "CardType": "Attack"
+                  "CardType": "Attack",
+                  "PerCardPlay": false,
+                  "ExceptThisPlay": false
                 },
                 "Any": true
               }
@@ -55313,6 +55437,266 @@
             }
           }
         ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "UnmovablePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "ModifyBlockMultiplicative",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "UnmovablePower.ModifyBlockMultiplicative:001B",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureIsMonster",
+                  "Creature": {
+                    "Who": "Target",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UnmovablePower.ModifyBlockMultiplicative:0029",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardOrMonsterMove"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "UnmovablePower.ModifyBlockMultiplicative:0033",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "FromCard"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "UnmovablePower.ModifyBlockMultiplicative:0047",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardIsOwners"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "UnmovablePower.ModifyBlockMultiplicative:0033",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "FromCard"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "UnmovablePower.ModifyBlockMultiplicative:00A5",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Less",
+                        "Left": {
+                          "$kind": "HookHistory",
+                          "Query": {
+                            "Kind": "BlockGained",
+                            "Scope": "ThisTurn",
+                            "Whose": "OwnersPlay",
+                            "Details": "CardOrMove",
+                            "CardType": "None",
+                            "PerCardPlay": true,
+                            "ExceptThisPlay": true
+                          },
+                          "Any": false
+                        },
+                        "Right": {
+                          "$kind": "HookFactValue",
+                          "Fact": "Amount"
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "UnmovablePower.ModifyBlockMultiplicative:0047",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardIsOwners"
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "UnmovablePower.ModifyBlockMultiplicative:00A5",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Less",
+                        "Left": {
+                          "$kind": "HookHistory",
+                          "Query": {
+                            "Kind": "BlockGained",
+                            "Scope": "ThisTurn",
+                            "Whose": "OwnersPlay",
+                            "Details": "CardOrMove",
+                            "CardType": "None",
+                            "PerCardPlay": true,
+                            "ExceptThisPlay": true
+                          },
+                          "Any": false
+                        },
+                        "Right": {
+                          "$kind": "HookFactValue",
+                          "Fact": "Amount"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "UnmovablePower.ModifyBlockMultiplicative:0033",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "FromCard"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "UnmovablePower.ModifyBlockMultiplicative:00A5",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Less",
+                      "Left": {
+                        "$kind": "HookHistory",
+                        "Query": {
+                          "Kind": "BlockGained",
+                          "Scope": "ThisTurn",
+                          "Whose": "OwnersPlay",
+                          "Details": "CardOrMove",
+                          "CardType": "None",
+                          "PerCardPlay": true,
+                          "ExceptThisPlay": true
+                        },
+                        "Any": false
+                      },
+                      "Right": {
+                        "$kind": "HookFactValue",
+                        "Fact": "Amount"
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "UnmovablePower.ModifyBlockMultiplicative:0047",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardIsOwners"
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "UnmovablePower.ModifyBlockMultiplicative:00A5",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Less",
+                      "Left": {
+                        "$kind": "HookHistory",
+                        "Query": {
+                          "Kind": "BlockGained",
+                          "Scope": "ThisTurn",
+                          "Whose": "OwnersPlay",
+                          "Details": "CardOrMove",
+                          "CardType": "None",
+                          "PerCardPlay": true,
+                          "ExceptThisPlay": true
+                        },
+                        "Any": false
+                      },
+                      "Right": {
+                        "$kind": "HookFactValue",
+                        "Fact": "Amount"
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 2
+              }
+            }
+          ]
+        }
       }
     ],
     "HelpsOwner": false
