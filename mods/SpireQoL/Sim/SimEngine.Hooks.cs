@@ -439,8 +439,27 @@ public static partial class SimEngine
     {
         // A combat hook reaches no one once the fight is ending (Hook.IterateCombatHookListeners, decision #301); the few the game dispatches to
         // every listener whatever the fight's state still run.
-        if (!HooksAfterTheFightEnds.ContainsKey(hook) && AnyEnding(branches)) WhileFighting(branches, () => branches.Each(branch => Hook(branch, hook, call)));
+        if (!HooksAfterTheFightEnds.ContainsKey(hook) && AnyEnding(branches))
+        {
+            NotReachedOnceWon(branches, hook);
+            WhileFighting(branches, () => branches.Each(branch => Hook(branch, hook, call)));
+        }
         else branches.Each(branch => Hook(branch, hook, call));
+    }
+
+    /// <summary>
+    /// A hook of the players' turn's end that a branch's turn's end never reaches, its fight won by an earlier part of it (decision #490): each read
+    /// model's payout decided there is not at stake (ReadModel.TurnEndNotReached), as one asked once the fight is won is (decision #487). A turn's end
+    /// that never began (the fight won by the play) was marked as it would have begun (SimEngine.NoTurnEnds).
+    /// </summary>
+    private static void NotReachedOnceWon(BranchSet branches, string hook)
+    {
+        foreach (var branch in branches.States)
+        {
+            if (branch.SideEnding != TurnSide.Players || !FightOver(branch)) continue;
+            foreach (var (model, owner) in Listeners(branch))
+                if (model is ReadModel read) read.TurnEndNotReached(hook, branch, owner);
+        }
     }
 
     /// <summary>Some listener in this state overrides the hook.</summary>

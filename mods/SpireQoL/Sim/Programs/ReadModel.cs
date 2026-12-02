@@ -1312,6 +1312,25 @@ public sealed class ReadModel : SimModel
     public IReadOnlyList<(string Field, string Key)> OwnFields => _ownFields ??= Spec.Fields().Select(field => (field, FieldKey(field))).ToArray();
     private (string Field, string Key)[]? _ownFields;
 
+    /// <summary>
+    /// A hook of the players' side's turn ending that the turn's end never reaches (decision #490): an earlier part of it won the fight (an orb's passive
+    /// in DoTurnEnd killing the last enemy, before Hook.AfterSideTurnEnd: CombatManager's CheckWinCondition ends the combat first). A payout decided
+    /// there (Parrying Shield's) is not at stake, as one asked once the fight is won (<see cref="TurnEnd"/>), unless an earlier hook of its already paid it.
+    /// </summary>
+    public void TurnEndNotReached(string hook, SimState state, int owner)
+    {
+        if (_paidWhere.Count == 0 || !TurnEndHooks.TryGetValue(hook, out var name) || !_paidWhere.ContainsKey(name)) return;
+        var key = PaidKey(owner);
+        if (!state.Payouts.Has(key)) state.Payouts = state.Payouts.With(SimKeys.NotAtStake(key), 1);
+    }
+
+    /// <summary>The players' side's turn-end hooks a payout can be decided in, by the simulator's name for each (SimModel's: the game's).</summary>
+    private static readonly Dictionary<string, HookName> TurnEndHooks = new(StringComparer.Ordinal)
+    {
+        [nameof(BeforeSideTurnEndVeryEarly)] = HookName.BeforeSideTurnEndVeryEarly, [nameof(BeforeSideTurnEndEarly)] = HookName.BeforeSideTurnEndEarly,
+        [nameof(BeforeSideTurnEnd)] = HookName.BeforeSideTurnEnd, [nameof(AfterSideTurnEnd)] = HookName.AfterSideTurnEnd, [nameof(AfterSideTurnEndLate)] = HookName.AfterSideTurnEndLate,
+    };
+
     /// <summary>A hook of the players' side's turn ending (decision #51), in its place among them.</summary>
     private IEnumerable<SimState> TurnEnd(HookName hook, SimState state, int owner)
     {

@@ -328,6 +328,61 @@ public class BonusTabRowTests
         Assert.True(Tab(tabs, "CloakClasp")?.Crossed);
     }
 
+    // ---- A payout whose hook the turn's end never reaches (decision #490): an earlier part of it won the fight (an orb's passive in DoTurnEnd killing
+    // the last enemy), so Hook.AfterSideTurnEnd never runs (CombatManager's CheckWinCondition ends the combat first, both branches): Parrying Shield's
+    // damage there is not at stake, neither paid nor given up, as one asked once the fight is won (decision #487).
+
+    /// <summary>
+    /// Parrying Shield with Lightning orbs as your turn ends (each its Passive to a random enemy, before AfterSideTurnEnd), at enemies of these HP.
+    /// </summary>
+    private static SimState ParryingWithLightning(int[] passives, int[] enemyHp)
+    {
+        var state = Parrying(block: 5);
+        state.Enemies.Clear();
+        for (var i = 0; i < enemyHp.Length; i++) state.Enemies.Add(new SimEnemy { Id = i + 1, Name = "E" + (i + 1), Hp = enemyHp[i], Hits = { 3 } });
+        state.You.OrbCapacity = passives.Length;
+        state.You.Orbs = passives.Select(passive => new SimOrb { Kind = OrbKind.Lightning, Passive = passive, Evoke = 8 }).ToList();
+        return state;
+    }
+
+    [Fact]
+    public void APayoutWhoseHookTheTurnsEndNeverReachesIsNotAtStake()
+    {
+        // One Lightning kills the last enemy as your turn ends: AfterSideTurnEnd never comes, so Parrying Shield is neither paid nor unpaid there.
+        var won = SimEngine.Run(ParryingWithLightning(passives: new[] { 3 }, enemyHp: new[] { 3 }));
+        Assert.All(won.Branches, branch => Assert.True(branch.Payouts.Has(SimKeys.NotAtStake(RelicId.ParryingShield.Name))));
+        // With the enemy at more HP, the hook comes and the payout is asked: 5 block, unpaid, at stake.
+        Assert.All(SimEngine.Run(ParryingWithLightning(passives: new[] { 3 }, enemyHp: new[] { 30 })).Branches,
+            branch => Assert.False(branch.Payouts.Has(SimKeys.NotAtStake(RelicId.ParryingShield.Name))));
+    }
+
+    [Fact]
+    public void EndingNowPaysAPayoutInEveryOutcomeWhereItsHookComes()
+    {
+        // A Lightning for 3, then one for 6, at enemies of 6 and 3 HP: the fight is won before AfterSideTurnEnd where the first kills the 3-HP enemy
+        // and the second the other, half the outcomes. With 12 block, ending now pays Parrying Shield in the others: paid in every outcome where its hook
+        // comes, so a play that takes block (a Strike into 5 Thorns: 7 left) gives it up there, with that chance. Its row shows only a play that sets it
+        // up; as a row showing it given up would show it, the warning is seen, where the outcomes it was never asked in, counted as unpaid, made ending
+        // now look like it didn't pay, so nothing was given up.
+        var state = ParryingWithLightning(passives: new[] { 3, 6 }, enemyHp: new[] { 6, 3 });
+        state.You.Block = 12;
+        state.Enemies[0].Thorns = 5;
+        var now = SimEngine.Run(state);
+        Assert.Contains(now.Branches, branch => branch.Payouts.Has(SimKeys.NotAtStake(RelicId.ParryingShield.Name)));
+        Assert.Contains(now.Branches, branch => branch.Payouts.Has(RelicId.ParryingShield.Name));
+        var strike = new SimPlay { Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, Hits = 1, TargetId = 1 };
+        strike.HitDamage[1] = 1;
+        var tabs = new CardTabs { Chances = true };
+        tabs.Add(new[] { new TabSource(RelicId.ParryingShield.Name, RelicId.ParryingShield.Name, Who.You, OutcomePass: 1, Shows: TabShows.GivesUp) },
+            state, now, new[] { SimEngine.Run(state, strike) });
+        var givenUp = Tab(tabs, "ParryingShield");
+        Assert.NotNull(givenUp);
+        Assert.True(givenUp!.Crossed);
+        Assert.Equal("50%", givenUp.Chance);
+        // Its own row (a play that sets it up) shows nothing there, as before.
+        Assert.Null(Tab(TabsOf(state, strike), "ParryingShield"));
+    }
+
     // ---- on generated boards: each end-of-turn payout's tab against what its code did as the turn ended
 
     /// <summary>The end-of-turn payouts given rows (decision #244), each with the value its code reads and that value.</summary>
