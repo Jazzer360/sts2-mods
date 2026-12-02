@@ -430,9 +430,12 @@ public sealed partial class ProcAudit
         // Powers applied: types the card doesn't carry itself (its PowerVar<T> values), with no tab
         // whose source applies powers. Strength/Dexterity changes from Vigor-style consumption and
         // temporary powers expiring are excluded.
+        // And the powers its simulation changed (decision #479: a shot's Impaled).
         var own = OwnPowerTypes(window.Card);
+        var simulated = SimulatedPowerChanges(prediction, window.Target);
         var foreign = entries.OfType<PowerReceivedEntry>()
             .Where(powerReceivedEntry => powerReceivedEntry.Amount > 0 && !own.Contains(powerReceivedEntry.Power.GetType()) && powerReceivedEntry.Power is not ITemporaryPower)
+            .Where(powerReceivedEntry => simulated?.Contains(powerReceivedEntry.Power.GetType().Name) != true)
             .Where(powerReceivedEntry => !(powerReceivedEntry.Actor.IsEnemy && powerReceivedEntry.Applier is { IsEnemy: true })) // enemies acting on each other (Heist)
             // An enemy that comes in as another dies, set up with its powers by no one (StockPower.AfterDeath spawns the
             // next Axebot and gives it Stock).
@@ -450,6 +453,7 @@ public sealed partial class ProcAudit
             if (randomKill) modelLines.Skip("unexplained powers", "after a random kill", string.Join(", ", foreign));
             else if (autoPlayed) modelLines.Skip("unexplained powers", AutoPlayReason(window, entries, "random auto-plays"), string.Join(", ", foreign));
             else if (window.Chosen != null) modelLines.Skip("unexplained powers", PickApart, string.Join(", ", foreign));
+            else if (simulated == null) modelLines.Skip("unexplained powers", NoOutcomeSkip, string.Join(", ", foreign));
             else issues.Add($"unexplained: powers applied ({string.Join(", ", foreign)})");
         }
 

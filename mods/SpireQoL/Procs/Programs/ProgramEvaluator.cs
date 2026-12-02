@@ -433,13 +433,12 @@ public static class ProgramEvaluator
                 return false;
             if (query.Name is "CreatureIsImpaledByArrow" or "CreatureIsImpaledByPlayersArrow")
             {
-                // Each player's copy of Impaled on it, as its reading keeps them (decision #477): yours counts down with your hits; a teammate's keeps it
-                // Impaled whatever you hit.
-                var copies = SpireQoL.Sim.SimReaders.ImpaledCopies(target);
-                var yours = copies.Where(copy => copy.Applier == owner.Creature).Select(copy => ((int Arrows, int HitCounter)?)(copy.Arrows, copy.HitCounter)).FirstOrDefault();
-                var teammate = query.Name == "CreatureIsImpaledByArrow" && copies.Any(copy => copy.Applier != owner.Creature);
-                var plays = SpireQoL.Sim.SimEngine.PlaysStartingImpaled(teammate, yours?.Arrows ?? 0, Math.Max(1, yours?.HitCounter ?? 3), HitsOnTarget(context), board.PlaysBefore + 1);
-                return plays > board.PlaysBefore;
+                // Each player's copy of Impaled on it, run through its read model (decisions #477, #479): yours counts down with your hits on the earlier
+                // plays; a teammate's keeps it Impaled whatever you hit.
+                if (SpireQoL.Sim.SimReaders.ImpaledBoard(target, owner.Creature) is not { } impaledBoard) return Unknown;
+                var plays = SpireQoL.Sim.SimEngine.PlaysStartingImpaled(impaledBoard, target: 0, byAnyone: query.Name == "CreatureIsImpaledByArrow",
+                    SpireQoL.Sim.SimReaders.CostedFacts(board.Card), HitsOnTarget(context), board.PlaysBefore + 1);
+                return plays is { } started ? started > board.PlaysBefore : Unknown;
             }
         }
         return Unknown;

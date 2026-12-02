@@ -4,7 +4,6 @@ using MegaCrit.Sts2.Core.Models;
 using Sts2Mods.Core.Game;
 
 using SpireQoL.Sim;
-using MegaCrit.Sts2.Core.Models.Powers;
 
 namespace SpireQoL.Procs;
 
@@ -69,26 +68,10 @@ internal static class Fool
     /// <summary>Arrows you can shoot now (0 on main).</summary>
     public static int ArrowsAvailable(Player me) => me.PlayerCombatState is { } combatState ? ArrowCount?.Invoke(combatState) ?? 0 : 0;
 
-    // Impaled's arrows and hit counter, each player's copy, are its reading's (decision #477: SimReaders.ImpaledCopies).
+    // Impaled's arrows and hit counter, each player's copy, are its reading's (decision #477), run through its read model (decision #479: SimEngine.PlaysStartingImpaled).
 
-    /// <summary>
-    /// Fool powers a play changes outside its own PowerCmd.Apply calls: a shot Impales its target
-    /// (ArrowCmd.ImpaleTarget) and spends Aim (AimPower.AfterAttack) and Quietus; an attack's powered hits count
-    /// Impaled down, and it goes when its last arrow comes loose (ImpaledPower.AfterDamageReceived); Recall,
-    /// Uproot and Wrest pull arrows out; a block card spends Stretch (StretchPower.AfterCardPlayed).
-    /// </summary>
-    public static IEnumerable<string> PowersTouched(CardModel card)
-    {
-        if (IsShot(card)) { yield return nameof(ImpaledPower); yield return nameof(AimPower); yield return nameof(QuietusPower); }
-        if (card.Type == MegaCrit.Sts2.Core.Entities.Cards.CardType.Attack || Programs.CardEffects.DislodgesArrows(card.GetType())) yield return nameof(ImpaledPower);
-        if (StretchCard(card)) yield return nameof(StretchPower);
-    }
-
-    /// <summary>
-    /// Stretch counts this card's play (StretchPower.GainsBlock, v0.113.1): the card gains block, or its enchantment
-    /// does (EnchantmentModel.GainsBlock: Adroit).
-    /// </summary>
-    public static bool StretchCard(CardModel card) => card.GainsBlock || EnchantmentGainsBlock(card);
+    // The Fool's powers a play changes outside its own PowerCmd.Apply calls (a shot's Impaled, Aim and Quietus, an attack's count on Impaled, Recall's
+    // arrows, a block card's Stretch) are its simulation's, for the play audit (SimOutcome.PlayPowersChanged, decision #479).
 
     /// <summary>The card's enchantment gains block on play (Adroit's powered Move block), so the play gets and spends Stretch.</summary>
     public static bool EnchantmentGainsBlock(CardModel card) => card.Enchantment is { } enchantment && EnchantmentGainsBlockOf?.Invoke(enchantment) == true;

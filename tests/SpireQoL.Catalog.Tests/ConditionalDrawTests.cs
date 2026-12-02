@@ -112,6 +112,24 @@ public class ConditionalDrawTests
         Assert.Equal(cards * 2, DrawnAt(gameFight, card, enemy, plays: 2));
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    public void KiHopsLaterPlayFollowsYourHitsOnYourArrow(int hitCounter, int drawingPlays)
+    {
+        // Your one arrow in it: the first play's hit counts your copy down through Impaled's read model (decision #479), pulling the arrow out at 0, so
+        // with 1 hit left only the first of two plays draws; with 2 both do (issue #331).
+        var gameFight = Fight();
+        var enemy = Enemy(gameFight);
+        var card = gameFight.Add<KiHop>();
+        var impaled = (ImpaledPower)ModelDb.Power<ImpaledPower>().ToMutable();
+        impaled.ApplyInternal(enemy, 1);
+        impaled.Applier = gameFight.Me.Creature;
+        impaled.AddArrow(new MegaCrit.Sts2.Core.Entities.FoolArrows.ArrowSlot(gameFight.Me));
+        impaled.HitCounter = hitCounter;
+        Assert.Equal(card.DynamicVars["Cards"].IntValue * drawingPlays, BoardCounts.CardsDrawnTotal(card, handCount: 1, plays: 2));
+    }
+
     /// <summary>What the card's plays aimed at <paramref name="enemy"/> draw in its simulation (each play asking its test as it runs), the most over its outcomes.</summary>
     private static int DrawnAt(GameFight gameFight, CardModel card, Creature enemy, int plays)
     {

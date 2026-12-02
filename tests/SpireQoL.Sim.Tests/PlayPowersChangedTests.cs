@@ -1,0 +1,65 @@
+using Xunit;
+
+namespace SpireQoL.Sim.Tests;
+
+/// <summary>
+/// The powers a play changes, by its simulation (decision #479, SimOutcome.PlayPowersChanged): what the play audit explains a power's change in the game by,
+/// where it named the Fool's powers a play may touch (Fool.PowersTouched). Each creature's powers right after the play against the start: an amount, a
+/// Data, a power's own field (Impaled's arrows and hit counter, each copy's), a power that came or went.
+/// </summary>
+public class PlayPowersChangedTests
+{
+    private static SimState Board()
+    {
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 100 } } };
+        state.You.Hp = 50;
+        state.You.HandCount = 5;
+        return state;
+    }
+
+    private static SimScript Yours(string name, SimCardType type, params SimAction[] body) => new()
+    {
+        Name = name,
+        Actions = { new CardPlayAction(new SimCardPlay(new SimCard(name, type), Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false), body) },
+    };
+
+    private static IReadOnlyCollection<string> Changed(SimState state, SimScript play) => SimEngine.Run(state, play).PlayPowersChanged;
+
+    [Fact]
+    public void ABlockPlayChangesNoPower()
+        => Assert.Empty(Changed(Board(), Yours("Defend", SimCardType.Skill, new GainBlockAction(Times: 1, Base: 5, SimProps.Move))));
+
+    [Fact]
+    public void AnAppliedPowerIsChanged()
+    {
+        var vulnerable = new ApplyPowerAction(PowerId.Vulnerable, Amount: 2) { Debuff = true };
+        Assert.Equal(new[] { PowerId.Vulnerable.Name }, Changed(Board(), Yours("Bash", SimCardType.Attack, vulnerable)));
+    }
+
+    [Fact]
+    public void YourHitsOnYourArrowsChangeImpaled()
+    {
+        // One hit counts your copy down (its hit counter, a field of its own); three pull the arrow out and take the copy off.
+        var state = Board();
+        ScriptBuilder.Impale(state, enemyId: 0, Who.You, arrows: 1, hitCounter: 3);
+        var once = Yours("Strike", SimCardType.Attack, new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 1, SimProps.Move)));
+        Assert.Contains(PowerId.Impaled.Name, Changed(state, once));
+        var thrice = Yours("Strike", SimCardType.Attack, new AttackAction(Hits: 3, SimPlay.Target.Single, new DamageSpec(Base: 1, SimProps.Move)));
+        Assert.Contains(PowerId.Impaled.Name, Changed(state, thrice));
+    }
+
+    [Fact]
+    public void AnUnpoweredHitLeavesImpaledAlone()
+        => Assert.DoesNotContain(PowerId.Impaled.Name, Changed(WithArrow(), Yours("Zap", SimCardType.Skill,
+            new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 1, SimProps.Unpowered)))));
+
+    private static SimState WithArrow()
+    {
+        var state = Board();
+        ScriptBuilder.Impale(state, enemyId: 0, Who.You, arrows: 1, hitCounter: 3);
+        return state;
+    }
+
+    [Fact]
+    public void NoPlayChangesNothing() => Assert.Empty(SimEngine.Run(WithArrow()).PlayPowersChanged);
+}

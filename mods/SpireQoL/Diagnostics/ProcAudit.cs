@@ -314,6 +314,17 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         return set;
     }
 
+    /// <summary>
+    /// The powers the play's simulation changed at the target it was played at (SimOutcome.PlayPowersChanged, decision #479), the card's own play before
+    /// it added (Then): what explains a power's change in the game beside the card's code. Null where it has no finished outcome there.
+    /// </summary>
+    private static IReadOnlyCollection<string>? SimulatedPowerChanges(CardPrediction? prediction, Creature? target)
+    {
+        if (prediction?.OutcomeAt(target) is not { } outcome) return null;
+        if (prediction.Before is not { } before) return outcome.PlayPowersChanged;
+        return SimulatedPowerChanges(before, target: null) is { } earlier ? outcome.PlayPowersChanged.Union(earlier).ToList() : null;
+    }
+
     private static HashSet<Type> OwnPowerTypes(CardModel card)
     {
         var set = new HashSet<Type>(PowersAppliedInCode(card.GetType()));
@@ -323,11 +334,8 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
             if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(MegaCrit.Sts2.Core.Localization.DynamicVars.PowerVar<>))
                 set.Add(type.GetGenericArguments()[0]);
         }
-        // The Fool's powers the play touches outside PowerCmd.Apply in its code (Fool.PowersTouched): a shot Impales
-        // its target and spends Aim and Quietus, attacks count Impaled down (it goes when its last arrow comes
-        // loose), block cards spend Stretch.
-        foreach (var name in Procs.Fool.PowersTouched(card))
-            if (PowerTypeNamed(name) is { } otherType) set.Add(otherType);
+        // The powers a play changes outside PowerCmd.Apply in its code (a shot Impales its target and spends Aim, attacks count Impaled down, block
+        // cards spend Stretch) are its simulation's (SimulatedPowerChanges, decision #479), not its code's.
         // A temporary stat power applies the stat itself (TemporaryStrengthPower.AfterApplied →
         // PowerCmd.Apply<StrengthPower>): Dark Shackles' -9 Strength.
         foreach (var type in set.ToList())

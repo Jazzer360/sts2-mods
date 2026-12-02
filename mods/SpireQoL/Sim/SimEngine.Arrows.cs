@@ -155,26 +155,26 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// How many of a card's plays, from the first, start with the target still Impaled while each play hits it
-    /// <paramref name="hitsPerPlay"/> times (Ki Hop: KiHop.OnPlay checks wasImpaled before its hit). Your powered hits count your
-    /// Impaled down from <paramref name="counter"/>; at 0 one of your arrows comes loose and it starts again at 3, and the power
-    /// goes with your last arrow (ImpaledPower.AfterDamageReceived). A teammate's arrow keeps it Impaled whatever you hit.
+    /// How many of your card's plays, from the first, start with <paramref name="target"/> still Impaled (by anyone's arrow where
+    /// <paramref name="byAnyone"/>, else by yours) while each play hits it <paramref name="hitsPerPlay"/> times (Ki Hop: KiHop.OnPlay checks wasImpaled
+    /// before its hit), run through Impaled's read model (decision #479): each play of <paramref name="card"/> is your powered hits on it from the board
+    /// <paramref name="board"/> holds (its copies of Impaled as read), which its AfterDamageReceived counts down, pulling your arrow out at 0 and the copy
+    /// with your last. A teammate's copy keeps it Impaled whatever you hit. Null where it isn't known (Impaled not read, a play that branches).
     /// </summary>
-    public static int PlaysStartingImpaled(bool teammateArrow, int yourArrows, int counter, int hitsPerPlay, int plays)
+    public static int? PlaysStartingImpaled(SimState board, int target, bool byAnyone, SimCard card, int hitsPerPlay, int plays)
     {
-        if (teammateArrow) return plays;
-        if (yourArrows <= 0) return 0;
-        counter = Math.Max(1, counter);
-        var arrows = yourArrows;
+        if (ImpaledRead() == null) return null;
+        var state = board.Clone();
         for (var playIndex = 0; playIndex < plays; playIndex++)
         {
-            if (arrows <= 0) return playIndex;
-            for (var hit = 0; hit < hitsPerPlay && arrows > 0; hit++)
-            {
-                if (--counter > 0) continue;
-                counter = 3;
-                arrows--;
-            }
+            if (!(byAnyone ? IsImpaled(state, target) : IsImpaledBy(state, target, Who.You))) return playIndex;
+            if (playIndex == plays - 1 || hitsPerPlay <= 0) break;
+            var hits = new AttackAction(hitsPerPlay, SimPlay.Target.Single, new DamageSpec(Base: 1, SimProps.Move));
+            // One play at a time (its PlayCount 1: the replays are this loop's).
+            var script = new SimScript { Name = card.Name, Actions = { new CardPlayAction(new SimCardPlay(card, Who.You, target, PlayIndex: 0, PlayCount: 1, AutoPlay: false), new SimAction[] { hits }) } };
+            RunScriptTo(state, script, out var after, out var truncated);
+            if (truncated || after is not [{ Unmodelled: null } only]) return null;
+            state = only;
         }
         return plays;
     }

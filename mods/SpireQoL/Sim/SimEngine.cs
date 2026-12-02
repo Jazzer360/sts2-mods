@@ -270,6 +270,12 @@ public sealed class SimOutcome
     }
     /// <summary>What fired during the play (its log): the counts in every branch (smallest), and in some branch (largest).</summary>
     public NamedCounts PlayFiredEvery = NamedCounts.Empty, PlayFiredAny = NamedCounts.Empty;
+    /// <summary>
+    /// The powers the play changed in some branch, by class name (decision #479): on any creature, a pet's or one the play brought in, an amount, a Data or
+    /// one of the power's own fields (a copy's, Impaled's arrows and hit counter) that differs from the start (SimEngine.PowersChanged). What the play
+    /// audit holds a power's change in the game to, where it named the powers a play may touch. Empty with no play.
+    /// </summary>
+    public IReadOnlyCollection<string> PlayPowersChanged = Array.Empty<string>();
     /// <summary>Where read models' code flashed during the play (SimState.Flashed, decision #199): in every branch, and in some.</summary>
     public NamedCounts PlayFlashedEvery = NamedCounts.Empty, PlayFlashedAny = NamedCounts.Empty;
     /// <summary>The first hit of the card's attack on each enemy (enemy enemyId: damage), the same in every branch; empty when it isn't.</summary>
@@ -363,6 +369,7 @@ public static partial class SimEngine
                 // The play is over in every branch: its own results are exact from here, even if the end of turn hits the cap.
                 outcome = PlayResults(branches.States, start, aliveAtStart, complete: true);
                 if (play != null) outcome.PlayEnds = PlayEndsOf(branches.States);
+                if (play != null) outcome.PlayPowersChanged = PowersChanged(start, branches.States);
                 if (!playOnly)
                 {
                     // A play that won the fight has no end of turn after it, nor an enemy turn (decision #301).
@@ -408,6 +415,74 @@ public static partial class SimEngine
             ends[i] = new SimOutcome.PlayEnd(states[i].You.Hp, states[i].You.MaxHp, states[i].Weight, Known: states[i].Unmodelled == null) { Choices = states[i].Choices };
         return ends;
     }
+
+    /// <summary>
+    /// The powers a play changed in some branch (SimOutcome.PlayPowersChanged, decision #479), by class name: each creature's powers right after the play
+    /// against the start (yours, each teammate's, their pets', each enemy's, one the play brought in against none), an entry whose amount or Data differs,
+    /// and a field of a power's own (its key's model a power on that creature before or after: a copy's arrows and hit counter) that differs. Sets shared
+    /// with the start are skipped by reference; nothing is allocated where no power changed.
+    /// </summary>
+    private static IReadOnlyCollection<string> PowersChanged(SimState start, List<SimState> states)
+    {
+        List<string>? changed = null;
+        foreach (var branch in states)
+        {
+            PowersChangedOn(start.You.Powers, branch.You.Powers, start.You.Fields, branch.You.Fields, ref changed);
+            PowersChangedOn(start.You.OstyPowers, branch.You.OstyPowers, NamedCounts.Empty, NamedCounts.Empty, ref changed);
+            PowersChangedOn(start.You.WuppyPowers, branch.You.WuppyPowers, NamedCounts.Empty, NamedCounts.Empty, ref changed);
+            for (var i = 0; i < branch.Teammates.Count; i++)
+            {
+                var before = i < start.Teammates.Count ? start.Teammates[i] : null;
+                var after = branch.Teammates[i];
+                PowersChangedOn(before?.Powers ?? PowerSet.Empty, after.Powers, before?.Fields ?? NamedCounts.Empty, after.Fields, ref changed);
+                PowersChangedOn(before?.OstyPowers ?? PowerSet.Empty, after.OstyPowers, NamedCounts.Empty, NamedCounts.Empty, ref changed);
+                PowersChangedOn(before?.WuppyPowers ?? PowerSet.Empty, after.WuppyPowers, NamedCounts.Empty, NamedCounts.Empty, ref changed);
+            }
+            foreach (var enemy in branch.Enemies)
+            {
+                var before = start.Enemy(enemy.Id);
+                PowersChangedOn(before?.Powers ?? PowerSet.Empty, enemy.Powers, before?.Fields ?? NamedCounts.Empty, enemy.Fields, ref changed);
+            }
+        }
+        return changed ?? (IReadOnlyCollection<string>)Array.Empty<string>();
+    }
+
+    /// <summary>One creature's power changes (PowersChanged): its entries and its powers' own fields, before against after, added to <paramref name="changed"/>.</summary>
+    private static void PowersChangedOn(PowerSet before, PowerSet after, NamedCounts fieldsBefore, NamedCounts fieldsAfter, ref List<string>? changed)
+    {
+        static void Add(ref List<string>? into, string name)
+        {
+            into ??= new List<string>();
+            if (!into.Contains(name)) into.Add(name);
+        }
+        if (!ReferenceEquals(before, after))
+        {
+            foreach (var entry in after.Items)
+                if (!before.Has(entry.Name) || before[entry.Name] != entry.Amount || before.DataOf(entry.Name) != entry.Data) Add(ref changed, entry.Name.Name);
+            foreach (var entry in before.Items)
+                if (!after.Has(entry.Name)) Add(ref changed, entry.Name.Name);
+        }
+        if (ReferenceEquals(fieldsBefore, fieldsAfter)) return;
+        foreach (var entry in fieldsAfter.Items)
+            if (fieldsBefore[entry.Name] != entry.Amount || fieldsBefore.DataOf(entry.Name) != entry.Data)
+                if (FieldsPower(entry.Name, before, after) is { } power) Add(ref changed, power);
+        foreach (var entry in fieldsBefore.Items)
+            if (!fieldsAfter.Has(entry.Name) && FieldsPower(entry.Name, before, after) is { } power) Add(ref changed, power);
+    }
+
+    /// <summary>The power a field key belongs to (its model's name, a power on the creature before or after); null for any other field.</summary>
+    private static string? FieldsPower(string key, PowerSet before, PowerSet after)
+    {
+        var end = key.IndexOfAny(FieldModelEnds);
+        if (end <= 0) return null;
+        var model = key.AsSpan(0, end);
+        foreach (var entry in after.Items) if (model.SequenceEqual(entry.Name.Name)) return entry.Name.Name;
+        foreach (var entry in before.Items) if (model.SequenceEqual(entry.Name.Name)) return entry.Name.Name;
+        return null;
+    }
+
+    /// <summary>Where a field key's model name ends: "Model.Field", "Model@copy.Field", "Model.data&gt;id" (SimKeys, ReadModel.FieldKey).</summary>
+    private static readonly char[] FieldModelEnds = { '.', '@', '>' };
 
     /// <summary>
     /// The play's own results over its branches (kills, block breaks and gains, reactions, its log). Not <paramref name="complete"/>

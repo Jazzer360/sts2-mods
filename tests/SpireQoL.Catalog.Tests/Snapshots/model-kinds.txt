@@ -129,7 +129,6 @@ SimReaders.Relics: Pocketwatch: hand-written; reads its own field _cardsPlayedTh
 SimReaders.Relics: PaelsTears: hand-written; reads nothing named: needs more than its own fields and values
 SimReaders.Relics: UnsettlingLamp: hand-written; reads its own field TriggeringCard, its own field IsFinishedTriggering, the game's DisplayAmount: needs more than its own fields and values
 name gate: AccelerantPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
-name gate: AimPower in Procs/Fool.cs: read from code: a gate its reading could replace
 name gate: ArtifactPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: a gate its reading could replace
 name gate: ChainsOfBindingPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: ConfusedPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
@@ -139,17 +138,15 @@ name gate: FreePowerPower in Procs/FreeCards.cs: read from code: a gate its read
 name gate: FreeSkillPower in Procs/FreeCards.cs: read from code: a gate its reading could replace
 name gate: HellraiserPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: HexPower in Sim/Adapter/MoveBranches.cs: not modelled from code: a gate to replace by a rule
-name gate: ImpaledPower in Procs/Fool.cs: read from code: a gate its reading could replace
 name gate: JuggernautPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: MinionPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
 name gate: NemesisPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
 name gate: PaelsEye in Sim/Adapter/SimAdapter.cs: hand-written: goes with its model
 name gate: PainfulStabsPower in Sim/Adapter/MoveBranches.cs: not modelled from code: a gate to replace by a rule
 name gate: PoisonPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: a gate its reading could replace
-name gate: QuietusPower in Procs/Fool.cs: read from code: a gate its reading could replace
 name gate: SandpitPower in Sim/Adapter/MoveBranches.cs: hand-written: goes with its model
 name gate: StrengthPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
-name gate: StretchPower in Procs/Fool.cs, Sim/Adapter/SimAdapter.Steps.cs: read from code: a gate its reading could replace
+name gate: StretchPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: a gate its reading could replace
 name gate: SwipePower in Sim/Adapter/MoveBranches.cs: not modelled from code: a gate to replace by a rule
 name gate: ThornsPower in Sim/Adapter/SimAdapter.cs: read from code: a gate its reading could replace
 

@@ -452,17 +452,20 @@ public static class SimReaders
     private const string CountSuffix = ".Count";
 
     /// <summary>
-    /// The copies of Impaled on a creature as its reading keeps them (decision #477): each one's applier, arrows and hit counter, read from the game's
-    /// instance by the fields its reading names (SimEngine.ImpaledRead); empty where Impaled isn't read (none on main).
+    /// A board of <paramref name="target"/>'s copies of Impaled alone (decision #479: Ki Hop's later plays, SimEngine.PlaysStartingImpaled), read as the
+    /// adapter reads them (Powers, Fields: each copy's applier, arrows and hit counter): the creature enemy 0, with HP no hit of 1 takes, <paramref name="you"/>
+    /// Who.You and every other applier a teammate. Null where Impaled isn't read (none on main).
     /// </summary>
-    internal static List<(Creature? Applier, int Arrows, int HitCounter)> ImpaledCopies(Creature creature)
+    internal static SimState? ImpaledBoard(Creature target, Creature you)
     {
-        var copies = new List<(Creature? Applier, int Arrows, int HitCounter)>();
-        if (SimEngine.ImpaledRead() is not { Counter: { } counter } impaled) return copies;
-        static int Number(object? value) => value is IConvertible convertible ? convertible.ToInt32(System.Globalization.CultureInfo.InvariantCulture) : 0;
-        foreach (var power in creature.Powers)
-            if (ModelName(power) == impaled.Model.Name) copies.Add((power.Applier, Number(FieldOf(power, impaled.Arrows)), Number(FieldOf(power, counter))));
-        return copies;
+        if (SimEngine.ImpaledRead() is not { } impaled) return null;
+        int? IdOf(Creature creature) => creature == target ? 0 : creature == you ? Who.You : creature.IsPlayer ? Who.Teammate(teammateIndex: 0) : null;
+        var copies = target.Powers.Where(power => ModelName(power) == impaled.Model.Name).ToList();
+        var powers = Powers(target, IdOf);
+        var held = powers.Has(SimEngine.Impaled) ? PowerSet.Empty.With(SimEngine.Impaled, powers[SimEngine.Impaled], powers.DataOf(SimEngine.Impaled)) : PowerSet.Empty;
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = target.Monster?.GetType().Name ?? "target", Hp = int.MaxValue / 2, Powers = held, Fields = Fields(copies, IdOf) } } };
+        state.You.Hp = 1;
+        return state;
     }
 
     /// <summary>

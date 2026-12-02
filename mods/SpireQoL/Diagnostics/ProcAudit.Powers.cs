@@ -41,6 +41,10 @@ public sealed partial class ProcAudit
         var own = OwnPowerTypes(window.Card).Select(type => type.Name).ToHashSet();
         foreach (var cardPlayStartedEntry in entries.OfType<CardPlayStartedEntry>().Where(entry => entry.CardPlay.IsAutoPlay))
             own.UnionWith(OwnPowerTypes(cardPlayStartedEntry.CardPlay.Card).Select(type => type.Name));
+        // The powers its simulation changed (decision #479: a shot's Impaled and Aim, an attack's count on Impaled, a block card's Stretch); with no
+        // finished outcome, a change nothing else explains isn't checked.
+        var simulated = SimulatedPowerChanges(window.Prediction, window.Target);
+        if (simulated != null) own.UnionWith(simulated);
         var acted = flashed.Select(otherModel => otherModel.GetType().Name).ToHashSet();
         var tabbed = window.Predicted.Select(tab => tab.Key.Contains(':') ? CardTabs.SourceClassOf(tab.Key) : tab.Key).ToHashSet();
         // Artifact blocks any debuff, temporary ones included (Dark Shackles).
@@ -83,7 +87,8 @@ public sealed partial class ProcAudit
             // A death in the play: powers that react to it (Dampen comes off you when its caster dies).
             if (died && PowerTypeNamed(type) is { } otherType && CodeIndex.Does(otherType, Array.Empty<string>(), DeathHooks)) continue;
             var who = creature == me.Creature ? "you" : creature.Monster?.GetType().Name ?? "creature";
-            issues.Add($"power went down: {type} on {who} {before}→{after}, with nothing in the play to explain it");
+            if (simulated == null) model.Skip("unexplained powers", NoOutcomeSkip, $"{type} on {who} {before}→{after}");
+            else issues.Add($"power went down: {type} on {who} {before}→{after}, with nothing in the play to explain it");
         }
     }
 

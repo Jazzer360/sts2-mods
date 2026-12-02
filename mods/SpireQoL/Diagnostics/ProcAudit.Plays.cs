@@ -364,6 +364,9 @@ public sealed partial class ProcAudit
     private const string FightEndedSkip = CheckSkip.FightEnded;
     private const string TurnEndedSkip = CheckSkip.TurnEnded;
 
+    // A power change nothing but the play's simulation could explain, with no finished outcome at the target it was played at (decision #479).
+    private const string NoOutcomeSkip = "the play has no finished outcome at its target to explain it";
+
     private void OnActionFinished(GameAction action)
     {
         using var timing = OverlayHost.TimeHook("proc-audit");
