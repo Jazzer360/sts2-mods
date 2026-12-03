@@ -1723,17 +1723,26 @@ public static partial class SimAdapter
         var amount = read ?? 0;
         var simPowerName = SimPowerName(type);
         var toEnemies = to is ApplyPowerAction.Where.Target or ApplyPowerAction.Where.AllEnemies or ApplyPowerAction.Where.RandomEnemy || to == ApplyPowerAction.Where.Creature && Who.IsEnemy(creature);
-        if (toEnemies && (type == typeof(StrengthPower) || typeof(TemporaryStrengthPower).IsAssignableFrom(type)))
+        // A temporary Strength or Dexterity power, on anyone (decision #496): the stat its BeforeApplied gives (PowerCmd.Apply of Sign × its amount), the
+        // power itself kept by what landed, so its own AfterSideTurnEnd (decision #400) gives the stat back as its owner's side's turn ends.
+        var temporaryStrength = typeof(TemporaryStrengthPower).IsAssignableFrom(type);
+        if (temporaryStrength || typeof(TemporaryDexterityPower).IsAssignableFrom(type))
         {
             if (read == null) return unread;
-            var sign = typeof(TemporaryStrengthPower).IsAssignableFrom(type) && SimReaders.IsDebuffType(type) ? -1 : 1;
-            return new ApplyPowerAction(PowerId.Strength, sign * amount) { To = to, Creature = creature, Debuff = sign * amount < 0 };
+            var sign = SimReaders.IsDebuffType(type) ? -1 : 1;
+            return new ApplyPowerAction(temporaryStrength ? PowerId.Strength : PowerId.Dexterity, sign * amount)
+            {
+                To = to, Creature = creature, Debuff = sign * amount < 0, Temporary = new PowerId(type.Name),
+            };
+        }
+        if (toEnemies && type == typeof(StrengthPower))
+        {
+            if (read == null) return unread;
+            return new ApplyPowerAction(PowerId.Strength, amount) { To = to, Creature = creature, Debuff = amount < 0 };
         }
         if (to == ApplyPowerAction.Where.You && FocusSignOf(type) is var focusSign && focusSign != 0)
             return read == null ? unread : amount != 0 ? new FocusAction(focusSign * amount) : null;
-        // A temporary Strength or Dexterity power has a read model for its turn's end (decision #400) but never lands as itself here: what it gives as it
-        // lands is its BeforeApplied's (on enemies, Strength above), so it lands as before, as a power the simulator doesn't read.
-        var simulated = Simulated(simPowerName) && !typeof(TemporaryStrengthPower).IsAssignableFrom(type) && !typeof(TemporaryDexterityPower).IsAssignableFrom(type);
+        var simulated = Simulated(simPowerName);
         var debuff = SimReaders.IsDebuffType(type);
         if (debuff ? !toEnemies && !simulated : !simulated) return null;
         if (simPowerName == nameof(StretchPower) && to == ApplyPowerAction.Where.You && CardEffects.KeepsStretchForReplays(play.Type))
@@ -1743,7 +1752,8 @@ public static partial class SimAdapter
         if (read == null && amountOf == null && !fromAttack) return unread;
         return new ApplyPowerAction(new PowerId(simPowerName), amount)
         {
-            To = to, Creature = creature, Times = times, Debuff = debuff && toEnemies, FromAttackDealt = fromAttack,
+            // Its class's type whoever it lands on (decision #495): a debuff on you is told to PowerCmd's listeners as one.
+            To = to, Creature = creature, Times = times, Debuff = debuff, FromAttackDealt = fromAttack,
             CopiesTarget = toEnemies && amountOf == powerName,
             TargetsAmountOf = amountOf != null && !(toEnemies && amountOf == powerName) ? PowerId.Of(amountOf) : null,
         };

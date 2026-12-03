@@ -44,6 +44,100 @@ public class TemporaryPowerTests
         Assert.Equal(2, after.You.Powers[PowerId.Strength]);
     }
 
+    /// <summary>
+    /// Piercing Wail as its card lands it (decision #496): PowerCmd.Apply&lt;PiercingWailPower&gt;(6) on every hittable enemy, its BeforeApplied's
+    /// Strength -6 (SimAdapter.PowerTo: the Strength, its Temporary the class), the power itself kept by the Strength that landed.
+    /// </summary>
+    private static SimScript Wail(int amount) =>
+        ScriptBuilder.Play(ScriptBuilder.Card("Piercing Wail", SimCardType.Skill), target: Who.None, plays: 1,
+            new ApplyPowerAction(PowerId.Strength, -amount) { To = ApplyPowerAction.Where.AllEnemies, Debuff = true, Temporary = PowerId.PiercingWail });
+
+    [Fact]
+    public void PiercingWailPlayedGivesItsStrengthBackAsTheEnemiesTurnEnds()
+    {
+        // Its -6 weakens this turn's attack (10 - 6 = 4) and the game's PiercingWailPower 6 on the enemy gives it back as the enemies' turn ends
+        // (TemporaryStrengthPower.AfterSideTurnEnd). Landed as Strength alone, the enemy kept its -6 into the turns after.
+        var state = new SimState { Enemies = { Attacker(hit: 10) } };
+        state.You.Hp = 60;
+        var afterPlay = Assert.Single(ScriptBuilder.After(state, Wail(amount: 6))).Enemy(id: 0)!;
+        Assert.Equal(-6, afterPlay.Powers[PowerId.Strength]);
+        Assert.Equal(6, afterPlay.Powers[PowerId.PiercingWail]);
+        var after = Assert.Single(SimEngine.Run(state, Wail(amount: 6)).Branches);
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(4, after.Taken);
+        Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.PiercingWail));
+        Assert.Equal(0, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
+    public void PiercingWailOnStrengthTheEnemyHadGivesBackWhatItTook()
+    {
+        // An enemy with Strength 6: the Wail takes it to 0 (StrengthPower goes, ShouldRemoveDueToAmount), and its turn's end gives the 6 back.
+        var enemy = Attacker(hit: 10);
+        enemy.Powers = PowerSet.Empty.With(PowerId.Strength, amount: 6);
+        var state = new SimState { Enemies = { enemy } };
+        state.You.Hp = 60;
+        var after = Assert.Single(SimEngine.Run(state, Wail(amount: 6)).Branches);
+        Assert.Equal(10, after.Taken);
+        Assert.Equal(6, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
+    public void ArtifactTakesTheWholeWail()
+    {
+        // ArtifactPower takes the debuff (one charge): no Strength lands, so no PiercingWailPower either, and nothing is given back.
+        var enemy = Attacker(hit: 10);
+        enemy.Powers = PowerSet.Empty.With(PowerId.Artifact, amount: 1);
+        var state = new SimState { Enemies = { enemy } };
+        state.You.Hp = 60;
+        var afterPlay = Assert.Single(ScriptBuilder.After(state, Wail(amount: 6))).Enemy(id: 0)!;
+        Assert.False(afterPlay.Powers.Has(PowerId.Strength));
+        Assert.False(afterPlay.Powers.Has(PowerId.PiercingWail));
+        Assert.False(afterPlay.Powers.Has(PowerId.Artifact));
+        var after = Assert.Single(SimEngine.Run(state, Wail(amount: 6)).Branches);
+        Assert.Equal(10, after.Taken);
+        Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.Strength));
+    }
+
+    [Fact]
+    public void SetupStrikesStrengthCountsForTheRestOfYourTurnThenGoes()
+    {
+        // SetupStrikePower 2 on you (IsPositive true): its Strength raises the hit after it in the same turn (a replay's, an auto-play's: 5 + 2), and
+        // your turn's end takes it away. Landed as nothing before, the hit after it dealt 5.
+        var state = new SimState { Enemies = { Attacker(hit: 0) } };
+        state.You.Hp = 60;
+        var play = ScriptBuilder.Play(ScriptBuilder.Card("Setup Strike"), target: 0, plays: 1,
+            new ApplyPowerAction(PowerId.Strength, Amount: 2) { To = ApplyPowerAction.Where.You, Temporary = PowerId.SetupStrike },
+            ScriptBuilder.Attack(baseDamage: 5));
+        var afterPlay = Assert.Single(ScriptBuilder.After(state, play));
+        Assert.Equal(33, afterPlay.Enemy(id: 0)!.Hp);
+        Assert.Equal(2, afterPlay.You.Powers[PowerId.SetupStrike]);
+        var after = Assert.Single(SimEngine.Run(state, play).Branches);
+        Assert.False(after.You.Powers.Has(PowerId.SetupStrike));
+        Assert.Equal(0, after.You.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
+    public void AHooksTemporaryStrengthLossIsKeptAndGivenBack()
+    {
+        // A read hook's PowerCmd.Apply of a temporary Strength loss (Monarch's Gaze's MonarchsGazeStrengthDownPower, read as the Strength it gives:
+        // HookReader's ApplyPowerStep with its Temporary): the power is kept by the Strength that landed, and gives it back as the enemies' turn ends.
+        var step = new ApplyPowerStep(PowerId.Strength.Name, HookTarget.AllEnemies, new HookConstant(-3m)) { Debuff = true, Temporary = PowerId.MonarchsGazeStrengthDown.Name };
+        var model = new ReadModel(new ModelSpec("TestGazingPower", ModelKind.Power, new[] { new HookProgram(HookName.AfterCardPlayed, new HookStep[] { step }) }));
+        var state = new SimState { Enemies = { Attacker(hit: 10) } };
+        state.You.Hp = 60;
+        state.You.Powers = state.You.Powers.With(new PowerId("TestGazingPower"), amount: 1);
+        var played = new SimCardPlay(new SimCard("Played", SimCardType.Skill), Owner: Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        var afterHook = Assert.Single(model.AfterCardPlayed(state, Who.You, played));
+        Assert.Equal(-3, afterHook.Enemy(id: 0)!.Powers[PowerId.Strength]);
+        Assert.Equal(3, afterHook.Enemy(id: 0)!.Powers[PowerId.MonarchsGazeStrengthDown]);
+        afterHook.You.Powers = afterHook.You.Powers.Without(new PowerId("TestGazingPower"));
+        var after = Assert.Single(SimEngine.Run(afterHook).Branches);
+        Assert.Equal(7, after.Taken);
+        Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.MonarchsGazeStrengthDown));
+        Assert.Equal(0, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+    }
+
     [Theory]
     [InlineData(1, 2, 1)]
     [InlineData(2, 3, 1)]

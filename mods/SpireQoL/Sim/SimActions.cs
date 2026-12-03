@@ -193,7 +193,19 @@ public sealed record ApplyPowerAction(PowerId Power, int Amount) : SimAction
     public enum Where { Target, AllEnemies, You, Creature, RandomEnemy }
     public Where To { get; init; } = Where.Target;
     public int Creature { get; init; }
+    /// <summary>
+    /// The power lands as a debuff for an amount of 0 or more (its class's PowerModel.Type), whoever it lands on; what its listeners are told is
+    /// the type at the amount given (PowerModel.GetTypeForAmount: SimEngine.LandsAsDebuff, decision #495).
+    /// </summary>
     public bool Debuff { get; init; }
+
+    /// <summary>
+    /// The temporary power (a TemporaryStrengthPower or TemporaryDexterityPower class: Piercing Wail's, Flex Potion's) this application lands as
+    /// the stat of (Power: Strength, Dexterity): kept on the creature by the stat that landed, so its own turn's end gives it back (decision #496:
+    /// SimEngine.KeepTemporary). Null for any other.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PowerId? Temporary { get; init; }
     /// <summary>The amount is what the applier has of that power when it lands (Cho Ki: PowerCmd.Apply of your Stretch amount).</summary>
     public bool CopiesOwn { get; init; }
     /// <summary>The amount is what the play's target has of that power when it lands (Molten Fist: PowerCmd.Apply of its Vulnerable amount).</summary>

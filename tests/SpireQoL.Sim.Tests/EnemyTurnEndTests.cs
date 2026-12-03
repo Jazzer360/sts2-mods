@@ -100,6 +100,19 @@ public class EnemyTurnEndTests
     }
 
     [Fact]
+    public void AStrengthLossLandingOnYouSetsNoSkipEvenOnMain()
+    {
+        // PowerCmd.Apply's skip tests the class's power.Type (StrengthPower's is Buff), not its type at the amount: a Strength loss on you is told to
+        // its listeners as a debuff (GetTypeForAmount) but sets no skip (decision #495).
+        var state = Fight(Attacker(id: 0, hp: 40, hit: 4));
+        state.MainRules = MainRule.DebuffSkipsTickOnAnyTurn;
+        var play = Play(Card("Self-Weaken", SimCardType.Skill), target: Who.None, plays: 1, new ApplyPowerAction(PowerId.Strength, Amount: -2) { To = ApplyPowerAction.Where.You });
+        var after = AfterTheTurn(state, play);
+        Assert.Equal(-2, after.You.Powers[PowerId.Strength]);
+        Assert.Equal(0, after.TickSkips.Count);
+    }
+
+    [Fact]
     public void RitualGivesItsStrengthAsItsOwnersTurnEndsNotYours()
     {
         // RitualPower.AfterSideTurnEnd: participants.Contains(base.Owner), the enemies as their turn ends. Its attack this turn has no Strength from it.

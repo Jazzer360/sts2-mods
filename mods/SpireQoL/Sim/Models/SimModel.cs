@@ -953,6 +953,9 @@ public static class SimModels
     /// <summary>The power can go below 0 (PowerModel.AllowNegative, read from its code: decision #234): ShouldRemoveDueToAmount takes it at exactly 0.</summary>
     public static bool AllowsNegative(PowerId power) => Models.Value.Rules.GetValueOrDefault(power.Name)?.AllowNegative == true;
 
+    /// <summary>The power's class is a debuff (PowerModel.Type, read from its code), whatever its amount: what PowerCmd.Apply's tick skip tests.</summary>
+    public static bool IsDebuffClass(PowerId power) => Models.Value.Rules.GetValueOrDefault(power.Name)?.Debuff == true;
+
     /// <summary>
     /// The power at <paramref name="amount"/> is a debuff (PowerModel.GetTypeForAmount, its Type, StackType and AllowNegative read from its code:
     /// decision #293): a counter that can go below 0 is one below 0 (Strength -2); a debuff that can't is a buff below 0; any other is its Type.

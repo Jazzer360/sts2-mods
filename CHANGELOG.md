@@ -40,6 +40,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Accuracy, Fasten, Strike Dummy, Fake Strike Dummy and Vitruvian Minion are read from the game's code: the damage and block they add are as before.
 - Phantom Blades is read from the game's code: the damage it adds to your first Shiv each turn is as before.
 - A bonus paid late in your turn's end (Parrying Shield's) counts as not at stake, rather than unpaid, where an earlier part of the turn's end (an orb's passive) wins the fight first and the game never gets to it. No tag shows differently today.
+- A debuff a card puts on you (Panic Button's No Block, Wraith Form, The Gambit and the others) counts as a debuff for what reacts to debuffs landing, as in the game, where it counted as a buff; a Strength loss on you counts as one too (nothing shown changes today).
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 
 #### Fixed
@@ -115,6 +116,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Incoming Damage and Intent Forecast: Fossil Stalker's Suck counts the hit that kills an Osty as one that got through (it gave no Strength for it), so its next attack is forecast with it.
 - Intent Forecast: a Tough Egg's hatch takes every power but Minion and Impaled off it, as the game's does, so a Weak or Vulnerable you put on the egg is gone from the hatchling's later attacks.
 - Queen: a card that kills her Torch Head Amalgam while her next move is Burn Bright for Me is followed as her code does it: she switches to Enrage, so the enemy turn after the play gives her 2 Strength (not Burn Bright's block), and what her later moves ask knows the Amalgam is dead.
+- A temporary Strength or Dexterity gain on you or a teammate counts in the predictions for the rest of the turn: Setup Strike's Strength raises its replay's hit (Echo Form, Burst) and the Attacks your turn's end plays, and Flex Potion, Speed Potion, Anticipate, Feeding Frenzy, Coordinate and Fade count too, where they counted nothing.
+- An enemy you Piercing Wail (or Dark Shackles, Crush Under, Dying Star, Enfeebling Touch, Mangle, Shackling Potion, Monarch's Gaze) gets its Strength back as the enemies' turn ends in the predictions too, as in the game, and the prediction keeps the temporary power the game puts on it (the play audit's powers after the play).
 - Unsettling Lamp is read from the game's code: Poison from Envenom (or any debuff a power or relic of yours applies during your card's play) no longer uses the Lamp up, isn't doubled and shows no Lamp tag on that card; the Lamp waits for the next card whose own debuff it doubles. A debuff the Lamp's card then puts on you is doubled too, as in the game.
 
 ### Spire QoL 2.0.1

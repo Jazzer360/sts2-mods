@@ -2271,6 +2271,8 @@ public sealed class ReadModel : SimModel
                 var target = apply.Target;
                 var appliedBy = apply.By;
                 var goesAtZero = apply.GoesAtZero;
+                // The temporary power whose stat it lands as (decision #496), kept by the stat that landed.
+                PowerId? temporary = apply.Temporary is { } temporaryPower ? new PowerId(temporaryPower) : null;
                 return args =>
                 {
                     var state = args.State;
@@ -2290,17 +2292,17 @@ public sealed class ReadModel : SimModel
                         switch (target)
                         {
                             case HookTarget.Owner:
-                                SimEngine.ApplyInHit(state, applier, args.Owner, power, given, debuff);
+                                SimEngine.ApplyInHit(state, applier, args.Owner, power, given, debuff, temporary);
                                 if (goesAtZero && SimEngine.PowersOf(state, args.Owner) is var inHitLeft && inHitLeft.Has(power) && inHitLeft[power] <= 0) SimEngine.RemovePower(state, args.Owner, power);
                                 break;
-                            case HookTarget.PowerOwner or HookTarget.HitTarget or HookTarget.Added: SimEngine.ApplyInHit(state, applier, args.Target, power, given, debuff); break;
-                            case HookTarget.Applier when ApplierOf(in args) is var appliedTo && appliedTo != Who.None: SimEngine.ApplyInHit(state, applier, appliedTo, power, given, debuff); break;
+                            case HookTarget.PowerOwner or HookTarget.HitTarget or HookTarget.Added: SimEngine.ApplyInHit(state, applier, args.Target, power, given, debuff, temporary); break;
+                            case HookTarget.Applier when ApplierOf(in args) is var appliedTo && appliedTo != Who.None: SimEngine.ApplyInHit(state, applier, appliedTo, power, given, debuff, temporary); break;
                             case HookTarget.Applier: break;
                             case HookTarget.AllEnemies:
-                                foreach (var enemy in state.Targetable.ToList()) SimEngine.ApplyInHit(state, applier, enemy.Id, power, given, debuff);
+                                foreach (var enemy in state.Targetable.ToList()) SimEngine.ApplyInHit(state, applier, enemy.Id, power, given, debuff, temporary);
                                 break;
                             case HookTarget.LivingOpponents:
-                                foreach (var enemy in state.Enemies.Where(enemy => enemy.Alive).ToList()) SimEngine.ApplyInHit(state, applier, enemy.Id, power, given, debuff);
+                                foreach (var enemy in state.Enemies.Where(enemy => enemy.Alive).ToList()) SimEngine.ApplyInHit(state, applier, enemy.Id, power, given, debuff, temporary);
                                 break;
                             default: throw new InvalidOperationException($"{Name}: no power on {target}");
                         }
@@ -2311,21 +2313,21 @@ public sealed class ReadModel : SimModel
                     {
                         case HookTarget.Owner:
                         {
-                            if (!goesAtZero) return SimEngine.ApplyAndTell(state, applier, args.Owner, power, given, debuff);
+                            if (!goesAtZero) return SimEngine.ApplyAndTell(state, applier, args.Owner, power, given, debuff, temporary);
                             // Its own amount changed (PowerCmd.ModifyAmount): gone once it's at 0 or less, after its listeners heard it (ShouldRemoveDueToAmount).
                             var owner = args.Owner;
-                            var changed = SimEngine.ApplyAndTell(state, applier, owner, power, given, debuff).ToList();
+                            var changed = SimEngine.ApplyAndTell(state, applier, owner, power, given, debuff, temporary).ToList();
                             foreach (var branch in changed)
                                 if (SimEngine.PowersOf(branch, owner) is var left && left.Has(power) && left[power] <= 0) SimEngine.RemovePower(branch, owner, power);
                             return changed;
                         }
-                        case HookTarget.PowerOwner or HookTarget.HitTarget or HookTarget.Added: return SimEngine.ApplyAndTell(state, applier, args.Target, power, given, debuff);
+                        case HookTarget.PowerOwner or HookTarget.HitTarget or HookTarget.Added: return SimEngine.ApplyAndTell(state, applier, args.Target, power, given, debuff, temporary);
                         // Who applied it (base.Applier: Covered's Intercept on its applier); no one, nothing (PowerCmd.Apply of a null target).
-                        case HookTarget.Applier: return ApplierOf(in args) is var appliedTo && appliedTo != Who.None ? SimEngine.ApplyAndTell(state, applier, appliedTo, power, given, debuff) : One(state);
+                        case HookTarget.Applier: return ApplierOf(in args) is var appliedTo && appliedTo != Who.None ? SimEngine.ApplyAndTell(state, applier, appliedTo, power, given, debuff, temporary) : One(state);
                         // The player who played the card (cardPlay.Card.Owner.Creature: Vital Spark's Tainted on whoever plays a Tainted card).
-                        case HookTarget.PlayOwner: return args.Play is { } played ? SimEngine.ApplyAndTell(state, applier, played.Owner, power, given, debuff) : One(state);
+                        case HookTarget.PlayOwner: return args.Play is { } played ? SimEngine.ApplyAndTell(state, applier, played.Owner, power, given, debuff, temporary) : One(state);
                         // A loop's creature (the item each round: Tank's Guarded on each other living player of its side).
-                        case HookTarget.Each: return SimEngine.ApplyAndTell(state, applier, args.Each, power, given, debuff);
+                        case HookTarget.Each: return SimEngine.ApplyAndTell(state, applier, args.Each, power, given, debuff, temporary);
                         // Every hittable enemy as the command starts; or every living one, hittable or not (a player's model's living opponents:
                         // Brimstone's), each as the lazy filter reaches it.
                         case HookTarget.AllEnemies or HookTarget.LivingOpponents:
@@ -2334,7 +2336,7 @@ public sealed class ReadModel : SimModel
                             foreach (var enemy in target == HookTarget.AllEnemies ? state.Targetable.ToList() : state.Enemies.Where(enemy => enemy.Alive).ToList())
                             {
                                 var id = enemy.Id;
-                                states = SimEngine.Then(states, branch => branch.Enemy(id) is { Alive: true } ? SimEngine.ApplyAndTell(branch, applier, id, power, given, debuff) : One(branch));
+                                states = SimEngine.Then(states, branch => branch.Enemy(id) is { Alive: true } ? SimEngine.ApplyAndTell(branch, applier, id, power, given, debuff, temporary) : One(branch));
                             }
                             return states;
                         }

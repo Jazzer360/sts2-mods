@@ -23719,6 +23719,7 @@
             },
             "GoesAtZero": false,
             "Debuff": false,
+            "Temporary": "HelicalDartPower",
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -32407,6 +32408,7 @@
             },
             "GoesAtZero": false,
             "Debuff": true,
+            "Temporary": "MonarchsGazeStrengthDownPower",
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -49469,6 +49471,7 @@
             },
             "GoesAtZero": false,
             "Debuff": false,
+            "Temporary": "ReptileTrinketPower",
             "When": {
               "$kind": "HookTest",
               "At": "\u003CAfterPotionUsed\u003Ed__6.MoveNext:0025",

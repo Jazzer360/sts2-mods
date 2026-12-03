@@ -995,6 +995,13 @@ public sealed record ApplyPowerStep(string Power, HookTarget Target, HookValue A
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public HookCreature? By { get; init; }
+
+    /// <summary>
+    /// The temporary power class (TemporaryStrengthPower's, TemporaryDexterityPower's: Monarch's Gaze Strength Down, Helical Dart's) whose stat this
+    /// lands as (Power): kept on the creature by the stat that landed, so its own turn's end gives it back (decision #496: SimEngine.KeepTemporary).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? Temporary { get; init; }
 }
 
 /// <summary>

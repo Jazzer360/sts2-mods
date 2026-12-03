@@ -25,13 +25,20 @@ public class SimMonarchsGazeTests
     public void EachBranchWeakensTheEnemiesItHit()
     {
         // Two random hits on two enemies attacking for 10; each hit takes 2 Strength off the enemy it lands on.
-        var outcome = SimEngine.Run(Gazing(Attacker(id: 0, hp: 50, hit: 10), Attacker(id: 1, hp: 50, hit: 10)),
-            Play(Card("SwordBoomerang"), target: Who.None, plays: 1, Attack(baseDamage: 3, hits: 2, mode: SimPlay.Target.Random)));
+        var board = Gazing(Attacker(id: 0, hp: 50, hit: 10), Attacker(id: 1, hp: 50, hit: 10));
+        var play = Play(Card("SwordBoomerang"), target: Who.None, plays: 1, Attack(baseDamage: 3, hits: 2, mode: SimPlay.Target.Random));
+        var outcome = SimEngine.Run(board, play);
         // Both hits on one enemy: 6 + 10; one each: 8 + 8. Either way 16.
         Assert.Equal(16, outcome.TakenMax);
         Assert.Equal(16, outcome.TakenMin);
-        Assert.Contains(outcome.Branches, branch => branch.Enemy(id: 0)!.Powers[PowerId.Strength] == -4 && !branch.Enemy(id: 1)!.Powers.Has(PowerId.Strength));
-        Assert.Contains(outcome.Branches, branch => branch.Enemy(id: 0)!.Powers[PowerId.Strength] == -2 && branch.Enemy(id: 1)!.Powers[PowerId.Strength] == -2);
+        // After the play, each loss is a MonarchsGazeStrengthDownPower (a TemporaryStrengthPower) beside the Strength it took (decision #496)...
+        var afterPlay = After(board, play);
+        Assert.Contains(afterPlay, branch => branch.Enemy(id: 0)!.Powers[PowerId.Strength] == -4 && branch.Enemy(id: 0)!.Powers[PowerId.MonarchsGazeStrengthDown] == 4
+                                             && !branch.Enemy(id: 1)!.Powers.Has(PowerId.Strength));
+        Assert.Contains(afterPlay, branch => branch.Enemy(id: 0)!.Powers[PowerId.Strength] == -2 && branch.Enemy(id: 1)!.Powers[PowerId.Strength] == -2
+                                             && branch.Enemy(id: 1)!.Powers[PowerId.MonarchsGazeStrengthDown] == 2);
+        // ...which gives it back as the enemies' turn ends, after their attacks.
+        Assert.All(outcome.Branches, branch => Assert.DoesNotContain(branch.Enemies, enemy => enemy.Powers.Has(PowerId.Strength) || enemy.Powers.Has(PowerId.MonarchsGazeStrengthDown)));
     }
 
     [Fact]

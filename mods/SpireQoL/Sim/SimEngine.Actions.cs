@@ -1420,9 +1420,10 @@ public static partial class SimEngine
     /// PowerCmd.Apply, as <see cref="ApplyPower(SimState, int, int, PowerId, int, bool, out int)"/>, with the card the application names as its cardSource
     /// (decision #494: <paramref name="cardSource"/>, its card play's identity, 0 for none): a card's own step names its card (and a temporary power's
     /// inner application, which the simulator lands as the step's, passes it on); every model's hook names none (the game's hooks pass null). The amount's
-    /// hooks (BeforePowerAmountChanged, ModifyPowerAmountGiven's passes) read it (SimState.PowerCardSource).
+    /// hooks (BeforePowerAmountChanged, ModifyPowerAmountGiven's passes) read it (SimState.PowerCardSource). <paramref name="temporary"/>: the
+    /// temporary power (ITemporaryPower) this is the stat of, landed as the stat its BeforeApplied gives (decision #496: <see cref="KeepTemporary"/>).
     /// </summary>
-    internal static bool ApplyPower(SimState state, int applier, int target, PowerId power, int amount, bool debuff, out int landed, int cardSource)
+    internal static bool ApplyPower(SimState state, int applier, int target, PowerId power, int amount, bool debuff, out int landed, int cardSource, PowerId? temporary = null)
     {
         landed = 0;
         if (amount == 0) return false;
@@ -1469,7 +1470,8 @@ public static partial class SimEngine
         var goneData = after.DataOf(power);
         if (gone) after = after.Without(power);
         SetPowers(state, target, after);
-        if (!had) NewInstanceTickSkip(state, target, power, debuff);
+        if (temporary is { } kept) KeepTemporary(state, target, kept, landed);
+        if (!had) NewInstanceTickSkip(state, target, power);
         // Gone, it's PowerCmd.Remove's: its AfterRemoved, told as it goes (the game tells Hook.AfterPowerAmountChanged's listeners first; no read
         // power's AfterRemoved changes what one of them reads: TRACKER, the power removals' order).
         if (gone) TellRemoved(state, target, power, left, goneData);
@@ -1494,14 +1496,30 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A temporary Strength or Dexterity power (TemporaryStrengthPower, TemporaryDexterityPower: ITemporaryPower) landed as the stat its BeforeApplied
+    /// gives (PowerCmd.Apply of the stat, Sign × its amount; more of it, the stat by the more: its AfterPowerAmountChanged): the power itself goes on
+    /// its creature too, by the stat that landed (<paramref name="landed"/>, its sign taken off: neither class scales for the players, and a doubling of
+    /// the power isn't of the stat inside it, Unsettling Lamp's rule, so the stat that landed is what the power holds), so its own AfterSideTurnEnd
+    /// gives the stat back as its owner's side's turn ends (decision #496), and a removal by class (Plow's) finds it. Its landing isn't told again:
+    /// the stat's was (no listener tells the two apart but by class: Sleight of Flesh's skips a temporary power). A class whose code a game update
+    /// made unreadable leaves what follows unknown, as any power's.
+    /// </summary>
+    private static void KeepTemporary(SimState state, int target, PowerId temporary, int landed)
+    {
+        SetPowers(state, target, PowersOf(state, target).Add(temporary, Math.Abs(landed)));
+        if (SimModels.Get(temporary.Name) == null && SimModels.UnreadReason(temporary.Name) is { } unread) state.Unmodelled ??= unread;
+    }
+
+    /// <summary>
     /// A new instance's SkipNextDurationTick, as PowerCmd.Apply sets it: a debuff landing new on a creature of the players' side during the enemies'
     /// turn (on main's code, on any turn: MainRule.DebuffSkipsTickOnAnyTurn) skips its next PowerCmd.TickDownDuration; any other new instance starts
-    /// without the skip (a new PowerModel's).
+    /// without the skip (a new PowerModel's). A debuff by its class (power.Type == PowerType.Debuff: SimModels.IsDebuffClass), not by its amount
+    /// (decision #495: a Strength loss on you is no debuff there).
     /// </summary>
-    private static void NewInstanceTickSkip(SimState state, int target, PowerId power, bool debuff)
+    private static void NewInstanceTickSkip(SimState state, int target, PowerId power)
     {
         var key = SimKeys.Owned(power.Name, target);
-        var skips = debuff && !Who.IsEnemy(target) && (state.EnemiesSideNow || (state.MainRules & MainRule.DebuffSkipsTickOnAnyTurn) != 0);
+        var skips = SimModels.IsDebuffClass(power) && !Who.IsEnemy(target) && (state.EnemiesSideNow || (state.MainRules & MainRule.DebuffSkipsTickOnAnyTurn) != 0);
         if (skips) state.TickSkips = state.TickSkips.With(key, amount: 1);
         else if (state.TickSkips.Count > 0) state.TickSkips = state.TickSkips.Without(key);
     }
@@ -1544,17 +1562,17 @@ public static partial class SimEngine
     /// game's Hook.AfterPowerAmountChanged), as a card's application is heard (Shroud's block on Doom you apply, Sleight of Flesh's damage on a
     /// debuff you land).
     /// </summary>
-    internal static IEnumerable<SimState> ApplyAndTell(SimState state, int applier, int target, PowerId power, int amount, bool debuff) =>
-        ApplyPower(state, applier, target, power, amount, debuff, out var landed) ? Tell(state, power, landed, applier, target, debuff) : new[] { state };
+    internal static IEnumerable<SimState> ApplyAndTell(SimState state, int applier, int target, PowerId power, int amount, bool debuff, PowerId? temporary = null) =>
+        ApplyPower(state, applier, target, power, amount, debuff, out var landed, cardSource: 0, temporary) ? Tell(state, power, landed, applier, target, debuff) : new[] { state };
 
     /// <summary>
     /// PowerCmd.Apply where hooks can't branch (a hook inside a hit or a death: Hand Drill's Vulnerable as it breaks block): the power lands now,
     /// and its listeners hear it once the hit or the action is over (DrainPending), as a card event raised there runs then (Raise): a listener's
     /// draw (Vicious) can't branch inside the hit.
     /// </summary>
-    internal static void ApplyInHit(SimState state, int applier, int target, PowerId power, int amount, bool debuff)
+    internal static void ApplyInHit(SimState state, int applier, int target, PowerId power, int amount, bool debuff, PowerId? temporary = null)
     {
-        if (ApplyPower(state, applier, target, power, amount, debuff, out var landed)) state.PendingPowers = state.PendingPowers.Add(new PendingPower(power, landed, applier, target, debuff));
+        if (ApplyPower(state, applier, target, power, amount, debuff, out var landed, cardSource: 0, temporary)) state.PendingPowers = state.PendingPowers.Add(new PendingPower(power, landed, applier, target, debuff));
     }
 
     /// <summary>
@@ -1568,11 +1586,13 @@ public static partial class SimEngine
         Hook(state, nameof(SimModel.AfterPowerApplied), (model, owner, branch) => model.AfterPowerApplied(branch, owner, power, amount, applier, target, debuff));
 
     /// <summary>
-    /// A card play's application lands as a debuff (ApplyPowerAction.Debuff: a debuff's type on an enemy) at the amount given: a debuff that can't go
-    /// below 0 given less than 0 is a buff then (PowerModel.GetTypeForAmount: SimModels.IsDebuffAt), as PowerCmd tells its listeners.
+    /// A card play's application lands as a debuff at the amount given, on whoever it lands (PowerModel.GetTypeForAmount, what PowerCmd's listeners
+    /// test: Sleight of Flesh's power.GetTypeForAmount(amount), Artifact's, Unsettling Lamp's): its class's type (ApplyPowerAction.Debuff) for 0 or
+    /// more; below 0, a counter that can go below 0 is a debuff (a Strength or Dexterity loss on you) and a debuff that can't is a buff
+    /// (SimModels.IsDebuffAt). A debuff on you is one as on an enemy (decision #495).
     /// </summary>
     private static bool LandsAsDebuff(ApplyPowerAction applyPowerAction, int given) =>
-        applyPowerAction.Debuff && (given >= 0 || SimModels.IsDebuffAt(applyPowerAction.Power, given));
+        given >= 0 ? applyPowerAction.Debuff : SimModels.IsDebuffAt(applyPowerAction.Power, given);
 
     /// <summary>The power on each creature it reaches, then AfterPowerApplied for each that landed (Artifact took none of it).</summary>
     private static void RunApplyPower(BranchSet branches, ApplyPowerAction applyPowerAction)
@@ -1581,7 +1601,7 @@ public static partial class SimEngine
         {
             var given = AmountOf(state, applyPowerAction, applier, target);
             var debuff = LandsAsDebuff(applyPowerAction, given);
-            return ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed, CardSourceOf(state))
+            return ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed, CardSourceOf(state), applyPowerAction.Temporary)
                 ? Hook(state, nameof(SimModel.AfterPowerApplied), (model, owner, branch) => model.AfterPowerApplied(branch, owner, applyPowerAction.Power, landed, applier, target, debuff)) : new[] { state };
         }
         if (applyPowerAction.To == ApplyPowerAction.Where.RandomEnemy)
@@ -1603,7 +1623,7 @@ public static partial class SimEngine
         {
             var given = AmountOf(state, applyPowerAction, applier, target);
             var debuff = LandsAsDebuff(applyPowerAction, given);
-            if (!ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed, CardSourceOf(state))) return new[] { state };
+            if (!ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed, CardSourceOf(state), applyPowerAction.Temporary)) return new[] { state };
             var told = Hook(state, nameof(SimModel.AfterPowerApplied), (model, owner, copy) => model.AfterPowerApplied(copy, owner, applyPowerAction.Power, landed, applier, target, debuff));
             // The new copy aimed at a player once it's there (decision #322: Imitation Learning's PlayerTarget, set after its PowerCmd.Apply).
             if (applyPowerAction.AimedAt is not { } aim) return told;

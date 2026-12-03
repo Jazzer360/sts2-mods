@@ -47,8 +47,8 @@ EssenceOfDarkness [teammate]: orb Channel Dark 0 to teammate
 ExplosiveAmpoule [no one]: damage 10 Unpowered to every enemy
 FairyInABottle: not drunk (Automatic)
 FirePotion [enemy]: damage 20 Unpowered to enemy
-FlexPotion [you]: nothing
-FlexPotion [teammate]: nothing
+FlexPotion [you]: StrengthPower 5 on You
+FlexPotion [teammate]: StrengthPower 5 on teammate
 FocusPotion [you]: FocusAction { Delta = 2 }
 FocusPotion [teammate]: FocusPower 2 on teammate
 Fortifier [you]: block 0 Unpowered to you
@@ -106,8 +106,8 @@ SneckoOil [you]: Drawn 7; ChangeCostsAction { Of = EveryInHand, Change = NotRead
 SneckoOil [teammate]: ChangeCostsAction { Of = EveryInHand, Change = NotRead, Amount = 0, ReduceOnly = False, Type = , Made = , Player = -2, FromPile = False }
 SoldiersStew [you]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player =  }
 SoldiersStew [teammate]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player = -2 }
-SpeedPotion [you]: nothing
-SpeedPotion [teammate]: nothing
+SpeedPotion [you]: DexterityPower 5 on You
+SpeedPotion [teammate]: DexterityPower 5 on teammate
 StableSerum [you]: nothing
 StableSerum [teammate]: nothing
 StarPotion [you]: StarsGained 1

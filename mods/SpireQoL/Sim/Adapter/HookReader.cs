@@ -3028,7 +3028,11 @@ public static class HookReader
                     {
                         // Its sign is its own class's IsPositive (TemporaryStrengthPower.Type asks it: MonarchsGazeStrengthDownPower's is false).
                         var negative = !IsPositive(power) || LandsAsDebuff(power, amount);
-                        return new ApplyPowerStep(underlying, Targets(values[targetAt]), negative ? new HookMath(HookOperation.Multiply, amount, new HookConstant(-1m)) : amount) { Debuff = negative, By = by };
+                        // The power itself kept by the stat that landed, so its own AfterSideTurnEnd gives it back (decision #496).
+                        return new ApplyPowerStep(underlying, Targets(values[targetAt]), negative ? new HookMath(HookOperation.Multiply, amount, new HookConstant(-1m)) : amount)
+                        {
+                            Debuff = negative, By = by, Temporary = power,
+                        };
                     }
                     return new ApplyPowerStep(power, Targets(values[targetAt]), amount)
                     {
