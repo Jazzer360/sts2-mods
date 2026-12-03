@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Profiles the outcome simulator's Release build, as the game runs it (decision #523, TRACKER §24): the performance scenarios, the
+       golden fights and, optionally, the start states of your own dev reports, with time, bytes allocated, copies, states held and the size of one
+       state copy by part. A developer's tool: not part of the mod, never shipped. scripts/check.ps1 builds it (Release, warnings as errors) so it
+       keeps up with the simulator; it runs only by hand, in Release (docs/DEVELOPMENT.md "Profiling the
+       simulator"). The scenarios are the simulator tests' own (SimPerformanceTests, SinglePlayerGoldenTests, ProjectionTests), with their read
+       models (ReadModels/*.json, copied beside it). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <RootNamespace>SimProfile</RootNamespace>
+    <!-- A program, not a mod: the tests' packages are copied beside it. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tests\SpireQoL.Simulator\SpireQoL.Simulator.csproj" />
+    <ProjectReference Include="..\..\tests\SpireQoL.Sim.Tests\SpireQoL.Sim.Tests.csproj" />
+  </ItemGroup>
+</Project>

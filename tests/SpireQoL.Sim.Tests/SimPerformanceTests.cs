@@ -207,7 +207,7 @@ public class SimPerformanceTests
         new object[] { "a pick on a Dazed board", 38, 211, 58, 255_000L, 10 },
     };
 
-    private static (SimState, List<SimPlay?>) Build(string name) => name switch
+    internal static (SimState State, List<SimPlay?> Plays) Build(string name) => name switch
     {
         "branch-heavy hand" => BranchHeavyHand(),
         "four Defects" => FourDefects(),

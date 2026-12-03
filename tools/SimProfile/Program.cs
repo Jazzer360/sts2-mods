@@ -1,0 +1,261 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using SpireQoL.Sim;
+using SpireQoL.Sim.Tests;
+
+namespace SimProfile;
+
+/// <summary>
+/// The simulator's Release build on the simulator tests' performance scenarios, their golden fights and, with --reports, the start states of your own
+/// dev reports (each report's simulator start state: its turn forecast, a branch key and a state copy), with time, bytes allocated, copies and states
+/// held, and one state copy's size by part (docs/DEVELOPMENT.md "Profiling the simulator"). Each timing is the best of --repeat runs, after a warm-up.
+/// Nothing is written: it prints a report.
+/// </summary>
+internal static class Program
+{
+    private const string Usage = """
+        tools/SimProfile: profiles the simulator's Release build (run it with -c Release).
+          --repeat N         best of N runs for each timing (default 5)
+          --only PARTS       a comma-separated list of: scenarios, golden, copy, reports (default: all but reports)
+          --reports [DIR]    also your dev reports' start states (default DIR: %USERPROFILE%\SpireQoL-dev\reports)
+        """;
+
+    private static int Main(string[] args)
+    {
+        var repeat = 5;
+        var parts = new HashSet<string>(new[] { "scenarios", "golden", "copy" }, StringComparer.Ordinal);
+        string? reports = null;
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--repeat" when i + 1 < args.Length && int.TryParse(args[i + 1], out var times) && times > 0:
+                    repeat = times;
+                    i++;
+                    break;
+                case "--only" when i + 1 < args.Length:
+                    parts = new HashSet<string>(args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.Ordinal);
+                    break;
+                case "--reports":
+                    reports = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i]
+                        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "SpireQoL-dev", "reports");
+                    parts.Add("reports");
+                    break;
+                default:
+                    Console.Error.WriteLine(Usage);
+                    return 1;
+            }
+        }
+#if DEBUG
+        Console.WriteLine("Warning: a Debug build, about four times slower than the game's: run it with -c Release.");
+#endif
+        // The read models as the simulator tests have them (ReadModels/*.json, which the catalog tests write from the installed game's code).
+        ReadModelsFile.Use();
+        Console.WriteLine($"SimProfile: best of {repeat} runs, {Environment.ProcessorCount} processors, .NET {Environment.Version}");
+        if (parts.Contains("scenarios")) Scenarios(repeat);
+        if (parts.Contains("golden")) Golden(repeat);
+        if (parts.Contains("copy")) CopyByPart();
+        if (parts.Contains("reports"))
+        {
+            if (reports == null || !Directory.Exists(reports))
+            {
+                Console.Error.WriteLine($"No reports folder: {reports ?? "(none given)"}");
+                return 1;
+            }
+            Reports(reports, repeat);
+        }
+        return 0;
+    }
+
+    /// <summary>One measured run: its time, the bytes it allocated on this thread, and the most work any of its simulations did.</summary>
+    private readonly record struct Run(double Ms, long Bytes, int Copies, int Stepped, int Steps, int Held)
+    {
+        public static Run Best(IEnumerable<Run> runs) => runs.MinBy(run => run.Ms);
+    }
+
+    /// <summary>Runs <paramref name="work"/> once to warm up, then <paramref name="repeat"/> times, and returns each run's measures.</summary>
+    private static List<Run> Measure(int repeat, Func<Run> work)
+    {
+        work();
+        var runs = new List<Run>(repeat);
+        for (var i = 0; i < repeat; i++)
+        {
+            var bytes = GC.GetAllocatedBytesForCurrentThread();
+            var stopwatch = Stopwatch.StartNew();
+            var counts = work();
+            stopwatch.Stop();
+            runs.Add(counts with { Ms = stopwatch.Elapsed.TotalMilliseconds, Bytes = GC.GetAllocatedBytesForCurrentThread() - bytes });
+        }
+        return runs;
+    }
+
+    /// <summary>Simulations of one start, the most work any of them did.</summary>
+    private static Run Simulate(SimState state, IReadOnlyList<SimPlay?> plays)
+    {
+        int copies = 0, stepped = 0, steps = 0, held = 0;
+        foreach (var play in plays)
+        {
+            var outcome = SimEngine.Run(state, play);
+            copies = Math.Max(copies, outcome.Copies);
+            stepped = Math.Max(stepped, outcome.Stepped);
+            steps = Math.Max(steps, outcome.Steps);
+            held = Math.Max(held, outcome.PeakHeld);
+        }
+        return new Run(Ms: 0, Bytes: 0, copies, stepped, steps, held);
+    }
+
+    private static string Mb(double bytes) => (bytes / 1_000_000).ToString("0.000", CultureInfo.InvariantCulture);
+
+    private static string Number(double value, string format = "0.000") => value.ToString(format, CultureInfo.InvariantCulture);
+
+    /// <summary>SimPerformanceTests' scenarios and its projection of a big board, a simulation's time and bytes.</summary>
+    private static void Scenarios(int repeat)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Performance scenarios (SimPerformanceTests), per simulation:");
+        Console.WriteLine($"  {"scenario",-32} {"sims",5} {"ms",9} {"MB",9} {"copies",8} {"stepped",8} {"steps",6} {"held",7}");
+        foreach (var row in SimPerformanceTests.Scenarios())
+        {
+            var name = (string)row[0];
+            var (state, plays) = SimPerformanceTests.Build(name);
+            var best = Run.Best(Measure(repeat, () => Simulate(state, plays)));
+            Console.WriteLine($"  {name,-32} {plays.Count,5} {Number(best.Ms / plays.Count),9} {Mb((double)best.Bytes / plays.Count),9} {best.Copies,8} {best.Stepped,8} {best.Steps,6} {best.Held,7}");
+        }
+        var (board, turns) = ProjectionTests.BigBoard();
+        var projection = Run.Best(Measure(repeat, () =>
+        {
+            var projected = SimEngine.Project(board, turns);
+            return new Run(Ms: 0, Bytes: 0, projected.Copies, projected.Stepped, projected.Steps, projected.PeakHeld);
+        }));
+        Console.WriteLine($"  {"projection of a big board",-32} {1,5} {Number(projection.Ms),9} {Mb(projection.Bytes),9} {projection.Copies,8} {projection.Stepped,8} {projection.Steps,6} {projection.Held,7}");
+    }
+
+    /// <summary>SinglePlayerGoldenTests' 600 fights: their total time and bytes, and the slowest.</summary>
+    private static void Golden(int repeat)
+    {
+        const int fights = 600;
+        var scenarios = Enumerable.Range(0, fights).Select(SinglePlayerGoldenTests.Scenario).ToList();
+        var each = new double[fights];
+        var runs = Measure(repeat, () =>
+        {
+            int copies = 0, held = 0;
+            for (var i = 0; i < fights; i++)
+            {
+                var stopwatch = Stopwatch.StartNew();
+                var outcome = SimEngine.Run(scenarios[i].State, scenarios[i].Play);
+                each[i] = Math.Min(each[i] == 0 ? double.MaxValue : each[i], stopwatch.Elapsed.TotalMilliseconds);
+                copies += outcome.Copies;
+                held = Math.Max(held, outcome.PeakHeld);
+            }
+            return new Run(Ms: 0, Bytes: 0, copies, Stepped: 0, Steps: 0, held);
+        });
+        var best = Run.Best(runs);
+        var sorted = each.Order().ToArray();
+        var slowest = Array.IndexOf(each, sorted[^1]);
+        Console.WriteLine();
+        Console.WriteLine($"Golden fights (SinglePlayerGoldenTests): {fights} fights in {Number(best.Ms, "0.0")} ms, {Mb(best.Bytes)} MB, {best.Copies} copies, "
+            + $"most held {best.Held}; a fight's median {Number(sorted[fights / 2], "0.0000")} ms, p99 {Number(sorted[fights * 99 / 100])} ms, the slowest #{slowest} {Number(sorted[^1])} ms");
+    }
+
+    /// <summary>
+    /// One state copy (SimState.Clone) of the four Defects scenario's start (four enemies, three shared teammates), by part: each object a copy makes,
+    /// its size (an instance's own bytes, worked out by allocating one) and its fields.
+    /// </summary>
+    private static void CopyByPart()
+    {
+        var (state, _) = SimPerformanceTests.Build("four Defects");
+        state.Clone(); // warm up
+        var total = BytesOf(() => state.Clone());
+        Console.WriteLine();
+        Console.WriteLine($"One state copy (four Defects' start: {state.Enemies.Count} enemies, {state.Teammates.Count} shared teammates): {total} bytes");
+        void Part(string what, Type type, int count)
+        {
+            RuntimeHelpers.GetUninitializedObject(type); // warm up: the first makes the type's own cache
+            var size = BytesOf(() => RuntimeHelpers.GetUninitializedObject(type));
+            var fields = type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Length;
+            Console.WriteLine($"  {what,-28} {count,2} x {size,5} B = {count * size,6} B   {fields} fields");
+        }
+        Part("the state (SimState)", typeof(SimState), 1);
+        Part("you (SimPlayer)", typeof(SimPlayer), 1);
+        Part("an enemy (SimEnemy)", typeof(SimEnemy), state.Enemies.Count);
+        var list = BytesOf(() => new List<SimEnemy>(state.Enemies.Count));
+        Console.WriteLine($"  {"the enemy list",-28} {1,2} x {list,5} B = {list,6} B");
+        if (state.Log) Console.WriteLine("  the end-of-turn logs (Log on): four lists more");
+    }
+
+    /// <summary>The bytes <paramref name="make"/> allocates on this thread (its result kept until then).</summary>
+    private static long BytesOf(Func<object> make)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var made = make();
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        GC.KeepAlive(made);
+        return bytes;
+    }
+
+    /// <summary>
+    /// The start states your dev reports carry (each report's extra.sim_state, the board the simulation started from): its turn forecast's time,
+    /// bytes, copies and states held, and a branch key's and a state copy's time and a copy's bytes. Read at run time; nothing is kept.
+    /// </summary>
+    private static void Reports(string folder, int repeat)
+    {
+        var states = new List<(string File, SimState State)>();
+        var unread = 0;
+        foreach (var file in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal))
+        {
+            try
+            {
+                using var report = JsonDocument.Parse(File.ReadAllText(file));
+                if (!report.RootElement.TryGetProperty("extra", out var extra) || !extra.TryGetProperty("sim_state", out var start)) continue;
+                states.Add((Path.GetFileName(file), SimState.FromJson(start.ValueKind == JsonValueKind.String ? start.GetString()! : start.GetRawText())));
+            }
+            catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException or ArgumentException)
+            {
+                unread++; // a report from an older format: its state no longer loads
+            }
+        }
+        Console.WriteLine();
+        Console.WriteLine($"Dev reports ({folder}): {states.Count} start states{(unread > 0 ? $", {unread} that no longer load" : "")}");
+        if (states.Count == 0) return;
+        var forecast = new double[states.Count];
+        long bytes = 0, copyBytes = 0;
+        double keyNs = 0, keyBytes = 0, copyNs = 0;
+        int copies = 0, held = 0;
+        for (var i = 0; i < states.Count; i++)
+        {
+            var state = states[i].State;
+            var best = Run.Best(Measure(repeat, () => Simulate(state, new SimPlay?[] { null })));
+            forecast[i] = best.Ms;
+            bytes += best.Bytes;
+            copies += best.Copies;
+            held = Math.Max(held, best.Held);
+            // A key and a copy as a search makes them: of its run's start (SimState.StartOfRun), whose teammates' keys are kept while they're shared.
+            const int times = 2_000;
+            var searched = SimState.StartOfRun(state, new SimWork { CopyCap = long.MaxValue });
+            var key = Measure(repeat, () =>
+            {
+                long sum = 0;
+                for (var time = 0; time < times; time++) sum += searched.Key();
+                GC.KeepAlive(sum);
+                return default;
+            });
+            keyNs += Run.Best(key).Ms * 1_000_000 / times;
+            keyBytes += (double)Run.Best(key).Bytes / times;
+            var copy = Measure(repeat, () =>
+            {
+                for (var time = 0; time < times; time++) GC.KeepAlive(searched.Clone());
+                return default;
+            });
+            copyNs += Run.Best(copy).Ms * 1_000_000 / times;
+            copyBytes += BytesOf(() => searched.Clone());
+        }
+        var sorted = forecast.Order().ToArray();
+        var slowest = Array.IndexOf(forecast, sorted[^1]);
+        Console.WriteLine($"  a forecast: median {Number(sorted[sorted.Length / 2], "0.0000")} ms, mean {Number(forecast.Average(), "0.0000")} ms, the slowest "
+            + $"{Number(sorted[^1])} ms ({states[slowest].File}); {Number(bytes / 1024.0 / states.Count, "0.0")} KB and {Number((double)copies / states.Count, "0.0")} copies a forecast, most held {held}");
+        Console.WriteLine($"  a branch key {Number(keyNs / states.Count, "0")} ns and {Number(keyBytes / states.Count, "0")} bytes; a state copy {Number(copyNs / states.Count, "0")} ns and {Number((double)copyBytes / states.Count, "0")} bytes");
+    }
+}

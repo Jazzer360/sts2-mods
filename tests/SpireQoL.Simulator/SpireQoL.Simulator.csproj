@@ -13,5 +13,7 @@
     <!-- The event stream and the session counter (decision #108): pure C# too; the simulator posts its searches there. -->
     <Compile Include="..\..\mods\SpireQoL\Telemetry\**\*.cs" Exclude="..\..\mods\SpireQoL\Telemetry\SessionWatch.cs;..\..\mods\SpireQoL\Telemetry\DevDashboard.cs" LinkBase="Telemetry" />
     <InternalsVisibleTo Include="SpireQoL.Sim.Tests" />
+    <!-- The profiling tool (tools/SimProfile) runs the simulator as the tests do. -->
+    <InternalsVisibleTo Include="SimProfile" />
   </ItemGroup>
 </Project>

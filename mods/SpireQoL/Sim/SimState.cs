@@ -1912,7 +1912,7 @@ public sealed class SimState
     /// <summary>
     /// The branch of one option of a roll or a pick from this state: a copy for every option but the last, and this state itself for the last (decisions
     /// #498, #502, #504: a copy fewer). That's right only while nothing reads this state as it was before the roll once its last option has it: each
-    /// copy is made, and each share worked out, from what was read before. Under the test switch (<see cref="GuardBranches"/>) the last option is a copy
+    /// copy is made, and each share worked out, from what was read before. Under the test switch (GuardBranches, the Debug build's) the last option is a copy
     /// too, not counted, and this state is spent: every field cleared, and a later copy, key or player of it fails, so a read of it as the state before
     /// the roll fails or changes a test's result.
     /// </summary>

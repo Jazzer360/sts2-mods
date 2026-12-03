@@ -80,7 +80,7 @@ The Steam branches workflow opens a `steam-update` issue when main (or beta) get
 
 ## Day-to-day loop
 
-- **Before every commit:** `./scripts/check.ps1` builds every project with warnings as errors (the analyzers, the banned RNG, the style rules) and runs the simulator and catalog tests, then the simulator tests again under the branch reuse guard (decision #513; the performance tests left out): the bar a release holds. `-NoGame` skips the catalog tests. To run it before every push: `git config core.hooksPath .githooks` (skip once with `git push --no-verify`).
+- **Before every commit:** `./scripts/check.ps1` builds every project with warnings as errors (the analyzers, the banned RNG, the style rules) and runs the simulator and catalog tests, then the simulator tests again under the branch reuse guard (decision #513; the performance tests left out): the bar a release holds. It builds `tools/SimProfile` too (Release), without running it. `-NoGame` skips the catalog tests. To run it before every push: `git config core.hooksPath .githooks` (skip once with `git push --no-verify`).
 - **Change → build → check in game.** `dotnet build` with the game closed, launch, look. `scripts/game.ps1` drives the game for checks: it focuses the window, sends F8/F9/F10/Esc or a click (window-relative, full-resolution pixels), and saves a half-size screenshot. Don't start or play runs on the owner's profile just to test; use the main menu, the settings menu, or ask the owner to set up a fight.
 - **Simulator tests:** `dotnet test tests/SpireQoL.Sim.Tests` runs the outcome simulator's scenarios without the game (also on GitHub for every push that touches it). Every change to the simulator comes with tests in the same commit (CLAUDE.md "Tests"); a bug the simulator could reproduce gets a failing test first.
 - **Settings catalog test:** `dotnet test tests/SpireQoL.Catalog.Tests` checks that every simulator model with a tab (and every outcome-based proc tab), tracker row, double-play source, Run Reminders rule and feature has its settings row, and every row something behind it (`Diagnostics/CatalogCheck.cs`). It needs the game installed (it reads the game's assemblies), so it doesn't run on GitHub; `scripts/release.ps1` runs it, with the simulator tests, before every release. In game the same check only logs.
@@ -201,6 +201,22 @@ A change starts or stops the recording at once (on its own thread; nothing in th
 - `trace-....json`: the same for the dashboard's **Traces** page, with each collection on the launch's clock and the launch's stretches at each level and its time away (from its dev stream).
 A trace still recording can't be read: turn the setting off (or close the game) first. `tools/TraceReport --record-self <folder>` records the program's own process for a few seconds and reads it, to check the reading on a machine without the game.
 
+## Profiling the simulator
+
+What the simulator costs as the game runs it (its Release build), on boards you can run again (decision #523): `tools/SimProfile`, a console program over the simulator tests' own scenarios. Use it before and after a change meant to make the simulator cheaper (TRACKER §24), and give both numbers in its decision.
+
+    dotnet run -c Release --project tools/SimProfile                 # the scenarios, the golden fights, a state copy by part
+    dotnet run -c Release --project tools/SimProfile -- --reports    # and your dev reports' start states
+    dotnet run -c Release --project tools/SimProfile -- --only copy  # one part: scenarios, golden, copy or reports; --repeat N (best of N, 5)
+
+It prints:
+- **Performance scenarios** (`SimPerformanceTests`' own, and its projection of a big board): a simulation's time and bytes allocated, and the most copies, branches stepped, steps and states held of any of its simulations. The tests count the same work in the Debug build, about four times slower; their limits hold it, this measures it.
+- **Golden fights** (`SinglePlayerGoldenTests`' 600): their total time and bytes, their copies, the most states held, a fight's median and 99th percentile, and the slowest.
+- **A state copy by part** (the four Defects scenario's start: four enemies, three shared teammates): the bytes one `SimState.Clone` allocates, and each object it makes (the state, you, each enemy, the enemy list) with its size and its fields.
+- **Your dev reports** (`--reports [folder]`, `%USERPROFILE%\SpireQoL-dev\reports` by default): each report's simulator start state (its `extra.sim_state`), read at run time and never kept: a turn forecast's time (median, mean, the slowest and its file), bytes and copies, and a branch key's and a state copy's time and bytes as a search makes them (of its run's start). A report from an older format that no longer loads is counted, not read. The only part that reads anything outside the repo; no part needs the game.
+
+Each timing is the best of its runs after a warm-up, on one thread; a busy machine (a build or tests running) slows it by a third or more, so compare numbers from one quiet session. The read models are the simulator tests' (`ReadModels/*.json`, which the catalog tests write from the installed game). For where the time and the bytes go inside a run, trace it (`dotnet-trace collect -- dotnet tools/SimProfile/bin/Release/SimProfile.dll --only golden`) and read the trace with `tools/TraceReport` ("Performance traces" above). `check.ps1` builds it (Release, warnings as errors, which builds the simulator and its tests in Release too) so it keeps up with the simulator; it never runs it.
+
 ## Session metrics
 
 How often things go right in players' games (decision #108), so a cap hit or a skipped check can be weighed against how often it could have happened.
@@ -237,6 +253,6 @@ Working a report:
 - `docs/`: FEATURES (complete list of what the mod does and touches), TRACKER (open items; done ones in tracker-done.md, moved by `node scripts/tracker-done.mjs`), DECISIONS (the index of every decision; their full text in `docs/decisions/`, one file per hundred: a new one is appended in full to the newest, then `node scripts/decisions.mjs` rewrites the index), MODDING_NOTES (loader facts), ROADMAP, this file.
 - `scripts/`: `release.ps1`, `decompile.ps1`, `game.ps1`, `coverage-ledger.mjs` (the coverage ledger from the decompile), `dead-code.mjs` (members nothing references, then unused usings; `--fix-usings` removes them), `check.ps1` (the release's bar), `coverage.ps1`, `mutation.ps1` and `inspect.ps1` (see above), `trace-report.ps1` (reads a dev-mode performance trace: "Performance traces").
 - `mods/SpireQoL/Telemetry/`: the event stream, the session counter and its summary (pure C#, tested with the simulator), `SessionWatch` (reads the game), the dev dashboard's side (`DevDashboard`, `DevSink`, `SteadyWatch`) and the performance trace's recorder (`TraceRecorder`).
-- `tools/`: `dashboard/index.html` (the dev dashboard) and `TraceReport/` (reads a performance trace); neither ships.
+- `tools/`: `dashboard/index.html` (the dev dashboard), `TraceReport/` (reads a performance trace) and `SimProfile/` (profiles the simulator's Release build: "Profiling the simulator"); none ships.
 - `tests/SpireQoL.Sim.Tests/`: simulator tests, and the session counter's (no game needed).
 - `.github/scripts/`: `sentry-sync.mjs` (reports → issues), `session-metrics.mjs` (session summaries → the pinned metrics issue) and its tests.

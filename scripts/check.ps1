@@ -35,6 +35,15 @@ foreach ($project in $projects) {
     }
 }
 
+# The simulator's profiling tool (tools/SimProfile, decision #523), built as it runs (Release, which builds the simulator and its tests in Release
+# too), so it keeps up with the simulator it calls. It's run by hand only (docs/DEVELOPMENT.md "Profiling the simulator").
+Write-Host "Building tools/SimProfile (Release)..." -ForegroundColor Cyan
+$output = dotnet build tools/SimProfile -c Release -warnaserror --no-incremental -v quiet -nologo 2>&1
+if ($LASTEXITCODE -ne 0) {
+    $failed += "build: tools/SimProfile"
+    $output | Select-String -Pattern ' error ' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique | Select-Object -First 15 | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+}
+
 if ($failed.Count -eq 0) {
     $suites = @('tests/SpireQoL.Sim.Tests')
     if (-not $NoGame) { $suites += 'tests/SpireQoL.Catalog.Tests' }

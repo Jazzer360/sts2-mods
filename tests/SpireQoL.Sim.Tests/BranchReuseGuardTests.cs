@@ -1,3 +1,5 @@
+// The test switch is the Debug build's alone (SimState.GuardBranches): the Release build (tools/SimProfile's) has none of it.
+#if DEBUG
 using Xunit;
 
 namespace SpireQoL.Sim.Tests;
@@ -85,3 +87,4 @@ public class BranchReuseGuardTests
         Assert.Throws<InvalidOperationException>(() => branch.Key());
     }
 }
+#endif

@@ -10,6 +10,8 @@
   <ItemGroup>
     <!-- The simulator, as its own assembly (decision #151): coverage measures it, Stryker mutates it. -->
     <ProjectReference Include="..\SpireQoL.Simulator\SpireQoL.Simulator.csproj" />
+    <!-- The profiling tool (tools/SimProfile) runs these tests' scenarios and golden fights. -->
+    <InternalsVisibleTo Include="SimProfile" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Cases/*.json" CopyToOutputDirectory="PreserveNewest" />
