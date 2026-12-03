@@ -54,6 +54,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 #### Fixed
 - An Ethereal Burn, Decay, Infection, Toxic, Wither, Regret, Bad Luck or Beckon in your hand (Sculpting Strike's pick, a Hexed one) burns you as your turn ends before its exhaust sets off Feel No Pain, Charon's Ashes or Forgotten Soul, as in the game: Incoming Damage no longer counts that block against it.
+- Intent Forecast: Aeonglass's next Increasing Intensity after the one it makes this turn shows its Strength without a number, where it showed this turn's amount: each one gives one more than the last.
 - A card a game update adds that acts in your hand as your turn ends, whose effect there the mod doesn't read, makes the predictions with it in your piles `?` (reported once) where it would have counted for nothing. No card today: every one is read from the game's code but Doubt, Shame and Debt, which stay unfollowed.
 - An Ethereal card exhausting as your turn ends that wins the fight (its Charon's Ashes or Forgotten Soul kills the last enemy) no longer stops the Burn, Decay, Regret and the rest in your hand from hurting you, as in the game: the HP you end the fight with counts them. The Ethereal cards left after that kill stay in your hand, as the game's exhaust does nothing once the fight is won.
 - Accuracy or Fasten applied during a prediction (its card played, then a Shiv or a Defend later in the same prediction, such as one your turn's end plays) adds its damage or block to them; only the Accuracy and Fasten already on you counted.

@@ -59,9 +59,11 @@ internal static class MovePowers
     /// <summary>
     /// The powers a move applies, in the order its code applies them (empty when none or unreadable). Powers on only some of the move's
     /// branches (decision #109) are settled by the move's rule (MoveBranches) when <paramref name="now"/> (the move about to happen:
-    /// the state that decides it is the state now); otherwise, or with no rule, they're Maybe.
+    /// the state that decides it is the state now); otherwise, or with no rule, they're Maybe. <paramref name="before"/>: for a later move (Intent
+    /// Forecast), the moves its monster makes before it (the one on screen first); an amount read from a number of the monster's own that one of them
+    /// changes (Aeonglass's AdditionalStrength, one more after each Increasing Intensity) isn't the number read now: shown without one (decision #511).
     /// </summary>
-    public static List<Applied> Of(MonsterModel monster, MoveState move, bool now = true)
+    public static List<Applied> Of(MonsterModel monster, MoveState move, bool now = true, IReadOnlyList<MoveState>? before = null)
     {
         var result = new List<Applied>();
         try
@@ -72,9 +74,11 @@ internal static class MovePowers
             {
                 if (!Calls.TryGetValue(perform.Method, out calls!)) Calls[perform.Method] = calls = Read(perform.Method);
             }
+            var changed = !now && before is { Count: > 0 } ? ChangedBy(before) : null;
             foreach (var call in calls)
             {
                 var amount = Evaluate(monster, call.Constant, call.Getter, call.Combined);
+                if (changed is { Count: > 0 } && (Reads(call.Getter, changed) || Reads(call.Combined?.Right, changed))) amount = null;
                 if (call.Negated && amount is { } positive) amount = -positive; // -SpikenAmount: Toadpole's Spike Spit takes its Thorns away
                 if (amount is { } given) amount = ScaledForPlayers(monster, call.Power, given);
                 result.Add(new Applied(call.Power, amount, Maybe: !call.Certain));
@@ -113,6 +117,57 @@ internal static class MovePowers
         }
     }
 
+    /// <summary>
+    /// The monster's own fields <paramref name="moves"/>' code writes (decision #511): each move's perform (its async state machine's MoveNext), and the
+    /// monster's own methods it calls (a setter: Aeonglass's set_AdditionalStrength), a few calls deep.
+    /// </summary>
+    private static HashSet<FieldInfo> ChangedBy(IReadOnlyList<MoveState> moves)
+    {
+        var fields = new HashSet<FieldInfo>();
+        foreach (var move in moves)
+            if (Sts2Mods.Core.Game.Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null) is { } perform)
+                fields.UnionWith(OwnFields(perform.Method, written: true));
+        return fields;
+    }
+
+    /// <summary>A monster's getter reads one of <paramref name="fields"/>, itself or through the monster's own methods it calls (decision #511).</summary>
+    private static bool Reads(MethodInfo? getter, HashSet<FieldInfo> fields) => getter != null && OwnFields(getter, written: false).Overlaps(fields);
+
+    /// <summary>
+    /// The fields of its monster's own classes (a MonsterModel's) a method reads or writes, following the monster's own methods it calls three calls deep
+    /// (an async method's state machine read for its body). Read once a method; code that can't be read touches none.
+    /// </summary>
+    private static IReadOnlySet<FieldInfo> OwnFields(MethodInfo method, bool written)
+    {
+        lock (FieldUses)
+        {
+            if (FieldUses.TryGetValue((method, written), out var known)) return known;
+        }
+        var found = new HashSet<FieldInfo>();
+        void Scan(MethodBase each, int depth)
+        {
+            var body = each.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
+                .GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? each;
+            List<CodeInstruction> code;
+            try { code = Diagnostics.GameCode.Instructions(body); }
+            catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException) { return; }
+            foreach (var instruction in code)
+            {
+                if (instruction.operand is FieldInfo { IsStatic: false } field && typeof(MonsterModel).IsAssignableFrom(field.DeclaringType)
+                    && (written ? instruction.opcode == OpCodes.Stfld : instruction.opcode == OpCodes.Ldfld || instruction.opcode == OpCodes.Ldflda))
+                    found.Add(field);
+                else if (depth < 3 && instruction.operand is MethodInfo { IsStatic: false, IsAbstract: false } called && typeof(MonsterModel).IsAssignableFrom(called.DeclaringType)
+                         && called.DeclaringType != typeof(MonsterModel))
+                    Scan(called, depth + 1);
+            }
+        }
+        Scan(method, depth: 0);
+        lock (FieldUses) FieldUses[(method, written)] = found;
+        return found;
+    }
+
+    private static readonly Dictionary<(MethodInfo Method, bool Written), IReadOnlySet<FieldInfo>> FieldUses = new();
+
     /// <summary>One CreatureCmd.GainBlock call of a move on its own enemy (base.Creature): its amount, as for powers, and its props.</summary>
     internal sealed record BlockCall(decimal? Constant, MethodInfo? Getter, int Props, Arithmetic? Combined = null);
 
@@ -123,9 +178,10 @@ internal static class MovePowers
     /// counted), through the game's block math as things stand (Hook.ModifyBlock: Frail, Dexterity), summed over its calls.
     /// Null when the move gives it none, or when an amount isn't a number we can read (then no number is shown).
     /// <paramref name="now"/> false (a later move, Intent Forecast): the move's own amounts, summed (decision #399), and null where the block math
-    /// wouldn't leave them as they are: it changes them now, or the enemy's moves give Dexterity.
+    /// wouldn't leave them as they are: it changes them now, or the enemy's moves give Dexterity; or where one of <paramref name="before"/> (its moves
+    /// before it) changes a number of its own an amount reads (decision #511).
     /// </summary>
-    public static int? BlockOf(MonsterModel monster, MoveState move, bool now = true)
+    public static int? BlockOf(MonsterModel monster, MoveState move, bool now = true, IReadOnlyList<MoveState>? before = null)
     {
         try
         {
@@ -139,12 +195,13 @@ internal static class MovePowers
             // A later move: no number for an enemy whose moves give Dexterity, which its block math adds (The Forgotten's Miasma steals yours, each one
             // blocking for more): its block then isn't the move's own amount, and the forecast doesn't follow it (decision #399).
             if (!now && GivesDexterity(monster.GetType())) return null;
+            var changed = !now && before is { Count: > 0 } ? ChangedBy(before) : null;
             var creature = monster.Creature;
             var (total, modified) = (0m, 0m);
             foreach (var blockCall in calls)
             {
                 var amount = Evaluate(monster, blockCall.Constant, blockCall.Getter, blockCall.Combined);
-                if (amount is not { } known) return null;
+                if (amount is not { } known || changed is { Count: > 0 } && (Reads(blockCall.Getter, changed) || Reads(blockCall.Combined?.Right, changed))) return null;
                 total += known;
                 modified += creature.CombatState is { } combat
                     ? MegaCrit.Sts2.Core.Hooks.Hook.ModifyBlock(combat, creature, known, (MegaCrit.Sts2.Core.ValueProps.ValueProp)blockCall.Props, null, null, out _)
@@ -198,11 +255,19 @@ internal static class MovePowers
                 try
                 {
                     bool have;
-                    lock (Calls) have = Calls.ContainsKey(perform);
+                    List<Call>? calls;
+                    lock (Calls) have = Calls.TryGetValue(perform, out calls);
                     if (!have)
                     {
-                        var calls = Read(perform);
+                        calls = Read(perform);
                         lock (Calls) Calls.TryAdd(perform, calls);
+                    }
+                    // What it changes of its monster, and what its amounts read (decision #511: Intent Forecast's later moves).
+                    OwnFields(perform, written: true);
+                    foreach (var call in calls!)
+                    {
+                        if (call.Getter != null) OwnFields(call.Getter, written: false);
+                        if (call.Combined?.Right is { } right) OwnFields(right, written: false);
                     }
                     lock (BlockCalls) have = BlockCalls.ContainsKey(perform);
                     if (!have)

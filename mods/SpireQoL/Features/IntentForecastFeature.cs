@@ -279,9 +279,15 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
         var targets = enemy.CombatState?.PlayerCreatures.ToList() ?? new List<Creature>();
         // The game's intents bob (NIntent._Process: a sine from _timeOffset); ours start in step with the intent on screen.
         var bob = _bob = BobOffset(enemy);
+        // The moves the enemy makes before each forecast turn, the one on screen first (decision #511: what they change of the monster's own numbers).
+        var before = new List<MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine.MoveState>();
+        if (enemy.Monster?.NextMove is { } onScreen) before.Add(onScreen);
         for (var turnIndex = 0; turnIndex < turns.Count; turnIndex++)
         {
             var turn = turns[turnIndex];
+            if (turnIndex > 0)
+                foreach (var (moveId, _) in turns[turnIndex - 1].Moves)
+                    if (view.Move(moveId) is { } earlier) before.Add(earlier);
             // One row per turn, each on top of the last, so the forecast reads upward from the intent (next turn just above it).
             var row = UiKit.Row(turn.Certain ? RowGap : OptionGap);
             row.Alignment = BoxContainer.AlignmentMode.Center;
@@ -296,7 +302,7 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
                 var rightSpacer = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
                 row.AddChild(leftSpacer);
                 var right = new List<Control>();
-                AddMove(row, enemy, targets, bob, view, turn.Moves[0].Move, right, projected(turnIndex, turn.Moves[0].Move));
+                AddMove(row, enemy, targets, bob, view, turn.Moves[0].Move, right, projected(turnIndex, turn.Moves[0].Move), before);
                 row.AddChild(rightSpacer);
                 _balance.Add((leftSpacer, new List<Control>(), right, rightSpacer));
                 continue;
@@ -316,7 +322,7 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
                 line.Alignment = BoxContainer.AlignmentMode.Center;
                 line.MouseFilter = Control.MouseFilterEnum.Ignore;
                 column.AddChild(line);
-                AddMove(line, enemy, targets, bob, view, moveId, new List<Control>(), projected(turnIndex, moveId));
+                AddMove(line, enemy, targets, bob, view, moveId, new List<Control>(), projected(turnIndex, moveId), before);
             }
         }
     }
@@ -324,18 +330,19 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
     /// <summary>
     /// A move's intents (the game's own nodes, bobbing in step with the intent on screen) and the powers it applies. Each attack intent with its hits
     /// projected (<paramref name="projected"/>: each hit on you as it'll land, in order, decision #304) is drawn with that hit, when all of its hits
-    /// agree (ProjectedAttackIntent); else as the game reads it now.
+    /// agree (ProjectedAttackIntent); else as the game reads it now. Its powers' amounts are read now, but where one of <paramref name="before"/> (the moves
+    /// the enemy makes before it) changes the number of its own an amount reads: shown without one then (MovePowers.Of, decision #511).
     /// </summary>
     private void AddMove(HBoxContainer line, Creature enemy, List<Creature> targets, float bob, MoveStateMachineView view, string moveId, List<Control> right,
-        IReadOnlyList<int>? projected)
+        IReadOnlyList<int>? projected, IReadOnlyList<MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine.MoveState> before)
     {
         if (view.Move(moveId) is not { } move) return;
         // The powers the move applies (Frail 2), from its code, each in the corner of the buff or debuff intent it belongs to
         // (IntentCorner, as on the intent on screen: decision #99).
-        var corners = enemy.Monster is { } monster ? IntentCorner.Assign(move.Intents, MovePowers.Of(monster, move, now: false)) : new();
+        var corners = enemy.Monster is { } monster ? IntentCorner.Assign(move.Intents, MovePowers.Of(monster, move, now: false, before)) : new();
         // The block it gains, on its defend intent as on the intent on screen (Intent Details): the move's own amounts, which an enemy's block
         // math leaves as they are (decision #399).
-        var block = enemy.Monster is { } blocker && move.Intents.Any(abstractIntent => abstractIntent is DefendIntent) ? MovePowers.BlockOf(blocker, move, now: false) : null;
+        var block = enemy.Monster is { } blocker && move.Intents.Any(abstractIntent => abstractIntent is DefendIntent) ? MovePowers.BlockOf(blocker, move, now: false, before) : null;
         var firstHit = 0;
         for (var intentIndex = 0; intentIndex < move.Intents.Count; intentIndex++)
         {
