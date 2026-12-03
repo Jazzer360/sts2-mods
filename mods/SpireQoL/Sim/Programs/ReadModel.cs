@@ -315,6 +315,9 @@ public sealed class ReadModel : SimModel
 
     public override bool Instanced => Spec.Copies == PowerCopies.EachApplication;
 
+    /// <summary>A card's own hooks read from its code (decision #500): a listener from its owner's piles.</summary>
+    public override bool ListensAsACard => Spec.Kind == ModelKind.Card;
+
     public ReadModel(ModelSpec spec) : base(spec.Name, spec.Hooks.Select(program => SimHookOf(program.Hook))
         .Append(spec.Outcome != null || spec.Payouts?.Any(payout => payout.DuringTheTurn == null) == true ? nameof(OutcomeTab) : "")
         // A payout decided where it's paid runs in its hook; one of the next turn's start, or an extra turn, is asked as the players' turn is over.
@@ -609,6 +612,7 @@ public sealed class ReadModel : SimModel
         [nameof(AutoPlayFromDrawStep)] = "CardPileCmd.AutoPlayFromDrawPile",
         [nameof(PickToHandStep)] = "CardSelectCmd.FromCombatPile",
         [nameof(GainEnergyStep)] = "PlayerCmd.GainEnergy",
+        [nameof(LoseEnergyStep)] = "PlayerCmd.LoseEnergy",
         [nameof(GainStarsStep)] = "PlayerCmd.GainStars",
         [nameof(ApplyPowerStep)] = "PowerCmd.Apply",
         [nameof(ChannelStep)] = "OrbCmd.Channel",
@@ -2250,6 +2254,19 @@ public sealed class ReadModel : SimModel
                 var toEach = energy.To == HookTarget.Each;
                 return args => Cause(args, CardEvent.EnergyGained, (int)amount(in args), fires, toEach ? args.Each : args.Owner);
             }
+            case LoseEnergyStep loss:
+            {
+                // PlayerCmd.LoseEnergy (decision #500): nothing for 0 or less; PlayerCombatState.LoseEnergy keeps it between 0 and 999999999; no hooks, no event.
+                var amount = Compile(loss.Amount);
+                return args =>
+                {
+                    var lost = amount(in args);
+                    if (lost <= 0m || !Who.IsPlayer(args.Owner) || args.State.Player(args.Owner) is not { } player) return One(args.State);
+                    var left = (int)Math.Clamp(player.Energy - lost, 0m, 999999999m);
+                    if (left != player.Energy) args.State.MutablePlayer(args.Owner).Energy = left;
+                    return One(args.State);
+                };
+            }
             case FlashStep flash:
             {
                 // Its own Flash(): the flash log the play check reads (decision #199); the tabs read the acting log. One on a condition the
@@ -3371,6 +3388,22 @@ public sealed class ReadModel : SimModel
             {
                 var own = Name;
                 return (in HookArgs args) => args.Power.Name == own && args.Target == args.Owner ? 1m : 0m;
+            }
+            case HookFact.EventIsThisCard:
+            {
+                // A card's own hook (decision #500): the card drawn is of its class (the drawn profile's: SimDrawCard.Listens, read where a card of a listening
+                // class is), drawn by its owner, whose piles hold it. One listener per class answers for every copy, as each copy's own test holds for one.
+                var own = Name;
+                return (in HookArgs args) =>
+                {
+                    if (args.Player != args.Owner) return 0m;
+                    if (args.Event != CardEvent.Drawn)
+                    {
+                        args.State.Unmodelled ??= $"{own}'s own hook asks whether a card event's card is this one, which the simulator follows only for a draw";
+                        return 0m;
+                    }
+                    return args.State.DrawnCard?.Listens == own ? 1m : 0m;
+                };
             }
             case HookFact.PowerIn:
             {

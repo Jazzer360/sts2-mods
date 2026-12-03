@@ -326,6 +326,11 @@ public enum HookFact
     PowerIs,
     /// <summary>The power told is this model itself (power == this: its class, on its owner; Void Form's BeforePowerAmountChanged).</summary>
     PowerIsThis,
+    /// <summary>
+    /// A card's own hook (ModelKind.Card, decision #500): the event's card is this card (card == this: Void's AfterCardDrawn), a card of its class in its
+    /// owner's piles, as one listener per class answers for each copy (the drawn profile's class: SimDrawCard.Listens).
+    /// </summary>
+    EventIsThisCard,
     /// <summary>The power landing is one of the classes listed in Of, comma-separated (power is ITemporaryPower: the classes that are).</summary>
     PowerIn,
     /// <summary>How much of the power landed (amount).</summary>
@@ -956,6 +961,12 @@ public sealed record GainEnergyStep(HookValue Amount) : HookStep
 }
 
 /// <summary>
+/// PlayerCmd.LoseEnergy for the owner (decision #500: Void's as it's drawn, Bread's, Amnesia's): its amount off their energy, never below 0, nothing for
+/// 0 or less, no hooks (PlayerCombatState.LoseEnergy).
+/// </summary>
+public sealed record LoseEnergyStep(HookValue Amount) : HookStep;
+
+/// <summary>
 /// PlayerCmd.GainStars for the owner: one stars-gained event (the game's one AfterStarsGained), as a card's GainStars is (SimAdapter.Steps); the
 /// simulator keeps no count of stars.
 /// </summary>
@@ -1451,6 +1462,12 @@ public enum ModelKind
     /// enemy's fields, where its moves and move rules ask it (MonsterStateStep).
     /// </summary>
     Monster,
+    /// <summary>
+    /// A card's own hooks (decision #500: Void's AfterCardDrawn), a listener from its owner's piles after their powers and relics, one per class
+    /// (SimPlayer.Cards), as CombatState.IterateHookListeners lists every card: `this` is a card of its class there (HookFact.EventIsThisCard), its
+    /// owner the player whose piles hold it. Its OnPlay isn't a hook: its play is its program (decision #182).
+    /// </summary>
+    Card,
 }
 
 /// <summary>
@@ -1642,6 +1659,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             AutoPlayFromDrawStep autoPlay => Inside(autoPlay.Count),
             PickToHandStep pick => Inside(pick.Count),
             GainEnergyStep energy => Inside(energy.Amount),
+            LoseEnergyStep loss => Inside(loss.Amount),
             GainStarsStep stars => Inside(stars.Amount),
             HealStep heal => Inside(heal.Amount),
             GainMaxHpStep maxHp => Inside(maxHp.Amount),

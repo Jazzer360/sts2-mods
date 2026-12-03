@@ -68,6 +68,7 @@ public static class HookReader
         ["CardPileCmd.AutoPlayFromDrawPile"] = "AutoPlayFromDrawStep: cards played from the top of the owner's draw pile, free, as the engine auto-plays them",
         ["CardPileCmd.Add"] = "PickToHandStep: each card the owner picked from their draw pile put into their hand (a loop over the pick), the rest to the discard pile once it's full",
         ["PlayerCmd.GainEnergy"] = "GainEnergyStep: energy for the owner, each a card event",
+        ["PlayerCmd.LoseEnergy"] = "LoseEnergyStep: energy off the owner, never below 0, no hooks",
         ["PlayerCmd.GainStars"] = "GainStarsStep: stars for the owner, one stars-gained event (as a card's)",
         ["PowerCmd.Apply"] = "ApplyPowerStep: the power on the owner, every hittable enemy or the creature a power landed on, applied by the owner",
         ["PowerCmd.Remove"] = "RemovePowerStep: the power itself goes (PowerCmd.Remove(this))",
@@ -239,7 +240,8 @@ public static class HookReader
     /// <summary>Reads a power's or a relic's hooks with <paramref name="read"/> (the loaded game's code, or an assembly file's).</summary>
     public static ModelReading Read(Type type, Func<MethodBase, List<CodeOp>> read)
     {
-        var kind = Derives(type, "RelicModel") ? ModelKind.Relic : Derives(type, "MonsterModel") ? ModelKind.Monster : ModelKind.Power;
+        if (Derives(type, "CardModel")) return ReadCard(type, read);
+        var kind =Derives(type, "RelicModel") ? ModelKind.Relic : Derives(type, "MonsterModel") ? ModelKind.Monster : ModelKind.Power;
         var reader = new Translation(type, kind, read);
         var programs = new List<HookProgram>();
         var readings = new List<HookReading>();
@@ -367,6 +369,64 @@ public static class HookReader
     {
         var reader = new Translation(type, ModelKind.Power, read);
         return Hooks(type).OrderBy(method => method.Name, StringComparer.Ordinal).Select(reader.Effect).ToList();
+    }
+
+    /// <summary>The game's card classes among <paramref name="types"/>.</summary>
+    public static IEnumerable<Type> Cards(IEnumerable<Type> types) =>
+        types.Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Cards" && !type.IsNested && !type.IsAbstract && Derives(type, "CardModel"));
+
+    /// <summary>
+    /// A card's hooks (decision #500): the game's hook methods (AbstractModel's virtual ones) it, or an abstract card class it's built on, overrides. Not
+    /// CardModel's own virtual methods (its OnPlay, OnUpgrade, OnTurnEndInHand...): what it does as it's played or as the turn ends in hand isn't a
+    /// listener's hook.
+    /// </summary>
+    public static IEnumerable<MethodInfo> CardHooks(Type type)
+    {
+        Type? model = null;
+        for (var current = type.BaseType; current != null && model == null; current = current.BaseType)
+            if (current.Name == "AbstractModel") model = current;
+        if (model == null) yield break;
+        var hooks = model.GetMethods(Declared).Where(method => method.IsVirtual).Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var current = type; current != null && (current == type || current.IsAbstract) && current.Name != "CardModel"; current = current.BaseType)
+            foreach (var hook in Hooks(current))
+                if (hooks.Contains(hook.Name) && seen.Add(hook.Name)) yield return hook;
+    }
+
+    /// <summary>
+    /// The hooks the engine runs a read card's program on, as a listener from its owner's piles (decision #500): a card event's (AfterCardDrawn: Void's) and the
+    /// side's turn end's (BeforeSideTurnEnd: Regret's), the hooks of the simulator's own card listeners. Any other a card overrides is a gap until the engine
+    /// runs it for a card: some card hooks are followed by an engine rule of their own (Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Make It
+    /// So's return to your hand, Procs.ReturnToHand; Howl from Beyond's auto-play as the turn ends), which a read program run beside it would count twice.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> CardListens = new HashSet<string>(StringComparer.Ordinal) { "AfterCardDrawn", "BeforeSideTurnEnd" };
+
+    /// <summary>
+    /// A card's own hooks read (decision #500): each of its hooks (CardHooks) read as a power's are, `this` a card of its class in its owner's piles; a hook the
+    /// engine runs for a card (CardListens) is its program, any other one read whole a gap the engine doesn't run yet. A value of its own (its DynamicVars)
+    /// is its class's when the class can't be upgraded (MaxUpgradeLevel 0): each copy's the same. Its tab and its flags are none: what it does is the
+    /// simulation's, and no settings row marks a card's own hook.
+    /// </summary>
+    public static ModelReading ReadCard(Type type, Func<MethodBase, List<CodeOp>> read)
+    {
+        var reader = new Translation(type, ModelKind.Card, read);
+        var programs = new List<HookProgram>();
+        var readings = new List<HookReading>();
+        foreach (var hook in CardHooks(type).OrderBy(method => method.Name, StringComparer.Ordinal))
+        {
+            var (program, gap, notRun) = reader.Hook(hook);
+            if (gap == null && notRun == null && !CardListens.Contains(hook.Name))
+            {
+                readings.Add(new HookReading(hook.Name, $"gap: the engine runs no read card's {hook.Name}") { Capability = ReaderCapability.EffectNotRun });
+                continue;
+            }
+            readings.Add(new HookReading(hook.Name, gap?.Text) { NotRun = notRun, Capability = gap?.Capability });
+            if (program != null) programs.Add(program);
+        }
+        var spec = new ModelSpec(type.Name, ModelKind.Card, programs);
+        if (spec.Values().OfType<HookVar>().FirstOrDefault() is { } own && !reader.CannotBeUpgraded())
+            readings.Add(new HookReading("(its values)", $"gap: its own {own.Key}, which an upgrade of a copy can change") { Capability = ReaderCapability.OwnData });
+        return new ModelReading(spec, readings);
     }
 
     /// <summary>The game's affliction classes among <paramref name="types"/>, but the game's own test mocks (IsMock: never on a card in a run).</summary>
@@ -649,6 +709,7 @@ public static class HookReader
             AutoPlayFromDrawStep autoPlay => autoPlay with { Count = Map(autoPlay.Count)! },
             PickToHandStep pick => pick with { Count = Map(pick.Count)! },
             GainEnergyStep energy => energy with { Amount = Map(energy.Amount)! },
+            LoseEnergyStep loss => loss with { Amount = Map(loss.Amount)! },
             GainStarsStep stars => stars with { Amount = Map(stars.Amount)! },
             HealStep heal => heal with { Amount = Map(heal.Amount)! },
             GainMaxHpStep maxHp => maxHp with { Amount = Map(maxHp.Amount)! },
@@ -3005,6 +3066,10 @@ public static class HookReader
                     if (CreatureOf(values[1]) is { Who: HookWho.Each, PetOwner: false }) return new GainEnergyStep(Value(values[0])) { To = HookTarget.Each };
                     if (!IsOwner(values[1])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: energy for someone else");
                     return new GainEnergyStep(Value(values[0]));
+                case "PlayerCmd.LoseEnergy":
+                    // Energy off its owner (decision #500): Void's as it's drawn, Bread's and Amnesia's as their owner's turn starts.
+                    if (!IsOwner(values[1])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: energy lost by someone else");
+                    return new LoseEnergyStep(Value(values[0]));
                 case "PlayerCmd.GainStars":
                     if (!IsOwner(values[1])) throw new Gap(ReaderCapability.Stars, "gap: stars for someone else");
                     return new GainStarsStep(Value(values[0]));
@@ -3614,6 +3679,13 @@ public static class HookReader
         /// <summary>The power can go below 0 (its AllowNegative): given less than 0, it lands as a debuff.</summary>
         private bool AllowsNegative(string power) =>
             _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType && Returned(powerType, "get_AllowNegative") is ConstantValue { Value: 1 };
+
+        /// <summary>A card class that can't be upgraded (its MaxUpgradeLevel getter returns 0: Void's, Regret's): every copy's own values are its class's.</summary>
+        public bool CannotBeUpgraded()
+        {
+            try { return Returned(_type, "get_MaxUpgradeLevel") is ConstantValue { Value: 0 }; }
+            catch (InvalidOperationException) { return false; }
+        }
 
         private ProgramValue? Returned(Type type, string method)
         {
@@ -4345,6 +4417,13 @@ public static class HookReader
                 HookValue isThis = new HookFactValue(HookFact.PowerIsThis);
                 return compare.Op == Comparison.Equal ? isThis : Not(isThis);
             }
+            // A card's own hook (decision #500): the event's card is this card (Void's AfterCardDrawn: card == this), one of its class in its owner's piles.
+            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card
+                && (IsEventCard(compare.Left) && compare.Right is NamedValue { Name: "this" } || IsEventCard(compare.Right) && compare.Left is NamedValue { Name: "this" }))
+            {
+                HookValue isThisCard = new HookFactValue(HookFact.EventIsThisCard);
+                return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
+            }
             if (compare.Left is QueryValue { Name: "GetTypeForAmount", Of: { } typedPower, Arguments: var typeArguments } && IsPowerTold(typedPower) && compare.Right is ConstantValue powerType
                 && compare.Op is Comparison.Equal or Comparison.NotEqual)
             {
@@ -4956,6 +5035,13 @@ public static class HookReader
                 // A PowerVar<T> named in its constructor (new PowerVar<AimPower>("EndOfTurnAim", 3)): its key is that name.
                 if (varType.StartsWith("PowerVar", StringComparison.Ordinal) && arguments is [NamedValue { Name: var powerVarName }, var powerVarValue] && powerVarName.StartsWith('"')
                     && Number(powerVarValue) is { } namedPower) { found[powerVarName.Trim('"')] = namedPower; continue; }
+                // Any other var named in its constructor (new EnergyVar("LoseEnergy", 2): Bread's two energies, decision #500): its key is that name, its props after it.
+                if (arguments is [NamedValue { Name: var varName }, var varValue, ..] && varName.StartsWith('"') && Number(varValue) is { } namedNumber)
+                {
+                    found[varName.Trim('"')] = namedNumber;
+                    if (arguments.Count > 2 && Number(arguments[2]) is { } namedProps) found[varName.Trim('"') + ".Props"] = namedProps;
+                    continue;
+                }
                 if (Number(arguments[0]) is not { } number) continue;
                 // A PowerVar<T>'s key is its power's class (its generic argument, as the var's own constructor names it).
                 if (varType.StartsWith("PowerVar", StringComparison.Ordinal) && value is QueryValue { GenericArguments: [var power] }) { found[power] = number; continue; }
@@ -5296,7 +5382,8 @@ public static class HookReader
         {
             // A local the code keeps it in (Red Skull's creature = base.Owner.Creature): what was stored.
             StoredValue stored => IsOwner(stored.Value),
-            QueryValue { Name: "Owner", Of: NamedValue { Name: "this" }, Type: "PowerModel" or "RelicModel" or "AbstractModel" or "PotionModel" or "OrbModel" } => true,
+            // A card's own (decision #500): the player whose piles hold it.
+            QueryValue { Name: "Owner", Of: NamedValue { Name: "this" }, Type: "PowerModel" or "RelicModel" or "AbstractModel" or "PotionModel" or "OrbModel" or "CardModel" } => true,
             QueryValue { Name: "Owner", Of: QueryValue { Name: "Card", Of: NamedValue { Name: "this" }, Type: "EnchantmentModel" or "AfflictionModel" } } => true,
             // AfterRemoved's oldOwner: the creature it came off (PowerCmd.Remove passes power.Owner; the one parameter of the game's by that name).
             ParameterValue { Name: "oldOwner" } or NamedValue { Name: "oldOwner" } => true,

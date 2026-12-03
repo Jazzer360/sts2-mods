@@ -4,7 +4,7 @@ power AfterimagePower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInte
 power AggressionPower: BeforeSideTurnStart: gap: a loop
 power AimPower: AfterAttack: read | BeforeAttack: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageAdditive: read
 power AllIsWellPower: AfterCardGeneratedForCombat: read
-power AmnesiaPower: AfterPlayerTurnStart: unknown where it runs: gap: PlayerCmd.LoseEnergy isn't translated | AfterSideTurnEnd: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
+power AmnesiaPower: AfterPlayerTurnStart: read | AfterSideTurnEnd: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power ArcheryPower: AfterSideTurnStart: read
 power ArsenalPower: AfterCardGeneratedForCombat: read
 power ArtifactPower: AfterModifyingPowerAmountReceived: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | TryModifyPowerAmountReceived: read
@@ -276,7 +276,7 @@ relic BookRepairKnife: AfterDiedToDoom: read
 relic Bookmark: AfterFlush: gap: the simulator runs no read model's AfterFlush
 relic BoomingConch: AfterSideTurnStart: unknown where it runs: gap: tests combatState.RunState.CurrentRoom | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic BoundPhylactery: AfterEnergyResetLate: read | BeforeCombatStart: not run: before the fight: the state is read after it
-relic Bread: AfterSideTurnStart: unknown where it runs: gap: PlayerCmd.LoseEnergy isn't translated | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
+relic Bread: AfterSideTurnStart: read | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic BrilliantScarf: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read | TryModifyEnergyCostInCombatLate: read | TryModifyStarCost: read
 relic Brimstone: AfterSideTurnStart: read
 relic BurningSticks: AfterCardExhausted: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterRoomEntered: not run: entering a room: outside the fight's turns
@@ -421,3 +421,31 @@ relic VexingPuzzlebox: AfterPlayerTurnStart: unknown where it runs: gap: changes
 relic WhisperingEarring: AfterAutoPrePlayPhaseEnteredLate: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEnteredLate | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic WhittlingKnife: AfterShuffle: read
 relic Wuppy: AfterCurrentHpChanged: gap: CurrentHp's setter keeps what it's given on a condition or in several fields | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
+card BansheesCry: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterCardPlayed: gap: changes a game object outside a command (CardEnergyCost.AddThisCombat)
+card Bolas: BeforeHandDraw: gap: the engine runs no read card's BeforeHandDraw
+card Bombardment: AfterAutoPrePlayPhaseEnteredEarly: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEnteredEarly
+card Bounce: BeforeHandDraw: gap: the engine runs no read card's BeforeHandDraw
+card ChoLimbs: TryModifyEnergyCostInCombat: gap: the property HasWahOrKiMelody
+card Coda: TryModifyEnergyCostInCombat: gap: the engine runs no read card's TryModifyEnergyCostInCombat
+card DrumOfBattle: AfterCardExhausted: gap: changes a game object outside a command (CardModel.GeneratePlayCount)
+card Enthralled: ShouldPlay: gap: tests this._owner()
+card EpicRetrieval: AfterArrowDislodged: gap: compares the owner with power.Applier
+card Flatten: AfterAttack: gap: the engine runs no read card's AfterAttack | AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat
+card HowlFromBeyond: AfterAutoPostPlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPostPlayPhaseEntered
+card IAmInvincible: AfterAutoPostPlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPostPlayPhaseEntered
+card KinglyKick: AfterCardDrawn: gap: changes a game object outside a command (CardEnergyCost.AddThisCombat)
+card KinglyPunch: AfterCardDrawn: gap: sets DynamicVar.BaseValue where the reader reads no store
+card MakeItSo: AfterCardPlayedLate: gap: the simulator runs no read model's AfterCardPlayedLate
+card Melancholy: AfterDeath: gap: changes a game object outside a command (CardEnergyCost.AddThisCombat)
+card Midnight: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterCardExhausted: gap: the engine runs no read card's AfterCardExhausted
+card Normality: ShouldPlay: gap: tests this._owner()
+card Pinpoint: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterCardPlayed: gap: the engine runs no read card's AfterCardPlayed
+card Regret: BeforeSideTurnEnd: gap: the value this.Pile.Cards.Count
+card RightHandHand: AfterCardPlayedLate: gap: the simulator runs no read model's AfterCardPlayedLate
+card RocketPunch: AfterCardGeneratedForCombat: gap: changes a game object outside a command (CardEnergyCost.AddUntilPlayed)
+card SovereignBlade: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
+card SpoilsMap: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | AfterMapGenerated: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | BeforeCardRemoved: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyGeneratedMap: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyGeneratedMapLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
+card Stomp: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | BeforeCardPlayed: gap: the engine runs no read card's BeforeCardPlayed
+card ThrummingHatchet: BeforeHandDraw: gap: the engine runs no read card's BeforeHandDraw
+card Void: AfterCardDrawn: read
+card WhistlingArrows: AfterArrowShot: gap: CardPileCmd.Add isn't translated

@@ -1595,9 +1595,19 @@
         "Hook": "AfterPlayerTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "AmnesiaPower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: PlayerCmd.LoseEnergy isn\u0027t translated)",
-            "ForecastIgnores": true
+            "$kind": "LoseEnergyStep",
+            "Amount": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:0022",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       },
@@ -4617,12 +4627,39 @@
         "Hook": "AfterSideTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "Bread\u0027s AfterSideTurnStart isn\u0027t read (gap: PlayerCmd.LoseEnergy isn\u0027t translated)",
-            "ForecastIgnores": true,
+            "$kind": "LoseEnergyStep",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "LoseEnergy",
+              "Canonical": 2
+            },
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__9.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__9.MoveNext:0042",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
             }
           }
         ]
@@ -11056,7 +11093,7 @@
             "Props": {
               "$kind": "HookVar",
               "Key": "SelfDamage.Props",
-              "Canonical": 0
+              "Canonical": 6
             },
             "NoDealer": false,
             "When": {
@@ -24924,7 +24961,7 @@
             "Props": {
               "$kind": "HookVar",
               "Key": "SelfDamage.Props",
-              "Canonical": 0
+              "Canonical": 6
             },
             "NoDealer": false,
             "When": {
@@ -26143,7 +26180,7 @@
                   "Right": {
                     "$kind": "HookVar",
                     "Key": "EnergyThreshold",
-                    "Canonical": 0
+                    "Canonical": 3
                   }
                 }
               }
@@ -26180,7 +26217,7 @@
                   "Right": {
                     "$kind": "HookVar",
                     "Key": "EnergyThreshold",
-                    "Canonical": 0
+                    "Canonical": 3
                   }
                 }
               }
@@ -42919,7 +42956,7 @@
             "Amount": {
               "$kind": "HookVar",
               "Key": "StartOfTurn",
-              "Canonical": 0
+              "Canonical": 2
             },
             "PetOwner": false,
             "When": {

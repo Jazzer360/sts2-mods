@@ -1821,6 +1821,8 @@ public static partial class SimEngine
             var player = state.Player(id)!;
             foreach (var entry in player.Powers.Items) if (SimModels.UnreadReason(entry.Name.Name) is { } why) { state.Unmodelled = why; return; }
             foreach (var entry in player.Relics.Items) if (SimModels.UnreadReason(entry.Name.Name) is { } why) { state.Unmodelled = why; return; }
+            // A card class read from its code (decision #500) in their piles the same.
+            foreach (var entry in player.Cards.Items) if (SimModels.UnreadReason(entry.Name.Name) is { } why) { state.Unmodelled = why; return; }
         }
         foreach (var enemy in state.Enemies)
         {
@@ -2397,7 +2399,7 @@ public static partial class SimEngine
     private static bool DeadHoldsTheFightOpen(SimState state, SimEnemy enemy)
     {
         foreach (var entry in PowersOf(state, enemy.Id).Items)
-            if (SimModels.Get(entry.Name.Name) is { } model && model is not CardListener && model.Overrides(nameof(SimModel.ShouldStopCombatFromEnding))
+            if (SimModels.Get(entry.Name.Name) is { } model && !model.ListensAsACard && model.Overrides(nameof(SimModel.ShouldStopCombatFromEnding))
                 && model.ShouldStopCombatFromEnding(state, enemy.Id)) return true;
         return SimModels.Monster(enemy.Monster) is { } monster && monster.Overrides(nameof(SimModel.ShouldStopCombatFromEnding))
             && monster.ShouldStopCombatFromEnding(state, enemy.Id);

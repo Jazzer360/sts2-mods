@@ -132,6 +132,8 @@ public class FightEndTests
             var instruction = instructions[i];
             if (!instruction.IsCall || instruction.Member is not { Kind: CodeMemberKind.Method } member) continue;
             if (IsEndingGuard(member)) return ReturnsWhenHeld(instructions, i);
+            // A finished task returned on an earlier test (PlayerCmd.LoseEnergy's amount <= 0) awaits nothing.
+            if (member is { DeclaringType: "Task", Name: "get_CompletedTask" }) continue;
             var callee = code.Callee(body, instruction);
             var ownClass = callee != null && Within(callee.DeclaringType, owner);
             if (ownClass && GuardedAtStart(code, owner, callee!, visiting)) return true;

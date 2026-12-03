@@ -56,7 +56,7 @@ public class HookProgramTests
     {
         var types = code.Assembly.GetTypes();
         var readings = new List<(string, string, HookReading)>();
-        foreach (var (kind, classes) in new[] { ("power", HookReader.Powers(types)), ("relic", HookReader.Relics(types)) })
+        foreach (var (kind, classes) in new[] { ("power", HookReader.Powers(types)), ("relic", HookReader.Relics(types)), ("card", HookReader.Cards(types)) })
             foreach (var type in classes.OrderBy(type => type.Name, StringComparer.Ordinal))
                 foreach (var hook in code.HookReading(type).Hooks) readings.Add((kind, type.Name, hook));
         return readings;
@@ -103,8 +103,8 @@ public class HookProgramTests
         var beta = BranchCode.Of(BranchCode.BetaPath);
         var main = BranchCode.Of(BranchCode.MainPath);
         var (betaRead, mainRead) = (ReadOn(beta), ReadOn(main));
-        var betaClasses = HookReader.Powers(beta.Assembly.GetTypes()).Concat(HookReader.Relics(beta.Assembly.GetTypes())).Concat(HookReader.Orbs(beta.Assembly.GetTypes())).Concat(HookReader.Enchantments(beta.Assembly.GetTypes())).Concat(HookReader.Afflictions(beta.Assembly.GetTypes())).Concat(MonsterCode.Monsters(beta.Assembly.GetTypes())).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
-        var mainClasses = HookReader.Powers(main.Assembly.GetTypes()).Concat(HookReader.Relics(main.Assembly.GetTypes())).Concat(HookReader.Orbs(main.Assembly.GetTypes())).Concat(HookReader.Enchantments(main.Assembly.GetTypes())).Concat(HookReader.Afflictions(main.Assembly.GetTypes())).Concat(MonsterCode.Monsters(main.Assembly.GetTypes())).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        var betaClasses = HookReader.Powers(beta.Assembly.GetTypes()).Concat(HookReader.Relics(beta.Assembly.GetTypes())).Concat(HookReader.Orbs(beta.Assembly.GetTypes())).Concat(HookReader.Enchantments(beta.Assembly.GetTypes())).Concat(HookReader.Afflictions(beta.Assembly.GetTypes())).Concat(MonsterCode.Monsters(beta.Assembly.GetTypes())).Concat(HookReader.Cards(beta.Assembly.GetTypes())).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        var mainClasses = HookReader.Powers(main.Assembly.GetTypes()).Concat(HookReader.Relics(main.Assembly.GetTypes())).Concat(HookReader.Orbs(main.Assembly.GetTypes())).Concat(HookReader.Enchantments(main.Assembly.GetTypes())).Concat(HookReader.Afflictions(main.Assembly.GetTypes())).Concat(MonsterCode.Monsters(main.Assembly.GetTypes())).Concat(HookReader.Cards(main.Assembly.GetTypes())).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
         // A class whose code on the other branch has nothing the simulator runs (it reads whole with no program: main's Byrdpip counts no Swoops)
         // differs in the game's code, not in the reader.
         static HashSet<string> Nothing(BranchCode code) => HookReader.Powers(code.Assembly.GetTypes()).Concat(HookReader.Relics(code.Assembly.GetTypes()))
@@ -130,7 +130,7 @@ public class HookProgramTests
     {
         static string Typed(string name)
         {
-            foreach (var (holder, kind) in new[] { (typeof(PowerId), nameof(PowerId)), (typeof(RelicId), nameof(RelicId)) })
+            foreach (var (holder, kind) in new[] { (typeof(PowerId), nameof(PowerId)), (typeof(RelicId), nameof(RelicId)), (typeof(CardId), nameof(CardId)) })
                 foreach (var field in holder.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
                     if (field.GetValue(null) is { } value && value.ToString() == name) return $"{kind}.{field.Name}.Name";
             // An orb class (the engine's OrbKind, no typed name of its own): the game's class by nameof.
@@ -185,7 +185,7 @@ public class HookProgramTests
     {
         var read = InstalledCode.Specs;
         Assert.DoesNotContain(read, spec => SimModels.IsHandWritten(spec.Name));
-        Assert.All(read.Where(spec => spec.Unread == null && spec.Kind is ModelKind.Power or ModelKind.Relic), spec => Assert.IsType<ReadModel>(SimModels.Get(spec.Name)));
+        Assert.All(read.Where(spec => spec.Unread == null && spec.Kind is ModelKind.Power or ModelKind.Relic or ModelKind.Card), spec => Assert.IsType<ReadModel>(SimModels.Get(spec.Name)));
         Assert.All(read.Where(spec => spec.Unread == null && spec.Kind == ModelKind.Enchantment), spec => Assert.IsType<ReadModel>(SimModels.Enchantment(spec.Name)));
         Assert.All(read.Where(spec => spec.Unread == null && spec.Kind == ModelKind.Orb), spec => Assert.IsType<ReadModel>(SimModels.Orb(spec.Orb!.Value)));
     }

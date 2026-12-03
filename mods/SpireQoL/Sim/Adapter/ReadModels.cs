@@ -75,6 +75,28 @@ public static partial class ReadModels
             specs.Add(new ModelSpec(type.Name, ModelKind.Monster, Array.Empty<HookProgram>()) { Unread = why });
             unread?.Invoke(type.Name, why);
         }
+        // The cards' own hooks (decision #500): a card class with no hand-written model whose hooks read whole with a program to run is a listener from its
+        // owner's piles; one read whole at the reviewed builds that isn't now is unread (a simulation with it in a player's piles unknown).
+        foreach (var type in HookReader.Cards(all).OrderBy(type => type.Name, StringComparer.Ordinal))
+        {
+            if (SimModels.IsHandWritten(type.Name)) continue;
+            ModelReading reading;
+            try { reading = HookReader.ReadCard(type, read); }
+            catch (Exception exception)
+            {
+                reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
+            }
+            if (reading.Whole && reading.Spec.Hooks.Count == 0) continue;
+            if (reading.Whole && Compiles(reading.Spec) is null)
+            {
+                specs.Add(reading.Spec);
+                continue;
+            }
+            if (!ReadWholeAtReview.Contains(type.Name)) continue;
+            var why = $"{type.Name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
+            specs.Add(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()) { Unread = why });
+            unread?.Invoke(type.Name, why);
+        }
         // The orbs (decision #214): every orb class read whole is the engine's to run; one read whole at the reviewed builds that isn't now is unread.
         foreach (var type in HookReader.Orbs(all).OrderBy(type => type.Name, StringComparer.Ordinal))
         {

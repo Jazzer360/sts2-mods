@@ -42,6 +42,7 @@ public class ProducedKindsTests
         ["action MoveStoreAction"] = "SimAdapter.Moves: an enemy's move setting the property its attack damage is (Waterfall Giant's About to Blow and Pressure Gun)",
         ["action UnreadAction"] = "SimAdapter.Play: a step whose code couldn't be read (unknown, never a guess)",
         ["fact TurnPhase"] = "Unceasing Top's AfterHandEmptied (its IsValidPhase: decision #436), read whole on both branches but kept hand-written for its tab (TurnPhaseTests reads it)",
+        ["fact EventIsThisCard"] = "Void's AfterCardDrawn (card == this: decision #500), read whole on both branches but kept hand-written until its parity proof (CardHookReadTests reads it)",
         ["action TriggerPoisonAction"] = "an older report's play, replayed (PoisonTriggerTests): Outbreak's poison is ModelCommandAction now",
         // The play shorthand (SimPlay's own fields): what the simulator tests, the golden fights and older reports' replays write a play as.
         ["action CardResolvedAction"] = "SimPlay.Of: every play's script ends with the card resolved (the cards it leaves in your hand, its draws)",

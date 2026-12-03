@@ -134,7 +134,7 @@ public static partial class SimEngine
             foreach (var name in names)
             {
                 // A card's model listens only from a player's piles, and a power's or relic's never from there.
-                if (SimModels.Get(name) is not { } model || (model is CardListener) != (kind == ListenerKind.Card)) continue;
+                if (SimModels.Get(name) is not { } model || model.ListensAsACard != (kind == ListenerKind.Card)) continue;
                 list.Add((model, owner));
                 kinds?.Add(kind);
             }

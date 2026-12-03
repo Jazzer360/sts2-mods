@@ -75,7 +75,9 @@ Non-goals:
   stops hitting once its attacker is dead. With every player dead the fight is lost, and nothing past the death is followed.
   `ListenerOrderTests` (catalog tests) compares it with the game's list for a fight built from the game's own objects.
   - Cards with a model: Void (its `AfterCardDrawn` loses energy after your powers' and relics' draw reactions: Automation,
-    Iteration, Pagestorm) and Regret (its `BeforeSideTurnEnd` counts the hand before the Ethereal cards exhaust).
+    Iteration, Pagestorm) and Regret (its `BeforeSideTurnEnd` counts the hand before the Ethereal cards exhaust). A card class is read from its code
+    as one (decision #500: `ModelKind.Card`, `HookReader.ReadCard`) where the engine runs that hook for a card (`HookReader.CardListens`): `card == this`
+    the event's card of its class and its owner's (`HookFact.EventIsThisCard`, the drawn profile's `SimDrawCard.Listens`).
   - No potion, orb or monster is a listener: no orb class overrides a hook (passives run from `DoTurnEnd`, `OrbQueue`; each orb's own
     Passive, Evoke and values are read from its code and run there: decision #214, `ReadModel.RunOrb`), the
     one potion with combat hooks (Fairy in a Bottle: `ShouldDie`) has no power or relic answering the same hook before it

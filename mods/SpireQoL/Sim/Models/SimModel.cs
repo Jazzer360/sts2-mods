@@ -394,6 +394,12 @@ public abstract class SimModel
     public virtual bool Instanced => false;
 
     /// <summary>
+    /// A card's own hooks (a CardListener, or a card class read from its code: ModelKind.Card, decision #500): it listens only from a player's piles
+    /// (SimPlayer.Cards), and a power's or relic's model never from there.
+    /// </summary>
+    public virtual bool ListensAsACard => false;
+
+    /// <summary>
     /// The collections of its game class's own data a hand-written model keeps (decisions #326, #328), read by the adapter into its holder's fields:
     /// one keyed by creature, each entry under its creature (SimKeys.PerCreature: a dictionary's amount, Possess Strength's stolenStrength; a set's
     /// 1, Dampen's casters); any other by its count (SimKeys.OwnDataCount: Dampen's downgraded cards).
@@ -792,6 +798,7 @@ public readonly record struct SimCostedCard(SimCard Card, int Owner, SimCardPile
 /// </summary>
 public abstract class CardListener : SimModel
 {
+    public override bool ListensAsACard => true;
 }
 
 /// <summary>

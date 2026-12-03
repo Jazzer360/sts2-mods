@@ -79,6 +79,19 @@ internal static class ReadModelsFile
             new HookWay(new HookMath(HookOperation.And, new HookFactValue(HookFact.PlayIsOwners), new HookMath(HookOperation.Less, new HookFactValue(HookFact.XSoFar), new HookConstant(2m))), new HookConstant(2m)),
             new HookWay(new HookConstant(1m), new HookFactValue(HookFact.XSoFar)) }) } });
 
+    /// <summary>
+    /// A card whose own AfterCardDrawn takes 2 energy from its owner when it's the card drawn (if (card == this) PlayerCmd.LoseEnergy(2, base.Owner)): a card read
+    /// from its code, a listener from its owner's piles (decision #500: CardListenerTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec LosesOnDraw = new("LosesOnDrawForTestsCard", ModelKind.Card,
+        new[] { new HookProgram(HookName.AfterCardDrawn, new HookStep[] { new LoseEnergyStep(new HookConstant(2m)) { When = new HookTest("AfterCardDrawn:0001", new HookFactValue(HookFact.EventIsThisCard)) } }) });
+
+    /// <summary>A card class whose hooks a game update made unreadable (decision #500): a simulation with it in a player's piles is unknown. No game class has its name.</summary>
+    public static readonly ModelSpec UnreadableCard = new("UnreadableForTestsCard", ModelKind.Card, Array.Empty<HookProgram>())
+    {
+        Unread = "UnreadableForTestsCard's hooks couldn't be read from the game's code (a game update?): what it does isn't simulated",
+    };
+
     /// <summary>Every power class's PowerCmd rules (decision #234), from ReadModels/power-rules.json, which the catalog tests write from the installed game.</summary>
     public static List<PowerRule> Rules()
     {
@@ -109,7 +122,8 @@ internal static class ReadModelsFile
     [ModuleInitializer]
     internal static void Use()
     {
-        SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds).Append(XFloor);
+        SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds).Append(XFloor)
+            .Append(LosesOnDraw).Append(UnreadableCard);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;
