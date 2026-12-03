@@ -745,11 +745,12 @@ public static partial class SimAdapter
             var discardsFromHand = handCards.Any(card => Procs.Programs.CardEffects.Discards(card.GetType()).Count > 0);
             SimDrawCard Profile(CardModel card, bool exhausted = false, CardModel? original = null)
             {
-                var turnEnd = TurnEndOf(card);
                 // Its keywords read once (CardModel.Keywords builds a new set each time: a profile asked it up to four times).
                 var keywords = card.Keywords;
                 var fading = IsFading(card, combat, keywords);
                 var keywordFading = fading && EtherealOnlyFromKeywordPasses(card, combat) ? SimReaders.CostedFacts(card) with { Name = "" } : null;
+                // Ethereal as it acts in hand (decision #508): it exhausts once it has acted, not with the hand's other Ethereal cards.
+                var turnEnd = TurnEndOf(card) is { } inHand ? EtherealAsItActs(inHand, fading, keywordFading) : null;
                 var status = statusAsked && card.Type == CardType.Status;
                 var ethereal = etherealAsked && keywords.Contains(CardKeyword.Ethereal);
                 var strike = hellraiser && card.Tags.Contains(CardTag.Strike);
@@ -1118,6 +1119,13 @@ public static partial class SimAdapter
         return new TurnEndCard(card.GetType().Name, SafeCardTitle(card), amount) { Source = SimReaders.Card(card, energy: 0) };
     }
 
+    /// <summary>
+    /// A card acting in hand, Ethereal as it acts (decision #508: TurnEndCard.Ethereal, or EtherealByPasses for one Ethereal only through a keyword pass the
+    /// simulator runs, by its facts), where it's fading (IsFading: an Ethereal card that acts in hand always exhausts once it has).
+    /// </summary>
+    private static TurnEndCard EtherealAsItActs(TurnEndCard turnEnd, bool fading, SimCard? byPasses) =>
+        !fading ? turnEnd : byPasses != null ? turnEnd with { EtherealByPasses = byPasses } : turnEnd with { Ethereal = true };
+
     /// <summary>Which card in your hand a play is (SimPlay.HandCard, SimHandCard.Id): its object identity.</summary>
     public static int HandId(CardModel card) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(card) | 1;
 
@@ -1249,7 +1257,14 @@ public static partial class SimAdapter
         if (keywordFading.Count > 0) player.KeywordFading = keywordFading;
         // Cards that act in hand at the end of the turn (the simulator's list): their Damage or HpLoss as the card shows it.
         foreach (var card in hand)
-            if (TurnEndOf(card) is { } turnEnd) player.TurnEndCards.Add(handUpgraded ? turnEnd with { Upgraded = UpgradedTurnEnd(card) } : turnEnd);
+            if (TurnEndOf(card) is { } turnEnd)
+            {
+                // Ethereal as it acts (decision #508): it exhausts once it has acted, not with the hand's other Ethereal cards.
+                var fading = IsFading(card, combat);
+                var byPasses = fading && EtherealOnlyFromKeywordPasses(card, combat) ? SimReaders.CostedFacts(card) with { Name = "" } : null;
+                turnEnd = EtherealAsItActs(turnEnd, fading, byPasses);
+                player.TurnEndCards.Add(handUpgraded && UpgradedTurnEnd(card) is { } upgraded ? turnEnd with { Upgraded = EtherealAsItActs(upgraded, fading, byPasses) } : turnEnd);
+            }
 
         // Focus and Thunder are in their powers (read from their code: ModifyOrbValue, AfterOrbEvoked); Gold-Plated Cables in its relic.
         player.OrbCapacity = pcs.OrbQueue.Capacity;

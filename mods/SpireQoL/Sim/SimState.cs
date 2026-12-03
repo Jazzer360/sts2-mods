@@ -435,6 +435,21 @@ public sealed record TurnEndCard(string Card, string Title, int Amount)
     [System.Text.Json.Serialization.JsonIgnore]
     public NamedCounts? Fields { get; init; }
 
+    /// <summary>
+    /// It's Ethereal by its own keywords (decision #508: a Burn Sculpting Strike picked): CombatManager.DoTurnEnd leaves it out of the Ethereal cards it exhausts
+    /// first, and exhausts it right after it acts (ResolveTurnEndCardEffects: CardCmd.Exhaust, causedByEthereal). It's counted among SimPlayer.Fading too, as
+    /// every Ethereal card in hand is, so the hand's changes go as before.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Ethereal { get; init; }
+
+    /// <summary>
+    /// It's Ethereal only through a keyword pass the simulator runs (decision #508: Hex's on a Hexed Burn, decision #481), by these facts: asked again as it acts,
+    /// as the game reads its keywords then (its facts are among SimPlayer.KeywordFading too); null where it isn't.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SimCard? EtherealByPasses { get; init; }
+
     /// <summary>Its class, title and amount, as the record printed them before it carried its card: what tells two apart (a draw profile's key).</summary>
     public override string ToString() => $"TurnEndCard {{ Card = {Card}, Title = {Title}, Amount = {Amount} }}";
 }
@@ -924,6 +939,8 @@ public sealed class SimPlayer
         foreach (var turnEndCard in TurnEndCards)
         {
             key.Add(turnEndCard.Card.GetHashCode()); key.Add(turnEndCard.Amount);
+            // Ethereal as it acts (decision #508): by its own keywords, or a pass's (its facts).
+            key.Add((turnEndCard.Ethereal ? 1 : 0) | (turnEndCard.EtherealByPasses is { } facts ? 2 + facts.GetHashCode() * 4 : 0));
             // A copy's own fields (decision #503: Regret's CardsInHand): their count (none: 0, never kept empty) and each one.
             if (turnEndCard.Fields is { } fields) fields.Hash(ref key);
             else key.Add(0);

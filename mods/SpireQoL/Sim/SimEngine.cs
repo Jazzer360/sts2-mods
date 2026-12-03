@@ -2226,6 +2226,13 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A card acting in <paramref name="player"/>'s hand is Ethereal (decision #508): by its own keywords, or by a pass that makes it so now (Hex's on its Hexed
+    /// card). ResolveTurnEndCardEffects reads its keywords once it has acted, and exhausts it if so; DoTurnEnd leaves it out of the Ethereal cards before.
+    /// </summary>
+    internal static bool EtherealAsItActs(SimState state, int player, TurnEndCard card) =>
+        card.Ethereal || card.EtherealByPasses is { } facts && KeywordAdded(state, player, facts, SimKeyword.Ethereal);
+
+    /// <summary>
     /// Hook.ModifyKeywordsInCombat on a card of <paramref name="player"/>'s in their hand, held by its facts (decision #481): whether some listener's
     /// TryModifyKeywordsInCombat adds <paramref name="keyword"/> to it, each in the game's order (Hex's Ethereal on its owner's Hexed cards).
     /// </summary>
@@ -2240,12 +2247,32 @@ public static partial class SimEngine
     /// <summary>
     /// A player's Ethereal cards exhaust as their turn ends (CombatManager.DoTurnEnd: each Ethereal card left in hand, CardCmd.Exhaust, causedByEthereal),
     /// each event about its card (decision #445): Ethereal, of its type where the hand's types are kept (SimPlayer.FadingTypes, every one of them exhausting),
-    /// of no known type otherwise (a listener testing it is unknown). Its class isn't known (SimCard.Picked).
+    /// of no known type otherwise (a listener testing it is unknown). Its class isn't known (SimCard.Picked). DoTurnEnd lists the cards that act in hand and the
+    /// Ethereal ones before either goes (decision #508): an Ethereal card that acts in hand isn't among these, it exhausts once it has acted (CardsActInHand).
     /// </summary>
     private static IEnumerable<SimState> EtherealExhausts(SimState state, int player)
     {
-        if (state.Player(player) is not { } simPlayer || Exhausting(state, player, simPlayer) is not (> 0 and var exhausting) || !state.TakesPart(player)) return new[] { state };
-        var types = simPlayer.FadingTypes is { } kept && kept.Count == simPlayer.Fading && exhausting == simPlayer.Fading ? kept : null;
+        if (state.Player(player) is not { } simPlayer || !state.TakesPart(player)) return new[] { state };
+        var fading = Exhausting(state, player, simPlayer);
+        // The Ethereal cards that act in hand (decision #508): counted among the hand's Ethereal cards, exhausted once they act. Their types out of the
+        // hand's, one each.
+        var acting = 0;
+        List<SimCardType>? actingTypes = null;
+        foreach (var card in simPlayer.TurnEndCards)
+            if (EtherealAsItActs(state, player, card))
+            {
+                acting++;
+                (actingTypes ??= new List<SimCardType>()).Add(card.Source?.Type ?? SimCardType.None);
+            }
+        var exhausting = fading - acting;
+        if (exhausting <= 0) return new[] { state };
+        var types = simPlayer.FadingTypes is { } kept && kept.Count == simPlayer.Fading && fading == simPlayer.Fading ? kept : null;
+        if (types != null && actingTypes != null)
+        {
+            var left = new List<SimCardType>(types);
+            foreach (var type in actingTypes) if (!left.Remove(type)) { left = null; break; }
+            types = left?.Count == exhausting ? left : null;
+        }
         IEnumerable<SimState> states = new[] { state };
         for (var i = 0; i < exhausting; i++)
         {

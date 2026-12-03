@@ -13,8 +13,12 @@ public static partial class SimEngine
     public static bool ActsInHandAtTurnEnd(string card) => SimModels.Get(card) is ReadModel { ActsInHand: true };
 
     /// <summary>
-    /// A player's cards in hand act, in hand order (DoTurnEnd: OnTurnEndInHand), the ones in hand as they start (DoTurnEnd lists them first): a card a
-    /// reaction to one of them draws doesn't act. Each runs its OnTurnEndInHand read from its code, for its copy there (decision #503).
+    /// A player's cards in hand act, in hand order (DoTurnEndCards: OnTurnEndInHand), the ones in hand as they start: a card a reaction to one of them draws
+    /// doesn't act. DoTurnEnd lists them, and the Ethereal cards that don't act, before the Ethereal ones exhaust (EtherealExhausts); the simulator takes them
+    /// after, the same list, since nothing an Ethereal card's exhaust sets off puts a card that acts in hand into it (Dark Embrace and Joss Paper keep their
+    /// draws for AfterSideTurnEnd, Burning Sticks copies a Skill: decision #508). Each runs its OnTurnEndInHand read from its code, for its copy there
+    /// (decision #503); one that's Ethereal then exhausts at once (ResolveTurnEndCardEffects: CardCmd.Exhaust, causedByEthereal, before the next one acts:
+    /// decision #508), its card the event's, Ethereal. One that isn't goes to the discard pile, which nothing the simulator follows hears.
     /// </summary>
     private static IEnumerable<SimState> CardsActInHand(SimState state, int player)
     {
@@ -25,7 +29,13 @@ public static partial class SimEngine
         {
             if (SimModels.Get(cards[i].Card) is not ReadModel { ActsInHand: true } read) continue;
             var at = i;
+            var card = cards[i];
             states = Then(states, branch => read.RunInHand(branch, player, at));
+            if (!card.Ethereal && card.EtherealByPasses == null) continue;
+            var exhausted = (card.Source ?? new SimCard(card.Card, SimCardType.None)) with { Ethereal = true };
+            states = Then(states, branch => EtherealAsItActs(branch, player, card)
+                ? ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: exhausted, causedByEthereal: true)
+                : new[] { branch });
         }
         return states;
     }
