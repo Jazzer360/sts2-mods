@@ -101,7 +101,7 @@ public class SummonTabParityTests
         text.Append("| seen ");
         foreach (var source in sources.Select(source => (source.Model, Owner: source.Owner ?? Who.You)).Distinct())
             if (SimModels.Get(source.Model) is { } model)
-                text.Append($"{source.Model}@{source.Owner} {model.Seen} {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
+                text.Append($"{source.Model}@{source.Owner} Flash {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
         return text.ToString();
     }
 }

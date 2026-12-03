@@ -142,13 +142,7 @@ public sealed class ReadModel : SimModel
     /// is a warning only on an enemy, your play helping the other side; a teammate's (Sneaky's block on your Attack) helps yours. A play setting
     /// off something that hurts its owner (ModelSpec.HurtsOwner: Tender's debuffs on you) is a warning on a player, your side (decision #204).
     /// </summary>
-    public override bool HarmfulFor(int owner) => GivesUpDuringTheTurn || Spec.HurtsPlayOwner || (Who.IsEnemy(owner) ? Spec.HelpsOwner : Spec.HurtsOwner);
-
-    /// <summary>Its play tab says a play gives a bonus up (a payout the play decides: decision #239): crossed for every owner.</summary>
-    public override bool Harmful => GivesUpDuringTheTurn;
-
-    /// <summary>A play hook of its code turns it dark (ModelSpec.DarkensOnPlay): the play check holds its crossed tab to that.</summary>
-    public override ActedSeen Seen => Spec.DarkensOnPlay ? ActedSeen.StatusCleared : ActedSeen.Flash;
+    public override bool HarmfulFor(int owner) => Spec.HurtsPlayOwner || (Who.IsEnemy(owner) ? Spec.HelpsOwner : Spec.HurtsOwner);
 
     /// <summary>
     /// The enemies' turn's end or start reaches its hook for this owner unless every step there waits on its owner taking part (participants.Contains(base.Owner),
@@ -168,9 +162,6 @@ public sealed class ReadModel : SimModel
     };
 
     // ---- payouts (decision #239)
-
-    /// <summary>Its payouts a play decides (Payout.DuringTheTurn), each compiled once: its condition during the turn, asked of its hook's turn.</summary>
-    private readonly (Evaluate Condition, HookName? Hook, bool NextTurn)[] _duringTheTurn = Array.Empty<(Evaluate, HookName?, bool)>();
 
     /// <summary>
     /// Its payouts decided where they're paid, by their hook: each condition, asked as the engine runs the hook, and what it pays there (its giving
@@ -226,56 +217,11 @@ public sealed class ReadModel : SimModel
         && new ModelSpec(Name, Spec.Kind, new[] { death }).Steps().OfType<ForEachStep>().Any(each => each.Over is HookItems.Teammates or HookItems.Players
             && each.Steps.Any(step => step is GainEnergyStep { To: HookTarget.Each } or GainBlockStep { To: HookTarget.Each }));
 
-    /// <summary>The fields its payouts a play decides read: a play hook's store to one can give the bonus up.</summary>
-    private readonly HashSet<string> _payoutFields = new(StringComparer.Ordinal);
-
     /// <summary>
     /// It has a payout decided where it's paid (Parrying Shield's block as your turn ends): its tab is about the end of your turn, never set off
     /// during the play (the play check leaves it to the forecast check).
     /// </summary>
     public bool PaysWhereItsDecided => _paidWhere.Count > 0 || PaysNextTurn;
-
-    /// <summary>It has a payout a play decides: its tab is a crossed trigger on the play that gives it up.</summary>
-    public bool GivesUpDuringTheTurn => _duringTheTurn.Length > 0;
-
-    /// <summary>A payout a play decides reads the fight's log of card plays (Ripple Basin's): the engine asks it as it logs each play (SimEngine.RecordPlay).</summary>
-    public bool PayoutReadsThePlayLog { get; }
-
-    /// <summary>
-    /// Some payout a play decides is still on for its owner (its condition during the turn holds): the bonus isn't given up yet. Asked before and
-    /// after what can turn it off during the play (its own store, the fight's log of plays), so the play that does logs its crossed tab's firing.
-    /// </summary>
-    public bool PayoutOn(SimState state, int owner)
-    {
-        foreach (var (condition, hook, nextTurn) in _duringTheTurn)
-        {
-            var args = new HookArgs { State = state, Owner = owner, Player = owner, Hook = hook ?? default, NextTurn = nextTurn };
-            if (condition(in args) != 0m) return true;
-        }
-        return false;
-    }
-
-    /// <summary>A payout that was on is off now: the play gave the bonus up (the crossed tab's firing, decision #239).</summary>
-    public void GaveUp(SimState state, int owner, bool wasOn)
-    {
-        if (wasOn && !PayoutOn(state, owner)) state.LogFired(Name, amount: 0, owner);
-    }
-
-    /// <summary>
-    /// A payout that was off is on now: the play set the bonus up (Parrying Shield's block reaching its threshold: its plain tab's firing, decision #244),
-    /// logged under its set-up name (SimKeys.SetUp), apart from its own firings.
-    /// </summary>
-    public void SetUp(SimState state, int owner, bool wasOn)
-    {
-        if (!wasOn && PayoutOn(state, owner)) state.LogFired(SimKeys.SetUp(Name), amount: 0, owner);
-    }
-
-    /// <summary>What the play did to its payouts it decides, from whether one was on before (<paramref name="wasOn"/>): gave them up, or set one up.</summary>
-    public void Decided(SimState state, int owner, bool wasOn)
-    {
-        if (wasOn) GaveUp(state, owner, wasOn);
-        else SetUp(state, owner, wasOn);
-    }
 
     /// <summary>
     /// The amount its payout waits for, a countdown's last tick (decision #248: The Bomb's BeforeSideTurnEnd deals its Damage at Amount &lt;= 1, and
@@ -335,9 +281,9 @@ public sealed class ReadModel : SimModel
     public string? InHandValue { get; }
 
     public ReadModel(ModelSpec spec) : base(spec.Name, spec.Hooks.Select(program => SimHookOf(program.Hook))
-        .Append(spec.Outcome != null || spec.Payouts?.Any(payout => payout.DuringTheTurn == null) == true ? nameof(OutcomeTab) : "")
+        .Append(spec.Outcome != null || spec.Payouts?.Count > 0 ? nameof(OutcomeTab) : "")
         // A payout decided where it's paid runs in its hook; one of the next turn's start, or an extra turn, is asked as the players' turn is over.
-        .Concat(spec.Payouts?.Where(payout => payout.DuringTheTurn == null && !payout.NextTurn && !payout.ExtraTurn && Enum.TryParse<HookName>(payout.Hook, out _))
+        .Concat(spec.Payouts?.Where(payout => !payout.NextTurn && !payout.ExtraTurn && Enum.TryParse<HookName>(payout.Hook, out _))
             .Select(payout => SimHookOf(Enum.Parse<HookName>(payout.Hook))) ?? Array.Empty<string>())
         .Where(hook => hook.Length > 0).Distinct())
     {
@@ -353,13 +299,7 @@ public sealed class ReadModel : SimModel
         foreach (var payout in spec.Payouts ?? Array.Empty<Payout>())
         {
             HookName? hook = Enum.TryParse<HookName>(payout.Hook, out var parsed) ? parsed : null;
-            if (payout.DuringTheTurn is { } during)
-            {
-                _duringTheTurn = _duringTheTurn.Append((Compile(during), hook, payout.NextTurn)).ToArray();
-                _payoutFields.UnionWith(new ModelSpec(Name, spec.Kind, Array.Empty<HookProgram>()) { Payouts = new[] { new Payout(payout.Hook, during) } }.Values().OfType<HookField>().Select(field => field.Field));
-                PayoutReadsThePlayLog |= new ModelSpec(Name, spec.Kind, Array.Empty<HookProgram>()) { Payouts = new[] { new Payout(payout.Hook, during) } }.Values().OfType<HookHistory>().Any();
-            }
-            else if (payout.ExtraTurn) _paysExtraTurn = true;
+            if (payout.ExtraTurn) _paysExtraTurn = true;
             else if (payout.NextTurn && payout.AtTheTurnsEnd is { } atTheTurnsEnd)
                 _paidNextTurn = _paidNextTurn.Append((Compile(atTheTurnsEnd), Compile(payout.Amount ?? new HookConstant(1m)), hook)).ToArray();
             else if (hook is { } paidIn && !payout.NextTurn)
@@ -2476,18 +2416,12 @@ public sealed class ReadModel : SimModel
                 var value = Compile(store.Value);
                 var key = FieldKey(store.Field);
                 var field = store.Field;
-                // A store a payout the play decides reads (Art of War's AnyAttacksPlayedThisTurn): the play that turns it off gives the bonus up there.
-                var decides = _payoutFields.Contains(field);
                 return args =>
                 {
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     var stored = (int)value(in args);
                     if (args.Copy > 0) ListCopies(args.State, args.Owner);
-                    var onAPlay = decides && args.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed;
-                    var wasOn = onAPlay && PayoutOn(args.State, args.Owner);
                     SimEngine.SetField(args.State, args.Owner, args.Copy > 0 ? CopyFieldKey(args.Copy, field) : key, stored);
-                    // The play gives the bonus up there, or sets it up (decision #244).
-                    if (onAPlay) Decided(args.State, args.Owner, wasOn);
                     return One(args.State);
                 };
             }

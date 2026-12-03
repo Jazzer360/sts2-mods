@@ -1079,18 +1079,11 @@ public static partial class SimEngine
     private static void Count(SimState state, SimCardPlay play, PlayStage stage)
     {
         if (state.Player(play.Owner) == null) return;
-        // A payout a play decides by the fight's log of plays (Ripple Basin's: no Attack this turn; Tune's: a Ki this turn): the play counted here
-        // can turn it off, giving the bonus up there (decision #239), or on, setting it up (decision #244).
-        List<(ReadModel Model, int Owner, bool WasOn)>? watching = null;
-        foreach (var (model, owner) in Listeners(state))
-            if (model is ReadModel { PayoutReadsThePlayLog: true } read) (watching ??= new()).Add((read, owner, read.PayoutOn(state, owner)));
         var player = state.MutablePlayer(play.Owner);
         // What it's the first of this turn, as it starts (the game's log knows the play itself: MelodyCmd.IsFirstPlayThisTurn).
         if (stage == PlayStage.Started && ReferenceEquals(state.CurrentPlay, play)) state.CurrentPlay = play with { FirstThisTurn = SimKeys.FirstThisTurn(player.Turn, play.Card) };
         player.Turn = SimKeys.CountPlay(player.Turn, stage, play.Card.Type, play.Card.Tags);
         if (state.History.Count > 0) RecordPlay(state, play, stage);
-        if (watching != null)
-            foreach (var (read, owner, wasOn) in watching) read.Decided(state, owner, wasOn);
     }
 
     // ------------------------------------------------------------------ attacks

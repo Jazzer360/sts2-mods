@@ -31,7 +31,6 @@ public class NextTurnBonusReadTests
         var payout = Assert.Single(SpecOf(typeof(Pocketwatch)).Payouts!);
         Assert.Equal("ModifyHandDraw", payout.Hook);
         Assert.True(payout.NextTurn);
-        Assert.Null(payout.DuringTheTurn);
         Assert.Equal(new HookVar("Cards") { Canonical = 3m }, payout.Amount);
         // Its count this turn, as the turn ends: last turn's then (BeforeSideTurnStart's store, put in place).
         Assert.Equal(new[] { "_cardsPlayedThisTurn" }, FieldsOf(payout.AtTheTurnsEnd!).Distinct());

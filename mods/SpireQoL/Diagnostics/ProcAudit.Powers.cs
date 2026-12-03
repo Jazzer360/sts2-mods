@@ -4,7 +4,6 @@ using MegaCrit.Sts2.Core.Combat.History.Entries;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using SpireQoL.Cards;
 using SpireQoL.Sim;
 using MegaCrit.Sts2.Core.Models.Powers;
 
@@ -107,41 +106,6 @@ public sealed partial class ProcAudit
         catch
         {
             return false;
-        }
-    }
-
-    /// <summary>
-    /// Crossed tabs for giving up a relic's bonus, which the game doesn't flash (decision #117), held to what it shows instead, both
-    /// ways (a tab when the bonus wasn't given up, or the bonus given up with no tab):
-    /// <list type="bullet">
-    /// <item>the relic going dark (ActedSeen.StatusCleared): Art of War and Ripple Basin on the turn's first Attack, each clearing its Active status in
-    /// the play's hooks.</item>
-    /// </list>
-    /// A bonus judged on the turn's outcome (decision #483: Pocketwatch, Pael's Tears) is after the play: the forecast check holds it.
-    /// </summary>
-    private static void GivenUpIssues(Window window, Player me, List<CombatHistoryEntry> entries, Dictionary<string, TabSpec> sourceOf,
-        List<string> issues, ModelLines model)
-    {
-        if (window.FullBefore == null || window.FullAfter == null)
-        {
-            model.Skip("given up", window.AfterSkipped ?? "your relics before or after the play weren't captured");
-            return;
-        }
-        foreach (var (relic, (_, statusBefore)) in window.FullBefore.Relics)
-        {
-            var name = relic.GetType().Name;
-            if (SimModels.Get(name) is not { } simModel || !simModel.HarmfulFor(Who.You) || simModel.Seen != ActedSeen.StatusCleared) continue;
-            var tabbed = sourceOf.TryGetValue(name, out var tab) && tab.Crossed;
-            var statusAfter = window.FullAfter.Relics.TryGetValue(relic, out var otherRelic) ? otherRelic.Status : statusBefore;
-            var givenUp = statusBefore == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active
-                          && statusAfter != MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active;
-            var what = givenUp ? "it went dark" : statusBefore == MegaCrit.Sts2.Core.Entities.Relics.RelicStatus.Active ? "it stayed lit" : "it was already dark";
-            if (tabbed == givenUp) continue;
-            // The fight's cleanup clears the relics' status as the play ends it (AfterCombatEnd: Status = Normal).
-            if (window.FightEnded) { model.Skip(tabbed ? "didn't fire" : "no tab", FightEndedSkip, name); continue; }
-            // Cards the play auto-played at random (Lost Lute, The Fool) can be the turn's first Attack, or spend energy.
-            if (UnpredictedAutoPlay(window, entries, me)) { model.Skip(tabbed ? "didn't fire" : "no tab", AutoPlayReason(window, entries, "random auto-plays"), name); continue; }
-            issues.Add(tabbed ? $"didn't fire: {name} (crossed: {what})" : $"no tab: {name} gave up its bonus ({what})");
         }
     }
 

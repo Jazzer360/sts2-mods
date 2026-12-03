@@ -44,8 +44,6 @@ public class BonusTabParityTests
     private static readonly Dictionary<string, string> ReviewedChecks = new(StringComparer.Ordinal)
     {
         ["MonarchsGazePower"] = "its code never flashes (MonarchsGazePower.AfterDamageGiven: PowerCmd.Apply alone), so the play check no longer expects a flash where its tab shows",
-        ["ArtOfWar"] = "its crossed tab is held to the relic going dark (ActedSeen.StatusCleared: GivenUpIssues), never to a flash; a read model's entry here is its code's flashes during the play, of which it has none (ArtOfWar.AfterCardPlayed sets its Status alone)",
-        ["RippleBasin"] = "its crossed tab is held to the relic going dark (ActedSeen.StatusCleared: GivenUpIssues), never to a flash; a read model's entry here is its code's flashes during the play, of which it has none (RippleBasin.AfterCardPlayed sets its Status alone)",
         ["ConquerorPower"] = "its code never flashes (ModifyDamageMultiplicative returns its term, AfterSideTurnEnd decrements): a read model is held to its code's flashes, so the play check expects none; the damage check holds the Blade's doubled hit",
     };
 
@@ -60,7 +58,19 @@ public class BonusTabParityTests
             line => System.Text.RegularExpressions.Regex.Replace(line, @"proc:ParryingShield crossed[^;]*; ", "")),
         ["ConquerorPower"] = ("read from its code (decision #247): its tab where its term doubles the Blade's hit on its owner, with the aim marker where some target has none, where the hand-written model's was on every Sovereign Blade played",
             line => System.Text.RegularExpressions.Regex.Replace(line, @"proc:ConquerorPower [^;]*; ", "")),
+        ["ArtOfWar"] = ("judged on the turn's outcome (decision #512): its tab, its play check entry and how it's seen are the rule's, after the play, where the play's first Attack logged a crossed trigger; ArtOfWarRippleBasinParityTests holds its tabs on 300 generated fights",
+            line => WithoutClass(line, "ArtOfWar")),
+        ["RippleBasin"] = ("judged on the turn's outcome (decision #512): its tab, its play check entry and how it's seen are the rule's, after the play, where the play's first Attack logged a crossed trigger; ArtOfWarRippleBasinParityTests holds its tabs on 300 generated fights",
+            line => WithoutClass(line, "RippleBasin")),
     };
+
+    /// <summary>A scenario's line with a class's tab, play check entry and seen entries left out.</summary>
+    private static string WithoutClass(string line, string name)
+    {
+        line = System.Text.RegularExpressions.Regex.Replace(line, $@"proc:{name} [^;]*; ", "");
+        line = System.Text.RegularExpressions.Regex.Replace(line, $@"(\| checked [^|]*?){name} [01]+/[01]+; ", "$1");
+        return System.Text.RegularExpressions.Regex.Replace(line, $@"{name}@-?\d+ \w+ \w+; ", "");
+    }
 
     /// <summary>A scenario's line with every reviewed class's changed tabs rewritten out (ReviewedTabs).</summary>
     private static string Rewritten(string line) => ReviewedTabs.Values.Aggregate(line, (rewritten, reviewed) => reviewed.Recorded(rewritten));
@@ -163,7 +173,7 @@ public class BonusTabParityTests
         text.Append("| seen ");
         foreach (var source in sources.Select(source => (source.Model, Owner: source.Owner ?? Who.You)).Distinct())
             if (SimModels.Get(source.Model) is { } model)
-                text.Append($"{source.Model}@{source.Owner} {model.Seen} {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
+                text.Append($"{source.Model}@{source.Owner} Flash {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
         return text.ToString();
     }
 

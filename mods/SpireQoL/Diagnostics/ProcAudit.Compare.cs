@@ -182,13 +182,6 @@ public sealed partial class ProcAudit
                 continue;
             }
             if (otherTab.Crossed) continue;
-            // A payout the play decides, set up by it (decision #244: Parrying Shield's threshold reached): paid after the play, with
-            // nothing of it to see during the play. Counted, not passed.
-            if (SimModels.Get(name) is ReadModel { GivesUpDuringTheTurn: true })
-            {
-                modelLines.Skip("didn't fire", "a payout the play sets up, paid after the play", name);
-                continue;
-            }
             // A play that ended the fight is held to it too (decisions #301, #469): the simulator follows the fight's end as the game does, so a
             // relic that would act after the killing hit (Bone Flute after Osty's attack) has no tab there.
             // An aimed tab (The Boot: only at a target whose block leaves a small hit) is held to the target played at: a flash where
@@ -231,8 +224,6 @@ public sealed partial class ProcAudit
                 issues.Add($"didn't fire: {name}");
         }
 
-        GivenUpIssues(window, me, entries, sourceOf, issues, modelLines);
-
         // ---- Tabbed sources every outcome of the play sets off (decision #95): powers included, crossed or not, when their code
         // flashes. Relics are checked above (their plain tabs); a source that changes nothing visible doesn't flash.
         if (CheckedAim(window) is { } everyAim && window.Prediction?.FiresEveryByAim?.TryGetValue(everyAim, out var every) == true)
@@ -240,9 +231,9 @@ public sealed partial class ProcAudit
             foreach (var type in every!)
             {
                 // Powers, and relics whose crossed tab (on you: a relic is yours) a model fires when it acts and flashes; plain relic tabs are
-                // checked above, and crossed ones that give up a bonus by what the game shows instead (GivenUpIssues).
+                // checked above, and a bonus given up is judged on the turn's outcome, after the play (decisions #483, #512).
                 // A bonus relic's crossed tab its code flashes for as it gives the bonus up (Red Skull taking its Strength back: decision #432) too.
-                var flashingRelic = typeof(RelicModel).IsAssignableFrom(type) && SimModels.Get(type.Name) is { Seen: ActedSeen.Flash } relicModel
+                var flashingRelic = typeof(RelicModel).IsAssignableFrom(type) && SimModels.Get(type.Name) is { } relicModel
                                     && (relicModel.HarmfulFor(Who.You) || sourceOf.TryGetValue(type.Name, out var crossedTab) && crossedTab.Crossed);
                 if (!(typeof(PowerModel).IsAssignableFrom(type) || flashingRelic) || LaterPlayOnly.Contains(type.Name)) continue;
                 if (!CodeIndex.FlashesOutsideAmountHooks(type)) continue;

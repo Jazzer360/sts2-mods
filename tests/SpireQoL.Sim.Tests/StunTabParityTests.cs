@@ -93,7 +93,7 @@ public class StunTabParityTests
         text.Append("| seen ");
         foreach (var source in sources.Select(source => (source.Model, Owner: source.Owner ?? Who.You)).Distinct())
             if (SimModels.Get(source.Model) is { } model)
-                text.Append($"{source.Model}@{source.Owner} {model.Seen} {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
+                text.Append($"{source.Model}@{source.Owner} Flash {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
         // What the simulations end with for each enemy: stunned, alive, its Strength (Ravenous' lands on a stunned enemy: left out, it makes no move).
         text.Append("| enemies ");
         foreach (var enemy in state.Enemies)

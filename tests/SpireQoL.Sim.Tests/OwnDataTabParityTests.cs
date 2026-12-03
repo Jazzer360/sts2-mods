@@ -109,7 +109,7 @@ public class OwnDataTabParityTests
         text.Append("| seen ");
         foreach (var source in sources.Select(source => source.Model).Distinct())
             if (SimModels.Get(source) is { } model)
-                text.Append($"{source} {model.Seen} {(model.HarmfulFor(Who.You) ? "crossed" : "plain")}; ");
+                text.Append($"{source} Flash {(model.HarmfulFor(Who.You) ? "crossed" : "plain")}; ");
         // What the simulation ends with: the enemies' HP, your block and hand.
         text.Append($"| hp {string.Join(",", outcomes[0].Branches.Select(branch => string.Join("/", branch.Enemies.Select(enemy => enemy.Hp))).Distinct())}"
             + $" block {string.Join(",", outcomes[0].Branches.Select(branch => branch.You.Block).Distinct())} hand {string.Join(",", outcomes[0].Branches.Select(branch => branch.You.HandCount).Distinct())}");

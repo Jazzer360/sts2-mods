@@ -1,4 +1,5 @@
 {
+  "ArtOfWar": "GivesUp",
   "CloakClasp": "GivesUp, Reduces",
   "FakeOrichalcum": "GivesUp",
   "HailstormPower": "Default, SetsUpByChance",
@@ -10,5 +11,6 @@
   "ParryingShield": "SetsUp",
   "Pocketwatch": "GivesUp",
   "RedSkull": "Default, CrossedOwnKey",
+  "RippleBasin": "GivesUp",
   "ScreamingFlagon": "SetsUp"
 }

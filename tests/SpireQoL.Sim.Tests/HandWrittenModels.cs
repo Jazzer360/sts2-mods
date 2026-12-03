@@ -1841,8 +1841,6 @@ public sealed class SlipperyPower : SimModel
 public abstract class FirstAttackGivesUp : RelicProc
 {
     public override bool Harmful => true;
-    /// <summary>The play that gives up the bonus clears the relic's Active status (AfterCardPlayed: Status = Normal); it doesn't flash.</summary>
-    public override ActedSeen Seen => ActedSeen.StatusCleared;
     public override IEnumerable<SimState> BeforeCardPlayed(SimState state, int owner, SimCardPlay play) =>
         Mine(play, owner) && play.Card.Type == SimCardType.Attack && SimEngine.TurnOf(state, owner)[SimKeys.Plays(PlayStage.Started, SimCardType.Attack)] == 0 ? Fire(state, owner) : One(state);
 }
@@ -3264,13 +3262,12 @@ public sealed class PaelsTears : RelicProc
 /// <summary>
 /// PaelsEye.BeforeCardPlayed: while armed, the turn's first card you play (not an auto-play) gives up its extra turn (bad for you). SimPlayer.PaelsEyeExhaust
 /// (its Data's armed bit, which the engine also cleared as a card of yours that isn't an auto-play resolved) went with it (decision #486): read here from
-/// the bit (HandWrittenPaelsEye.Armed). ActedSeen's StatusCleared stays (Art of War's, Ripple Basin's).
+/// the bit (HandWrittenPaelsEye.Armed). The turn's first card cleared its Active status (BeforeCardPlayed: Status = Normal), which the play check held
+/// its tab to until no bonus given up was a play's tab (decision #512).
 /// </summary>
 public sealed class PaelsEye : RelicProc
 {
     public override bool Harmful => true;
-    /// <summary>The turn's first card clears its Active status (BeforeCardPlayed: Status = Normal); it doesn't flash.</summary>
-    public override ActedSeen Seen => ActedSeen.StatusCleared;
     /// <summary>Its BeforeSideTurnEndEarly waits on its owner, a player, taking part: never as the enemies' turn ends.</summary>
     public override bool MayActOnTheEnemiesSide(string hook, int owner) => false;
 

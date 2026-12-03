@@ -6,16 +6,15 @@ namespace SpireQoL.Catalog.Tests;
 
 /// <summary>
 /// The bonus rule (decision #239) against the game's own label for a bonus given up: a relic's play hook setting its Status to Normal (it goes
-/// dark: Art of War's and Ripple Basin's AfterCardPlayed). On both branches, every relic whose play hook darkens it has a payout the play decides
-/// (ModelSpec.Payouts: the rule's crossed tab), and every relic with such a payout darkens on a play, or a reviewed reason says why not. And
-/// every class the rule would give a tab but that has no settings row to show it (ReadModels.HasTabRow) is listed: the owner's call, never shown.
+/// dark: Art of War's and Ripple Basin's AfterCardPlayed). On both branches, every relic whose play hook darkens it has a payout the rule reads
+/// (ModelSpec.Payouts: judged on the turn's outcome, decisions #483, #512), or a reviewed reason says why not. And every class the rule would
+/// give a tab but that has no settings row to show it (ReadModels.HasTabRow) is listed: the owner's call, never shown.
 /// </summary>
 public class BonusRuleTests
 {
-    /// <summary>A relic whose play hook darkens it with no payout the rule reads, or the other way round: the class, and why.</summary>
+    /// <summary>A relic whose play hook darkens it with no payout the rule reads: the class, and why.</summary>
     private static readonly Dictionary<string, string> ReviewedStatus = new(StringComparer.Ordinal)
     {
-        ["PaelsEye"] = "BeforeCardPlayed goes dark on its owner's first card of the turn, as its extra turn (ShouldTakeExtraTurnEarly) is given up: a bonus judged on the turn's outcome (decision #486: Payout.ExtraTurn), no payout the play decides",
         ["PaelsLegion"] = "AfterCardPlayed goes dark as its block doubling is used on the play (ModifyBlockMultiplicative, then its Cooldown): a bonus spent, not given up; its hand-written model's tab is its proc",
         ["UnsettlingLamp"] = "AfterCardPlayed goes dark once it has doubled the powers a card gave (ModifyPowerAmountGivenMultiplicative): a bonus spent, not given up; its tab is its proc, its term changing an amount (TermActs, decision #494)",
     };
@@ -33,7 +32,7 @@ public class BonusRuleTests
 
     [Theory]
     [MemberData(nameof(Branches))]
-    public void EveryRelicThatGoesDarkOnAPlayGivesUpAPayoutTheRuleReads(string branch)
+    public void EveryRelicThatGoesDarkOnAPlayHasAPayoutTheRuleReads(string branch)
     {
         var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
         if (!File.Exists(path)) return; // no decompile of this branch here (docs/DEVELOPMENT.md "Decompiled game source")
@@ -41,13 +40,8 @@ public class BonusRuleTests
         var problems = new List<string>();
         foreach (var type in HookReader.Relics(code.Assembly.GetTypes()).OrderBy(type => type.Name, StringComparer.Ordinal))
         {
-            var spec = code.HookReading(type).Spec;
-            var givesUp = spec.Payouts?.Any(payout => payout.DuringTheTurn != null) == true;
-            var darkens = DarkensOnAPlay(type, code);
-            if (spec.DarkensOnPlay && !darkens) problems.Add($"{type.Name}: read as going dark on a play, which its code doesn't");
-            if (darkens == givesUp) continue;
-            if (!ReviewedStatus.ContainsKey(type.Name))
-                problems.Add($"{type.Name}: {(darkens ? "goes dark on a play, with no payout the play decides" : "has a payout a play gives up, and never goes dark on a play")}");
+            if (!DarkensOnAPlay(type, code) || code.HookReading(type).Spec.Payouts?.Count > 0) continue;
+            if (!ReviewedStatus.ContainsKey(type.Name)) problems.Add($"{type.Name}: goes dark on a play, with no payout the rule reads");
         }
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
@@ -76,7 +70,7 @@ public class BonusRuleTests
         var code = BranchCode.Of(BranchCode.BetaPath);
         var relics = HookReader.Relics(code.Assembly.GetTypes()).ToDictionary(type => type.Name, StringComparer.Ordinal);
         var stale = ReviewedStatus.Keys.Where(name => !relics.TryGetValue(name, out var type)
-            || DarkensOnAPlay(type, code) == (code.HookReading(type).Spec.Payouts?.Any(payout => payout.DuringTheTurn != null) == true)).ToList();
+            || !DarkensOnAPlay(type, code) || code.HookReading(type).Spec.Payouts?.Count > 0).ToList();
         Assert.True(stale.Count == 0, "reviewed, but the rule and the game's label agree now: " + string.Join(", ", stale));
     }
 

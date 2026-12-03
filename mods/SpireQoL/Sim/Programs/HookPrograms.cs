@@ -1428,15 +1428,6 @@ public sealed record Payout(string Hook, HookValue Condition)
     public bool NextTurn { get; init; }
 
     /// <summary>
-    /// Its condition as it stands during your turn (<see cref="Condition"/> with what the turn's end stores before the payout put in its place:
-    /// Art of War's AnyAttacksPlayedLastTurn is its AnyAttacksPlayedThisTurn), when what it reads only a play changes (the model's own state its play
-    /// hooks store, the fight's log of card plays): decided by the play, so a play that turns it off gives up the bonus there and then. Null:
-    /// decided where it's paid (Parrying Shield's block as your turn ends).
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public HookValue? DuringTheTurn { get; init; }
-
-    /// <summary>
     /// A payout of the players' next turn's start (<see cref="NextTurn"/>) judged on the turn's outcome (decision #483: Pocketwatch's draws, Pael's Tears'
     /// energy): its condition as it stands as the players' turn is over, the next turn's start's stores before it put in place of the fields they store
     /// (Pocketwatch's BeforeSideTurnStart: its count this turn as last turn's), asked of each branch there (SimState.Payouts) and judged against ending
@@ -1522,19 +1513,11 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     public HookOutcome? Outcome { get; init; }
 
     /// <summary>
-    /// What it pays out after the play and on what (decision #239): its tab says a play gives the bonus up or sets it up. A payout decided by the
-    /// play (Payout.DuringTheTurn) is a crossed play tab, logged as the play turns it off; one decided where it's paid is a tab judged on how
-    /// the turn ends. Null: none (or no settings row to show its tab: ReadModels.Specs).
+    /// What it pays out after the play and on what (decision #239): its tab says a play gives the bonus up or sets it up, judged on how the turn ends
+    /// (decisions #483, #512). Null: none (or no settings row to show its tab: ReadModels.Specs).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Payout>? Payouts { get; init; }
-
-    /// <summary>
-    /// A play hook of its code sets its Status to Normal (the relic going dark: the game's own sign that the play gave its bonus up, Art of War's
-    /// and Ripple Basin's AfterCardPlayed): the play check holds its crossed tab to that (ActedSeen.StatusCleared).
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool DarkensOnPlay { get; init; }
 
     /// <summary>
     /// Its damage term changing a damage is it acting (decision #247: Conqueror's ×2 on a Sovereign Blade's hit on its owner): a class whose own
@@ -1703,7 +1686,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             .Concat((Commands ?? Array.Empty<CommandProgram>()).SelectMany(command => command.Steps.SelectMany(OfStep)))
             .Concat((OrbValues ?? new Dictionary<string, HookValue>()).Values.SelectMany(Inside))
             .Concat((Tests ?? new Dictionary<string, HookValue>()).Values.SelectMany(Inside))
-            .Concat((Payouts ?? Array.Empty<Payout>()).SelectMany(payout => Inside(payout.Condition).Concat(Inside(payout.DuringTheTurn)).Concat(Inside(payout.AtTheTurnsEnd))
+            .Concat((Payouts ?? Array.Empty<Payout>()).SelectMany(payout => Inside(payout.Condition).Concat(Inside(payout.AtTheTurnsEnd))
                 .Concat(Inside(payout.Amount))));
     }
 

@@ -124,8 +124,8 @@ public static class SettingsCatalog
     {
         // ------------------------------------------------------------------ relics
         new(nameof(PenNib), SourceGroup.Relic, "Attacks while it's ready: this one deals double", "Attacks played, toward the doubled 10th"),
-        new(nameof(ArtOfWar), SourceGroup.Relic, Crossed + "your first attack this turn (gives up its energy next turn)"),
-        new(nameof(RippleBasin), SourceGroup.Relic, Crossed + "your first attack this turn (gives up its end-of-turn block)"),
+        new(nameof(ArtOfWar), SourceGroup.Relic, Crossed + "cards after which your turn ends with an attack of yours played where ending now has none, judged on the turn's outcome: what your turn's end plays counts too (gives up its energy next turn)", Shows: Sim.TabShows.GivesUp),
+        new(nameof(RippleBasin), SourceGroup.Relic, Crossed + "cards after which your turn ends with an attack of yours played where ending now has none, judged on the turn's outcome: what your turn's end plays counts too (gives up its end-of-turn block)", Shows: Sim.TabShows.GivesUp),
         new(nameof(PaelsTears), SourceGroup.Relic, Crossed + "cards after which your turn ends with no energy left, judged on the turn's outcome (gives up next turn's carry-over)", Shows: Sim.TabShows.GivesUp),
         new(nameof(PaelsEye), SourceGroup.Relic, Crossed + "cards after which your turn ends with no extra turn from it where ending now gives one, judged on the turn's outcome (gives up the extra turn)", Shows: Sim.TabShows.GivesUp),
         new(nameof(Vambrace), SourceGroup.Relic, "Cards that gain block, while unused this combat"),

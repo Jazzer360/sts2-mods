@@ -296,10 +296,7 @@ public static class HookReader
         var inTheTurn = InTheTurn(programs, kind);
         // A model whose commands act during the play too (Joss Paper's draw as a card exhausts) keeps its play tab: its payouts give none.
         var actsDuringThePlay = TabOf(inTheTurn.Where(program => !TurnEndHooks.Contains(program.Hook) && !StartsATurn(program.Hook.ToString())).ToList()) != null;
-        // A play hook that sets the relic's Status to Normal (RelicStatus.Normal, 0): it goes dark, the game's sign of a bonus given up.
-        var darkens = kind == ModelKind.Relic && programs.Where(program => program.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed)
-            .SelectMany(program => new ModelSpec(type.Name, kind, new[] { program }).Steps()).Any(step => step is StoreFieldStep { Field: StatusField, Value: HookConstant { Value: 0m } });
-        var payouts = actsDuringThePlay ? new List<Payout>() : PayoutsOf(inTheTurn, nextTurn, darkens);
+        var payouts = actsDuringThePlay ? new List<Payout>() : PayoutsOf(inTheTurn, nextTurn);
         // A store to a field no program reads changes only what the game shows (Kunai's IsActivating): left out.
         var fieldsRead = new ModelSpec(type.Name, kind, programs) { Payouts = payouts }.Values().OfType<HookField>().Select(field => field.Field).ToHashSet(StringComparer.Ordinal);
         programs = programs.Select(program => program with { Steps = program.Steps.Where(step => step is not StoreFieldStep store || fieldsRead.Contains(store.Field)).ToList() })
@@ -324,15 +321,12 @@ public static class HookReader
             .Select(command => new CommandProgram(command.Name, command.Steps!)).ToList();
         // A crossed tab carries no amount (only the four core resources' plain tabs do: decision #132): a trigger, as it is for every owner of a
         // class one owner's is crossed for (a teammate's Sneaky keeps the trigger an enemy's would have). A tab judged on the outcome is its only one.
-        // A payout decided where it's paid is a tab judged on the outcome, its only one; one the play decides is a crossed trigger on the play
-        // that gives it up (decision #239).
+        // A payout is a tab judged on the turn's outcome, its only one (decisions #239, #483, #512).
         var spec = new ModelSpec(type.Name, kind, programs)
         {
-            Tab = outcome != null || payouts.Any(payout => payout.DuringTheTurn == null) ? null : payouts.Count > 0 ? TabKind.Trigger
+            Tab = outcome != null || payouts.Count > 0 ? null
                 : (helpsOwner || hurtsOwner) && TabOf(inTheTurn) != null ? TabKind.Trigger : TabOf(inTheTurn),
-            // Going dark labels a bonus given up only with a payout the play decides: with none, it's a bonus spent on the play (Pael's Legion's doubled
-            // block), shown by its flash beside it.
-            Payouts = payouts.Count > 0 ? payouts : null, DarkensOnPlay = darkens && payouts.Any(payout => payout.DuringTheTurn != null),
+            Payouts = payouts.Count > 0 ? payouts : null,
             HelpsOwner = helpsOwner, HurtsOwner = hurtsOwner, HurtsPlayOwner = hurtsPlayOwner, Outcome = outcome,
             Copies = kind == ModelKind.Power ? reader.Copies() : PowerCopies.One,
             Commands = commands.Count > 0 ? commands : null,
@@ -831,10 +825,11 @@ public static class HookReader
     /// What a model pays out after the play (decision #239): each command that gives (block for its owner, damage to the enemies, energy, cards, an
     /// orb, a heal, stars, a buff on its owner or a debuff on the enemies) in a hook of the players' turn's end or of their next turn's start
     /// (<paramref name="nextTurn"/>: those hooks' commands, null where the reader stops), on a test of its code beyond its owner taking part:
-    /// that test is the payout's condition. A payout whose condition only a play changes (DuringTheTurn) is decided by the play where a play hook turns the
-    /// relic dark; any other of the next turn's start is judged on the turn's outcome where all it reads is settled then (decision #483), else left out.
+    /// that test is the payout's condition. Every payout is judged on the turn's outcome (decision #512): one of the turn's end where it's paid, one of
+    /// the next turn's start as the players' turn is over where all it reads is settled then (decision #483), else left out; one no play can change
+    /// (Stone Calendar's turn number) is left out too.
     /// </summary>
-    internal static List<Payout> PayoutsOf(IReadOnlyList<HookProgram> programs, IReadOnlyList<(string Hook, IReadOnlyList<HookStep>? Steps)> nextTurn, bool darkensOnPlay)
+    internal static List<Payout> PayoutsOf(IReadOnlyList<HookProgram> programs, IReadOnlyList<(string Hook, IReadOnlyList<HookStep>? Steps)> nextTurn)
     {
         var payouts = new List<Payout>();
         void Add(string hook, IEnumerable<HookStep> steps, bool next, int turnEndHooksBefore, int nextTurnHooksBefore)
@@ -850,18 +845,17 @@ public static class HookReader
                 var during = asTheTurnEnds == null ? null : DuringTheTurn(asTheTurnEnds, programs, turnEndHooksBefore, next);
                 // Decided during the turn by nothing a play changes (Stone Calendar's turn number): no play gives it up or sets it up.
                 if (during != null && !PlayChanges(during, programs)) continue;
-                // Given up on the play itself only where the game shows it so, a play hook turning the relic dark (Art of War, Ripple Basin: decision
-                // #239); any other is judged on the turn's outcome (decision #483), as one decided where it's paid is.
-                if (!darkensOnPlay) during = null;
-                // A next turn's payout not decided by the play: judged on the turn's outcome, from its condition as the players' turn is over, where all it
-                // reads is settled then (decision #483); else, as before, it can't be judged from a simulation (what it reads then isn't what one ends with).
+                // A payout a play decides (Art of War's, Ripple Basin's) is judged on the turn's outcome too (decision #512, which ended decision #239's
+                // crossed tab on the play that turns the relic dark): what follows the play through the turn's end can give it up anyway, or the play
+                // can win the fight. A next turn's payout: from its condition as the players' turn is over, where all it reads is settled then
+                // (decision #483); else it can't be judged from a simulation (what it reads then isn't what one ends with).
                 HookValue? atTheTurnsEnd = null;
-                if (next && during == null)
+                if (next)
                 {
                     if (asTheTurnEnds == null || !SettledAsTheTurnEnds(asTheTurnEnds)) continue;
                     atTheTurnsEnd = asTheTurnEnds;
                 }
-                payouts.Add(new Payout(hook, when) { NextTurn = next, DuringTheTurn = during, AtTheTurnsEnd = atTheTurnsEnd, Amount = atTheTurnsEnd != null ? ReadModel.GivenBy(step) : null });
+                payouts.Add(new Payout(hook, when) { NextTurn = next, AtTheTurnsEnd = atTheTurnsEnd, Amount = atTheTurnsEnd != null ? ReadModel.GivenBy(step) : null });
             }
         }
         for (var i = 0; i < TurnEndHooks.Length; i++)

@@ -2131,7 +2131,6 @@
         ]
       }
     ],
-    "Tab": "Trigger",
     "HelpsOwner": false,
     "Payouts": [
       {
@@ -2188,7 +2187,7 @@
           }
         },
         "NextTurn": true,
-        "DuringTheTurn": {
+        "AtTheTurnsEnd": {
           "$kind": "HookMath",
           "Operation": "And",
           "Left": {
@@ -2229,7 +2228,7 @@
                 "Operation": "NotEqual",
                 "Left": {
                   "$kind": "HookField",
-                  "Field": "AnyAttacksPlayedThisTurn"
+                  "Field": "AnyAttacksPlayedLastTurn"
                 },
                 "Right": {
                   "$kind": "HookConstant",
@@ -2238,10 +2237,14 @@
               }
             }
           }
+        },
+        "Amount": {
+          "$kind": "HookVar",
+          "Key": "Energy",
+          "Canonical": 1
         }
       }
-    ],
-    "DarkensOnPlay": true
+    ]
   },
   {
     "Name": "ArtifactPower",
@@ -50072,7 +50075,6 @@
         ]
       }
     ],
-    "Tab": "Trigger",
     "HelpsOwner": false,
     "Payouts": [
       {
@@ -50108,42 +50110,9 @@
               }
             }
           }
-        },
-        "DuringTheTurn": {
-          "$kind": "HookMath",
-          "Operation": "And",
-          "Left": {
-            "$kind": "HookTest",
-            "At": "\u003CBeforeSideTurnEnd\u003Ed__6.MoveNext:002A",
-            "Test": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
-            }
-          },
-          "Right": {
-            "$kind": "HookNot",
-            "Inner": {
-              "$kind": "HookTest",
-              "At": "\u003CBeforeSideTurnEnd\u003Ed__6.MoveNext:0053",
-              "Test": {
-                "$kind": "HookHistory",
-                "Query": {
-                  "Kind": "CardPlayFinished",
-                  "Scope": "ThisTurn",
-                  "Whose": "Owner",
-                  "Details": "None",
-                  "CardType": "Attack",
-                  "PerCardPlay": false,
-                  "ExceptThisPlay": false
-                },
-                "Any": true
-              }
-            }
-          }
         }
       }
-    ],
-    "DarkensOnPlay": true
+    ]
   },
   {
     "Name": "RitualPower",
