@@ -850,8 +850,7 @@ public sealed class ReadModel : SimModel
     public override void AfterModifyingOrbPassiveTriggerCount(SimState state, int owner, OrbCtx orb)
     {
         state.LogFired(Name, amount: 0, owner);
-        foreach (var branch in Run(HookName.AfterModifyingOrbPassiveTriggerCount, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Orb = orb }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingOrbPassiveTriggerCount branched");
+        RunHere(HookName.AfterModifyingOrbPassiveTriggerCount, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Orb = orb });
     }
 
     /// <summary>Hook.AfterOrbEvoked: an orb was evoked, its targets SimState.OrbTargets (Thunder's damage on the living ones).</summary>
@@ -950,8 +949,7 @@ public sealed class ReadModel : SimModel
         var args = new HookArgs { State = state, Owner = owner, Play = play };
         if (!HasCopies)
         {
-            foreach (var branch in Run(HookName.AfterModifyingCardPlayCount, args))
-                if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingCardPlayCount branched");
+            RunHere(HookName.AfterModifyingCardPlayCount, args);
             return;
         }
         if (_returns[(int)HookName.ModifyCardPlayCount] is not { } returns || _steps[(int)HookName.AfterModifyingCardPlayCount] is not { } steps) return;
@@ -988,8 +986,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override void AfterBlockBroken(SimState state, int owner, int target, int? breaker)
     {
-        foreach (var branch in Run(HookName.AfterBlockBroken, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = target, Breaker = breaker ?? Who.None }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterBlockBroken branched inside a hit");
+        if (_steps[(int)HookName.AfterBlockBroken] == null) return;
+        RunHere(HookName.AfterBlockBroken, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = target, Breaker = breaker ?? Who.None }, " inside a hit");
     }
 
     /// <summary>A player tried a shot (Hook.AfterArrowShot, SimEngine.RunShoot): its shooter the hook's player, the shot's arrow SimState.ArrowAwayAt.</summary>
@@ -1006,8 +1004,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override void BeforeDamageReceived(SimState state, int owner, DamageCtx damage, int amount)
     {
-        foreach (var branch in Run(HookName.BeforeDamageReceived, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Damage = damage, Target = damage.Target }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: BeforeDamageReceived branched inside a hit");
+        if (_steps[(int)HookName.BeforeDamageReceived] == null) return;
+        RunHere(HookName.BeforeDamageReceived, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Damage = damage, Target = damage.Target }, " inside a hit");
     }
 
     /// <summary>A hook told inside a hit or a death (on the state given: its run can't branch).</summary>
@@ -1020,14 +1018,33 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override void AfterCurrentHpChanged(SimState state, int owner, int creature, int delta)
     {
-        foreach (var branch in Run(HookName.AfterCurrentHpChanged, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = creature, HpChange = delta }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterCurrentHpChanged branched");
+        if (_steps[(int)HookName.AfterCurrentHpChanged] == null) return;
+        RunHere(HookName.AfterCurrentHpChanged, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = creature, HpChange = delta });
     }
 
     private void InDamage(HookName hook, SimState state, int owner, DamageEvent hit)
     {
-        foreach (var branch in Run(hook, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hit = hit, Target = hit.Target }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: {hook} branched inside a hit");
+        if (_steps[(int)hook] == null) return;
+        RunHere(hook, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hit = hit, Target = hit.Target }, " inside a hit");
+    }
+
+    /// <summary>
+    /// A hook told on the state given (inside a hit, a death, a power's landing, a pass's after hook): its steps on that state, an error if they
+    /// branched. A hook its code doesn't answer runs nothing and makes nothing: these are told to every listener on every hit, so neither the list of
+    /// the one state nor an enumerator over it is made for one with no steps (decision #516).
+    /// </summary>
+    private void RunHere(HookName hook, HookArgs args, string where = "")
+    {
+        if (_steps[(int)hook] == null) return;
+        var branches = Run(hook, args);
+        if (branches is IReadOnlyList<SimState> list)
+        {
+            for (var i = 0; i < list.Count; i++)
+                if (!ReferenceEquals(list[i], args.State)) throw new InvalidOperationException($"{Name}: {hook} branched{where}");
+            return;
+        }
+        foreach (var branch in branches)
+            if (!ReferenceEquals(branch, args.State)) throw new InvalidOperationException($"{Name}: {hook} branched{where}");
     }
 
     /// <summary>
@@ -1036,15 +1053,15 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override void AfterDeath(SimState state, int owner, int dead, bool removalPrevented)
     {
-        foreach (var branch in Run(HookName.AfterDeath, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = dead, RemovalPrevented = removalPrevented }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterDeath branched");
+        if (_steps[(int)HookName.AfterDeath] == null) return;
+        RunHere(HookName.AfterDeath, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = dead, RemovalPrevented = removalPrevented });
     }
 
     /// <summary>A Doom kill killed these creatures (Hook.AfterDiedToDoom, as DoomPower.DoomKill tells it: SimEngine.TellDiedToDoom): deterministic, on the state given.</summary>
     public override void AfterDiedToDoom(SimState state, int owner, IReadOnlyList<int> creatures)
     {
-        foreach (var branch in Run(HookName.AfterDiedToDoom, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Told = creatures.ToArray() }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterDiedToDoom branched");
+        if (_steps[(int)HookName.AfterDiedToDoom] == null) return;
+        RunHere(HookName.AfterDiedToDoom, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Told = creatures.ToArray() });
     }
 
     /// <summary>
@@ -1342,8 +1359,7 @@ public sealed class ReadModel : SimModel
             return;
         }
         if (Spec.Outcome == null) state.LogFired(Name, amount: 0, owner); // its acting log is its play tab's: one judged on the outcome has none
-        foreach (var branch in Run(HookName.AfterModifyingDamageAmount, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingDamageAmount branched inside a damage");
+        RunHere(HookName.AfterModifyingDamageAmount, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay }, " inside a damage");
     }
     public override decimal ModifyBlockAdditive(SimState state, int owner, BlockCtx block) => Returned(HookName.ModifyBlockAdditive, state, owner, block, otherwise: 0m);
 
@@ -1392,8 +1408,7 @@ public sealed class ReadModel : SimModel
     public override void AfterModifyingCardPlayResultLocation(SimState state, int owner, SimCardPlay play, SimResultLocation location)
     {
         if (Spec.TermActs) state.LogFired(Name, amount: 0, owner);
-        foreach (var branch in Run(HookName.AfterModifyingCardPlayResultLocation, new HookArgs { State = state, Owner = owner, Play = play, Location = location }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingCardPlayResultLocation branched");
+        RunHere(HookName.AfterModifyingCardPlayResultLocation, new HookArgs { State = state, Owner = owner, Play = play, Location = location });
     }
 
     /// <summary>Hook.ModifyPowerAmountGiven's additive pass: its code's term on the amount so far (Snecko Skull's Poison).</summary>
@@ -1415,8 +1430,7 @@ public sealed class ReadModel : SimModel
     public override void AfterModifyingPowerAmountGiven(SimState state, int owner, PowerId power)
     {
         if (Spec.TermActs) state.LogFired(Name, amount: 0, owner);
-        foreach (var branch in Run(HookName.AfterModifyingPowerAmountGiven, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Power = power }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingPowerAmountGiven branched");
+        RunHere(HookName.AfterModifyingPowerAmountGiven, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Power = power });
     }
 
     /// <summary>
@@ -1469,8 +1483,7 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.AfterModifyingPowerAmountReceived, told to the listeners whose Try answered true: deterministic, on the state given.</summary>
     public override void AfterModifyingPowerAmountReceived(SimState state, int owner, PowerId power)
     {
-        foreach (var branch in Run(HookName.AfterModifyingPowerAmountReceived, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Power = power }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingPowerAmountReceived branched");
+        RunHere(HookName.AfterModifyingPowerAmountReceived, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Power = power });
     }
 
     /// <summary>Hook.ShouldClearBlock of <paramref name="creature"/>: its code's answer (Barricade and Burrowed keep their owner's).</summary>
@@ -1516,7 +1529,13 @@ public sealed class ReadModel : SimModel
     private decimal HpLost(HookName hook, SimState state, int owner, DamageCtx damage, decimal amount)
     {
         if (_returns[(int)hook] is not { } returns) return amount;
-        foreach (var copy in HasCopies ? CopiesOrOne(state, owner) : AsOne)
+        if (!HasCopies)
+        {
+            // One listener (copy 0): no enumerator over the one copy, on every hit.
+            var args = new HookArgs { State = state, Owner = owner, Hook = hook, Damage = damage, Play = damage.Play, Target = damage.Target, HpLost = amount };
+            return returns(in args);
+        }
+        foreach (var copy in CopiesOrOne(state, owner))
         {
             var args = new HookArgs { State = state, Owner = owner, Hook = hook, Damage = damage, Play = damage.Play, Target = damage.Target, HpLost = amount, Copy = copy };
             amount = returns(in args);
@@ -1532,8 +1551,7 @@ public sealed class ReadModel : SimModel
     {
         if (Spec.Outcome == null) state.LogFired(Name, amount: 0, owner); // its acting log is its play tab's: one judged on the outcome has none
         var hook = afterOsty ? HookName.AfterModifyingHpLostAfterOsty : HookName.AfterModifyingHpLostBeforeOsty;
-        foreach (var branch in Run(hook, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay }))
-            if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: {hook} branched inside a hit");
+        RunHere(hook, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay }, " inside a hit");
     }
 
     private decimal Returned(HookName hook, SimState state, int owner, DamageCtx damage, decimal otherwise)
