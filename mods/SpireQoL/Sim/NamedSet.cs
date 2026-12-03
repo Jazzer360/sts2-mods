@@ -84,17 +84,39 @@ public sealed class NamedSet<TName> where TName : IEquatable<TName>
 
     public NamedSet<TName> Without(TName name) => With(name, amount: 0, remove: true);
 
-    /// <summary>For branch keys: every entry's name and numbers.</summary>
-    public void Hash(ref BranchKey key)
+    /// <summary>
+    /// For branch keys: every entry's name and numbers, as one number, the set's own key (<see cref="Digest"/>). A set never changes and is shared
+    /// between every copy of a state that has it, so its key is worked out once rather than in every copy's key (decision #518): a player's relics,
+    /// powers and history counts were most of a real board's key, a name's hash going over the name's every character.
+    /// </summary>
+    public void Hash(ref BranchKey key) => key.Add(Digest);
+
+    /// <summary>
+    /// The set's own key: its count, then each entry's name and numbers (a BranchKey of them, never 0). Worked out the first time it's asked and
+    /// kept; a set shared between searches on two threads may work it out twice, each time the same number, written whole (decision #518).
+    /// </summary>
+    internal long Digest
     {
-        key.Add(_items.Length);
-        foreach (var entry in _items)
+        get
         {
-            key.Add(entry.Name.GetHashCode());
-            key.Add(entry.Amount);
-            key.Add(entry.Data);
+            var digest = Volatile.Read(ref _digest);
+            if (digest != 0) return digest;
+            var key = new BranchKey();
+            key.Add(_items.Length);
+            foreach (var entry in _items)
+            {
+                key.Add(entry.Name.GetHashCode());
+                key.Add(entry.Amount);
+                key.Add(entry.Data);
+            }
+            digest = key.Value == 0 ? 1 : key.Value;
+            Volatile.Write(ref _digest, digest);
+            return digest;
         }
     }
+
+    /// <summary>The set's key once worked out (<see cref="Digest"/>); 0 until then.</summary>
+    private long _digest;
 
     public override string ToString() => string.Join(", ", _items.Select(entry => entry.Data != 0 ? $"{entry.Name} {entry.Amount} ({entry.Data})" : $"{entry.Name} {entry.Amount}"));
 }
