@@ -5,8 +5,8 @@ using Xunit;
 namespace SpireQoL.Sim.Tests;
 
 /// <summary>
-/// The cards that act in your hand as your turn ends, as a fight gives them: 300 generated fights for each group, you with a hand of 4 to 10 cards, none to
-/// three copies of the group's cards in it (each its own class and value), sometimes a Regret or a Burn among them, Ethereal cards among the rest, Dark
+/// The cards that act in your hand as your turn ends, as a fight gives them: 300 generated fights for each group, you with a hand of 4 to 10 cards (11 in two of the first
+/// group's, one past the game's limit: the same proof either way), none to two copies of each of the group's cards in it, four at most (each its own class and value), sometimes a Regret or a Burn among them, Ethereal cards among the rest, Dark
 /// Embrace and Feel No Pain on you or not, Buffer, Intangible or Tungsten Rod sometimes, your HP sometimes low enough for them to kill you, copies among the
 /// cards of your draw pile, sometimes a teammate with one of their own in hand, a play or two before (a Defend, a teammate's draw), then the last (a card
 /// drawing one or two, a Defend, a teammate's draw). Each outcome's HP, block, what was taken and what no block could stop, yours and your teammate's, its
@@ -17,8 +17,11 @@ public class TurnEndInHandParityTests
 {
     private const int Scenarios = 300;
 
-    /// <summary>A card of a group: its class, title, the value its OnTurnEndInHand deals, its type.</summary>
-    private sealed record GroupCard(string Card, string Title, int Amount, SimCardType Type);
+    /// <summary>A card of a group: its class, title, the value its OnTurnEndInHand deals, its type; its label in the recording (its class, or its title for a copy made stronger).</summary>
+    private sealed record GroupCard(string Card, string Title, int Amount, SimCardType Type)
+    {
+        public string Label => Title.Contains('+', StringComparison.Ordinal) ? Title : Card;
+    }
 
     /// <summary>Bad Luck and Beckon: their HpLoss's BaseValue, Unblockable | Unpowered | Move, from themselves.</summary>
     private static readonly GroupCard[] HpLoss =
@@ -27,11 +30,26 @@ public class TurnEndInHandParityTests
         new(CardId.Beckon.Name, "Beckon", Amount: 6, SimCardType.Status),
     };
 
-    public static TheoryData<string> Groups => new() { "bad-luck-beckon" };
+    /// <summary>
+    /// Burn, Decay, Infection, Toxic and Wither: their DamageVar (its BaseValue, Unpowered | Move) from themselves; a Wither Aeonglass made stronger
+    /// (FakeUpgrade: +3 each, titled Wither+1) beside a plain one.
+    /// </summary>
+    private static readonly GroupCard[] Damage =
+    {
+        new(CardId.Burn.Name, "Burn", Amount: 2, SimCardType.Status),
+        new(CardId.Decay.Name, "Decay", Amount: 2, SimCardType.Curse),
+        new(CardId.Infection.Name, "Infection", Amount: 3, SimCardType.Status),
+        new(CardId.Toxic.Name, "Toxic", Amount: 5, SimCardType.Status),
+        new(CardId.Wither.Name, "Wither", Amount: 3, SimCardType.Status),
+        new(CardId.Wither.Name, "Wither+1", Amount: 6, SimCardType.Status),
+    };
+
+    public static TheoryData<string> Groups => new() { "bad-luck-beckon", "burn-decay-infection-toxic-wither" };
 
     private static GroupCard[] Group(string group) => group switch
     {
         "bad-luck-beckon" => HpLoss,
+        "burn-decay-infection-toxic-wither" => Damage,
         _ => throw new ArgumentException(group),
     };
 
@@ -65,9 +83,9 @@ public class TurnEndInHandParityTests
         var lines = Enumerable.Range(0, Scenarios).Select(scenario => Outcome(group, scenario)).ToList();
         foreach (var card in Group(group))
         {
-            Assert.Contains(lines, line => line.Contains($"{card.Card} 1 ", StringComparison.Ordinal) && !line.Contains("unblockable 0 hand", StringComparison.Ordinal));
-            Assert.Contains(lines, line => line.Contains($"{card.Card} 2 ", StringComparison.Ordinal) && line.Contains("ethereal", StringComparison.Ordinal));
-            Assert.Contains(lines, line => line.Contains($"pile {card.Card}", StringComparison.Ordinal) && line.Contains("then Your Draw", StringComparison.Ordinal));
+            Assert.Contains(lines, line => line.Contains($"{card.Label} 1 ", StringComparison.Ordinal) && !line.Contains("unblockable 0 hand", StringComparison.Ordinal));
+            Assert.Contains(lines, line => line.Contains($"{card.Label} 2 ", StringComparison.Ordinal) && line.Contains("ethereal", StringComparison.Ordinal));
+            Assert.Contains(lines, line => line.Contains($"pile {card.Label}", StringComparison.Ordinal) && line.Contains("then Your Draw", StringComparison.Ordinal));
         }
         Assert.Contains(lines, line => line.Contains("teammate with", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, "mate hp \\d+ mate unblockable [1-9]|mate hp \\d+ mate block \\d+ mate taken [1-9]"));
         Assert.Contains(lines, line => line.Contains("regret", StringComparison.Ordinal) && line.Contains("dark embrace", StringComparison.Ordinal));
@@ -84,7 +102,7 @@ public class TurnEndInHandParityTests
 
     /// <summary>A copy's profile in a pile: it acts in hand as the turn ends (a Regret's listens as its class too).</summary>
     private static SimDrawCard Profile(TurnEndCard card) =>
-        new(card.Card.ToLowerInvariant()) { TurnEnd = card, Listens = card.Card == CardId.Regret.Name ? CardId.Regret.Name : null, Status = card.Source?.Type == SimCardType.Status };
+        new((card.Title.Contains('+', StringComparison.Ordinal) ? card.Title : card.Card).ToLowerInvariant()) { TurnEnd = card, Listens = card.Card == CardId.Regret.Name ? CardId.Regret.Name : null, Status = card.Source?.Type == SimCardType.Status };
 
     private static readonly SimDrawCard Plain = new("plain");
 
@@ -113,8 +131,9 @@ public class TurnEndInHandParityTests
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var card in cards)
         {
-            var copies = random.Next(0, 3);
-            counts[card.Card] = copies;
+            // At most four in hand, beside a Regret or a Burn and the rest: a hand of ten at most.
+            var copies = Math.Min(random.Next(0, 3), 4 - inHand.Count);
+            counts[card.Label] = copies;
             for (var i = 0; i < copies; i++) inHand.Insert(random.Next(inHand.Count + 1), InHand(card));
         }
         if (random.Next(4) == 0 && cards.All(card => card.Card != CardId.Regret.Name)) { inHand.Insert(random.Next(inHand.Count + 1), Regret); on.Append("regret "); }
@@ -129,7 +148,7 @@ public class TurnEndInHandParityTests
             state.You.Fading = ethereal;
             state.You.FadingTypes = Enumerable.Range(0, ethereal).Select(_ => random.Next(2) == 0 ? SimCardType.Skill : SimCardType.Status).ToList();
         }
-        on.Insert(0, $"hp {state.You.Hp} hand {hand} " + string.Concat(cards.Select(card => $"{card.Card} {counts[card.Card]} ")));
+        on.Insert(0, $"hp {state.You.Hp} hand {hand} " + string.Concat(cards.Select(card => $"{card.Label} {counts[card.Label]} ")));
         if (ethereal > 0) on.Append($"ethereal {ethereal} ");
         if (random.Next(3) == 0) { state.You.Powers = state.You.Powers.With(PowerId.DarkEmbrace, amount: 1); on.Append("dark embrace "); }
         if (random.Next(4) == 0) { state.You.Powers = state.You.Powers.With(PowerId.FeelNoPain, amount: 3); on.Append("feel no pain "); }
@@ -146,7 +165,7 @@ public class TurnEndInHandParityTests
             var inPile = random.Next(0, 2);
             if (inPile == 0) continue;
             pile.Rest.Add(new SimDrawGroup(Profile(InHand(card)), inPile));
-            on.Append($"pile {card.Card} ");
+            on.Append($"pile {card.Label} ");
         }
         pile.Rest.Add(new SimDrawGroup(Plain, 1 + random.Next(4)));
         state.You.Draw = pile;
@@ -158,7 +177,7 @@ public class TurnEndInHandParityTests
             var theirs = cards[random.Next(cards.Length)];
             mate.TurnEndCards.Add(InHand(theirs));
             state.Teammates.Add(mate);
-            on.Append($"teammate with {theirs.Card} hand {mate.HandCount} ");
+            on.Append($"teammate with {theirs.Label} hand {mate.HandCount} ");
         }
         SimPlay Any() => random.Next(teammate ? 4 : 3) switch
         {
