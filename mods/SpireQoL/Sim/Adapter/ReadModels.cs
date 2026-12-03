@@ -97,10 +97,15 @@ public static partial class ReadModels
             // One that acts in its owner's hand as the turn ends, not modelled, is unread too unless its review says why not (decision #510: Doubt's Weak, Shame's
             // Frail and Debt's gold, unfollowed): what it does there would otherwise silently be nothing.
             var actsUnfollowed = HookReader.ActsInHand(reading) && !Diagnostics.CardCoverage.ActsInHandReviewed.ContainsKey(type.Name);
-            if (!ReadWholeAtReview.Contains(type.Name) && !actsUnfollowed) continue;
+            // One with a hook neither run nor reviewed that has no hook the simulator runs to be unknown in is unread too (decision #515).
+            // So is one with a hook read as unknown where it acts that isn't modelled (another of its hooks doesn't read): that unknown would run nowhere.
+            var hookUnfollowed = reading.Hooks.Any(hook => hook.Unknown != null || hook.Gap?.EndsWith(HookReader.NoHookToBeUnknownIn, StringComparison.Ordinal) == true);
+            if (!ReadWholeAtReview.Contains(type.Name) && !actsUnfollowed && !hookUnfollowed) continue;
             var why = ReadWholeAtReview.Contains(type.Name)
                 ? $"{type.Name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})"
-                : $"{type.Name} acts in your hand as your turn ends, and its code there isn't read: what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
+                : actsUnfollowed
+                    ? $"{type.Name} acts in your hand as your turn ends, and its code there isn't read: what it does isn't simulated ({string.Join("; ", reading.Gaps)})"
+                    : $"{type.Name} has a hook the simulator doesn't follow: what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
             specs.Add(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()) { Unread = why });
             unread?.Invoke(type.Name, why);
         }

@@ -35,20 +35,34 @@ public class CardHookReadTests
 
     [Theory]
     [MemberData(nameof(Branches))]
-    public void ACardsHooksTheEngineDoesntRunForACardAreGaps(string branch)
+    public void ACardsHooksTheEngineDoesntRunAreUnknownWhereTheyActOrReviewed(string branch)
     {
-        // Midnight's AfterCardExhausted reads whole, but the engine runs no read card's there; Drum of Battle's (its energy as it's exhausted, an engine
-        // rule of its own: CardEnergy.Rules) is a gap either way, so it's never counted twice.
+        // Decision #515: Midnight's AfterCardExhausted (base.EnergyCost.AddThisCombat(-1) through its ReduceCostBy, on every exhaust) changes only card costs:
+        // a cost read after it is unknown. Kingly Punch's AfterCardDrawn (its Damage's BaseValue += Increase) changes only its own values: an auto-play from the
+        // hand after it is unknown. Normality's ShouldPlay doesn't read: unknown where it's asked. Drum of Battle's (its energy as it's exhausted, an engine
+        // rule of its own: CardEnergy.Rules) is reviewed, never run beside that rule.
         if (!File.Exists(PathOf(branch))) return;
         var code = BranchCode.Of(PathOf(branch));
         var midnight = Reading(code, CardId.Midnight.Name);
-        Assert.Contains(midnight.Hooks, hook => hook.Hook == "AfterCardExhausted" && hook.Gap == "gap: the engine runs no read card's AfterCardExhausted" && hook.Capability == ReaderCapability.EffectNotRun);
-        Assert.False(Reading(code, CardId.DrumOfBattle.Name).Whole);
-        // The cards a branch reads whole with a program to run are the ones the engine runs: those acting in hand as the turn ends (decisions #503, #505,
-        // #506) and Void.
-        var read = HookReader.Cards(code.Assembly.GetTypes()).Select(type => HookReader.ReadCard(type, code.Read)).Where(each => each.Whole && (each.Spec.Hooks.Count > 0 || each.Spec.Commands != null))
-            .Select(each => each.Spec.Name).Order(StringComparer.Ordinal);
-        Assert.Equal(new[] { CardId.BadLuck.Name, CardId.Beckon.Name, CardId.Burn.Name, CardId.Decay.Name, CardId.Infection.Name, CardId.Regret.Name, CardId.Toxic.Name, CardId.Void.Name, CardId.Wither.Name }, read);
+        Assert.True(midnight.Whole, string.Join("; ", midnight.Gaps));
+        Assert.Contains(midnight.Hooks, hook => hook.Hook == "AfterCardExhausted" && hook.Unknown != null);
+        var exhausted = Assert.Single(midnight.Spec.Hooks, program => program.Hook == HookName.AfterCardExhausted);
+        var costs = Assert.IsType<UnknownStep>(Assert.Single(exhausted.Steps));
+        Assert.Equal(UnknownScope.Costs, costs.Scope);
+        Assert.Null(costs.When);
+        var punch = Assert.IsType<UnknownStep>(Assert.Single(Assert.Single(Reading(code, CardId.KinglyPunch.Name).Spec.Hooks).Steps));
+        Assert.Equal(UnknownScope.AutoPlays, punch.Scope);
+        Assert.IsType<HookUnknown>(Assert.Single(Reading(code, CardId.Normality.Name).Spec.Hooks).Returns);
+        var drum = Reading(code, CardId.DrumOfBattle.Name);
+        Assert.True(drum.Whole);
+        Assert.Empty(drum.Spec.Hooks);
+        Assert.StartsWith(HookReader.Reviewed, Assert.Single(drum.Hooks, hook => hook.Hook == "AfterCardExhausted").NotRun);
+        // Every card read whole with a program runs it only where the engine runs a read card's hook (Void's AfterCardDrawn, Regret's BeforeSideTurnEnd,
+        // the cards acting in hand: decisions #503, #505, #506), or as unknown where it acts.
+        foreach (var reading in HookReader.Cards(code.Assembly.GetTypes()).Select(type => HookReader.ReadCard(type, code.Read)).Where(each => each.Whole))
+            foreach (var program in reading.Spec.Hooks)
+                Assert.True(HookReader.CardListens.Contains(program.Hook.ToString()) && program.Steps.All(step => step is not UnknownStep)
+                    || program.Steps.Count > 0 && program.Steps.All(step => step is UnknownStep) || program.Returns is HookUnknown, $"{reading.Spec.Name}.{program.Hook}");
     }
 
     [Theory]

@@ -274,6 +274,14 @@ public sealed class ReadModel : SimModel
     public override bool ListensAsACard => Spec.Kind == ModelKind.Card && Spec.Hooks.Count > 0;
 
     /// <summary>
+    /// A card's hook asks whether a card event's card is this one (HookFact.EventIsThisCard: Void's energy as it's drawn), so a drawn profile names the class it
+    /// listens as (SimDrawCard.Listens); a card whose hooks never ask (one unknown where it acts: decision #515) keeps its profile with its like.
+    /// </summary>
+    public bool AsksItsCard => _asksItsCard ??= Spec.Values().Any(value => value is HookFactValue { Fact: HookFact.EventIsThisCard });
+
+    private bool? _asksItsCard;
+
+    /// <summary>
     /// The value of its own a card's OnTurnEndInHand deals (decision #505: Bad Luck's HpLoss, Burn's Damage: ModelSpec.InHandValueOf), which each copy in its
     /// owner's hand carries as its TurnEndCard's Amount, read live from that copy (its BaseValue, what CreatureCmd.Damage is given); null where it deals
     /// none (Regret's count is a field of its own).
@@ -2228,6 +2236,23 @@ public sealed class ReadModel : SimModel
             // Only a projection runs it, and nothing it does there is what a projection follows (decision #308): it goes on past it.
             case UnknownStep { ForecastIgnores: true }:
                 return args => One(args.State);
+            // What it changes is only what a later read of a cost reads (decision #515): a cost read after it is unknown, with why.
+            case UnknownStep { Scope: UnknownScope.Costs } costs:
+            {
+                var why = costs.Why;
+                return args =>
+                {
+                    args.State.CostsUnknown ??= why;
+                    return One(args.State);
+                };
+            }
+            // What it changes is only its own card's values, which only a later play of that card reads: an auto-play from the hand after it is unknown.
+            case UnknownStep { Scope: UnknownScope.AutoPlays }:
+                return args =>
+                {
+                    args.State.AutoPlaysUnknown = true;
+                    return One(args.State);
+                };
             case UnknownStep unknown:
             {
                 var why = unknown.Why;
@@ -3058,6 +3083,16 @@ public sealed class ReadModel : SimModel
             {
                 var inner = Compile(not.Inner);
                 return (in HookArgs args) => inner(in args) == 0m ? 1m : 0m;
+            }
+            // A true-or-false the reader doesn't read (decision #515): unknown from where it's asked, the game's default answer.
+            case HookUnknown unknown:
+            {
+                var why = unknown.Why;
+                return (in HookArgs args) =>
+                {
+                    args.State.Unmodelled ??= why;
+                    return 1m;
+                };
             }
             case HookMath math:
                 return CompileMath(math.Operation, Compile(math.Left), Compile(math.Right));

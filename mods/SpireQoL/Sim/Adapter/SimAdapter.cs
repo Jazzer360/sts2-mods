@@ -792,7 +792,7 @@ public static partial class SimAdapter
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
                 // Its class where it has a model of its own (decision #500: a card read from its code), whose hooks ask whether the card drawn is theirs
                 // (Void's energy as it's drawn); in its key 0 for none, the slot the energy a Void took had.
-                var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } ? card.GetType().Name : null;
+                var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } listener && (listener is not ReadModel read || read.AsksItsCard) ? card.GetType().Name : null;
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
                 var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
@@ -1008,8 +1008,6 @@ public static partial class SimAdapter
         [nameof(HellraiserPower)] = "a Strike (the profile's Strike, with Hellraiser): its auto-play isn't simulated; later auto-plays aren't predicted",
         [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live; nothing at end of turn)",
         [nameof(ConfusedPower)] = "a random cost (costs matter to Simpleton only: read live in hand; a drawn card keeps the cost it had)",
-        [nameof(KinglyKick)] = "its own cost on draw (Simpleton: the cost it had in the pile)",
-        [nameof(KinglyPunch)] = "its own cost on draw (Simpleton: the cost it had in the pile)",
         ["Slither"] = "a random cost on draw (Simpleton: the cost it had in the pile)",
         ["MockRemoveDrawnCardsFromCombatPower"] = "the game's test mock: never in a real fight",
     };

@@ -135,6 +135,46 @@ internal static class CardCoverage
     };
 
     /// <summary>
+    /// A card's own hooks the engine doesn't run for a read card, and why it needn't (decision #515), by class and hook (HookReader.CardHookKey): an engine
+    /// rule of its own follows it (one run beside it would count it twice), or it changes nothing a prediction reads. Every other card hook is run (Void's
+    /// AfterCardDrawn, Regret's BeforeSideTurnEnd), never run for a reason of the reader's (outside fights), or unknown where it acts (HookReader.ReadCard:
+    /// what its code changes left unknown from there), never silently nothing. `CardScanTests.EveryCardHookIsRunReviewedOrUnknownWhereItActs` lists them.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> CardHooksReviewed = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        // AfterCardEnteredCombat (card == this, !IsClone): its own cost as it joins the fight (Midnight's exhausts so far, Pinpoint's Skills and Stomp's Attacks
+        // this turn, Banshee's Cry's Ethereal plays, Flatten's 0 once Osty has attacked).
+        ["BansheesCry.AfterCardEnteredCombat"] = OwnCostAsItJoins,
+        ["Flatten.AfterCardEnteredCombat"] = OwnCostAsItJoins,
+        ["Midnight.AfterCardEnteredCombat"] = OwnCostAsItJoins,
+        ["Pinpoint.AfterCardEnteredCombat"] = OwnCostAsItJoins,
+        ["Stomp.AfterCardEnteredCombat"] = OwnCostAsItJoins,
+        // BeforeHandDraw (player == base.Owner, played last turn, not in hand): CardPileCmd.Add(this, PileType.Hand).
+        ["Bolas.BeforeHandDraw"] = BackToHandNextTurn,
+        ["Bounce.BeforeHandDraw"] = BackToHandNextTurn,
+        ["ThrummingHatchet.BeforeHandDraw"] = BackToHandNextTurn,
+        // AfterAutoPrePlayPhaseEnteredEarly (in its owner's exhaust pile): CardCmd.AutoPlay(this).
+        ["Bombardment.AfterAutoPrePlayPhaseEnteredEarly"] = "plays itself from its owner's exhaust pile as their next turn starts: only a projection runs that, and a projection follows no HP, card or pile (decision #304)",
+        ["DrumOfBattle.AfterCardExhausted"] = "its energy as it's exhausted: the engine's own rule (CardEnergy.Rules: WhenExhausted, from your hand by another play or its own exhaust under Corruption)",
+        ["EpicRetrieval.AfterArrowDislodged"] = "its energy for each arrow of yours its own hit knocks loose: the engine's own rule (CardEnergy.Rules: SimCardPlay.ArrowEnergy)",
+        ["HowlFromBeyond.AfterAutoPostPlayPhaseEntered"] = "each copy in its owner's exhaust pile plays itself as their turn ends: the engine's own rule (SimPlayer.ExhaustAutoPlays, SimEngine.AutoPostPlay)",
+        ["IAmInvincible.AfterAutoPostPlayPhaseEntered"] = "plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile)",
+        ["MakeItSo.AfterCardPlayedLate"] = "back to your hand on every third Skill of yours this turn: the engine's own rule (Procs.ReturnToHand: its return tab and your hand size after)",
+        ["RightHandHand.AfterCardPlayedLate"] = "back to your hand from your discard pile on a card of yours whose energy value is 2 or more: the engine's own rule (Procs.ReturnToHand)",
+        ["WhistlingArrows.AfterArrowShot"] = "back to your hand from your discard pile when you shoot an arrow: the engine's own rule (Procs.ReturnToHand)",
+        // ModifyDamageMultiplicative: 2 where cardSource == this and the target has Impaled, else 1.
+        ["WahHammer.ModifyDamageMultiplicative"] = "its own damage doubled on an Impaled target (cardSource == this): a term of a listener with no model, captured with its play's damage on the board for each target (SimReaders.Damage)",
+        ["ChoLimbs.TryModifyEnergyCostInCombat"] = OwnCostPass,
+        ["Coda.TryModifyEnergyCostInCombat"] = OwnCostPass,
+    };
+
+    private const string OwnCostAsItJoins = "its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow";
+
+    private const string BackToHandNextTurn = "back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)";
+
+    private const string OwnCostPass = "its own cost pass: a board with it in a pile has every hand card's live cost unknown (SimAdapter.CostPassesNotRun: SimState.CostsUnknown, decision #334)";
+
+    /// <summary>
     /// Whether the card acts in its owner's hand as the turn ends (its HasTurnEndInHandEffect, or its upgraded copy's), and that isn't read from its code
     /// (SimEngine.ActsInHandAtTurnEnd) nor reviewed (ActsInHandReviewed): what it does there would silently be nothing (decision #510).
     /// </summary>

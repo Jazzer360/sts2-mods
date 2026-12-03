@@ -421,31 +421,31 @@ relic VexingPuzzlebox: AfterPlayerTurnStart: unknown where it runs: gap: changes
 relic WhisperingEarring: AfterAutoPrePlayPhaseEnteredLate: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEnteredLate | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic WhittlingKnife: AfterShuffle: read
 relic Wuppy: AfterCurrentHpChanged: gap: CurrentHp's setter keeps what it's given on a condition or in several fields | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
-card BansheesCry: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterCardPlayed: gap: changes a game object outside a command (CardEnergyCost.AddThisCombat)
-card Bolas: BeforeHandDraw: gap: the engine runs no read card's BeforeHandDraw
-card Bombardment: AfterAutoPrePlayPhaseEnteredEarly: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEnteredEarly
-card Bounce: BeforeHandDraw: gap: the engine runs no read card's BeforeHandDraw
-card ChoLimbs: TryModifyEnergyCostInCombat: gap: the property HasWahOrKiMelody
-card Coda: TryModifyEnergyCostInCombat: gap: the engine runs no read card's TryModifyEnergyCostInCombat
-card DrumOfBattle: AfterCardExhausted: gap: changes a game object outside a command (CardModel.GeneratePlayCount)
-card Enthralled: ShouldPlay: gap: tests this._owner()
-card EpicRetrieval: AfterArrowDislodged: gap: compares the owner with power.Applier
-card Flatten: AfterAttack: gap: the engine runs no read card's AfterAttack | AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat
-card HowlFromBeyond: AfterAutoPostPlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPostPlayPhaseEntered
-card IAmInvincible: AfterAutoPostPlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPostPlayPhaseEntered
-card KinglyKick: AfterCardDrawn: gap: changes a game object outside a command (CardEnergyCost.AddThisCombat)
-card KinglyPunch: AfterCardDrawn: gap: sets DynamicVar.BaseValue where the reader reads no store
-card MakeItSo: AfterCardPlayedLate: gap: the simulator runs no read model's AfterCardPlayedLate
-card Melancholy: AfterDeath: gap: changes a game object outside a command (CardEnergyCost.AddThisCombat)
-card Midnight: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterCardExhausted: gap: the engine runs no read card's AfterCardExhausted
-card Normality: ShouldPlay: gap: tests this._owner()
-card Pinpoint: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterCardPlayed: gap: the engine runs no read card's AfterCardPlayed
+card BansheesCry: AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow | AfterCardPlayed: unknown where it runs: BansheesCry's AfterCardPlayed isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))
+card Bolas: BeforeHandDraw: not run: reviewed: back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)
+card Bombardment: AfterAutoPrePlayPhaseEnteredEarly: not run: reviewed: plays itself from its owner's exhaust pile as their next turn starts: only a projection runs that, and a projection follows no HP, card or pile (decision #304)
+card Bounce: BeforeHandDraw: not run: reviewed: back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)
+card ChoLimbs: TryModifyEnergyCostInCombat: not run: reviewed: its own cost pass: a board with it in a pile has every hand card's live cost unknown (SimAdapter.CostPassesNotRun: SimState.CostsUnknown, decision #334)
+card Coda: TryModifyEnergyCostInCombat: not run: reviewed: its own cost pass: a board with it in a pile has every hand card's live cost unknown (SimAdapter.CostPassesNotRun: SimState.CostsUnknown, decision #334)
+card DrumOfBattle: AfterCardExhausted: not run: reviewed: its energy as it's exhausted: the engine's own rule (CardEnergy.Rules: WhenExhausted, from your hand by another play or its own exhaust under Corruption)
+card Enthralled: ShouldPlay: unknown where it runs: Enthralled's ShouldPlay isn't followed (gap: tests this._owner())
+card EpicRetrieval: AfterArrowDislodged: not run: reviewed: its energy for each arrow of yours its own hit knocks loose: the engine's own rule (CardEnergy.Rules: SimCardPlay.ArrowEnergy)
+card Flatten: AfterAttack: unknown where it runs: Flatten's AfterAttack isn't followed (the engine runs no read card's AfterAttack) | AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow
+card HowlFromBeyond: AfterAutoPostPlayPhaseEntered: not run: reviewed: each copy in its owner's exhaust pile plays itself as their turn ends: the engine's own rule (SimPlayer.ExhaustAutoPlays, SimEngine.AutoPostPlay)
+card IAmInvincible: AfterAutoPostPlayPhaseEntered: not run: reviewed: plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile)
+card KinglyKick: AfterCardDrawn: unknown where it runs: KinglyKick's AfterCardDrawn isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))
+card KinglyPunch: AfterCardDrawn: unknown where it runs: KinglyPunch's AfterCardDrawn isn't followed (gap: sets DynamicVar.BaseValue where the reader reads no store)
+card MakeItSo: AfterCardPlayedLate: not run: reviewed: back to your hand on every third Skill of yours this turn: the engine's own rule (Procs.ReturnToHand: its return tab and your hand size after)
+card Melancholy: AfterDeath: unknown where it runs: Melancholy's AfterDeath isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))
+card Midnight: AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow | AfterCardExhausted: unknown where it runs: Midnight's AfterCardExhausted isn't followed (the engine runs no read card's AfterCardExhausted)
+card Normality: ShouldPlay: unknown where it runs: Normality's ShouldPlay isn't followed (gap: tests this._owner())
+card Pinpoint: AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow | AfterCardPlayed: unknown where it runs: Pinpoint's AfterCardPlayed isn't followed (the engine runs no read card's AfterCardPlayed)
 card Regret: BeforeSideTurnEnd: read | OnTurnEndInHand: read
-card RightHandHand: AfterCardPlayedLate: gap: the simulator runs no read model's AfterCardPlayedLate
-card RocketPunch: AfterCardGeneratedForCombat: gap: changes a game object outside a command (CardEnergyCost.AddUntilPlayed)
+card RightHandHand: AfterCardPlayedLate: not run: reviewed: back to your hand from your discard pile on a card of yours whose energy value is 2 or more: the engine's own rule (Procs.ReturnToHand)
+card RocketPunch: AfterCardGeneratedForCombat: unknown where it runs: RocketPunch's AfterCardGeneratedForCombat isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddUntilPlayed))
 card SovereignBlade: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 card SpoilsMap: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | AfterMapGenerated: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | BeforeCardRemoved: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyGeneratedMap: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyGeneratedMapLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
-card Stomp: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | BeforeCardPlayed: gap: the engine runs no read card's BeforeCardPlayed
-card ThrummingHatchet: BeforeHandDraw: gap: the engine runs no read card's BeforeHandDraw
+card Stomp: AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow | BeforeCardPlayed: unknown where it runs: Stomp's BeforeCardPlayed isn't followed (the engine runs no read card's BeforeCardPlayed)
+card ThrummingHatchet: BeforeHandDraw: not run: reviewed: back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)
 card Void: AfterCardDrawn: read
-card WhistlingArrows: AfterArrowShot: gap: CardPileCmd.Add isn't translated
+card WhistlingArrows: AfterArrowShot: not run: reviewed: back to your hand from your discard pile when you shoot an arrow: the engine's own rule (Procs.ReturnToHand)

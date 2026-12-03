@@ -945,7 +945,24 @@ public sealed record UnknownStep(string Why) : HookStep
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ForecastIgnores { get; init; }
+
+    /// <summary>What it leaves unknown from where it runs (decision #515): the whole simulation (All), or only what reads what its code changes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public UnknownScope Scope { get; init; }
 }
+
+/// <summary>
+/// What an unknown step leaves unknown from where it runs (decision #515: a card's own hook the engine doesn't run): everything after it (All); a read of
+/// a card's cost (Costs: SimState.CostsUnknown, where its code changes only card costs, CardEnergyCost's methods); or an auto-play from the hand (AutoPlays:
+/// SimState.AutoPlaysUnknown, where its code changes only its own card's values, which only a later play of it reads).
+/// </summary>
+public enum UnknownScope { All, Costs, AutoPlays }
+
+/// <summary>
+/// A true-or-false the reader doesn't read, asked where its hook asks it (decision #515: a card's ShouldPlay the engine doesn't run): the simulation is
+/// unknown from there (SimState.Unmodelled, with why), the answer the game's default (true).
+/// </summary>
+public sealed record HookUnknown(string Why) : HookValue;
 
 /// <summary>CreatureCmd.Heal of the owner: its amount, up to its max HP (no modifiers: the game's heal has none).</summary>
 public sealed record HealStep(HookValue Amount) : HookStep;

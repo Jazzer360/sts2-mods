@@ -1270,7 +1270,8 @@ public sealed class SimState
     /// <summary>
     /// Why a hand card's live cost isn't known in this simulation (decision #334): a listener of the game's cost passes on the board whose pass the
     /// simulator doesn't run (a class not read whole, a card's own hook: Cho Limbs, Coda), its energy passes or its star cost pass, or null. A read of a
-    /// cost (SimEngine.HandCost, HandStarCost) is unknown then, and so is the branch that asks it (Unmodelled).
+    /// cost (SimEngine.HandCost, HandStarCost) is unknown then, and so is the branch that asks it (Unmodelled). Also set part-way, where a card's own hook
+    /// the engine doesn't run changes card costs (decision #515: Midnight's as a card is exhausted): in the branch key.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CostsUnknown;
@@ -2075,6 +2076,8 @@ public sealed class SimState
         if (PlayChanges.Upgrades != 0) key.Add(-1000 - PlayChanges.Upgrades);
         if (PlayChanges.Keywords.Count > 0) PlayChanges.Keywords.Hash(ref key);
         key.Add(AutoPlaysUnknown ? 1 : 0); key.Add(AutoPlayed); key.Add(DrawnTally); key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());
+        // A card's own hook can leave the costs unknown part-way (decision #515): a branch it did that for stays apart from one it didn't.
+        if (CostsUnknown != null) key.Add(CostsUnknown.GetHashCode());
         if (EnemyTurnNext >= 0) key.Add(-5_000_000 - EnemyTurnNext); // stopped in the enemies' turn for what a move set off
         MoveStoppedAt?.Hash(ref key); // stopped inside a move: where it goes on
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }

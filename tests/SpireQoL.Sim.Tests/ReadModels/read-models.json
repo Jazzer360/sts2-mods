@@ -2860,6 +2860,23 @@
     "HelpsOwner": false
   },
   {
+    "Name": "BansheesCry",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayed",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "BansheesCry\u0027s AfterCardPlayed isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))",
+            "Scope": "Costs"
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "BarricadePower",
     "Kind": "Power",
     "Hooks": [
@@ -15853,6 +15870,21 @@
     "HelpsOwner": false
   },
   {
+    "Name": "Enthralled",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "ShouldPlay",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookUnknown",
+          "Why": "Enthralled\u0027s ShouldPlay isn\u0027t followed (gap: tests this._owner())"
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "EntropyPower",
     "Kind": "Power",
     "Hooks": [
@@ -18046,6 +18078,23 @@
     ],
     "HelpsOwner": false,
     "Copies": "EachApplication"
+  },
+  {
+    "Name": "Flatten",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterAttack",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "Flatten\u0027s AfterAttack isn\u0027t followed (the engine runs no read card\u0027s AfterAttack)",
+            "Scope": "Costs"
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
   },
   {
     "Name": "FlexPotionPower",
@@ -27285,6 +27334,40 @@
     "HelpsOwner": false
   },
   {
+    "Name": "KinglyKick",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardDrawn",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "KinglyKick\u0027s AfterCardDrawn isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))",
+            "Scope": "Costs"
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "KinglyPunch",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardDrawn",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "KinglyPunch\u0027s AfterCardDrawn isn\u0027t followed (gap: sets DynamicVar.BaseValue where the reader reads no store)",
+            "Scope": "AutoPlays"
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "KnockdownPower",
     "Kind": "Power",
     "Hooks": [
@@ -31958,6 +32041,23 @@
     "HelpsOwner": false
   },
   {
+    "Name": "Melancholy",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "Melancholy\u0027s AfterDeath isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))",
+            "Scope": "Costs"
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "MercuryHourglass",
     "Kind": "Relic",
     "Hooks": [
@@ -32120,6 +32220,23 @@
       }
     ],
     "Tab": "Damage",
+    "HelpsOwner": false
+  },
+  {
+    "Name": "Midnight",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardExhausted",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "Midnight\u0027s AfterCardExhausted isn\u0027t followed (the engine runs no read card\u0027s AfterCardExhausted)",
+            "Scope": "Costs"
+          }
+        ]
+      }
+    ],
     "HelpsOwner": false
   },
   {
@@ -36489,6 +36606,21 @@
               }
             }
           ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "Normality",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "ShouldPlay",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookUnknown",
+          "Why": "Normality\u0027s ShouldPlay isn\u0027t followed (gap: tests this._owner())"
         }
       }
     ],
@@ -43278,6 +43410,23 @@
       }
     ],
     "Tab": "Block",
+    "HelpsOwner": false
+  },
+  {
+    "Name": "Pinpoint",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayed",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "Pinpoint\u0027s AfterCardPlayed isn\u0027t followed (the engine runs no read card\u0027s AfterCardPlayed)",
+            "Scope": "Costs"
+          }
+        ]
+      }
+    ],
     "HelpsOwner": false
   },
   {
@@ -50302,6 +50451,23 @@
     "HelpsOwner": false
   },
   {
+    "Name": "RocketPunch",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardGeneratedForCombat",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "RocketPunch\u0027s AfterCardGeneratedForCombat isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddUntilPlayed))",
+            "Scope": "Costs"
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "RollingBoulderPower",
     "Kind": "Power",
     "Hooks": [
@@ -55029,6 +55195,23 @@
     ],
     "HelpsOwner": false,
     "Outcome": "KillsIt"
+  },
+  {
+    "Name": "Stomp",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "BeforeCardPlayed",
+        "Steps": [
+          {
+            "$kind": "UnknownStep",
+            "Why": "Stomp\u0027s BeforeCardPlayed isn\u0027t followed (the engine runs no read card\u0027s BeforeCardPlayed)",
+            "Scope": "Costs"
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
   },
   {
     "Name": "StoneCalendar",

@@ -389,15 +389,17 @@ public static class HookReader
 
     /// <summary>
     /// The hooks the engine runs a read card's program on, as a listener from its owner's piles (decision #500): a card event's (AfterCardDrawn: Void's) and the
-    /// side's turn end's (BeforeSideTurnEnd: Regret's), the hooks of the simulator's own card listeners. Any other a card overrides is a gap until the engine
-    /// runs it for a card: some card hooks are followed by an engine rule of their own (Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Make It
-    /// So's return to your hand, Procs.ReturnToHand; Howl from Beyond's auto-play as the turn ends), which a read program run beside it would count twice.
+    /// side's turn end's (BeforeSideTurnEnd: Regret's), the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
+    /// hooks are followed by an engine rule of their own: Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Make It So's return to your hand,
+    /// Procs.ReturnToHand; Howl from Beyond's auto-play as the turn ends, which a read program run beside it would count twice) or unknown where it acts
+    /// (decision #515).
     /// </summary>
     internal static readonly IReadOnlySet<string> CardListens = new HashSet<string>(StringComparer.Ordinal) { "AfterCardDrawn", "BeforeSideTurnEnd" };
 
     /// <summary>
     /// A card's own hooks read (decision #500): each of its hooks (CardHooks) read as a power's are, `this` a card of its class in its owner's piles; a hook the
-    /// engine runs for a card (CardListens) is its program, any other one read whole a gap the engine doesn't run yet. A value of its own (its DynamicVars)
+    /// engine runs for a card (CardListens) is its program, any other one reviewed (CardCoverage.CardHooksReviewed) or unknown where it acts (decision #515:
+    /// UnknownWhereItActs), never silently nothing. A value of its own (its DynamicVars)
     /// is its class's when the class can't be upgraded (MaxUpgradeLevel 0): each copy's the same. Its tab and its flags are none: what it does is the
     /// simulation's, and no settings row marks a card's own hook.
     /// </summary>
@@ -409,13 +411,27 @@ public static class HookReader
         foreach (var hook in CardHooks(type).OrderBy(method => method.Name, StringComparer.Ordinal))
         {
             var (program, gap, notRun) = reader.Hook(hook);
-            if (gap == null && notRun == null && !CardListens.Contains(hook.Name))
+            if (notRun != null || gap == null && CardListens.Contains(hook.Name))
             {
-                readings.Add(new HookReading(hook.Name, $"gap: the engine runs no read card's {hook.Name}") { Capability = ReaderCapability.EffectNotRun });
+                readings.Add(new HookReading(hook.Name, null) { NotRun = notRun });
+                if (program != null) programs.Add(program);
                 continue;
             }
-            readings.Add(new HookReading(hook.Name, gap?.Text) { NotRun = notRun, Capability = gap?.Capability });
-            if (program != null) programs.Add(program);
+            // Neither run nor never run (decision #515): reviewed with why the engine needn't run it (its own rule follows it, or nothing a prediction
+            // reads changes), or unknown where it acts, never silently nothing.
+            if (Diagnostics.CardCoverage.CardHooksReviewed.TryGetValue(CardHookKey(type.Name, hook.Name), out var review))
+            {
+                readings.Add(new HookReading(hook.Name, null) { NotRun = Reviewed + review });
+                continue;
+            }
+            var why = $"{type.Name}'s {hook.Name} isn't followed ({(gap is { } stopped ? stopped.Text : $"the engine runs no read card's {hook.Name}")})";
+            if (UnknownWhereItActs(reader, hook, program, gap, why) is not { } unknown)
+            {
+                readings.Add(new HookReading(hook.Name, $"gap: {why}: {NoHookToBeUnknownIn}") { Capability = ReaderCapability.EffectNotRun });
+                continue;
+            }
+            readings.Add(new HookReading(hook.Name, null) { Unknown = why });
+            programs.Add(unknown);
         }
         // What it does in its owner's hand as their turn ends (decision #503: Regret's damage; Burn's and the others', decisions #505, #506), where its class
         // acts there: CardModel's own method, run by the engine for each copy in that hand (SimEngine.CardsActInHand), the only rule for it.
@@ -447,6 +463,37 @@ public static class HookReader
     }
 
 
+
+    /// <summary>A card hook's review (CardCoverage.CardHooksReviewed), by its class and hook.</summary>
+    public static string CardHookKey(string card, string hook) => card + "." + hook;
+
+    /// <summary>What a reviewed card hook's reading says before its review (decision #515): never run, for that reason.</summary>
+    public const string Reviewed = "reviewed: ";
+
+    /// <summary>
+    /// The end of a card hook's gap that is neither run nor reviewed and has no hook the simulator runs to be unknown in (decision #515): its class is
+    /// unread (ReadModels.Specs), a simulation with it in a player's piles unknown.
+    /// </summary>
+    public const string NoHookToBeUnknownIn = "no hook the simulator runs to be unknown where it acts";
+
+    /// <summary>
+    /// A card's hook that is neither run nor reviewed, read as unknown where it acts (decision #515): an UnknownStep in that hook, which the engine runs for a
+    /// card listener as for any read model, leaving unknown what its code changes (UnknownScope: card costs, its own card's values for a later auto-play, or
+    /// all), where each command of a body read whole would act (its condition), else wherever the hook runs; a ShouldPlay's answer unknown where it's asked.
+    /// Null for a hook the simulator runs for no read model, or a pass whose answer isn't a true-or-false.
+    /// </summary>
+    private static HookProgram? UnknownWhereItActs(Translation reader, MethodInfo hook, HookProgram? read, GapOf? gap, string why)
+    {
+        if (!Enum.TryParse<HookName>(hook.Name, out var name)) return null;
+        if (hook.ReturnType.Name == "Boolean")
+            return name == HookName.ShouldPlay ? new HookProgram(name, Array.Empty<HookStep>()) { Returns = new HookUnknown(why) } : null;
+        if (!hook.ReturnType.Name.StartsWith("Task", StringComparison.Ordinal)) return null;
+        var scope = reader.ChangesOnly(hook);
+        IReadOnlyList<HookValue?> whens = gap == null && read is { Steps.Count: > 0 } && read.Steps.All(step => step.When != null)
+            ? read.Steps.Select(step => step.When).Distinct().ToList()
+            : new HookValue?[] { null };
+        return new HookProgram(name, whens.Select(when => (HookStep)new UnknownStep(why) { When = when, Scope = scope }).ToList());
+    }
 
     /// <summary>A card's reading of whether it acts in its owner's hand as the turn ends, where its HasTurnEndInHandEffect isn't a constant (decision #510).</summary>
     public const string ActsInHandReading = "(acts in hand)";
@@ -1726,6 +1773,55 @@ public static class HookReader
                 costs++;
             }
             return costs > 0;
+        }
+
+        /// <summary>
+        /// What a card's hook the engine doesn't run changes, from its instructions alone (decision #515), its own class's methods it calls followed: only card
+        /// costs (UnknownScope.Costs: every call that changes a game object is CardEnergyCost's, and it stores nothing: Midnight's AddThisCombat(-1) as a card is
+        /// exhausted); only its own card's values (UnknownScope.AutoPlays: a DynamicVar's value set, a store to its own fields, and no other change: Kingly Punch's
+        /// Damage as it's drawn); else anything (All, and for a body that commands anything).
+        /// </summary>
+        internal UnknownScope ChangesOnly(MethodInfo hook)
+        {
+            var costs = 0;
+            var values = 0;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            bool Walk(MethodBase method, int depth)
+            {
+                if (depth > 3 || !seen.Add(method.Name)) return true;
+                List<CodeOp> ops;
+                try { ops = _read(ProgramReader.BodyOf(method)); }
+                catch (InvalidOperationException) { return false; }
+                foreach (var instruction in ops)
+                {
+                    if (instruction.OpCode == System.Reflection.Emit.OpCodes.Stfld && instruction.Member is { } stored && !stored.DeclaringType.StartsWith('<') && !stored.Name.StartsWith('<'))
+                    {
+                        if (stored.DeclaringType != _type.Name) return false;
+                        values++;
+                        continue;
+                    }
+                    if (!instruction.IsCall || instruction.Member is not { Kind: CodeMemberKind.Method } call) continue;
+                    if (call.Namespace.StartsWith("MegaCrit.Sts2.Core.Commands", StringComparison.Ordinal) && ProgramReader.IsCommand(call)) return false;
+                    if (call.HasThis && call.Name.StartsWith("set_", StringComparison.Ordinal) && call.Namespace.StartsWith("MegaCrit", StringComparison.Ordinal))
+                    {
+                        if (call.DeclaringType == _type.Name || call.DeclaringType.EndsWith("Var", StringComparison.Ordinal)) { values++; continue; }
+                        return false;
+                    }
+                    // Its own class's method (Midnight's ReduceCostBy): what it changes is the hook's.
+                    if (call.HasThis && call.DeclaringType == _type.Name && !call.Name.StartsWith("get_", StringComparison.Ordinal)
+                        && _type.GetMethods(Declared).FirstOrDefault(candidate => candidate.Name == call.Name) is { } own)
+                    {
+                        if (!Walk(own, depth + 1)) return false;
+                        continue;
+                    }
+                    if (!ChangesAGameObject(call)) continue;
+                    if (call.DeclaringType != "CardEnergyCost") return false;
+                    costs++;
+                }
+                return true;
+            }
+            if (!Walk(hook, depth: 0)) return UnknownScope.All;
+            return costs > 0 && values == 0 ? UnknownScope.Costs : values > 0 && costs == 0 ? UnknownScope.AutoPlays : UnknownScope.All;
         }
 
         /// <summary>
