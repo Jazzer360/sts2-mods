@@ -585,10 +585,6 @@ public static class SimReaders
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> DebuffCache = new();
 
-    public static bool IsDebuff(Type powerType) => !typeof(ITemporaryPower).IsAssignableFrom(powerType) && IsDebuffType(powerType);
-
-    public static bool IsTemporaryDebuff(Type powerType) => typeof(ITemporaryPower).IsAssignableFrom(powerType) && IsDebuffType(powerType);
-
     /// <summary>
     /// The power is a debuff by type (PowerModel.Type), temporary ones included (Dark Shackles):
     /// what Artifact blocks (ArtifactPower.TryModifyPowerAmountReceived).

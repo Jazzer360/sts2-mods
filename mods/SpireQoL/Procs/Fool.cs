@@ -1,4 +1,3 @@
-using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using Sts2Mods.Core.Game;
@@ -8,24 +7,18 @@ using SpireQoL.Sim;
 namespace SpireQoL.Procs;
 
 /// <summary>
-/// The Fool's mechanics (game v0.113.0), read by name so the mod still runs on v0.111.0, which has none
-/// of these types (decision #32): arrows (ArrowCmd, PlayerCombatState.Arrows) and melodies (card tags Wah, Cho
-/// and Ki; MelodyCmd). Impaled is read from its code (decision #477).
+/// The Fool's arrows (game v0.113.0), read by name so the mod still runs on v0.111.0, which has none of these types
+/// (decision #32): ArrowCmd, PlayerCombatState.Arrows. Impaled is read from its code (decision #477), and so are the melodies
+/// (card tags Wah, Cho and Ki; MelodyCmd: HookReader).
 ///
 /// Arrows: a Shoot card shoots one of your available arrows with its attack (ArrowCmd.ShootArrowAtTarget);
 /// with none available it does nothing at all. The target is then Impaled by you (one ImpaledPower per
 /// applier, holding its arrows, HitCounter 3): each of your powered hits on it counts down, and at 0 an arrow
 /// is dislodged (back to you; Twine, Yah, Epic Retrieval react) and the counter resets to 3. Its death
 /// dislodges them all.
-///
-/// Melodies: a card tagged Wah, Cho or Ki. "Played this turn" counts finished plays (MelodyCmd.PlayedThisTurn,
-/// CardPlaysFinished; the current play is finished before AfterCardPlayed). "First this turn" compares started
-/// plays (MelodyCmd.IsFirstPlayThisTurn).
 /// </summary>
 internal static class Fool
 {
-    public static readonly SimCardTag[] MelodyTags = { SimCardTag.Wah, SimCardTag.Cho, SimCardTag.Ki };
-
     /// <summary>The card has the tag, matched by name (Sim.SimReaders.TagsOf: main's CardTag has no Wah, Cho, Ki or Shoot).</summary>
     public static bool HasTag(CardModel card, SimCardTag tag) => SimReaders.TagsOf(card).Contains(tag);
 
@@ -54,9 +47,6 @@ internal static class Fool
     /// Impaled and Explosive Arrows need one; with none the card does nothing at all).
     /// </summary>
     public static bool Shoots(CardModel card, Player me) => TriesShot(card) && ArrowsAvailable(me) > 0;
-
-
-    public static IEnumerable<SimCardTag> Melodies(CardModel card) => MelodyTags.Where(simCardTag => HasTag(card, simCardTag));
 
     /// <summary>Arrows you can shoot now (PlayerCombatState.AvailableArrowCount): beta only (decision #163); main has no arrows.</summary>
     [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -93,29 +83,4 @@ internal static class Fool
         }
         return null;
     }
-
-    /// <summary>You finished playing a card with this melody tag this turn (MelodyCmd.PlayedThisTurn).</summary>
-    public static bool PlayedThisTurn(Player me, SimCardTag tag) => Sts2State.CardsPlayedThisTurn(me).Any(card => HasTag(card, tag));
-
-    /// <summary>Melodies (Wah, Cho, Ki) you've finished playing this turn (MelodyCmd.MelodiesThisTurn).</summary>
-    public static int MelodiesThisTurn(Player me) => MelodyTags.Count(simCardTag => PlayedThisTurn(me, simCardTag));
-
-    /// <summary>A play with this tag has started this turn (so a new one isn't the first: MelodyCmd.IsFirstPlayThisTurn).</summary>
-    public static bool StartedThisTurn(Player me, SimCardTag tag)
-    {
-        var combat = Sts2State.Combat;
-        if (combat == null) return false;
-        try
-        {
-            return CombatManager.Instance.History.CardPlaysStarted
-                .Any(cardPlayStartedEntry => cardPlayStartedEntry.HappenedThisTurn(combat) && cardPlayStartedEntry.CardPlay.Player == me && HasTag(cardPlayStartedEntry.CardPlay.Card, tag));
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>Melodies this card plays first this turn (no play with that tag has started yet).</summary>
-    public static IEnumerable<SimCardTag> FirstMelodies(CardModel card, Player me) => Melodies(card).Where(simCardTag => !StartedThisTurn(me, simCardTag));
 }
