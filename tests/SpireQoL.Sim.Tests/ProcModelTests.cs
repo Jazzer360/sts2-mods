@@ -886,7 +886,8 @@ public class ProcModelTests
         var after = One(state, Play(Card("Bash"), target: 0, plays: 1, new ApplyPowerAction(PowerId.Vulnerable, Amount: 2) { Debuff = true }));
         Assert.Equal(4, after.Enemy(id: 0)!.Powers[PowerId.Vulnerable]);
         Assert.True(after.Fired.Has("UnsettlingLamp"));
-        Assert.Equal(0, after.You.Relics.DataOf(RelicId.UnsettlingLamp));
+        // Used up once the card's play is over (its read model's IsFinishedTriggering: decision #494).
+        Assert.Equal(1, SimEngine.FieldsOf(after, Who.You)[RelicId.UnsettlingLamp.Name + ".IsFinishedTriggering"]);
         // An enemy with Artifact doesn't set it off.
         state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Artifact, amount: 1);
         Assert.False(One(state, Play(Card("Bash"), target: 0, plays: 1, new ApplyPowerAction(PowerId.Vulnerable, Amount: 2) { Debuff = true })).Fired.Has("UnsettlingLamp"));

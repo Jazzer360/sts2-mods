@@ -64006,6 +64006,2651 @@
     "HelpsOwner": false
   },
   {
+    "Name": "UnsettlingLamp",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayed",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "UnsettlingLamp.AfterCardPlayed:000C",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "TriggeringCard"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "TriggeringCard"
+                    },
+                    "Right": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PlaySerial"
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.AfterCardPlayed:001A",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "IsFinishedTriggering"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "IsFinishedTriggering",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "UnsettlingLamp.AfterCardPlayed:000C",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "TriggeringCard"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "TriggeringCard"
+                    },
+                    "Right": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PlaySerial"
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.AfterCardPlayed:001A",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "IsFinishedTriggering"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforePowerAmountChanged",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "TriggeringCard",
+            "Value": {
+              "$kind": "HookFactValue",
+              "Fact": "PowerCardSource"
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "UnsettlingLamp.BeforePowerAmountChanged:0006",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "TriggeringCard"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "UnsettlingLamp.BeforePowerAmountChanged:0014",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "IsFinishedTriggering"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "UnsettlingLamp.BeforePowerAmountChanged:001E",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PowerCardSource"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "UnsettlingLamp.BeforePowerAmountChanged:0033",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "ApplierIsOwner"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "UnsettlingLamp.BeforePowerAmountChanged:0051",
+                      "Test": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookFactValue",
+                          "Fact": "SameSide",
+                          "Creature": {
+                            "Who": "PowerOwner",
+                            "PetOwner": false
+                          },
+                          "Other": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "UnsettlingLamp.BeforePowerAmountChanged:005F",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PowerVisible"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.BeforePowerAmountChanged:006F",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PowerDebuffAtAmount"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.BeforePowerAmountChanged:007D",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHasPower",
+                    "Of": "ArtifactPower",
+                    "Creature": {
+                      "Who": "PowerOwner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "KeepPowerStep",
+            "List": "DoubledPowers",
+            "Read": [
+              "AnticipatePower",
+              "ChoBarbsPower",
+              "CoordinatePower",
+              "CrushUnderPower",
+              "DarkShacklesPower",
+              "DyingStarPower",
+              "EnfeeblingTouchPower",
+              "FadePower",
+              "FeedingFrenzyPower",
+              "FlexPotionPower",
+              "FocusedStrikePower",
+              "HelicalDartPower",
+              "HotfixPower",
+              "HyperbeamFocusDownPower",
+              "ManglePower",
+              "MockTemporaryStrengthLossPower",
+              "MonarchsGazeStrengthDownPower",
+              "PiercingWailPower",
+              "ReptileTrinketPower",
+              "SetupStrikePower",
+              "ShacklingPotionPower",
+              "SpeedPotionPower",
+              "SynchronizePower"
+            ],
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "UnsettlingLamp.BeforePowerAmountChanged:0006",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "TriggeringCard"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "UnsettlingLamp.BeforePowerAmountChanged:0014",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "IsFinishedTriggering"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "UnsettlingLamp.BeforePowerAmountChanged:001E",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PowerCardSource"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "UnsettlingLamp.BeforePowerAmountChanged:0033",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "ApplierIsOwner"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "UnsettlingLamp.BeforePowerAmountChanged:0051",
+                      "Test": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookFactValue",
+                          "Fact": "SameSide",
+                          "Creature": {
+                            "Who": "PowerOwner",
+                            "PetOwner": false
+                          },
+                          "Other": {
+                            "Who": "Owner",
+                            "PetOwner": false
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "UnsettlingLamp.BeforePowerAmountChanged:005F",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PowerVisible"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.BeforePowerAmountChanged:006F",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PowerDebuffAtAmount"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.BeforePowerAmountChanged:007D",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHasPower",
+                    "Of": "ArtifactPower",
+                    "Creature": {
+                      "Who": "PowerOwner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ModifyPowerAmountGivenMultiplicative",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0006",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "TriggeringCard"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0006",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "TriggeringCard"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0016",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "TriggeringCard"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Equal",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "TriggeringCard"
+                        },
+                        "Right": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PowerCardSource"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0006",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "TriggeringCard"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0016",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "TriggeringCard"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Equal",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "TriggeringCard"
+                        },
+                        "Right": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PowerCardSource"
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0024",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "IsFinishedTriggering"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookTest",
+                      "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0006",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "TriggeringCard"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0016",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "TriggeringCard"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "TriggeringCard"
+                          },
+                          "Right": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PowerCardSource"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0024",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "IsFinishedTriggering"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0033",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Or",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Or",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Or",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "Or",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Or",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Or",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Or",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Or",
+                                        "Left": {
+                                          "$kind": "HookMath",
+                                          "Operation": "Or",
+                                          "Left": {
+                                            "$kind": "HookMath",
+                                            "Operation": "Or",
+                                            "Left": {
+                                              "$kind": "HookMath",
+                                              "Operation": "Or",
+                                              "Left": {
+                                                "$kind": "HookMath",
+                                                "Operation": "Or",
+                                                "Left": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "Or",
+                                                  "Left": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "Or",
+                                                    "Left": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "Or",
+                                                      "Left": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "Or",
+                                                        "Left": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "Or",
+                                                          "Left": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "Or",
+                                                            "Left": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "Or",
+                                                              "Left": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "And",
+                                                                "Left": {
+                                                                  "$kind": "HookMath",
+                                                                  "Operation": "NotEqual",
+                                                                  "Left": {
+                                                                    "$kind": "HookField",
+                                                                    "Field": "DoubledPowers#AnticipatePower"
+                                                                  },
+                                                                  "Right": {
+                                                                    "$kind": "HookConstant",
+                                                                    "Value": 0
+                                                                  }
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookFactValue",
+                                                                  "Fact": "PowerIs",
+                                                                  "Of": "DexterityPower"
+                                                                }
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "And",
+                                                                "Left": {
+                                                                  "$kind": "HookMath",
+                                                                  "Operation": "NotEqual",
+                                                                  "Left": {
+                                                                    "$kind": "HookField",
+                                                                    "Field": "DoubledPowers#ChoBarbsPower"
+                                                                  },
+                                                                  "Right": {
+                                                                    "$kind": "HookConstant",
+                                                                    "Value": 0
+                                                                  }
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookFactValue",
+                                                                  "Fact": "PowerIs",
+                                                                  "Of": "ThornsPower"
+                                                                }
+                                                              }
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "And",
+                                                              "Left": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "NotEqual",
+                                                                "Left": {
+                                                                  "$kind": "HookField",
+                                                                  "Field": "DoubledPowers#CoordinatePower"
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookConstant",
+                                                                  "Value": 0
+                                                                }
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookFactValue",
+                                                                "Fact": "PowerIs",
+                                                                "Of": "StrengthPower"
+                                                              }
+                                                            }
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "And",
+                                                            "Left": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "NotEqual",
+                                                              "Left": {
+                                                                "$kind": "HookField",
+                                                                "Field": "DoubledPowers#CrushUnderPower"
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookConstant",
+                                                                "Value": 0
+                                                              }
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookFactValue",
+                                                              "Fact": "PowerIs",
+                                                              "Of": "StrengthPower"
+                                                            }
+                                                          }
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "And",
+                                                          "Left": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "NotEqual",
+                                                            "Left": {
+                                                              "$kind": "HookField",
+                                                              "Field": "DoubledPowers#DarkShacklesPower"
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookConstant",
+                                                              "Value": 0
+                                                            }
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookFactValue",
+                                                            "Fact": "PowerIs",
+                                                            "Of": "StrengthPower"
+                                                          }
+                                                        }
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "And",
+                                                        "Left": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "NotEqual",
+                                                          "Left": {
+                                                            "$kind": "HookField",
+                                                            "Field": "DoubledPowers#DyingStarPower"
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookConstant",
+                                                            "Value": 0
+                                                          }
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookFactValue",
+                                                          "Fact": "PowerIs",
+                                                          "Of": "StrengthPower"
+                                                        }
+                                                      }
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "And",
+                                                      "Left": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "NotEqual",
+                                                        "Left": {
+                                                          "$kind": "HookField",
+                                                          "Field": "DoubledPowers#EnfeeblingTouchPower"
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookConstant",
+                                                          "Value": 0
+                                                        }
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookFactValue",
+                                                        "Fact": "PowerIs",
+                                                        "Of": "StrengthPower"
+                                                      }
+                                                    }
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "And",
+                                                    "Left": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "NotEqual",
+                                                      "Left": {
+                                                        "$kind": "HookField",
+                                                        "Field": "DoubledPowers#FadePower"
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookConstant",
+                                                        "Value": 0
+                                                      }
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookFactValue",
+                                                      "Fact": "PowerIs",
+                                                      "Of": "DexterityPower"
+                                                    }
+                                                  }
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "And",
+                                                  "Left": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "NotEqual",
+                                                    "Left": {
+                                                      "$kind": "HookField",
+                                                      "Field": "DoubledPowers#FeedingFrenzyPower"
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookConstant",
+                                                      "Value": 0
+                                                    }
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookFactValue",
+                                                    "Fact": "PowerIs",
+                                                    "Of": "StrengthPower"
+                                                  }
+                                                }
+                                              },
+                                              "Right": {
+                                                "$kind": "HookMath",
+                                                "Operation": "And",
+                                                "Left": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "NotEqual",
+                                                  "Left": {
+                                                    "$kind": "HookField",
+                                                    "Field": "DoubledPowers#FlexPotionPower"
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookConstant",
+                                                    "Value": 0
+                                                  }
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookFactValue",
+                                                  "Fact": "PowerIs",
+                                                  "Of": "StrengthPower"
+                                                }
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookMath",
+                                              "Operation": "And",
+                                              "Left": {
+                                                "$kind": "HookMath",
+                                                "Operation": "NotEqual",
+                                                "Left": {
+                                                  "$kind": "HookField",
+                                                  "Field": "DoubledPowers#FocusedStrikePower"
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookConstant",
+                                                  "Value": 0
+                                                }
+                                              },
+                                              "Right": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "PowerIs",
+                                                "Of": "FocusPower"
+                                              }
+                                            }
+                                          },
+                                          "Right": {
+                                            "$kind": "HookMath",
+                                            "Operation": "And",
+                                            "Left": {
+                                              "$kind": "HookMath",
+                                              "Operation": "NotEqual",
+                                              "Left": {
+                                                "$kind": "HookField",
+                                                "Field": "DoubledPowers#HelicalDartPower"
+                                              },
+                                              "Right": {
+                                                "$kind": "HookConstant",
+                                                "Value": 0
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookFactValue",
+                                              "Fact": "PowerIs",
+                                              "Of": "DexterityPower"
+                                            }
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookMath",
+                                          "Operation": "And",
+                                          "Left": {
+                                            "$kind": "HookMath",
+                                            "Operation": "NotEqual",
+                                            "Left": {
+                                              "$kind": "HookField",
+                                              "Field": "DoubledPowers#HotfixPower"
+                                            },
+                                            "Right": {
+                                              "$kind": "HookConstant",
+                                              "Value": 0
+                                            }
+                                          },
+                                          "Right": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "PowerIs",
+                                            "Of": "FocusPower"
+                                          }
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookMath",
+                                        "Operation": "And",
+                                        "Left": {
+                                          "$kind": "HookMath",
+                                          "Operation": "NotEqual",
+                                          "Left": {
+                                            "$kind": "HookField",
+                                            "Field": "DoubledPowers#HyperbeamFocusDownPower"
+                                          },
+                                          "Right": {
+                                            "$kind": "HookConstant",
+                                            "Value": 0
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PowerIs",
+                                          "Of": "FocusPower"
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "NotEqual",
+                                        "Left": {
+                                          "$kind": "HookField",
+                                          "Field": "DoubledPowers#ManglePower"
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 0
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PowerIs",
+                                        "Of": "StrengthPower"
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "NotEqual",
+                                      "Left": {
+                                        "$kind": "HookField",
+                                        "Field": "DoubledPowers#MockTemporaryStrengthLossPower"
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PowerIs",
+                                      "Of": "StrengthPower"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "NotEqual",
+                                    "Left": {
+                                      "$kind": "HookField",
+                                      "Field": "DoubledPowers#MonarchsGazeStrengthDownPower"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PowerIs",
+                                    "Of": "StrengthPower"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "NotEqual",
+                                  "Left": {
+                                    "$kind": "HookField",
+                                    "Field": "DoubledPowers#PiercingWailPower"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PowerIs",
+                                  "Of": "StrengthPower"
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "DoubledPowers#ReptileTrinketPower"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PowerIs",
+                                "Of": "StrengthPower"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "NotEqual",
+                              "Left": {
+                                "$kind": "HookField",
+                                "Field": "DoubledPowers#SetupStrikePower"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PowerIs",
+                              "Of": "StrengthPower"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "DoubledPowers#ShacklingPotionPower"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PowerIs",
+                            "Of": "StrengthPower"
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "DoubledPowers#SpeedPotionPower"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PowerIs",
+                          "Of": "DexterityPower"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "NotEqual",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "DoubledPowers#SynchronizePower"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookFactValue",
+                        "Fact": "PowerIs",
+                        "Of": "FocusPower"
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0006",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "TriggeringCard"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0016",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "TriggeringCard"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Equal",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "TriggeringCard"
+                            },
+                            "Right": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PowerCardSource"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0024",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "IsFinishedTriggering"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0033",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Or",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Or",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "Or",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Or",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Or",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Or",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Or",
+                                        "Left": {
+                                          "$kind": "HookMath",
+                                          "Operation": "Or",
+                                          "Left": {
+                                            "$kind": "HookMath",
+                                            "Operation": "Or",
+                                            "Left": {
+                                              "$kind": "HookMath",
+                                              "Operation": "Or",
+                                              "Left": {
+                                                "$kind": "HookMath",
+                                                "Operation": "Or",
+                                                "Left": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "Or",
+                                                  "Left": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "Or",
+                                                    "Left": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "Or",
+                                                      "Left": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "Or",
+                                                        "Left": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "Or",
+                                                          "Left": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "Or",
+                                                            "Left": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "Or",
+                                                              "Left": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "Or",
+                                                                "Left": {
+                                                                  "$kind": "HookMath",
+                                                                  "Operation": "Or",
+                                                                  "Left": {
+                                                                    "$kind": "HookMath",
+                                                                    "Operation": "And",
+                                                                    "Left": {
+                                                                      "$kind": "HookMath",
+                                                                      "Operation": "NotEqual",
+                                                                      "Left": {
+                                                                        "$kind": "HookField",
+                                                                        "Field": "DoubledPowers#AnticipatePower"
+                                                                      },
+                                                                      "Right": {
+                                                                        "$kind": "HookConstant",
+                                                                        "Value": 0
+                                                                      }
+                                                                    },
+                                                                    "Right": {
+                                                                      "$kind": "HookFactValue",
+                                                                      "Fact": "PowerIs",
+                                                                      "Of": "DexterityPower"
+                                                                    }
+                                                                  },
+                                                                  "Right": {
+                                                                    "$kind": "HookMath",
+                                                                    "Operation": "And",
+                                                                    "Left": {
+                                                                      "$kind": "HookMath",
+                                                                      "Operation": "NotEqual",
+                                                                      "Left": {
+                                                                        "$kind": "HookField",
+                                                                        "Field": "DoubledPowers#ChoBarbsPower"
+                                                                      },
+                                                                      "Right": {
+                                                                        "$kind": "HookConstant",
+                                                                        "Value": 0
+                                                                      }
+                                                                    },
+                                                                    "Right": {
+                                                                      "$kind": "HookFactValue",
+                                                                      "Fact": "PowerIs",
+                                                                      "Of": "ThornsPower"
+                                                                    }
+                                                                  }
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookMath",
+                                                                  "Operation": "And",
+                                                                  "Left": {
+                                                                    "$kind": "HookMath",
+                                                                    "Operation": "NotEqual",
+                                                                    "Left": {
+                                                                      "$kind": "HookField",
+                                                                      "Field": "DoubledPowers#CoordinatePower"
+                                                                    },
+                                                                    "Right": {
+                                                                      "$kind": "HookConstant",
+                                                                      "Value": 0
+                                                                    }
+                                                                  },
+                                                                  "Right": {
+                                                                    "$kind": "HookFactValue",
+                                                                    "Fact": "PowerIs",
+                                                                    "Of": "StrengthPower"
+                                                                  }
+                                                                }
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "And",
+                                                                "Left": {
+                                                                  "$kind": "HookMath",
+                                                                  "Operation": "NotEqual",
+                                                                  "Left": {
+                                                                    "$kind": "HookField",
+                                                                    "Field": "DoubledPowers#CrushUnderPower"
+                                                                  },
+                                                                  "Right": {
+                                                                    "$kind": "HookConstant",
+                                                                    "Value": 0
+                                                                  }
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookFactValue",
+                                                                  "Fact": "PowerIs",
+                                                                  "Of": "StrengthPower"
+                                                                }
+                                                              }
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "And",
+                                                              "Left": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "NotEqual",
+                                                                "Left": {
+                                                                  "$kind": "HookField",
+                                                                  "Field": "DoubledPowers#DarkShacklesPower"
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookConstant",
+                                                                  "Value": 0
+                                                                }
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookFactValue",
+                                                                "Fact": "PowerIs",
+                                                                "Of": "StrengthPower"
+                                                              }
+                                                            }
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "And",
+                                                            "Left": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "NotEqual",
+                                                              "Left": {
+                                                                "$kind": "HookField",
+                                                                "Field": "DoubledPowers#DyingStarPower"
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookConstant",
+                                                                "Value": 0
+                                                              }
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookFactValue",
+                                                              "Fact": "PowerIs",
+                                                              "Of": "StrengthPower"
+                                                            }
+                                                          }
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "And",
+                                                          "Left": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "NotEqual",
+                                                            "Left": {
+                                                              "$kind": "HookField",
+                                                              "Field": "DoubledPowers#EnfeeblingTouchPower"
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookConstant",
+                                                              "Value": 0
+                                                            }
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookFactValue",
+                                                            "Fact": "PowerIs",
+                                                            "Of": "StrengthPower"
+                                                          }
+                                                        }
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "And",
+                                                        "Left": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "NotEqual",
+                                                          "Left": {
+                                                            "$kind": "HookField",
+                                                            "Field": "DoubledPowers#FadePower"
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookConstant",
+                                                            "Value": 0
+                                                          }
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookFactValue",
+                                                          "Fact": "PowerIs",
+                                                          "Of": "DexterityPower"
+                                                        }
+                                                      }
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "And",
+                                                      "Left": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "NotEqual",
+                                                        "Left": {
+                                                          "$kind": "HookField",
+                                                          "Field": "DoubledPowers#FeedingFrenzyPower"
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookConstant",
+                                                          "Value": 0
+                                                        }
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookFactValue",
+                                                        "Fact": "PowerIs",
+                                                        "Of": "StrengthPower"
+                                                      }
+                                                    }
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "And",
+                                                    "Left": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "NotEqual",
+                                                      "Left": {
+                                                        "$kind": "HookField",
+                                                        "Field": "DoubledPowers#FlexPotionPower"
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookConstant",
+                                                        "Value": 0
+                                                      }
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookFactValue",
+                                                      "Fact": "PowerIs",
+                                                      "Of": "StrengthPower"
+                                                    }
+                                                  }
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "And",
+                                                  "Left": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "NotEqual",
+                                                    "Left": {
+                                                      "$kind": "HookField",
+                                                      "Field": "DoubledPowers#FocusedStrikePower"
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookConstant",
+                                                      "Value": 0
+                                                    }
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookFactValue",
+                                                    "Fact": "PowerIs",
+                                                    "Of": "FocusPower"
+                                                  }
+                                                }
+                                              },
+                                              "Right": {
+                                                "$kind": "HookMath",
+                                                "Operation": "And",
+                                                "Left": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "NotEqual",
+                                                  "Left": {
+                                                    "$kind": "HookField",
+                                                    "Field": "DoubledPowers#HelicalDartPower"
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookConstant",
+                                                    "Value": 0
+                                                  }
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookFactValue",
+                                                  "Fact": "PowerIs",
+                                                  "Of": "DexterityPower"
+                                                }
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookMath",
+                                              "Operation": "And",
+                                              "Left": {
+                                                "$kind": "HookMath",
+                                                "Operation": "NotEqual",
+                                                "Left": {
+                                                  "$kind": "HookField",
+                                                  "Field": "DoubledPowers#HotfixPower"
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookConstant",
+                                                  "Value": 0
+                                                }
+                                              },
+                                              "Right": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "PowerIs",
+                                                "Of": "FocusPower"
+                                              }
+                                            }
+                                          },
+                                          "Right": {
+                                            "$kind": "HookMath",
+                                            "Operation": "And",
+                                            "Left": {
+                                              "$kind": "HookMath",
+                                              "Operation": "NotEqual",
+                                              "Left": {
+                                                "$kind": "HookField",
+                                                "Field": "DoubledPowers#HyperbeamFocusDownPower"
+                                              },
+                                              "Right": {
+                                                "$kind": "HookConstant",
+                                                "Value": 0
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookFactValue",
+                                              "Fact": "PowerIs",
+                                              "Of": "FocusPower"
+                                            }
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookMath",
+                                          "Operation": "And",
+                                          "Left": {
+                                            "$kind": "HookMath",
+                                            "Operation": "NotEqual",
+                                            "Left": {
+                                              "$kind": "HookField",
+                                              "Field": "DoubledPowers#ManglePower"
+                                            },
+                                            "Right": {
+                                              "$kind": "HookConstant",
+                                              "Value": 0
+                                            }
+                                          },
+                                          "Right": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "PowerIs",
+                                            "Of": "StrengthPower"
+                                          }
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookMath",
+                                        "Operation": "And",
+                                        "Left": {
+                                          "$kind": "HookMath",
+                                          "Operation": "NotEqual",
+                                          "Left": {
+                                            "$kind": "HookField",
+                                            "Field": "DoubledPowers#MockTemporaryStrengthLossPower"
+                                          },
+                                          "Right": {
+                                            "$kind": "HookConstant",
+                                            "Value": 0
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PowerIs",
+                                          "Of": "StrengthPower"
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "NotEqual",
+                                        "Left": {
+                                          "$kind": "HookField",
+                                          "Field": "DoubledPowers#MonarchsGazeStrengthDownPower"
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 0
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PowerIs",
+                                        "Of": "StrengthPower"
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "NotEqual",
+                                      "Left": {
+                                        "$kind": "HookField",
+                                        "Field": "DoubledPowers#PiercingWailPower"
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PowerIs",
+                                      "Of": "StrengthPower"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "NotEqual",
+                                    "Left": {
+                                      "$kind": "HookField",
+                                      "Field": "DoubledPowers#ReptileTrinketPower"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PowerIs",
+                                    "Of": "StrengthPower"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "NotEqual",
+                                  "Left": {
+                                    "$kind": "HookField",
+                                    "Field": "DoubledPowers#SetupStrikePower"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PowerIs",
+                                  "Of": "StrengthPower"
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "DoubledPowers#ShacklingPotionPower"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PowerIs",
+                                "Of": "StrengthPower"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "NotEqual",
+                              "Left": {
+                                "$kind": "HookField",
+                                "Field": "DoubledPowers#SpeedPotionPower"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PowerIs",
+                              "Of": "DexterityPower"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "DoubledPowers#SynchronizePower"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PowerIs",
+                            "Of": "FocusPower"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0043",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PowerDebuffAtAmount"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0006",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "TriggeringCard"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0016",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "TriggeringCard"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Equal",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "TriggeringCard"
+                            },
+                            "Right": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PowerCardSource"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0024",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "IsFinishedTriggering"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0033",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Or",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Or",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "Or",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Or",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Or",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Or",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "Or",
+                                        "Left": {
+                                          "$kind": "HookMath",
+                                          "Operation": "Or",
+                                          "Left": {
+                                            "$kind": "HookMath",
+                                            "Operation": "Or",
+                                            "Left": {
+                                              "$kind": "HookMath",
+                                              "Operation": "Or",
+                                              "Left": {
+                                                "$kind": "HookMath",
+                                                "Operation": "Or",
+                                                "Left": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "Or",
+                                                  "Left": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "Or",
+                                                    "Left": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "Or",
+                                                      "Left": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "Or",
+                                                        "Left": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "Or",
+                                                          "Left": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "Or",
+                                                            "Left": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "Or",
+                                                              "Left": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "Or",
+                                                                "Left": {
+                                                                  "$kind": "HookMath",
+                                                                  "Operation": "Or",
+                                                                  "Left": {
+                                                                    "$kind": "HookMath",
+                                                                    "Operation": "And",
+                                                                    "Left": {
+                                                                      "$kind": "HookMath",
+                                                                      "Operation": "NotEqual",
+                                                                      "Left": {
+                                                                        "$kind": "HookField",
+                                                                        "Field": "DoubledPowers#AnticipatePower"
+                                                                      },
+                                                                      "Right": {
+                                                                        "$kind": "HookConstant",
+                                                                        "Value": 0
+                                                                      }
+                                                                    },
+                                                                    "Right": {
+                                                                      "$kind": "HookFactValue",
+                                                                      "Fact": "PowerIs",
+                                                                      "Of": "DexterityPower"
+                                                                    }
+                                                                  },
+                                                                  "Right": {
+                                                                    "$kind": "HookMath",
+                                                                    "Operation": "And",
+                                                                    "Left": {
+                                                                      "$kind": "HookMath",
+                                                                      "Operation": "NotEqual",
+                                                                      "Left": {
+                                                                        "$kind": "HookField",
+                                                                        "Field": "DoubledPowers#ChoBarbsPower"
+                                                                      },
+                                                                      "Right": {
+                                                                        "$kind": "HookConstant",
+                                                                        "Value": 0
+                                                                      }
+                                                                    },
+                                                                    "Right": {
+                                                                      "$kind": "HookFactValue",
+                                                                      "Fact": "PowerIs",
+                                                                      "Of": "ThornsPower"
+                                                                    }
+                                                                  }
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookMath",
+                                                                  "Operation": "And",
+                                                                  "Left": {
+                                                                    "$kind": "HookMath",
+                                                                    "Operation": "NotEqual",
+                                                                    "Left": {
+                                                                      "$kind": "HookField",
+                                                                      "Field": "DoubledPowers#CoordinatePower"
+                                                                    },
+                                                                    "Right": {
+                                                                      "$kind": "HookConstant",
+                                                                      "Value": 0
+                                                                    }
+                                                                  },
+                                                                  "Right": {
+                                                                    "$kind": "HookFactValue",
+                                                                    "Fact": "PowerIs",
+                                                                    "Of": "StrengthPower"
+                                                                  }
+                                                                }
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "And",
+                                                                "Left": {
+                                                                  "$kind": "HookMath",
+                                                                  "Operation": "NotEqual",
+                                                                  "Left": {
+                                                                    "$kind": "HookField",
+                                                                    "Field": "DoubledPowers#CrushUnderPower"
+                                                                  },
+                                                                  "Right": {
+                                                                    "$kind": "HookConstant",
+                                                                    "Value": 0
+                                                                  }
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookFactValue",
+                                                                  "Fact": "PowerIs",
+                                                                  "Of": "StrengthPower"
+                                                                }
+                                                              }
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "And",
+                                                              "Left": {
+                                                                "$kind": "HookMath",
+                                                                "Operation": "NotEqual",
+                                                                "Left": {
+                                                                  "$kind": "HookField",
+                                                                  "Field": "DoubledPowers#DarkShacklesPower"
+                                                                },
+                                                                "Right": {
+                                                                  "$kind": "HookConstant",
+                                                                  "Value": 0
+                                                                }
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookFactValue",
+                                                                "Fact": "PowerIs",
+                                                                "Of": "StrengthPower"
+                                                              }
+                                                            }
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "And",
+                                                            "Left": {
+                                                              "$kind": "HookMath",
+                                                              "Operation": "NotEqual",
+                                                              "Left": {
+                                                                "$kind": "HookField",
+                                                                "Field": "DoubledPowers#DyingStarPower"
+                                                              },
+                                                              "Right": {
+                                                                "$kind": "HookConstant",
+                                                                "Value": 0
+                                                              }
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookFactValue",
+                                                              "Fact": "PowerIs",
+                                                              "Of": "StrengthPower"
+                                                            }
+                                                          }
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "And",
+                                                          "Left": {
+                                                            "$kind": "HookMath",
+                                                            "Operation": "NotEqual",
+                                                            "Left": {
+                                                              "$kind": "HookField",
+                                                              "Field": "DoubledPowers#EnfeeblingTouchPower"
+                                                            },
+                                                            "Right": {
+                                                              "$kind": "HookConstant",
+                                                              "Value": 0
+                                                            }
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookFactValue",
+                                                            "Fact": "PowerIs",
+                                                            "Of": "StrengthPower"
+                                                          }
+                                                        }
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "And",
+                                                        "Left": {
+                                                          "$kind": "HookMath",
+                                                          "Operation": "NotEqual",
+                                                          "Left": {
+                                                            "$kind": "HookField",
+                                                            "Field": "DoubledPowers#FadePower"
+                                                          },
+                                                          "Right": {
+                                                            "$kind": "HookConstant",
+                                                            "Value": 0
+                                                          }
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookFactValue",
+                                                          "Fact": "PowerIs",
+                                                          "Of": "DexterityPower"
+                                                        }
+                                                      }
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "And",
+                                                      "Left": {
+                                                        "$kind": "HookMath",
+                                                        "Operation": "NotEqual",
+                                                        "Left": {
+                                                          "$kind": "HookField",
+                                                          "Field": "DoubledPowers#FeedingFrenzyPower"
+                                                        },
+                                                        "Right": {
+                                                          "$kind": "HookConstant",
+                                                          "Value": 0
+                                                        }
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookFactValue",
+                                                        "Fact": "PowerIs",
+                                                        "Of": "StrengthPower"
+                                                      }
+                                                    }
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "And",
+                                                    "Left": {
+                                                      "$kind": "HookMath",
+                                                      "Operation": "NotEqual",
+                                                      "Left": {
+                                                        "$kind": "HookField",
+                                                        "Field": "DoubledPowers#FlexPotionPower"
+                                                      },
+                                                      "Right": {
+                                                        "$kind": "HookConstant",
+                                                        "Value": 0
+                                                      }
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookFactValue",
+                                                      "Fact": "PowerIs",
+                                                      "Of": "StrengthPower"
+                                                    }
+                                                  }
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "And",
+                                                  "Left": {
+                                                    "$kind": "HookMath",
+                                                    "Operation": "NotEqual",
+                                                    "Left": {
+                                                      "$kind": "HookField",
+                                                      "Field": "DoubledPowers#FocusedStrikePower"
+                                                    },
+                                                    "Right": {
+                                                      "$kind": "HookConstant",
+                                                      "Value": 0
+                                                    }
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookFactValue",
+                                                    "Fact": "PowerIs",
+                                                    "Of": "FocusPower"
+                                                  }
+                                                }
+                                              },
+                                              "Right": {
+                                                "$kind": "HookMath",
+                                                "Operation": "And",
+                                                "Left": {
+                                                  "$kind": "HookMath",
+                                                  "Operation": "NotEqual",
+                                                  "Left": {
+                                                    "$kind": "HookField",
+                                                    "Field": "DoubledPowers#HelicalDartPower"
+                                                  },
+                                                  "Right": {
+                                                    "$kind": "HookConstant",
+                                                    "Value": 0
+                                                  }
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookFactValue",
+                                                  "Fact": "PowerIs",
+                                                  "Of": "DexterityPower"
+                                                }
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookMath",
+                                              "Operation": "And",
+                                              "Left": {
+                                                "$kind": "HookMath",
+                                                "Operation": "NotEqual",
+                                                "Left": {
+                                                  "$kind": "HookField",
+                                                  "Field": "DoubledPowers#HotfixPower"
+                                                },
+                                                "Right": {
+                                                  "$kind": "HookConstant",
+                                                  "Value": 0
+                                                }
+                                              },
+                                              "Right": {
+                                                "$kind": "HookFactValue",
+                                                "Fact": "PowerIs",
+                                                "Of": "FocusPower"
+                                              }
+                                            }
+                                          },
+                                          "Right": {
+                                            "$kind": "HookMath",
+                                            "Operation": "And",
+                                            "Left": {
+                                              "$kind": "HookMath",
+                                              "Operation": "NotEqual",
+                                              "Left": {
+                                                "$kind": "HookField",
+                                                "Field": "DoubledPowers#HyperbeamFocusDownPower"
+                                              },
+                                              "Right": {
+                                                "$kind": "HookConstant",
+                                                "Value": 0
+                                              }
+                                            },
+                                            "Right": {
+                                              "$kind": "HookFactValue",
+                                              "Fact": "PowerIs",
+                                              "Of": "FocusPower"
+                                            }
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookMath",
+                                          "Operation": "And",
+                                          "Left": {
+                                            "$kind": "HookMath",
+                                            "Operation": "NotEqual",
+                                            "Left": {
+                                              "$kind": "HookField",
+                                              "Field": "DoubledPowers#ManglePower"
+                                            },
+                                            "Right": {
+                                              "$kind": "HookConstant",
+                                              "Value": 0
+                                            }
+                                          },
+                                          "Right": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "PowerIs",
+                                            "Of": "StrengthPower"
+                                          }
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookMath",
+                                        "Operation": "And",
+                                        "Left": {
+                                          "$kind": "HookMath",
+                                          "Operation": "NotEqual",
+                                          "Left": {
+                                            "$kind": "HookField",
+                                            "Field": "DoubledPowers#MockTemporaryStrengthLossPower"
+                                          },
+                                          "Right": {
+                                            "$kind": "HookConstant",
+                                            "Value": 0
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "PowerIs",
+                                          "Of": "StrengthPower"
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "NotEqual",
+                                        "Left": {
+                                          "$kind": "HookField",
+                                          "Field": "DoubledPowers#MonarchsGazeStrengthDownPower"
+                                        },
+                                        "Right": {
+                                          "$kind": "HookConstant",
+                                          "Value": 0
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PowerIs",
+                                        "Of": "StrengthPower"
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "NotEqual",
+                                      "Left": {
+                                        "$kind": "HookField",
+                                        "Field": "DoubledPowers#PiercingWailPower"
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PowerIs",
+                                      "Of": "StrengthPower"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "NotEqual",
+                                    "Left": {
+                                      "$kind": "HookField",
+                                      "Field": "DoubledPowers#ReptileTrinketPower"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PowerIs",
+                                    "Of": "StrengthPower"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "NotEqual",
+                                  "Left": {
+                                    "$kind": "HookField",
+                                    "Field": "DoubledPowers#SetupStrikePower"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PowerIs",
+                                  "Of": "StrengthPower"
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookField",
+                                  "Field": "DoubledPowers#ShacklingPotionPower"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PowerIs",
+                                "Of": "StrengthPower"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "NotEqual",
+                              "Left": {
+                                "$kind": "HookField",
+                                "Field": "DoubledPowers#SpeedPotionPower"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PowerIs",
+                              "Of": "DexterityPower"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "DoubledPowers#SynchronizePower"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PowerIs",
+                            "Of": "FocusPower"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "UnsettlingLamp.ModifyPowerAmountGivenMultiplicative:0043",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PowerDebuffAtAmount"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 2
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "Tab": "Trigger",
+    "HelpsOwner": false,
+    "TermActs": true
+  },
+  {
     "Name": "Vambrace",
     "Kind": "Relic",
     "Hooks": [

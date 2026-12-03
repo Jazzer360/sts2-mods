@@ -1,7 +1,6 @@
 using System.Reflection;
 using MegaCrit.Sts2.Core.Commands.Builders;
 using MegaCrit.Sts2.Core.Entities.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -109,17 +108,8 @@ public static class SimReaders
         {
             if (relic.IsMelted) continue;
             var name = relic.GetType().Name;
-            int amount = 0, data = 0;
-            switch (name)
-            {
-                case nameof(UnsettlingLamp):
-                    data = Sts2State.Private<object?>(relic, "TriggeringCard", fallback: null) == null && !Sts2State.Private(relic, "IsFinishedTriggering", fallback: true) ? (int)RelicUse.Armed : 0;
-                    break;
-                default:
-                    amount = Math.Max(0, relic.DisplayAmount);
-                    data = Features.RelicCountersFeature.IsArmed(relic) ? (int)RelicUse.Armed : 0;
-                    break;
-            }
+            var amount = Math.Max(0, relic.DisplayAmount);
+            var data = Features.RelicCountersFeature.IsArmed(relic) ? (int)RelicUse.Armed : 0;
             set = set.With(new RelicId(name), amount, data);
         }
         return set;
@@ -531,12 +521,24 @@ public static class SimReaders
     /// its own values its code stores ("Var.CardsLeft": DynamicVars["CardsLeft"]).
     /// </summary>
     private static object? FieldOf(AbstractModel model, string field) =>
-        field.StartsWith(Procs.Programs.ProgramReader.OwnDataPrefix, StringComparison.Ordinal)
+        // How many powers of a class a list of its own holds (decision #494: "DoubledPowers#PiercingWailPower", KeepPowerStep's count).
+        field.IndexOf('#', StringComparison.Ordinal) is var mark and > 0 ? (object?)KeptOfClass(Sts2State.Private<object?>(model, field[..mark], fallback: null) as IList<PowerModel>, field.AsSpan(mark + 1))
+        : field.StartsWith(Procs.Programs.ProgramReader.OwnDataPrefix, StringComparison.Ordinal)
             ? Sts2State.Private<object?>(model, "_internalData", fallback: null) is { } data ? DataPath(data, field[Procs.Programs.ProgramReader.OwnDataPrefix.Length..]) : null
             : field.StartsWith(HookReader.VarFieldPrefix, StringComparison.Ordinal) ? Sts2State.Var(model, field[HookReader.VarFieldPrefix.Length..])
             // What a member of its own names ("AffectedCardPlay.Player": the player of the card play it keeps), read in turn.
             : field.Contains('.', StringComparison.Ordinal) ? DataPath(model, field)
             : Sts2State.Private<object?>(model, field, fallback: null);
+
+    /// <summary>The powers of a class a list holds (by index: no enumerator), 0 for no list.</summary>
+    private static int KeptOfClass(IList<PowerModel>? kept, ReadOnlySpan<char> powerClass)
+    {
+        var count = 0;
+        if (kept == null) return count;
+        for (var i = 0; i < kept.Count; i++)
+            if (powerClass.SequenceEqual(kept[i].GetType().Name)) count++;
+        return count;
+    }
 
     /// <summary>
     /// What a kept attack's field names in the simulator when the game's attack is under way as the state is read (Data.commandToModify set): there,

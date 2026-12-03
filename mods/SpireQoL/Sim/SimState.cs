@@ -1494,6 +1494,12 @@ public sealed class SimState
     internal bool IndirectNow;
     /// <summary>The card event being told is an Ethereal card its owner's turn end exhausts (AfterCardExhausted's causedByEthereal: HookFact.CausedByEthereal).</summary>
     internal bool EtherealNow;
+    /// <summary>
+    /// The card a power application being worked out names as its cardSource (PowerCmd.Apply's: decision #494), as the identity of its card play
+    /// (SimCardPlay.Serial), 0 for none: set by SimEngine.ApplyPower while Hook.BeforePowerAmountChanged and Hook.ModifyPowerAmountGiven's passes run
+    /// (HookFact.PowerCardSource), 0 between steps.
+    /// </summary>
+    internal int PowerCardSource;
 
     /// <summary>The card play being resolved (its hooks and actions read it), and the attack in progress (Vigor, Aim...).</summary>
     internal SimCardPlay? CurrentPlay;

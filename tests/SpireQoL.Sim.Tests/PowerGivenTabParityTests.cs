@@ -97,6 +97,8 @@ public class PowerGivenTabParityTests
             if (random.Next(2) == 0) relics.Reverse();
             foreach (var relic in relics)
                 who.Relics = relic == RelicId.SneckoSkull ? who.Relics.With(relic, 1) : who.Relics.With(relic, 0, random.Next(3) != 0 ? (int)RelicUse.Armed : 0);
+            // A used Lamp is its read model's IsFinishedTriggering (decision #494), as the hand-written model's armed bit cleared was.
+            if (who.Relics.Has(RelicId.UnsettlingLamp) && who.Relics.DataOf(RelicId.UnsettlingLamp) == 0) SimEngine.SetField(state, player, RelicId.UnsettlingLamp.Name + ".IsFinishedTriggering", 1);
         }
         var owner = state.Teammates.Count > 0 && random.Next(4) == 0 ? Who.Teammate(0) : Who.You;
         var target = random.Next(enemies);

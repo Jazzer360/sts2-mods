@@ -4,9 +4,9 @@
 ## Powers and relics
 
 beta powers: 303 classes, 272 with hooks; read from code 241, hand-written 8, neither 42 (each by its first gap: Snapshots/hook-readings.txt)
-beta relics: 316 classes, 310 with hooks; read from code 139, hand-written 2, neither 169 (each by its first gap: Snapshots/hook-readings.txt)
+beta relics: 316 classes, 310 with hooks; read from code 140, hand-written 1, neither 169 (each by its first gap: Snapshots/hook-readings.txt)
 main powers: 265 classes, 235 with hooks; read from code 207, hand-written 8, neither 39 (each by its first gap: Snapshots/hook-readings.txt)
-main relics: 299 classes, 293 with hooks; read from code 126, hand-written 2, neither 165 (each by its first gap: Snapshots/hook-readings.txt)
+main relics: 299 classes, 293 with hooks; read from code 127, hand-written 1, neither 165 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
 
@@ -125,7 +125,6 @@ PlasmaOrb (both; read from its code (ReadModel); OrbKind.Plasma; ledger: covered
 
 ## The adapter's per-class readings and name gates (what a read model's own fields and values would replace)
 
-SimReaders.Relics: UnsettlingLamp: hand-written; reads its own field TriggeringCard, its own field IsFinishedTriggering, the game's DisplayAmount: needs more than its own fields and values
 name gate: AccelerantPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: ArtifactPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: a gate its reading could replace
 name gate: ChainsOfBindingPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
@@ -151,8 +150,8 @@ name gate: ThornsPower in Sim/Adapter/SimAdapter.cs: read from code: a gate its 
 a potion's chosen target (OnUse's target, as a card play's): 29 classes, 28 alone: Ambergris (potion)*, BeetleJuice (potion)*, BlockPotion (potion)*, BloodPotion (potion)*, DexterityPotion (potion)*, FairyInABottle (potion), FirePotion (potion)*, FlexPotion (potion)*, Fortifier (potion)*, FruitJuice (potion)*, FyshOil (potion)*, GhostInAJar (potion)*, GigantificationPotion (potion)*, HeartOfIron (potion)*, LiquidBronze (potion)*, LuckyTonic (potion)*, MazalethsGift (potion)*, PoisonPotion (potion)*, PotionOfDoom (potion)*, PotionShapedRock (potion)*, PowderedDemise (potion)*, PrecisionPotion (potion)*, RegenPotion (potion)*, ShipInABottle (potion)*, SpeedPotion (potion)*, StableSerum (potion)*, StrengthPotion (potion)*, VulnerablePotion (potion)*, WeakPotion (potion)*
 commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn): 11 classes, 10 alone: SwordSagePower, AttackPotion (potion)*, BottledSong (potion)*, ColorlessPotion (potion)*, LiquidMemories (potion)*, OrobicAcid (potion)*, PowerPotion (potion)*, SkillPotion (potion)*, SneckoOil (potion)*, SoldiersStew (potion)*, TouchOfInsanity (potion)*
 a command on another creature (the players, a card's owner, a roll's list): 8 classes, 8 alone: Clarity (potion)*, CureAll (potion)*, DistilledChaos (potion)*, Duplicator (potion)*, EnergyPotion (potion)*, FocusPotion (potion)*, RadiantTincture (potion)*, SwiftPotion (potion)*
-a loop over items (creatures, cards): 6 classes, 6 alone: PossessSpeedPower*, PossessStrengthPower*, BlessingOfTheForge (potion)*, CosmicConcoction (potion)*, EntropicBrew (potion)*, GlowwaterPotion (potion)*
-its own data: a card or a play kept, a field used directly: 5 classes, 3 alone: DampenPower*, ImitationLearningPower*, SandpitPower, UnsettlingLamp, Ashwater (potion)*
+a loop over items (creatures, cards): 6 classes, 4 alone: PossessSpeedPower, PossessStrengthPower, BlessingOfTheForge (potion)*, CosmicConcoction (potion)*, EntropicBrew (potion)*, GlowwaterPotion (potion)*
+its own data: a card or a play kept, a field used directly: 6 classes, 3 alone: DampenPower*, ImitationLearningPower*, PossessSpeedPower, PossessStrengthPower, SandpitPower, Ashwater (potion)*
 commands: a card made (AddGeneratedCardToCombat, a made card): 3 classes, 3 alone: CrystallineEuphoria (potion)*, CunningPotion (potion)*, PotOfGhouls (potion)*
 the engine runs no read enchantment (its bodies read whole but for that): 3 classes, 3 alone: Clone (enchantment)*, Imbued (enchantment)*, Slither (enchantment)*
 the engine runs no read potion (its bodies read whole but for that): 3 classes, 3 alone: ExplosiveAmpoule (potion)*, PotionOfBinding (potion)*, ShacklingPotion (potion)*
@@ -169,4 +168,3 @@ read whole: a parity proof (its hand-written model does more than its hooks: a t
 a model's own method (its body read where it's called): 1 classes, 0 alone: FairyInABottle (potion)
 hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower
 hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...): 1 classes, 0 alone: SandpitPower
-queries: the card's facts (its pile, tags, keywords, class; an auto-play; an Ethereal exhaust): 1 classes, 0 alone: UnsettlingLamp

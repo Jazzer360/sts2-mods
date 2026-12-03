@@ -392,6 +392,7 @@ public static partial class ReadModels
         PowerId.Tyranny.Name,
         PowerId.Underworld.Name,
         PowerId.Unmovable.Name,
+        RelicId.UnsettlingLamp.Name,
         RelicId.Vambrace.Name,
         PowerId.Veilpiercer.Name,
         RelicId.VelvetChoker.Name,

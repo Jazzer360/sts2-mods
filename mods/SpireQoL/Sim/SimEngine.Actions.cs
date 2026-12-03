@@ -1413,17 +1413,29 @@ public static partial class SimEngine
     /// of one already there isn't (PowerCmd.ModifyAmount). One already there that the change leaves at 0 (or below, for a power that can't go below
     /// 0) goes (PowerModel.ShouldRemoveDueToAmount, its AllowNegative read from its code).
     /// </summary>
-    internal static bool ApplyPower(SimState state, int applier, int target, PowerId power, int amount, bool debuff, out int landed)
+    internal static bool ApplyPower(SimState state, int applier, int target, PowerId power, int amount, bool debuff, out int landed) =>
+        ApplyPower(state, applier, target, power, amount, debuff, out landed, cardSource: 0);
+
+    /// <summary>
+    /// PowerCmd.Apply, as <see cref="ApplyPower(SimState, int, int, PowerId, int, bool, out int)"/>, with the card the application names as its cardSource
+    /// (decision #494: <paramref name="cardSource"/>, its card play's identity, 0 for none): a card's own step names its card (and a temporary power's
+    /// inner application, which the simulator lands as the step's, passes it on); every model's hook names none (the game's hooks pass null). The amount's
+    /// hooks (BeforePowerAmountChanged, ModifyPowerAmountGiven's passes) read it (SimState.PowerCardSource).
+    /// </summary>
+    internal static bool ApplyPower(SimState state, int applier, int target, PowerId power, int amount, bool debuff, out int landed, int cardSource)
     {
         landed = 0;
         if (amount == 0) return false;
         // Creature.CanReceivePowers: every listener's ShouldAllowHitting of the target (Die For You and Wuppy's Loyalty, read from their code: a
         // dead creature receives none, as a pet killed by the hit Monarch's Gaze is told of).
         if (!CanReceivePowers(state, target)) return false;
+        var outerCardSource = state.PowerCardSource;
+        state.PowerCardSource = cardSource;
         // Hook.BeforePowerAmountChanged, before the amount's passes: every listener (a new instance isn't on its target yet, so it isn't told of itself).
         foreach (var (model, owner) in Listeners(state))
             if (model.Overrides(nameof(SimModel.BeforePowerAmountChanged))) model.BeforePowerAmountChanged(state, owner, power, amount, target, applier);
         amount = AmountGiven(state, applier, target, power, amount, debuff);
+        state.PowerCardSource = outerCardSource;
         amount = AmountReceived(state, applier, target, power, amount, debuff);
         if (amount == 0) return false;
         var powers = PowersOf(state, target);
@@ -1545,6 +1557,12 @@ public static partial class SimEngine
         if (ApplyPower(state, applier, target, power, amount, debuff, out var landed)) state.PendingPowers = state.PendingPowers.Add(new PendingPower(power, landed, applier, target, debuff));
     }
 
+    /// <summary>
+    /// The cardSource a card's own power application names (decision #494): the card played, as its card play's identity (the card's OnPlay, its
+    /// enchantment's and its affliction's commands pass it: PowerCmd.Apply(..., this), Inky's base.Card); 0 outside a card play.
+    /// </summary>
+    private static int CardSourceOf(SimState state) => state.CurrentPlay?.Serial ?? 0;
+
     /// <summary>A power that landed, told to every AfterPowerApplied listener (the game's Hook.AfterPowerAmountChanged).</summary>
     internal static IEnumerable<SimState> Tell(SimState state, PowerId power, int amount, int applier, int target, bool debuff) =>
         Hook(state, nameof(SimModel.AfterPowerApplied), (model, owner, branch) => model.AfterPowerApplied(branch, owner, power, amount, applier, target, debuff));
@@ -1563,7 +1581,7 @@ public static partial class SimEngine
         {
             var given = AmountOf(state, applyPowerAction, applier, target);
             var debuff = LandsAsDebuff(applyPowerAction, given);
-            return ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed)
+            return ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed, CardSourceOf(state))
                 ? Hook(state, nameof(SimModel.AfterPowerApplied), (model, owner, branch) => model.AfterPowerApplied(branch, owner, applyPowerAction.Power, landed, applier, target, debuff)) : new[] { state };
         }
         if (applyPowerAction.To == ApplyPowerAction.Where.RandomEnemy)
@@ -1585,7 +1603,7 @@ public static partial class SimEngine
         {
             var given = AmountOf(state, applyPowerAction, applier, target);
             var debuff = LandsAsDebuff(applyPowerAction, given);
-            if (!ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed)) return new[] { state };
+            if (!ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed, CardSourceOf(state))) return new[] { state };
             var told = Hook(state, nameof(SimModel.AfterPowerApplied), (model, owner, copy) => model.AfterPowerApplied(copy, owner, applyPowerAction.Power, landed, applier, target, debuff));
             // The new copy aimed at a player once it's there (decision #322: Imitation Learning's PlayerTarget, set after its PowerCmd.Apply).
             if (applyPowerAction.AimedAt is not { } aim) return told;
@@ -1643,7 +1661,7 @@ public static partial class SimEngine
         IEnumerable<SimState> states = new[] { branch };
         foreach (var enemy in branch.Targetable.Select(enemy => enemy.Id).Where(id => id != target).ToList())
             foreach (var (power, amount) in kept)
-                states = Then(states, copy => ApplyPower(copy, applier, enemy, power, amount, debuff: true, out var landed)
+                states = Then(states, copy => ApplyPower(copy, applier, enemy, power, amount, debuff: true, out var landed, CardSourceOf(copy))
                     ? Hook(copy, nameof(SimModel.AfterPowerApplied), (model, owner, state) => model.AfterPowerApplied(state, owner, power, landed, applier, enemy, true))
                     : new[] { copy });
         return states;

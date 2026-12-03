@@ -3342,3 +3342,31 @@ public sealed class PhantomBladesPower : SimModel
         return player != null && player.Turn[SimKeys.Plays(PlayStage.Finished, SimCardTag.Shiv)] > 0 ? 0m : SimEngine.PowerOn(state, owner, ThisPower);
     }
 }
+
+// ---- round eighty-eight: a power application's card and the powers it doubled (Sim/Models/ProcRelicModels.cs), deleted 2026-12-02
+
+/// <summary>
+/// UnsettlingLamp: while armed, the first card of yours that applies a debuff to an enemy without Artifact (BeforePowerAmountChanged)
+/// has its debuffs doubled (ModifyPowerAmountGivenMultiplicative); AfterCardPlayed of that card uses it up. Data bit 2: bound.
+/// </summary>
+public sealed class UnsettlingLamp : RelicProc
+{
+    private const int BoundBit = 2;
+    public override int ModifyPowerAmountGiven(SimState state, int owner, PowerId power, int amount, int? applier, int target, bool debuff)
+    {
+        if (!debuff || applier != owner || target < 0 || state.CurrentPlay is not { } play || play.Owner != owner) return amount;
+        var data = Data(state, owner);
+        if ((data & BoundBit) == 0)
+        {
+            if (!Armed(state, owner) || SimEngine.PowerOn(state, target, PowerId.Artifact) > 0) return amount;
+            Set(state, owner, Amount(state, owner), data | BoundBit);
+        }
+        return amount * 2;
+    }
+    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play)
+    {
+        if (!Mine(play, owner) || (Data(state, owner) & BoundBit) == 0) return One(state);
+        Set(state, owner, Amount(state, owner), data: 0);
+        return Fire(state, owner);
+    }
+}

@@ -115,6 +115,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Incoming Damage and Intent Forecast: Fossil Stalker's Suck counts the hit that kills an Osty as one that got through (it gave no Strength for it), so its next attack is forecast with it.
 - Intent Forecast: a Tough Egg's hatch takes every power but Minion and Impaled off it, as the game's does, so a Weak or Vulnerable you put on the egg is gone from the hatchling's later attacks.
 - Queen: a card that kills her Torch Head Amalgam while her next move is Burn Bright for Me is followed as her code does it: she switches to Enrage, so the enemy turn after the play gives her 2 Strength (not Burn Bright's block), and what her later moves ask knows the Amalgam is dead.
+- Unsettling Lamp is read from the game's code: Poison from Envenom (or any debuff a power or relic of yours applies during your card's play) no longer uses the Lamp up, isn't doubled and shows no Lamp tag on that card; the Lamp waits for the next card whose own debuff it doubles. A debuff the Lamp's card then puts on you is doubled too, as in the game.
 
 ### Spire QoL 2.0.1
 #### Changed

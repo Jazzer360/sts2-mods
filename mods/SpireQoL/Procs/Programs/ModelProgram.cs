@@ -676,6 +676,12 @@ public static class ProgramReader
     /// <summary>The prefix of a model's own data's plain fields among its state ("Data.etherealCount").</summary>
     public const string OwnDataPrefix = "Data.";
 
+    /// <summary>
+    /// The prefix of a collection one of the model's own properties holds, in a change to it (DataStep.Data: "Own.DoubledPowers", decision #494); its own
+    /// data's collections have none.
+    /// </summary>
+    public const string OwnPropertyPrefix = "Own.";
+
     /// <summary>The prefix of a store to one of the model's own values ("DynamicVars.Damage", "DynamicVars.\"CardsLeft\"").</summary>
     public const string OwnVarPrefix = "DynamicVars.";
 
@@ -1094,6 +1100,15 @@ public static class ProgramReader
                     && (flow.ReceiverValue(i, member.ParameterCount) is StoredValue { Value: var kept } ? kept : flow.ReceiverValue(i, member.ParameterCount)) is QueryValue { Of: { } dataOf, Name: var collection } && IsOwnData(dataOf))
                 {
                     into.Add(new DataStep(instruction.Offset, collection, member.Name, flow.ArgumentValues(i, member)) { Condition = condition });
+                    continue;
+                }
+                // A change to a collection one of its own properties holds (decision #494: Unsettling Lamp's this.DoubledPowers.Add(power)), whose result isn't
+                // used: the same step, its collection the property's name with OwnPropertyPrefix (its own data's has none).
+                if (member is { Kind: CodeMemberKind.Method, HasThis: true } && member.Namespace.StartsWith("System.Collections", StringComparison.Ordinal)
+                    && (!member.ReturnsValue || i + 1 < ops.Count && ops[i + 1].OpCode == OpCodes.Pop)
+                    && flow.ReceiverValue(i, member.ParameterCount) is QueryValue { Of: NamedValue { Name: "this" }, Name: var ownCollection, IsProperty: true })
+                {
+                    into.Add(new DataStep(instruction.Offset, OwnPropertyPrefix + ownCollection, member.Name, flow.ArgumentValues(i, member)) { Condition = condition });
                     continue;
                 }
                 // A change to a list the hook is given (ModifyShuffleOrder's cards: Perfect Fit's Remove and Insert), whose result isn't used.

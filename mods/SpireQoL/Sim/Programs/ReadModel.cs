@@ -938,7 +938,7 @@ public sealed class ReadModel : SimModel
     public override void BeforePowerAmountChanged(SimState state, int owner, PowerId power, int amount, int target, int applier)
     {
         if (_steps[(int)HookName.BeforePowerAmountChanged] is not { } steps) return;
-        var args = new HookArgs { State = state, Owner = owner, Hook = HookName.BeforePowerAmountChanged, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Target = target, Applier = applier };
+        var args = new HookArgs { State = state, Owner = owner, Hook = HookName.BeforePowerAmountChanged, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Target = target, Applier = applier, PowerTarget = Who.None };
         args = args with { Asked = _asksOnce[(int)HookName.BeforePowerAmountChanged] ? new int[_testSlots.Count] : null, Taken = _takes[(int)HookName.BeforePowerAmountChanged] ? new int[1] : null };
         foreach (var branch in RunSteps(steps, args))
             if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: BeforePowerAmountChanged branched");
@@ -1429,18 +1429,22 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ModifyPowerAmountGiven's additive pass: its code's term on the amount so far (Snecko Skull's Poison).</summary>
     public override int ModifyPowerAmountGivenAdditive(SimState state, int owner, PowerId power, int amount, int applier, int target, bool debuff) =>
         _returns[(int)HookName.ModifyPowerAmountGivenAdditive] is { } returns
-            ? (int)returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyPowerAmountGivenAdditive, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Applier = applier, Target = target, Debuff = debuff })
+            ? (int)returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyPowerAmountGivenAdditive, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Applier = applier, Target = target, Debuff = debuff, PowerTarget = Who.None })
             : 0;
 
     /// <summary>Hook.ModifyPowerAmountGiven's multiplicative pass: its code's factor.</summary>
     public override decimal ModifyPowerAmountGivenMultiplicative(SimState state, int owner, PowerId power, int amount, int applier, int target, bool debuff) =>
         _returns[(int)HookName.ModifyPowerAmountGivenMultiplicative] is { } returns
-            ? returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyPowerAmountGivenMultiplicative, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Applier = applier, Target = target, Debuff = debuff })
+            ? returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyPowerAmountGivenMultiplicative, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Applier = applier, Target = target, Debuff = debuff, PowerTarget = Who.None })
             : 1m;
 
-    /// <summary>Hook.AfterModifyingPowerAmountGiven, told to the listeners whose term changed the amount: deterministic, on the state given.</summary>
+    /// <summary>
+    /// Hook.AfterModifyingPowerAmountGiven, told to the listeners whose term changed the amount: deterministic, on the state given. Its term changing the
+    /// amount is what a model whose commands give it no tab does (ModelSpec.TermActs, decision #494: Unsettling Lamp's doubled debuffs).
+    /// </summary>
     public override void AfterModifyingPowerAmountGiven(SimState state, int owner, PowerId power)
     {
+        if (Spec.TermActs) state.LogFired(Name, amount: 0, owner);
         foreach (var branch in Run(HookName.AfterModifyingPowerAmountGiven, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Power = power }))
             if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: AfterModifyingPowerAmountGiven branched");
     }
@@ -2355,6 +2359,21 @@ public sealed class ReadModel : SimModel
                     SimEngine.SetField(args.State, args.Owner, args.Copy > 0 ? CopyFieldKey(args.Copy, field) : key, stored);
                     // The play gives the bonus up there, or sets it up (decision #244).
                     if (onAPlay) Decided(args.State, args.Owner, wasOn);
+                    return One(args.State);
+                };
+            }
+            // The power told kept in a list of its own (decision #494: Unsettling Lamp's DoubledPowers.Add(power)): one more of its class, where a test of the
+            // list reads that class (KeepPowerStep.Read), in its fields (or its copy's).
+            case KeepPowerStep keep:
+            {
+                var list = keep.List;
+                var read = keep.Read.ToHashSet(StringComparer.Ordinal);
+                return args =>
+                {
+                    if (!read.Contains(args.Power.Name)) return One(args.State);
+                    var key = KeepPowerStep.KeyOf(list, args.Power.Name);
+                    var fieldKey = args.Copy > 0 ? CopyFieldKey(args.Copy, key) : FieldKey(key);
+                    SimEngine.SetField(args.State, args.Owner, fieldKey, SimEngine.FieldsOf(args.State, args.Owner)[fieldKey] + 1);
                     return One(args.State);
                 };
             }
@@ -3440,6 +3459,7 @@ public sealed class ReadModel : SimModel
             }
             case HookFact.PlayCountSoFar: return (in HookArgs args) => args.PlayCount;
             case HookFact.XSoFar: return (in HookArgs args) => args.XSoFar;
+            case HookFact.PowerCardSource: return (in HookArgs args) => args.State.PowerCardSource;
             case HookFact.ResultLocationSoFar: return (in HookArgs args) => (int)args.Location;
             case HookFact.OwnerBlock: return (in HookArgs args) => args.State.Player(args.Owner)?.Block ?? args.State.Enemy(args.Owner)?.Block ?? 0;
             case HookFact.OwnerHandCount: return (in HookArgs args) => args.State.Player(args.Owner) is { } player ? SimEngine.ReadsHandSize(args.State, player).HandCount : 0;

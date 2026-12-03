@@ -658,6 +658,12 @@ public enum HookFact
     /// ResolveEnergyXValue's EnergyCost.CapturedXValue or ResolveStarXValue's LastStarsSpent, after the listeners before it).
     /// </summary>
     XSoFar,
+    /// <summary>
+    /// The identity of the card play whose card a power application names as its cardSource (decision #494: BeforePowerAmountChanged's and
+    /// ModifyPowerAmountGiven's passes' cardSource, SimState.PowerCardSource): the card played for a card's own application (its OnPlay's, its
+    /// enchantment's), 0 for a model's hook's (the game's hooks pass null).
+    /// </summary>
+    PowerCardSource,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>
@@ -1007,6 +1013,17 @@ public sealed record PowerListStep(string Power, HookCreature On, string List, H
 
 /// <summary>A store to one of the model's own fields or properties a program reads (this.AttacksPlayedThisTurn = ... + 1).</summary>
 public sealed record StoreFieldStep(string Field, HookValue Value) : HookStep;
+
+/// <summary>
+/// The power told kept in a list of powers one of the model's own properties holds (decision #494: Unsettling Lamp's DoubledPowers.Add(power) in its
+/// BeforePowerAmountChanged): one more of its class in the field <see cref="KeyOf"/>, for the classes a test of the list reads (<paramref name="Read"/>,
+/// HookReader: a class nothing reads isn't kept, as a store nothing reads isn't).
+/// </summary>
+public sealed record KeepPowerStep(string List, IReadOnlyList<string> Read) : HookStep
+{
+    /// <summary>The field counting the list's powers of a class ("DoubledPowers#PiercingWailPower").</summary>
+    public static string KeyOf(string list, string powerClass) => list + "#" + powerClass;
+}
 
 /// <summary>
 /// A value bound to the play in progress, in the model's own data (amountsForPlayedCards.Add(cardPlay.Card, base.Amount) at BeforeCardPlayed):

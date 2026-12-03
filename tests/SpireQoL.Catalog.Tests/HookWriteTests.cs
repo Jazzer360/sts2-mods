@@ -102,7 +102,8 @@ public class HookWriteTests
                 var retained = steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardCmd.ApplyKeyword" && step.Values.Count == 2 && GivesRetainOnly(step.Values[1], code));
                 var commands = steps.OfType<CommandStep>().Count(step => step.Condition is not { IsNever: true } && !SimAdapter.CommandsOutsideTheFight.ContainsKey(step.Command.FullName))
                     + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained;
-                var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or BindStep or BindAddStep or UnbindStep or RepeatStep or ForEachStep or LetStep or FlashStep));
+                // A power kept in a list of its own (decision #494: KeepPowerStep) is its collection's change, as a binding is its data's: no command.
+                var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or RepeatStep or ForEachStep or LetStep or FlashStep));
                 if (commands != commandSteps) dropped.Add($"{type.Name}.{hook.Name}: {commands} commands, {commandSteps} translated");
                 foreach (var store in steps.OfType<StoreStep>())
                     if (!flat.OfType<StoreFieldStep>().Any(step => step.Field == store.Field) && spec.Fields().Contains(store.Field))
@@ -132,13 +133,8 @@ public class HookWriteTests
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> HandWrittenDrops = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["PossessSpeedPower.AfterPowerAmountChanged: data Add"] = "its own data's dictionary of the Dexterity it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature",
-        ["PossessSpeedPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Dexterity it took by creature (decision #326), as its Add",
-        ["PossessStrengthPower.AfterPowerAmountChanged: data Add"] = "its own data's dictionary of the Strength it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature",
-        ["PossessStrengthPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Strength it took by creature (decision #326), as its Add",
-        ["UnsettlingLamp.BeforeCombatStart: data Clear"] = "its own data's card plays kept, cleared: kept in the hand-written model's Data (docs/TRACKER.md: a card play inside another)",
-        ["UnsettlingLamp.BeforePowerAmountChanged: data Add"] = "its own data's card plays kept: kept in the hand-written model's Data, as its Clear",
-        ["UnsettlingLamp.AfterCombatEnd: data Clear"] = "its own data's card plays kept, cleared as the fight ends: nothing after it reads them",
+        ["PossessSpeedPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Dexterity it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature (its Add, a change to its own property's collection, is a gap since decision #494)",
+        ["PossessStrengthPower.AfterPowerAmountChanged: data set_Item"] = "its own data's dictionary of the Strength it took by creature (decision #326): the reader reads no dictionary of its own data keyed by creature (its Add, a change to its own property's collection, is a gap since decision #494)",
     };
 
     /// <summary>

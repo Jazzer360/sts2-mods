@@ -302,6 +302,15 @@ public static class HookReader
         var fieldsRead = new ModelSpec(type.Name, kind, programs) { Payouts = payouts }.Values().OfType<HookField>().Select(field => field.Field).ToHashSet(StringComparer.Ordinal);
         programs = programs.Select(program => program with { Steps = program.Steps.Where(step => step is not StoreFieldStep store || fieldsRead.Contains(store.Field)).ToList() })
             .Where(program => program.Returns != null || program.Steps.Count > 0).ToList();
+        // A power kept in a list of its own counts only for the classes a test of that list reads (decision #494), and isn't kept where none is.
+        static IReadOnlyList<string> ClassesRead(string list, IEnumerable<string> fields) =>
+            fields.Where(field => field.StartsWith(list + "#", StringComparison.Ordinal)).Select(field => field[(list.Length + 1)..]).Order(StringComparer.Ordinal).ToList();
+        programs = programs.Select(program => program with
+            {
+                Steps = program.Steps.Select(step => step is KeepPowerStep keep ? keep with { Read = ClassesRead(keep.List, fieldsRead) } : step)
+                    .Where(step => step is not KeepPowerStep { Read.Count: 0 }).ToList(),
+            })
+            .Where(program => program.Returns != null || program.Steps.Count > 0).ToList();
         inTheTurn = InTheTurn(programs, kind);
         var helpsOwner = HelpsOwnerOf(inTheTurn);
         var hurtsOwner = HurtsOwnerOf(inTheTurn);
@@ -344,7 +353,10 @@ public static class HookReader
         || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyBlockAdditive or HookName.ModifyBlockMultiplicative)
         // Where a played card goes (Nostalgia's, on top of the draw pile): the game tells it changed the location (Hook.AfterModifyingCardPlayResultLocation),
         // whatever its code does there (decision #290).
-        || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyCardPlayResultLocation);
+        || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyCardPlayResultLocation)
+        // A power application's amount (Unsettling Lamp's doubled debuffs): the game tells it changed the amount (Hook.AfterModifyingPowerAmountGiven), whatever its
+        // code does there (decision #494).
+        || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyPowerAmountGivenAdditive or HookName.ModifyPowerAmountGivenMultiplicative);
 
     /// <summary>
     /// A model of a kind the engine runs no read program for (an enchantment, an affliction, a potion, an orb: decision #195's last kinds): each of
@@ -1692,7 +1704,20 @@ public static class HookReader
         /// </summary>
         private HookFact? PlayOfTheCard(ProgramValue value) =>
             IsPlayCard(Unstored(value)) && GivenAPlay.Contains(_hook!) || IsSourceCard(Unstored(value)) && GivenACardSource.Contains(_hook!) ? HookFact.PlaySerial
-            : IsSourceCard(Unstored(value)) && GivenAHitsCard.Contains(_hook!) ? HookFact.HitCardPlaySerial : null;
+            : IsSourceCard(Unstored(value)) && GivenAHitsCard.Contains(_hook!) ? HookFact.HitCardPlaySerial
+            : IsPowersCard(value) ? HookFact.PowerCardSource : null;
+
+        /// <summary>
+        /// The hooks given a power application's card (decision #494: PowerCmd's cardSource, which Hook.BeforePowerAmountChanged and Hook.ModifyPowerAmountGiven's
+        /// passes are told): the card play its card is (HookFact.PowerCardSource), none for a hook's application.
+        /// </summary>
+        private static readonly HashSet<string> GivenAPowersCard = new(StringComparer.Ordinal)
+        {
+            nameof(HookName.BeforePowerAmountChanged), nameof(HookName.ModifyPowerAmountGivenAdditive), nameof(HookName.ModifyPowerAmountGivenMultiplicative),
+        };
+
+        /// <summary>The card a power application names as its cardSource, in a hook given it (GivenAPowersCard).</summary>
+        private bool IsPowersCard(ProgramValue value) => IsSourceCard(Unstored(value)) && GivenAPowersCard.Contains(_hook!);
 
         /// <summary>The hooks given a damage's or block's card and its card play (cardSource, cardPlay).</summary>
         private static readonly HashSet<string> GivenACardSource = new(StringComparer.Ordinal)
@@ -1765,6 +1790,56 @@ public static class HookReader
         private bool KeepsACard(string member) => member.StartsWith(ProgramReader.OwnDataPrefix, StringComparison.Ordinal)
             ? Procs.CardCode.NestedTypes(_type).Any(nested => nested.GetField(member[ProgramReader.OwnDataPrefix.Length..], Declared)?.FieldType.Name == "CardModel")
             : (_type.GetProperty(member, Declared)?.PropertyType ?? _type.GetField(member, Declared)?.FieldType) is { Name: "CardModel" };
+
+        /// <summary>
+        /// A list of powers one of its own properties holds (decision #494: Unsettling Lamp's DoubledPowers, a List&lt;PowerModel&gt;), named in a change to it
+        /// with ProgramReader.OwnPropertyPrefix: the property's name; null for any other collection.
+        /// </summary>
+        private string? KeptPowerList(string collection) =>
+            collection.StartsWith(ProgramReader.OwnPropertyPrefix, StringComparison.Ordinal) && collection[ProgramReader.OwnPropertyPrefix.Length..] is var property
+            && _type.GetProperty(property, Declared)?.PropertyType is { IsGenericType: true } listType && listType.GetGenericArguments() is [{ Name: "PowerModel" }]
+            // By name: the game's types may be read from another branch's assembly (a load context of their own).
+            && listType.GetInterfaces().Any(face => face.Name == "IList`1")
+                ? property : null;
+
+        /// <summary>
+        /// A lambda over a power that tests the class it applies inside against the power told's (p =&gt; p.InternallyAppliedPower.GetType() == power.GetType(),
+        /// either way round: ITemporaryPower's).
+        /// </summary>
+        private static bool TestsTheClassAppliedInside(LambdaValue lambda)
+        {
+            static bool IsInnerClass(ProgramValue value) =>
+                value is QueryValue { Name: "GetType", Of: QueryValue { Name: "InternallyAppliedPower", Of: NamedValue { Name: LambdaValue.ItemName } } };
+            static bool IsToldClass(ProgramValue value) => value is QueryValue { Name: "GetType", Of: { } of } && IsPowerTold(of);
+            return lambda.Returned(LambdaValue.Item) switch
+            {
+                QueryValue { Name: "op_Equality", Arguments: [var left, var right] } => IsInnerClass(left) && IsToldClass(right) || IsInnerClass(right) && IsToldClass(left),
+                CompareValue { Op: Comparison.Equal, Left: var left, Right: var right } => IsInnerClass(left) && IsToldClass(right) || IsInnerClass(right) && IsToldClass(left),
+                _ => false,
+            };
+        }
+
+        /// <summary>
+        /// A list of powers kept (KeepPowerStep) holds one of the game's classes of the interface named that applies the power told's class inside (decision #494:
+        /// Unsettling Lamp's HasDoubledTemporaryPowerSource over ITemporaryPower): for each such class, its InternallyAppliedPower read from its code
+        /// (ModelDb.Power&lt;StrengthPower&gt;()), the list holding it and the power told being that class; any other way of naming it is a gap.
+        /// </summary>
+        private HookValue KeptClassAppliesInside(string list, string face)
+        {
+            var interfaceType = _type.Assembly.GetTypes().FirstOrDefault(type => type.IsInterface && type.Name == face)
+                ?? throw new Gap(ReaderCapability.OwnData, $"gap: a list of its own's powers of {face}");
+            HookValue? any = null;
+            foreach (var powerType in _type.Assembly.GetTypes().Where(type => !type.IsAbstract && !type.IsInterface && interfaceType.IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal))
+            {
+                var getter = powerType.GetProperty("InternallyAppliedPower", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod
+                    ?? throw new Gap(ReaderCapability.OwnData, $"gap: {powerType.Name} names no power it applies inside");
+                var inner = ProgramReader.ReadReturnedValue(powerType, getter, _read) is QueryValue { Type: "ModelDb", Name: "Power", GenericArguments: [var innerClass] } ? innerClass
+                    : throw new Gap(ReaderCapability.OwnData, $"gap: the power {powerType.Name} applies inside");
+                HookValue holds = new HookMath(HookOperation.And, new HookMath(HookOperation.NotEqual, new HookField(KeepPowerStep.KeyOf(list, powerType.Name)), new HookConstant(0m)), PowerIs(inner));
+                any = any == null ? holds : new HookMath(HookOperation.Or, any, holds);
+            }
+            return any ?? new HookConstant(0m);
+        }
 
         /// <summary>The hooks given an attack (Hook.BeforeAttack, AfterAttack: its AttackCommand): its attacker, props and card are the hook's.</summary>
         private static readonly HashSet<string> AttackHooks = new(StringComparer.Ordinal) { "BeforeAttack", "AfterAttack" };
@@ -2722,6 +2797,10 @@ public static class HookReader
             if (data.Operation == "set_Item" && data.Values is [var sourceKey, ArithmeticValue { Op: "add", Left: QueryValue { Name: "Item" or "get_Item", Arguments: [var readKey] }, Right: var added }]
                 && IsSourceCard(Unstored(sourceKey)) && IsSourceCard(Unstored(readKey)))
                 return new BindAddStep(Value(added));
+            // The power told kept in a list of powers one of its own properties holds (decision #494: Unsettling Lamp's DoubledPowers.Add(power)): its class
+            // counted in that list, what a test of the list's classes reads (KeptTemporaryApplies).
+            if (data is { Operation: "Add", Values: [var keptPower] } && IsPowerTold(Unstored(keptPower)) && KeptPowerList(data.Data) is { } powerList)
+                return new KeepPowerStep(powerList, Array.Empty<string>());
             if (data.Values.Count == 0 || !IsPlayCard(data.Values[0])) throw new Gap(ReaderCapability.OwnData, $"gap: changes its own data ({data.Data}.{data.Operation}) by {(data.Values.Count > 0 ? data.Values[0] : "nothing")}");
             return data.Operation switch
             {
@@ -3724,6 +3803,12 @@ public static class HookReader
                     return new HookMath(HookOperation.NotEqual, CreatureFact(HookFact.AttackUnblockedOn, unblockedOn), new HookConstant(0m));
                 case CompareValue compare:
                     return Compare(compare);
+                // A power of a list it keeps (KeepPowerStep) is one of an interface's classes that applies the power told's class inside (decision #494: Unsettling
+                // Lamp's DoubledPowers.OfType<ITemporaryPower>().Any(p => p.InternallyAppliedPower.GetType() == power.GetType())).
+                case QueryValue { Type: "Enumerable", Name: "Any", Arguments: [QueryValue { Name: "OfType", GenericArguments: [var face], Arguments: [var keptList] }, LambdaValue appliesInside] }
+                    when Unstored(keptList) is QueryValue { Of: NamedValue { Name: "this" }, Name: var listProperty } && KeptPowerList(ProgramReader.OwnPropertyPrefix + listProperty) is { } powerList
+                    && TestsTheClassAppliedInside(appliesInside):
+                    return KeptClassAppliesInside(powerList, face);
                 // A copy of its own class on its owner with its applier (decision #454: Covered's AfterRemoved,
                 // oldOwner.GetPowerInstances<CoveredPower>().Any(c => c.Applier == base.Applier)): its copies as they stand, each with its applier.
                 case QueryValue { Type: "Enumerable", Name: "Any", Arguments: [var instances, LambdaValue sameApplier] }
@@ -3779,6 +3864,9 @@ public static class HookReader
                     return new HookFactValue(HookFact.CausedByEthereal);
                 case NamedValue { Name: "fromHandDraw" }:
                     return new HookConstant(0m);
+                // A power application's card tested as there (Unsettling Lamp's cardSource == null, decision #494): a card's own application.
+                case var powersCard when IsPowersCard(powersCard):
+                    return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.PowerCardSource), new HookConstant(0m));
                 case var sourceCard when IsSourceCard(sourceCard):
                     return new HookFactValue(HookFact.FromCard);
                 // The card a damage comes from is in a pile (cardSource.Pile, tested as there): every card a simulation's damage comes from is (decision #231).
@@ -3886,7 +3974,7 @@ public static class HookReader
                     return PowerIs(powerClass);
                 // The power landing is shown (PowerModel.IsVisible: Artifact's canonicalPower.IsVisible): its class's IsVisibleInternal, read into its
                 // PowerRule (decision #331), unless its Target is a player other than you.
-                case QueryValue { Name: "IsVisible", IsProperty: true, Of: { } visibleOf } when IsPowerTold(visibleOf) && _hook == nameof(HookName.TryModifyPowerAmountReceived):
+                case QueryValue { Name: "IsVisible", IsProperty: true, Of: { } visibleOf } when IsPowerTold(visibleOf) && (_hook == nameof(HookName.TryModifyPowerAmountReceived) || GivenAPowersCard.Contains(_hook!)):
                     return new HookFactValue(HookFact.PowerVisible);
                 case QueryValue { Name: "is", Of: { } cardOf, Type: var cardClass } when IsEventCard(cardOf) || IsPlayCard(cardOf):
                     return new HookFactValue(HookFact.CardIs) { Of = cardClass };
@@ -4016,6 +4104,8 @@ public static class HookReader
             if (_hook == nameof(HookName.ModifyPreBlockDamageTarget) && value is ParameterValue { Name: "originalTarget" } or NamedValue { Name: "originalTarget" }) return new HookCreature(HookWho.Target);
             if (_hook == nameof(HookName.ModifyPreBlockDamageTarget) && value is ParameterValue { Name: "target" } or NamedValue { Name: "target" }) return new HookCreature(HookWho.RedirectSoFar);
             if (value is ParameterValue { Name: "target" } or NamedValue { Name: "target" } && DamageHooks.Contains(_hook)) return new HookCreature(HookWho.Target);
+            // The creature a power lands on, in a hook told of an application (BeforePowerAmountChanged's target, ModifyPowerAmountGiven's passes': decision #494).
+            if (value is ParameterValue { Name: "target" } or NamedValue { Name: "target" } && GivenAPowersCard.Contains(_hook!)) return new HookCreature(HookWho.PowerOwner);
             // AfterBlockBroken(target, breaker): the creature whose block broke, and who broke it.
             if (_hook == nameof(HookName.AfterBlockBroken) && value is ParameterValue { Name: "target" } or NamedValue { Name: "target" }) return new HookCreature(HookWho.Target);
             if (_hook == nameof(HookName.AfterBlockBroken) && value is ParameterValue { Name: "breaker" } or NamedValue { Name: "breaker" }) return new HookCreature(HookWho.Breaker);
@@ -4160,6 +4250,9 @@ public static class HookReader
                             new HookMath(HookOperation.Equal, new HookField(keptCard), new HookFactValue(PlayOfTheCard(otherCard)!.Value)));
                     return compare.Op == Comparison.Equal ? same : Not(same);
                 }
+                // A power application's card against none (Unsettling Lamp's cardSource == null, decision #494): none is a hook's application.
+                if (IsPowersCard(compare.Left) && compare.Right is NullValue || IsPowersCard(compare.Right) && compare.Left is NullValue)
+                    return new HookMath(OperationOf(compare.Op), new HookFactValue(HookFact.PowerCardSource), new HookConstant(0m));
                 // The orb a hook is given is its owner's (orb.Owner == base.Owner, base.Owner.Player).
                 var orbOwner = IsOrbOwner(compare.Left) && IsOwner(compare.Right) || IsOrbOwner(compare.Right) && IsOwner(compare.Left);
                 // It's its owner's front orb (orb == base.Owner.PlayerCombatState.OrbQueue.Orbs[0]).
@@ -4253,7 +4346,9 @@ public static class HookReader
             {
                 // In the received pass, at the amount so far (Artifact's canonicalPower.GetTypeForAmount(amount)): the power's type at that amount,
                 // from its class's Type, StackType and AllowNegative (SimModels.IsDebuffAt). Elsewhere, the power as it landed (power: Sleight of Flesh's).
-                HookValue isDebuff = _hook == nameof(HookName.TryModifyPowerAmountReceived)
+                // So too where a hook is told of an application before it lands (decision #494: Unsettling Lamp's power.GetTypeForAmount(amount) in
+                // BeforePowerAmountChanged and its multiplicative pass), at the amount it's told.
+                HookValue isDebuff = _hook == nameof(HookName.TryModifyPowerAmountReceived) || GivenAPowersCard.Contains(_hook!)
                     ? typeArguments is [var amountArgument] && Value(amountArgument) is HookFactValue { Fact: HookFact.PowerAmount }
                         ? new HookFactValue(HookFact.PowerDebuffAtAmount)
                         : throw new Gap(ReaderCapability.ValueNotFollowed, "gap: the power's type at an amount other than the one landing")
@@ -4458,6 +4553,9 @@ public static class HookReader
                 case NamedValue { Name: "amount" } when _hook == "AfterPowerAmountChanged": return new HookFactValue(HookFact.PowerAmount);
                 // The amount a power lands with so far (TryModifyPowerAmountReceived's amount: after the amount given and the listeners before it).
                 case NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } when _hook == nameof(HookName.TryModifyPowerAmountReceived):
+                    return new HookFactValue(HookFact.PowerAmount);
+                // The amount an application is told before it lands (BeforePowerAmountChanged's, ModifyPowerAmountGiven's passes' so far: decision #494).
+                case NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } when GivenAPowersCard.Contains(_hook!):
                     return new HookFactValue(HookFact.PowerAmount);
                 // The cost so far a card's cost hook is asked about (originalCost: after the card's local modifiers and the listeners before it).
                 case NamedValue { Name: "originalCost" } or ParameterValue { Name: "originalCost" } when IsCostHook(_hook):

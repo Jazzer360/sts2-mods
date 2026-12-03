@@ -17,7 +17,7 @@ public class BonusRuleTests
     {
         ["PaelsEye"] = "BeforeCardPlayed goes dark on its owner's first card of the turn, as its extra turn (ShouldTakeExtraTurnEarly) is given up: a bonus judged on the turn's outcome (decision #486: Payout.ExtraTurn), no payout the play decides",
         ["PaelsLegion"] = "AfterCardPlayed goes dark as its block doubling is used on the play (ModifyBlockMultiplicative, then its Cooldown): a bonus spent, not given up; its hand-written model's tab is its proc",
-        ["UnsettlingLamp"] = "AfterCardPlayed goes dark once it has doubled the powers a card gave (ModifyPowerAmountGivenMultiplicative): a bonus spent, not given up; its hand-written model's tab is its proc",
+        ["UnsettlingLamp"] = "AfterCardPlayed goes dark once it has doubled the powers a card gave (ModifyPowerAmountGivenMultiplicative): a bonus spent, not given up; its tab is its proc, its term changing an amount (TermActs, decision #494)",
     };
 
     /// <summary>The classes whose code pays out on a condition a play changes, or reacts to its owner losing HP, but that have no settings row: no tab.</summary>
