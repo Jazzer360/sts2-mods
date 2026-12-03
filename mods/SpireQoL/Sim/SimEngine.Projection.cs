@@ -545,13 +545,17 @@ public static partial class SimEngine
             branches.Each(state =>
             {
                 if (state.Enemy(choice.EnemyId) is not { Alive: true, Stunned: false }) return new[] { state };
-                return choice.Options.Select(option =>
+                var options = choice.Options;
+                var rolled = new SimState[options.Count];
+                for (var i = 0; i < options.Count; i++)
                 {
-                    var branch = state.Clone();
-                    Give(branch.Enemy(choice.EnemyId)!, option.Move);
-                    branch.Weight *= option.Chance;
-                    return branch;
-                }).ToList();
+                    // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
+                    var branch = i == options.Count - 1 ? state : state.Clone();
+                    Give(branch.Enemy(choice.EnemyId)!, options[i].Move);
+                    branch.Weight *= options[i].Chance;
+                    rolled[i] = branch;
+                }
+                return rolled;
             });
         }
     }

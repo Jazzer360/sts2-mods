@@ -123,10 +123,13 @@ public static partial class SimEngine
         var yours = owner == Who.You;
         var frame = state.SaveFrame();
         var result = new List<SimState>();
-        foreach (var card in candidates)
+        // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
+        var weight = state.Weight / candidates.Count;
+        for (var i = 0; i < candidates.Count; i++)
         {
-            var branch = candidates.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight / candidates.Count;
+            var card = candidates[i];
+            var branch = i == candidates.Count - 1 ? state : state.Clone();
+            branch.Weight = weight;
             var simPlayer = branch.MutablePlayer(owner);
             simPlayer.AutoHand = simPlayer.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
             // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
@@ -155,10 +158,12 @@ public static partial class SimEngine
                 result.Add(branch);
                 continue;
             }
-            foreach (var play in plays)
+            var targetWeight = branch.Weight / plays.Count;
+            for (var j = 0; j < plays.Count; j++)
             {
-                var copy = plays.Count == 1 ? branch : branch.Clone();
-                copy.Weight = branch.Weight / plays.Count;
+                var play = plays[j];
+                var copy = j == plays.Count - 1 ? branch : branch.Clone();
+                copy.Weight = targetWeight;
                 var sub = new BranchSet(copy, nested: true);
                 ApplyPlay(sub, play);
                 foreach (var after in sub.States)

@@ -479,11 +479,13 @@ public static partial class SimEngine
         if (left <= 0 || inHand <= 0) return PickedGo(state, owner, take, cardEvent, count, taken);
         var total = groups.Sum(group => group.Count);
         var result = new List<SimState>();
+        var weight = state.Weight;
         for (var i = 0; i < groups.Count; i++)
         {
             var group = groups[i];
-            var branch = groups.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight * group.Count / total;
+            // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
+            var branch = i == groups.Count - 1 ? state : state.Clone();
+            branch.Weight = weight * group.Count / total;
             LeaveHandAs(branch, owner, group.Card);
             result.AddRange(RollFromHand(branch, owner, take, cardEvent, LessOne(groups, group.Card.Key), inHand - 1, left - 1, count, [..taken, group.Card]));
         }

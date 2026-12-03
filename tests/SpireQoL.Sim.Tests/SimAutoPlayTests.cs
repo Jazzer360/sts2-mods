@@ -116,6 +116,23 @@ public class SimAutoPlayTests
     }
 
     [Fact]
+    public void StampedesPickKeepsItsBranchForItsLastOption()
+    {
+        // Decision #502: the pick's last card and its play's last target are the branch rolled from, as every roll's last option (decision #498):
+        // one Attack aimed at one enemy makes no copy, and one aimed at either of two makes one, the same shares as before.
+        var one = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 4) } };
+        one.You.Stampede = 1;
+        one.You.AutoHand = new() { StrikeCard(id: 11, damage: 6, cost: 1, targets: 1) };
+        Assert.Equal(0, SimEngine.Run(one).Copies);
+        var two = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 4), Enemy(id: 2, hp: 50, hits: 4) } };
+        two.You.Stampede = 1;
+        two.You.AutoHand = new() { StrikeCard(id: 11, damage: 6, cost: 1, targets: [1, 2]) };
+        var outcome = SimEngine.Run(two);
+        Assert.Equal(1, outcome.Copies);
+        Assert.Equal(0.5, outcome.Branches.Where(branch => branch.Enemy(id: 1)!.Hp == 44).Sum(branch => branch.Weight), precision: 9);
+    }
+
+    [Fact]
     public void ATeammatesStampedePlaysAnAttackFromTheirHand()
     {
         // Decision #25: the checks use a teammate's hand. Their Stampede plays their Strike (built as theirs: SimAdapter.AutoPlays

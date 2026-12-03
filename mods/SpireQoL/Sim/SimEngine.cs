@@ -1078,11 +1078,14 @@ public static partial class SimEngine
     /// A damage result of the attack in progress (decision #421: AttackCommand.Results, what its AfterAttack listeners read), on <paramref name="receiver"/>
     /// at its current hit, with the HP it took past block; none outside an attack, or while no listener asks them (SimModel.ReadsAttackResults).
     /// </summary>
-    internal static void RecordAttackResult(SimState state, int receiver, int unblocked)
+    internal static void RecordAttackResult(SimState state, int receiver, int unblocked) => RecordAttackResult(state, receiver, unblocked, listeners: null);
+
+    /// <param name="listeners">The listeners as they stand, where the caller has them (decision #502); null: asked here.</param>
+    private static void RecordAttackResult(SimState state, int receiver, int unblocked, List<(SimModel Model, int Owner)>? listeners)
     {
         if (state.CurrentAttack == 0) return;
         bool asked = false, eachHit = false;
-        foreach (var (model, _) in Listeners(state))
+        foreach (var (model, _) in listeners ?? Listeners(state))
         {
             asked |= model.ReadsAttackResults;
             eachHit |= model.ReadsAttackHits;
@@ -1377,8 +1380,9 @@ public static partial class SimEngine
     /// them): it isn't told to AfterDamageReceived (CreatureCmd.Damage: !WasTargetKilled || !IsDead, else they're among the killed), on both branches.</param>
     private static void PlayerDamaged(SimState state, int player, int? dealer, SimProps props, int blocked, int lost, SimCard? card, bool fullyBlocked, int hpLost, bool killed = false)
     {
-        RecordAttackResult(state, player, lost);
+        // One check of the listener cache for the result's record and the hooks told first (decision #502): nothing between them changes a set.
         var listeners = Listeners(state);
+        RecordAttackResult(state, player, lost, listeners);
         if (listeners.Count == 0) return;
         TellHpChanged(state, player, -hpLost);
         var hit = new DamageEvent(dealer, player, props, card, blocked + lost, blocked, lost, Killed: killed, fullyBlocked);
@@ -1445,7 +1449,9 @@ public static partial class SimEngine
         // Hook.ModifyUnblockedDamageTarget: who takes what got past the block (Die For You's Osty, read from its code).
         var receiver = RedirectTarget(state, listeners, preBlock: false, player, through, props, dealer, card);
         var redirect = receiver != player;
-        var hpLoss = HpLossOnPlayer(state, Listeners(state), player, through, redirect, redirect ? PetHp(state, receiver) : 0, dealer, props, card, tellNow: receivedFirst);
+        // The listeners asked as it started, unless main's BeforeDamageReceived came first (Thorns hitting back may have killed): working out what
+        // it does changes no set they're built from (decision #502: a check of the listener cache fewer on every hit on a player).
+        var hpLoss = HpLossOnPlayer(state, receivedFirst ? Listeners(state) : listeners, player, through, redirect, redirect ? PetHp(state, receiver) : 0, dealer, props, card, tellNow: receivedFirst);
         var lost = hpLoss.Lost;
         if (!receivedFirst) TellReceived(state, listeners, player, amount, props, dealer, card);
         var simPlayer = state.MutablePlayer(player);
@@ -2116,17 +2122,20 @@ public static partial class SimEngine
         if (total == 0 || copies.Count == 0) return new[] { state };
         var result = new List<SimState>();
         var other = total - copies.Sum(copy => copy.group.Count);
+        // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
+        var weight = state.Weight;
+        var options = copies.Count + (other > 0 ? 1 : 0);
+        var made = 0;
         foreach (var (copy, i) in copies)
         {
-            var branch = state.Clone();
-            branch.Weight = state.Weight * copy.Count / total;
+            var branch = ++made == options ? state : state.Clone();
+            branch.Weight = weight * copy.Count / total;
             result.AddRange(Play(branch, copy.Card, pile.WithoutOneOf(i)));
         }
         if (other > 0)
         {
-            var branch = state.Clone();
-            branch.Weight = state.Weight * other / total;
-            result.Add(branch);
+            state.Weight = weight * other / total;
+            result.Add(state);
         }
         return result;
     }
@@ -2155,10 +2164,13 @@ public static partial class SimEngine
         var cards = pick(hand);
         if (cards.Count == 0) return new[] { state };
         var result = new List<SimState>();
-        foreach (var card in cards)
+        // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
+        var weight = state.Weight / cards.Count;
+        for (var i = 0; i < cards.Count; i++)
         {
-            var branch = state.Clone();
-            branch.Weight = state.Weight / cards.Count;
+            var card = cards[i];
+            var branch = i == cards.Count - 1 ? state : state.Clone();
+            branch.Weight = weight;
             // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): it goes to the discard pile unplayed (CardCmd.AutoPlay).
             if (RefusesToPlay(branch, card.Plays))
             {
@@ -2185,10 +2197,12 @@ public static partial class SimEngine
                 result.Add(branch); // no target: it goes to the discard pile unplayed (CardCmd.AutoPlay)
                 continue;
             }
-            foreach (var play in plays)
+            var targetWeight = branch.Weight / plays.Count;
+            for (var j = 0; j < plays.Count; j++)
             {
-                var copy = plays.Count == 1 ? branch : branch.Clone();
-                copy.Weight = branch.Weight / plays.Count;
+                var play = plays[j];
+                var copy = j == plays.Count - 1 ? branch : branch.Clone();
+                copy.Weight = targetWeight;
                 if (yours) copy.AutoPicks = [..copy.AutoPicks, new SimPick(card.Key, play.TargetId)];
                 var sub = new BranchSet(copy, nested: true);
                 ApplyPlay(sub, play);
