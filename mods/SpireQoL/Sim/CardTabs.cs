@@ -111,7 +111,9 @@ public sealed class CardTabs
         {
             // A source listed again for the engine's own logging (LogKind) has its rules from its own entry.
             if (source.LogKind != null || SimModels.Get(source.Model) is not { JudgedOnOutcome: true } model) continue;
-            if (model.OutcomeTab(start, baseline, source.Owner ?? Who.You) is { } rule) FromRule(source.Class, rule, outcomes, source.Shows);
+            if (model.OutcomeTab(start, baseline, source.Owner ?? Who.You) is not { } rule) continue;
+            // A bonus whose ending now isn't certain: where some aim lowers the chance of keeping it, its warning in place of its bonus (decision #522).
+            if (rule.Warning is not { } warning || !FromRule(source.Class, warning, outcomes, source.Shows)) FromRule(source.Class, rule, outcomes, source.Shows);
         }
     }
 
@@ -176,9 +178,9 @@ public sealed class CardTabs
     /// A source's rule judged on how the turn ends (SimModel.OutcomeRule): each aim (one simulation each) passes it or not; the tab shows when
     /// some aim does, with the aim marker when not every aim does (several enemies with the same power: when no aim passes any of them). A rule
     /// that tells each branch's change to a bonus (OutcomeRule.Change) is judged on the changes the source's row shows (<paramref name="shows"/>,
-    /// decision #244): none shown on its side, no tab.
+    /// decision #244): none shown on its side, no tab. Whether it set a tab.
     /// </summary>
-    private void FromRule(string sourceClass, OutcomeRule rule, SimOutcome[] outcomes, TabShows shows)
+    private bool FromRule(string sourceClass, OutcomeRule rule, SimOutcome[] outcomes, TabShows shows)
     {
         // A bonus some outcomes set up, shown with their chance (its row's SetsUpByChance with chances on: decision #249).
         var byChance = !rule.Harmful && rule.Change != null && Chances && (shows & TabShows.SetsUpByChance) != TabShows.None;
@@ -193,7 +195,7 @@ public sealed class CardTabs
             : firesAt.ToArray();
         var any = outcomes.Select((outcome, index) => firesAt[index] || rule.InSome?.Invoke(outcome) == true).ToArray();
         if (rule.InPlay) Merge(sourceClass, every, any);
-        if (!firesAt.Any(fires => fires)) return;
+        if (!firesAt.Any(fires => fires)) return false;
         firesAt = FiresAt(key, firesAt);
         // A warning only some outcomes set off: its chance (decision #159), the likeliest aim's; a bonus some outcomes set up, where its row
         // asks (SetsUpByChance, decision #249), the same way.
@@ -201,24 +203,45 @@ public sealed class CardTabs
         if ((rule.Harmful || byChance) && (rule.InBranch != null || rule.ChanceOf != null) && Chances)
             chance = WarningChance(outcomes.Where(rule.SetOff).Select(outcome => rule.ChanceOf?.Invoke(outcome) ?? outcome.Chance(rule.InBranch!)));
         Tabs[key] = new SourceTab(key, rule.Harmful, Chance: chance, Aimed: firesAt.Length > 1 && !firesAt.All(fires => fires));
+        return true;
     }
 
     /// <summary>
     /// A rule that tells each branch's change to a bonus, as its row shows it (decision #244): on its side (a warning where some outcome makes a
     /// change the row shows, with the chance of those; a bonus where every outcome does), the changes the row leaves out as if none. A side the
-    /// row shows nothing of sets nothing off.
+    /// row shows nothing of sets nothing off. A warning against an ending now that doesn't keep the bonus in every outcome (OutcomeRule.EndingNow,
+    /// decision #522) is set off where the play makes those changes likelier than ending now does, its chance how much likelier.
     /// </summary>
     private static OutcomeRule Shown(OutcomeRule rule, Func<SimState, TabShows> change, TabShows shows, bool chances)
     {
         var side = shows & (rule.Harmful ? TabShows.GivesUp | TabShows.Reduces : TabShows.SetsUp);
         if (side == TabShows.None) return rule with { SetOff = _ => false, InBranch = null, InSome = null, Change = null };
         bool Made(SimState branch) => (change(branch) & side) != TabShows.None;
+        if (rule.Harmful && rule.EndingNow is { } endingNow)
+        {
+            var before = endingNow.Chance(Made);
+            return rule with { SetOff = outcome => Likelier(outcome.Chance(Made), before), InBranch = null, InSome = null, Change = null,
+                ChanceOf = outcome => HowMuchLikelier(outcome.Chance(Made), before) };
+        }
         // A bonus some outcomes set up shows with their chance where the row asks and chances are shown (decision #249); else every outcome.
         var byChance = !rule.Harmful && chances && (shows & TabShows.SetsUpByChance) != TabShows.None;
         return rule.Harmful || byChance
             ? rule with { SetOff = outcome => !outcome.InEvery(branch => !Made(branch)), InBranch = Made, Change = null }
             : rule with { SetOff = outcome => outcome.InEvery(Made), Change = null };
     }
+
+    /// <summary>Chances summed from the same branches' shares in two searches agree to this (each a sum of doubles).</summary>
+    private const double SameChance = 1e-9;
+
+    /// <summary>A chance higher than another at either end of its range (decision #522): a play that makes a change likelier than ending now does.</summary>
+    private static bool Likelier(SimChance after, SimChance before) => after.Low > before.Low + SameChance || after.High > before.High + SameChance;
+
+    /// <summary>
+    /// How much likelier a change is after a play than ending now (decision #522), as a range: the least the two ranges allow up to the most, exact
+    /// where both are; 0 to 1.
+    /// </summary>
+    private static SimChance HowMuchLikelier(SimChance after, SimChance before) =>
+        new(Math.Clamp(after.Low - before.High, 0, 1), Math.Clamp(after.High - before.Low, 0, 1), Seen: true);
 
     /// <summary>The facet a source's crossed tab's own key ends in, where its row has one (TabShows.CrossedOwnKey).</summary>
     public const string CrossedFacet = "crossed";

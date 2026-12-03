@@ -12,7 +12,8 @@ namespace SpireQoL.Sim.Tests;
 /// Defend, a Strike played twice, an auto-played Strike, a teammate's Strike). Their tabs by the rules the game shows them by (CardTabs), each branch's
 /// Art of War flag and the enemy after the last play, and your block and what you take as the turn ends, are written out. Recorded with their tabs
 /// decided by the play (decision #239: Cases/art-of-war-ripple-basin-parity.txt, SPIREQOL_RECORD_ART_OF_WAR=path writes it). Judged on the turn's
-/// outcome since (decision #512), the simulation is the same in every scenario and the tabs too, but the reviewed ones (Reviewed).
+/// outcome since (decision #512), the simulation is the same in every scenario and the tabs too, but the reviewed ones (Reviewed). Since decision
+/// #522 a play that lowers the chance of keeping a bonus that ending now keeps in some outcomes only shows how much it lowers it.
 /// </summary>
 public class ArtOfWarRippleBasinParityTests
 {
@@ -23,14 +24,16 @@ public class ArtOfWarRippleBasinParityTests
     /// <summary>
     /// Why the tabs of a scenario changed on purpose, from its board (decision #512), or null: the play wins the fight (no turn's end or next turn, so
     /// nothing to give up, where the play's own Attack gave it up); or Stampede or Simpleton plays a card as your turn ends, which counts too (the
-    /// owner's example: where the turn's end plays an Attack anyway, in every outcome or in some, ending now doesn't keep the bonus, so the play isn't
-    /// crossed; where the play gives you Stampede or Simpleton with a Strike in hand, its turn's end gives the bonus up, in every outcome or with the
-    /// chance Simpleton picks the Strike).
+    /// owner's example: where the turn's end plays an Attack anyway in every outcome, ending now doesn't keep the bonus, so the play isn't crossed;
+    /// where it plays one in half the outcomes (Simpleton's pick), a play that gives the bonus up in the other half too is crossed with that half's
+    /// 50%, decision #522; where the play gives you Stampede or Simpleton with a Strike in hand, its turn's end gives the bonus up, in every outcome or
+    /// with the chance Simpleton picks the Strike).
     /// </summary>
     private static string? Reviewed(string line) =>
         line.Contains(" lethal", StringComparison.Ordinal) ? "the play wins the fight: no turn's end or next turn comes, so nothing is given up"
         : line.Contains(" Stampede", StringComparison.Ordinal) ? "Stampede's Strike played as your turn ends gives the bonus up: judged on the turn's outcome"
-        : line.Contains(" Simpleton", StringComparison.Ordinal) ? "Simpleton's pick as your turn ends is the Strike in half the outcomes: judged on the turn's outcome"
+        : line.Contains(" Simpleton", StringComparison.Ordinal)
+            ? "Simpleton's pick as your turn ends is the Strike in half the outcomes: judged on the turn's outcome, a play giving up the other half shows that half"
         : null;
 
     [Fact]
@@ -43,16 +46,22 @@ public class ArtOfWarRippleBasinParityTests
             return;
         }
         var reviewed = TurnOutcomeParity.Hold(actual, ParityPath, Reviewed);
-        // Each reviewed change is one of its kinds, and each happens: a winning play loses its tabs; a Stampede or Simpleton board whose turn's end
-        // plays an Attack anyway loses them; your Stampede gains a crossed tab, your Simpleton one with its chance.
-        static bool Tabbed(string line) => line[..line.IndexOf("| ", StringComparison.Ordinal)].Contains("proc:", StringComparison.Ordinal);
+        // Each reviewed change is one of its kinds, and each happens: a winning play loses its tabs; a Stampede board whose turn's end plays an Attack
+        // anyway loses them; a Simpleton board's Strike shows the half it gives up (decision #522: crossed where the play recorded was, by its 50%);
+        // your Stampede gains a crossed tab, your Simpleton one with its chance.
+        static string Tabs(string line) => line[..line.IndexOf("| ", StringComparison.Ordinal)];
+        static bool Tabbed(string line) => Tabs(line).Contains("proc:", StringComparison.Ordinal);
         Assert.Contains(reviewed, difference => difference.Why.StartsWith("the play wins", StringComparison.Ordinal) && !Tabbed(difference.Now));
         Assert.Contains(reviewed, difference => difference.Why.StartsWith("Stampede", StringComparison.Ordinal) && !Tabbed(difference.Now) && !difference.Now.Contains("Your Stampede", StringComparison.Ordinal));
-        Assert.Contains(reviewed, difference => difference.Why.StartsWith("Simpleton", StringComparison.Ordinal) && !Tabbed(difference.Now) && !difference.Now.Contains("Your Simpleton", StringComparison.Ordinal));
+        Assert.Contains(reviewed, difference => difference.Why.StartsWith("Simpleton", StringComparison.Ordinal) && difference.Now.Contains("then Your Strike:", StringComparison.Ordinal)
+            && Tabs(difference.Recorded).Contains(" crossed;", StringComparison.Ordinal) && Tabs(difference.Now).Contains(" crossed chance 50%;", StringComparison.Ordinal));
         Assert.Contains(reviewed, difference => difference.Now.Contains("then Your Stampede: proc:", StringComparison.Ordinal) && difference.Now.Contains("crossed;", StringComparison.Ordinal));
         Assert.Contains(reviewed, difference => difference.Now.Contains("then Your Simpleton: proc:", StringComparison.Ordinal) && difference.Now.Contains("crossed chance 50%", StringComparison.Ordinal));
-        // None gains a tab but by a power the play gives.
-        Assert.All(reviewed.Where(difference => Tabbed(difference.Now)), difference => Assert.Matches("then Your (Stampede|Simpleton):", difference.Now));
+        // None gains a tab but by a power the play gives; on a Simpleton board, ending now keeps the bonus in half the outcomes, so no play there gives
+        // up more than that half: never a certain crossed tag.
+        Assert.All(reviewed.Where(difference => Tabbed(difference.Now) && !Tabbed(difference.Recorded)), difference => Assert.Matches("then Your (Stampede|Simpleton):", difference.Now));
+        Assert.All(reviewed.Where(difference => difference.Why.StartsWith("Simpleton", StringComparison.Ordinal)),
+            difference => Assert.DoesNotContain(" crossed;", Tabs(difference.Now), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -101,7 +110,7 @@ public class ArtOfWarRippleBasinParityTests
     }
 
     /// <summary>A card in your hand an auto-play at your turn's end can pick, free.</summary>
-    private static SimHandCard InHand(int id, bool attack)
+    internal static SimHandCard InHand(int id, bool attack)
     {
         var play = FromHand(attack ? "Auto-played Strike" : "Auto-played Defend", Who.You, attack);
         play.HandCard = id;

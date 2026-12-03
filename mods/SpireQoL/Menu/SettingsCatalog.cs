@@ -124,10 +124,10 @@ public static class SettingsCatalog
     {
         // ------------------------------------------------------------------ relics
         new(nameof(PenNib), SourceGroup.Relic, "Attacks while it's ready: this one deals double", "Attacks played, toward the doubled 10th"),
-        new(nameof(ArtOfWar), SourceGroup.Relic, Crossed + "cards after which your turn ends with an attack of yours played where ending now has none, judged on the turn's outcome: what your turn's end plays counts too (gives up its energy next turn)", Shows: Sim.TabShows.GivesUp),
-        new(nameof(RippleBasin), SourceGroup.Relic, Crossed + "cards after which your turn ends with an attack of yours played where ending now has none, judged on the turn's outcome: what your turn's end plays counts too (gives up its end-of-turn block)", Shows: Sim.TabShows.GivesUp),
-        new(nameof(PaelsTears), SourceGroup.Relic, Crossed + "cards after which your turn ends with no energy left, judged on the turn's outcome (gives up next turn's carry-over)", Shows: Sim.TabShows.GivesUp),
-        new(nameof(PaelsEye), SourceGroup.Relic, Crossed + "cards after which your turn ends with no extra turn from it where ending now gives one, judged on the turn's outcome (gives up the extra turn)", Shows: Sim.TabShows.GivesUp),
+        new(nameof(ArtOfWar), SourceGroup.Relic, Crossed + "cards after which your turn ends with an attack of yours played where ending now has none, judged on the turn's outcome: what your turn's end plays counts too, and where it might play one anyway, the chance the card adds (gives up its energy next turn)", Shows: Sim.TabShows.GivesUp),
+        new(nameof(RippleBasin), SourceGroup.Relic, Crossed + "cards after which your turn ends with an attack of yours played where ending now has none, judged on the turn's outcome: what your turn's end plays counts too, and where it might play one anyway, the chance the card adds (gives up its end-of-turn block)", Shows: Sim.TabShows.GivesUp),
+        new(nameof(PaelsTears), SourceGroup.Relic, Crossed + "cards after which your turn ends with no energy left, judged on the turn's outcome; where ending now might leave none too, the chance the card adds (gives up next turn's carry-over)", Shows: Sim.TabShows.GivesUp),
+        new(nameof(PaelsEye), SourceGroup.Relic, Crossed + "cards after which your turn ends with no extra turn from it where ending now gives one, judged on the turn's outcome; where ending now might not, the chance the card adds (gives up the extra turn)", Shows: Sim.TabShows.GivesUp),
         new(nameof(Vambrace), SourceGroup.Relic, "Cards that gain block, while unused this combat"),
         new("PaelsLegion", SourceGroup.Relic, "Cards that gain block, while it's off cooldown (double block)"),
         new(nameof(BurningSticks), SourceGroup.Relic, "Skills that exhaust themselves, while unused this combat"),
@@ -190,7 +190,7 @@ public static class SettingsCatalog
         new(nameof(MeatOnTheBone), SourceGroup.Relic, Tag: null, "In fights: HP you still need to lose to reach its threshold, and its heal after the fight; only while that leaves you higher than now; active at or below it"),
         new(nameof(BrilliantScarf), SourceGroup.Relic, Tag: null, "Cards this turn, toward the free one"),
         new(nameof(VelvetChoker), SourceGroup.Relic, Tag: null, "Plays left this turn; red at 1"),
-        new(nameof(Pocketwatch), SourceGroup.Relic, Crossed + "cards after which this turn ends past its limit of cards, judged on the turn's outcome: what your turn's end plays counts too (gives up next turn's extra draws)", "Cards this turn: green while under its limit, red once over",
+        new(nameof(Pocketwatch), SourceGroup.Relic, Crossed + "cards after which this turn ends past its limit of cards, judged on the turn's outcome: what your turn's end plays counts too, and where it might pass it anyway, the chance the card adds (gives up next turn's extra draws)", "Cards this turn: green while under its limit, red once over",
             Shows: Sim.TabShows.GivesUp),
         new(nameof(StoneCalendar), SourceGroup.Relic, Tag: null, "Turn timer: turns until its damage", TrackerDefault: false),
         new(nameof(HappyFlower), SourceGroup.Relic, Tag: null, "Turn timer: turns until its energy", TrackerDefault: false),

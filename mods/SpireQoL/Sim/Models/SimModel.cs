@@ -160,8 +160,18 @@ public sealed record SimEnchantment(string Name, int Amount)
 /// For a warning the game shows as its source's own flash during the play (Red Skull's code flashes as it takes its Strength back): whether every
 /// outcome sets it off, so the play check holds the play to that flash. Null: a warning is held to no flash (it gives up what the game shows otherwise).
 /// </param>
+/// <param name="EndingNow">
+/// For a warning that tells each branch's change (<see cref="Change"/>) where ending the turn now doesn't keep the bonus in every outcome (decision
+/// #522): ending the turn now's outcome, against which a play is judged. The play sets it off where it lowers the chance of keeping the bonus, and
+/// its chance is how much it lowers it (CardTabs.Shown). Null: ending now keeps it in every outcome, so a play sets it off where some outcome loses it.
+/// </param>
+/// <param name="Warning">
+/// For a bonus whose ending now isn't certain (decision #522): its warning side (a rule with <see cref="EndingNow"/>), judged first; where some aim
+/// sets it off, it shows in place of this rule's tab (CardTabs.Add).
+/// </param>
 public sealed record OutcomeRule(bool Harmful, Func<SimOutcome, bool> SetOff, Func<SimState, bool>? InBranch = null, Func<SimOutcome, bool>? InSome = null, bool InPlay = true,
-    Func<SimState, TabShows>? Change = null, Func<SimOutcome, SimChance>? ChanceOf = null, Func<SimOutcome, bool>? HeldEvery = null);
+    Func<SimState, TabShows>? Change = null, Func<SimOutcome, SimChance>? ChanceOf = null, Func<SimOutcome, bool>? HeldEvery = null, SimOutcome? EndingNow = null,
+    OutcomeRule? Warning = null);
 
 /// <summary>One card play as the hooks see it (the game's CardPlay): the card, its target, and which play of how many.</summary>
 public sealed record SimCardPlay(SimCard Card, int Owner, [property: JsonConverter(typeof(CreatureIdJson))] int Target, int PlayIndex, int PlayCount, bool AutoPlay)

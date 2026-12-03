@@ -1195,11 +1195,13 @@ public sealed class ReadModel : SimModel
 
     /// <summary>
     /// Its payout decided where it's paid (decision #239), yours: ending the turn now, does it pay in every outcome? If not, a bonus where the play
-    /// makes it pay in every outcome (it sets it up); if so, a warning where the play stops it in some outcome (it gives it up), with the chance of
-    /// those. Set off after the play (as your turn ends), so the play check can't see it. Not a teammate's: the play's bonus is its own player's.
-    /// Each branch's change against ending the turn now is told too (OutcomeRule.Change, decision #244): on the bonus's side, it pays where ending
-    /// now doesn't in every outcome (sets it up); on the warning's, it pays nothing (gives it up) or less than ending now pays in every outcome
-    /// (makes it smaller: Cloak Clasp's block for a card fewer in hand). The source's settings row shows the changes it names.
+    /// makes it pay in every outcome (it sets it up), and a warning where the play lowers the chance it pays, with how much it lowers it (decision
+    /// #522: a Strike giving up Art of War where Simpleton's turn's end plays one in half the outcomes); if so, a warning where the play stops it in
+    /// some outcome (it gives it up), with the chance of those. Set off after the play (as your turn ends), so the play check can't see it. Not a
+    /// teammate's: the play's bonus is its own player's. Each branch's change against ending the turn now is told too (OutcomeRule.Change, decision
+    /// #244): on the bonus's side, it pays where ending now doesn't in every outcome (sets it up); on the warning's, it pays nothing (gives it up) or
+    /// less than ending now pays in every outcome (makes it smaller: Cloak Clasp's block for a card fewer in hand). The source's settings row shows
+    /// the changes it names.
     /// </summary>
     private OutcomeRule? PaidWhere(SimOutcome now, int owner)
     {
@@ -1216,7 +1218,10 @@ public sealed class ReadModel : SimModel
         bool Paid(SimState branch) => branch.Payouts.Has(key) || NoTurn(branch);
         if (!now.InEvery(Paid))
             return new OutcomeRule(Harmful: false, outcome => outcome.InEvery(Paid), InPlay: false,
-                Change: branch => Paid(branch) && !NoTurn(branch) ? TabShows.SetsUp : TabShows.None);
+                Change: branch => Paid(branch) && !NoTurn(branch) ? TabShows.SetsUp : TabShows.None,
+                // Ending now loses it in some outcome: a play that loses it in more gives up the difference (decision #522).
+                Warning: new OutcomeRule(Harmful: true, _ => false, InPlay: false, Change: branch => Paid(branch) ? TabShows.None : TabShows.GivesUp | TabShows.Reduces,
+                    EndingNow: now));
         var least = now.Branches.Count == 0 ? 0 : now.Branches.Min(branch => NoTurn(branch) ? int.MaxValue : branch.Payouts.DataOf(key));
         if (least == int.MaxValue) least = 0;
         return new OutcomeRule(Harmful: true, outcome => !outcome.InEvery(Paid), branch => !Paid(branch), InPlay: false,

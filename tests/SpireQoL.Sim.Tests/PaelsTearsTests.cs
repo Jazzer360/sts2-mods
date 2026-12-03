@@ -59,9 +59,15 @@ public class PaelsTearsTests
     [Fact]
     public void ItIsTheTurnsEndThatPaysIt()
     {
-        // Ending now with 1 energy pays it unless the Void comes: not paid in every outcome, so nothing to give up (its row shows no bonus set up).
+        // Ending now with 1 energy pays it unless the Void comes: paid in half the outcomes.
         Assert.False(SimEngine.Run(Board(energy: 1)).PaidInEvery(RelicId.PaelsTears.Name, owner: null));
         Assert.True(SimEngine.Run(Board(energy: 1)).PaidInSome(RelicId.PaelsTears.Name, owner: null));
-        Assert.Null(TabOf(Board(energy: 1), Defend(cost: 1)));
+        // A 1-cost card leaves none: never paid, half the outcomes given up against ending now (decision #522: crossed, at the 50% it lowers it by).
+        var tab = TabOf(Board(energy: 1), Defend(cost: 1));
+        Assert.NotNull(tab);
+        Assert.True(tab!.Crossed);
+        Assert.Equal("50%", tab.Chance);
+        // A free card leaves the chance as it was: nothing given up (its row shows no bonus set up).
+        Assert.Null(TabOf(Board(energy: 1), Defend(cost: 0)));
     }
 }

@@ -85,7 +85,9 @@ public sealed partial class SettingsMenu
             Tab("proc:ThornsPower", Power<ThornsPower>(), crossed: true, number: 3));
         GuideCardCell(flow, Card<BallLightning>(), "A chance on a warning",
             "When only some outcomes set the warning off (here, the Lightning orb waking the sleeping enemy if it hits that one), the tag "
-            + "carries the chance. No number: it's certain. Shown with Show chances on. A few plain tags carry a chance too, where only some outcomes "
+            + "carries the chance. No number: it's certain. Where ending your turn now might lose a relic's bonus anyway (Simpleton might play "
+            + "your Strike as your turn ends, giving up Art of War), the chance is how much likelier the card makes losing it. "
+            + "Shown with Show chances on. A few plain tags carry a chance too, where only some outcomes "
             + "set the bonus up (Hailstorm when Chaos might channel your first Frost orb) or set it off (Iteration when your draw might be your first Status this turn).",
             Tab("proc:AsleepPower", Power<AsleepPower>(), crossed: true, numberText: "50%"));
         GuideCardCell(flow, Card<BallLightning>(), "A chance on the skull",
