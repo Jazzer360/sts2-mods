@@ -669,10 +669,58 @@ public static partial class SimEngine
         // The draw a card acts on (RunDrawnCard): this card, and its id in AutoHand. Copied, not added to: branches share the list.
         if (record && state.DrawRecord != null) state.DrawRecord = new List<(SimDrawCard, int)>(state.DrawRecord) { (card, -1000 - simPlayer.Drawn) };
         JoinHand(state, simPlayer, card, -1000 - simPlayer.Drawn);
-        // Hellraiser auto-plays a drawn Strike (AfterCardDrawnEarly: before the other draw reactions).
-        return card.Strike && simPlayer.Powers[PowerId.Hellraiser] > 0
-            ? Then(HellraiserPlays(state, player, card, -1000 - simPlayer.Drawn), branch => DrawReactions(branch, player, card, indirect))
+        // Hellraiser auto-plays a drawn Strike (AfterCardDrawnEarly: before the other draw reactions). One that stays in your hand may have its cost
+        // set at random first (Confused, Slither: RandomDrawnCost).
+        if (card.Strike && simPlayer.Powers[PowerId.Hellraiser] > 0)
+            return Then(HellraiserPlays(state, player, card, -1000 - simPlayer.Drawn), branch => DrawReactions(branch, player, card, indirect));
+        return card.CostRolledWhenDrawn || simPlayer.Powers.Has(PowerId.Confused)
+            ? Then(RandomDrawnCost(state, player, card, -1000 - simPlayer.Drawn).ToList(), branch => DrawReactions(branch, player, card, indirect))
             : DrawReactions(state, player, card, indirect);
+    }
+
+    /// <summary>The costs a draw-time roll sets: ConfusedPower's and Slither's NextEnergyCost, Rng.CombatEnergyCosts.NextInt(4), 0 to 3, each as likely.</summary>
+    internal const int DrawnCostChoices = 4;
+
+    internal const string DrawnCostUnread = "a cost set at random as a card was drawn, on a card whose cost before global modifiers isn't read";
+
+    /// <summary>
+    /// A cost set at random as a card is drawn (decision #525): Confused on the player drawing (ConfusedPower.AfterCardDrawn: any card of theirs whose
+    /// cost isn't below 0) and the card's own Slither (SimDrawCard.CostRolledWhenDrawn; Slither.AfterCardDrawn: the card in your hand) set it for the
+    /// combat (CardEnergyCost.SetThisCombat: an absolute local modifier after its others, so its cost before global modifiers is the roll; an X cost
+    /// keeps its own). Where something reads the card's cost later this turn, a branch per cost, each a quarter of the weight: Simpleton's pick and
+    /// Mummified Hand's from your hand (its SimPlayer.AutoHand entry, <paramref name="id"/>, while Simpleton is on you), and Scrape's test of what it
+    /// drew (its SimState.DrawRecord entry, while its profile keeps its cost: SimDrawCard.Free). Elsewhere nothing the simulation follows reads it.
+    /// The other draw reactions run after it on each branch; none reads the drawn card's cost (one read from its code that did would be flagged:
+    /// SimAdapter.DrawnCardNotKept). A Strike Hellraiser plays as it's drawn has left your hand before: not called for it.
+    /// </summary>
+    internal static IEnumerable<SimState> RandomDrawnCost(SimState state, int player, SimDrawCard card, int id)
+    {
+        var simPlayer = state.Player(player)!;
+        if (!card.CostRolledWhenDrawn && !simPlayer.Powers.Has(PowerId.Confused)) return new[] { state };
+        var hand = simPlayer.Simpleton > 0 ? simPlayer.AutoHand : null;
+        var inHand = hand?.FindIndex(handCard => handCard.Id == id) ?? -1;
+        var auto = inHand >= 0 ? hand![inHand] : null;
+        // An X cost keeps its own (GetWithModifiers returns its base), as does one below 0 (Unplayable: Confused passes over it, Slither can't enchant it).
+        if (auto != null && (auto.Cost == XCost || auto.LocalCost < 0)) auto = null;
+        var record = state.DrawRecord;
+        var recorded = record != null && card.Free != null && card.LocalCost is >= 0 ? record.FindLastIndex(draw => draw.Id == id) : -1;
+        if (auto == null && recorded < 0) return new[] { state };
+        if (auto is { LocalCost: null })
+        {
+            state.Unmodelled ??= DrawnCostUnread;
+            return new[] { state };
+        }
+        var result = new List<SimState>(DrawnCostChoices);
+        var weight = state.Weight / DrawnCostChoices;
+        for (var cost = 0; cost < DrawnCostChoices; cost++)
+        {
+            var branch = state.Branch(last: cost == DrawnCostChoices - 1);
+            branch.Weight = weight;
+            if (auto != null) branch.MutablePlayer(player).AutoHand = new List<SimHandCard>(hand!) { [inHand] = auto.WithLocalCost(cost) };
+            if (recorded >= 0) branch.DrawRecord = new List<(SimDrawCard, int)>(record!) { [recorded] = (card with { LocalCost = cost }, id) };
+            result.Add(branch);
+        }
+        return result;
     }
 
     /// <summary>The AfterCardDrawn listeners on <paramref name="card"/>'s draw (SimState.DrawnCard while they run).</summary>

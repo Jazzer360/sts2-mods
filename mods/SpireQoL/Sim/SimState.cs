@@ -2058,7 +2058,8 @@ public sealed class SimState
         if (DrawRecord != null)
         {
             key.Add(DrawRecord.Count);
-            foreach (var cardHash in DrawRecord.Select(draw => draw.Card.Key.GetHashCode()).Order()) key.Add(cardHash);
+            // Its cost with it: a profile keeps the one its key names, unless a roll set it as it was drawn (decision #525: SimEngine.RandomDrawnCost).
+            foreach (var cardHash in DrawRecord.Select(draw => draw.Card.Key.GetHashCode() * 31 + (draw.Card.LocalCost ?? -1)).Order()) key.Add(cardHash);
             if (DrawRecord.Count > 0) key.Add((int)DrawRecord[^1].Card.Type); // Pillage reads the last one's type
         }
         // Mid-draw (between AfterCardDrawn listeners), branches that drew different cards stay apart.

@@ -139,6 +139,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - A temporary Strength or Dexterity gain on you or a teammate counts in the predictions for the rest of the turn: Setup Strike's Strength raises its replay's hit (Echo Form, Burst) and the Attacks your turn's end plays, and Flex Potion, Speed Potion, Anticipate, Feeding Frenzy, Coordinate and Fade count too, where they counted nothing.
 - An enemy you Piercing Wail (or Dark Shackles, Crush Under, Dying Star, Enfeebling Touch, Mangle, Shackling Potion, Monarch's Gaze) gets its Strength back as the enemies' turn ends in the predictions too, as in the game, and the prediction keeps the temporary power the game puts on it (the play audit's powers after the play).
 - Unsettling Lamp is read from the game's code: Poison from Envenom (or any debuff a power or relic of yours applies during your card's play) no longer uses the Lamp up, isn't doubled and shows no Lamp tag on that card; the Lamp waits for the next card whose own debuff it doubles. A debuff the Lamp's card then puts on you is doubled too, as in the game.
+- Snecko Eye (Confused) and Slither: a card you draw during a prediction gets its random cost, 0 to 3, as in the game, where it kept the cost it had in your draw pile. Scrape keeps a card drawn under Confused a quarter of the time (it always discarded one that cost energy), and Simpleton's cheapest card and Mummified Hand's pick count each cost the drawn card could have, by its chance.
 
 ### Spire QoL 2.0.1
 #### Changed

@@ -788,6 +788,10 @@ public static partial class SimAdapter
                 // facts the cost passes test (its type, Ethereal, affliction: no pass reads a card's class, so cards that cost alike stay one profile).
                 var localCost = readsCost ? LocalCostOf(card) : null;
                 var costed = localCost != null ? SimReaders.CostedFacts(card) with { Name = "" } : null;
+                // Its enchantment sets its cost at random as it's drawn (decision #525: Slither's), where its cost is read once drawn: Simpleton's pick
+                // reads its play's (Auto), Scrape its LocalCost.
+                var costRolled = (pickable && player.Simpleton > 0 || localCost != null) && card.Enchantment is { } enchantment
+                                 && RandomDrawnCosts.TryGetValue(enchantment.GetType().Name, out var rolledOn) && rolledOn == DrawnCostRolledOn.ItsCard;
                 // It acts when it's exhausted (Drum of Battle): its type goes with it, for an exhaust of a kind.
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
                 // Its class where it has a model of its own (decision #500: a card read from its code), whose hooks ask whether the card drawn is theirs
@@ -795,7 +799,7 @@ public static partial class SimAdapter
                 var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } listener && (listener is not ReadModel read || read.AsksItsCard) ? card.GetType().Name : null;
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
-                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
+                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -823,7 +827,7 @@ public static partial class SimAdapter
                     Listens = listens,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card)) : null,
                     TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Strike = strike,
-                    Pickable = pickable, Auto = auto, InvincibleBlock = invincible, InvincibleCard = invincibleCard, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
+                    Pickable = pickable, Auto = auto, InvincibleBlock = invincible, InvincibleCard = invincibleCard, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, CostRolledWhenDrawn = costRolled, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                 };
                 // One an upgrade could change (something about it is followed): an upgrade of its pile or its hand makes what it does unknown, unless its upgraded
                 // profile is read (decision #363: a card of yours upgrades every card there).
@@ -1007,9 +1011,25 @@ public static partial class SimAdapter
     {
         [nameof(HellraiserPower)] = "a Strike (the profile's Strike, with Hellraiser): its auto-play isn't simulated; later auto-plays aren't predicted",
         [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live; nothing at end of turn)",
-        [nameof(ConfusedPower)] = "a random cost (costs matter to Simpleton only: read live in hand; a drawn card keeps the cost it had)",
-        ["Slither"] = "a random cost on draw (Simpleton: the cost it had in the pile)",
+        [nameof(ConfusedPower)] = "a random cost, 0 to 3, on each card its owner draws (RandomDrawnCosts: a branch per cost where it's read, SimEngine.RandomDrawnCost)",
+        [nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither)] = "a random cost, 0 to 3, on the card it enchants as it's drawn into your hand (RandomDrawnCosts: its profile's CostRolledWhenDrawn)",
         ["MockRemoveDrawnCardsFromCombatPower"] = "the game's test mock: never in a real fight",
+    };
+
+    /// <summary>Whose drawn cards a draw reaction sets the cost of at random (RandomDrawnCosts).</summary>
+    internal enum DrawnCostRolledOn { OwnersCards, ItsCard }
+
+    /// <summary>
+    /// The draw reactions that set a drawn card's cost at random (decision #525: CardEnergyCost.SetThisCombat of Rng.CombatEnergyCosts.NextInt(4), each
+    /// cost from 0 to 3 as likely: SimEngine.DrawnCostChoices), followed as a branch per cost where the card's cost is read (SimEngine.RandomDrawnCost):
+    /// Confused on the player drawing, on any card of theirs (the engine asks the player's powers); Slither on the card it enchants (the card's profile:
+    /// SimDrawCard.CostRolledWhenDrawn). DrawScanTests (catalog tests) finds every draw reaction whose code rolls a cost and holds it to this list and
+    /// its number of costs.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, DrawnCostRolledOn> RandomDrawnCosts = new Dictionary<string, DrawnCostRolledOn>
+    {
+        [nameof(ConfusedPower)] = DrawnCostRolledOn.OwnersCards,
+        [nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither)] = DrawnCostRolledOn.ItsCard,
     };
 
     /// <summary>

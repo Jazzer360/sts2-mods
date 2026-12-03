@@ -66,6 +66,46 @@ public class DrawScanTests
     }
 
     /// <summary>
+    /// The number of costs a class's code rolls from the fight's energy-cost stream (Rng.CombatEnergyCosts.NextInt(n): its constant n), or null where it
+    /// doesn't read that stream; 0 where it does but the number isn't a constant just before the roll.
+    /// </summary>
+    private static int? CostsRolled(Type type)
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        int? rolled = null;
+        foreach (var method in type.GetMethods(all))
+        {
+            List<HarmonyLib.CodeInstruction> code;
+            try { code = SpireQoL.Diagnostics.GameCode.Instructions(method); } catch { continue; }
+            for (var i = 0; i < code.Count; i++)
+            {
+                if (code[i].operand is not MethodInfo { Name: "get_CombatEnergyCosts" }) continue;
+                var roll = code.FindIndex(i, instruction => instruction.operand is MethodInfo { Name: "NextInt" });
+                var bound = roll > 0 && code[roll - 1].opcode == System.Reflection.Emit.OpCodes.Ldc_I4_4 ? 4
+                    : roll > 0 && code[roll - 1].opcode == System.Reflection.Emit.OpCodes.Ldc_I4_S ? Convert.ToInt32(code[roll - 1].operand) : 0;
+                rolled = rolled is { } earlier && earlier != bound ? 0 : bound;
+            }
+        }
+        return rolled;
+    }
+
+    /// <summary>
+    /// A draw reaction that sets the drawn card's cost at random (decision #525: Confused's, Slither's) is one the simulator branches on
+    /// (SimAdapter.RandomDrawnCosts), with the number of costs it rolls (SimEngine.DrawnCostChoices: NextInt(4), 0 to 3). A new one, or a change to
+    /// how many costs they roll, fails here.
+    /// </summary>
+    [Fact]
+    public void EveryDrawReactionThatRollsACostIsBranchedOn()
+    {
+        var rolling = DrawReactors().Select(name => typeof(AbstractModel).Assembly.GetTypes().First(type => type.Name == name && typeof(AbstractModel).IsAssignableFrom(type)))
+            .Where(type => CostsRolled(type) != null).ToDictionary(type => type.Name, type => CostsRolled(type)!.Value);
+        Assert.Equal(SimAdapter.RandomDrawnCosts.Keys.Order(), rolling.Keys.Order());
+        Assert.All(rolling, entry => Assert.Equal(SimEngine.DrawnCostChoices, entry.Value));
+        // The engine asks the drawing player's powers for Confused, and the card's profile for the rest.
+        Assert.Equal(new[] { PowerId.Confused.Name }, SimAdapter.RandomDrawnCosts.Where(entry => entry.Value == SimAdapter.DrawnCostRolledOn.OwnersCards).Select(entry => entry.Key));
+    }
+
+    /// <summary>
     /// A card that uses what its own draw gave (decision #118: the result of CardPileCmd.Draw isn't thrown away), read from its
     /// compiled code: in an async method the draw's result comes out of its awaiter's GetResult, and a plain draw pops it.
     /// </summary>

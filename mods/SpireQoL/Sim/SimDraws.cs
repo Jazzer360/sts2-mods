@@ -71,6 +71,11 @@ public sealed record SimDrawCard(string Key)
     public bool? Free { get; init; }
     /// <summary>Its cost before global modifiers (SimHandCard.LocalCost), while <see cref="Free"/> is asked of it; null for an X cost or otherwise.</summary>
     public int? LocalCost { get; init; }
+    /// <summary>
+    /// Its enchantment sets its cost at random as it's drawn into your hand (Slither's AfterCardDrawn: decision #525, SimEngine.RandomDrawnCost), while
+    /// its cost is read once drawn (<see cref="Auto"/> for Simpleton's pick, <see cref="LocalCost"/> for Scrape's test); false otherwise.
+    /// </summary>
+    public bool CostRolledWhenDrawn { get; init; }
     /// <summary>What the cost passes test of it (SimHandCard.Card), with <see cref="LocalCost"/>.</summary>
     public SimCard? Costed { get; init; }
     /// <summary>
