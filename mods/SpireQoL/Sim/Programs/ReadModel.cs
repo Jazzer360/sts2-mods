@@ -935,10 +935,10 @@ public sealed class ReadModel : SimModel
     /// <summary>
     /// A power is about to land or change (Hook.BeforePowerAmountChanged, before the amount's passes: SimEngine.ApplyPower): deterministic, on the state given.
     /// </summary>
-    public override void BeforePowerAmountChanged(SimState state, int owner, PowerId power, int amount, int target, int applier)
+    public override void BeforePowerAmountChanged(SimState state, int owner, PowerId power, int amount, int target, int applier, int? powerTarget = Who.None)
     {
         if (_steps[(int)HookName.BeforePowerAmountChanged] is not { } steps) return;
-        var args = new HookArgs { State = state, Owner = owner, Hook = HookName.BeforePowerAmountChanged, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Target = target, Applier = applier, PowerTarget = Who.None };
+        var args = new HookArgs { State = state, Owner = owner, Hook = HookName.BeforePowerAmountChanged, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Target = target, Applier = applier, PowerTarget = powerTarget };
         args = args with { Asked = _asksOnce[(int)HookName.BeforePowerAmountChanged] ? new int[_testSlots.Count] : null, Taken = _takes[(int)HookName.BeforePowerAmountChanged] ? new int[1] : null };
         foreach (var branch in RunSteps(steps, args))
             if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{Name}: BeforePowerAmountChanged branched");

@@ -35,22 +35,30 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// PowerCmd.ModifyAmount of the holder's copy of the power aimed at the player (decision #321): the offset through Hook.ModifyPowerAmountGiven when
-    /// there's an applier (AmountGiven), the copy's amount and the holder's entry (every copy's together) changed, the fight's log told
-    /// (PowerReceivedEntry), Hook.AfterPowerAmountChanged's listeners told (AfterPowerApplied) when it changed; then the copy goes once
-    /// ShouldRemoveDueToAmount says so (PowerCmd.Remove: that copy's AfterRemoved, SimModel.AfterAimedCopyRemoved), the entry with the last copy.
-    /// Nothing without such a copy.
+    /// PowerCmd.ModifyAmount of the holder's copy of the power aimed at the player (decision #321): Hook.BeforePowerAmountChanged's listeners told of
+    /// the offset on the holder (decision #497), the offset through Hook.ModifyPowerAmountGiven when there's an applier (AmountGiven), both with the
+    /// card the command names as its cardSource (<paramref name="cardSource"/>: its card play's identity, 0 for none, as SimEngine.ApplyPower takes
+    /// it), the copy's amount and the holder's entry (every copy's together) changed, the fight's log told (PowerReceivedEntry),
+    /// Hook.AfterPowerAmountChanged's listeners told (AfterPowerApplied) when it changed; then the copy goes once ShouldRemoveDueToAmount says so
+    /// (PowerCmd.Remove: that copy's AfterRemoved, SimModel.AfterAimedCopyRemoved), the entry with the last copy. Nothing without such a copy.
     /// </summary>
-    internal static IEnumerable<SimState> ModifyAimedCopy(SimState state, int holder, PowerId power, int player, int offset, int? applier)
+    internal static IEnumerable<SimState> ModifyAimedCopy(SimState state, int holder, PowerId power, int player, int offset, int? applier, int cardSource = 0)
     {
         var had = AimedAmount(state, holder, power, player);
         if (had == 0) return new[] { state };
         // The type at the offset added (PowerCmd.ModifyAmount tells Hook.ModifyPowerAmountGiven, Received and AfterPowerAmountChanged of the offset,
         // each listener asking power.GetTypeForAmount of it): a debuff taken down is a buff then.
         var debuff = SimModels.IsDebuffAt(power, offset);
+        var outerCardSource = state.PowerCardSource;
+        state.PowerCardSource = cardSource;
+        // Hook.BeforePowerAmountChanged(power, offset, owner, applier, cardSource), first, as PowerCmd.ModifyAmount tells it (on both branches). The
+        // copy's own Target (what its IsVisible asks): you, or, aimed at a teammate, not known (its aim may be a player of its class's own).
+        var powerTarget = player == Who.You ? Who.You : (int?)null;
+        foreach (var (model, owner) in Listeners(state))
+            if (model.Overrides(nameof(SimModel.BeforePowerAmountChanged))) model.BeforePowerAmountChanged(state, owner, power, offset, holder, applier ?? Who.None, powerTarget);
         var amount = applier is { } giver ? AmountGiven(state, giver, holder, power, offset, debuff) : offset;
-        // The copy's own Target (what its IsVisible asks): you, or, aimed at a teammate, not known (its aim may be a player of its class's own).
-        amount = AmountReceived(state, applier ?? Who.None, holder, power, amount, debuff, powerTarget: player == Who.You ? Who.You : null);
+        state.PowerCardSource = outerCardSource;
+        amount = AmountReceived(state, applier ?? Who.None, holder, power, amount, debuff, powerTarget);
         if (state.History.Count > 0) Record(state, new HistoryEvent(HistoryKind.PowerReceived, applier ?? Who.None) { Power = power });
         var left = had + amount;
         var key = SimKeys.Aimed(power.Name, player);
@@ -90,7 +98,8 @@ public static partial class SimEngine
         var holder = AimHolderOf(state, modify.Holder, modify.HolderPower);
         var player = AimedPlayerOf(state, modify.Aim);
         if (holder == Who.None || player == Who.None) return new[] { state };
-        return ModifyAimedCopy(state, holder, modify.Power, player, modify.Amount, modify.AppliedByHolder ? holder : state.CurrentPlay?.Owner ?? Who.You);
+        // The card's own PowerCmd.ModifyAmount names the card as its cardSource (Frantic Escape's and Imitation Learning's this).
+        return ModifyAimedCopy(state, holder, modify.Power, player, modify.Amount, modify.AppliedByHolder ? holder : state.CurrentPlay?.Owner ?? Who.You, CardSourceOf(state));
     }
 
     /// <summary>

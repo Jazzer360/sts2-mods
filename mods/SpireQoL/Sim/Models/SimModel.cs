@@ -716,9 +716,10 @@ public abstract class SimModel
     public virtual void BeforeApplied(SimState state, int owner, int applier, int amount) { }
     /// <summary>
     /// A power is about to land on <paramref name="target"/> or change there (Hook.BeforePowerAmountChanged, PowerCmd.Apply and ModifyAmount, before the
-    /// amount's passes), told to every listener: a new instance isn't on its target yet.
+    /// amount's passes), told to every listener: a new instance isn't on its target yet. <paramref name="powerTarget"/>: the power's own Target (what its
+    /// IsVisible asks), as SimEngine.AmountReceived takes it: Who.None for none, null where it isn't known (a copy aimed at a teammate: decision #497).
     /// </summary>
-    public virtual void BeforePowerAmountChanged(SimState state, int owner, PowerId power, int amount, int target, int applier) { }
+    public virtual void BeforePowerAmountChanged(SimState state, int owner, PowerId power, int amount, int target, int applier, int? powerTarget = Who.None) { }
     /// <summary>
     /// This power came off <paramref name="owner"/> (PowerCmd.Remove: RemoveInternal, then PowerModel.AfterRemoved(oldOwner), told to it alone),
     /// with <paramref name="amount"/> the amount it had (RemoveInternal leaves it) and <paramref name="data"/> the Data it had (decision #454: its applier,

@@ -127,4 +127,27 @@ public class SimUnsettlingLampTests
         state.PowerCardSource = 0;
         Assert.Equal(1m, model.ModifyPowerAmountGivenMultiplicative(state, Who.You, PowerId.Weak, amount: 1, applier: Who.You, target: 0, debuff: true));
     }
+
+    [Fact]
+    public void ACardsChangeOfAnAimedCopyIsToldBeforeItsAmountsPasses()
+    {
+        // PowerCmd.ModifyAmount of an enemy's copy of a debuff aimed at you (decision #497): Hook.BeforePowerAmountChanged(power, 1, the enemy, you,
+        // the card) first, so the unused Lamp binds the card (a shown debuff of its owner's on the other side), then its ModifyPowerAmountGiven doubles
+        // the offset (its cardSource the card kept): the copy 2 + 2. Not told, the Lamp neither bound nor doubled (2 + 1).
+        var state = Board();
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Vulnerable, amount: 2);
+        state.Enemies[0].Fields = state.Enemies[0].Fields.With(SimKeys.Aimed(PowerId.Vulnerable.Name, Who.You), 2);
+        var raise = new ModifyAimedPowerAction(PowerId.Vulnerable, AimHolder.FirstEnemyWithPower, AimedPlayer.PlayOwner, Amount: 1) { HolderPower = PowerId.Vulnerable };
+        var after = After(state, Card("Raise the aimed copy", Who.You, raise));
+        Assert.Equal(4, SimEngine.AimedAmount(after, holder: 0, PowerId.Vulnerable, Who.You));
+        Assert.True(after.Fired.Has(RelicId.UnsettlingLamp.Name));
+        Assert.Equal(1, SimEngine.FieldsOf(after, Who.You)[Finished]);
+        // A hook's change names no card (Sandpit's PowerCmd.Decrement): the Lamp stays unused.
+        var byHook = Board();
+        byHook.Enemies[0].Powers = byHook.Enemies[0].Powers.With(PowerId.Vulnerable, amount: 2);
+        byHook.Enemies[0].Fields = byHook.Enemies[0].Fields.With(SimKeys.Aimed(PowerId.Vulnerable.Name, Who.You), 2);
+        var changed = Assert.Single(SimEngine.ModifyAimedCopy(byHook, holder: 0, PowerId.Vulnerable, Who.You, offset: 1, applier: Who.You));
+        Assert.Equal(3, SimEngine.AimedAmount(changed, holder: 0, PowerId.Vulnerable, Who.You));
+        Assert.Equal(0, SimEngine.FieldsOf(changed, Who.You)[Finished]);
+    }
 }
