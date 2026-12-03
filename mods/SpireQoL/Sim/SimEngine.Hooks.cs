@@ -128,38 +128,41 @@ public static partial class SimEngine
     /// <param name="alsoDead">A dead enemy whose powers still listen (its killing hit, its own death).</param>
     private static List<(SimModel Model, int Owner)> BuildListeners(SimState state, List<ListenerKind>? kinds, int? alsoDead)
     {
-        var list = new List<(SimModel, int)>();
-        void Add(IEnumerable<string> names, int owner, ListenerKind kind)
+        // Sized as the list it replaces (the cache's), so it isn't grown as it's filled: it's built again whenever a set it's built from changes.
+        var list = new List<(SimModel, int)>(Math.Max(state.ListenerCache?.Count ?? 0, 4));
+        // Over the set's entries themselves: no iterator or delegate for each set.
+        void Add<TName>(NamedSet<TName> names, int owner, ListenerKind kind) where TName : ISimName<TName>
         {
-            foreach (var name in names)
+            foreach (var entry in names.Items)
             {
                 // A card's model listens only from a player's piles, and a power's or relic's never from there.
-                if (SimModels.Get(name) is not { } model || model.ListensAsACard != (kind == ListenerKind.Card)) continue;
+                if (SimModels.Get(entry.Name.Name) is not { } model || model.ListensAsACard != (kind == ListenerKind.Card)) continue;
                 list.Add((model, owner));
                 kinds?.Add(kind);
             }
         }
-        foreach (var id in state.PlayerIds)
+        var playerIds = state.PlayerIds;
+        foreach (var id in playerIds)
         {
             var player = state.Player(id)!;
             // A player out of the fight (Player.IsActiveForHooks false): CombatState.Contains drops their powers, relics, potions, orbs and cards.
             if (player.HooksDeactivated) continue;
-            Add(player.Powers.Items.Select(entry => entry.Name.Name), id, ListenerKind.Power);
-            Add(player.Relics.Items.Select(entry => entry.Name.Name), id, ListenerKind.Relic);
+            Add(player.Powers, id, ListenerKind.Power);
+            Add(player.Relics, id, ListenerKind.Relic);
             // Their potions and orbs come here: none has a model (no potion's or orb's hook changes with its place in the order).
-            Add(player.Cards.Items.Select(entry => entry.Name.Name), id, ListenerKind.Card);
+            Add(player.Cards, id, ListenerKind.Card);
         }
         // The players' pets come after every player (CombatState's allies: PlayerCmd.AddPet adds them as they join), each player's in turn, their
         // powers as any creature's. A dead pet's are the ones that stay on it (PetDied takes the others off, as Creature.RemoveAllPowersAfterDeath).
-        foreach (var id in state.PlayerIds)
+        foreach (var id in playerIds)
         {
             var player = state.Player(id)!;
-            foreach (var kind in PetKinds) Add(player.PetPowers(kind).Items.Select(entry => entry.Name.Name), Who.PetOf(id, kind), ListenerKind.Power);
+            foreach (var kind in PetKinds) Add(player.PetPowers(kind), Who.PetOf(id, kind), ListenerKind.Power);
         }
         foreach (var enemy in state.Enemies)
         {
             if (!Listening(state, enemy, alsoDead)) continue;
-            Add(enemy.Powers.Items.Select(entry => entry.Name.Name), enemy.Id, ListenerKind.Power);
+            Add(enemy.Powers, enemy.Id, ListenerKind.Power);
             // The monster itself, right after its creature's powers (decision #427: Queen's AfterDeath), where its class's hooks are read.
             if (SimModels.Monster(enemy.Monster) is { } monster)
             {
@@ -193,17 +196,36 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> Hook(SimState state, string hook, Func<SimModel, int, SimState, IEnumerable<SimState>> call)
     {
-        IEnumerable<SimState> states = new[] { state };
+        // While the hook has left one branch (most listeners never branch), each listener runs on it here, as Then would on a set of one: no closure,
+        // list or merge table for it (decision #517). Once one branches, the rest run through Then on every branch.
+        SimState? one = state;
+        List<SimState>? states = null;
         foreach (var (simModel, owner) in Listeners(state))
         {
             if (!simModel.Overrides(hook)) continue;
-            var model = simModel;
-            var listenerOwner = owner;
             // An enemy killed since the hook started (by an earlier listener): the game removed its powers (CreatureCmd.Kill); a player put out of the
             // fight since: their hooks are off (Player.DeactivateHooks).
-            states = Then(states, branch => StillListening(branch, listenerOwner) ? call(model, listenerOwner, branch) : new[] { branch });
+            if (one != null)
+            {
+                if (!StillListening(one, owner)) continue;
+                var result = call(simModel, owner, one);
+                if (result is IReadOnlyList<SimState> { Count: 1 } single)
+                {
+                    one = single[0];
+                    continue;
+                }
+                // Then's merge of one branch's results.
+                states = new List<SimState>();
+                Dictionary<long, SimState>? seen = null;
+                MergeAll(states, ref seen, result);
+                one = states.Count == 1 ? states[0] : null;
+                continue;
+            }
+            var model = simModel;
+            var listenerOwner = owner;
+            states = Then(states!, branch => StillListening(branch, listenerOwner) ? call(model, listenerOwner, branch) : new[] { branch });
         }
-        return states;
+        return one != null ? new[] { one } : states!;
     }
 
     // ------------------------------------------------------------------ pipelines

@@ -53,7 +53,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - A change to a power aimed at a player (Frantic Escape's Sandpit, Imitation Learning's copy) is told to what reacts before a power changes (Unsettling Lamp), with the card that made it, as in the game (nothing shown changes today).
 - Session summaries count the frames during fights where the mod took longer than a frame at 165 fps (6 ms): how many, the longest run of them, which part of the mod took the time, and the fights' frame rate.
 - Predictions with random targets (orbs, Juggernaut, random hits) take less work: about half the time on a busy multiplayer board of Defects (nothing shown changes).
-- Predictions with powers or relics read from the game's code take less memory on every hit: about a third less on the simulator's test fights (nothing shown changes).
+- Predictions take less memory on every hit, random target and hook: about half as much on the simulator's test fights, a tenth less on a busy multiplayer board of Defects (nothing shown changes).
 - An enemy's move that gives a temporary Strength or Dexterity power lands its Strength or Dexterity and gives it back as its owner's turn ends, as a card's does (no move does this today, so nothing shown changes).
 
 #### Fixed

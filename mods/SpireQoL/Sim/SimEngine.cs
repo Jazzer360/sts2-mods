@@ -1250,18 +1250,23 @@ public static partial class SimEngine
             Damage(branch, enemy, amount(enemy), dealer, props);
             then?.Invoke(branch, enemy);
         }
-        var targets = state.Targetable.Select(enemy => enemy.Id).ToList();
-        if (targets.Count == 0) return new[] { state };
-        if (targets.Count == 1)
+        // The targets (SimState.Targetable, in order) without an iterator or a list: a roll on every orb, Juggernaut and random hit.
+        var enemies = state.Enemies;
+        Span<int> targets = stackalloc int[enemies.Count];
+        var count = 0;
+        for (var i = 0; i < enemies.Count; i++)
+            if (enemies[i].Hittable && enemies[i].Alive) targets[count++] = enemies[i].Id;
+        if (count == 0) return new[] { state };
+        if (count == 1)
         {
             Hit(state, state.Enemy(targets[0])!);
             return new[] { state };
         }
-        var branches = new SimState[targets.Count];
-        var weight = state.Weight / targets.Count;
-        for (var i = 0; i < targets.Count; i++)
+        var branches = new SimState[count];
+        var weight = state.Weight / count;
+        for (var i = 0; i < count; i++)
         {
-            var branch = state.Branch(last: i == targets.Count - 1);
+            var branch = state.Branch(last: i == count - 1);
             branch.Weight = weight;
             Hit(branch, branch.Enemy(targets[i])!);
             branches[i] = branch;
@@ -1553,10 +1558,12 @@ public static partial class SimEngine
     {
         var hook = preBlock ? nameof(SimModel.ModifyPreBlockDamageTarget) : nameof(SimModel.ModifyUnblockedDamageTarget);
         var target = preBlock ? Who.None : player;
-        var damage = new DamageCtx(dealer, player, props, card, card == null ? null : state.CurrentPlay);
+        // Made once a listener answers the hook (Wuppy's Loyalty, Die For You): every damage to a player asks, and most boards have none.
+        DamageCtx? damage = null;
         foreach (var (model, owner) in listeners)
         {
             if (!model.Overrides(hook)) continue;
+            damage ??= new DamageCtx(dealer, player, props, card, card == null ? null : state.CurrentPlay);
             target = preBlock ? model.ModifyPreBlockDamageTarget(state, owner, damage, target, amount) : model.ModifyUnblockedDamageTarget(state, owner, damage with { Target = target }, amount);
         }
         if (target == Who.None || target == player) return target;
@@ -2643,8 +2650,18 @@ public static partial class SimEngine
                 // Kept as the fight ends (Reattach's last segment: every other one dead), it does nothing more.
                 else if (keeper != null && !FightEnding(state)) state.Unmodelled ??= $"{keeper} keeps a dead enemy in the fight: what it does there isn't followed";
             }
-            var left = state.Enemies.Where(enemy => enemy.Alive).ToList();
-            if (mainDied && left.Count > 0 && left.All(enemy => PowersOf(state, enemy.Id).Has(PowerId.Minion)))
+            // The living ones are listed only once a main enemy died: this runs after every damage (and with no lambda over the state, whose
+            // closure would be made on every call).
+            if (!mainDied) continue;
+            var left = new List<SimEnemy>();
+            var allMinions = true;
+            foreach (var enemy in state.Enemies)
+            {
+                if (!enemy.Alive) continue;
+                left.Add(enemy);
+                if (!PowersOf(state, enemy.Id).Has(PowerId.Minion)) allMinions = false;
+            }
+            if (left.Count > 0 && allMinions)
                 foreach (var minion in left)
                 {
                     // CreatureCmd.Kill of each: all its HP lost, told (decision #424).

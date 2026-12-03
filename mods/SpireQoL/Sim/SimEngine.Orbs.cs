@@ -138,7 +138,8 @@ public static partial class SimEngine
     {
         var player = orb.Player;
         var listed = evoke ? state.Log && state.EndOfTurnNow && player == Who.You : state.Log;
-        var label = OrbLabel(orb.Kind, evoke, all: target == HookTarget.AllEnemies);
+        // Made only for the breakdown that lists it (a card simulation keeps none): the enum's name boxes and joins a string.
+        var label = listed ? OrbLabel(orb.Kind, evoke, all: target == HookTarget.AllEnemies) : "";
         var inPlay = evoke && state.CurrentPlay != null && !state.EndOfTurnNow;
         var dealtBefore = state.AttackDealt;
         void Dealt(SimState branch)
