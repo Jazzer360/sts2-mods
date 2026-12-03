@@ -84,7 +84,7 @@ public static partial class SimEngine
                 for (var i = 0; i < picks.Count; i++)
                 {
                     var (card, count, top, group) = picks[i];
-                    var branch = i == picks.Count - 1 ? state : state.Clone();
+                    var branch = state.Branch(last: i == picks.Count - 1);
                     branch.Weight = weight * count / total;
                     branch.MutablePlayer(owner).Draw = top >= 0 ? pile.WithoutTopAt(top) : pile.WithoutOneOf(group);
                     result.AddRange(PlayFromPile(branch, owner, card, forceExhaust: false, action.Upgraded, action.AtTarget));
@@ -131,7 +131,7 @@ public static partial class SimEngine
         for (var i = 0; i < candidates.Count; i++)
         {
             var card = candidates[i];
-            var branch = i == candidates.Count - 1 ? state : state.Clone();
+            var branch = state.Branch(last: i == candidates.Count - 1);
             branch.Weight = weight;
             var simPlayer = branch.MutablePlayer(owner);
             simPlayer.AutoHand = simPlayer.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
@@ -165,7 +165,7 @@ public static partial class SimEngine
             for (var j = 0; j < plays.Count; j++)
             {
                 var play = plays[j];
-                var copy = j == plays.Count - 1 ? branch : branch.Clone();
+                var copy = branch.Branch(last: j == plays.Count - 1);
                 copy.Weight = targetWeight;
                 var sub = new BranchSet(copy, nested: true);
                 ApplyPlay(sub, play);
@@ -271,7 +271,7 @@ public static partial class SimEngine
         for (var i = 0; i < listed.PileCards.Count; i++)
         {
             var group = listed.PileCards[i];
-            var branch = i == listed.PileCards.Count - 1 ? state : state.Clone();
+            var branch = state.Branch(last: i == listed.PileCards.Count - 1);
             branch.Weight = weight * group.Count / total;
             var index = i;
             Listed(branch, owner, listed with

@@ -484,7 +484,7 @@ public static partial class SimEngine
         {
             var group = groups[i];
             // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
-            var branch = i == groups.Count - 1 ? state : state.Clone();
+            var branch = state.Branch(last: i == groups.Count - 1);
             branch.Weight = weight * group.Count / total;
             LeaveHandAs(branch, owner, group.Card);
             result.AddRange(RollFromHand(branch, owner, take, cardEvent, LessOne(groups, group.Card.Key), inHand - 1, left - 1, count, [..taken, group.Card]));
@@ -1216,7 +1216,7 @@ public static partial class SimEngine
         var weight = state.Weight / targets.Count;
         for (var i = 0; i < targets.Count; i++)
         {
-            var branch = i == targets.Count - 1 ? state : state.Clone();
+            var branch = state.Branch(last: i == targets.Count - 1);
             branch.Weight = weight;
             all.AddRange(then(branch, targets[i]));
         }
@@ -1305,14 +1305,17 @@ public static partial class SimEngine
             : CalcBlock(state, baseBlock, new BlockCtx(gainBlockAction.To, gainBlockAction.Props, state.CurrentPlay?.Card, state.CurrentPlay), blockTerms, mods);
         // Before the gain (CreatureCmd.GainBlock): what changed the amount hears it first, then the block lands.
         if (mods != null && amount > 0) foreach (var (model, o) in mods) model.AfterModifyingBlockAmount(state, o, amount, state.CurrentPlay);
+        // What the log reads of the state before the gain, which can roll (Juggernaut's hit) and hand this state to its last option.
+        var logs = amount > 0 && state.History.Count > 0;
+        var playOwner = state.CurrentPlay?.Owner;
         var states = GainBlock(state, amount, state.EndOfTurnNow && gainBlockAction.To == Who.You && state.Log ? state.CurrentPlay?.Card.Name ?? "block" : null, gainBlockAction.To);
         // The gain in the fight's log (CombatHistory.BlockGained, after Creature.GainBlockInternal): who gained it, its props, its card play (Unmovable's
         // question, decision #457). A card play's block step is the one block gain the ledger's questions count (HistoryWhose.OwnersPlay).
-        if (amount > 0 && state.History.Count > 0)
+        if (logs)
         {
             var logged = new HistoryEvent(HistoryKind.BlockGained, gainBlockAction.To)
             {
-                Details = gainBlockAction.Props.IsCardOrMonsterMove() ? HistoryDetail.CardOrMove : HistoryDetail.None, PlayOwner = state.CurrentPlay?.Owner,
+                Details = gainBlockAction.Props.IsCardOrMonsterMove() ? HistoryDetail.CardOrMove : HistoryDetail.None, PlayOwner = playOwner,
             };
             states = states.Select(branch => { Record(branch, logged); return branch; }).ToList();
         }

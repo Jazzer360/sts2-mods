@@ -993,8 +993,19 @@ public sealed class SimPlayer
     /// </summary>
     internal long KeyOf(bool frozen)
     {
-        if (frozen && _frozenKey is { } kept) return kept;
         var key = new BranchKey();
+        if (frozen && _frozenKey is { } kept)
+        {
+#if DEBUG
+            // The test switch (SimState.GuardBranches): the kept key is still this copy's, nothing having changed it since.
+            if (SimState.GuardBranches)
+            {
+                Hash(ref key);
+                if (key.Value != kept) throw new InvalidOperationException("a teammate's kept key isn't its key any more: a copy shared between branches was changed (SimPlayer.KeyOf)");
+            }
+#endif
+            return kept;
+        }
         Hash(ref key);
         if (frozen) _frozenKey = key.Value;
         return key.Value;
@@ -1890,7 +1901,105 @@ public sealed class SimState
 
     public SimState Clone()
     {
+#if DEBUG
+        if (_spent) throw new InvalidOperationException(SpentRead);
+#endif
         if (Work != null && ++Work.Copies > Work.CopyCap) throw new SimEngine.SimCapped(); // the work cap (SimWork.MaxCopies)
+        return Copy();
+    }
+
+    /// <summary>
+    /// The branch of one option of a roll or a pick from this state: a copy for every option but the last, and this state itself for the last (decisions
+    /// #498, #502, #504: a copy fewer). That's right only while nothing reads this state as it was before the roll once its last option has it: each
+    /// copy is made, and each share worked out, from what was read before. Under the test switch (<see cref="GuardBranches"/>) the last option is a copy
+    /// too, not counted, and this state is spent: every field cleared, and a later copy, key or player of it fails, so a read of it as the state before
+    /// the roll fails or changes a test's result.
+    /// </summary>
+    internal SimState Branch(bool last)
+    {
+#if DEBUG
+        if (_spent) throw new InvalidOperationException(SpentRead);
+        if (last && GuardBranches)
+        {
+            var branch = Copy();
+            Spend(branch);
+            return branch;
+        }
+#endif
+        return last ? this : Clone();
+    }
+
+    /// <summary>
+    /// This state as far as a search that stopped part-way through it got (BranchSet.Each at the work cap): the last option of the rolls it was in, which
+    /// had it (this state itself; under the test switch, the copy that took its place).
+    /// </summary>
+    internal SimState AsFarAsItGot()
+    {
+#if DEBUG
+        var state = this;
+        while (state._spentInto is { } into) state = into;
+        return state;
+#else
+        return this;
+#endif
+    }
+
+#if DEBUG
+    /// <summary>
+    /// The test switch for the reuse of a roll's state (SPIREQOL_GUARD_BRANCHES=1 for a whole run, read once; Guarding for one test's runs): Branch's last
+    /// option a copy, the state it rolled from spent,
+    /// and each teammate's kept key worked out again and held to the one kept (SimPlayer.KeyOf). Off by default; the Debug build only, so the Release
+    /// build has none of it.
+    /// </summary>
+    internal static bool GuardBranches => GuardAll || (_guarding > 0 && GuardHere.Value);
+
+    private static readonly bool GuardAll = Environment.GetEnvironmentVariable("SPIREQOL_GUARD_BRANCHES") == "1";
+
+    /// <summary>The switch for one test's runs alone (Guarding), which the others running beside it don't see.</summary>
+    private static readonly AsyncLocal<bool> GuardHere = new();
+
+    /// <summary>How many tests have the switch on for their own runs: none, and nothing asks the AsyncLocal.</summary>
+    private static int _guarding;
+
+    /// <summary>The test switch on for what runs inside the using (a test's own runs), off again after.</summary>
+    internal static IDisposable Guarding()
+    {
+        Interlocked.Increment(ref _guarding);
+        GuardHere.Value = true;
+        return new GuardOff();
+    }
+
+    private sealed class GuardOff : IDisposable
+    {
+        public void Dispose()
+        {
+            GuardHere.Value = false;
+            Interlocked.Decrement(ref _guarding);
+        }
+    }
+
+    /// <summary>The state a roll rolled from, once its last option has had it (the test switch's).</summary>
+    private bool _spent;
+
+    /// <summary>The copy its last option took in its place (the test switch's): where a search stopped part-way finds it (AsFarAsItGot).</summary>
+    private SimState? _spentInto;
+
+    private const string SpentRead = "a roll's state was read or copied as it was before the roll after its last option had it (SimState.Branch)";
+
+    /// <summary>Every field cleared (references null, numbers 0, the weight NaN), so a read of it as the state before the roll fails or shows.</summary>
+    private void Spend(SimState into)
+    {
+        foreach (var field in typeof(SimState).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+            if (!field.IsInitOnly) field.SetValue(this, field.FieldType.IsValueType ? Activator.CreateInstance(field.FieldType) : null);
+        Weight = double.NaN;
+        _spent = true;
+        _spentInto = into;
+    }
+#endif
+
+    /// <summary>A copy of this state (Clone without the work cap's count).</summary>
+    private SimState Copy()
+    {
         var state = (SimState)MemberwiseClone();
         state.You = You.Clone();
         _teammatesShared = true;
@@ -1934,6 +2043,9 @@ public sealed class SimState
 
     private long Key(bool withChoices)
     {
+#if DEBUG
+        if (_spent) throw new InvalidOperationException(SpentRead);
+#endif
         // Every number that can differ between branches of one run, mixed into one key (BranchKey).
         // Passed by reference to each part's Hash: no delegate or closure for the key, which is made for every copy of the state.
         var key = new BranchKey();

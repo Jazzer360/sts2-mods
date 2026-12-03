@@ -225,10 +225,11 @@ public static partial class SimEngine
         var taken = spawn.UniqueFromEarlier ? state.Enemies.Where(enemy => enemy.AddedBy == pending.Dead).Select(enemy => enemy.Hp).ToHashSet() : null;
         var free = Enumerable.Range(0, spawn.Hp.Count).Where(index => taken?.Contains(raw[index]) != true).ToList();
         if (free.Count == 0) free = Enumerable.Range(0, spawn.Hp.Count).ToList();
+        var weight = state.Weight / free.Count;
         var added = free.Select((index, place) =>
         {
-            var copy = place == free.Count - 1 ? state : state.Clone();
-            copy.Weight = state.Weight / free.Count;
+            var copy = state.Branch(last: place == free.Count - 1);
+            copy.Weight = weight;
             var inSlot = JoinsSlot(copy, spawn.Slot);
             copy.Enemies.Add(new SimEnemy
             {

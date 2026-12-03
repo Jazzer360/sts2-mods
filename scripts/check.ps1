@@ -68,6 +68,18 @@ if ($failed.Count -eq 0) {
             $output | Select-String -Pattern '\[FAIL\]' | Select-Object -First 15 | ForEach-Object { Write-Host "  $($_.Line.Trim())" -ForegroundColor Red }
         }
     }
+    # The simulator tests again under the branch reuse guard (decision #513: SimState.Branch's test switch): a roll's last option a copy and the state
+    # it rolled from spent, so a read of it as it was before the roll fails. The performance tests count bytes and time, which the guard's copies change.
+    Write-Host "Testing tests/SpireQoL.Sim.Tests under the branch reuse guard..." -ForegroundColor Cyan
+    $env:SPIREQOL_GUARD_BRANCHES = '1'
+    try { $output = dotnet test tests/SpireQoL.Sim.Tests --no-build -nologo --filter 'FullyQualifiedName!~SimPerformanceTests' 2>&1 }
+    finally { Remove-Item Env:SPIREQOL_GUARD_BRANCHES }
+    $summary = $output | Select-String -Pattern 'Passed!|Failed!' | Select-Object -Last 1
+    if ($summary) { Write-Host "  $($summary.Line.Trim())" }
+    if ($LASTEXITCODE -ne 0) {
+        $failed += "tests: tests/SpireQoL.Sim.Tests (branch reuse guard)"
+        $output | Select-String -Pattern '\[FAIL\]' | Select-Object -First 15 | ForEach-Object { Write-Host "  $($_.Line.Trim())" -ForegroundColor Red }
+    }
 }
 
 if ($failed.Count -gt 0) {

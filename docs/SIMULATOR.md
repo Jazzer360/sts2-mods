@@ -145,7 +145,12 @@ Since decision #195 a model is read from the game's code where the reader can (`
 ### The interpreter (`Sim/SimEngine.cs`)
 A script's actions run in order on the branch set; each action is a step (or a few), and a hook that may branch (a random
 target) returns its branches, chained with the existing merging step (`SimEngine.Then`), so identical branches merge after
-every step (decision #107: one merged search, bounded by its memory and work caps). Hooks that run inside
+every step (decision #107: one merged search, bounded by its memory and work caps). A roll's branches come from
+`SimState.Branch`: a copy for each option but the last, which is the state it rolls from (decisions #498, #502, #504), so
+nothing may read that state as it was before the roll once its last option has it (take what the options need, its
+weight first, before the first one). `check.ps1` runs the simulator tests a second time under its test switch
+(`SPIREQOL_GUARD_BRANCHES=1`, the Debug build only: decision #513), which gives the last option a copy and spends the
+state, so such a read fails. Hooks that run inside
 damage (BeforeDamageReceived, the HP-loss pipeline, AfterDamageGiven, AfterDamageReceived, AfterBlockBroken) are
 deterministic and run synchronously inside `SimEngine.Damage`, so every source of damage (hits, procs, orbs, end of turn)
 gets them. (The first draft had an explicit per-branch work stack; composing over branch sets did the same with no new

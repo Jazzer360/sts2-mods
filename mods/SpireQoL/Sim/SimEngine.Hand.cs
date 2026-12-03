@@ -191,10 +191,11 @@ public static partial class SimEngine
         if (narrowed.Count > 0) costing = narrowed;
         if (costing.Count == 0) return new[] { state };
         var result = new List<SimState>(costing.Count);
+        var weight = state.Weight / costing.Count;
         foreach (var free in costing)
         {
             var branch = costing.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight / costing.Count;
+            branch.Weight = weight;
             if (unplayable != null && unplayable.Contains(free))
                 branch.MutablePlayer(player).UnplayableHand = unplayable.Select(card => card.Id == free.Id ? card.FreeCopy() : card).ToList();
             else branch.MutablePlayer(player).AutoHand = hand.Select(card => card.Id == free.Id ? card.FreeCopy() : card).ToList();

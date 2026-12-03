@@ -195,11 +195,12 @@ public static partial class SimEngine
         }
         var total = pile.RestCount;
         var result = new List<SimState>();
+        var weight = state.Weight;
         for (var i = 0; i < pile.Rest.Count; i++)
         {
             var group = pile.Rest[i];
             var branch = pile.Rest.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight * group.Count / total;
+            branch.Weight = weight * group.Count / total;
             branch.MutablePlayer(player).Draw = pile.WithoutOneOf(i);
             onDrawn?.Invoke(branch);
             result.AddRange(Drawn(branch, player, group.Card, indirect, record));
@@ -240,10 +241,11 @@ public static partial class SimEngine
         }
         var frame = state.SaveFrame();
         var result = new List<SimState>();
+        var weight = state.Weight / plays.Count;
         foreach (var play in plays)
         {
             var branch = plays.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight / plays.Count;
+            branch.Weight = weight;
             var sub = new BranchSet(branch, nested: true);
             ApplyPlay(sub, play);
             foreach (var copy in sub.States)
@@ -410,10 +412,11 @@ public static partial class SimEngine
             });
         }
         var result = new List<SimState>();
+        var weight = state.Weight;
         for (var i = 0; i < candidates.Count; i++)
         {
             var branch = candidates.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight * candidates[i].Available / total;
+            branch.Weight = weight * candidates[i].Available / total;
             TakeOne(branch, player, candidates[i].Key, take.FromDiscard, take.JoinsHand);
             result.AddRange(TakeToHand(branch, player, take, Less(eligible, candidates[i].Key), count - 1));
         }
@@ -522,10 +525,11 @@ public static partial class SimEngine
         }
         var total = pile.RestCount;
         var result = new List<SimState>();
+        var weight = state.Weight;
         for (var i = 0; i < pile.Rest.Count; i++)
         {
             var branch = pile.Rest.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight * pile.Rest[i].Count / total;
+            branch.Weight = weight * pile.Rest[i].Count / total;
             branch.MutablePlayer(player).Draw = pile.WithoutOneOf(i);
             result.AddRange(PlayFromPile(branch, player, pile.Rest[i].Card, forceExhaust, upgrade));
         }
@@ -573,10 +577,11 @@ public static partial class SimEngine
         }
         var frame = state.SaveFrame();
         var result = new List<SimState>();
+        var weight = state.Weight / plays.Count;
         foreach (var play in plays)
         {
             var branch = plays.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight / plays.Count;
+            branch.Weight = weight;
             var sub = new BranchSet(branch, nested: true);
             RunScript(sub, SimScript.Of(play, fromPile: true, exhaustOnNextPlay: forceExhaust));
             foreach (var copy in sub.States)
@@ -640,10 +645,11 @@ public static partial class SimEngine
         var pile = simPlayer.Draw!;
         var slots = pile.Count + 1;
         var result = new List<SimState>();
+        var weight = state.Weight;
         for (var i = 0; i <= pile.Top.Count; i++)
         {
-            var branch = i == pile.Top.Count ? state : state.Clone();
-            branch.Weight = state.Weight * (i < pile.Top.Count ? 1 : pile.RestCount + 1) / slots;
+            var branch = state.Branch(last: i == pile.Top.Count);
+            branch.Weight = weight * (i < pile.Top.Count ? 1 : pile.RestCount + 1) / slots;
             branch.MutablePlayer(player).Draw = i < pile.Top.Count ? pile.WithTopAt(i, profile) : pile.WithInRest(profile);
             result.Add(branch);
         }

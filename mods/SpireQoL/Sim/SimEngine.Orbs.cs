@@ -319,10 +319,11 @@ public static partial class SimEngine
     {
         if (kind != OrbKind.Random) return ChannelOrb(state, FreshOrb(state, kind, player), player);
         var branches = new List<SimState>();
+        var weight = state.Weight / RandomOrbs.Length;
         for (var i = 0; i < RandomOrbs.Length; i++)
         {
-            var branch = i == RandomOrbs.Length - 1 ? state : state.Clone();
-            branch.Weight = state.Weight / RandomOrbs.Length;
+            var branch = state.Branch(last: i == RandomOrbs.Length - 1);
+            branch.Weight = weight;
             branches.AddRange(ChannelOrb(branch, FreshOrb(branch, RandomOrbs[i], player), player));
         }
         return branches;

@@ -633,11 +633,13 @@ public static partial class SimEngine
         if (options <= 1) return each(state, 0);
         var point = state.Key();
         var result = new List<SimState>();
+        var weight = state.Weight / options;
+        var choices = state.Choices;
         for (var option = 0; option < options; option++)
         {
-            var branch = option == options - 1 ? state : state.Clone();
-            branch.Weight = state.Weight / options;
-            branch.Choices = [..state.Choices, new SimChoice(point, option, options)];
+            var branch = state.Branch(last: option == options - 1);
+            branch.Weight = weight;
+            branch.Choices = [..choices, new SimChoice(point, option, options)];
             result.AddRange(each(branch, option));
         }
         return result;
@@ -909,7 +911,9 @@ public static partial class SimEngine
                 }
                 catch (SimCapped) when (!_nested)
                 {
-                    // The work cap, part-way through this branch: it stays as far as it got (what happened in it stands), its children go.
+                    // The work cap, part-way through this branch: it stays as far as it got (what happened in it stands: the last option of a roll it
+                    // was in, which had it), its children go.
+                    States[i] = parent = parent.AsFarAsItGot();
                     parent.Weight = weight;
                     Stop(next, i);
                 }
@@ -1257,7 +1261,7 @@ public static partial class SimEngine
         var weight = state.Weight / targets.Count;
         for (var i = 0; i < targets.Count; i++)
         {
-            var branch = i == targets.Count - 1 ? state : state.Clone();
+            var branch = state.Branch(last: i == targets.Count - 1);
             branch.Weight = weight;
             Hit(branch, branch.Enemy(targets[i])!);
             branches[i] = branch;
@@ -1299,10 +1303,12 @@ public static partial class SimEngine
     {
         state.MutablePlayer(giver).BeaconGiving = true;
         IEnumerable<SimState> states = new[] { state };
+        // Each player it gives to as the gives come (BeaconOfHope.AfterBlockGained's teammates, a query its loop runs as it goes: alive then), in each
+        // branch: a gain's Juggernaut hit can roll and hand this state to its last option.
         foreach (var other in state.PlayerIds)
         {
-            if (other == giver || !state.TakesPart(other)) continue;
-            states = Then(states, branch => GainBlock(branch, half, other == Who.You ? "Beacon of Hope" : null, other));
+            if (other == giver) continue;
+            states = Then(states, branch => branch.TakesPart(other) ? GainBlock(branch, half, other == Who.You ? "Beacon of Hope" : null, other) : new[] { branch });
         }
         return states.Select(branch =>
         {
@@ -2128,14 +2134,15 @@ public static partial class SimEngine
         var made = 0;
         foreach (var (copy, i) in copies)
         {
-            var branch = ++made == options ? state : state.Clone();
+            var branch = state.Branch(last: ++made == options);
             branch.Weight = weight * copy.Count / total;
             result.AddRange(Play(branch, copy.Card, pile.WithoutOneOf(i)));
         }
         if (other > 0)
         {
-            state.Weight = weight * other / total;
-            result.Add(state);
+            var rest = state.Branch(last: true);
+            rest.Weight = weight * other / total;
+            result.Add(rest);
         }
         return result;
     }
@@ -2169,7 +2176,7 @@ public static partial class SimEngine
         for (var i = 0; i < cards.Count; i++)
         {
             var card = cards[i];
-            var branch = i == cards.Count - 1 ? state : state.Clone();
+            var branch = state.Branch(last: i == cards.Count - 1);
             branch.Weight = weight;
             // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): it goes to the discard pile unplayed (CardCmd.AutoPlay).
             if (RefusesToPlay(branch, card.Plays))
@@ -2201,7 +2208,7 @@ public static partial class SimEngine
             for (var j = 0; j < plays.Count; j++)
             {
                 var play = plays[j];
-                var copy = j == plays.Count - 1 ? branch : branch.Clone();
+                var copy = branch.Branch(last: j == plays.Count - 1);
                 copy.Weight = targetWeight;
                 if (yours) copy.AutoPicks = [..copy.AutoPicks, new SimPick(card.Key, play.TargetId)];
                 var sub = new BranchSet(copy, nested: true);

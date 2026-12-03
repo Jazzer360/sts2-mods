@@ -550,7 +550,7 @@ public static partial class SimEngine
                 for (var i = 0; i < options.Count; i++)
                 {
                     // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
-                    var branch = i == options.Count - 1 ? state : state.Clone();
+                    var branch = state.Branch(last: i == options.Count - 1);
                     Give(branch.Enemy(choice.EnemyId)!, options[i].Move);
                     branch.Weight *= options[i].Chance;
                     rolled[i] = branch;

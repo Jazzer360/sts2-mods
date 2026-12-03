@@ -24,6 +24,10 @@ public class SimKeyCoverageTests
         ["SimState.Weight"] = "the branch's share of the rolls: identical branches add theirs when they merge",
         ["SimState.Log"] = Bookkeeping, ["SimState.Work"] = Bookkeeping, ["SimState.ListenerCache"] = Bookkeeping, ["SimState.ListenerSets"] = Bookkeeping, ["SimState.ListenerDead"] = Bookkeeping,
         ["SimState._teammatesShared"] = Bookkeeping, ["SimPlayer._orbsShared"] = Bookkeeping,
+#if DEBUG
+        ["SimState._spent"] = "the test switch's mark of a state a roll rolled from once its last option had it (SimState.Branch, the Debug build only): never a branch's",
+        ["SimState._spentInto"] = "the copy that took a spent state's place (SimState.Branch's test switch, the Debug build only): never a branch's",
+#endif
         ["SimPlayer._frozenKey"] = "the key itself, kept on a teammate shared inside a run (decision #498: SimPlayer.KeyOf)",
         // Decision #313: only a potion's use changes it, on every branch at once as the use starts (RemoveBeforeUse), so no two branches differ in it.
         ["SimPlayer.PotionSlots"] = "the same in every branch: the belt's slots are read from the board and nothing in a fight changes them",
