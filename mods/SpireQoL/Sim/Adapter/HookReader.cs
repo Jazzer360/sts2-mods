@@ -426,13 +426,17 @@ public static class HookReader
         // What it does in its owner's hand as their turn ends (decision #503: Regret's damage; Burn's and the others', decisions #505, #506), where its class
         // acts there: CardModel's own method, run by the engine for each copy in that hand (SimEngine.CardsActInHand), the only rule for it.
         var commands = new List<CommandProgram>();
-        var actsInHand = reader.ActsInHandAsTheTurnEnds();
+        var acts = reader.ActsInHandAsTheTurnEnds();
+        var actsInHand = acts == true;
         if (actsInHand && TurnEndInHandOf(type) is { } inHand)
         {
             var (steps, gap) = reader.TurnEndInHand(inHand);
             readings.Add(new HookReading(ReadModel.TurnEndInHandCommand, gap?.Text) { Capability = gap?.Capability });
             if (steps is { Count: > 0 }) commands.Add(new CommandProgram(ReadModel.TurnEndInHandCommand, steps));
         }
+        // Whether it acts there at all isn't read (its HasTurnEndInHandEffect isn't a constant: decision #510), where it has something to do there.
+        else if (acts == null && TurnEndInHandOf(type) != null)
+            readings.Add(new HookReading(ActsInHandReading, "gap: whether it acts in its owner's hand as the turn ends (its HasTurnEndInHandEffect) isn't a constant") { Capability = ReaderCapability.NotRead });
         var spec = new ModelSpec(type.Name, ModelKind.Card, programs) { Commands = commands.Count > 0 ? commands : null };
         if (spec.Values().OfType<HookVar>().FirstOrDefault() is { } own && !reader.CannotBeUpgraded())
             readings.Add(new HookReading("(its values)", $"gap: its own {own.Key}, which an upgrade of a copy can change") { Capability = ReaderCapability.OwnData });
@@ -449,6 +453,16 @@ public static class HookReader
     }
 
 
+
+    /// <summary>A card's reading of whether it acts in its owner's hand as the turn ends, where its HasTurnEndInHandEffect isn't a constant (decision #510).</summary>
+    public const string ActsInHandReading = "(acts in hand)";
+
+    /// <summary>
+    /// The card acts, or may act, in its owner's hand as the turn ends (decision #510): its reading holds its OnTurnEndInHand, or a gap on whether it acts
+    /// there at all.
+    /// </summary>
+    public static bool ActsInHand(ModelReading reading) =>
+        reading.Hooks.Any(hook => hook.Hook is ReadModel.TurnEndInHandCommand or ActsInHandReading);
 
     /// <summary>A card class's own OnTurnEndInHand (its override, or an abstract card class's it's built on); null where it has none but CardModel's.</summary>
     private static MethodInfo? TurnEndInHandOf(Type type)
@@ -3734,12 +3748,13 @@ public static class HookReader
 
         /// <summary>
         /// A card class acts in its owner's hand as their turn ends (its HasTurnEndInHandEffect getter returns true: CombatManager.DoTurnEnd lists the copies in
-        /// hand that do, and runs each one's OnTurnEndInHand). False where the getter returns anything else, or isn't read.
+        /// hand that do, and runs each one's OnTurnEndInHand): true or false where the getter returns a constant, null where it returns anything else or isn't
+        /// read (decision #510: whether a copy acts there isn't known, so what it does there isn't followed).
         /// </summary>
-        public bool ActsInHandAsTheTurnEnds()
+        public bool? ActsInHandAsTheTurnEnds()
         {
-            try { return Returned(_type, "get_HasTurnEndInHandEffect") is ConstantValue { Value: not 0 }; }
-            catch (InvalidOperationException) { return false; }
+            try { return Returned(_type, "get_HasTurnEndInHandEffect") is ConstantValue { Value: var value } ? value != 0 : null; }
+            catch (InvalidOperationException) { return null; }
         }
 
         /// <summary>

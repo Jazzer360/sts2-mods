@@ -121,6 +121,30 @@ internal static class CardCoverage
     };
 
     /// <summary>
+    /// Cards that act in their owner's hand as the turn ends (HasTurnEndInHandEffect: CombatManager.DoTurnEnd runs each one's OnTurnEndInHand) whose
+    /// OnTurnEndInHand the simulator doesn't follow, and why (decision #510). Every other card acting there is read from its code
+    /// (SimEngine.ActsInHandAtTurnEnd); one neither read nor here is a simulation's unknown (ReadModels.Specs: unread), and the scan flags it.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> ActsInHandReviewed = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        // Doubt.OnTurnEndInHand: PowerCmd.Apply<WeakPower>(ctx, base.Owner.Creature, base.DynamicVars.Weak.BaseValue, null, this), SkipNextDurationTick where
+        // it's new. Shame's the same with FrailPower and its "Frail" var. Debt's: PlayerCmd.LoseGold(Min(base.DynamicVars.Gold.IntValue, base.Owner.Gold)).
+        [nameof(Doubt)] = "Weak on its owner as their turn ends: not followed (the owner's call, decision #506: a new prediction)",
+        [nameof(Shame)] = "Frail on its owner as their turn ends: not followed (the owner's call, decision #506: a new prediction)",
+        [nameof(Debt)] = "gold off its owner as their turn ends: no gold is followed (the owner's call, decision #506)",
+    };
+
+    /// <summary>
+    /// Whether the card acts in its owner's hand as the turn ends (its HasTurnEndInHandEffect, or its upgraded copy's), and that isn't read from its code
+    /// (SimEngine.ActsInHandAtTurnEnd) nor reviewed (ActsInHandReviewed): what it does there would silently be nothing (decision #510).
+    /// </summary>
+    internal static bool ActsInHandUnfollowed(CardModel card, CardModel? upgraded)
+    {
+        var name = card.GetType().Name;
+        return (card.HasTurnEndInHandEffect || upgraded?.HasTurnEndInHandEffect == true) && !SimEngine.ActsInHandAtTurnEnd(name) && !ActsInHandReviewed.ContainsKey(name);
+    }
+
+    /// <summary>
     /// An upgraded copy of the game's template card, made the way the game makes its upgrade tooltips
     /// (MutableClone, UpgradeInternal): some cards only do something when upgraded (Spinner+ channels Glass).
     /// Null when the card can't be upgraded.
@@ -177,6 +201,9 @@ internal static class CardCoverage
         // Every step on a condition the simulator acts on (decision #190): its condition translated, decided before the play, or a gap of
         // a reviewed kind (ConditionGapKinds).
         issues.AddRange(ConditionGaps(card.GetType()));
+        // A card that acts in your hand as the turn ends: its OnTurnEndInHand read from its code, or reviewed (decision #510).
+        if (ActsInHandUnfollowed(card, upgraded))
+            issues.Add("acts in your hand as the turn ends (OnTurnEndInHand), and that isn't read from its code (a simulation with it is unknown: read it, or review it in ActsInHandReviewed)");
         // The cards a take goes over (an exhaust, discard, transform or take into your hand: a roll's or a loop's collection) are counted on the
         // board (Procs.Programs.BoardCounts.Taken): a collection built with a query the evaluator doesn't follow would be counted as your whole hand.
         var cardType = card.GetType();

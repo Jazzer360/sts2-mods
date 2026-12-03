@@ -20,7 +20,8 @@ public static partial class ReadModels
     /// power and relic class with no hand-written model (SimModels.IsHandWritten: it keeps its model until a parity proof converts it) whose
     /// hooks read whole and that answers a hook the simulator runs is modelled from its code. A class that read whole at the reviewed builds
     /// (<see cref="ReadWholeAtReview"/>) and doesn't now is an unread spec, with why (ModelSpec.Unread: every simulation it's in is unknown,
-    /// decision #92), told to <paramref name="unread"/>; any other that doesn't read whole is a gap the scan lists (HookProgramTests), as before.
+    /// decision #92), told to <paramref name="unread"/>, and so is a card acting in its owner's hand as the turn ends that isn't modelled nor reviewed
+    /// (decision #510: CardCoverage.ActsInHandReviewed); any other that doesn't read whole is a gap the scan lists (HookProgramTests), as before.
     /// A read model's tab is its commands' only where a settings row for it exists (SettingsCatalog): what's shown doesn't grow without one.
     /// </summary>
     public static List<ModelSpec> Specs(IEnumerable<Type> types, Func<MethodBase, List<CodeOp>> read, Action<string, string>? unread = null)
@@ -93,8 +94,13 @@ public static partial class ReadModels
                 specs.Add(reading.Spec);
                 continue;
             }
-            if (!ReadWholeAtReview.Contains(type.Name)) continue;
-            var why = $"{type.Name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
+            // One that acts in its owner's hand as the turn ends, not modelled, is unread too unless its review says why not (decision #510: Doubt's Weak, Shame's
+            // Frail and Debt's gold, unfollowed): what it does there would otherwise silently be nothing.
+            var actsUnfollowed = HookReader.ActsInHand(reading) && !Diagnostics.CardCoverage.ActsInHandReviewed.ContainsKey(type.Name);
+            if (!ReadWholeAtReview.Contains(type.Name) && !actsUnfollowed) continue;
+            var why = ReadWholeAtReview.Contains(type.Name)
+                ? $"{type.Name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})"
+                : $"{type.Name} acts in your hand as your turn ends, and its code there isn't read: what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
             specs.Add(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()) { Unread = why });
             unread?.Invoke(type.Name, why);
         }
@@ -453,7 +459,7 @@ public static partial class ReadModels
     internal static bool HasTabRow(string name) => Menu.SettingsCatalog.Sources.Any(source => source.Type == name && source.Tag != null && source.TagPrefix == "proc:");
 
     /// <summary>
-    /// A class that read whole at the reviewed builds and doesn't now: kept for Report, on the game's thread (the models are read on a worker:
+    /// A class that read whole at the reviewed builds and doesn't now, or a card acting in hand neither read nor reviewed (decision #510): kept for Report, on the game's thread (the models are read on a worker:
     /// SimModels.StartReading). Written once, by the read, before the models are published.
     /// </summary>
     private static void Unread(string name, string why) => _unread.Enqueue((name, why));

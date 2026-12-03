@@ -41,6 +41,55 @@ public class CardScanTests
         Assert.Equal(KnownMultiplayerGaps, found);
     }
 
+    /// <summary>
+    /// Every card that acts in your hand as the turn ends (HasTurnEndInHandEffect, its own or its upgraded copy's) in the installed game is read from its code
+    /// (SimEngine.ActsInHandAtTurnEnd) or reviewed with a reason (CardCoverage.ActsInHandReviewed), never both, and every review names such a card that isn't
+    /// read (decision #510): a new one whose OnTurnEndInHand doesn't read whole fails here, before its silent nothing reaches a player.
+    /// </summary>
+    [Fact]
+    public void EveryCardActingInHandIsReadOrReviewed()
+    {
+        Assert.True(GameModels.EnsureLoaded() > 500, "the game's cards didn't load");
+        var acting = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var card in MegaCrit.Sts2.Core.Models.ModelDb.AllCards)
+        {
+            MegaCrit.Sts2.Core.Models.CardModel? upgraded = null;
+            if (card.MaxUpgradeLevel > 0)
+                try { upgraded = SpireQoL.Cards.UpgradedCopy.Of(card); }
+                catch (InvalidOperationException) { }
+            if (!card.HasTurnEndInHandEffect && upgraded?.HasTurnEndInHandEffect != true) continue;
+            var name = card.GetType().Name;
+            var read = SpireQoL.Sim.SimEngine.ActsInHandAtTurnEnd(name);
+            var reviewed = CardCoverage.ActsInHandReviewed.ContainsKey(name);
+            acting[name] = (read, reviewed) switch { (true, true) => "read and reviewed", (true, false) => "read", (false, true) => "reviewed", _ => "neither read nor reviewed" };
+        }
+        var wrong = acting.Where(entry => entry.Value is not ("read" or "reviewed")).Select(entry => $"{entry.Key}: {entry.Value}").ToList();
+        var stale = CardCoverage.ActsInHandReviewed.Keys.Where(name => !acting.ContainsKey(name)).Select(name => $"{name}: reviewed, but no card acting in hand").ToList();
+        Assert.True(wrong.Count + stale.Count == 0, "Cards acting in hand (read their OnTurnEndInHand, or review them in CardCoverage.ActsInHandReviewed):\n" + string.Join("\n", wrong.Concat(stale)));
+        // The scan sees what it looks for: Burn's read, Doubt's reviewed.
+        Assert.Equal("read", acting.GetValueOrDefault(SpireQoL.Sim.CardId.Burn.Name));
+        Assert.Equal("reviewed", acting.GetValueOrDefault("Doubt"));
+        Assert.Equal(11, acting.Count);
+    }
+
+    /// <summary>
+    /// A card acting in hand that's neither read nor reviewed is unread (decision #510): its spec says why, so a simulation with it in a player's piles is
+    /// unknown (SimReaders.CardListenerOf, SimEngine.MarkUnread), never a silent nothing. Its OnTurnEndInHand a gap (GoldLeech's gold), or whether it acts
+    /// there at all not a constant (FickleBurn's HasTurnEndInHandEffect => IsUpgraded). A reviewed one (Doubt) is no spec, as before.
+    /// </summary>
+    [Fact]
+    public void ACardActingInHandThatsNeitherReadNorReviewedIsUnread()
+    {
+        var doubt = typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly.GetTypes().Single(type => type.Name == "Doubt");
+        var specs = SpireQoL.Sim.ReadModels.Specs(new[] { typeof(MegaCrit.Sts2.Core.Models.Cards.GoldLeech), typeof(MegaCrit.Sts2.Core.Models.Cards.FickleBurn), doubt }, SpireQoL.Procs.Programs.RuntimeCode.Read)
+            .ToDictionary(spec => spec.Name, StringComparer.Ordinal);
+        Assert.False(specs.ContainsKey("Doubt"));
+        var leech = specs[nameof(MegaCrit.Sts2.Core.Models.Cards.GoldLeech)];
+        Assert.StartsWith("GoldLeech acts in your hand as your turn ends, and its code there isn't read", leech.Unread, StringComparison.Ordinal);
+        var fickle = specs[nameof(MegaCrit.Sts2.Core.Models.Cards.FickleBurn)];
+        Assert.Contains("whether it acts in its owner's hand as the turn ends (its HasTurnEndInHandEffect) isn't a constant", fickle.Unread, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheScanSeesWhatItsChecksLookFor()
     {
