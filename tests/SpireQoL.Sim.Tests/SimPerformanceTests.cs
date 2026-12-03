@@ -185,7 +185,10 @@ public class SimPerformanceTests
         // in each copy), 1,144.6 MB measured, 1.3% more.
         // Bytes measured 2026-11-24 (decision #216: the branch key made by reference, nothing sorted that has no order to choose): branch-heavy
         // 264.3 MB to 204.4, four Defects 1,167.7 to 652.1, Beacon of Hope and Juggernaut 22.80 to 13.56, typical 552 KB to 436; copies and steps unchanged.
-        new object[] { "four Defects", 88_000, 45_000, 55, 1_170_000_000L, 1_500 },          // 70,192, 35,901, 44, 758.5 MB, 294 ms (six orbs each; ten: 460,000 copies, 2 s)
+        // four Defects' time 3,000 ms from 1,500 (2026-12-02): it measures about 840 ms alone and 1,550 to 1,660 ms in the whole suite (dev's tip the same,
+        // its copies, steps and bytes unchanged: 70,192, 35,905, 48, 858.7 MB), so the suite's run failed it about every other time; its work counts are
+        // what hold it (decision #31). Its time has grown from the 294 ms below with no change in copies or branches stepped: worth a profile.
+        new object[] { "four Defects", 88_000, 45_000, 55, 1_170_000_000L, 3_000 },          // 70,192, 35,901, 44, 758.5 MB, 294 ms (six orbs each; ten: 460,000 copies, 2 s)
         new object[] { "Beacon of Hope and Juggernaut", 1_510, 420, 29, 23_000_000L, 60 },       // 1,208, 356, 28, 15.6 MB, 14 ms (two players, two enemies)
         new object[] { "typical fight", 10, 48, 27, 610_000L, 10 },                             // 6, 30, 17, 0.41 MB, 0.05 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
