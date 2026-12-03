@@ -18,7 +18,9 @@ public static partial class SimEngine
     /// after, the same list, since nothing an Ethereal card's exhaust sets off puts a card that acts in hand into it (Dark Embrace and Joss Paper keep their
     /// draws for AfterSideTurnEnd, Burning Sticks copies a Skill: decision #508). Each runs its OnTurnEndInHand read from its code, for its copy there
     /// (decision #503); one that's Ethereal then exhausts at once (ResolveTurnEndCardEffects: CardCmd.Exhaust, causedByEthereal, before the next one acts:
-    /// decision #508), its card the event's, Ethereal. One that isn't goes to the discard pile, which nothing the simulator follows hears.
+    /// decision #508), its card the event's, Ethereal. One that isn't goes to the discard pile, which nothing the simulator follows hears. They act whether or
+    /// not the Ethereal exhausts before them won the fight: DoTurnEndCards asks nothing of the fight's end (both branches, decision #509), and a damage goes
+    /// on then (decision #469); only an exhaust returns (CardCmd.Exhaust's IsOverOrEnding).
     /// </summary>
     private static IEnumerable<SimState> CardsActInHand(SimState state, int player)
     {
@@ -33,7 +35,8 @@ public static partial class SimEngine
             states = Then(states, branch => read.RunInHand(branch, player, at));
             if (!card.Ethereal && card.EtherealByPasses == null) continue;
             var exhausted = (card.Source ?? new SimCard(card.Card, SimCardType.None)) with { Ethereal = true };
-            states = Then(states, branch => EtherealAsItActs(branch, player, card)
+            // Its exhaust returns at its start once the fight is ending (CardCmd.Exhaust: IsOverOrEnding), as the next card still acts (decision #509).
+            states = Then(states, branch => EtherealAsItActs(branch, player, card) && !FightOver(branch)
                 ? ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: exhausted, causedByEthereal: true)
                 : new[] { branch });
         }

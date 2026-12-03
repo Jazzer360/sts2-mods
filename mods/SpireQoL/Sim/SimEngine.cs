@@ -2277,7 +2277,10 @@ public static partial class SimEngine
         for (var i = 0; i < exhausting; i++)
         {
             var card = new SimCard("", types?[i] ?? SimCardType.None) { Picked = true, Ethereal = true };
-            states = Then(states, branch => ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: card, causedByEthereal: true));
+            // CardCmd.Exhaust returns at its start once the fight is ending (IsOverOrEnding): an exhaust that won it leaves the rest in hand.
+            states = Then(states, branch => FightOver(branch)
+                ? new[] { branch }
+                : ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: card, causedByEthereal: true));
         }
         return states;
     }
@@ -2319,13 +2322,18 @@ public static partial class SimEngine
         DeathCheck(branches);
 
         // 2. Each player's DoTurnEnd, in player order.
-        // A kill there ends the fight: what's left of the turn's end doesn't run (decision #301).
+        // A kill there ends the fight: what's left of the turn's end doesn't run (decision #301). DoTurnEnd asks once, after the orb passives: a fight over
+        // then leaves the hand alone, but one the Ethereal exhausts win still has its cards act (DoTurnEndCards asks nothing, both branches: decision #509),
+        // their damage to their owner landing as CreatureCmd.Damage goes on once the fight is ending (decision #469).
         foreach (var player in branches.States[0].PlayerIds)
         {
             Fighting(branches, () => OrbPassives(branches, player));
             DeathCheck(branches); // kills by orb passives
-            Fighting(branches, () => branches.Each(branch => EtherealExhausts(branch, player)));
-            Fighting(branches, () => branches.Each(branch => CardsActInHand(branch, player)));
+            Fighting(branches, () =>
+            {
+                branches.Each(branch => EtherealExhausts(branch, player));
+                branches.Each(branch => CardsActInHand(branch, player));
+            });
             DeathCheck(branches);
         }
 

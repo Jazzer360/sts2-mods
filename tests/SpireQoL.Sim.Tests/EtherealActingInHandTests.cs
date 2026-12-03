@@ -68,6 +68,56 @@ public class EtherealActingInHandTests
         Assert.All(unhexed.Branches, branch => Assert.Equal(0, branch.BlockAtEnemyTurn));
     }
 
+    /// <summary>
+    /// Round 93's finding: DoTurnEnd asks whether the fight is ending once, after the orb passives, and DoTurnEndCards never does (both branches), so an
+    /// Ethereal exhaust that kills the last enemy (Charon's Ashes) leaves the hand's cards to act, and CreatureCmd.Damage has no guard for the fight's end
+    /// (decision #469): the Burn still burns you. The simulator skipped the cards once the exhausts had won the fight.
+    /// </summary>
+    [Fact]
+    public void ACardInHandStillActsOnceAnEtherealExhaustHasWonTheFight()
+    {
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 3 } } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 80;
+        state.You.HandCount = 2;
+        state.You.Fading = 1;
+        state.WithRelic(Who.You, RelicId.CharonsAshes, "Damage", value: 3);
+        state.You.TurnEndCards.Add(Burn);
+        var outcome = SimEngine.Run(state);
+        Assert.All(outcome.Branches, branch => Assert.False(branch.Enemies[0].Alive));
+        Assert.All(outcome.Branches, branch => Assert.Equal(48, branch.You.Hp));
+    }
+
+    [Fact]
+    public void AnExhaustOnceTheFightIsWonLeavesTheCardInHand()
+    {
+        // CardCmd.Exhaust returns at its start once the fight is ending: the first Ethereal card's Charon's Ashes kill leaves the second in hand, and an
+        // Ethereal Burn that acts after it burns you but doesn't exhaust.
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 3 } } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 80;
+        state.You.HandCount = 3;
+        state.You.Fading = 3;
+        state.WithRelic(Who.You, RelicId.CharonsAshes, "Damage", value: 3);
+        state.You.TurnEndCards.Add(Burn with { Ethereal = true });
+        var outcome = SimEngine.Run(state);
+        Assert.All(outcome.Branches, branch => Assert.Equal(48, branch.You.Hp));
+        Assert.All(outcome.Branches, branch => Assert.Equal(1, branch.You.ExhaustPile));
+    }
+
+    [Fact]
+    public void NoCardInHandActsOnceTheFightWasOverBeforeTheTurnsEnd()
+    {
+        // DoTurnEnd's own check: a fight over before it starts (an orb passive's kill, or one before the players' turn's end) leaves the hand alone.
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 0 } } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 80;
+        state.You.HandCount = 1;
+        state.You.TurnEndCards.Add(Burn);
+        var outcome = SimEngine.Run(state);
+        Assert.All(outcome.Branches, branch => Assert.Equal(50, branch.You.Hp));
+    }
+
     [Fact]
     public void AnEtherealCardActingInHandIsAnotherHand()
     {
