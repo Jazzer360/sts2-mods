@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 46 engine rules naming 243 game methods; 2 adapter rules; 10 hand-written models.
+# 46 engine rules naming 243 game methods; 2 adapter rules; 9 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -105,7 +105,7 @@ The fight's end inside a turn (decisions #301, #469): once no primary enemy is a
   simulator: SimEngine.FightOver, SimEngine.AnyEnding, SimEngine.Fighting, SimEngine.WhileFighting, SimEngine.RunWhileFighting, SimEngine.RunsAsTheFightEnds, SimEngine.MadeAsTheFightEnds, SimEngine.MakesUnloggedAsTheFightEnds, SimEngine.UnloggedAsTheFightEnds
 The players' turn's end: its hooks in their places, Ethereal cards, the cards that act in hand, the hand flushed; none comes where the fight is over, nor to a player out of it, kept for the payouts of the turn's end (decision #487), nor to a hook of it once an earlier part of it won the fight (decision #490)
   game: CombatManager.EndPlayerTurnPhaseOneInternal, CombatManager.EndPlayerTurnPhaseTwoInternal, CombatManager.DoTurnEnd, CombatManager.FlushPlayerHand, CombatManager.CheckWinCondition, Hook.BeforeSideTurnEnd, Hook.AfterSideTurnEnd, Hook.ShouldEtherealTrigger, Hook.ShouldFlush, Hook.BeforeFlush
-  simulator: SimEngine.EndOfTurn, SimEngine.EndOfTurnSteps, SimEngine.Exhausting, SimEngine.EtherealExhausts, SimEngine.CardsActInHand, SimEngine.NoTurnEnds, SimEngine.NotReachedOnceWon
+  simulator: SimEngine.EndOfTurn, SimEngine.EndOfTurnSteps, SimEngine.Exhausting, SimEngine.EtherealExhausts, SimEngine.CardsActInHand, SimEngine.ActsInHandAtTurnEnd, SimEngine.NoTurnEnds, SimEngine.NotReachedOnceWon
 Who takes an extra turn as the players' turn is over (decision #319): each player asked of every listener, Early first; the first that says yes is the source
   game: CombatManager.SwitchFromPlayerToEnemySide, Hook.ShouldTakeExtraTurn
   simulator: SimEngine.ExtraTurns, SimEngine.ExtraTurnSource
@@ -164,8 +164,6 @@ PossessSpeedPower: PossessSpeedPower.AfterDeath, PossessSpeedPower.AfterPowerAmo
   model: nothing it overrides
 PossessStrengthPower: PossessStrengthPower.AfterDeath, PossessStrengthPower.AfterPowerAmountChanged, PossessStrengthPower.InitInternalData
   model: nothing it overrides
-Regret: no game class by its name (the simulator's own)
-  model: BeforeSideTurnEnd, MayActOnTheEnemiesSide
 SandpitPower: SandpitPower.AfterApplied, SandpitPower.AfterCreatureAddedToCombat, SandpitPower.AfterOstyRevived, SandpitPower.AfterPowerAmountChanged, SandpitPower.AfterRemoved, SandpitPower.AfterSideTurnStartLate, SandpitPower.BeforeSideTurnEnd
   model: AfterAimedCopyRemoved, AfterSideTurnStartLate
 SeekingEdgePower: no hooks of its own

@@ -3393,3 +3393,32 @@ public sealed class VoidCard : CardListener
         return One(state);
     }
 }
+
+// ---- round ninety-two: a card's own hook (Sim/Models/CardModels.cs), deleted 2026-12-02. A copy's count is no longer its TurnEndCard's Amount, which the
+// engine dealt by a rule of its own (SimEngine.HandAtTurnEnd's HandSize); it is that copy's own field (TurnEndCard.Fields, decision #503), which its read
+// OnTurnEndInHand deals, so the frozen model stores it there.
+
+/// <summary>
+/// Regret.BeforeSideTurnEnd: a Regret in its owner's hand counts the cards there as their side's turn ends (after their powers' and
+/// relics' BeforeSideTurnEnd), and its OnTurnEndInHand deals that many later (SimEngine.CardsActInHand), whatever the hand holds by
+/// then (its Ethereal cards exhausted, what their exhausts drew).
+/// </summary>
+public sealed class RegretCard : CardListener
+{
+    /// <summary>The copy's own field its count is kept in (TurnEndCard.Fields).</summary>
+    public const string CardsInHand = "CardsInHand";
+
+    public override string Name => CardId.Regret.Name;
+
+    /// <summary>Its BeforeSideTurnEnd waits on its owner, a player, taking part: never as the enemies' turn ends.</summary>
+    public override bool MayActOnTheEnemiesSide(string hook, int owner) => false;
+
+    public override IEnumerable<SimState> BeforeSideTurnEnd(SimState state, int owner)
+    {
+        if (!state.EndsTheirTurn(owner) || state.Player(owner) is not { } player || !player.TurnEndCards.Any(card => card.Card == Name)) return One(state);
+        var hand = Math.Max(0, SimEngine.ReadsHandSize(state, player).HandCount);
+        state.MutablePlayer(owner).TurnEndCards = player.TurnEndCards
+            .Select(card => card.Card == Name ? card with { Fields = hand == 0 ? null : (card.Fields ?? NamedCounts.Empty).With(CardsInHand, hand) } : card).ToList();
+        return One(state);
+    }
+}

@@ -67,7 +67,10 @@ internal readonly struct HookArgs
     /// <summary>What this hook run took back of the amount its model bound to the play (HookFact.TakeBound, UnbindStep); null: it takes none.</summary>
     public int[]? Taken { get; init; }
 
-    /// <summary>The copy of an instanced power this run is (ReadModel: its id among its owner's copies, from 1); 0 for a model kept as one.</summary>
+    /// <summary>
+    /// The copy of an instanced power this run is (ReadModel: its id among its owner's copies, from 1); for a card's own hook or command, its copy's place
+    /// among the cards acting in its owner's hand (SimPlayer.TurnEndCards, from 1: decision #503); 0 for a model kept as one.
+    /// </summary>
     public int Copy { get; init; }
 
     /// <summary>The orb a hook is told of (ModifyOrbValue, the trigger count, AfterOrbEvoked), or the orb whose own program runs (Passive, Evoke).</summary>
@@ -310,6 +313,9 @@ public sealed class ReadModel : SimModel
     /// <summary>The hooks whose program takes back what the model bound to the play: each run gets a slot for it (HookArgs.Taken).</summary>
     private readonly bool[] _takes = new bool[Enum.GetValues<HookName>().Length];
 
+    /// <summary>A card's hooks that read its copy's own facts (decision #503: ModelSpec.ReadsTheCopy): run once for each copy in its owner's hand.</summary>
+    private readonly bool[] _perCopyInHand = new bool[Enum.GetValues<HookName>().Length];
+
     /// <summary>Its applications are copies, each with its own amount, state and applier (ModelSpec.Copies): each runs its hooks on its own.</summary>
     public bool HasCopies { get; }
 
@@ -381,6 +387,7 @@ public sealed class ReadModel : SimModel
             if (program.Returns != null) _returns[(int)program.Hook] = Compile(program.Returns);
             if (program.Modifies != null) _modifies[(int)program.Hook] = Compile(program.Modifies);
             _steps[(int)program.Hook] = CompileSteps(program.Steps, new List<HookStep>(), firstRound: true, program.Hook);
+            _perCopyInHand[(int)program.Hook] = spec.Kind == ModelKind.Card && ModelSpec.ReadsTheCopy(program);
         }
         foreach (var (question, test) in spec.Tests ?? new Dictionary<string, HookValue>()) _tests[question] = Compile(test);
         foreach (var command in spec.Commands ?? Array.Empty<CommandProgram>())
@@ -1631,8 +1638,61 @@ public sealed class ReadModel : SimModel
             Hook = hook, Asked = _asksOnce[(int)hook] ? new int[_testSlots.Count] : null, Taken = _takes[(int)hook] ? new int[1] : null,
             Locals = _localSlots.Count > 0 ? new decimal[_localSlots.Count] : null,
         };
+        if (_perCopyInHand[(int)hook]) return RunHandCopies(steps, args);
         return HasCopies ? RunCopies(steps, args) : RunSteps(steps, args);
     }
+
+    /// <summary>
+    /// A card's hook that reads its copy's own facts (decision #503: Regret's BeforeSideTurnEnd), run as each copy of its class runs it in the game (every card is
+    /// a listener: CombatState.IterateHookListeners): once for each copy in its owner's hand of the cards acting there as the turn ends, in hand order, each on
+    /// every branch the one before left (HookArgs.Copy its place there, from 1). Its reading holds every step to a copy in that hand (CopyInHand): a copy in
+    /// another pile does nothing there, and isn't run.
+    /// </summary>
+    private IEnumerable<SimState> RunHandCopies(CompiledStep[] steps, HookArgs args)
+    {
+        if (args.State.Player(args.Owner) is not { TurnEndCards: { Count: > 0 } cards }) return One(args.State);
+        IEnumerable<SimState> states = One(args.State);
+        for (var i = 0; i < cards.Count; i++)
+        {
+            if (cards[i].Card != Name) continue;
+            var start = args;
+            var copy = i + 1;
+            states = SimEngine.Then(states, branch => RunSteps(steps, start with
+            {
+                State = branch, Copy = copy, Asked = start.Asked == null ? null : new int[start.Asked.Length], Taken = start.Taken == null ? null : new int[1],
+                Locals = start.Locals == null ? null : new decimal[start.Locals.Length],
+            }));
+        }
+        return states;
+    }
+
+    /// <summary>
+    /// A card's OnTurnEndInHand (decision #503: HookReader.TurnEndInHand, its command read), as CombatManager.DoTurnEndCards runs it for the copy at
+    /// <paramref name="index"/> in <paramref name="owner"/>'s hand of the cards acting there (SimPlayer.TurnEndCards), on the state given.
+    /// </summary>
+    public IEnumerable<SimState> RunInHand(SimState state, int owner, int index)
+    {
+        if (!_commands.TryGetValue(TurnEndInHandCommand, out var command)) return One(state);
+        return RunSteps(command.Steps, new HookArgs
+        {
+            State = state, Owner = owner, Play = state.CurrentPlay, Hook = HookName.OwnCommand, Copy = index + 1, Asked = command.AsksOnce ? new int[_testSlots.Count] : null,
+            Locals = _localSlots.Count > 0 ? new decimal[_localSlots.Count] : null,
+        });
+    }
+
+    /// <summary>The name of a card's command run as it acts in its owner's hand at their turn's end (HookReader.TurnEndInHand: CardModel.OnTurnEndInHand).</summary>
+    public const string TurnEndInHandCommand = "OnTurnEndInHand";
+
+    /// <summary>A card's OnTurnEndInHand is read (decision #503): the engine runs it for each copy of its class acting in hand (SimEngine.CardsActInHand).</summary>
+    public bool ActsInHand => Spec.Kind == ModelKind.Card && _commands.ContainsKey(TurnEndInHandCommand);
+
+    /// <summary>
+    /// The copy of a card's class a run is for (decision #503): the one at HookArgs.Copy in its owner's hand of the cards acting there (SimPlayer.TurnEndCards),
+    /// of its class; null for a run for no copy in that hand.
+    /// </summary>
+    private TurnEndCard? HandCopy(in HookArgs args) =>
+        Spec.Kind == ModelKind.Card && args.Copy > 0 && args.State.Player(args.Owner) is { } player && args.Copy <= player.TurnEndCards.Count
+        && player.TurnEndCards[args.Copy - 1] is { } copy && copy.Card == Name ? copy : null;
 
     /// <summary>
     /// Each copy runs the hook on its own, in the order they landed (each a listener of its own in the game), on every branch the one before it
@@ -2084,6 +2144,23 @@ public sealed class ReadModel : SimModel
                 return args => Who.IsEnemy(args.Owner) ? SimEngine.EnemyBlock(args.State, args.Owner, Name, amount(in args), (SimProps)(int)props(in args))
                     : SimEngine.ProcBlock(args.State, args.Owner, Name, amount(in args), (SimProps)(int)props(in args), label: perCard ? PerCardLabel(in args) : null);
             }
+            case DamageStep { FromThisCard: true } cardDamage:
+            {
+                // A card's own damage to its owner from itself (decision #503: Regret's OnTurnEndInHand): CreatureCmd.Damage through the one path for damage
+                // to a player (decision #219), its dealer the card's owner (cardSource.Owner.Creature), its card the copy (as the damage math, the HP-loss passes
+                // and the hit's reactions see it: Buffer asks whether it's Brightest Flame), named by the copy's title as the game shows it.
+                if (cardDamage.Target != HookTarget.Owner) throw new InvalidOperationException($"{Name}: no card's damage to {cardDamage.Target}");
+                var amount = Compile(cardDamage.Amount);
+                var props = Compile(cardDamage.Props);
+                return args =>
+                {
+                    if (!Who.IsPlayer(args.Owner)) return One(args.State);
+                    var copy = HandCopy(in args);
+                    SimEngine.DamagePlayer(args.State, copy?.Title ?? Name, args.Owner, amount(in args), (SimProps)(int)props(in args), dealer: args.Owner,
+                        card: copy?.Source ?? new SimCard(Name, SimCardType.None));
+                    return One(args.State);
+                };
+            }
             case DamageStep damage:
             {
                 var amount = Compile(damage.Amount);
@@ -2359,6 +2436,27 @@ public sealed class ReadModel : SimModel
                         }
                         default: throw new InvalidOperationException($"{Name}: no power on {target}");
                     }
+                };
+            }
+            case StoreFieldStep cardStore when Spec.Kind == ModelKind.Card:
+            {
+                // A card's own field (decision #503): onto the copy in its owner's hand the run is for. A copy elsewhere isn't followed by card: unknown.
+                var value = Compile(cardStore.Value);
+                var field = cardStore.Field;
+                return args =>
+                {
+                    var stored = (int)value(in args);
+                    if (HandCopy(in args) is not { } copy)
+                    {
+                        args.State.Unmodelled ??= $"{Name}'s own hook stores {field} for a copy outside its owner's hand, which the simulator doesn't follow by card";
+                        return One(args.State);
+                    }
+                    var fields = (copy.Fields ?? NamedCounts.Empty).With(field, stored, remove: stored == 0);
+                    var player = args.State.MutablePlayer(args.Owner);
+                    var cards = new List<TurnEndCard>(player.TurnEndCards);
+                    cards[args.Copy - 1] = copy with { Fields = fields.Count > 0 ? fields : null };
+                    player.TurnEndCards = cards;
+                    return One(args.State);
                 };
             }
             case StoreFieldStep store:
@@ -3084,6 +3182,14 @@ public sealed class ReadModel : SimModel
                     return args.Card?.Enchantment is { } enchantment && enchantment.Fields.Has(name) ? enchantment.Fields[name] : canonical;
                 };
             }
+            case HookField cardField when Spec.Kind == ModelKind.Card:
+            {
+                // A card's own field (decision #503: Regret's CardsInHand): the copy's in its owner's hand the run is for (TurnEndCard.Fields), where a new card
+                // starts where it set none.
+                var name = cardField.Field;
+                var canonical = cardField.Canonical;
+                return (in HookArgs args) => HandCopy(in args) is { Fields: { } fields } && fields.Has(name) ? fields[name] : canonical;
+            }
             case HookField field:
             {
                 // Its state, or a copy's; one never stored is where a new instance starts (0, or a value's canonical one).
@@ -3403,6 +3509,22 @@ public sealed class ReadModel : SimModel
                         return 0m;
                     }
                     return args.State.DrawnCard?.Listens == own ? 1m : 0m;
+                };
+            }
+            // A card's own copy in its owner's hand (decision #503): the run is one copy's of the cards acting in that hand as the turn ends (RunHandCopies,
+            // RunInHand: HookArgs.Copy, its place there from 1); a run for no copy (0) is for the ones elsewhere.
+            case HookFact.CopyInHand: return (in HookArgs args) => HandCopy(in args) != null ? 1m : 0m;
+            case HookFact.OwnPileCount:
+            {
+                var own = Name;
+                return (in HookArgs args) =>
+                {
+                    if (HandCopy(in args) == null || args.State.Player(args.Owner) is not { } player)
+                    {
+                        args.State.Unmodelled ??= $"{own}'s own hook counts the cards in a pile other than its owner's hand, which the simulator doesn't follow by card";
+                        return 0m;
+                    }
+                    return Math.Max(0, SimEngine.ReadsHandSize(args.State, player).HandCount);
                 };
             }
             case HookFact.PowerIn:

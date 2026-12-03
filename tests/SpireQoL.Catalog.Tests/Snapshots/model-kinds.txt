@@ -164,7 +164,6 @@ commands: GainStars: 1 classes, 1 alone: StarPotion (potion)*
 commands: OstyCmd.Summon: 1 classes, 1 alone: BoneBrew (potion)*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: PotionOfCapacity (potion)*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
-the simulator's own model (no game class by its name): 1 classes, 1 alone: Regret*
 a model's own method (its body read where it's called): 1 classes, 0 alone: FairyInABottle (potion)
 hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower
 hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...): 1 classes, 0 alone: SandpitPower

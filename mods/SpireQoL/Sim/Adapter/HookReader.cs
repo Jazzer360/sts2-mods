@@ -423,10 +423,44 @@ public static class HookReader
             readings.Add(new HookReading(hook.Name, gap?.Text) { NotRun = notRun, Capability = gap?.Capability });
             if (program != null) programs.Add(program);
         }
-        var spec = new ModelSpec(type.Name, ModelKind.Card, programs);
+        // What it does in its owner's hand as their turn ends (decision #503: Regret's damage), where its class acts there: CardModel's own method, run by the
+        // engine for each copy in that hand (SimEngine.CardsActInHand). A class the engine's own rule runs (SimEngine.HandAtTurnEnd: Burn's damage) isn't run
+        // a second time.
+        var commands = new List<CommandProgram>();
+        var actsInHand = reader.ActsInHandAsTheTurnEnds();
+        if (actsInHand && TurnEndInHandOf(type) is { } inHand)
+        {
+            if (SimEngine.HandAtTurnEnd.ContainsKey(type.Name)) readings.Add(new HookReading(ReadModel.TurnEndInHandCommand, null) { NotRun = "the engine's own rule runs it (SimEngine.HandAtTurnEnd)" });
+            else
+            {
+                var (steps, gap) = reader.TurnEndInHand(inHand);
+                readings.Add(new HookReading(ReadModel.TurnEndInHandCommand, gap?.Text) { Capability = gap?.Capability });
+                if (steps is { Count: > 0 }) commands.Add(new CommandProgram(ReadModel.TurnEndInHandCommand, steps));
+            }
+        }
+        var spec = new ModelSpec(type.Name, ModelKind.Card, programs) { Commands = commands.Count > 0 ? commands : null };
         if (spec.Values().OfType<HookVar>().FirstOrDefault() is { } own && !reader.CannotBeUpgraded())
             readings.Add(new HookReading("(its values)", $"gap: its own {own.Key}, which an upgrade of a copy can change") { Capability = ReaderCapability.OwnData });
+        // A copy's own facts (its pile, its own fields: decision #503) are followed only for a copy in its owner's hand of a class that acts there as the turn
+        // ends (SimPlayer.TurnEndCards), each copy run on its own: a hook reading them must act only for a copy in that hand.
+        foreach (var program in programs.Where(ModelSpec.ReadsTheCopy))
+        {
+            if (!actsInHand)
+                readings.Add(new HookReading(program.Hook + " (its copy)", "gap: its copy's own facts, which the simulator follows only for a card acting in its owner's hand as the turn ends") { Capability = ReaderCapability.OwnData });
+            else if (program.Returns != null || program.Steps.Any(step => !ModelSpec.WaitsOnCopyInHand(step.When)))
+                readings.Add(new HookReading(program.Hook + " (its copy)", "gap: it acts for a copy outside its owner's hand, which the simulator doesn't follow by card") { Capability = ReaderCapability.OwnData });
+        }
         return new ModelReading(spec, readings);
+    }
+
+
+
+    /// <summary>A card class's own OnTurnEndInHand (its override, or an abstract card class's it's built on); null where it has none but CardModel's.</summary>
+    private static MethodInfo? TurnEndInHandOf(Type type)
+    {
+        for (var current = type; current != null && current.Name != "CardModel"; current = current.BaseType)
+            if (current.GetMethods(Declared).FirstOrDefault(method => method.Name == ReadModel.TurnEndInHandCommand) is { } found) return found;
+        return null;
     }
 
     /// <summary>The game's affliction classes among <paramref name="types"/>, but the game's own test mocks (IsMock: never on a card in a run).</summary>
@@ -2941,6 +2975,14 @@ public static class HookReader
                         (amount, props) = (Var(key), Var(key + ".Props"));
                     }
                     else (amount, props) = (Value(values[amountAt]), Value(values[amountAt + 1]));
+                    // A card's own damage from itself (Regret's OnTurnEndInHand: CreatureCmd.Damage(ctx, base.Owner.Creature, CardsInHand, props, this, null)):
+                    // with no dealer given, its dealer is the card's owner (the overload's cardSource?.Owner.Creature), its card the copy. Only to its owner.
+                    if (_kind == ModelKind.Card && IndexOf(types, from: amountAt + 1, "CardModel") is var cardAt and >= 0 && values[cardAt] is NamedValue { Name: "this" })
+                    {
+                        if (!IsOwner(values[targetAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a card's damage to {values[targetAt]}");
+                        if (dealerAt >= 0 && !IsOwner(values[dealerAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a card's damage dealt by {values[dealerAt]}");
+                        return new DamageStep(HookTarget.Owner, amount, props) { FromThisCard = true };
+                    }
                     var noDealer = dealerAt < 0 || values[dealerAt] is NullValue;
                     if (!noDealer && !IsOwner(values[dealerAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: damage dealt by {values[dealerAt]}");
                     // Damage the simulator's procs deal: to every hittable enemy, a roll over them, the creature a power landed on, or its owner.
@@ -3687,6 +3729,39 @@ public static class HookReader
             catch (InvalidOperationException) { return false; }
         }
 
+        /// <summary>
+        /// A card class acts in its owner's hand as their turn ends (its HasTurnEndInHandEffect getter returns true: CombatManager.DoTurnEnd lists the copies in
+        /// hand that do, and runs each one's OnTurnEndInHand). False where the getter returns anything else, or isn't read.
+        /// </summary>
+        public bool ActsInHandAsTheTurnEnds()
+        {
+            try { return Returned(_type, "get_HasTurnEndInHandEffect") is ConstantValue { Value: not 0 }; }
+            catch (InvalidOperationException) { return false; }
+        }
+
+        /// <summary>
+        /// A card's OnTurnEndInHand (CardModel's own protected method, given a choice context: not a hook) read into steps, `this` the copy in hand that
+        /// acts (decision #503); its gap where the reader stops.
+        /// </summary>
+        public (IReadOnlyList<HookStep>? Steps, GapOf? Gap) TurnEndInHand(MethodInfo method)
+        {
+            _hook = method.Name;
+            try
+            {
+                var body = BodySteps(method);
+                if (body.Gap is { } gap) return (null, gap);
+                return (body.Steps!.Where(step => step.When is not HookConstant { Value: 0m }).ToList(), null);
+            }
+            catch (Gap gap)
+            {
+                return (null, new GapOf(gap.Capability, gap.Message));
+            }
+            catch (Exception exception)
+            {
+                return (null, new GapOf(ReaderCapability.NotRead, $"gap: not read ({exception.GetType().Name}: {exception.Message})"));
+            }
+        }
+
         private ProgramValue? Returned(Type type, string method)
         {
             for (var current = type; current != null; current = current.BaseType)
@@ -4424,6 +4499,17 @@ public static class HookReader
                 HookValue isThisCard = new HookFactValue(HookFact.EventIsThisCard);
                 return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
             }
+            // A card's own pile against the hand (Regret's BeforeSideTurnEnd: base.Pile.Type != PileType.Hand): this copy is in its owner's hand. Any other
+            // pile is a gap: the simulator follows a copy by card only in that hand (the cards acting there as the turn ends).
+            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card)
+                foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
+                {
+                    if (!IsOwnPileType(one) || other is not ConstantValue pile) continue;
+                    if (EnumName(_type.Assembly, "PileType", pile.Value) != "Hand")
+                        throw new Gap(ReaderCapability.CardFacts, $"gap: its copy's pile tested against {EnumName(_type.Assembly, "PileType", pile.Value) ?? pile.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}, which the simulator follows only for its owner's hand");
+                    HookValue inHand = new HookFactValue(HookFact.CopyInHand);
+                    return compare.Op == Comparison.Equal ? inHand : Not(inHand);
+                }
             if (compare.Left is QueryValue { Name: "GetTypeForAmount", Of: { } typedPower, Arguments: var typeArguments } && IsPowerTold(typedPower) && compare.Right is ConstantValue powerType
                 && compare.Op is Comparison.Equal or Comparison.NotEqual)
             {
@@ -4833,6 +4919,9 @@ public static class HookReader
                 // The cards in the owner's hand (PileType.Hand.GetPile(base.Owner).Cards.Count, its Cards kept in a local or not).
                 case QueryValue { Name: "Count", Of: { } cards } when IsOwnersHandCards(cards):
                     return new HookFactValue(HookFact.OwnerHandCount);
+                // The cards in a card's own pile (Regret's base.Pile.Cards.Count): its owner's hand's for a copy in it (HookFact.OwnPileCount).
+                case QueryValue { Name: "Count", Of: QueryValue { Name: "Cards", Of: { } ownPile } } when IsOwnPile(ownPile):
+                    return new HookFactValue(HookFact.OwnPileCount);
                 // The potions the owner holds (base.Owner.Potions.Count(), decision #313).
                 case QueryValue { Type: "Enumerable", Name: "Count", Arguments: [var potions] } when IsOwnersPotions(potions):
                     return new HookFactValue(HookFact.OwnerPotionCount);
@@ -5090,6 +5179,13 @@ public static class HookReader
                 new WaysValue(ways.Ways.Select((way, at) => (way.When, values[at]!)).ToList()),
             _ => null,
         };
+
+        /// <summary>A card's own pile's type (base.Pile.Type) in its own hook (ModelKind.Card).</summary>
+        private bool IsOwnPileType(ProgramValue value) =>
+            _kind == ModelKind.Card && Unstored(value) is QueryValue { Name: "Type", Of: { } typeOf } && IsOwnPile(typeOf);
+
+        /// <summary>A card's own pile (base.Pile) in its own hook (ModelKind.Card).</summary>
+        private bool IsOwnPile(ProgramValue value) => _kind == ModelKind.Card && Unstored(value) is QueryValue { Name: "Pile", Of: NamedValue { Name: "this" } };
 
         /// <summary>
         /// The costed card's pile (card.Pile.Type, or the nullable a switch on card.Pile?.Type makes of it) in a card's cost hook (decision #334).

@@ -49480,6 +49480,75 @@
     "HelpsOwner": false
   },
   {
+    "Name": "Regret",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "BeforeSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "CardsInHand",
+            "Value": {
+              "$kind": "HookFactValue",
+              "Fact": "OwnPileCount"
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Regret.BeforeSideTurnEnd:0011",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "Regret.BeforeSideTurnEnd:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CopyInHand"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "OnTurnEndInHand",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookField",
+              "Field": "CardsInHand"
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 14
+            },
+            "NoDealer": false,
+            "FromThisCard": true
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "CardsInHand",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "Name": "ReptileTrinket",
     "Kind": "Relic",
     "Hooks": [

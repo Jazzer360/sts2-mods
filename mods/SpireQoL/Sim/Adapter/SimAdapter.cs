@@ -1106,11 +1106,16 @@ public static partial class SimAdapter
         return OnlyTheCard(hook, depth: 0);
     });
 
-    /// <summary>A card that acts in hand at the end of your turn (SimEngine.HandAtTurnEnd), with its amount; null otherwise.</summary>
+    /// <summary>
+    /// A card that acts in hand at the end of your turn (SimEngine.ActsInHandAtTurnEnd), with its amount (the engine's rule's: SimEngine.HandAtTurnEnd; 0 for
+    /// one read from its code, decision #503: what it deals is its own code's, from its copy's own fields, each 0 at a decision); null otherwise.
+    /// </summary>
     private static TurnEndCard? TurnEndOf(CardModel card)
     {
-        if (!SimEngine.HandAtTurnEnd.TryGetValue(card.GetType().Name, out var kind)) return null;
-        var amount = kind switch { SimEngine.InHand.Damage => Sts2State.Var(card, "Damage"), SimEngine.InHand.HpLoss => Sts2State.Var(card, "HpLoss"), _ => 0 };
+        if (!SimEngine.ActsInHandAtTurnEnd(card.GetType().Name)) return null;
+        var amount = SimEngine.HandAtTurnEnd.TryGetValue(card.GetType().Name, out var kind)
+            ? kind switch { SimEngine.InHand.Damage => Sts2State.Var(card, "Damage"), SimEngine.InHand.HpLoss => Sts2State.Var(card, "HpLoss"), _ => 0 }
+            : 0;
         return new TurnEndCard(card.GetType().Name, SafeCardTitle(card), amount) { Source = SimReaders.Card(card, energy: 0) };
     }
 

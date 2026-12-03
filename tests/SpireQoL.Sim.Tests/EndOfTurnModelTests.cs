@@ -195,13 +195,63 @@ public class EndOfTurnModelTests
         state.You.Powers = state.You.Powers.With(new PowerId(ReadModelsFile.StopsBurns.Name), amount: 1);
         state.You.TurnEndCards.Add(new TurnEndCard(CardId.Burn.Name, "Burn", Amount: 2) { Source = new SimCard(CardId.Burn.Name, SimCardType.Status) });
         state.You.TurnEndCards.Add(new TurnEndCard(CardId.Regret.Name, "Regret", Amount: 0));
-        state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand (RegretCard)
+        state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand onto each copy (read from its code: decision #503)
         var outcome = SimEngine.Run(state);
         Assert.Equal(2, outcome.TakenMax); // Regret's 2 (two cards in hand), the Burn's stopped
         Assert.All(outcome.Branches, branch => Assert.Equal(48, branch.You.Hp));
         // A turn-end card read without its card (a test's, an older report's) is a card of its class all the same.
         state.You.TurnEndCards[0] = new TurnEndCard(CardId.Burn.Name, "Burn", Amount: 2);
         Assert.Equal(2, SimEngine.Run(state).TakenMax);
+    }
+
+    [Fact]
+    public void RegretsCountIsEachCopysOwn()
+    {
+        // Regret (decision #503: read from its code): BeforeSideTurnEnd stores base.Pile.Cards.Count on each copy in its owner's hand (its CardsInHand,
+        // TurnEndCard.Fields), and each copy's OnTurnEndInHand deals its own count, then sets it back to 0. Two in a hand of 5: 5 each. A teammate's
+        // counts their hand, not yours.
+        var regret = Assert.IsType<ReadModel>(SimModels.Get(CardId.Regret.Name));
+        Assert.True(regret.ActsInHand);
+        var state = new SimState { Enemies = { Attacker(id: 0, hp: 50) } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 80;
+        state.You.HandCount = 5;
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Regret.Name, "Regret", Amount: 0));
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Burn.Name, "Burn", Amount: 2));
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Regret.Name, "Regret", Amount: 0));
+        state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 2);
+        var mate = new SimPlayer { Hp = 40, MaxHp = 60, HandCount = 3 };
+        mate.TurnEndCards.Add(new TurnEndCard(CardId.Regret.Name, "Regret", Amount: 0));
+        mate.Cards = mate.Cards.With(CardId.Regret, amount: 1);
+        state.Teammates.Add(mate);
+        var outcome = SimEngine.Run(state);
+        Assert.All(outcome.Branches, branch => Assert.Equal(10, branch.UnblockableTaken));
+        Assert.All(outcome.Branches, branch => Assert.Equal(38, branch.You.Hp)); // 5 + 2 (the Burn) + 5
+        Assert.All(outcome.Branches, branch => Assert.Equal(37, branch.Teammates[0].Hp));
+    }
+
+    [Fact]
+    public void ARegretThatJoinsTheHandAfterTheCountDealsItsOwn()
+    {
+        // Each copy keeps its own count (TurnEndCard.Fields), not one by its place: a copy joining the hand after the count (one its BeforeSideTurnEnd never
+        // ran for) deals its own 0, and the counted copy its count, then each is back at 0.
+        var regret = Assert.IsType<ReadModel>(SimModels.Get(CardId.Regret.Name));
+        var state = new SimState { Enemies = { Attacker(id: 0, hp: 50) } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 80;
+        state.You.HandCount = 4;
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Regret.Name, "Regret", Amount: 0));
+        state.SideEnding = TurnSide.Players;
+        state.EndOfTurnNow = true;
+        var counted = Assert.Single(regret.BeforeSideTurnEnd(state, Who.You));
+        Assert.Equal(4, counted.You.TurnEndCards[0].Fields?["CardsInHand"]);
+        counted.You.TurnEndCards = new List<TurnEndCard>(counted.You.TurnEndCards) { new(CardId.Regret.Name, "Regret", Amount: 0) };
+        counted.You.HandCount = 5;
+        var late = Assert.Single(regret.RunInHand(counted, Who.You, index: 1));
+        Assert.Equal(50, late.You.Hp);
+        var first = Assert.Single(regret.RunInHand(late, Who.You, index: 0));
+        Assert.Equal(46, first.You.Hp);
+        Assert.All(first.You.TurnEndCards, card => Assert.Null(card.Fields));
     }
 
     [Fact]
@@ -225,7 +275,7 @@ public class EndOfTurnModelTests
         state.You.Powers = state.You.Powers.With(PowerId.Intangible, amount: 1);
         state.You.TurnEndCards.Add(new TurnEndCard("Burn", "Burn+", Amount: 5));
         state.You.TurnEndCards.Add(new TurnEndCard("Regret", "Regret", Amount: 0));
-        state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand (RegretCard)
+        state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand onto each copy (read from its code: decision #503)
         var outcome = SimEngine.Run(state);
         Assert.Equal(9, outcome.Worst.BlockAtEnemyTurn);
         Assert.Equal(1, outcome.TakenMax); // Regret's 3, capped at 1 HP too

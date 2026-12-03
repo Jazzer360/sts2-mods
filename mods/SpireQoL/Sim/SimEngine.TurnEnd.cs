@@ -13,34 +13,52 @@ public static partial class SimEngine
         Damage,
         /// <summary>Its HpLoss (Unblockable, Unpowered, Move).</summary>
         HpLoss,
-        /// <summary>
-        /// The cards in its owner's hand as their side's turn ends (Unblockable, Unpowered, Move: Regret counts them at
-        /// BeforeSideTurnEnd, its model RegretCard, into its Amount).
-        /// </summary>
-        HandSize,
     }
 
-    /// <summary>Every card that acts in hand at the end of the turn, by class name: the adapter reads exactly these.</summary>
+    /// <summary>
+    /// Every card that acts in hand at the end of the turn by the engine's own rule, by class name. A card whose OnTurnEndInHand is read from its code
+    /// (decision #503: Regret's, ReadModel.ActsInHand) acts by its read command instead: <see cref="ActsInHandAtTurnEnd"/> names both, which the adapter reads.
+    /// </summary>
     public static readonly IReadOnlyDictionary<string, InHand> HandAtTurnEnd = new Dictionary<string, InHand>
     {
         [CardId.Burn.Name] = InHand.Damage, [CardId.Decay.Name] = InHand.Damage, [CardId.Infection.Name] = InHand.Damage, [CardId.Toxic.Name] = InHand.Damage, [CardId.Wither.Name] = InHand.Damage,
         [CardId.BadLuck.Name] = InHand.HpLoss, [CardId.Beckon.Name] = InHand.HpLoss,
-        [CardId.Regret.Name] = InHand.HandSize,
     };
 
-    /// <summary>A player's cards in hand act, in hand order (DoTurnEnd: OnTurnEndInHand).</summary>
-    private static void CardsActInHand(SimState state, int player)
+    /// <summary>A card class acts in its owner's hand as their turn ends: by the engine's own rule (HandAtTurnEnd), or by its OnTurnEndInHand read (decision #503).</summary>
+    public static bool ActsInHandAtTurnEnd(string card) => HandAtTurnEnd.ContainsKey(card) || SimModels.Get(card) is ReadModel { ActsInHand: true };
+
+    /// <summary>
+    /// A player's cards in hand act, in hand order (DoTurnEnd: OnTurnEndInHand), the ones in hand as they start (DoTurnEnd lists them first): a card a
+    /// reaction to one of them draws doesn't act. A card of a class read from its code runs its OnTurnEndInHand (decision #503), for its copy there.
+    /// </summary>
+    private static IEnumerable<SimState> CardsActInHand(SimState state, int player)
     {
-        if (!state.TakesPart(player) || state.Player(player) is not { TurnEndCards.Count: > 0 } simPlayer) return;
-        foreach (var card in simPlayer.TurnEndCards)
+        if (!state.TakesPart(player) || state.Player(player) is not { TurnEndCards.Count: > 0 } simPlayer) return new[] { state };
+        var cards = simPlayer.TurnEndCards;
+        IEnumerable<SimState> states = new[] { state };
+        for (var i = 0; i < cards.Count; i++)
         {
-            if (!HandAtTurnEnd.TryGetValue(card.Card, out var kind)) continue;
-            var props = kind == InHand.Damage ? SimProps.Unpowered | SimProps.Move : SimProps.Unblockable | SimProps.Unpowered | SimProps.Move;
-            // CreatureCmd.Damage of its owner (Burn's, Regret's): the one path for damage to a player (decision #219). Its dealer is the card's
-            // owner (the command's cardSource.Owner.Creature), and its card the card itself (the command's cardSource: this), as the damage math,
-            // the HP-loss passes and the hit's reactions see it (Buffer asks whether it's Brightest Flame).
-            DamagePlayer(state, card.Title, player, card.Amount, props, dealer: player, card: card.Source ?? new SimCard(card.Card, SimCardType.None));
+            var card = cards[i];
+            if (HandAtTurnEnd.TryGetValue(card.Card, out var kind))
+            {
+                var props = kind == InHand.Damage ? SimProps.Unpowered | SimProps.Move : SimProps.Unblockable | SimProps.Unpowered | SimProps.Move;
+                // CreatureCmd.Damage of its owner (Burn's): the one path for damage to a player (decision #219). Its dealer is the card's owner (the
+                // command's cardSource.Owner.Creature), and its card the card itself (the command's cardSource: this), as the damage math, the HP-loss
+                // passes and the hit's reactions see it (Buffer asks whether it's Brightest Flame).
+                states = Then(states, branch =>
+                {
+                    DamagePlayer(branch, card.Title, player, card.Amount, props, dealer: player, card: card.Source ?? new SimCard(card.Card, SimCardType.None));
+                    return new[] { branch };
+                });
+            }
+            else if (SimModels.Get(card.Card) is ReadModel { ActsInHand: true } read)
+            {
+                var at = i;
+                states = Then(states, branch => read.RunInHand(branch, player, at));
+            }
         }
+        return states;
     }
 
     /// <summary>

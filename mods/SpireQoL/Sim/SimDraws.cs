@@ -8,7 +8,7 @@ namespace SpireQoL.Sim;
 /// </summary>
 public sealed record SimDrawCard(string Key)
 {
-    /// <summary>It acts in hand at the end of your turn (Burn, Regret...): SimEngine.HandAtTurnEnd.</summary>
+    /// <summary>It acts in hand at the end of your turn (Burn, Regret...): SimEngine.ActsInHandAtTurnEnd.</summary>
     public TurnEndCard? TurnEnd { get; init; }
     /// <summary>
     /// The card class it listens as, where that class has a model of its own (decision #500: SimPlayer.Cards, a card read from its code), whose hooks ask

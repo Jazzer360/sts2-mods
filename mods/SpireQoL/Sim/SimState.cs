@@ -406,7 +406,10 @@ public sealed record SimMoveRules(MoveGraph Graph, string Current, IReadOnlyList
 /// <summary>A stunned move's code, compiled from its stun's read model (StunStep.Move): run on its owner as it acts. Shared, never changed.</summary>
 public sealed record SimStunnedMove(string Name, Func<SimState, int, IEnumerable<SimState>> Run);
 
-/// <summary>A card in hand that acts when its owner's turn ends: its class name, its title, and its Damage or HpLoss value.</summary>
+/// <summary>
+/// A card in hand that acts when its owner's turn ends: its class name, its title, and its Damage or HpLoss value (the engine's rule's: 0 for a card whose
+/// code is read, decision #503, whose own fields say what it does).
+/// </summary>
 public sealed record TurnEndCard(string Card, string Title, int Amount)
 {
     /// <summary>
@@ -422,6 +425,14 @@ public sealed record TurnEndCard(string Card, string Title, int Amount)
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public TurnEndCard? Upgraded { get; init; }
+
+    /// <summary>
+    /// The copy's own fields its class's code keeps (decision #503: Regret's CardsInHand, the count its BeforeSideTurnEnd stores and its OnTurnEndInHand
+    /// deals), by field name; null: none set (every one where a new card starts, 0). Never kept empty, so a copy whose fields went back to 0 is one that
+    /// never had any. Only a simulation sets them: every copy's are 0 at a decision (each one in hand at a turn's end acts there, and its code sets 0 back).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public NamedCounts? Fields { get; init; }
 
     /// <summary>Its class, title and amount, as the record printed them before it carried its card: what tells two apart (a draw profile's key).</summary>
     public override string ToString() => $"TurnEndCard {{ Card = {Card}, Title = {Title}, Amount = {Amount} }}";
@@ -717,8 +728,9 @@ public sealed class SimPlayer
         KeywordFading = left;
     }
     /// <summary>
-    /// Cards in hand that act when the turn ends (CardModel.OnTurnEndInHand), in hand order: what each does is the simulator's
-    /// (SimEngine.HandAtTurnEnd). Never changed in place (shared between clones).
+    /// Cards in hand that act when the turn ends (CardModel.OnTurnEndInHand), in hand order: what each does is the engine's rule
+    /// (SimEngine.HandAtTurnEnd) or its code read (decision #503: SimEngine.ActsInHandAtTurnEnd), each copy with its own fields. Never changed in
+    /// place (shared between clones).
     /// </summary>
     public List<TurnEndCard> TurnEndCards = new();
     /// <summary>
@@ -908,7 +920,13 @@ public sealed class SimPlayer
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
         Draw?.Hash(ref key);
         key.Add(TurnEndCards.Count);
-        foreach (var turnEndCard in TurnEndCards) { key.Add(turnEndCard.Card.GetHashCode()); key.Add(turnEndCard.Amount); }
+        foreach (var turnEndCard in TurnEndCards)
+        {
+            key.Add(turnEndCard.Card.GetHashCode()); key.Add(turnEndCard.Amount);
+            // A copy's own fields (decision #503: Regret's CardsInHand): their count (none: 0, never kept empty) and each one.
+            if (turnEndCard.Fields is { } fields) fields.Hash(ref key);
+            else key.Add(0);
+        }
         // By what each one does, in any order (copies that act the same are the same hand, as for AutoHand). Sorted only when
         // there's an order to choose: the key is made for every copy of the state.
         // The Ethereal cards' types in any order (decision #445): a count of each type, four bits a type (a hand holds ten at most).

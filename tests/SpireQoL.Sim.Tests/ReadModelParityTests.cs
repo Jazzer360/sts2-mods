@@ -533,9 +533,11 @@ public class ReadModelParityTests
     /// another (decision #500: a card's own `card == this`, its profile's SimDrawCard.Listens).
     /// </summary>
     private static readonly SimDrawCard?[] DrawnCards = new SimDrawCard?[] { null, new SimDrawCard("status") { Status = true }, new SimDrawCard("ethereal") { Ethereal = true } }
-        .Concat(HandWritten.Values.Where(model => model.ListensAsACard).Select(model => model.Name).Append("OtherForTestsCard").Order(StringComparer.Ordinal)
-            .Select(name => new SimDrawCard("listens " + name) { Listens = name, Status = true, Ethereal = true }))
+        .Concat(CardListenerClasses.Select(name => new SimDrawCard("listens " + name) { Listens = name, Status = true, Ethereal = true }))
         .ToArray();
+
+    /// <summary>Each hand-written card listener's class (Regret, Void) and another one's, for the scenarios that give a player cards of those classes.</summary>
+    private static string[] CardListenerClasses => HandWritten.Values.Where(model => model.ListensAsACard).Select(model => model.Name).Append("OtherForTestsCard").Order(StringComparer.Ordinal).ToArray();
 
     private static IEnumerable<(string Scenario, Func<SimModel, SimState, string> Call)> Calls(string hook, int owner)
     {
@@ -1004,6 +1006,24 @@ public class ReadModelParityTests
                         if (emptied) foreach (var id in state.PlayerIds) { var player = state.MutablePlayer(id); player.Block = 0; player.HandCount = 0; }
                         return Sequence(state, TurnEndHooks, (branch, turnEndHook) => turnEndHook(model, branch, owner));
                     });
+                // With copies of each card listener's class in each player's hand among the cards acting there (decision #503: Regret's count kept on each
+                // copy, SimPlayer.TurnEndCards), a Burn between them, and a hand of 5 and 7: what each copy keeps.
+                yield return ("the players' turn ending, card listeners' copies in hand", (model, state) =>
+                {
+                    foreach (var id in state.PlayerIds)
+                    {
+                        var player = state.MutablePlayer(id);
+                        player.HandCount = id == owner ? 7 : 5;
+                        player.TurnEndCards = new List<TurnEndCard>();
+                        foreach (var listener in CardListenerClasses)
+                        {
+                            player.TurnEndCards.Add(new TurnEndCard(listener, listener, Amount: 0) { Source = new SimCard(listener, SimCardType.Curse) });
+                            player.TurnEndCards.Add(new TurnEndCard(CardId.Burn.Name, "Burn", Amount: 2));
+                            if (id == owner) player.TurnEndCards.Add(new TurnEndCard(listener, listener, Amount: 0) { Source = new SimCard(listener, SimCardType.Curse) });
+                        }
+                    }
+                    return Sequence(state, TurnEndHooks, (branch, turnEndHook) => turnEndHook(model, branch, owner));
+                });
                 break;
             case nameof(SimModel.BeforeSideTurnStart) or nameof(SimModel.AfterSideTurnStart) or nameof(SimModel.AfterSideTurnStartLate):
                 // The enemies' turn starting, every hook in the game's order, then a powered attack on its owner from enemy 0 and from you (what

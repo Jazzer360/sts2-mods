@@ -2298,7 +2298,7 @@ public static partial class SimEngine
             Fighting(branches, () => OrbPassives(branches, player));
             DeathCheck(branches); // kills by orb passives
             Fighting(branches, () => branches.Each(branch => EtherealExhausts(branch, player)));
-            Fighting(branches, () => branches.Do(branch => CardsActInHand(branch, player)));
+            Fighting(branches, () => branches.Each(branch => CardsActInHand(branch, player)));
             DeathCheck(branches);
         }
 
@@ -3191,7 +3191,8 @@ public static partial class SimEngine
     ///  3. Hook.AfterSideTurnEnd (Weak, Vulnerable and Frail ticking down, Flame Barrier and the other powers of the players' side that last
     ///     through the enemies' turn going, Ritual's and High Voltage's Strength), then AfterSideTurnEndLate.
     /// Every listener hears it, as the game's do: a read model's code tests the side and the participants itself (the facts EnemiesTurn,
-    /// CreatureOnEndingSide, TakesPart); the hand-written ones that answer a turn's end (Regret, Pael's Eye) act only for their player taking part.
+    /// CreatureOnEndingSide, TakesPart: Regret's and Pael's Eye's, read since decisions #486 and #503); a hand-written one that answers a turn's end acts
+    /// only for its player taking part.
     /// </summary>
     private static void EnemyTurnEnd(BranchSet branches)
     {

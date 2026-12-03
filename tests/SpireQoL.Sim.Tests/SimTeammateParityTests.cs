@@ -156,7 +156,7 @@ public class SimTeammateParityTests
         var state = new SimState { Enemies = { Target(hp: 50, hits: 10) } };
         var mate = new SimPlayer { Hp = 60, HandCount = 3, Fading = 2, FeelNoPain = 3 };
         mate.TurnEndCards.Add(new TurnEndCard("Regret", "Regret", Amount: 0));
-        mate.Cards = mate.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand (RegretCard)
+        mate.Cards = mate.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand onto each copy (read from its code: decision #503)
         state.Teammates.Add(mate);
         var play = new SimPlay { Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = 1, HitDamage = { [1] = 6 }, Hits = 1, HandCard = 7, HandDelta = -1 };
         SimEngine.ApplyPlayTo(state, play, out var full, out _);
@@ -172,7 +172,7 @@ public class SimTeammateParityTests
         var state = new SimState { Enemies = { Target(hp: 50, hits: 10) } };
         var mate = new SimPlayer { Hp = 60, Block = 4, HandCount = 3 };
         mate.TurnEndCards.Add(new TurnEndCard("Regret", "Regret", Amount: 0));
-        mate.Cards = mate.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand (RegretCard)
+        mate.Cards = mate.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand onto each copy (read from its code: decision #503)
         state.Teammates.Add(mate);
         var full = SimEngine.Run(state).TeammateWorst(teammateIndex: 0);
         Assert.Equal((10, 3, 9), (full.Incoming, full.UnblockableTaken, full.Taken));

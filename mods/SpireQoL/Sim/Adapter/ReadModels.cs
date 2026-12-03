@@ -86,7 +86,8 @@ public static partial class ReadModels
             {
                 reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
             }
-            if (reading.Whole && reading.Spec.Hooks.Count == 0) continue;
+            // Its command as it acts in hand at the turn's end (decision #503: Regret's OnTurnEndInHand) is a program to run too.
+            if (reading.Whole && reading.Spec.Hooks.Count == 0 && reading.Spec.Commands == null) continue;
             if (reading.Whole && Compiles(reading.Spec) is null)
             {
                 specs.Add(reading.Spec);

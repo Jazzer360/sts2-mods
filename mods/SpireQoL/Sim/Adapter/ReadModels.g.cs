@@ -296,6 +296,7 @@ public static partial class ReadModels
         PowerId.Reflect.Name,
         RelicId.Regalite.Name,
         PowerId.Regen.Name,
+        CardId.Regret.Name,
         RelicId.ReptileTrinket.Name,
         PowerId.ReptileTrinket.Name,
         nameof(MegaCrit.Sts2.Core.Models.Afflictions.Ringing),

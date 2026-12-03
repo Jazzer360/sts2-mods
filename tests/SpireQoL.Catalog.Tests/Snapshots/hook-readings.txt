@@ -440,7 +440,7 @@ card Melancholy: AfterDeath: gap: changes a game object outside a command (CardE
 card Midnight: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterCardExhausted: gap: the engine runs no read card's AfterCardExhausted
 card Normality: ShouldPlay: gap: tests this._owner()
 card Pinpoint: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterCardPlayed: gap: the engine runs no read card's AfterCardPlayed
-card Regret: BeforeSideTurnEnd: gap: the value this.Pile.Cards.Count
+card Regret: BeforeSideTurnEnd: read | OnTurnEndInHand: read
 card RightHandHand: AfterCardPlayedLate: gap: the simulator runs no read model's AfterCardPlayedLate
 card RocketPunch: AfterCardGeneratedForCombat: gap: changes a game object outside a command (CardEnergyCost.AddUntilPlayed)
 card SovereignBlade: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)

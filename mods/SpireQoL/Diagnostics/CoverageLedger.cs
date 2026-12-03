@@ -502,7 +502,7 @@ internal static partial class CoverageLedger
         ["Midnight"] = "ignore: its own cost (read from the card)",
         ["Normality"] = "ignore: playability (CanPlay)",
         ["Pinpoint"] = "ignore: its own cost (read from the card)",
-        ["Regret"] = "covered: BeforeSideTurnEnd counts the hand (model RegretCard, a card listener after your powers and relics); its OnTurnEndInHand HP loss of that count is in the simulator (SimEngine.HandAtTurnEnd)",
+        ["Regret"] = "covered: read from its code (ReadModel, decision #503): BeforeSideTurnEnd stores its pile's count on each copy in its owner's hand (CopyInHand, OwnPileCount, its CardsInHand on the copy's TurnEndCard: a card listener after their powers and relics), and its OnTurnEndInHand deals that count to its owner from itself, then sets it back to 0 (SimEngine.CardsActInHand)",
         ["RightHandHand"] = "covered: AfterCardPlayedLate returns it from your discard pile when you play a card whose energy value is 2 or more: a return tab on those cards and your hand size after (Procs.ReturnToHand)",
         ["RocketPunch"] = "ignore: its own cost when statuses are created (read from the card)",
         ["SovereignBlade"] = "ignore: AfterCardChangedPiles forge visuals; main's AfterTransformedFrom only removes its blade's node (looks)",

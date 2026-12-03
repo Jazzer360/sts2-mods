@@ -44,9 +44,47 @@ public class CardHookReadTests
         var midnight = Reading(code, CardId.Midnight.Name);
         Assert.Contains(midnight.Hooks, hook => hook.Hook == "AfterCardExhausted" && hook.Gap == "gap: the engine runs no read card's AfterCardExhausted" && hook.Capability == ReaderCapability.EffectNotRun);
         Assert.False(Reading(code, CardId.DrumOfBattle.Name).Whole);
-        // The cards a branch reads whole with a program to run are the ones the engine runs: Void (Regret's own pile's count isn't read yet).
-        var read = HookReader.Cards(code.Assembly.GetTypes()).Select(type => HookReader.ReadCard(type, code.Read)).Where(each => each.Whole && each.Spec.Hooks.Count > 0)
+        // The cards a branch reads whole with a program to run are the ones the engine runs: Regret (decision #503) and Void.
+        var read = HookReader.Cards(code.Assembly.GetTypes()).Select(type => HookReader.ReadCard(type, code.Read)).Where(each => each.Whole && (each.Spec.Hooks.Count > 0 || each.Spec.Commands != null))
             .Select(each => each.Spec.Name).Order(StringComparer.Ordinal);
-        Assert.Equal(new[] { CardId.Void.Name }, read);
+        Assert.Equal(new[] { CardId.Regret.Name, CardId.Void.Name }, read);
+    }
+
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void RegretReadsWholeAsItsCopysCountAndItsDamageFromItself(string branch)
+    {
+        // BeforeSideTurnEnd: if (!participants.Contains(base.Owner.Creature)) return; if (base.Pile.Type != PileType.Hand) return; CardsInHand = base.Pile.Cards.Count;
+        // OnTurnEndInHand (its HasTurnEndInHandEffect true): CreatureCmd.Damage(ctx, base.Owner.Creature, CardsInHand, Unblockable | Unpowered | Move, this, null);
+        // CardsInHand = 0. Decision #503: the copy's pile, its count and its own field, and its damage from itself, its card the copy.
+        if (!File.Exists(PathOf(branch))) return;
+        var reading = Reading(BranchCode.Of(PathOf(branch)), CardId.Regret.Name);
+        Assert.True(reading.Whole, string.Join("; ", reading.Gaps));
+        var count = Assert.IsType<StoreFieldStep>(Assert.Single(Assert.Single(reading.Spec.Hooks, program => program.Hook == HookName.BeforeSideTurnEnd).Steps));
+        Assert.Equal(new HookFactValue(HookFact.OwnPileCount), count.Value);
+        Assert.True(ModelSpec.WaitsOnCopyInHand(count.When));
+        var command = Assert.Single(reading.Spec.Commands!);
+        Assert.Equal(ReadModel.TurnEndInHandCommand, command.Method);
+        var damage = Assert.IsType<DamageStep>(command.Steps[0]);
+        Assert.True(damage.FromThisCard);
+        Assert.Equal(HookTarget.Owner, damage.Target);
+        Assert.Equal(new HookField(count.Field), damage.Amount);
+        Assert.Equal(new HookConstant((int)(SimProps.Unblockable | SimProps.Unpowered | SimProps.Move)), damage.Props);
+        Assert.Equal(new StoreFieldStep(count.Field, new HookConstant(0m)), command.Steps[1]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void ACardTheEnginesOwnRuleActsInHandForIsNotRunTwice(string branch)
+    {
+        // Burn's OnTurnEndInHand is the engine's rule (SimEngine.HandAtTurnEnd): not read into a command, so it's never run a second time.
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        foreach (var card in SimEngine.HandAtTurnEnd.Keys)
+        {
+            var reading = Reading(code, card);
+            Assert.Null(reading.Spec.Commands);
+            Assert.Contains(reading.Hooks, hook => hook.Hook == ReadModel.TurnEndInHandCommand && hook.NotRun != null);
+        }
     }
 }

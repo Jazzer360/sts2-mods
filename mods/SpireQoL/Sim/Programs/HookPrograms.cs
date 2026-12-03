@@ -331,6 +331,16 @@ public enum HookFact
     /// owner's piles, as one listener per class answers for each copy (the drawn profile's class: SimDrawCard.Listens).
     /// </summary>
     EventIsThisCard,
+    /// <summary>
+    /// A card's own hook (ModelKind.Card): this copy is in its owner's hand (base.Pile.Type == PileType.Hand: Regret's BeforeSideTurnEnd), a copy the engine
+    /// runs the hook for out of the cards that act in that hand as the turn ends (SimPlayer.TurnEndCards: HookArgs.Copy); the only pile a copy is followed in.
+    /// </summary>
+    CopyInHand,
+    /// <summary>
+    /// A card's own hook (ModelKind.Card): the cards in this copy's pile (base.Pile.Cards.Count: Regret's count), its owner's hand for a copy in it
+    /// (CopyInHand); unknown for a copy in any other pile, which the simulator doesn't follow by card.
+    /// </summary>
+    OwnPileCount,
     /// <summary>The power landing is one of the classes listed in Of, comma-separated (power is ITemporaryPower: the classes that are).</summary>
     PowerIn,
     /// <summary>How much of the power landed (amount).</summary>
@@ -901,6 +911,13 @@ public sealed record DamageStep(HookTarget Target, HookValue Amount, HookValue P
 {
     /// <summary>No dealer (the dealer argument is null).</summary>
     public bool NoDealer { get; init; }
+
+    /// <summary>
+    /// A card's own damage whose cardSource is the card itself (Regret's OnTurnEndInHand: CreatureCmd.Damage(ctx, base.Owner.Creature, amount, props, this,
+    /// null)): its dealer the card's owner (cardSource?.Owner.Creature), its card the copy (TurnEndCard.Source), as the damage math and the HP-loss passes see it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FromThisCard { get; init; }
 }
 
 /// <summary>
@@ -1711,6 +1728,26 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     public IEnumerable<string> Fields() =>
         Values().OfType<HookField>().Select(field => field.Field).Concat(Steps().OfType<StoreFieldStep>().Select(store => store.Field))
             .Distinct(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A card's hook reads its copy's own facts (decision #503): its pile, its pile's count, its own fields. The engine runs it once for each copy in its owner's
+    /// hand of the cards acting there as the turn ends (ReadModel.RunHandCopies), never for one elsewhere (its reading holds every step to such a copy).
+    /// </summary>
+    public static bool ReadsTheCopy(HookProgram program)
+    {
+        var one = new ModelSpec("", ModelKind.Card, new[] { program });
+        return one.Values().Any(value => value is HookFactValue { Fact: HookFact.CopyInHand or HookFact.OwnPileCount } or HookField) || one.Steps().Any(step => step is StoreFieldStep);
+    }
+
+    /// <summary>A step's condition holds only for a copy in its owner's hand (HookFact.CopyInHand among the tests that all hold).</summary>
+    public static bool WaitsOnCopyInHand(HookValue? when) => when switch
+    {
+        HookFactValue { Fact: HookFact.CopyInHand } => true,
+        HookTest test => WaitsOnCopyInHand(test.Test),
+        HookMath { Operation: HookOperation.And } both => WaitsOnCopyInHand(both.Left) || WaitsOnCopyInHand(both.Right),
+        HookNot { Inner: HookNot twice } => WaitsOnCopyInHand(twice.Inner),
+        _ => false,
+    };
 
     /// <summary>The program of a hook, or null when it doesn't override it.</summary>
     public HookProgram? Of(HookName hook)
