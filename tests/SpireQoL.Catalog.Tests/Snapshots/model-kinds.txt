@@ -159,12 +159,12 @@ a pick: 2 classes, 2 alone: DropletOfPrecognition (potion)*, GamblersBrew (potio
 another model's value set (PowerModel.Target, DynamicVar.BaseValue, AfflictionModel.Amount): 2 classes, 2 alone: Goopy (enchantment)*, FoulPotion (potion)*
 commands: another command (no translation): 2 classes, 2 alone: BottledPotential (potion)*, KingsCourage (potion)*
 the simulator's own model (its game class has no hooks: another class's code reads it): 2 classes, 2 alone: ParryPower*, SeekingEdgePower*
-the simulator's own model (no game class by its name): 2 classes, 2 alone: Regret*, Void*
 queries: a creature's side or presence: 2 classes, 1 alone: EssenceOfDarkness (potion)*, FairyInABottle (potion)
 commands: GainStars: 1 classes, 1 alone: StarPotion (potion)*
 commands: OstyCmd.Summon: 1 classes, 1 alone: BoneBrew (potion)*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: PotionOfCapacity (potion)*
 read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
+the simulator's own model (no game class by its name): 1 classes, 1 alone: Regret*
 a model's own method (its body read where it's called): 1 classes, 0 alone: FairyInABottle (potion)
 hooks: AfterCardEnteredCombat: 1 classes, 0 alone: SwordSagePower
 hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...): 1 classes, 0 alone: SandpitPower

@@ -672,7 +672,8 @@ public static partial class SimAdapter
     /// <summary>
     /// What a model read from its code asks of a drawn card in its draw hooks (AfterCardDrawn, AfterCardDrawnEarly) that the draw profile doesn't keep
     /// (decision #90), or null when the profile keeps all it asks: nothing (any card: a count), its being a Status (its type tested against Status, or a
-    /// question to the fight's log counting the Statuses drawn: AsksDrawnStatus), or its Ethereal (AsksDrawnEthereal). What a class's reading gives in
+    /// question to the fight's log counting the Statuses drawn: AsksDrawnStatus), its Ethereal (AsksDrawnEthereal), or a card's own hook's `card == this`
+    /// (HookFact.EventIsThisCard: its class, SimDrawCard.Listens, decision #500: Void's). What a class's reading gives in
     /// place of a review by its name (DrawReactions, decision #281).
     /// </summary>
     internal static string? DrawnCardNotKept(ModelSpec spec)
@@ -788,12 +789,12 @@ public static partial class SimAdapter
                 var costed = localCost != null ? SimReaders.CostedFacts(card) with { Name = "" } : null;
                 // It acts when it's exhausted (Drum of Battle): its type goes with it, for an exhaust of a kind.
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
-                var energyLost = CardEnergy.LostWhenDrawn(card);
-                // Its class where it has a model of its own (decision #500: a card read from its code), whose hooks ask whether the card drawn is theirs.
+                // Its class where it has a model of its own (decision #500: a card read from its code), whose hooks ask whether the card drawn is theirs
+                // (Void's energy as it's drawn); in its key 0 for none, the slot the energy a Void took had.
                 var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } ? card.GetType().Name : null;
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
-                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{energyLost}{(listens == null ? "" : "~" + listens)}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
+                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -818,7 +819,7 @@ public static partial class SimAdapter
                 var drawCard = new SimDrawCard(key)
                 {
                     FromPile = fromPile.Plain, FromPileUpgraded = fromPile.Upgraded,
-                    EnergyLostOnDraw = energyLost, Listens = listens,
+                    Listens = listens,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card)) : null,
                     TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Strike = strike,
                     Pickable = pickable, Auto = auto, InvincibleBlock = invincible, InvincibleCard = invincibleCard, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
@@ -1008,7 +1009,6 @@ public static partial class SimAdapter
         [nameof(ConfusedPower)] = "a random cost (costs matter to Simpleton only: read live in hand; a drawn card keeps the cost it had)",
         [nameof(KinglyKick)] = "its own cost on draw (Simpleton: the cost it had in the pile)",
         [nameof(KinglyPunch)] = "its own cost on draw (Simpleton: the cost it had in the pile)",
-        [nameof(MegaCrit.Sts2.Core.Models.Cards.Void)] = "itself: loses energy when drawn (the profile's EnergyLostOnDraw; model VoidCard, after your powers and relics)",
         ["Slither"] = "a random cost on draw (Simpleton: the cost it had in the pile)",
         ["MockRemoveDrawnCardsFromCombatPower"] = "the game's test mock: never in a real fight",
     };

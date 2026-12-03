@@ -128,15 +128,13 @@ public static class SimReaders
     }
 
     /// <summary>
-    /// The card model a card listens as: its class's (a CardListener named after it, or its class read from its code: decision #500), or the model of a
-    /// card whose own code does what its code does (it loses energy when drawn: Void's, CardEnergy.LostWhenDrawn); null for a card with neither. A card
-    /// class read whole at the reviewed builds that isn't now listens too: a simulation with it is unknown (SimModels.UnreadReason).
+    /// The card model a card listens as: its class's (a CardListener named after it, or its class read from its code: decision #500, Void's); null for a
+    /// card with none. A card class read whole at the reviewed builds that isn't now listens too: a simulation with it is unknown (SimModels.UnreadReason).
     /// </summary>
     public static CardId? CardListenerOf(CardModel card)
     {
         var name = card.GetType().Name;
-        if (SimModels.Get(name) is { ListensAsACard: true } || SimModels.UnreadReason(name) != null) return new CardId(name);
-        return CardEnergy.LostWhenDrawn(card) > 0 ? CardId.Void : null;
+        return SimModels.Get(name) is { ListensAsACard: true } || SimModels.UnreadReason(name) != null ? new CardId(name) : null;
     }
 
     /// <summary>

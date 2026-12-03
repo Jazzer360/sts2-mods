@@ -507,7 +507,7 @@ internal static partial class CoverageLedger
         ["RocketPunch"] = "ignore: its own cost when statuses are created (read from the card)",
         ["SovereignBlade"] = "ignore: AfterCardChangedPiles forge visuals; main's AfterTransformedFrom only removes its blade's node (looks)",
         ["Stomp"] = "ignore: its own cost (read from the card)",
-        ["Void"] = "covered: AfterCardDrawn energy loss when it's drawn (model VoidCard, a card listener after your powers' and relics' draw reactions: SimDrawCard.EnergyLostOnDraw, CardEnergy.LostWhenDrawn)",
+        ["Void"] = "covered: read from its code (ReadModel, decision #500): AfterCardDrawn takes its Energy from its owner when it is the card drawn (card == this: the drawn profile listens as Void, SimDrawCard.Listens), a card listener after their powers' and relics' draw reactions",
         // v0.113.0
         ["EpicRetrieval"] = "covered: AfterArrowDislodged energy when its own hit dislodges your arrow (CardEnergy.Rules: SimCardPlay.ArrowEnergy)",
         ["SpoilsMap"] = "ignore: AfterCardChangedPiles keeps its map quest and AfterCreated sets the act it marks on the map (out of combat)",

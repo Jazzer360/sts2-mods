@@ -52,9 +52,8 @@ public static partial class SimAdapter
             }
             if (typeof(CardModel).IsAssignableFrom(type))
             {
-                // The energy a card gives as it's exhausted and loses as it's drawn (the profile of each card in your piles).
+                // The energy a card gives as it's exhausted (the profile of each card in your piles).
                 _ = CardEnergy.CallsOf(type);
-                _ = CardEnergy.CallsOf(type, "LoseEnergy");
                 programs++;
             }
             if (typeof(CardModel).IsAssignableFrom(type) || typeof(PowerModel).IsAssignableFrom(type) || typeof(RelicModel).IsAssignableFrom(type))

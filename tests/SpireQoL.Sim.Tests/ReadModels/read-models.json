@@ -69853,6 +69853,34 @@
     "HelpsOwner": false
   },
   {
+    "Name": "Void",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardDrawn",
+        "Steps": [
+          {
+            "$kind": "LoseEnergyStep",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Energy",
+              "Canonical": 1
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterCardDrawn\u003Ed__7.MoveNext:001F",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsThisCard"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "VoidFormPower",
     "Kind": "Power",
     "Hooks": [

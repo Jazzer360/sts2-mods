@@ -404,6 +404,7 @@ public static partial class ReadModels
         PowerId.ViolentChord.Name,
         PowerId.VitalSpark.Name,
         RelicId.VitruvianMinion.Name,
+        CardId.Void.Name,
         PowerId.VoidForm.Name,
         PowerId.Vulnerable.Name,
         PowerId.Weak.Name,

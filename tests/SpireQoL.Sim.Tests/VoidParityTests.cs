@@ -47,8 +47,8 @@ public class VoidParityTests
     }
 
     /// <summary>A Void's profile as the adapter reads it on this board: it loses its Energy as it's drawn, a Status for Iteration, Ethereal for Pagestorm.</summary>
-    private static SimDrawCard VoidCard(bool iteration, bool pagestorm) =>
-        new($"void{iteration}{pagestorm}") { EnergyLostOnDraw = 1, Listens = CardId.Void.Name, Fading = true, Status = iteration, Ethereal = pagestorm };
+    private static SimDrawCard VoidProfile(bool iteration, bool pagestorm) =>
+        new($"void{iteration}{pagestorm}") { Listens = CardId.Void.Name, Fading = true, Status = iteration, Ethereal = pagestorm };
 
     private static SimDrawCard Dazed(bool iteration, bool pagestorm) => new($"dazed{iteration}{pagestorm}") { Fading = true, Status = iteration, Ethereal = pagestorm };
 
@@ -107,10 +107,10 @@ public class VoidParityTests
         var discardVoids = random.Next(0, 2);
         var discardPlain = random.Next(0, 3);
         var pile = new SimDrawPile();
-        if (voids > 0) pile.Rest.Add(new SimDrawGroup(VoidCard(iteration, pagestorm), voids));
+        if (voids > 0) pile.Rest.Add(new SimDrawGroup(VoidProfile(iteration, pagestorm), voids));
         if (dazed > 0) pile.Rest.Add(new SimDrawGroup(Dazed(iteration, pagestorm), dazed));
         if (plain > 0) pile.Rest.Add(new SimDrawGroup(Plain, plain));
-        if (discardVoids > 0) pile.Discard.Add(new SimDrawGroup(VoidCard(iteration, pagestorm), discardVoids));
+        if (discardVoids > 0) pile.Discard.Add(new SimDrawGroup(VoidProfile(iteration, pagestorm), discardVoids));
         if (discardPlain > 0) pile.Discard.Add(new SimDrawGroup(Plain, discardPlain));
         state.You.Draw = pile;
         if (voids + discardVoids > 0) state.You.Cards = state.You.Cards.With(CardId.Void, amount: voids + discardVoids);
@@ -121,7 +121,7 @@ public class VoidParityTests
             state.Teammates.Add(new SimPlayer
             {
                 Hp = 40, MaxHp = 60, HandCount = 4, Energy = 1,
-                Draw = new SimDrawPile { Rest = { new SimDrawGroup(VoidCard(iteration: false, pagestorm: false), 1), new SimDrawGroup(Plain, 2) } },
+                Draw = new SimDrawPile { Rest = { new SimDrawGroup(VoidProfile(iteration: false, pagestorm: false), 1), new SimDrawGroup(Plain, 2) } },
                 Cards = CardSet.Empty.With(CardId.Void, amount: 1),
             });
             on.Append(" teammate");

@@ -10,11 +10,9 @@ public sealed record SimDrawCard(string Key)
 {
     /// <summary>It acts in hand at the end of your turn (Burn, Regret...): SimEngine.HandAtTurnEnd.</summary>
     public TurnEndCard? TurnEnd { get; init; }
-    /// <summary>Energy it takes from you when drawn (Void: its own AfterCardDrawn, PlayerCmd.LoseEnergy).</summary>
-    public int EnergyLostOnDraw { get; init; }
     /// <summary>
     /// The card class it listens as, where that class has a model of its own (decision #500: SimPlayer.Cards, a card read from its code), whose hooks ask
-    /// whether the card drawn is theirs (`card == this`: HookFact.EventIsThisCard); null for any other card.
+    /// whether the card drawn is theirs (`card == this`: HookFact.EventIsThisCard; Void's energy as it's drawn); null for any other card.
     /// </summary>
     public string? Listens { get; init; }
     /// <summary>It acts when it's exhausted (SimPlayer.ExhaustingInHand once drawn; its HandCard is set then).</summary>

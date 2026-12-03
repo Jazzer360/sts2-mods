@@ -33,13 +33,6 @@ internal static class CardEnergy
     internal static readonly Dictionary<string, string> Reviewed = new();
 
     /// <summary>
-    /// The energy a card takes when it's drawn: a loss of its Energy value from its owner in its own AfterCardDrawn (Void), read from
-    /// its code; 0 for any other card. It's what SimDrawCard.EnergyLostOnDraw holds.
-    /// </summary>
-    internal static int LostWhenDrawn(CardModel card) =>
-        CallsOf(card.GetType(), "LoseEnergy").Any(call => call is { Method: "AfterCardDrawn", ToOwner: true, FromEnergyVar: true }) ? Sts2State.Var(card, "Energy") : 0;
-
-    /// <summary>
     /// The energy a card gives when it's exhausted: a gain of its Energy value to its owner in its own AfterCardExhausted (Drum of
     /// Battle), read from its code; 0 for any other card. It's what SimPlayer.ExhaustingInHand holds.
     /// </summary>

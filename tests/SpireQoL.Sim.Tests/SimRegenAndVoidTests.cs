@@ -42,10 +42,10 @@ public class SimRegenAndVoidTests
         var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 50 } } };
         state.You.Energy = 2;
         state.You.HandCount = 3;
-        state.You.Cards = state.You.Cards.With(CardId.Void, amount: 1); // its own AfterCardDrawn (VoidCard)
+        state.You.Cards = state.You.Cards.With(CardId.Void, amount: 1); // its own AfterCardDrawn (read from its code: decision #500)
         state.You.Draw = new SimDrawPile
         {
-            Rest = { new SimDrawGroup(new SimDrawCard("void") { Type = SimCardType.Status, EnergyLostOnDraw = 1 }, Count: 1), new SimDrawGroup(new SimDrawCard("skill") { Type = SimCardType.Skill }, Count: 1) },
+            Rest = { new SimDrawGroup(new SimDrawCard("void") { Type = SimCardType.Status, Listens = CardId.Void.Name }, Count: 1), new SimDrawGroup(new SimDrawCard("skill") { Type = SimCardType.Skill }, Count: 1) },
         };
         var outcome = SimEngine.Run(state, new SimPlay { Name = "Draw1", HandCard = 7, HandDelta = 0, Draws = 1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) } });
         Assert.Equal(0.5, outcome.Branches.Where(branch => branch.You.Energy == 1).Sum(branch => branch.Weight), precision: 9);

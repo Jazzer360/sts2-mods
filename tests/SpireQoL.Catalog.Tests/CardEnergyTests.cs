@@ -43,12 +43,14 @@ public class CardEnergyTests
     [Fact]
     public void EveryCardThatLosesYouEnergyIsCounted()
     {
-        // Void's loss when it's drawn is read from its code (CardEnergy.LostWhenDrawn); any other loss would need a rule here.
-        Assert.Contains(CardEnergy.CallsOf(Card("Void"), "LoseEnergy"), call => call is { Method: "AfterCardDrawn", ToOwner: true, FromEnergyVar: true });
+        // A loss in a hook of the card's own (Void's as it's drawn) is a step of its class read from its code (decision #500: a LoseEnergyStep of a card
+        // listener); one in its OnPlay is a step of its program (SimAdapter.Steps). Any other would be simulated by no one.
+        var read = InstalledCode.Specs.Where(spec => spec.Kind == ModelKind.Card && spec.Unread == null && spec.Steps().OfType<LoseEnergyStep>().Any()).Select(spec => spec.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("Void", read);
         var others = CardTypes()
-            .Where(type => CardEnergy.CallsOf(type, "LoseEnergy").Any(call => call is not { Method: "AfterCardDrawn", ToOwner: true, FromEnergyVar: true }))
+            .Where(type => CardEnergy.CallsOf(type, "LoseEnergy").Any(call => call.Method != "OnPlay") && !read.Contains(type.Name))
             .Select(type => $"{type.Name}: {string.Join("; ", CardEnergy.CallsOf(type, "LoseEnergy"))}").ToList();
-        Assert.True(others.Count == 0, "Cards that lose you energy some other way (not simulated):\n" + string.Join("\n", others));
+        Assert.True(others.Count == 0, "Cards that lose you energy in a hook of their own not read from their code (not simulated):\n" + string.Join("\n", others));
     }
 
     [Fact]

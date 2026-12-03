@@ -223,7 +223,9 @@ public class ReadModelParityTests
     /// "Model.Var": values the hand-written model wrote as a constant (Colossus' 0.5) that the read model reads from its values: the board gives
     /// the game's value (its canonical one), so the two read the same number.
     /// </summary>
-    private static readonly HashSet<string> HandWrittenConstants = new(StringComparer.Ordinal) { $"{PowerId.Colossus.Name}.DamageDecrease", $"{PowerId.ConductorsBaton.Name}.DamageDecrease", $"{PowerId.Vulnerable.Name}.DamageIncrease", $"{PowerId.Weak.Name}.DamageDecrease" };
+    private static readonly HashSet<string> HandWrittenConstants = new(StringComparer.Ordinal) { $"{PowerId.Colossus.Name}.DamageDecrease", $"{PowerId.ConductorsBaton.Name}.DamageDecrease", $"{PowerId.Vulnerable.Name}.DamageIncrease", $"{PowerId.Weak.Name}.DamageDecrease",
+        // A card's own value is its class's (decision #500: the adapter reads no card's values), the 1 the frozen Void's profile stands for.
+        $"{CardId.Void.Name}.Energy" };
 
     /// <summary>
     /// The counters a hand-written model kept as its power's Data (the adapter read each copy's count there: SimReaders.Powers, Counters) and the
@@ -414,7 +416,7 @@ public class ReadModelParityTests
     public void EveryHookAReadModelAnswersHasScenarios()
     {
         // An orb's and an enchantment's own programs aren't a listener's hooks (the engine runs them where OrbCmd and OrbQueue do, and where its card plays): OrbParityTests and EnchantmentParityTests hold them.
-        var answered = ReadModelsFile.Specs().Where(spec => spec.Kind is ModelKind.Power or ModelKind.Relic).SelectMany(spec => spec.Hooks).Select(program => ReadModel.SimHookOf(program.Hook)).Distinct();
+        var answered = ReadModelsFile.Specs().Where(spec => spec.Kind is ModelKind.Power or ModelKind.Relic or ModelKind.Card).SelectMany(spec => spec.Hooks).Select(program => ReadModel.SimHookOf(program.Hook)).Distinct();
         Assert.All(answered, hook => Assert.Contains(hook, Hooks));
     }
 
@@ -425,7 +427,8 @@ public class ReadModelParityTests
     /// </summary>
     private static IEnumerable<int> OwnersOf(ReadModel model)
     {
-        if (model.Spec.Kind == ModelKind.Relic) return new[] { Who.You, Who.Teammate(0) };
+        // A relic's and a card's (decision #500: in a player's piles) are a player's.
+        if (model.Spec.Kind is ModelKind.Relic or ModelKind.Card) return new[] { Who.You, Who.Teammate(0) };
         var kinds = OwnerBoardFile.KindsOf(model.Name);
         return (kinds.Contains(OwnerBoardFile.Player) ? new[] { Who.You, Who.Teammate(0) } : Array.Empty<int>()).Concat(kinds.Contains(OwnerBoardFile.Enemy) ? new[] { 0 } : Array.Empty<int>());
     }
@@ -524,6 +527,15 @@ public class ReadModelParityTests
     // ---- the calls, each a hook on a board, its result as text
 
     private static readonly SimCardType[] Types = { SimCardType.Attack, SimCardType.Skill, SimCardType.Power, SimCardType.Status, SimCardType.Curse };
+
+    /// <summary>
+    /// The cards drawn in a card event's scenarios: none read, a Status, an Ethereal card, and a card of each hand-written card listener's class and of
+    /// another (decision #500: a card's own `card == this`, its profile's SimDrawCard.Listens).
+    /// </summary>
+    private static readonly SimDrawCard?[] DrawnCards = new SimDrawCard?[] { null, new SimDrawCard("status") { Status = true }, new SimDrawCard("ethereal") { Ethereal = true } }
+        .Concat(HandWritten.Values.Where(model => model.ListensAsACard).Select(model => model.Name).Append("OtherForTestsCard").Order(StringComparer.Ordinal)
+            .Select(name => new SimDrawCard("listens " + name) { Listens = name, Status = true, Ethereal = true }))
+        .ToArray();
 
     private static IEnumerable<(string Scenario, Func<SimModel, SimState, string> Call)> Calls(string hook, int owner)
     {
@@ -685,7 +697,7 @@ public class ReadModelParityTests
                 foreach (var cardEvent in Enum.GetValues<CardEvent>())
                     foreach (var player in others.Where(Who.IsPlayer))
                         foreach (var card in new[] { null, new SimCard("Skilled", SimCardType.Skill), new SimCard("Attacker", SimCardType.Attack), new SimCard(CardId.Sadness.Name, SimCardType.Status), new SimCard(CardId.Dazed.Name, SimCardType.Status), new SimCard("Cursed", SimCardType.Curse) })
-                            foreach (var drawn in new[] { null, new SimDrawCard("status") { Status = true }, new SimDrawCard("ethereal") { Ethereal = true } })
+                            foreach (var drawn in DrawnCards)
                                 yield return ($"{cardEvent} for {player}, card {card?.Type}, drawn {drawn?.Key}", (model, state) =>
                                 {
                                     state.EventCard = card;

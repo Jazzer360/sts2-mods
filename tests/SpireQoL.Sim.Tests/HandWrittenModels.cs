@@ -3370,3 +3370,26 @@ public sealed class UnsettlingLamp : RelicProc
         return Fire(state, owner);
     }
 }
+
+// ---- round ninety-one: a card's own hook (Sim/Models/CardModels.cs), deleted 2026-12-02. The draw profile no longer carries the energy a card
+// takes as it's drawn (SimDrawCard.EnergyLostOnDraw, read by name from the card's code: CardEnergy.LostWhenDrawn); a profile names the card class it
+// listens as (SimDrawCard.Listens, decision #500), so the frozen model reads that, and Void's Energy, 1 (its canonical EnergyVar: Void can't be upgraded).
+
+/// <summary>
+/// Void.AfterCardDrawn: the card drawn is this one, so its owner loses its Energy (PlayerCmd.LoseEnergy: no hooks, never below 0),
+/// after their powers' and relics' draw reactions (Automation's energy, Iteration's and Pagestorm's draws).
+/// </summary>
+public sealed class VoidCard : CardListener
+{
+    private const int EnergyLostOnDraw = 1;
+
+    public override string Name => CardId.Void.Name;
+
+    public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player)
+    {
+        if (cardEvent != CardEvent.Drawn || player != owner || state.DrawnCard is not { Listens: var listens } || listens != Name) return One(state);
+        var simPlayer = state.MutablePlayer(owner);
+        simPlayer.Energy = Math.Max(0, simPlayer.Energy - EnergyLostOnDraw);
+        return One(state);
+    }
+}

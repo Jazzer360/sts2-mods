@@ -27,7 +27,7 @@ public class SimListenerOrderTests
     };
 
     private static readonly SimDrawCard Plain = new("plain");
-    private static readonly SimDrawCard Void = new("void") { Status = true, EnergyLostOnDraw = 1 };
+    private static readonly SimDrawCard Void = new("void") { Status = true, Listens = CardId.Void.Name };
 
     // ---- the order
 

@@ -19,10 +19,10 @@ public class PaelsTearsTests
         state.You.HandCount = 3;
         state.You.Relics = state.You.Relics.With(RelicId.PaelsTears, amount: 0, data: 0);
         state.You.Powers = state.You.Powers.With(DrawsAsTheTurnEnds, amount: 1);
-        state.You.Cards = state.You.Cards.With(CardId.Void, amount: 1); // its own AfterCardDrawn (VoidCard)
+        state.You.Cards = state.You.Cards.With(CardId.Void, amount: 1); // its own AfterCardDrawn (read from its code: decision #500)
         state.You.Draw = new SimDrawPile
         {
-            Rest = { new SimDrawGroup(new SimDrawCard("void") { Type = SimCardType.Status, EnergyLostOnDraw = 1 }, Count: 1), new SimDrawGroup(new SimDrawCard("skill") { Type = SimCardType.Skill }, Count: 1) },
+            Rest = { new SimDrawGroup(new SimDrawCard("void") { Type = SimCardType.Status, Listens = CardId.Void.Name }, Count: 1), new SimDrawGroup(new SimDrawCard("skill") { Type = SimCardType.Skill }, Count: 1) },
         };
         return state;
     }
