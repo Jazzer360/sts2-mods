@@ -909,12 +909,13 @@ public sealed record GainBlockStep(HookValue Amount, HookValue Props) : HookStep
 /// <summary>CreatureCmd.Damage to <paramref name="Target"/> through the damage pipeline, from the owner unless NoDealer.</summary>
 public sealed record DamageStep(HookTarget Target, HookValue Amount, HookValue Props) : HookStep
 {
-    /// <summary>No dealer (the dealer argument is null).</summary>
+    /// <summary>No dealer (the dealer argument is null, and no card is its source: one that is makes its owner the dealer, decision #507).</summary>
     public bool NoDealer { get; init; }
 
     /// <summary>
     /// A card's own damage whose cardSource is the card itself (Regret's OnTurnEndInHand: CreatureCmd.Damage(ctx, base.Owner.Creature, amount, props, this,
-    /// null)): its dealer the card's owner (cardSource?.Owner.Creature), its card the copy (TurnEndCard.Source), as the damage math and the HP-loss passes see it.
+    /// null)), or an enchantment's from its card (Corrupted's OnPlay: base.Card, decision #507): its dealer the card's owner (cardSource?.Owner.Creature),
+    /// its card the copy (TurnEndCard.Source) or the card played, as the damage math and the HP-loss passes see it.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool FromThisCard { get; init; }

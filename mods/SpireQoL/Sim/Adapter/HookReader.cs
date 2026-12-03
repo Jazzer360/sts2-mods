@@ -2972,12 +2972,20 @@ public static class HookReader
                     else (amount, props) = (Value(values[amountAt]), Value(values[amountAt + 1]));
                     // A card's own damage from itself (Regret's OnTurnEndInHand: CreatureCmd.Damage(ctx, base.Owner.Creature, CardsInHand, props, this, null)):
                     // with no dealer given, its dealer is the card's owner (the overload's cardSource?.Owner.Creature), its card the copy. Only to its owner.
-                    if (_kind == ModelKind.Card && IndexOf(types, from: amountAt + 1, "CardModel") is var cardAt and >= 0 && values[cardAt] is NamedValue { Name: "this" })
+                    // An enchantment's damage from its own card (Corrupted's OnPlay: CreatureCmd.Damage(ctx, base.Card.Owner.Creature, 2m, props, base.Card,
+                    // cardPlay)) is the same: its dealer the card's owner, its card the one played (decision #507).
+                    var sourceAt = IndexOf(types, from: amountAt + 1, "CardModel");
+                    if (sourceAt >= 0 && (_kind == ModelKind.Card && values[sourceAt] is NamedValue { Name: "this" } || _kind == ModelKind.Enchantment && IsModelCard(values[sourceAt])))
                     {
                         if (!IsOwner(values[targetAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a card's damage to {values[targetAt]}");
                         if (dealerAt >= 0 && !IsOwner(values[dealerAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a card's damage dealt by {values[dealerAt]}");
                         return new DamageStep(HookTarget.Owner, amount, props) { FromThisCard = true };
                     }
+                    // Any other card as the damage's source (a power's or a relic's CreatureCmd.Damage(ctx, target, amount, props, cardSource, cardPlay): none
+                    // in either branch today) deals it by that card's owner (the overload's cardSource?.Owner.Creature) and is that card's damage, which no
+                    // step follows: a gap, never read as having no dealer (decision #507).
+                    if (sourceAt >= 0 && values[sourceAt] is not NullValue)
+                        throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: damage from the card {values[sourceAt]}, dealt by its owner");
                     var noDealer = dealerAt < 0 || values[dealerAt] is NullValue;
                     if (!noDealer && !IsOwner(values[dealerAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: damage dealt by {values[dealerAt]}");
                     // Damage the simulator's procs deal: to every hittable enemy, a roll over them, the creature a power landed on, or its owner.

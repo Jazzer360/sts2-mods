@@ -10223,7 +10223,8 @@
               "$kind": "HookConstant",
               "Value": 14
             },
-            "NoDealer": true
+            "NoDealer": false,
+            "FromThisCard": true
           }
         ]
       }

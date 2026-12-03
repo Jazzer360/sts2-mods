@@ -2083,9 +2083,10 @@ public sealed class ReadModel : SimModel
             }
             case DamageStep enchantmentDamage when Spec.Kind == ModelKind.Enchantment:
             {
-                // CreatureCmd.Damage of its card's owner, unblockable: the HP its card costs (a card program's LoseHpAction), named by its card
-                // (the damage's cardSource is base.Card).
-                if (enchantmentDamage.Target != HookTarget.Owner || enchantmentDamage.Props is not HookConstant { Value: var hpProps } || !((SimProps)(int)hpProps).Has(SimProps.Unblockable))
+                // CreatureCmd.Damage of its card's owner from its card, unblockable: the HP its card costs (a card program's LoseHpAction), named by its card
+                // (the damage's cardSource is base.Card, its dealer that card's owner: DamageStep.FromThisCard, decision #507).
+                if (enchantmentDamage.Target != HookTarget.Owner || !enchantmentDamage.FromThisCard || enchantmentDamage.Props is not HookConstant { Value: var hpProps }
+                    || !((SimProps)(int)hpProps).Has(SimProps.Unblockable))
                     throw new InvalidOperationException($"{Name}: no enchantment damage to {enchantmentDamage.Target}");
                 var amount = Compile(enchantmentDamage.Amount);
                 return args =>
