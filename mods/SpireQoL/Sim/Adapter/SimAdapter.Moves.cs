@@ -856,8 +856,16 @@ public static partial class SimAdapter
         }
         // PowerCmd.Apply's scaling of a new one on an enemy for the players is the engine's (SimEngine.ApplyPower, from the power's code: decision #234).
         var ids = targets.Select(context.IdOf).OfType<int>().ToList();
-        return ids.Count == 0 ? Array.Empty<SimAction>()
-            : new[] { new MovePowerAction(PowerId.Of(SimPowerName(powerType)), (int)amount, ids, SimReaders.IsDebuffType(powerType)) };
+        if (ids.Count == 0) return Array.Empty<SimAction>();
+        // A temporary Strength or Dexterity power (decision #499), as a card's (SimAdapter.PowerTo, decision #496): the stat its BeforeApplied gives (Sign ×
+        // its amount), the power itself kept by what landed, so its own AfterSideTurnEnd gives the stat back as its owner's side's turn ends.
+        var temporaryStrength = typeof(MegaCrit.Sts2.Core.Models.Powers.TemporaryStrengthPower).IsAssignableFrom(powerType);
+        if (temporaryStrength || typeof(MegaCrit.Sts2.Core.Models.Powers.TemporaryDexterityPower).IsAssignableFrom(powerType))
+        {
+            var stat = (SimReaders.IsDebuffType(powerType) ? -1 : 1) * (int)amount;
+            return new[] { new MovePowerAction(temporaryStrength ? PowerId.Strength : PowerId.Dexterity, stat, ids, Debuff: stat < 0) { Temporary = new PowerId(powerType.Name) } };
+        }
+        return new[] { new MovePowerAction(PowerId.Of(SimPowerName(powerType)), (int)amount, ids, SimReaders.IsDebuffType(powerType)) };
     }
 
     /// <summary>

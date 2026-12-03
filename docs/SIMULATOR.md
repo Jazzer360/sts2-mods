@@ -205,7 +205,7 @@ An enemy's move is read from the game's code like a card's play: the method its 
 program (`ModelPrograms`), and `SimAdapter.MoveOf` translates its steps into the enemy turn's actions, in order (`SimEnemy.Move`): its
 attack as its intent's hits (`MoveAttackAction`: one attack step for each attack intent, so the hits stay the game's numbers, run through
 the damage pipeline as each lands), a power on the creatures its target argument names (`MovePowerAction`: `targets` are the living
-players, `this.Creature` itself, `GetTeammatesOf` its side, a loop's items each), block on an enemy (`MoveBlockAction`, through the game's
+players, `this.Creature` itself, `GetTeammatesOf` its side, a loop's items each; a temporary Strength or Dexterity power as its stat, the power kept by what landed: decision #499), block on an enemy (`MoveBlockAction`, through the game's
 block math when read). The enemy turn runs each enemy's move in turn order (CombatManager.ExecuteEnemyTurn), to its end even when your
 Thorns killed it mid-attack (MonsterModel.PerformMove has no check; PowerCmd.Apply asks only that the fight isn't ending), so Vulnerable an
 earlier enemy puts on you raises a later enemy's hit, and Strength given to an ally raises its hits. A move behind a hidden intent, one whose

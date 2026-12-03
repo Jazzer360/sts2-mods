@@ -254,7 +254,14 @@ public sealed record MoveAttackAction(int FirstHit, int Hits) : SimAction;
 /// A power an enemy's move applies (PowerCmd.Apply, decision #195): on each creature of <paramref name="To"/> (an enemy's id, Who.You,
 /// Who.Teammate(k)) that's alive when it runs, its applier the enemy, Artifact taking a debuff.
 /// </summary>
-public sealed record MovePowerAction(PowerId Power, int Amount, IReadOnlyList<int> To, bool Debuff) : SimAction;
+public sealed record MovePowerAction(PowerId Power, int Amount, IReadOnlyList<int> To, bool Debuff) : SimAction
+{
+    /// <summary>
+    /// The temporary Strength or Dexterity power (ITemporaryPower) this is the stat of, as a card's (ApplyPowerAction.Temporary, decision #496): the
+    /// stat lands, and the power itself is kept on its creature by the stat that landed, so its own turn's end gives it back (decision #499). Null for any other.
+    /// </summary>
+    public PowerId? Temporary { get; init; }
+}
 
 /// <summary>
 /// Block an enemy's move gives (CreatureCmd.GainBlock, decision #195): on each enemy of <paramref name="To"/> alive when it runs, its amount

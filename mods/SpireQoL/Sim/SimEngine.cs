@@ -2616,14 +2616,15 @@ public static partial class SimEngine
 
     /// <summary>
     /// A power an enemy's move applies (PowerCmd.Apply: CanReceivePowers, then Artifact), on each creature it names that's alive now. Its
-    /// AfterPowerApplied listeners in the simulator all react to their own owner's applications, never an enemy's.
+    /// AfterPowerApplied listeners in the simulator all react to their own owner's applications, never an enemy's. A temporary Strength or Dexterity
+    /// power lands as its stat and is kept by what landed, as a card's (decision #499: MovePowerAction.Temporary, SimEngine.KeepTemporary).
     /// </summary>
     private static void MovePowers(SimState state, int enemy, MovePowerAction movePowerAction)
     {
         foreach (var to in movePowerAction.To)
         {
             var alive = Who.IsPlayer(to) ? state.Player(to) is { Hp: > 0, Died: false } : state.Enemy(to) is { Alive: true };
-            if (alive) ApplyPower(state, enemy, to, movePowerAction.Power, movePowerAction.Amount, movePowerAction.Debuff);
+            if (alive) ApplyPower(state, enemy, to, movePowerAction.Power, movePowerAction.Amount, movePowerAction.Debuff, out _, cardSource: 0, movePowerAction.Temporary);
         }
     }
 

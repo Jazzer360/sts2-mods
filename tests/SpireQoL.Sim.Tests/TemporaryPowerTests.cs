@@ -138,6 +138,55 @@ public class TemporaryPowerTests
         Assert.Equal(0, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
     }
 
+    /// <summary>
+    /// An enemy's move applying a temporary Strength or Dexterity power (decision #499): SimAdapter.Moves translates PowerCmd.Apply of the class into its
+    /// stat with the class as MovePowerAction.Temporary, as a card's. No move in the game does this today, so the move is made up.
+    /// </summary>
+    private static SimEnemy Flexing(int hit, int flex) => new()
+    {
+        Id = 0, Name = "E0", Hp = 40, Hits = new() { hit }, Intent = new List<IntentHit> { new(Base: hit) }, IntendsToAttack = true,
+        Move = new SimAction[] { new MovePowerAction(PowerId.Strength, flex, To: new[] { 0 }, Debuff: false) { Temporary = PowerId.FlexPotion }, new MoveAttackAction(FirstHit: 0, Hits: 1) },
+    };
+
+    [Fact]
+    public void AMovesTemporaryStrengthRaisesItsHitAndGoesAsTheEnemiesTurnEnds()
+    {
+        // FlexPotionPower 4 on itself before its attack: the hit after it is 10 + 4, and the power itself is on it, so its AfterSideTurnEnd takes the 4
+        // away as the enemies' turn ends. Landed as the class alone (before), its BeforeApplied unread, the hit was 10 and no Strength came.
+        var state = new SimState { Enemies = { Flexing(hit: 10, flex: 4) } };
+        state.You.Hp = 60;
+        var after = AfterTheTurn(state);
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(14, after.Taken);
+        Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.FlexPotion));
+        Assert.Equal(0, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
+    public void AMovesTemporaryStrengthLossOnYouIsKeptPastTheEnemiesTurn()
+    {
+        // PiercingWailPower 3 on you from an enemy's move: Strength -3 and the power kept by it, its turn's end yours (past the enemy turn: still on).
+        var enemy = Attacker(hit: 5);
+        enemy.Move = new SimAction[]
+        {
+            new MoveAttackAction(FirstHit: 0, Hits: 1),
+            new MovePowerAction(PowerId.Strength, Amount: -3, To: new[] { Who.You }, Debuff: true) { Temporary = PowerId.PiercingWail },
+        };
+        var state = new SimState { Enemies = { enemy } };
+        state.You.Hp = 60;
+        var after = AfterTheTurn(state);
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(5, after.Taken);
+        Assert.Equal(-3, after.You.Powers[PowerId.Strength]);
+        Assert.Equal(3, after.You.Powers[PowerId.PiercingWail]);
+        // Artifact on you takes the debuff whole: neither the Strength nor the power.
+        state.You.Powers = PowerSet.Empty.With(PowerId.Artifact, amount: 1);
+        var blocked = AfterTheTurn(state);
+        Assert.False(blocked.You.Powers.Has(PowerId.Strength));
+        Assert.False(blocked.You.Powers.Has(PowerId.PiercingWail));
+        Assert.False(blocked.You.Powers.Has(PowerId.Artifact));
+    }
+
     [Theory]
     [InlineData(1, 2, 1)]
     [InlineData(2, 3, 1)]
