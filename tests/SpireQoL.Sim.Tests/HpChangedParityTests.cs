@@ -249,11 +249,6 @@ public class HpChangedParityTests
     {
         var tabs = new CardTabs { Indirect = indirect, Chances = true, ProcNumbers = true };
         tabs.Add(sources, state, baseline, outcomes);
-        foreach (var tab in tabs.Tabs.Values)
-            text.Append($"{tab.Key} {(tab.Crossed ? "crossed" : "plain")}{(tab.Chance != null ? " chance " + tab.Chance : "")}{(tab.Number is { } number ? $" {tab.Counted} {number}" : "")}"
-                + $" amount {tab.Amount} {tab.AuditMin}-{tab.AuditMax}{(tab.Aimed ? " aimed" : "")}; ");
-        text.Append("| checked ");
-        foreach (var (source, (every, any)) in tabs.FiresBy.OrderBy(entry => entry.Key, StringComparer.Ordinal))
-            text.Append($"{source} {string.Concat(every.Select(fires => fires ? '1' : '0'))}/{string.Concat(any.Select(fires => fires ? '1' : '0'))}; ");
+        TabParityText.AppendTabs(text, tabs);
     }
 }

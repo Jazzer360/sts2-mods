@@ -158,12 +158,7 @@ public class MagicBombTabParityTests
         var tabs = new CardTabs { Indirect = index % 2 == 0, Chances = true, ProcNumbers = true };
         tabs.Add(sources, state, baseline, outcomes);
         var text = new StringBuilder();
-        foreach (var tab in tabs.Tabs.Values)
-            text.Append($"{tab.Key} {(tab.Crossed ? "crossed" : "plain")}{(tab.Chance != null ? " chance " + tab.Chance : "")}{(tab.Number is { } number ? $" {tab.Counted} {number}" : "")}"
-                + $" amount {tab.Amount} {tab.AuditMin}-{tab.AuditMax}{(tab.Aimed ? " aimed" : "")}; ");
-        text.Append("| checked ");
-        foreach (var (source, (every, any)) in tabs.FiresBy.OrderBy(entry => entry.Key, StringComparer.Ordinal))
-            text.Append($"{source} {string.Concat(every.Select(fires => fires ? '1' : '0'))}/{string.Concat(any.Select(fires => fires ? '1' : '0'))}; ");
+        TabParityText.AppendTabs(text, tabs);
         // Each player's HP, least and most, and whether every outcome leaves them Magic Bomb, for each aim's play and then ending the turn now.
         text.Append("| players ");
         string Range(SimOutcome outcome, Func<SimState, int> hp) => outcome.Branches.Count == 0 ? "-" : $"{outcome.Branches.Min(hp)}-{outcome.Branches.Max(hp)}";

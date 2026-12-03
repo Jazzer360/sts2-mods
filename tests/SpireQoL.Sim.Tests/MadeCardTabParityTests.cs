@@ -101,16 +101,8 @@ public class MadeCardTabParityTests
         var tabs = new CardTabs { Indirect = index % 2 == 0, Chances = true, ProcNumbers = true };
         tabs.Add(sources, state, baseline, outcomes);
         var text = new StringBuilder();
-        foreach (var tab in tabs.Tabs.Values)
-            text.Append($"{tab.Key} {(tab.Crossed ? "crossed" : "plain")}{(tab.Chance != null ? " chance " + tab.Chance : "")}{(tab.Number is { } number ? $" {tab.Counted} {number}" : "")}"
-                + $" amount {tab.Amount} {tab.AuditMin}-{tab.AuditMax}{(tab.Aimed ? " aimed" : "")}; ");
-        text.Append("| checked ");
-        foreach (var (source, (every, any)) in tabs.FiresBy.OrderBy(entry => entry.Key, StringComparer.Ordinal))
-            text.Append($"{source} {string.Concat(every.Select(fires => fires ? '1' : '0'))}/{string.Concat(any.Select(fires => fires ? '1' : '0'))}; ");
-        text.Append("| seen ");
-        foreach (var source in sources.Select(source => (source.Model, Owner: source.Owner ?? Who.You)).Distinct())
-            if (SimModels.Get(source.Model) is { } model)
-                text.Append($"{source.Model}@{source.Owner} Flash {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
+        TabParityText.AppendTabs(text, tabs);
+        TabParityText.AppendSeen(text, sources, byOwner: true);
         // What the simulations end with: the made cards in your piles, in every branch.
         text.Append("| piles ");
         foreach (var outcome in outcomes)
