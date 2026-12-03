@@ -249,10 +249,38 @@ public sealed class SimDrawPile
 
     /// <summary>
     /// For the branch key: what's left, by profile, and the discard pile's cards by profile (decision #366: a play from there, Beat Down's, or a take,
-    /// tells them apart) in any order (a card played from a pile joins the end of its list, so the same cards can be listed in another order).
+    /// tells them apart) in any order (a card played from a pile joins the end of its list, so the same cards can be listed in another order). As one
+    /// number, the pile's own key (decision #519): a pile is never changed in place and is shared by every copy that doesn't draw from it, and hashing
+    /// each profile's name over its every character was a quarter of a real board's key. Kept with its lists' counts, so a pile a test or the adapter
+    /// is still building when it's first keyed is worked out again once it grows; under the branch reuse guard (decision #513) it's worked out every
+    /// time and held to the one kept.
     /// </summary>
     internal void Hash(ref BranchKey key)
     {
+        var kept = Volatile.Read(ref _kept);
+        if (kept != null && kept.Top == Top.Count && kept.Rest == Rest.Count && kept.Discard == Discard.Count)
+        {
+#if DEBUG
+            if (SimState.GuardBranches && kept.Digest != Digest()) throw new InvalidOperationException("a draw pile was changed in place after its key was kept (SimDrawPile.Hash)");
+#endif
+            key.Add(kept.Digest);
+            return;
+        }
+        var digest = Digest();
+        // One reference written whole: two searches sharing a board's pile may each work it out, the same number.
+        Volatile.Write(ref _kept, new KeptKey(digest, Top.Count, Rest.Count, Discard.Count));
+        key.Add(digest);
+    }
+
+    /// <summary>The pile's own key as last worked out (Hash), with the counts of its lists then; null until it's first keyed.</summary>
+    private KeptKey? _kept;
+
+    private sealed record KeptKey(long Digest, int Top, int Rest, int Discard);
+
+    /// <summary>The pile's own key: its known top in order, the rest by profile in order, the discard pile's profiles in any order.</summary>
+    private long Digest()
+    {
+        var key = new BranchKey();
         key.Add(Top.Count);
         foreach (var drawn in Top) key.Add(drawn.Key.GetHashCode());
         foreach (var group in Rest) { key.Add(group.Card.Key.GetHashCode()); key.Add(group.Count); }
@@ -269,5 +297,6 @@ public sealed class SimDrawPile
         }
         key.Add(discarded);
         key.Add(profiles);
+        return key.Value;
     }
 }

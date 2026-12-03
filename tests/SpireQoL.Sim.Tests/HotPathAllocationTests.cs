@@ -62,4 +62,32 @@ public class HotPathAllocationTests
         other.You.Powers = set.With(PowerId.Strength, amount: 3);
         Assert.NotEqual(state.Key(), other.Key());
     }
+
+    /// <summary>
+    /// A draw pile's part of the branch key is its own key, kept with its lists' counts (decision #519): the same profiles give the same key in another
+    /// pile, the discard pile's in any order, and a pile still being built when it's first keyed (a test's, the adapter's) is keyed again once it grows.
+    /// </summary>
+    [Fact]
+    public void ADrawPilesKeyIsItsProfilesWorkedOutAgainOnceItGrows()
+    {
+        var plain = new SimDrawCard("plain");
+        var other = new SimDrawCard("other");
+        static SimState With(SimDrawPile pile)
+        {
+            var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20 } } };
+            state.You.Draw = pile;
+            return state;
+        }
+        var state = With(new SimDrawPile { Rest = { new SimDrawGroup(plain, Count: 2) } });
+        var first = state.Key();
+        Assert.Equal(first, state.Key());
+        Assert.Equal(first, With(new SimDrawPile { Rest = { new SimDrawGroup(plain, Count: 2) } }).Key());
+        Assert.NotEqual(first, With(new SimDrawPile { Rest = { new SimDrawGroup(plain, Count: 3) } }).Key());
+        state.You.Draw!.Rest.Add(new SimDrawGroup(other, Count: 1));
+        Assert.NotEqual(first, state.Key());
+        Assert.Equal(With(new SimDrawPile { Rest = { new SimDrawGroup(plain, Count: 2), new SimDrawGroup(other, Count: 1) } }).Key(), state.Key());
+        Assert.Equal(
+            With(new SimDrawPile { Discard = { new SimDrawGroup(plain, Count: 1), new SimDrawGroup(other, Count: 2) } }).Key(),
+            With(new SimDrawPile { Discard = { new SimDrawGroup(other, Count: 2), new SimDrawGroup(plain, Count: 1) } }).Key());
+    }
 }
