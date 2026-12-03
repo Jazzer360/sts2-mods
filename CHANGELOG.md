@@ -41,7 +41,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - A card's own hooks can be read from the game's code, as powers' and relics' are. Bread's and Amnesia's energy loss as your turn starts is read from the game's code too (nothing shown changes: Intent Forecast doesn't follow energy).
 - Void is read from the game's code: the energy it takes as it's drawn is as before.
 - Regret is read from the game's code: each one in your hand counts your hand as your turn ends and costs you that much HP, as before.
-- Predictions with a random card exhausted from your hand, Stampede's and Simpleton's picks, I Am Invincible from your draw pile and Intent Forecast's random moves take a little less work (nothing shown changes).
+- Predictions with a random card exhausted from your hand, Stampede's and Simpleton's picks, I Am Invincible from your draw pile, a card a play plays from your draw or discard pile (Uproar, Beat Down) and Intent Forecast's random moves take a little less work (nothing shown changes).
 - Phantom Blades is read from the game's code: the damage it adds to your first Shiv each turn is as before.
 - A bonus paid late in your turn's end (Parrying Shield's) counts as not at stake, rather than unpaid, where an earlier part of the turn's end (an orb's passive) wins the fight first and the game never gets to it. No tag shows differently today.
 - A debuff a card puts on you (Panic Button's No Block, Wraith Form, The Gambit and the others) counts as a debuff for what reacts to debuffs landing, as in the game, where it counted as a buff; a Strength loss on you counts as one too (nothing shown changes today).

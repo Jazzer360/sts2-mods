@@ -74,6 +74,20 @@ public class SimAutoPlayCardsTests
     }
 
     [Fact]
+    public void ARandomPickAndAShuffledListKeepTheirBranchForTheirLastOption()
+    {
+        // The pick from your draw pile and the next card of a shuffled list keep the branch they roll from for their last option, as every roll's
+        // (decisions #498, #502): two profiles make one copy where they made two, the same shares as before.
+        var other = Strike with { Key = "other", FromPile = new SimHandCard { Name = "Other", IsAttack = true, Plays = { Hits(damage: 10) } } };
+        var drawn = SimEngine.Run(Board(rest: new() { new SimDrawGroup(Strike, 3), new SimDrawGroup(other, 1) }), Card(new AutoPlayCardsAction(Key, SimPile.Draw, AutoPlayWay.Random, Count: 1)));
+        Assert.Equal(1, drawn.Copies);
+        Assert.Equal(0.25, drawn.Chance(branch => branch.Enemy(id: 1)!.Hp == 40).Low, precision: 9);
+        var listed = SimEngine.Run(Board(discard: new() { new SimDrawGroup(Strike, 2), new SimDrawGroup(other, 1) }), Card(new AutoPlayCardsAction(Key, SimPile.Discard, AutoPlayWay.Shuffled, Count: 1)));
+        Assert.Equal(1, listed.Copies);
+        Assert.Equal(1.0 / 3, listed.Chance(branch => branch.Enemy(id: 1)!.Hp == 40).Low, precision: 9);
+    }
+
+    [Fact]
     public void WithNoCardItsFilterLetsThroughItsFallbackFindsOneThatGoesUnplayed()
     {
         // Uproar with only an Unplayable Attack: found by its second filter, it goes to the discard pile unplayed (CardCmd.AutoPlay).

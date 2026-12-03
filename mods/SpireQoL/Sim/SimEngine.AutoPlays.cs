@@ -79,10 +79,13 @@ public static partial class SimEngine
                 if (picks.Count == 0) return new[] { state };
                 var total = picks.Sum(pick => pick.Count);
                 var result = new List<SimState>();
-                foreach (var (card, count, top, group) in picks)
+                // The last option is the branch it rolls from (decisions #498, #502, #504: a copy fewer; each copy is made from it before it changes).
+                var weight = state.Weight;
+                for (var i = 0; i < picks.Count; i++)
                 {
-                    var branch = picks.Count == 1 ? state : state.Clone();
-                    branch.Weight = state.Weight * count / total;
+                    var (card, count, top, group) = picks[i];
+                    var branch = i == picks.Count - 1 ? state : state.Clone();
+                    branch.Weight = weight * count / total;
                     branch.MutablePlayer(owner).Draw = top >= 0 ? pile.WithoutTopAt(top) : pile.WithoutOneOf(group);
                     result.AddRange(PlayFromPile(branch, owner, card, forceExhaust: false, action.Upgraded, action.AtTarget));
                 }
@@ -263,11 +266,13 @@ public static partial class SimEngine
         // A shuffled list: any card left, by its count.
         var total = listed.PileCards.Sum(group => group.Count);
         var result = new List<SimState>();
+        // The last option is the branch it rolls from (decisions #498, #502, #504: a copy fewer; each copy is made from it before it changes).
+        var weight = state.Weight;
         for (var i = 0; i < listed.PileCards.Count; i++)
         {
             var group = listed.PileCards[i];
-            var branch = listed.PileCards.Count == 1 ? state : state.Clone();
-            branch.Weight = state.Weight * group.Count / total;
+            var branch = i == listed.PileCards.Count - 1 ? state : state.Clone();
+            branch.Weight = weight * group.Count / total;
             var index = i;
             Listed(branch, owner, listed with
             {
