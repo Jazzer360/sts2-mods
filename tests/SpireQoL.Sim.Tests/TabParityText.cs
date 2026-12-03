@@ -21,9 +21,8 @@ internal static class TabParityText
     }
 
     /// <summary>
-    /// "| seen " and each modelled source's crossing: for its owner (<paramref name="byOwner"/>, "Model@owner"), or for you. The "Flash" in it is the
-    /// play check's way of seeing a source go off as these files were written; decision #512 took that away, and the word stays until the owner agrees
-    /// to these files changing (TRACKER §24, item 15).
+    /// "| seen " and each modelled source's crossing: for its owner (<paramref name="byOwner"/>, "Model@owner"), or for you. The play check's way of
+    /// seeing a source go off (a flash), which these files carried as written, went with decision #512 and left them with decision #526.
     /// </summary>
     public static void AppendSeen(StringBuilder text, IEnumerable<TabSource> sources, bool byOwner)
     {
@@ -32,11 +31,11 @@ internal static class TabParityText
         {
             foreach (var source in sources.Select(source => (source.Model, Owner: source.Owner ?? Who.You)).Distinct())
                 if (SimModels.Get(source.Model) is { } model)
-                    text.Append($"{source.Model}@{source.Owner} Flash {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
+                    text.Append($"{source.Model}@{source.Owner} {(model.HarmfulFor(source.Owner) ? "crossed" : "plain")}; ");
             return;
         }
         foreach (var source in sources.Select(source => source.Model).Distinct())
             if (SimModels.Get(source) is { } model)
-                text.Append($"{source} Flash {(model.HarmfulFor(Who.You) ? "crossed" : "plain")}; ");
+                text.Append($"{source} {(model.HarmfulFor(Who.You) ? "crossed" : "plain")}; ");
     }
 }

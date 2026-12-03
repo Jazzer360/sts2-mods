@@ -64,12 +64,15 @@ public class BonusTabParityTests
             line => WithoutClass(line, "RippleBasin")),
     };
 
-    /// <summary>A scenario's line with a class's tab, play check entry and seen entries left out.</summary>
+    /// <summary>
+    /// A scenario's line with a class's tab, play check entry and seen entries left out (the recording's seen entries of these two carry the old play
+    /// check's way of seeing them, StatusCleared, before their crossing).
+    /// </summary>
     private static string WithoutClass(string line, string name)
     {
         line = System.Text.RegularExpressions.Regex.Replace(line, $@"proc:{name} [^;]*; ", "");
         line = System.Text.RegularExpressions.Regex.Replace(line, $@"(\| checked [^|]*?){name} [01]+/[01]+; ", "$1");
-        return System.Text.RegularExpressions.Regex.Replace(line, $@"{name}@-?\d+ \w+ \w+; ", "");
+        return System.Text.RegularExpressions.Regex.Replace(line, $@"{name}@-?\d+ (StatusCleared )?\w+; ", "");
     }
 
     /// <summary>A scenario's line with every reviewed class's changed tabs rewritten out (ReviewedTabs).</summary>
