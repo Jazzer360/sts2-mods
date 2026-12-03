@@ -10,7 +10,7 @@ namespace SpireQoL.Sim.Tests;
 /// Embrace and Feel No Pain on you or not, Buffer, Intangible or Tungsten Rod sometimes, your HP sometimes low enough for them to kill you, copies among the
 /// cards of your draw pile, sometimes a teammate with one of their own in hand, a play or two before (a Defend, a teammate's draw), then the last (a card
 /// drawing one or two, a Defend, a teammate's draw). Each outcome's HP, block, what was taken and what no block could stop, yours and your teammate's, its
-/// share and what's unknown are written out. Recorded with the engine's own rule for them (SimEngine.HandAtTurnEnd: Cases/{group}-parity.txt,
+/// share and what's unknown are written out. Recorded with the engine's own rule for them (SimEngine.HandAtTurnEnd, gone since decision #506: Cases/{group}-parity.txt,
 /// SPIREQOL_RECORD_TURN_END_IN_HAND=folder writes each); read from their code, the same.
 /// </summary>
 public class TurnEndInHandParityTests

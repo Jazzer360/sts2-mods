@@ -42,6 +42,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Void is read from the game's code: the energy it takes as it's drawn is as before.
 - Regret is read from the game's code: each one in your hand counts your hand as your turn ends and costs you that much HP, as before.
 - Bad Luck and Beckon are read from the game's code: the HP each one in your hand costs you as your turn ends is as before.
+- Burn, Decay, Infection, Toxic and Wither are read from the game's code: the damage each one in your hand deals you as your turn ends is as before, a Wither Aeonglass made stronger its own.
 - Predictions with a random card exhausted from your hand, Stampede's and Simpleton's picks, I Am Invincible from your draw pile, a card a play plays from your draw or discard pile (Uproar, Beat Down) and Intent Forecast's random moves take a little less work (nothing shown changes).
 - Phantom Blades is read from the game's code: the damage it adds to your first Shiv each turn is as before.
 - A bonus paid late in your turn's end (Parrying Shield's) counts as not at stake, rather than unpaid, where an earlier part of the turn's end (an orb's passive) wins the fight first and the game never gets to it. No tag shows differently today.

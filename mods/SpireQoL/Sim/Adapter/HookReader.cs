@@ -423,20 +423,15 @@ public static class HookReader
             readings.Add(new HookReading(hook.Name, gap?.Text) { NotRun = notRun, Capability = gap?.Capability });
             if (program != null) programs.Add(program);
         }
-        // What it does in its owner's hand as their turn ends (decision #503: Regret's damage), where its class acts there: CardModel's own method, run by the
-        // engine for each copy in that hand (SimEngine.CardsActInHand). A class the engine's own rule runs (SimEngine.HandAtTurnEnd: Burn's damage) isn't run
-        // a second time.
+        // What it does in its owner's hand as their turn ends (decision #503: Regret's damage; Burn's and the others', decisions #505, #506), where its class
+        // acts there: CardModel's own method, run by the engine for each copy in that hand (SimEngine.CardsActInHand), the only rule for it.
         var commands = new List<CommandProgram>();
         var actsInHand = reader.ActsInHandAsTheTurnEnds();
         if (actsInHand && TurnEndInHandOf(type) is { } inHand)
         {
-            if (SimEngine.HandAtTurnEnd.ContainsKey(type.Name)) readings.Add(new HookReading(ReadModel.TurnEndInHandCommand, null) { NotRun = "the engine's own rule runs it (SimEngine.HandAtTurnEnd)" });
-            else
-            {
-                var (steps, gap) = reader.TurnEndInHand(inHand);
-                readings.Add(new HookReading(ReadModel.TurnEndInHandCommand, gap?.Text) { Capability = gap?.Capability });
-                if (steps is { Count: > 0 }) commands.Add(new CommandProgram(ReadModel.TurnEndInHandCommand, steps));
-            }
+            var (steps, gap) = reader.TurnEndInHand(inHand);
+            readings.Add(new HookReading(ReadModel.TurnEndInHandCommand, gap?.Text) { Capability = gap?.Capability });
+            if (steps is { Count: > 0 }) commands.Add(new CommandProgram(ReadModel.TurnEndInHandCommand, steps));
         }
         var spec = new ModelSpec(type.Name, ModelKind.Card, programs) { Commands = commands.Count > 0 ? commands : null };
         if (spec.Values().OfType<HookVar>().FirstOrDefault() is { } own && !reader.CannotBeUpgraded())

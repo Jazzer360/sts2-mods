@@ -1107,16 +1107,14 @@ public static partial class SimAdapter
     });
 
     /// <summary>
-    /// A card that acts in hand at the end of your turn (SimEngine.ActsInHandAtTurnEnd), with its amount, this copy's own: the engine's rule's
-    /// (SimEngine.HandAtTurnEnd: its Damage), or for one read from its code the value of its own its OnTurnEndInHand deals (decision #505:
-    /// ReadModel.InHandValue, Bad Luck's HpLoss), 0 where it deals none (Regret's count, decision #503: its copy's own field, 0 at a decision); null otherwise.
+    /// A card that acts in hand at the end of your turn (SimEngine.ActsInHandAtTurnEnd: its OnTurnEndInHand read from its code), with its amount, this copy's
+    /// own value its OnTurnEndInHand deals (decision #505: ReadModel.InHandValue, Bad Luck's HpLoss, Burn's Damage, a Wither's as Aeonglass made it, decision
+    /// #506), 0 where it deals none (Regret's count, decision #503: its copy's own field, 0 at a decision); null otherwise.
     /// </summary>
     private static TurnEndCard? TurnEndOf(CardModel card)
     {
         if (!SimEngine.ActsInHandAtTurnEnd(card.GetType().Name)) return null;
-        var amount = SimEngine.HandAtTurnEnd.ContainsKey(card.GetType().Name) ? Sts2State.Var(card, "Damage")
-            : SimModels.Get(card.GetType().Name) is ReadModel { InHandValue: { } value } ? Sts2State.Var(card, value)
-            : 0;
+        var amount = SimModels.Get(card.GetType().Name) is ReadModel { InHandValue: { } value } ? Sts2State.Var(card, value) : 0;
         return new TurnEndCard(card.GetType().Name, SafeCardTitle(card), amount) { Source = SimReaders.Card(card, energy: 0) };
     }
 

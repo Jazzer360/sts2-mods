@@ -1,34 +1,20 @@
 namespace SpireQoL.Sim;
 
 /// <summary>
-/// Cards that act in their owner's hand when the turn ends (CardModel.OnTurnEndInHand, run by CombatManager's DoTurnEnd for each
-/// card in hand, in hand order, decompile v0.113.1). Each hits its owner through the damage pipeline with no dealer.
+/// Cards that act in their owner's hand when the turn ends (CardModel.OnTurnEndInHand, run by CombatManager's DoTurnEnd for each card in hand that has
+/// HasTurnEndInHandEffect, in hand order): each read from its code (decisions #503, #505, #506), its OnTurnEndInHand its command.
 /// </summary>
 public static partial class SimEngine
 {
-    /// <summary>How a card in hand hurts its owner at the end of the turn.</summary>
-    public enum InHand
-    {
-        /// <summary>Its Damage (Unpowered, Move): blocked.</summary>
-        Damage,
-    }
-
     /// <summary>
-    /// Every card that acts in hand at the end of the turn by the engine's own rule, by class name. A card whose OnTurnEndInHand is read from its code
-    /// (decision #503: Regret's, ReadModel.ActsInHand; Bad Luck's and Beckon's, decision #505) acts by its read command instead:
-    /// <see cref="ActsInHandAtTurnEnd"/> names both, which the adapter reads.
+    /// A card class acts in its owner's hand as their turn ends: its OnTurnEndInHand is read from its code (ReadModel.ActsInHand: Regret's, decision #503; Bad
+    /// Luck's and Beckon's, decision #505; Burn's, Decay's, Infection's, Toxic's and Wither's, decision #506), which the adapter reads.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, InHand> HandAtTurnEnd = new Dictionary<string, InHand>
-    {
-        [CardId.Burn.Name] = InHand.Damage, [CardId.Decay.Name] = InHand.Damage, [CardId.Infection.Name] = InHand.Damage, [CardId.Toxic.Name] = InHand.Damage, [CardId.Wither.Name] = InHand.Damage,
-    };
-
-    /// <summary>A card class acts in its owner's hand as their turn ends: by the engine's own rule (HandAtTurnEnd), or by its OnTurnEndInHand read (decision #503).</summary>
-    public static bool ActsInHandAtTurnEnd(string card) => HandAtTurnEnd.ContainsKey(card) || SimModels.Get(card) is ReadModel { ActsInHand: true };
+    public static bool ActsInHandAtTurnEnd(string card) => SimModels.Get(card) is ReadModel { ActsInHand: true };
 
     /// <summary>
     /// A player's cards in hand act, in hand order (DoTurnEnd: OnTurnEndInHand), the ones in hand as they start (DoTurnEnd lists them first): a card a
-    /// reaction to one of them draws doesn't act. A card of a class read from its code runs its OnTurnEndInHand (decision #503), for its copy there.
+    /// reaction to one of them draws doesn't act. Each runs its OnTurnEndInHand read from its code, for its copy there (decision #503).
     /// </summary>
     private static IEnumerable<SimState> CardsActInHand(SimState state, int player)
     {
@@ -37,24 +23,9 @@ public static partial class SimEngine
         IEnumerable<SimState> states = new[] { state };
         for (var i = 0; i < cards.Count; i++)
         {
-            var card = cards[i];
-            if (HandAtTurnEnd.ContainsKey(card.Card))
-            {
-                const SimProps props = SimProps.Unpowered | SimProps.Move;
-                // CreatureCmd.Damage of its owner (Burn's): the one path for damage to a player (decision #219). Its dealer is the card's owner (the
-                // command's cardSource.Owner.Creature), and its card the card itself (the command's cardSource: this), as the damage math, the HP-loss
-                // passes and the hit's reactions see it (Buffer asks whether it's Brightest Flame).
-                states = Then(states, branch =>
-                {
-                    DamagePlayer(branch, card.Title, player, card.Amount, props, dealer: player, card: card.Source ?? new SimCard(card.Card, SimCardType.None));
-                    return new[] { branch };
-                });
-            }
-            else if (SimModels.Get(card.Card) is ReadModel { ActsInHand: true } read)
-            {
-                var at = i;
-                states = Then(states, branch => read.RunInHand(branch, player, at));
-            }
+            if (SimModels.Get(cards[i].Card) is not ReadModel { ActsInHand: true } read) continue;
+            var at = i;
+            states = Then(states, branch => read.RunInHand(branch, player, at));
         }
         return states;
     }

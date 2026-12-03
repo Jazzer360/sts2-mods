@@ -44,11 +44,11 @@ public class CardHookReadTests
         var midnight = Reading(code, CardId.Midnight.Name);
         Assert.Contains(midnight.Hooks, hook => hook.Hook == "AfterCardExhausted" && hook.Gap == "gap: the engine runs no read card's AfterCardExhausted" && hook.Capability == ReaderCapability.EffectNotRun);
         Assert.False(Reading(code, CardId.DrumOfBattle.Name).Whole);
-        // The cards a branch reads whole with a program to run are the ones the engine runs: Bad Luck and Beckon (decision #505), Regret (decision #503)
-        // and Void.
+        // The cards a branch reads whole with a program to run are the ones the engine runs: those acting in hand as the turn ends (decisions #503, #505,
+        // #506) and Void.
         var read = HookReader.Cards(code.Assembly.GetTypes()).Select(type => HookReader.ReadCard(type, code.Read)).Where(each => each.Whole && (each.Spec.Hooks.Count > 0 || each.Spec.Commands != null))
             .Select(each => each.Spec.Name).Order(StringComparer.Ordinal);
-        Assert.Equal(new[] { CardId.BadLuck.Name, CardId.Beckon.Name, CardId.Regret.Name, CardId.Void.Name }, read);
+        Assert.Equal(new[] { CardId.BadLuck.Name, CardId.Beckon.Name, CardId.Burn.Name, CardId.Decay.Name, CardId.Infection.Name, CardId.Regret.Name, CardId.Toxic.Name, CardId.Void.Name, CardId.Wither.Name }, read);
     }
 
     [Theory]
@@ -101,16 +101,26 @@ public class CardHookReadTests
 
     [Theory]
     [MemberData(nameof(Branches))]
-    public void ACardTheEnginesOwnRuleActsInHandForIsNotRunTwice(string branch)
+    public void TheCardsThatDealTheirDamageInHandReadWholeAsTheirCopysDamage(string branch)
     {
-        // Burn's OnTurnEndInHand is the engine's rule (SimEngine.HandAtTurnEnd): not read into a command, so it's never run a second time.
+        // OnTurnEndInHand (HasTurnEndInHandEffect true): CreatureCmd.Damage(ctx, base.Owner.Creature, base.DynamicVars.Damage, this, null), its DamageVar's
+        // BaseValue and Props (Burn's VFX node and sound shown only). Decision #506: no hook, so no listener; the Damage each copy in hand carries
+        // (ReadModel.InHandValue: TurnEndCard.Amount), a Wither's as Aeonglass's FakeUpgrade made it.
         if (!File.Exists(PathOf(branch))) return;
         var code = BranchCode.Of(PathOf(branch));
-        foreach (var card in SimEngine.HandAtTurnEnd.Keys)
+        foreach (var (card, damage) in new[] { (CardId.Burn.Name, 2m), (CardId.Decay.Name, 2m), (CardId.Infection.Name, 3m), (CardId.Toxic.Name, 5m), (CardId.Wither.Name, 3m) })
         {
             var reading = Reading(code, card);
-            Assert.Null(reading.Spec.Commands);
-            Assert.Contains(reading.Hooks, hook => hook.Hook == ReadModel.TurnEndInHandCommand && hook.NotRun != null);
+            Assert.True(reading.Whole, card + ": " + string.Join("; ", reading.Gaps));
+            Assert.Empty(reading.Spec.Hooks);
+            var command = Assert.Single(reading.Spec.Commands!);
+            Assert.Equal(ReadModel.TurnEndInHandCommand, command.Method);
+            var step = Assert.IsType<DamageStep>(Assert.Single(command.Steps));
+            Assert.True(step.FromThisCard);
+            Assert.Equal(HookTarget.Owner, step.Target);
+            Assert.Equal(new HookVar("Damage") { Canonical = damage }, step.Amount);
+            Assert.Equal(new HookVar("Damage.Props") { Canonical = (int)(SimProps.Unpowered | SimProps.Move) }, step.Props);
+            Assert.Equal("Damage", ModelSpec.InHandValueOf(reading.Spec));
         }
     }
 }

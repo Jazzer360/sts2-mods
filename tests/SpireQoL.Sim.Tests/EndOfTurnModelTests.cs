@@ -263,6 +263,32 @@ public class EndOfTurnModelTests
     }
 
     [Fact]
+    public void AWithersDamageIsItsCopysOwn()
+    {
+        // Burn, Decay, Infection, Toxic and Wither (decision #506: read from their code): OnTurnEndInHand deals base.DynamicVars.Damage (its BaseValue,
+        // Unpowered | Move) to its owner from itself, each copy's own Damage carried on its TurnEndCard. A Wither Aeonglass made stronger (FakeUpgrade: 6) and a
+        // plain one (3), a Burn (2) and a Toxic (5) through 4 block: 4 blocked, 12 taken. No hook of theirs: no listener. The engine has no rule of its own left.
+        foreach (var card in new[] { CardId.Burn, CardId.Decay, CardId.Infection, CardId.Toxic, CardId.Wither })
+        {
+            var read = Assert.IsType<ReadModel>(SimModels.Get(card.Name));
+            Assert.True(read.ActsInHand);
+            Assert.False(read.ListensAsACard);
+            Assert.Equal("Damage", read.InHandValue);
+        }
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 50 } } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 80;
+        state.You.Block = 4;
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Wither.Name, "Wither+1", Amount: 6) { Source = new SimCard(CardId.Wither.Name, SimCardType.Status) });
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Burn.Name, "Burn", Amount: 2));
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Wither.Name, "Wither", Amount: 3));
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Toxic.Name, "Toxic", Amount: 5));
+        var outcome = SimEngine.Run(state);
+        Assert.All(outcome.Branches, branch => Assert.Equal(38, branch.You.Hp));
+        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.UnblockableTaken));
+    }
+
+    [Fact]
     public void ARegretThatJoinsTheHandAfterTheCountDealsItsOwn()
     {
         // Each copy keeps its own count (TurnEndCard.Fields), not one by its place: a copy joining the hand after the count (one its BeforeSideTurnEnd never

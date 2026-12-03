@@ -6785,6 +6785,35 @@
     "HelpsOwner": false
   },
   {
+    "Name": "Burn",
+    "Kind": "Card",
+    "Hooks": [],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "OnTurnEndInHand",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Damage",
+              "Canonical": 2
+            },
+            "Props": {
+              "$kind": "HookVar",
+              "Key": "Damage.Props",
+              "Canonical": 12
+            },
+            "NoDealer": false,
+            "FromThisCard": true
+          }
+        ]
+      }
+    ]
+  },
+  {
     "Name": "BurningSticks",
     "Kind": "Relic",
     "Hooks": [
@@ -12739,6 +12768,35 @@
       }
     ],
     "HelpsOwner": false
+  },
+  {
+    "Name": "Decay",
+    "Kind": "Card",
+    "Hooks": [],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "OnTurnEndInHand",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Damage",
+              "Canonical": 2
+            },
+            "Props": {
+              "$kind": "HookVar",
+              "Key": "Damage.Props",
+              "Canonical": 12
+            },
+            "NoDealer": false,
+            "FromThisCard": true
+          }
+        ]
+      }
+    ]
   },
   {
     "Name": "DemisePower",
@@ -24937,6 +24995,35 @@
                 }
               }
             }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "Name": "Infection",
+    "Kind": "Card",
+    "Hooks": [],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "OnTurnEndInHand",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Damage",
+              "Canonical": 3
+            },
+            "Props": {
+              "$kind": "HookVar",
+              "Key": "Damage.Props",
+              "Canonical": 12
+            },
+            "NoDealer": false,
+            "FromThisCard": true
           }
         ]
       }
@@ -62802,6 +62889,35 @@
     "HelpsOwner": false
   },
   {
+    "Name": "Toxic",
+    "Kind": "Card",
+    "Hooks": [],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "OnTurnEndInHand",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Damage",
+              "Canonical": 5
+            },
+            "Props": {
+              "$kind": "HookVar",
+              "Key": "Damage.Props",
+              "Canonical": 12
+            },
+            "NoDealer": false,
+            "FromThisCard": true
+          }
+        ]
+      }
+    ]
+  },
+  {
     "Name": "TrackingPower",
     "Kind": "Power",
     "Hooks": [
@@ -75693,6 +75809,35 @@
     ],
     "Tab": "Trigger",
     "HelpsOwner": false
+  },
+  {
+    "Name": "Wither",
+    "Kind": "Card",
+    "Hooks": [],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "OnTurnEndInHand",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Damage",
+              "Canonical": 3
+            },
+            "Props": {
+              "$kind": "HookVar",
+              "Key": "Damage.Props",
+              "Canonical": 12
+            },
+            "NoDealer": false,
+            "FromThisCard": true
+          }
+        ]
+      }
+    ]
   },
   {
     "Name": "WitheringPresencePower",

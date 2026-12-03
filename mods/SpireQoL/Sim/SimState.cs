@@ -407,8 +407,9 @@ public sealed record SimMoveRules(MoveGraph Graph, string Current, IReadOnlyList
 public sealed record SimStunnedMove(string Name, Func<SimState, int, IEnumerable<SimState>> Run);
 
 /// <summary>
-/// A card in hand that acts when its owner's turn ends: its class name, its title, and its Damage or HpLoss value (the engine's rule's: 0 for a card whose
-/// code is read, decision #503, whose own fields say what it does).
+/// A card in hand that acts when its owner's turn ends: its class name, its title, and this copy's own value its OnTurnEndInHand deals (decisions #505,
+/// #506: ReadModel.InHandValue, its Damage or HpLoss as the copy has it, a Wither Aeonglass made stronger its own); 0 for one that deals none of its values
+/// (Regret, decision #503, whose own fields say what it does).
 /// </summary>
 public sealed record TurnEndCard(string Card, string Title, int Amount)
 {
@@ -728,8 +729,8 @@ public sealed class SimPlayer
         KeywordFading = left;
     }
     /// <summary>
-    /// Cards in hand that act when the turn ends (CardModel.OnTurnEndInHand), in hand order: what each does is the engine's rule
-    /// (SimEngine.HandAtTurnEnd) or its code read (decision #503: SimEngine.ActsInHandAtTurnEnd), each copy with its own fields. Never changed in
+    /// Cards in hand that act when the turn ends (CardModel.OnTurnEndInHand), in hand order: what each does is its code read
+    /// (decisions #503, #505, #506: SimEngine.ActsInHandAtTurnEnd), each copy with its own fields and the value it deals (its Amount). Never changed in
     /// place (shared between clones).
     /// </summary>
     public List<TurnEndCard> TurnEndCards = new();
