@@ -1211,18 +1211,19 @@ public static partial class SimEngine
         return least?.Id;
     }
 
-    /// <summary>One random living enemy: a branch per possible target.</summary>
+    /// <summary>One random living enemy: a branch per possible target, the last of them <paramref name="state"/> itself (decision #498).</summary>
     private static IEnumerable<SimState> RandomTarget(SimState state, Func<SimState, int, IEnumerable<SimState>> then)
     {
         var targets = state.Targetable.Select(enemy => enemy.Id).ToList();
         if (targets.Count == 0) return new[] { state };
         if (targets.Count == 1) return then(state, targets[0]);
         var all = new List<SimState>();
-        foreach (var id in targets)
+        var weight = state.Weight / targets.Count;
+        for (var i = 0; i < targets.Count; i++)
         {
-            var branch = state.Clone();
-            branch.Weight = state.Weight / targets.Count;
-            all.AddRange(then(branch, id));
+            var branch = i == targets.Count - 1 ? state : state.Clone();
+            branch.Weight = weight;
+            all.AddRange(then(branch, targets[i]));
         }
         return all;
     }

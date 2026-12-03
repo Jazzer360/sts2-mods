@@ -58,6 +58,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.ExhaustPile), // their exhaust pile's count: you can look at it
         nameof(SimPlayer.PilesUpgraded), // their draw or discard pile upgraded by a card played in the simulation: a play everyone sees
         "_orbsShared",
+        "_frozenKey", // its key kept while shared in a run (decision #498): no card of theirs
     };
 
     private static FieldInfo[] Fields() =>
@@ -79,13 +80,13 @@ public class SimTeammateHandFieldsTests
     public void WhatsShownClearsEveryFieldFromTheirHandAndKeepsTheRest()
     {
         var mate = new SimPlayer();
-        foreach (var field in Fields().Where(field => field.Name != "_orbsShared")) Fill(field, mate);
+        foreach (var field in Fields().Where(field => field.Name is not ("_orbsShared" or "_frozenKey"))) Fill(field, mate);
         var state = new SimState();
         state.Teammates.Add(mate);
 
         var shown = state.WithoutTeammateHands().Teammates[0];
         var fresh = new SimPlayer();
-        foreach (var field in Fields().Where(field => field.Name != "_orbsShared"))
+        foreach (var field in Fields().Where(field => field.Name is not ("_orbsShared" or "_frozenKey")))
         {
             if (FromTheirHand.Contains(field.Name))
                 Assert.True(Describe(field.GetValue(shown)) == Describe(field.GetValue(fresh)), $"{field.Name} isn't cleared in what's shown");

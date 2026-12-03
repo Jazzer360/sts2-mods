@@ -180,7 +180,13 @@ public class SimPerformanceTests
         // branch-heavy hand's bytes 300 MB from 335 (2026-11-26, decision #375): hot paths make no closure, enumerator, merge table or box they don't
         // use (a read model's step, a hook no one listens to, Enemy(id), a chain left with one branch, a props flag); 334,510,344 bytes to 237,300,344.
         // Four Defects 875.3 MB to 743.6, Beacon of Hope and Juggernaut 16.79 to 14.33, typical 556 KB to 417; copies, steps and branches stepped unchanged.
-        new object[] { "branch-heavy hand", 3_600, 6_000, 34, 300_000_000L, 150 },               // 2,874, 5,701, 34, 237.3 MB, 24 ms (was cut off at 128 branches: 926 copies)
+        // Copies and bytes lowered, four Defects' time 2,000 ms from 3,000 (2026-12-02, decision #498): a roll's last target is its branch itself, not a
+        // copy (HitRandom, RandomTarget: a copy fewer per roll, and no parent thrown away old), and a teammate shared between branches keeps its key. Measured
+        // (copies, stepped, steps, bytes): branch-heavy 2,874 to 1,913 copies, 237.3 MB to 207.2; four Defects 70,192 to 52,643 copies, 858.7 MB to 667.2,
+        // about 834 ms to 562 alone (Release, as the game runs it: 250 to 280 ms to 138) and 1,550 to 1,660 to 1,170 to 1,300 in the whole suite; Beacon of
+        // Hope and Juggernaut 1,208 to 604 copies, 15.6 MB to 11.9; typical 6 to 3, 0.41 MB to 0.37; a pick on a Dazed board 54 to 30, 0.24 MB to 0.18
+        // (48 with the orders of picking apart). Stepped and steps unchanged. Copies' limits about 25% over, bytes' about 50%.
+        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 300_000_000L, 150 },               // 1,913, 5,235, 34, 207.2 MB, 32 ms (was cut off at 128 branches: 926 copies)
         // four Defects' bytes: 1,170 MB from 1,140 (2026-11-24, decision #195): each SimPlayer and SimEnemy holds its models' fields (a reference more
         // in each copy), 1,144.6 MB measured, 1.3% more.
         // Bytes measured 2026-11-24 (decision #216: the branch key made by reference, nothing sorted that has no order to choose): branch-heavy
@@ -188,12 +194,13 @@ public class SimPerformanceTests
         // four Defects' time 3,000 ms from 1,500 (2026-12-02): it measures about 840 ms alone and 1,550 to 1,660 ms in the whole suite (dev's tip the same,
         // its copies, steps and bytes unchanged: 70,192, 35,905, 48, 858.7 MB), so the suite's run failed it about every other time; its work counts are
         // what hold it (decision #31). Its time has grown from the 294 ms below with no change in copies or branches stepped: worth a profile.
-        new object[] { "four Defects", 88_000, 45_000, 55, 1_170_000_000L, 3_000 },          // 70,192, 35,901, 44, 758.5 MB, 294 ms (six orbs each; ten: 460,000 copies, 2 s)
-        new object[] { "Beacon of Hope and Juggernaut", 1_510, 420, 29, 23_000_000L, 60 },       // 1,208, 356, 28, 15.6 MB, 14 ms (two players, two enemies)
-        new object[] { "typical fight", 10, 48, 27, 610_000L, 10 },                             // 6, 30, 17, 0.41 MB, 0.05 ms
+        new object[] { "four Defects", 66_000, 45_000, 55, 1_000_000_000L, 2_000 },          // 52,643, 35,905, 48, 667.2 MB, 562 ms (six orbs each; ten: 460,000 copies, 2 s)
+        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 18_000_000L, 60 },         // 604, 381, 29, 11.9 MB, 11 ms (two players, two enemies)
+        new object[] { "typical fight", 4, 48, 27, 560_000L, 10 },                              // 3, 34, 21, 0.37 MB, 0.08 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
-        new object[] { "a pick on a Dazed board", 75, 211, 58, 370_000L, 10 },
+        // Since decision #498: 30 copies, 154 stepped, 0.18 MB; 48 copies and 244 stepped with each order its own.
+        new object[] { "a pick on a Dazed board", 38, 211, 58, 370_000L, 10 },
     };
 
     private static (SimState, List<SimPlay?>) Build(string name) => name switch

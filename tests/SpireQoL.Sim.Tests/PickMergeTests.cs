@@ -171,6 +171,6 @@ public class PickMergeTests
         Assert.Empty(outcome.UnmodelledReasons);
         Assert.Equal(0, outcome.TakenMin);
         Assert.Equal(2, outcome.TakenMax);
-        Assert.Equal(8, outcome.Copies); // 11 with the orders apart until the play ended
+        Assert.Equal(6, outcome.Copies); // 8 with the orders apart until the play ended (decision #498: a roll's last target is its branch itself; 8 and 11 before)
     }
 }

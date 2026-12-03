@@ -355,8 +355,7 @@ public static partial class SimEngine
     internal static SimOutcome Run(SimState start, SimScript? play, SimWork? work, bool playOnly = false)
     {
         work ??= new SimWork();
-        var first = start.Clone();
-        first.Work = work;
+        var first = SimState.StartOfRun(start, work);
         MarkUnread(first);
         var branches = new BranchSet(first);
         var aliveAtStart = start.Enemies.Where(enemy => enemy.Alive).Select(enemy => enemy.Id).ToList();
@@ -1233,8 +1232,11 @@ public static partial class SimEngine
         if (total > state.PlayBiggestHit) state.PlayBiggestHit = total;
     }
 
-    /// <summary>One hit on a random living enemy: a branch per possible target.</summary>
-    private static IEnumerable<SimState> HitRandom(SimState state, Func<SimEnemy, int> amount, Action<SimState, SimEnemy>? then = null, int? dealer = Who.You, SimProps props = SimProps.Unpowered)
+    /// <summary>
+    /// One hit on a random living enemy: a branch per possible target, the last of them <paramref name="state"/> itself (decision #498: a copy
+    /// fewer, as every other roll's last option; each copy is made from it before it's hit). Run now, not as it's enumerated.
+    /// </summary>
+    private static IReadOnlyList<SimState> HitRandom(SimState state, Func<SimEnemy, int> amount, Action<SimState, SimEnemy>? then = null, int? dealer = Who.You, SimProps props = SimProps.Unpowered)
     {
         void Hit(SimState branch, SimEnemy enemy)
         {
@@ -1242,24 +1244,22 @@ public static partial class SimEngine
             then?.Invoke(branch, enemy);
         }
         var targets = state.Targetable.Select(enemy => enemy.Id).ToList();
-        if (targets.Count == 0)
-        {
-            yield return state;
-            yield break;
-        }
+        if (targets.Count == 0) return new[] { state };
         if (targets.Count == 1)
         {
             Hit(state, state.Enemy(targets[0])!);
-            yield return state;
-            yield break;
+            return new[] { state };
         }
-        foreach (var id in targets)
+        var branches = new SimState[targets.Count];
+        var weight = state.Weight / targets.Count;
+        for (var i = 0; i < targets.Count; i++)
         {
-            var branch = state.Clone();
-            branch.Weight = state.Weight / targets.Count;
-            Hit(branch, branch.Enemy(id)!);
-            yield return branch;
+            var branch = i == targets.Count - 1 ? state : state.Clone();
+            branch.Weight = weight;
+            Hit(branch, branch.Enemy(targets[i])!);
+            branches[i] = branch;
         }
+        return branches;
     }
 
     /// <summary>Unpowered damage from you to every hittable enemy (orbs, procs), each its own amount.</summary>
@@ -1803,8 +1803,8 @@ public static partial class SimEngine
     /// <summary>A branch set of its own for a script on its own (RunScriptTo, ApplyPlayTo).</summary>
     private static BranchSet Scratch(SimState state, out SimWork work)
     {
-        var first = state.Clone();
-        first.Work = work = new SimWork();
+        work = new SimWork();
+        var first = SimState.StartOfRun(state, work);
         MarkUnread(first);
         return new BranchSet(first);
     }

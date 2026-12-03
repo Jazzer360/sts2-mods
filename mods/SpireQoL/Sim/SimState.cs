@@ -950,6 +950,23 @@ public sealed class SimPlayer
         Powers.Hash(ref key); Relics.Hash(ref key); Fields.Hash(ref key);
     }
 
+    /// <summary>
+    /// The player's own branch key (Hash's numbers, mixed into one), for a teammate's part of SimState.Key. <paramref name="frozen"/>: this copy is
+    /// shared between branches (SimState's teammates), so nothing changes it any more (a branch that changes a teammate copies them first:
+    /// SimState.MutableTeammate), and its key is kept on it, made once rather than for every copy of the state that holds it (decision #498).
+    /// </summary>
+    internal long KeyOf(bool frozen)
+    {
+        if (frozen && _frozenKey is { } kept) return kept;
+        var key = new BranchKey();
+        Hash(ref key);
+        if (frozen) _frozenKey = key.Value;
+        return key.Value;
+    }
+
+    /// <summary>The key KeyOf kept while this copy is shared; a new copy starts without it (it's changed until it's shared).</summary>
+    private long? _frozenKey;
+
     public SimPlayer Clone()
     {
         // The hand and debuff lists never change, so they're shared; the orbs until one branch changes them.
@@ -957,6 +974,7 @@ public sealed class SimPlayer
         // Both now point at one list: whichever changes it first copies it (an empty one too: a channel adds to it).
         _orbsShared = true;
         player._orbsShared = true;
+        player._frozenKey = null;
         return player;
     }
 }
@@ -1700,6 +1718,19 @@ public sealed class SimState
     }
 
     /// <summary>
+    /// A run's first copy of its start (SimEngine.Run, Project, a script's scratch run), with <paramref name="work"/>: its teammates its own copies, so the
+    /// keys its branches keep on the teammates they share (SimPlayer.KeyOf, decision #498) are never kept on the start's, which its caller may change
+    /// before the next run.
+    /// </summary>
+    internal static SimState StartOfRun(SimState start, SimWork work)
+    {
+        var first = start.Clone();
+        first.Work = work;
+        if (first.Teammates.Count > 0) first.MutableTeammate(0);
+        return first;
+    }
+
+    /// <summary>
     /// A copy of this start with the picks the game shows you made inside the play (decision #438: the play audit's), so its run follows only the options
     /// they match; this one where there are none.
     /// </summary>
@@ -1911,8 +1942,10 @@ public sealed class SimState
             if (net != 0) { key.Add(-8_000_000); key.Add(unchecked((long)net)); }        }
         foreach (var enemy in Enemies) enemy.Hash(ref key);
         You.Hash(ref key);
-        // Teammates (shared between branches until one changes them): a branch that differs only in a teammate stays apart.
-        foreach (var player in Teammates) player.Hash(ref key);
+        // Teammates (shared between branches until one changes them): a branch that differs only in a teammate stays apart. Each one's own key, kept
+        // on a copy that's shared inside a run (decision #498: Work set, the run's own copies from its start, StartOfRun): most branches share their
+        // teammates, and hashing them was a third of every key.
+        foreach (var player in Teammates) key.Add(player.KeyOf(frozen: _teammatesShared && Work != null));
         return key.Value;
     }
 
