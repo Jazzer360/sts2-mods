@@ -321,8 +321,18 @@ public sealed class ReadModel : SimModel
 
     public override bool Instanced => Spec.Copies == PowerCopies.EachApplication;
 
-    /// <summary>A card's own hooks read from its code (decision #500): a listener from its owner's piles.</summary>
-    public override bool ListensAsACard => Spec.Kind == ModelKind.Card;
+    /// <summary>
+    /// A card's own hooks read from its code (decision #500): a listener from its owner's piles. One that overrides no hook (Bad Luck: only its OnTurnEndInHand,
+    /// decision #505) hears nothing, so it isn't one.
+    /// </summary>
+    public override bool ListensAsACard => Spec.Kind == ModelKind.Card && Spec.Hooks.Count > 0;
+
+    /// <summary>
+    /// The value of its own a card's OnTurnEndInHand deals (decision #505: Bad Luck's HpLoss, Burn's Damage: ModelSpec.InHandValueOf), which each copy in its
+    /// owner's hand carries as its TurnEndCard's Amount, read live from that copy (its BaseValue, what CreatureCmd.Damage is given); null where it deals
+    /// none (Regret's count is a field of its own).
+    /// </summary>
+    public string? InHandValue { get; }
 
     public ReadModel(ModelSpec spec) : base(spec.Name, spec.Hooks.Select(program => SimHookOf(program.Hook))
         .Append(spec.Outcome != null || spec.Payouts?.Any(payout => payout.DuringTheTurn == null) == true ? nameof(OutcomeTab) : "")
@@ -332,6 +342,7 @@ public sealed class ReadModel : SimModel
         .Where(hook => hook.Length > 0).Distinct())
     {
         Spec = spec;
+        InHandValue = ModelSpec.InHandValueOf(spec);
         HasCopies = spec.Kind == ModelKind.Power && spec.Copies != PowerCopies.One;
         _copyPrefix = spec.Name + "@";
         _upgradesCardInPlay = spec.Steps().Any(step => step is UpgradeCardStep);
@@ -3091,6 +3102,13 @@ public sealed class ReadModel : SimModel
             {
                 var number = constant.Value;
                 return (in HookArgs _) => number;
+            }
+            case HookVar copyValue when Spec.Kind == ModelKind.Card && copyValue.Key == InHandValue:
+            {
+                // The value a card's OnTurnEndInHand deals (decision #505): the copy's own, carried on its TurnEndCard (Amount: read live from that copy, as a
+                // Wither Aeonglass made stronger has it), its class's for a run for no copy in its owner's hand.
+                var canonical = copyValue.Canonical;
+                return (in HookArgs args) => HandCopy(in args) is { } copy ? copy.Amount : canonical;
             }
             case HookVar variable:
             {

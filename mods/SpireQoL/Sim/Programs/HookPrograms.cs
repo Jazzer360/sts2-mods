@@ -1739,6 +1739,16 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         return one.Values().Any(value => value is HookFactValue { Fact: HookFact.CopyInHand or HookFact.OwnPileCount } or HookField) || one.Steps().Any(step => step is StoreFieldStep);
     }
 
+    /// <summary>
+    /// The value of its own a card's OnTurnEndInHand deals (decision #505: CreatureCmd.Damage(ctx, base.Owner.Creature, base.DynamicVars.HpLoss.BaseValue, props,
+    /// this, null): Bad Luck's HpLoss, Burn's Damage), the one each copy in its owner's hand carries (TurnEndCard.Amount, read from that copy); null where its
+    /// damage from itself is no value of its own (Regret's field) or it deals none.
+    /// </summary>
+    public static string? InHandValueOf(ModelSpec spec) =>
+        spec.Kind != ModelKind.Card ? null
+        : spec.Commands?.FirstOrDefault(command => command.Method == "OnTurnEndInHand")?.Steps.OfType<DamageStep>().FirstOrDefault(damage => damage.FromThisCard)?.Amount is HookVar { Key: var key } ? key
+        : null;
+
     /// <summary>A step's condition holds only for a copy in its owner's hand (HookFact.CopyInHand among the tests that all hold).</summary>
     public static bool WaitsOnCopyInHand(HookValue? when) => when switch
     {

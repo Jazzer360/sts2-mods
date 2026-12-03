@@ -79,7 +79,9 @@ Non-goals:
     onto each copy in hand; its `OnTurnEndInHand` deals that copy's count: read from its code, decision #503, each copy in hand its `TurnEndCard`
     with its own fields, `HookFact.CopyInHand` and `OwnPileCount`, the command run by `SimEngine.CardsActInHand`). A card class is read from its code
     as one (decision #500: `ModelKind.Card`, `HookReader.ReadCard`) where the engine runs that hook for a card (`HookReader.CardListens`): `card == this`
-    the event's card of its class and its owner's (`HookFact.EventIsThisCard`, the drawn profile's `SimDrawCard.Listens`).
+    the event's card of its class and its owner's (`HookFact.EventIsThisCard`, the drawn profile's `SimDrawCard.Listens`). A card whose code overrides
+    no hook (Bad Luck, Beckon: their `OnTurnEndInHand` only, read from their code, decision #505) is no listener; the value its `OnTurnEndInHand`
+    deals is each copy's own, carried as its `TurnEndCard`'s Amount (`ReadModel.InHandValue`).
   - No potion, orb or monster is a listener: no orb class overrides a hook (passives run from `DoTurnEnd`, `OrbQueue`; each orb's own
     Passive, Evoke and values are read from its code and run there: decision #214, `ReadModel.RunOrb`), the
     one potion with combat hooks (Fairy in a Bottle: `ShouldDie`) has no power or relic answering the same hook before it

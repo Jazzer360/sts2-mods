@@ -2746,6 +2746,34 @@
     "Copies": "EachApplication"
   },
   {
+    "Name": "BadLuck",
+    "Kind": "Card",
+    "Hooks": [],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "OnTurnEndInHand",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "HpLoss",
+              "Canonical": 13
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 14
+            },
+            "NoDealer": false,
+            "FromThisCard": true
+          }
+        ]
+      }
+    ]
+  },
+  {
     "Name": "BagOfMarbles",
     "Kind": "Relic",
     "Hooks": [
@@ -3075,6 +3103,34 @@
       }
     ],
     "HelpsOwner": false
+  },
+  {
+    "Name": "Beckon",
+    "Kind": "Card",
+    "Hooks": [],
+    "HelpsOwner": false,
+    "Commands": [
+      {
+        "Method": "OnTurnEndInHand",
+        "Steps": [
+          {
+            "$kind": "DamageStep",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "HpLoss",
+              "Canonical": 6
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 14
+            },
+            "NoDealer": false,
+            "FromThisCard": true
+          }
+        ]
+      }
+    ]
   },
   {
     "Name": "Bellows",

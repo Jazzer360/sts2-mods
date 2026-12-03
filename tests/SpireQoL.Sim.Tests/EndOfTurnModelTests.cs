@@ -231,6 +231,38 @@ public class EndOfTurnModelTests
     }
 
     [Fact]
+    public void BadLuckAndBeckonDealTheirCopysOwnHpLossFromThemselves()
+    {
+        // Bad Luck and Beckon (decision #505: read from their code): OnTurnEndInHand deals base.DynamicVars.HpLoss.BaseValue to its owner, Unblockable |
+        // Unpowered | Move, from itself: each copy's own HpLoss, carried on its TurnEndCard (ReadModel.InHandValue). No hook of theirs: no listener. 13 + 6
+        // through 20 block, in hand order with a Burn's 2 between (blocked): 19 unblockable, the Burn's 2 off the block. A teammate's Beckon is theirs.
+        var badLuck = Assert.IsType<ReadModel>(SimModels.Get(CardId.BadLuck.Name));
+        Assert.True(badLuck.ActsInHand);
+        Assert.False(badLuck.ListensAsACard);
+        Assert.Equal("HpLoss", badLuck.InHandValue);
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 50 } } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 80;
+        state.You.Block = 20;
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.BadLuck.Name, "Bad Luck", Amount: 13) { Source = new SimCard(CardId.BadLuck.Name, SimCardType.Curse) });
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Burn.Name, "Burn", Amount: 2));
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Beckon.Name, "Beckon", Amount: 6) { Source = new SimCard(CardId.Beckon.Name, SimCardType.Status) });
+        var mate = new SimPlayer { Hp = 40, MaxHp = 60, HandCount = 3 };
+        mate.TurnEndCards.Add(new TurnEndCard(CardId.Beckon.Name, "Beckon", Amount: 6));
+        state.Teammates.Add(mate);
+        var outcome = SimEngine.Run(state);
+        Assert.All(outcome.Branches, branch => Assert.Equal(19, branch.UnblockableTaken));
+        Assert.All(outcome.Branches, branch => Assert.Equal(31, branch.You.Hp));
+        Assert.All(outcome.Branches, branch => Assert.Equal(34, branch.Teammates[0].Hp));
+        // A copy's own value, not its class's: a Bad Luck read at 2 deals 2.
+        var other = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 50 } } };
+        other.You.Hp = 50;
+        other.You.MaxHp = 80;
+        other.You.TurnEndCards.Add(new TurnEndCard(CardId.BadLuck.Name, "Bad Luck", Amount: 2));
+        Assert.All(SimEngine.Run(other).Branches, branch => Assert.Equal(48, branch.You.Hp));
+    }
+
+    [Fact]
     public void ARegretThatJoinsTheHandAfterTheCountDealsItsOwn()
     {
         // Each copy keeps its own count (TurnEndCard.Fields), not one by its place: a copy joining the hand after the count (one its BeforeSideTurnEnd never

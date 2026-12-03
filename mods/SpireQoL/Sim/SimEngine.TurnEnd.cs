@@ -11,18 +11,16 @@ public static partial class SimEngine
     {
         /// <summary>Its Damage (Unpowered, Move): blocked.</summary>
         Damage,
-        /// <summary>Its HpLoss (Unblockable, Unpowered, Move).</summary>
-        HpLoss,
     }
 
     /// <summary>
     /// Every card that acts in hand at the end of the turn by the engine's own rule, by class name. A card whose OnTurnEndInHand is read from its code
-    /// (decision #503: Regret's, ReadModel.ActsInHand) acts by its read command instead: <see cref="ActsInHandAtTurnEnd"/> names both, which the adapter reads.
+    /// (decision #503: Regret's, ReadModel.ActsInHand; Bad Luck's and Beckon's, decision #505) acts by its read command instead:
+    /// <see cref="ActsInHandAtTurnEnd"/> names both, which the adapter reads.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, InHand> HandAtTurnEnd = new Dictionary<string, InHand>
     {
         [CardId.Burn.Name] = InHand.Damage, [CardId.Decay.Name] = InHand.Damage, [CardId.Infection.Name] = InHand.Damage, [CardId.Toxic.Name] = InHand.Damage, [CardId.Wither.Name] = InHand.Damage,
-        [CardId.BadLuck.Name] = InHand.HpLoss, [CardId.Beckon.Name] = InHand.HpLoss,
     };
 
     /// <summary>A card class acts in its owner's hand as their turn ends: by the engine's own rule (HandAtTurnEnd), or by its OnTurnEndInHand read (decision #503).</summary>
@@ -40,9 +38,9 @@ public static partial class SimEngine
         for (var i = 0; i < cards.Count; i++)
         {
             var card = cards[i];
-            if (HandAtTurnEnd.TryGetValue(card.Card, out var kind))
+            if (HandAtTurnEnd.ContainsKey(card.Card))
             {
-                var props = kind == InHand.Damage ? SimProps.Unpowered | SimProps.Move : SimProps.Unblockable | SimProps.Unpowered | SimProps.Move;
+                const SimProps props = SimProps.Unpowered | SimProps.Move;
                 // CreatureCmd.Damage of its owner (Burn's): the one path for damage to a player (decision #219). Its dealer is the card's owner (the
                 // command's cardSource.Owner.Creature), and its card the card itself (the command's cardSource: this), as the damage math, the HP-loss
                 // passes and the hit's reactions see it (Buffer asks whether it's Brightest Flame).

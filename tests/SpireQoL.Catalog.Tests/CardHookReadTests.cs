@@ -44,10 +44,36 @@ public class CardHookReadTests
         var midnight = Reading(code, CardId.Midnight.Name);
         Assert.Contains(midnight.Hooks, hook => hook.Hook == "AfterCardExhausted" && hook.Gap == "gap: the engine runs no read card's AfterCardExhausted" && hook.Capability == ReaderCapability.EffectNotRun);
         Assert.False(Reading(code, CardId.DrumOfBattle.Name).Whole);
-        // The cards a branch reads whole with a program to run are the ones the engine runs: Regret (decision #503) and Void.
+        // The cards a branch reads whole with a program to run are the ones the engine runs: Bad Luck and Beckon (decision #505), Regret (decision #503)
+        // and Void.
         var read = HookReader.Cards(code.Assembly.GetTypes()).Select(type => HookReader.ReadCard(type, code.Read)).Where(each => each.Whole && (each.Spec.Hooks.Count > 0 || each.Spec.Commands != null))
             .Select(each => each.Spec.Name).Order(StringComparer.Ordinal);
-        Assert.Equal(new[] { CardId.Regret.Name, CardId.Void.Name }, read);
+        Assert.Equal(new[] { CardId.BadLuck.Name, CardId.Beckon.Name, CardId.Regret.Name, CardId.Void.Name }, read);
+    }
+
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void BadLuckAndBeckonReadWholeAsTheirCopysHpLossFromThemselves(string branch)
+    {
+        // OnTurnEndInHand (HasTurnEndInHandEffect true): Bad Luck's Cmd.Wait(0.25f) (shown only), then both CreatureCmd.Damage(ctx, base.Owner.Creature,
+        // base.DynamicVars.HpLoss.BaseValue, Unblockable | Unpowered | Move, this, null). Decision #505: no hook, so no listener; the HpLoss each copy in hand
+        // carries (ReadModel.InHandValue: TurnEndCard.Amount).
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        foreach (var (card, hpLoss) in new[] { (CardId.BadLuck.Name, 13m), (CardId.Beckon.Name, 6m) })
+        {
+            var reading = Reading(code, card);
+            Assert.True(reading.Whole, string.Join("; ", reading.Gaps));
+            Assert.Empty(reading.Spec.Hooks);
+            var command = Assert.Single(reading.Spec.Commands!);
+            Assert.Equal(ReadModel.TurnEndInHandCommand, command.Method);
+            var damage = Assert.IsType<DamageStep>(Assert.Single(command.Steps));
+            Assert.True(damage.FromThisCard);
+            Assert.Equal(HookTarget.Owner, damage.Target);
+            Assert.Equal(new HookVar("HpLoss") { Canonical = hpLoss }, damage.Amount);
+            Assert.Equal(new HookConstant((int)(SimProps.Unblockable | SimProps.Unpowered | SimProps.Move)), damage.Props);
+            Assert.Equal("HpLoss", ModelSpec.InHandValueOf(reading.Spec));
+        }
     }
 
     [Theory]
