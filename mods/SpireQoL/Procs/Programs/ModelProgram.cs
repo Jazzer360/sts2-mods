@@ -353,6 +353,15 @@ public static class ProgramReader
         new(owner.Name, new Reader(owner, read).Steps(BodyOf(method), depth: 0));
 
     /// <summary>
+    /// A card's hook read with its changes to itself as steps too (decision #524): a method called on itself or a part of it (Pinpoint's
+    /// base.EnergyCost.AddThisTurn(-amount)) an OtherCallStep, a property set on one (Kingly Punch's base.DynamicVars.Damage.BaseValue) an OtherStoreStep,
+    /// each at its place with its condition, its own methods followed the same way. Only for where a card's hook the engine doesn't run acts
+    /// (HookReader.UnknownWhereItActs); a play's own changes stay its own state, read apart.
+    /// </summary>
+    public static ModelProgram ReadWithOwnChanges(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
+        new(owner.Name, new Reader(owner, read) { OwnChanges = true }.Steps(BodyOf(method), depth: 0));
+
+    /// <summary>
     /// A model's constructor (the one taking nothing), as its code runs it: its field initializers' stores (GlassOrb's _passiveVal = 4m), the
     /// fields a new instance starts with.
     /// </summary>
@@ -873,6 +882,9 @@ public static class ProgramReader
         /// <summary>The parameter of a ForEach's lambda being read (its item): a property set on it is a store, "Item." and the property (ItemPrefix).</summary>
         public string? ItemParameter { get; init; }
 
+        /// <summary>A card's changes to itself are steps too (ReadWithOwnChanges, decision #524): a call on itself or a part of it, a property set on one.</summary>
+        public bool OwnChanges { get; init; }
+
         public List<ProgramStep> Steps(MethodBase method, int depth)
         {
             List<CodeOp> ops;
@@ -1238,6 +1250,13 @@ public static class ProgramReader
                 // fight reads (OtherStoresOutsideTheFight: what's shown, the run's records).
                 // A card's play and a potion's use too (decision #434): a step naming the store, what it's on and the value, which the translation reads
                 // (Hidden Gem's, Transfigure's and Soldier's Stew's BaseReplayCount, Monologue's Strength on the power it applied) or makes unknown.
+                // A card's own change, read for where it acts (OwnChanges, decision #524): a property set on itself or a part of it.
+                if (OwnChanges && IsPlayOrUse && IsOtherStore(member) && flow.ReceiverValue(i, arguments: 1) is var ownStoredOn
+                    && (IsOwnPart(ownStoredOn) || OwnVarName(flow.StoreReceiver(i)) != null))
+                {
+                    into.Add(new OtherStoreStep(instruction.Offset, member.DeclaringType + "." + member.Name[4..], ownStoredOn, flow.ArgumentValues(i, member)[0]) { Condition = condition });
+                    continue;
+                }
                 if ((IsHookModel || IsPlayOrUse) && IsOtherStore(member) && flow.ReceiverValue(i, arguments: 1) is var storedOn && storedOn is not NamedValue { Name: "this" }
                     && OwnVarName(flow.StoreReceiver(i)) == null && !IsOwnData(storedOn) && !IsMadeHere(storedOn))
                 {
@@ -1355,7 +1374,7 @@ public static class ProgramReader
                         // Its parameters are what this call passes (MadScience.ExecuteRider(TinkerTimeRider, ...): its tests of rider are tests
                         // of the card's rider). A generic one's type parameters are what this call names (Self-Help Book's SelectAndEnchant<Sharp>).
                         var passed = PassedTo(own.Called, flow.ArgumentValues(i, member));
-                        var inner = new Reader(_card, Instantiated(own.Called, member, _read)).Steps(own.Body, depth + 1).Select(step => Bound(step, passed));
+                        var inner = new Reader(_card, Instantiated(own.Called, member, _read)) { OwnChanges = OwnChanges }.Steps(own.Body, depth + 1).Select(step => Bound(step, passed));
                         into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     }
                     continue;
@@ -1375,7 +1394,7 @@ public static class ProgramReader
                 // own state, as its stores are; on a card the code makes itself (Adaptive Strike's clone), a step too: a cost change on it is read. A
                 // power's own method (The Bomb's SetDamage on the power its PowerCmd.Apply gave) holds its steps as that power's code runs them.
                 if (IsPlayOrUse && instruction.OpCode != OpCodes.Newobj && IsGameChange(member) && flow.ReceiverValue(i, member.ParameterCount) is var calledOn
-                    && !IsOwnPart(calledOn))
+                    && (OwnChanges || !IsOwnPart(calledOn)))
                 {
                     var values = flow.ArgumentValues(i, member);
                     IReadOnlyList<ProgramStep> powerSteps = Array.Empty<ProgramStep>();

@@ -50,8 +50,10 @@ public class CardHookScanTests(ITestOutputHelper output)
         var stale = CardCoverage.CardHooksReviewed.Keys.Where(key => statuses.TryGetValue(key, out var status) ? status != "reviewed" : branch == "beta")
             .Select(key => $"{key}: {statuses.GetValueOrDefault(key) ?? "no such card hook"}").ToList();
         Assert.True(stale.Count == 0, "Reviewed, but not a card hook the engine doesn't run:\n" + string.Join("\n", stale));
-        // The scan sees what it looks for: Void's run, Drum of Battle's reviewed, Midnight's unknown where it acts.
+        // The scan sees what it looks for: Void's run, Drum of Battle's reviewed, Midnight's unknown where it acts. Enthralled's ShouldPlay is run (decision
+        // #524: true wherever an auto-play asks it).
         Assert.Equal("run", statuses["Void.AfterCardDrawn"]);
+        Assert.Equal("run", statuses["Enthralled.ShouldPlay"]);
         Assert.Equal("reviewed", statuses["DrumOfBattle.AfterCardExhausted"]);
         Assert.Equal("unknown where it acts", statuses["Midnight.AfterCardExhausted"]);
     }

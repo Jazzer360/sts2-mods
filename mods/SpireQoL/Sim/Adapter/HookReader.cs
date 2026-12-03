@@ -392,7 +392,8 @@ public static class HookReader
     /// side's turn end's (BeforeSideTurnEnd: Regret's), the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
     /// hooks are followed by an engine rule of their own: Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Make It So's return to your hand,
     /// Procs.ReturnToHand; Howl from Beyond's auto-play as the turn ends, which a read program run beside it would count twice) or unknown where it acts
-    /// (decision #515).
+    /// (decision #515). A ShouldPlay, which the engine asks of every listener, is run where its answer reads without its copy's own facts (decision #524:
+    /// Translation.CardAnswer).
     /// </summary>
     internal static readonly IReadOnlySet<string> CardListens = new HashSet<string>(StringComparer.Ordinal) { "AfterCardDrawn", "BeforeSideTurnEnd" };
 
@@ -424,7 +425,16 @@ public static class HookReader
                 readings.Add(new HookReading(hook.Name, null) { NotRun = Reviewed + review });
                 continue;
             }
-            var why = $"{type.Name}'s {hook.Name} isn't followed ({(gap is { } stopped ? stopped.Text : $"the engine runs no read card's {hook.Name}")})";
+            // Its answer to whether an auto-played card plays (ShouldPlay: the engine asks every listener, a card's too), run where it reads without the
+            // copy's own facts, or answers alike on every way (decision #524: Enthralled's true for every auto-play); else unknown from where it stops.
+            var asked = hook.Name == nameof(HookName.ShouldPlay) && hook.ReturnType.Name == "Boolean";
+            var why = $"{type.Name}'s {hook.Name} isn't followed ({(gap is { } stopped ? stopped.Text : asked ? "it asks its copy's own pile, which the simulator follows by card only in its owner's hand as the turn ends" : $"the engine runs no read card's {hook.Name}")})";
+            if (asked && reader.CardAnswer(hook, why) is { Whole: true } answer)
+            {
+                readings.Add(new HookReading(hook.Name, null));
+                programs.Add(new HookProgram(HookName.ShouldPlay, Array.Empty<HookStep>()) { Returns = answer.Answer });
+                continue;
+            }
             if (UnknownWhereItActs(reader, hook, program, gap, why) is not { } unknown)
             {
                 readings.Add(new HookReading(hook.Name, $"gap: {why}: {NoHookToBeUnknownIn}") { Capability = ReaderCapability.EffectNotRun });
@@ -486,11 +496,14 @@ public static class HookReader
     {
         if (!Enum.TryParse<HookName>(hook.Name, out var name)) return null;
         if (hook.ReturnType.Name == "Boolean")
-            return name == HookName.ShouldPlay ? new HookProgram(name, Array.Empty<HookStep>()) { Returns = new HookUnknown(why) } : null;
+            return name == HookName.ShouldPlay ? new HookProgram(name, Array.Empty<HookStep>()) { Returns = reader.CardAnswer(hook, why).Answer } : null;
         if (!hook.ReturnType.Name.StartsWith("Task", StringComparison.Ordinal)) return null;
         var scope = reader.ChangesOnly(hook);
+        // Where its commands, or its changes to itself (decision #524: a cost of its own, Pinpoint's on its owner's Skill played), would act; else
+        // wherever the hook runs.
         IReadOnlyList<HookValue?> whens = gap == null && read is { Steps.Count: > 0 } && read.Steps.All(step => step.When != null)
             ? read.Steps.Select(step => step.When).Distinct().ToList()
+            : reader.WhereItActs(hook) is { Count: > 0 } acts ? acts.Cast<HookValue?>().ToList()
             : new HookValue?[] { null };
         return new HookProgram(name, whens.Select(when => (HookStep)new UnknownStep(why) { When = when, Scope = scope }).ToList());
     }
@@ -1822,6 +1835,36 @@ public static class HookReader
             }
             if (!Walk(hook, depth: 0)) return UnknownScope.All;
             return costs > 0 && values == 0 ? UnknownScope.Costs : values > 0 && costs == 0 ? UnknownScope.AutoPlays : UnknownScope.All;
+        }
+
+        /// <summary>
+        /// Where a card's hook the engine doesn't run acts (decision #524): its body read with its changes to itself as steps too
+        /// (ProgramReader.ReadWithOwnChanges: Pinpoint's base.EnergyCost.AddThisTurn(-1) through its ReduceCostBy, on its owner's Skill played), each step's
+        /// condition translated as a hook's are. Null where it acts wherever the hook runs, or where that can't be told: a step with no condition, a step
+        /// the reader can't follow, no step at all (what it changes is then out of its code's sight), a test the translation doesn't read.
+        /// </summary>
+        internal IReadOnlyList<HookValue>? WhereItActs(MethodInfo hook)
+        {
+            _hook = hook.Name;
+            try
+            {
+                var program = ProgramReader.ReadWithOwnChanges(_type, hook, _read);
+                if (program.Steps.Count == 0 || program.Unknowns.Any()) return null;
+                _stores = program.All().OfType<StoreStep>().ToList();
+                _body = program;
+                var whens = new List<HookValue>();
+                foreach (var step in program.Steps)
+                {
+                    if (Condition(step.Condition) is not { } when) return null;
+                    if (when is HookConstant { Value: 0m }) continue;
+                    if (!whens.Contains(when)) whens.Add(when);
+                }
+                return whens;
+            }
+            catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException)
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -3996,6 +4039,18 @@ public static class HookReader
                 case QueryValue { Of: NamedValue { Name: "this" }, IsProperty: false, Name: var ownMethod, Arguments: var methodArguments, Type: var methodClass } when methodClass == _type.Name
                     && OwnStaticTest(ownMethod, methodArguments, isStatic: false) is { } ownReturned:
                     return Test(ownReturned);
+                // ShouldPlay asked for an auto-play (autoPlayType != AutoPlayType.None: Enthralled's, decision #524): the simulator asks it only where
+                // CardCmd.AutoPlay does (SimEngine.ShouldPlay), whose type is Default or SlyDiscard, never None (Hook.ShouldPlay's None is CardModel.CanPlay's,
+                // a play from the hand, which no simulation asks).
+                case ParameterValue { Name: "autoPlayType" } or NamedValue { Name: "autoPlayType" } when _hook == nameof(HookName.ShouldPlay):
+                    return new HookConstant(1m);
+                // A card's own pile tested as there, or as a fight's pile (Melancholy's base.Pile?.IsCombatPile, decision #524): a card is a listener only from
+                // its owner's fight piles (CombatState.IterateHookListeners: PlayerCombatState.AllPiles, the hand, draw, discard, exhaust and play piles,
+                // every one a fight's: PileType.IsCombatPile).
+                case QueryValue { Name: "Pile", Of: NamedValue { Name: "this" } } when _kind == ModelKind.Card:
+                    return new HookConstant(1m);
+                case QueryValue { Name: "IsCombatPile", Of: { } combatPileOf } when _kind == ModelKind.Card && Unstored(combatPileOf) is QueryValue { Name: "Pile", Of: NamedValue { Name: "this" } }:
+                    return new HookConstant(1m);
                 // The fight is over or ending (CombatManager.Instance.IsOverOrEnding: Doom's turn-end kill waits on it not being).
                 case QueryValue { Type: "CombatManager", Name: "IsOverOrEnding" }:
                     return new HookFactValue(HookFact.FightEnding);
@@ -5345,6 +5400,42 @@ public static class HookReader
             if (ways.Ways.Count == 0) throw new Gap(ReaderCapability.ValueNotFollowed, "gap: no return read");
             return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m),
                 Unstored(way.Value) is ConstantValue ? Value(way.Value) : Test(way.Value))).ToList());
+        }
+
+        /// <summary>
+        /// A card's true-or-false hook the engine asks of a card listener (ShouldPlay, decision #524), read way by way as TestWays reads them. Run (Whole)
+        /// where every way reads and they all answer the same constant, whatever the copy's own facts (the code's ways are every way to a return, so one
+        /// holds: Enthralled's ShouldPlay is true wherever an auto-play asks it), or none asks the copy's own facts. Else unknown only from its first way
+        /// that doesn't read or asks the copy's own facts (its pile: Normality's in its owner's hand; one listener answers for every copy of its class,
+        /// followed by copy only in its owner's hand as the turn ends, decision #503): each way before it, the first that holds, then unknown where none of
+        /// them does (Normality's is true for another player's card); unknown wherever it's asked where its first way stops.
+        /// </summary>
+        internal (HookValue Answer, bool Whole) CardAnswer(MethodInfo hook, string why)
+        {
+            _hook = hook.Name;
+            var read = new List<HookWay>();
+            var whole = true;
+            try
+            {
+                foreach (var (when, value) in ProgramReader.ReadReturnedWays(_type, hook, _read).Ways)
+                {
+                    try { read.Add(new HookWay(Condition(when) ?? new HookConstant(1m), Unstored(value) is ConstantValue ? Value(value) : Test(value))); }
+                    catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException) { whole = false; break; }
+                }
+            }
+            catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException) { read.Clear(); whole = false; }
+            static bool AsksTheCopy(HookWay way) => ModelSpec.ReadsTheCopy(new HookProgram(HookName.ShouldPlay, Array.Empty<HookStep>()) { Returns = new HookWays(new[] { way }) });
+            if (whole && read.Count > 0)
+            {
+                var answered = Pruned(new HookWays(read));
+                if (answered is HookConstant || answered is HookWays { Ways: [{ Value: HookConstant first }, ..] } alike && alike.Ways.All(way => first.Equals(way.Value)))
+                    return (answered as HookConstant ?? ((HookWays)answered).Ways[0].Value, true);
+                if (!read.Any(AsksTheCopy)) return (answered, true);
+            }
+            var kept = read.TakeWhile(way => !AsksTheCopy(way)).ToList();
+            if (kept.Count == 0) return (new HookUnknown(why), false);
+            kept.Add(new HookWay(new HookConstant(1m), new HookUnknown(why)));
+            return (Pruned(new HookWays(kept)), false);
         }
 
         /// <summary>

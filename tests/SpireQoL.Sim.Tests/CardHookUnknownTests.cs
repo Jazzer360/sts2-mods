@@ -6,7 +6,8 @@ namespace SpireQoL.Sim.Tests;
 /// A card's own hook the engine doesn't run, neither reviewed, is unknown where it acts (decision #515), on the game's classes as read (read-models.json):
 /// Midnight's AfterCardExhausted changes only card costs, so a cost read after an exhaust is unknown (SimState.CostsUnknown, with why); Kingly Punch's
 /// AfterCardDrawn changes only its own values, so an auto-play from the hand after a draw is (SimState.AutoPlaysUnknown); Normality's ShouldPlay doesn't
-/// read, so an auto-play's ask is (HookUnknown). Where it doesn't act, nothing changes.
+/// read, so an auto-play's ask is (HookUnknown). Where it doesn't act, nothing changes: each only where its code's own condition holds (decision #524:
+/// Pinpoint's on its owner's Skill, Kingly Punch's on its own draw), and Enthralled's ShouldPlay, true for every auto-play, run.
 /// </summary>
 public class CardHookUnknownTests
 {
@@ -56,20 +57,86 @@ public class CardHookUnknownTests
         Assert.Equal(1, SimEngine.HandCost(Assert.Single(Played(Board(card: null), Event(CardEvent.Exhausted))), Who.You, exhausted.You.AutoHand![0]));
     }
 
-    [Fact]
-    public void KinglyPunchsDamageAfterADrawLeavesAnAutoPlayUnknown()
+    /// <summary><paramref name="card"/>'s board whose draw pile holds only a copy of it (a drawn profile naming its class, as the adapter reads one).</summary>
+    private static SimState DrawsItself(CardId card)
     {
-        Assert.IsType<ReadModel>(SimModels.Get(CardId.KinglyPunch.Name));
-        Assert.All(Played(Board(CardId.KinglyPunch), Event(CardEvent.Drawn)), branch => Assert.True(branch.AutoPlaysUnknown));
-        Assert.All(Played(Board(card: null), Event(CardEvent.Drawn)), branch => Assert.False(branch.AutoPlaysUnknown));
-        // An auto-play from your hand after it is unknown.
-        var state = Board(CardId.KinglyPunch);
-        state.You.Stampede = 1;
-        Assert.True(SimEngine.Run(state, Event(CardEvent.Drawn)).AnyUnmodelled);
+        var state = Board(card);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard(card.Name) { Type = SimCardType.Attack, Listens = card.Name }, Count: 1) } };
+        return state;
     }
 
     [Fact]
-    public void NormalitysAnswerToAnAutoPlayIsUnknown()
+    public void KinglyPunchsDamageAfterItsOwnDrawLeavesAnAutoPlayUnknown()
+    {
+        // Decision #524: its AfterCardDrawn acts only where the card drawn is itself (card == this), so another card's draw leaves nothing unknown.
+        Assert.IsType<ReadModel>(SimModels.Get(CardId.KinglyPunch.Name));
+        Assert.All(Played(DrawsItself(CardId.KinglyPunch), Event(CardEvent.Drawn)), branch => Assert.True(branch.AutoPlaysUnknown));
+        Assert.All(Played(Board(CardId.KinglyPunch), Event(CardEvent.Drawn)), branch => Assert.False(branch.AutoPlaysUnknown));
+        Assert.All(Played(Board(card: null), Event(CardEvent.Drawn)), branch => Assert.False(branch.AutoPlaysUnknown));
+        // An auto-play from your hand after it is unknown; after another card's draw it's known.
+        var state = DrawsItself(CardId.KinglyPunch);
+        state.You.Stampede = 1;
+        Assert.True(SimEngine.Run(state, Event(CardEvent.Drawn)).AnyUnmodelled);
+        var other = Board(CardId.KinglyPunch);
+        other.You.Stampede = 1;
+        Assert.False(SimEngine.Run(other, Event(CardEvent.Drawn)).AnyUnmodelled);
+    }
+
+    [Fact]
+    public void KinglyKicksCostIsUnknownOnlyAfterItsOwnDraw()
+    {
+        // Its AfterCardDrawn: base.EnergyCost.AddThisCombat(-1) if card == this (decision #524).
+        Assert.Contains("KinglyKick's AfterCardDrawn isn't followed", Assert.Single(Played(DrawsItself(CardId.KinglyKick), Event(CardEvent.Drawn))).CostsUnknown);
+        Assert.Null(Assert.Single(Played(Board(CardId.KinglyKick), Event(CardEvent.Drawn))).CostsUnknown);
+    }
+
+    /// <summary>A play of yours (or a teammate's) of a card of <paramref name="type"/>, Ethereal or not, that changes nothing else.</summary>
+    private static SimPlay PlayOf(SimCardType type, bool ethereal = false, int owner = Who.You) => new()
+    {
+        Name = type.ToString(), HandCard = 21, HandDelta = -1, TargetId = Who.None,
+        Card = new SimCardPlay(new SimCard(type.ToString(), type) { Ethereal = ethereal }, owner, Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+    };
+
+    [Fact]
+    public void PinpointsCostIsUnknownOnlyAfterItsOwnersSkill()
+    {
+        // AfterCardPlayed: ReduceCostBy(1) if cardPlay.Card.Owner == base.Owner and its Type is Skill (decision #524); before, after any card played.
+        Assert.Contains("Pinpoint's AfterCardPlayed isn't followed", Assert.Single(Played(Board(CardId.Pinpoint), PlayOf(SimCardType.Skill))).CostsUnknown);
+        Assert.Null(Assert.Single(Played(Board(CardId.Pinpoint), PlayOf(SimCardType.Attack))).CostsUnknown);
+        Assert.Null(Assert.Single(Played(Board(CardId.Pinpoint), PlayOf(SimCardType.Power))).CostsUnknown);
+    }
+
+    [Fact]
+    public void StompsCostIsUnknownOnlyAsItsOwnersAttackStarts()
+    {
+        // BeforeCardPlayed: ReduceCostBy(1) if cardPlay.Card.Owner == base.Owner and its Type is Attack (decision #524).
+        Assert.Contains("Stomp's BeforeCardPlayed isn't followed", Assert.Single(Played(Board(CardId.Stomp), PlayOf(SimCardType.Attack))).CostsUnknown);
+        Assert.Null(Assert.Single(Played(Board(CardId.Stomp), PlayOf(SimCardType.Skill))).CostsUnknown);
+    }
+
+    [Fact]
+    public void BansheesCrysCostIsUnknownOnlyAfterItsOwnersEtherealCard()
+    {
+        // AfterCardPlayed: AddThisCombat(-Energy) if cardPlay.Card.Owner == base.Owner and its Keywords hold Ethereal (decision #524).
+        Assert.Contains("BansheesCry's AfterCardPlayed isn't followed", Assert.Single(Played(Board(CardId.BansheesCry), PlayOf(SimCardType.Skill, ethereal: true))).CostsUnknown);
+        Assert.Null(Assert.Single(Played(Board(CardId.BansheesCry), PlayOf(SimCardType.Skill))).CostsUnknown);
+    }
+
+    [Fact]
+    public void RocketPunchsCostIsUnknownOnlyAfterAStatusItsOwnerMakes()
+    {
+        // AfterCardGeneratedForCombat: AddUntilPlayed(-1) if creator == base.Owner, card.Owner == base.Owner and card.Type == Status (decision #524).
+        SimPlay Makes(SimCardType type) => new()
+        {
+            Name = "makes", HandCard = 7, HandDelta = 0,
+            Body = { new CardEventAction(CardEvent.Generated, Count: 1) { JoinsHand = true, Card = new SimCard("Made", type), MadeCard = "Made" } },
+        };
+        Assert.Contains("RocketPunch's AfterCardGeneratedForCombat isn't followed", Assert.Single(Played(Board(CardId.RocketPunch), Makes(SimCardType.Status))).CostsUnknown);
+        Assert.Null(Assert.Single(Played(Board(CardId.RocketPunch), Makes(SimCardType.Attack))).CostsUnknown);
+    }
+
+    [Fact]
+    public void NormalitysAnswerToAnAutoPlayOfItsOwnersCardIsUnknown()
     {
         Assert.IsType<ReadModel>(SimModels.Get(CardId.Normality.Name));
         var state = Board(CardId.Normality);
@@ -79,6 +146,28 @@ public class CardHookUnknownTests
         var plain = Board(card: null);
         plain.You.Stampede = 1;
         Assert.False(SimEngine.Run(plain).AnyUnmodelled);
+        // Decision #524: another player's card plays (card.Owner != base.Owner: true), whatever its pile; asked of its owner's card, unknown.
+        var normality = SimModels.Get(CardId.Normality.Name)!;
+        var asked = Board(CardId.Normality);
+        Assert.True(normality.ShouldPlay(asked, Who.You, PlayOf(SimCardType.Attack, owner: Who.Teammate(0)).Card!));
+        Assert.Null(asked.Unmodelled);
+        Assert.True(normality.ShouldPlay(asked, Who.You, PlayOf(SimCardType.Attack).Card!));
+        Assert.Contains("Normality's ShouldPlay isn't followed", asked.Unmodelled);
+    }
+
+    [Fact]
+    public void EnthralledLetsEveryAutoPlayPlay()
+    {
+        // Its ShouldPlay is false only for a play from the hand (autoPlayType None: CardModel.CanPlay's), never asked by an auto-play (decision #524): run, true.
+        var state = Board(CardId.Enthralled);
+        state.You.Stampede = 1;
+        var run = SimEngine.Run(state);
+        Assert.False(run.AnyUnmodelled);
+        var plain = Board(card: null);
+        plain.You.Stampede = 1;
+        static IEnumerable<string> Outcomes(SimOutcome branches) =>
+            branches.Branches.Select(branch => $"{branch.You.Hp}/{branch.Enemies[0].Hp}/{branch.You.Block}").OrderBy(outcome => outcome, StringComparer.Ordinal);
+        Assert.Equal(Outcomes(SimEngine.Run(plain)), Outcomes(run));
     }
 
     [Fact]

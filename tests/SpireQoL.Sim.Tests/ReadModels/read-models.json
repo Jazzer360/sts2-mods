@@ -2869,7 +2869,27 @@
           {
             "$kind": "UnknownStep",
             "Why": "BansheesCry\u0027s AfterCardPlayed isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))",
-            "Scope": "Costs"
+            "Scope": "Costs",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "BansheesCry.AfterCardPlayed:0011",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "PlayIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "BansheesCry.AfterCardPlayed:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CardEthereal"
+                }
+              }
+            }
           }
         ]
       }
@@ -15877,8 +15897,8 @@
         "Hook": "ShouldPlay",
         "Steps": [],
         "Returns": {
-          "$kind": "HookUnknown",
-          "Why": "Enthralled\u0027s ShouldPlay isn\u0027t followed (gap: tests this._owner())"
+          "$kind": "HookConstant",
+          "Value": 1
         }
       }
     ],
@@ -27343,7 +27363,15 @@
           {
             "$kind": "UnknownStep",
             "Why": "KinglyKick\u0027s AfterCardDrawn isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))",
-            "Scope": "Costs"
+            "Scope": "Costs",
+            "When": {
+              "$kind": "HookTest",
+              "At": "KinglyKick.AfterCardDrawn:0002",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsThisCard"
+              }
+            }
           }
         ]
       }
@@ -27360,7 +27388,15 @@
           {
             "$kind": "UnknownStep",
             "Why": "KinglyPunch\u0027s AfterCardDrawn isn\u0027t followed (gap: sets DynamicVar.BaseValue where the reader reads no store)",
-            "Scope": "AutoPlays"
+            "Scope": "AutoPlays",
+            "When": {
+              "$kind": "HookTest",
+              "At": "KinglyPunch.AfterCardDrawn:0002",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsThisCard"
+              }
+            }
           }
         ]
       }
@@ -32050,7 +32086,18 @@
           {
             "$kind": "UnknownStep",
             "Why": "Melancholy\u0027s AfterDeath isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))",
-            "Scope": "Costs"
+            "Scope": "Costs",
+            "When": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "Melancholy.AfterDeath:0002",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "RemovalPrevented"
+                }
+              }
+            }
           }
         ]
       }
@@ -36619,8 +36666,36 @@
         "Hook": "ShouldPlay",
         "Steps": [],
         "Returns": {
-          "$kind": "HookUnknown",
-          "Why": "Normality\u0027s ShouldPlay isn\u0027t followed (gap: tests this._owner())"
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "Normality.ShouldPlay:000C",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookUnknown",
+                "Why": "Normality\u0027s ShouldPlay isn\u0027t followed (it asks its copy\u0027s own pile, which the simulator follows by card only in its owner\u0027s hand as the turn ends)"
+              }
+            }
+          ]
         }
       }
     ],
@@ -43422,7 +43497,35 @@
           {
             "$kind": "UnknownStep",
             "Why": "Pinpoint\u0027s AfterCardPlayed isn\u0027t followed (the engine runs no read card\u0027s AfterCardPlayed)",
-            "Scope": "Costs"
+            "Scope": "Costs",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Pinpoint.AfterCardPlayed:0011",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "PlayIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "Pinpoint.AfterCardPlayed:0025",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardType"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 2
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -50460,7 +50563,47 @@
           {
             "$kind": "UnknownStep",
             "Why": "RocketPunch\u0027s AfterCardGeneratedForCombat isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddUntilPlayed))",
-            "Scope": "Costs"
+            "Scope": "Costs",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "RocketPunch.AfterCardGeneratedForCombat:0007",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "RocketPunch.AfterCardGeneratedForCombat:001B",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "RocketPunch.AfterCardGeneratedForCombat:002A",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardType"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 4
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -55206,7 +55349,35 @@
           {
             "$kind": "UnknownStep",
             "Why": "Stomp\u0027s BeforeCardPlayed isn\u0027t followed (the engine runs no read card\u0027s BeforeCardPlayed)",
-            "Scope": "Costs"
+            "Scope": "Costs",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Stomp.BeforeCardPlayed:0011",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "PlayIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "Stomp.BeforeCardPlayed:0025",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardType"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
           }
         ]
       }
