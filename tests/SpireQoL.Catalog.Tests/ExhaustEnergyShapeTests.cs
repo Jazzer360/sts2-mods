@@ -39,6 +39,59 @@ public class ExhaustEnergyShapeTests
         foreach (var name in shapes.Keys) Assert.True(CardEnergy.Rules.ContainsKey(name), $"{name} gains energy as it's exhausted with no CardEnergy rule");
     }
 
+    /// <summary>The ways Drum of Battle's loop is changed below: as the game has it, its counter starting at 1, going up by 2, or compared with &lt;=.</summary>
+    public static TheoryData<string, string> LoopChanges => new()
+    {
+        { "beta", "none" }, { "beta", "start" }, { "beta", "step" }, { "beta", "compare" },
+        { "main", "none" }, { "main", "start" }, { "main", "step" }, { "main", "compare" },
+    };
+
+    [Theory]
+    [MemberData(nameof(LoopChanges))]
+    public void DrumOfBattlesWholeLoopIsRead(string branch, string change)
+    {
+        // Decision #539: its loop's counter's start (0), its step (+1) and its test (< playCount) are each read from the code; a patch that changes any of
+        // them reads as unknown, never as once a play. Its own code changed one instruction at a time stands for such a patch.
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        var drum = code.Cards().Single(card => card.Name == CardId.DrumOfBattle.Name);
+        var body = ProgramReader.Body(drum, "AfterCardExhausted")!;
+        List<CodeOp> Read(MethodBase method)
+        {
+            var ops = code.Read(method);
+            if (method != body || change == "none") return ops;
+            ops = ops.ToList();
+            var test = ops.FindLastIndex(instruction => instruction.OpCode == OpCodes.Blt || instruction.OpCode == OpCodes.Blt_S);
+            Assert.True(test > 3, "no jump back on i < playCount");
+            var counter = ops[test - 3].Member!.Name;
+            int Store(long value) => ops.FindIndex(instruction => instruction.OpCode == OpCodes.Stfld && instruction.Member?.Name == counter
+                && ops[ops.IndexOf(instruction) - 1].Integer == value && ops[ops.IndexOf(instruction) - 1].OpCode.Name!.StartsWith("ldc", StringComparison.Ordinal));
+            switch (change)
+            {
+                case "start":
+                    var start = Store(0) - 1;
+                    ops[start] = new CodeOp(ops[start].Offset, OpCodes.Ldc_I4_1) { Integer = 1 };
+                    break;
+                case "step":
+                    var step = ops.FindIndex(instruction => instruction.OpCode == OpCodes.Add && ops[ops.IndexOf(instruction) + 1].Member?.Name == counter) - 1;
+                    Assert.Equal(1, ops[step].Integer);
+                    ops[step] = new CodeOp(ops[step].Offset, OpCodes.Ldc_I4_2) { Integer = 2 };
+                    break;
+                default:
+                    ops[test] = new CodeOp(ops[test].Offset, OpCodes.Ble) { Targets = ops[test].Targets };
+                    break;
+            }
+            return ops;
+        }
+        var shape = CardEnergy.ExhaustTimesOf(drum, Read);
+        Assert.True((change == "none" ? SimExhaustTimes.PlayCount : SimExhaustTimes.Unread) == shape.Times, shape.Text);
+        if (change == "none")
+        {
+            var loop = Assert.IsType<LoopStep>(Assert.Single(ProgramReader.Read(drum, code.Read, "AfterCardExhausted").Steps));
+            Assert.Equal("from 0 by 1", loop.Counter?.ToString());
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Branches))]
     public void GeneratePlayCountIsTheEnchantedReplaysPlusOneThenTheModifyPassThenTheAfterPass(string branch)

@@ -104,7 +104,25 @@ public sealed record LoopStep(int Offset, string Over, IReadOnlyList<ProgramStep
     /// <summary>What a foreach goes over, as a value (the hand's cards, a filter of them, a pick's result); null for other loops.</summary>
     public ProgramValue? Items { get; init; }
 
+    /// <summary>
+    /// The counter its jump back compares (for (i = 0; i &lt; n; i++): decision #539), its start and its step as the code has them; null for a loop that
+    /// tests none (a foreach).
+    /// </summary>
+    public LoopCounter? Counter { get; init; }
+
     public override string ToString() => (Over == "?" && While != null ? $"loop while {While}" : $"loop over {Over}") + $" [{string.Join(", ", Body)}]" + When;
+}
+
+/// <summary>
+/// A counter loop's counter (decision #539): the value it's set to as the loop is entered and the constant each round adds to it, each an
+/// <see cref="UnknownValue"/> where the code does anything else with it.
+/// </summary>
+public sealed record LoopCounter(ProgramValue Start, ProgramValue Step)
+{
+    /// <summary>It starts at 0 and goes up by one each round: a loop that compares it with n goes round n times.</summary>
+    public bool CountsFromZeroByOne => Start is ConstantValue { Value: 0 } && Step is ConstantValue { Value: 1 };
+
+    public override string ToString() => $"from {Start} by {Step}";
 }
 
 /// <summary>
@@ -1053,7 +1071,7 @@ public static class ProgramReader
                         Parse(flow, i, loopEnd, body, entry, depth);
                         if (body.Count > 0)
                             into.Add(new LoopStep(instruction.Offset, flow.LoopOver(i, loopEnd), body)
-                                { Condition = Relative(entry, outer), While = flow.While(i, loopEnd), Items = flow.LoopItems(i) });
+                                { Condition = Relative(entry, outer), While = flow.While(i, loopEnd), Items = flow.LoopItems(i), Counter = flow.Counter(i, loopEnd) });
                     }
                     i = loopEnd;
                     continue;
@@ -2107,6 +2125,66 @@ public static class ProgramReader
             if (Ops[end].OpCode.FlowControl != FlowControl.Cond_Branch || ReachedAt(end) is not { } path) return null;
             var round = path.And(Taken(end)).Without(LoopEntry(start));
             return round.IsAlways ? null : round;
+        }
+
+        /// <summary>
+        /// The counter of a loop whose jump back compares one (for (i = 0; i &lt; n; i++): decision #539): the local or field the test's left side loads,
+        /// the value stored in it as the loop is entered, and what each round adds to it. Null where the jump back isn't a comparison (a foreach's MoveNext)
+        /// or its left side loads no local or field. A part of any other shape is unknown: more than one store inside the loop, one not of a constant added
+        /// to the counter itself, one in a loop inside it or not made on every round, or no store before the loop.
+        /// </summary>
+        public LoopCounter? Counter(int start, int end)
+        {
+            var test = Ops[end];
+            var name = test.OpCode.Name!;
+            if (test.OpCode.FlowControl != FlowControl.Cond_Branch || name.StartsWith("brtrue", StringComparison.Ordinal) || name.StartsWith("brfalse", StringComparison.Ordinal)
+                || name.StartsWith("switch", StringComparison.Ordinal))
+                return null;
+            if (CodeDecoder.Producer(Ops, end, depth: 1, stop: at => _noise[at]) is not { } load) return null;
+            var counter = Ops[load];
+            var loadName = counter.OpCode.Name!;
+            Func<int, bool> isStore;
+            if (counter.OpCode == OpCodes.Ldfld && counter.Member is { Kind: CodeMemberKind.Field } field)
+                isStore = index => Ops[index].OpCode == OpCodes.Stfld && Ops[index].Member?.Name == field.Name;
+            else if (loadName.StartsWith("ldloc", StringComparison.Ordinal) && !loadName.StartsWith("ldloca", StringComparison.Ordinal))
+                isStore = index => Ops[index].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal) && Ops[index].Slot == counter.Slot;
+            else
+                return null;
+            var inside = new List<int>();
+            for (var i = start; i <= end; i++)
+                if (isStore(i)) inside.Add(i);
+            ProgramValue step = inside is [var only] && Added(only, start, end) is { } added ? new ConstantValue(added) : new UnknownValue("what a loop's counter goes up by");
+            ProgramValue first = LastStored(isStore, start - 1, depth: 0) switch
+            {
+                StoredValue stored => stored.Value,
+                { } value => value,
+                null => new UnknownValue("what a loop's counter starts at"),
+            };
+            return new LoopCounter(first, step);
+        }
+
+        /// <summary>
+        /// The constant the store at <paramref name="store"/> adds to what it stores to (i = i + 1, through a temporary local as an async method keeps it:
+        /// ldfld i; stloc t; ldarg.0; ldloc t; ldc 1; add; stfld i), made on every round of the loop [<paramref name="start"/>, <paramref name="end"/>] and
+        /// in no loop inside it; null for any other store.
+        /// </summary>
+        private long? Added(int store, int start, int end)
+        {
+            if (store < 3 || Ops[store - 1].OpCode != OpCodes.Add || Ops[store - 2].Integer is not { } constant || !Ops[store - 2].OpCode.Name!.StartsWith("ldc", StringComparison.Ordinal))
+                return null;
+            if (_loopEnds.Any(inner => start < inner.Key && inner.Key <= store && store <= inner.Value)) return null;
+            if (store >= _reached.Length || _reached[store] is not { } reached || LoopEntry(start) is not { } entry || !reached.Without(entry).IsAlways) return null;
+            if (CodeDecoder.Producer(Ops, store - 1, depth: 1, stop: at => _noise[at]) is not { } read) return null;
+            // A temporary the compiler keeps the counter in for the add (stloc t just before; ldloc t): what was stored in it.
+            if (Ops[read].OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && !ReadsWhatIsStored(read, store))
+            {
+                var kept = Enumerable.Range(start, read - start).LastOrDefault(index => Ops[index].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal) && Ops[index].Slot == Ops[read].Slot, -1);
+                if (kept < 0 || Enumerable.Range(kept, read - kept).Any(index => Ops[index].IsBranch || _jumpsTo.ContainsKey(index + 1))
+                    || CodeDecoder.Producer(Ops, kept, depth: 0, stop: at => _noise[at]) is not { } held)
+                    return null;
+                read = held;
+            }
+            return ReadsWhatIsStored(read, store) ? constant : null;
         }
 
         /// <summary>

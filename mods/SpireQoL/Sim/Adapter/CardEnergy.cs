@@ -50,11 +50,12 @@ internal static class CardEnergy
     /// <summary>
     /// How many times the card's own AfterCardExhausted gains its energy (decision #536), read from its code (beta's in the game, either branch's in
     /// the tests), never assumed:
-    /// - one PlayerCmd.GainEnergy alone in a loop, the loop going round while a counter is below what its own CardModel.GeneratePlayCount(.., null) gave
-    ///   (Drum of Battle's for (i = 0; i &lt; playCount; i++)): <see cref="SimExhaustTimes.PlayCount"/>, its energy once for each play that count gives;
+    /// - one PlayerCmd.GainEnergy alone in a loop, the loop going round while a counter is below what its own CardModel.GeneratePlayCount(.., null) gave,
+    ///   the counter set to 0 as the loop starts and going up by one each round (Drum of Battle's for (i = 0; i &lt; playCount; i++), each part read from
+    ///   the code: decision #539, LoopStep.Counter): <see cref="SimExhaustTimes.PlayCount"/>, its energy once for each play that count gives;
     /// - one GainEnergy outside any loop, and no GeneratePlayCount: <see cref="SimExhaustTimes.Once"/>;
-    /// - any other shape: <see cref="SimExhaustTimes.Unread"/>, with what was read (the engine's gain is unknown there).
-    /// The loop's counter is read as starting at 0 and going up by one (the reader names what it's tested against, not how it starts).
+    /// - any other shape (a counter starting elsewhere, going up by another step, compared otherwise): <see cref="SimExhaustTimes.Unread"/>, with what
+    ///   was read (the engine's gain is unknown there).
     /// </summary>
     internal static ExhaustShape ExhaustTimesOf(Type cardType, Func<MethodBase, List<CodeOp>> read)
     {
@@ -64,12 +65,13 @@ internal static class CardEnergy
             : 0;
         var gains = program.Commands.Where(command => command.Command.FullName == "PlayerCmd.GainEnergy").ToList();
         static bool IsPlayCount(ProgramValue value) => value.Parts().Any(part => part is ResultValue { Command: "CardModel." + PlayCountMethod, Arguments: [_, NullValue] });
-        if (gains.Count == 1 && asks == 1 && program.Steps is [LoopStep { Body: [CommandStep only] } loop] && only == gains[0]
+        if (gains.Count == 1 && asks == 1 && program.Steps is [LoopStep { Body: [CommandStep only], Counter.CountsFromZeroByOne: true } loop] && only == gains[0]
             && loop.While?.Terms is [[{ Holds: true, Test: CompareValue { Op: Comparison.Less } below }]] && IsPlayCount(below.Right) && !IsPlayCount(below.Left))
             return new ExhaustShape(SimExhaustTimes.PlayCount, $"its energy once for each play its own {PlayCountMethod}(CombatState, null) gives as it's exhausted");
         if (gains.Count == 1 && asks == 0 && program.Steps.Contains(gains[0]))
             return new ExhaustShape(SimExhaustTimes.Once, "its energy once as it's exhausted");
-        return new ExhaustShape(SimExhaustTimes.Unread, $"its energy gain read as neither once nor once for each play its own {PlayCountMethod} gives: {program}");
+        return new ExhaustShape(SimExhaustTimes.Unread, $"its energy gain read as neither once nor once for each play its own {PlayCountMethod} gives: {program}"
+            + string.Concat(program.Steps.OfType<LoopStep>().Select(loop => $"; its loop's counter {loop.Counter?.ToString() ?? "not read"}")));
     }
 
     private static readonly Dictionary<Type, ExhaustShape> Shapes = new();
