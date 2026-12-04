@@ -3528,6 +3528,19 @@ public sealed class ReadModel : SimModel
                     return args.State.DrawnCard?.Listens == own ? 1m : 0m;
                 };
             }
+            case HookFact.SourceIsThisCard:
+            {
+                // The card a damage or block comes from is this card (decision #537: Wah Hammer's cardSource == this): of its class, its card play its owner's.
+                // One listener per class answers for each copy, as each copy's own test holds for one. A card whose class only a roll or a pick knows is unknown.
+                var own = Name;
+                return (in HookArgs args) =>
+                {
+                    var (card, play) = args.Damage is { } damage ? (damage.Card, damage.Play) : args.Block is { } block ? (block.Card, block.Play) : (null, null);
+                    if (card is { RandomClass: true }) args.State.Unmodelled ??= $"{own} tests whether a damage's card made at random is its own";
+                    if (card is { Picked: true }) args.State.Unmodelled ??= PickedClassUnread;
+                    return card?.Name == own && play?.Owner == args.Owner ? 1m : 0m;
+                };
+            }
             // A card's own copy in its owner's hand (decision #503): the run is one copy's of the cards acting in that hand as the turn ends (RunHandCopies,
             // RunInHand: HookArgs.Copy, its place there from 1); a run for no copy (0) is for the ones elsewhere.
             case HookFact.CopyInHand: return (in HookArgs args) => HandCopy(in args) != null ? 1m : 0m;

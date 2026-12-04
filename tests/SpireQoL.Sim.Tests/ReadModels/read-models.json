@@ -75478,6 +75478,92 @@
     "HelpsOwner": false
   },
   {
+    "Name": "WahHammer",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "ModifyDamageMultiplicative",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "WahHammer.ModifyDamageMultiplicative:0003",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SourceIsThisCard"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "WahHammer.ModifyDamageMultiplicative:000C",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureThere",
+                    "Creature": {
+                      "Who": "Target",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "WahHammer.ModifyDamageMultiplicative:001A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHasPower",
+                    "Of": "ImpaledPower",
+                    "Creature": {
+                      "Who": "Target",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 2
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "WeakPower",
     "Kind": "Power",
     "Hooks": [

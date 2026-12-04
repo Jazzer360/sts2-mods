@@ -162,8 +162,6 @@ internal static class CardCoverage
         ["MakeItSo.AfterCardPlayedLate"] = "back to your hand on every third Skill of yours this turn: the engine's own rule (Procs.ReturnToHand: its return tab and your hand size after)",
         ["RightHandHand.AfterCardPlayedLate"] = "back to your hand from your discard pile on a card of yours whose energy value is 2 or more: the engine's own rule (Procs.ReturnToHand)",
         ["WhistlingArrows.AfterArrowShot"] = "back to your hand from your discard pile when you shoot an arrow: the engine's own rule (Procs.ReturnToHand)",
-        // ModifyDamageMultiplicative: 2 where cardSource == this and the target has Impaled, else 1.
-        ["WahHammer.ModifyDamageMultiplicative"] = "its own damage doubled on an Impaled target (cardSource == this): a term of a listener with no model, captured with its play's damage on the board for each target (SimReaders.Damage)",
         ["ChoLimbs.TryModifyEnergyCostInCombat"] = OwnCostPass,
         ["Coda.TryModifyEnergyCostInCombat"] = OwnCostPass,
     };

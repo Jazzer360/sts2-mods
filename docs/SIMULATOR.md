@@ -260,7 +260,8 @@ Reads state only (CLAUDE.md: rules live in the simulator):
   **modelled** (a model computes its term from the state) or **captured** (fixed for the turn: its term is read from the
   game per card and target). First pass (v0.113.1):
   - Modelled (can change during your turn): Strength, Dexterity, Vigor, Gigantification, Aim, Quietus, Vulnerable, Weak,
-    Frail, Pen Nib, Slow, Lethality, Phantom Blades, Stretch, Pael's Legion, Vambrace, Serrated Arrows, Wah Hammer,
+    Frail, Pen Nib, Slow, Lethality, Phantom Blades, Stretch, Pael's Legion, Vambrace, Serrated Arrows, Wah Hammer (its own
+    hook read as a card listener since decision #537),
     Tracking, Colossus, Surrounded, Covered, Intercept, Tainted, Unmovable, Flutter, Hard to Kill, Intangible, Shadowmeld,
     Double Damage, Undying Sigil, One for All, Soar, Leadership and Conqueror (read from their code by decision #195's rule);
     Accuracy, Strike Dummy, Fake Strike Dummy, Vitruvian Minion and Fasten too since their damage's or block's card's tags are

@@ -426,6 +426,7 @@ public static partial class ReadModels
         CardId.Void.Name,
         PowerId.VoidForm.Name,
         PowerId.Vulnerable.Name,
+        CardId.WahHammer.Name,
         PowerId.Weak.Name,
         RelicId.WhittlingKnife.Name,
         CardId.Wither.Name,

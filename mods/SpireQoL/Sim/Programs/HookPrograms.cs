@@ -690,6 +690,12 @@ public enum HookFact
     /// (AttackInfo.Dealer) is the owner's Osty's id (Who.OstyOf).
     /// </summary>
     AttackerIsOwnersOsty,
+    /// <summary>
+    /// A card's own hook (ModelKind.Card, decision #537): the card a damage comes from is this card (cardSource == this: Wah Hammer's
+    /// ModifyDamageMultiplicative), a card of its class played by its owner (the damage's card play: DamageCtx.Play), as one listener per class answers
+    /// for each copy. A card made at random, or known only by what a pick took, has a class the simulation doesn't follow: unknown.
+    /// </summary>
+    SourceIsThisCard,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>

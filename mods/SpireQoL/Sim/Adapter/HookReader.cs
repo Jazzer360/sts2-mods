@@ -389,13 +389,19 @@ public static class HookReader
 
     /// <summary>
     /// The hooks the engine runs a read card's program on, as a listener from its owner's piles (decision #500): a card event's (AfterCardDrawn: Void's; AfterArrowDislodged:
-    /// Epic Retrieval's, decision #529) and the side's turn end's (BeforeSideTurnEnd: Regret's), the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
+    /// Epic Retrieval's, decision #529), the side's turn end's (BeforeSideTurnEnd: Regret's) and the damage pipeline's multiplier (ModifyDamageMultiplicative: Wah
+    /// Hammer's, decision #537), the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
     /// hooks are followed by an engine rule of their own: Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Make It So's return to your hand,
     /// Procs.ReturnToHand; Howl from Beyond's auto-play as the turn ends, which a read program run beside it would count twice) or unknown where it acts
     /// (decision #515). A ShouldPlay, which the engine asks of every listener, is run where its answer reads without its copy's own facts (decision #524:
     /// Translation.CardAnswer).
     /// </summary>
-    internal static readonly IReadOnlySet<string> CardListens = new HashSet<string>(StringComparer.Ordinal) { "AfterCardDrawn", "AfterArrowDislodged", "BeforeSideTurnEnd" };
+    internal static readonly IReadOnlySet<string> CardListens = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "AfterCardDrawn", "AfterArrowDislodged", "BeforeSideTurnEnd",
+        // Its term in the damage pipeline (decision #537: Wah Hammer's doubling of its own damage on an Impaled target), asked of every listener per hit.
+        "ModifyDamageMultiplicative",
+    };
 
     /// <summary>
     /// A card's own hooks read (decision #500): each of its hooks (CardHooks) read as a power's are, `this` a card of its class in its owner's piles; a hook the
@@ -4695,6 +4701,14 @@ public static class HookReader
                     || (IsEventCard(compare.Right) || IsDislodgeSource(compare.Right)) && compare.Left is NamedValue { Name: "this" }))
             {
                 HookValue isThisCard = new HookFactValue(HookFact.EventIsThisCard);
+                return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
+            }
+            // A card's own damage or block pass (decision #537): the card the damage or block comes from is this card (Wah Hammer's cardSource == this), one of its
+            // class played by its owner.
+            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card && GivenACardSource.Contains(_hook!)
+                && (IsSourceCard(Unstored(compare.Left)) && compare.Right is NamedValue { Name: "this" } || IsSourceCard(Unstored(compare.Right)) && compare.Left is NamedValue { Name: "this" }))
+            {
+                HookValue isThisCard = new HookFactValue(HookFact.SourceIsThisCard);
                 return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
             }
             // A card's own pile against the hand (Regret's BeforeSideTurnEnd: base.Pile.Type != PileType.Hand): this copy is in its owner's hand. Any other
