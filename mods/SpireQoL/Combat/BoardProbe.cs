@@ -162,7 +162,7 @@ internal static class BoardProbe
                 hashCode.Add(powers[j].GetType());
                 hashCode.Add(powers[j].Amount);
                 hashCode.Add(powers[j].DisplayAmount);
-                var (name, amount, data) = Sim.SimReaders.Read(powers[j], Sim.SimAdapter.SimPowerName(powers[j].GetType()), ProbeId);
+                var (name, amount, data) = Sim.SimReaders.Read(powers[j], powers[j].GetType().Name, ProbeId);
                 hashCode.Add(amount);
                 hashCode.Add(data);
                 // A read model's own state (Skittish's block this turn, kept in its data: decision #421), each field read with no allocation.

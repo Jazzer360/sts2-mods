@@ -45,7 +45,7 @@ public static partial class SimAdapter
                 programs++;
             }
             // What a read model works out on its first ask (whether it keeps its applier, its own fields: SimReaders' board read).
-            if (SimModels.Get(typeof(PowerModel).IsAssignableFrom(type) ? SimPowerName(type) : type.Name) is ReadModel read)
+            if (SimModels.Get(type.Name) is ReadModel read)
             {
                 _ = read.UsesApplier;
                 _ = read.OwnFields;

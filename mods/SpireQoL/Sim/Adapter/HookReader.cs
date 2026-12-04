@@ -1535,7 +1535,7 @@ public static class HookReader
             _hook = hook.Name;
             UnknownWhereItRuns = null;
             if (NotRun.TryGetValue(hook.Name, out var why)) return (null, null, why);
-            // A temporary Strength or Dexterity power lands in a simulation as the power its BeforeApplied gives (decision #400: SimAdapter.PowerTo, the
+            // A temporary Strength, Dexterity or Thorns power lands in a simulation as the power its BeforeApplied gives (decision #400: SimAdapter.PowerTo, the
             // ApplyPowerStep a hook makes), never as itself: its own landing and its amount changing never run there. Only its turn's end does, for one
             // already on the board.
             if (hook.Name is "BeforeApplied" or "AfterPowerAmountChanged" && TemporaryOf(_type.Name) != null)
@@ -3404,6 +3404,25 @@ public static class HookReader
                 // PowerCmd.ModifyAmount(this, offset, applier, cardSource): its own amount changed (Vigor's spent), as PowerCmd.Apply of itself on its owner
                 // changes an instance there (the same pipeline: the amount received, the log, AfterPowerAmountChanged; gone at 0 unless it can go below).
                 // Another power's, or one copy of a power kept in copies, is a gap.
+                // Its owner's instance of another power changed (PowerCmd.ModifyAmount(base.Owner.GetPower<ThornsPower>(), -base.Amount, base.Owner, null): a
+                // temporary Thorns taking its Thorns back, decision #560): PowerCmd.Apply of that power on its owner, which finds that one instance and changes
+                // it the same way (PowerCmd.Apply → ModifyAmount), where its code found one (its null test, the step's When).
+                case "PowerCmd.ModifyAmount" when IndexOf(types, "PowerModel") is var heldAt && heldAt >= 0
+                    && Unstored(values[heldAt]) is QueryValue { Name: "GetPower", GenericArguments: [var heldClass], Of: { } heldOf } && IsOwner(Unstored(heldOf)):
+                {
+                    var heldType = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + heldClass) ?? throw new Gap(ReaderCapability.PowerAmountChanged, $"gap: no power class {heldClass}");
+                    if (heldType.IsAbstract || new Translation(heldType, ModelKind.Power, _read).Copies() != PowerCopies.One) throw new Gap(ReaderCapability.PowerAmountChanged, "gap: PowerCmd.ModifyAmount of one copy");
+                    var offsetAt = IndexOf(types, "Decimal");
+                    var applierAt = IndexOf(types, from: offsetAt + 1, "Creature");
+                    if (offsetAt < 0 || applierAt < 0) throw new Gap(ReaderCapability.PowerAmountChanged, "gap: PowerCmd.ModifyAmount with no offset or applier");
+                    HookCreature? by = IsOwner(values[applierAt]) ? null : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
+                        : IsApplier(values[applierAt]) ? new HookCreature(HookWho.Applier) : throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: its amount changed by someone else");
+                    var offset = Value(values[offsetAt]);
+                    return new ApplyPowerStep(heldClass, HookTarget.Owner, offset)
+                    {
+                        Debuff = LandsAsDebuff(heldClass, offset), By = by, GoesAtZero = !AllowsNegative(heldClass),
+                    };
+                }
                 case "PowerCmd.ModifyAmount":
                 {
                     var powerAt = IndexOf(types, "PowerModel");
@@ -3892,7 +3911,10 @@ public static class HookReader
             throw new Gap(Other(value), $"gap: acts on {value}");
         }
 
-        /// <summary>The power a temporary Strength or Dexterity power applies as it lands (its base class's BeforeApplied), or null for any other.</summary>
+        /// <summary>
+        /// The power a temporary Strength, Dexterity or Thorns power applies as it lands (its base class's BeforeApplied: Thorns since decision #560, Cho
+        /// Barbs' on beta), or null for any other.
+        /// </summary>
         private string? TemporaryOf(string power)
         {
             for (var type = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power)?.BaseType; type != null; type = type.BaseType)
@@ -3900,6 +3922,7 @@ public static class HookReader
                 {
                     case nameof(MegaCrit.Sts2.Core.Models.Powers.TemporaryStrengthPower): return PowerId.Strength.Name;
                     case nameof(MegaCrit.Sts2.Core.Models.Powers.TemporaryDexterityPower): return PowerId.Dexterity.Name;
+                    case nameof(MegaCrit.Sts2.Core.Models.Powers.TemporaryThornsPower): return PowerId.Thorns.Name;
                 }
             return null;
         }

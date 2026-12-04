@@ -71,6 +71,7 @@ public static partial class ReadModels
         RelicId.CharonsAshes.Name,
         RelicId.ChemicalX.Name,
         PowerId.ChildOfTheStars.Name,
+        PowerId.ChoBarbs.Name,
         CardId.ChoLimbs.Name,
         RelicId.ChoicesParadox.Name,
         PowerId.Clarity.Name,

@@ -9,9 +9,6 @@ internal static partial class CoverageLedger
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> NameGates = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["ThornsPower"] = "Temporary Thorns (Cho Barbs) read as Thorns (SimPowerName): TemporaryThornsPower's BeforeApplied and AfterPowerAmountChanged give its owner real Thorns, "
-            + "which the read Thorns model answers; its AfterSideTurnEnd takes them back at the other side's turn end. The engine runs no read BeforeApplied with its amount, "
-            + "and nothing after the enemies' turn end reads the Thorns but a projection's later turns (TRACKER §22)",
         ["PoisonPower"] = "the key of the scan's table of commands a card calls (CommandsTranslated, held by StepTranslationTests): PoisonPower.Trigger is the game's method "
             + "Outbreak calls, translated by the case for any read power's own command (ModelCommandAction), not a rule of Poison's",
         ["StretchPower"] = "two card shapes the translation reads (decision #269): Blossom Shot's Stretch from its attack's results, applied after the attack for the "

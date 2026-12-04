@@ -31,10 +31,9 @@ public static class SimReaders
         var set = PowerSet.Empty;
         foreach (var power in creature.Powers)
         {
-            // A temporary Thorns power (Cho Barbs) only tracks how much Thorns to take back after the enemy turn: the Thorns
-            // itself is already in the owner's ThornsPower (TemporaryThornsPower.BeforeApplied applies it).
-            if (SimAdapter.IsTemporaryThorns(power.GetType())) continue;
-            var name = SimAdapter.SimPowerName(power.GetType());
+            // A temporary power (Cho Barbs' Thorns, Flex's Strength) is itself, beside the stat it gave (already in the owner's Thorns or Strength):
+            // its own AfterSideTurnEnd takes that back (decisions #400, #560).
+            var name = power.GetType().Name;
             // Sic 'Em is one instance per applier (InstancedPerApplier): only yours summons for your Osty's hits. A teammate's reacts to their
             // Osty, whose hits aren't part of your turn's simulation, and would otherwise be read as yours.
             if (name == nameof(SicEmPower) && (power.Applier is not { } sicEmApplier || idOf(sicEmApplier) != Who.You)) continue;
@@ -574,8 +573,8 @@ public static class SimReaders
         return value;
     }
 
-    /// <summary>The name a game model has in the simulator (temporary Thorns is Thorns).</summary>
-    public static string ModelName(AbstractModel model) => model is PowerModel ? SimAdapter.SimPowerName(model.GetType()) : model.GetType().Name;
+    /// <summary>The name a game model has in the simulator: its class's (a temporary Thorns is itself since decision #560).</summary>
+    public static string ModelName(AbstractModel model) => model.GetType().Name;
 
     /// <summary>
     /// The player's creature a power's instance is aimed at (decision #321): its Target (PowerModel.Target: The Insatiable's Sandpit, one per player)

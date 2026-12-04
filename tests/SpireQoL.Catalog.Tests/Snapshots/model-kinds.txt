@@ -3,7 +3,7 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 243, hand-written 8, neither 40 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 244, hand-written 8, neither 40 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 140, hand-written 1, neither 169 (each by its first gap: Snapshots/hook-readings.txt)
 main powers: 265 classes, 235 with hooks; read from code 209, hand-written 8, neither 37 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 127, hand-written 1, neither 165 (each by its first gap: Snapshots/hook-readings.txt)
@@ -143,7 +143,6 @@ name gate: SandpitPower in Sim/Adapter/MoveBranches.cs: hand-written: goes with 
 name gate: StrengthPower in Sim/Adapter/MoveBranches.cs: read from code: reviewed: a MoveBranches rule's shape: the powers its move's code applies, in order, which MoveBranchTests holds to the move's code, and which fails once MoveBranches.FromCode reads the move. The move: Queen's Burn Bright for Me, Strength to each living ally in a loop over them, its amount a local by the Dread ascension
 name gate: StretchPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: reviewed: two card shapes the translation reads (decision #269): Blossom Shot's Stretch from its attack's results, applied after the attack for the damage it dealt (AttackAction.StretchFromDamage), and Cho Ki's Stretch put back for its replays (CardEffects.KeepsStretchForReplays). Each is a step's shape, not a rule of Stretch's; Stretch itself is read from its code
 name gate: SwipePower in Sim/Adapter/MoveBranches.cs: not modelled from code: reviewed: a MoveBranches rule's shape: the powers its move's code applies, in order, which MoveBranchTests holds to the move's code, and which fails once MoveBranches.FromCode reads the move. The move: Thieving Hopper's Thievery, a Swipe for each card it steals, in a loop over its targets with a roll for the card
-name gate: ThornsPower in Sim/Adapter/SimAdapter.cs: read from code: reviewed: Temporary Thorns (Cho Barbs) read as Thorns (SimPowerName): TemporaryThornsPower's BeforeApplied and AfterPowerAmountChanged give its owner real Thorns, which the read Thorns model answers; its AfterSideTurnEnd takes them back at the other side's turn end. The engine runs no read BeforeApplied with its amount, and nothing after the enemies' turn end reads the Thorns but a projection's later turns (TRACKER §22)
 
 ## Capabilities across every kind, by the classes each blocks on beta (alone: the classes it's the last one for; hand-written powers and relics and every other kind's class with a body to read)
 

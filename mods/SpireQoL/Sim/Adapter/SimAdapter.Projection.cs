@@ -212,7 +212,7 @@ public static partial class SimAdapter
             var baseFrom = DamageField(monster.GetType(), attack);
             // Damage that adds its own power (decision #344: The Forgotten's Dread, 13 plus its Dexterity) is worked out on that power as it stands then.
             var powerType = DamagePower(monster.GetType(), attack);
-            var basePower = powerType != null ? PowerId.Of(SimPowerName(powerType)) : (PowerId?)null;
+            var basePower = powerType != null ? PowerId.Of(powerType.Name) : (PowerId?)null;
             var atRead = powerType != null ? creature.Powers.Where(power => power.GetType() == powerType).Sum(power => power.Amount) : 0;
             for (var i = 0; i < repeats; i++) intent.Add(new IntentHit(damageCalc) { Captured = terms, BaseFrom = baseFrom, BasePower = basePower, BasePowerAtRead = atRead });
         }

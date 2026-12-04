@@ -353,10 +353,12 @@ public sealed class CardPredictions
     private static List<AbstractModel> WithOwnPowers(CardModel card, List<AbstractModel> sources)
     {
         List<AbstractModel>? result = null;
-        foreach (var type in Diagnostics.CardCoverage.PowersApplied(card.GetType()))
+        foreach (var applied in Diagnostics.CardCoverage.PowersApplied(card.GetType()))
         {
-            if (!typeof(PowerModel).IsAssignableFrom(type) || SimReaders.IsDebuffType(type)) continue;
-            if (SimModels.Get(SimAdapter.SimPowerName(type))?.Tab == null) continue;
+            if (!typeof(PowerModel).IsAssignableFrom(applied) || SimReaders.IsDebuffType(applied)) continue;
+            // A temporary power lands as the stat it gives (SimAdapter.TemporaryStatOf: Cho Barbs' Thorns), whose tab it is.
+            var type = SimAdapter.TemporaryStatOf(applied) is { } stat ? typeof(ThornsPower).Assembly.GetType(typeof(ThornsPower).Namespace + "." + stat.Name) ?? applied : applied;
+            if (SimModels.Get(type.Name)?.Tab == null) continue;
             if (card.Owner?.Creature.Powers.Any(power => power.GetType() == type) != false) continue;
             if (ModelDb.GetById<PowerModel>(ModelDb.GetId(type)) is not { } canon) continue;
             (result ??= new List<AbstractModel>(sources)).Add(canon);
@@ -690,7 +692,7 @@ public sealed class CardPredictions
         {
             if (!SimOwner(src, out var ownerId)) continue;
             var pass = src is PowerModel power && OwnerOf(power) is { IsEnemy: true } ? 0 : src is RelicModel ? 1 : 2;
-            _tabSources.Add(new TabSource(src.GetType().Name, SimReaders.ModelName(src), ownerId, pass, Logs: !(src is PowerModel && SimAdapter.IsTemporaryThorns(src.GetType())),
+            _tabSources.Add(new TabSource(src.GetType().Name, SimReaders.ModelName(src), ownerId, pass,
                 Shows: Menu.SettingsCatalog.ShowsOf(src.GetType().Name)));
             _tabSourceModels.TryAdd(src.GetType().Name, src);
         }

@@ -47,9 +47,8 @@ public enum TabShows
 /// teammate's powers and relics), in that order: its game class, the model that stands for it, its owner in the simulation (an enemy's id, a
 /// teammate's; null for yours) and which pass of the outcome rules it's in (OutcomePass: an enemy's power 0, a relic 1, a player's power 2).
 /// </summary>
-/// <param name="Logs">It has a tab from the play log (a temporary Thorns hasn't: its Thorns has the ThornsPower tab).</param>
 /// <param name="Shows">What its settings row shows of its bonus (decision #244: display configuration).</param>
-public sealed record TabSource(string Class, string Model, int? Owner, int OutcomePass, bool Logs = true, TabShows Shows = TabShows.Default);
+public sealed record TabSource(string Class, string Model, int? Owner, int OutcomePass, TabShows Shows = TabShows.Default);
 
 /// <summary>
 /// The proc tabs of one card's simulations (decision #48, docs/SIMULATOR.md "Tabs from the log"), pure so the tests run the same rules the
@@ -122,7 +121,7 @@ public sealed class CardTabs
     public void Add(IReadOnlyList<TabSource> sources, SimState start, SimOutcome baseline, SimOutcome[] outcomes)
     {
         foreach (var source in sources)
-            if (source.Logs) FromLog(source, outcomes);
+            FromLog(source, outcomes);
         foreach (var source in sources.OrderBy(source => source.OutcomePass))
         {
             if (SimModels.Get(source.Model) is not { JudgedOnOutcome: true } model) continue;

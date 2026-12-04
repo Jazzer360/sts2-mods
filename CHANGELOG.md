@@ -64,6 +64,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - An enemy's move that gives a temporary Strength or Dexterity power lands its Strength or Dexterity and gives it back as its owner's turn ends, as a card's does (no move does this today, so nothing shown changes).
 - Expose taking its target's Artifact is read from the game's code as any card taking a power off its target (nothing shown changes).
 - Juggernaut and Beacon of Hope are read from the game's code: Juggernaut's hit on a random enemy for each block gain and its tag, and Beacon of Hope's half of each block to your teammates, are as before.
+- Cho Barbs' temporary Thorns is read from the game's code: its Thorns through the enemies' turn and its tag are as before.
 
 #### Fixed
 - The check of a play against the game works out each enemy's next poison tick as the game does, each tick through its damage modifiers: poisoning an Intangible enemy (each tick 1) no longer reports a mismatch (nothing shown changes).
@@ -161,6 +162,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Osty and Wuppy: a power on them that keeps a number of its own (none the game gives them does) makes the prediction `?`, where the number was dropped, and their powers' own values are read as yours are, where their defaults were used.
 - Juggernaut's hit goes through the enemy's damage modifiers, as in the game: on an Intangible enemy it deals 1, where the predictions dealt its whole amount.
 - Multiplayer: playing Beacon of Hope shares the block you gain later that turn (your end-of-turn Plating, Orichalcum or Frost) with your teammates in the predictions, where only a Beacon of Hope you already had did.
+- Cho Barbs: the Thorns it gives goes as the enemies' turn ends, as in the game, so the projected turns after your next one (Intent Forecast) no longer keep it or show `?` for it.
 
 ### Spire QoL 2.0.1
 #### Changed

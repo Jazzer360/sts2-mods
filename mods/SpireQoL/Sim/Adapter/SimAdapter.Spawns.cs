@@ -61,7 +61,7 @@ public static partial class SimAdapter
             : apply.Values.Count > 1 ? apply.Values[1].Parts().OfType<QueryValue>().FirstOrDefault(query => query is { Name: nameof(ModelDb.Power), GenericArguments.Count: 1 })?.GenericArguments[0] : null;
         var amountAt = generic ? 2 : 3;
         if (powerName == null || PowerType(powerName) is not { } powerType || amountAt >= apply.Values.Count) return null;
-        return Number(ProgramEvaluator.Value(apply.Values[amountAt], board, program, parameters)) is { } amount ? (PowerId.Of(SimPowerName(powerType)), (int)amount) : null;
+        return Number(ProgramEvaluator.Value(apply.Values[amountAt], board, program, parameters)) is { } amount ? (PowerId.Of(powerType.Name), (int)amount) : null;
     }
 
     /// <summary>
@@ -107,7 +107,7 @@ public static partial class SimAdapter
         var taken = combat.Enemies.Select(enemy => enemy.MaxHp).ToHashSet();
         foreach (var power in creature.Powers)
         {
-            var source = PowerId.Of(SimPowerName(power.GetType()));
+            var source = PowerId.Of(power.GetType().Name);
             // A creature its code adds that the adapter can't read: listed as such, so its death is unknown, never one that adds nothing; for each add
             // in the step it can't read (by its code offset, decision #345), or for any of its source's (the whole code unread).
             void Unread(string gap, ProgramStep? at = null)
@@ -425,7 +425,7 @@ public static partial class SimAdapter
                 gaps?.Add($"{type.Name}: {apply.Name}");
                 continue;
             }
-            powers = powers.Add(PowerId.Of(SimPowerName(powerType)), delta: (int)amount);
+            powers = powers.Add(PowerId.Of(powerType.Name), delta: (int)amount);
             powers = AfterAppliedOnItsOwner(powerType, powers, gaps);
         }
         return powers;
@@ -438,7 +438,7 @@ public static partial class SimAdapter
     /// </summary>
     private static PowerSet AfterAppliedOnItsOwner(Type powerType, PowerSet powers, List<string>? gaps)
     {
-        if (SimModels.Has(SimPowerName(powerType))) return powers;
+        if (SimModels.Has(powerType.Name)) return powers;
         var program = ModelPrograms.Of(powerType, "AfterApplied");
         foreach (var apply in program.All().OfType<CommandStep>().Where(command => command.Command.FullName == "PowerCmd.Apply"))
         {
@@ -451,7 +451,7 @@ public static partial class SimAdapter
                 gaps?.Add($"{powerType.Name}.AfterApplied: {apply.Name}");
                 continue;
             }
-            powers = powers.Add(PowerId.Of(SimPowerName(given)), delta: (int)amount);
+            powers = powers.Add(PowerId.Of(given.Name), delta: (int)amount);
         }
         return powers;
     }
@@ -467,7 +467,7 @@ public static partial class SimAdapter
             {
                 if (literal.Test is not QueryValue { Name: "HasPower", GenericArguments: [var power], Of: QueryValue { Name: nameof(PowerModel.Owner), Of: NamedValue { Name: "this" } } }
                     || PowerType(power) is not { } type) return null;
-                all &= powers.Has(PowerId.Of(SimPowerName(type))) == literal.Holds;
+                all &= powers.Has(PowerId.Of(type.Name)) == literal.Holds;
             }
             any |= all;
         }

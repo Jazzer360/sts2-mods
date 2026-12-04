@@ -37,16 +37,16 @@ public static partial class SimAdapter
 
 
     /// <summary>
-    /// The power the simulator models for a power type: a temporary Thorns power (Cho Barbs, v0.113.0) gives real
-    /// Thorns until the end of the enemy turn (TemporaryThornsPower.BeforeApplied applies ThornsPower), so it's Thorns.
+    /// The stat a temporary power gives as it lands (its abstract base class's BeforeApplied: decisions #400, #496; Thorns, decision #560): Strength,
+    /// Dexterity or Thorns (Cho Barbs' on beta, gone at the other side's turn end), null for any other. A card's or a move's lands as that stat, the
+    /// power itself kept beside it so its own AfterSideTurnEnd, read from its code, takes the stat back. Its base class by name: beta alone has
+    /// TemporaryThornsPower, and a type test on it would load it on main.
     /// </summary>
-    internal static string SimPowerName(Type power) => IsTemporaryThorns(power) ? nameof(ThornsPower) : power.Name;
-
-    /// <summary>
-    /// A temporary Thorns power (Cho Barbs): what it gives is already in the owner's ThornsPower, so reading the state and the
-    /// proc tabs leave it out (Thorns has the one tab).
-    /// </summary>
-    internal static bool IsTemporaryThorns(Type power) => power.BaseType?.Name == "TemporaryThornsPower";
+    internal static PowerId? TemporaryStatOf(Type power) =>
+        typeof(TemporaryStrengthPower).IsAssignableFrom(power) ? PowerId.Strength
+        : typeof(TemporaryDexterityPower).IsAssignableFrom(power) ? PowerId.Dexterity
+        : power.BaseType?.Name == nameof(TemporaryThornsPower) ? PowerId.Thorns
+        : null;
 
     // ------------------------------------------------------------------ state
 
@@ -308,7 +308,7 @@ public static partial class SimAdapter
             foreach (var creature in player.Creature.Pets.Prepend(player.Creature))
                 if (IdOf(creature) is { } creatureId)
                     foreach (var power in creature.Powers)
-                        if (power.SkipNextDurationTick) state.TickSkips = state.TickSkips.With(SimKeys.Owned(SimPowerName(power.GetType()), creatureId), amount: 1);
+                        if (power.SkipNextDurationTick) state.TickSkips = state.TickSkips.With(SimKeys.Owned(power.GetType().Name, creatureId), amount: 1);
         if (teamCreatures.Count > 0)
         {
             foreach (var (creature, id) in ids)

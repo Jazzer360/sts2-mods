@@ -163,7 +163,7 @@ public static partial class SimAdapter
         if (creature.Monster is not { } monster) return null;
         Dictionary<string, SimMove?>? moves = null;
         // Its powers' code, and its monster's own hooks' (decision #427: Queen's Enrage, and the move her AfterDeath compares her next move with).
-        var models = creature.Powers.Select(power => SimModels.Get(SimPowerName(power.GetType())) as ReadModel).Append(SimModels.Monster(monster.GetType().Name)).OfType<ReadModel>();
+        var models = creature.Powers.Select(power => SimModels.Get(power.GetType().Name) as ReadModel).Append(SimModels.Monster(monster.GetType().Name)).OfType<ReadModel>();
         foreach (var read in models)
         {
             var named = read.Spec.Steps().OfType<SetMoveStep>().Select(step => step.Move)
@@ -588,7 +588,7 @@ public static partial class SimAdapter
             return Array.Empty<SimAction>();
         }
         var ids = creatures.Select(context.IdOf).OfType<int>().ToList();
-        return ids.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new MoveRemovePowerAction(PowerId.Of(SimPowerName(powerType)), ids) };
+        return ids.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new MoveRemovePowerAction(PowerId.Of(powerType.Name), ids) };
     }
 
     /// <summary>
@@ -639,7 +639,7 @@ public static partial class SimAdapter
                 for (var type = power; type != null && !isOf; type = type.BaseType) isOf = type.Name == tested;
                 return isOf == isIt == literal.Holds;
             }));
-            if (!holds) kept.Add(PowerId.Of(SimPowerName(power)));
+            if (!holds) kept.Add(PowerId.Of(power.Name));
         }
         return kept;
     });
@@ -806,7 +806,7 @@ public static partial class SimAdapter
         var value = StepValues.Unstored(store.Value)!;
         if (value is QueryValue { Name: "GetPowerAmount", GenericArguments: [var powerName], Of: QueryValue { Name: "Creature", Of: NamedValue { Name: "this" } } }
             && PowerType(powerName) is { } powerType)
-            return new MoveStoreAction(key, Amount: 0, OwnPower: PowerId.Of(SimPowerName(powerType)));
+            return new MoveStoreAction(key, Amount: 0, OwnPower: PowerId.Of(powerType.Name));
         // Its own value read first, kept in a local for an increment (x = this.T; this.T = x + 1: Multi Claw's ExtraMultiClawCount++), as a counter's.
         if (value is ArithmeticValue { Op: "add" or "sub" } arithmetic && (arithmetic.Left is StoredValue kept ? kept.Value : arithmetic.Left) is QueryValue { Name: var name, Of: NamedValue { Name: "this" } } itself
             && name == store.Field && !ReadsAPower(arithmetic.Right) && Number(Value(arithmetic.Right, context, each: null)) is { } more && Number(Value(itself, context, each: null)) is { } now)
@@ -857,15 +857,14 @@ public static partial class SimAdapter
         // PowerCmd.Apply's scaling of a new one on an enemy for the players is the engine's (SimEngine.ApplyPower, from the power's code: decision #234).
         var ids = targets.Select(context.IdOf).OfType<int>().ToList();
         if (ids.Count == 0) return Array.Empty<SimAction>();
-        // A temporary Strength or Dexterity power (decision #499), as a card's (SimAdapter.PowerTo, decision #496): the stat its BeforeApplied gives (Sign ×
-        // its amount), the power itself kept by what landed, so its own AfterSideTurnEnd gives the stat back as its owner's side's turn ends.
-        var temporaryStrength = typeof(MegaCrit.Sts2.Core.Models.Powers.TemporaryStrengthPower).IsAssignableFrom(powerType);
-        if (temporaryStrength || typeof(MegaCrit.Sts2.Core.Models.Powers.TemporaryDexterityPower).IsAssignableFrom(powerType))
+        // A temporary Strength, Dexterity or Thorns power (decisions #499, #560), as a card's (SimAdapter.PowerTo, decision #496): the stat its BeforeApplied
+        // gives (Sign × its amount), the power itself kept by what landed, so its own AfterSideTurnEnd takes the stat back.
+        if (TemporaryStatOf(powerType) is { } temporaryStat)
         {
             var stat = (SimReaders.IsDebuffType(powerType) ? -1 : 1) * (int)amount;
-            return new[] { new MovePowerAction(temporaryStrength ? PowerId.Strength : PowerId.Dexterity, stat, ids, Debuff: stat < 0) { Temporary = new PowerId(powerType.Name) } };
+            return new[] { new MovePowerAction(temporaryStat, stat, ids, Debuff: stat < 0) { Temporary = new PowerId(powerType.Name) } };
         }
-        return new[] { new MovePowerAction(PowerId.Of(SimPowerName(powerType)), (int)amount, ids, SimReaders.IsDebuffType(powerType)) };
+        return new[] { new MovePowerAction(PowerId.Of(powerType.Name), (int)amount, ids, SimReaders.IsDebuffType(powerType)) };
     }
 
     /// <summary>
@@ -965,7 +964,7 @@ public static partial class SimAdapter
         {
             if (!ReferenceEquals(AddedBy(apply, context.Program), add) || AfterJoinGap(apply) != null || PowerType(apply.Command.GenericArguments[0]) is not { } power
                 || Number(ProgramEvaluator.Value(apply.Values[2], context.Board, context.Program)) is not { } amount) continue;
-            powers = powers.Add(PowerId.Of(SimPowerName(power)), delta: (int)amount);
+            powers = powers.Add(PowerId.Of(power.Name), delta: (int)amount);
         }
         return powers;
     }

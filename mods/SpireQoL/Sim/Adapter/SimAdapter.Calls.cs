@@ -300,7 +300,7 @@ public static partial class SimAdapter
         if (play.Program.Commands.FirstOrDefault(command => command.Offset == result.Offset) is not { Command.GenericArguments: [var powerName] }
             || PowerType(play.Type, powerName) is not { } powerType)
             return Unknown(play, OtherCallReason + call.Name + " on a power it doesn't name");
-        var simName = SimPowerName(powerType);
+        var simName = powerType.Name;
         if (!SimModels.Has(simName)) return new List<SimAction>();
         var model = SimModels.Get(simName);
         var canonical = typeof(ModelDb).GetMethod(nameof(ModelDb.Power))!.MakeGenericMethod(powerType).Invoke(null, null) as PowerModel;
