@@ -28,8 +28,6 @@ internal static partial class CoverageLedger
             + "engine's (SimEngine.HellraiserPlays, decision #121); the simulator runs no read model's AfterCardDrawnEarly",
         ["MinionPower"] = MoveRuleShape + "Ovicopter's Lay Eggs, a Minion on each egg it lays while a slot is free, in a loop of 3 (FromCode reads no application in a loop)",
         ["StrengthPower"] = MoveRuleShape + "Queen's Burn Bright for Me, Strength to each living ally in a loop over them, its amount a local by the Dread ascension",
-        ["PainfulStabsPower"] = MoveRuleShape + TestSubjectRespawn,
-        ["NemesisPower"] = MoveRuleShape + TestSubjectRespawn,
         ["SwipePower"] = MoveRuleShape + "Thieving Hopper's Thievery, a Swipe for each card it steals, in a loop over its targets with a roll for the card",
     };
 
@@ -43,7 +41,4 @@ internal static partial class CoverageLedger
 
     private const string MoveRuleShape = "a MoveBranches rule's shape: the powers its move's code applies, in order, which MoveBranchTests holds to the move's code, and "
         + "which fails once MoveBranches.FromCode reads the move. The move: ";
-
-    private const string TestSubjectRespawn = "Test Subject's Respawn, Painful Stabs on its first respawn and Nemesis on its second, by its Respawns count, which the move "
-        + "stores before it tests it (FromCode would ask the count before the store)";
 }

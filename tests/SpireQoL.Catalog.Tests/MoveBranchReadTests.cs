@@ -13,7 +13,7 @@ namespace SpireQoL.Catalog.Tests;
 /// <summary>
 /// The powers a move with branches gives, read from its code (decision #377: MoveBranches.FromCode, each PowerCmd.Apply on its condition asked of the
 /// monster now), against what the per-move rules picked by hand, on real monsters in each state that decides it. A move whose condition reads a field
-/// of its own the move stores first (Test Subject's Respawns) isn't read: its rule stands.
+/// of its own the move stores first (Test Subject's Respawns) reads what the store leaves (decision #568).
 /// </summary>
 [Collection(GameFightCollection.Name)]
 public class MoveBranchReadTests
@@ -69,12 +69,19 @@ public class MoveBranchReadTests
     }
 
     [Fact]
-    public void TestSubjectsRespawnIsLeftToItsRule()
+    public void TestSubjectsRespawnReadsTheCountItStoresFirst()
     {
-        // RespawnMove adds one to Respawns before its switch on it: asked of the monster now, the test would read the count before: not read.
+        // RespawnMove: Respawns++, then switch (Respawns): case 1, PowerCmd.Apply<PainfulStabsPower>(1); case 2, PowerCmd.Apply<NemesisPower>(1). Its first
+        // respawn (Respawns 0 now) gives Painful Stabs, its second (1 now) Nemesis, a third nothing, as its rule had it (decision #568).
         var fight = new GameFight();
         var subject = Monster<TestSubject>(fight);
-        var (perform, all) = Move(subject, "RESPAWN_MOVE");
-        Assert.Null(MoveBranches.FromCode(subject.Monster!, perform, all));
+        Assert.Equal("PainfulStabsPower 1", Read(subject, "RESPAWN_MOVE"));
+        SetRespawns(subject, count: 1);
+        Assert.Equal("NemesisPower 1", Read(subject, "RESPAWN_MOVE"));
+        SetRespawns(subject, count: 2);
+        Assert.Equal("", Read(subject, "RESPAWN_MOVE"));
     }
+
+    private static void SetRespawns(Creature subject, int count) =>
+        typeof(TestSubject).GetProperty("Respawns", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.SetValue(subject.Monster, count);
 }

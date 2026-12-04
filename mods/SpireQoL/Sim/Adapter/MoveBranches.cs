@@ -43,9 +43,6 @@ internal static class MoveBranches
             monster.Creature.CombatState is { } combat && combat.Enemies.Any(creature => creature != monster.Creature && creature.IsAlive)
                 ? new[] { all[0] with { Amount = IsDread?.Invoke() == true ? 2 : 1 } }
                 : Array.Empty<Applied>()),
-        // Its first respawn gains Painful Stabs, its second Nemesis (Respawns counts them; the move adds one first).
-        ["TestSubject.RespawnMove"] = new(new[] { nameof(PainfulStabsPower), nameof(NemesisPower) }, (monster, all) =>
-            Sts2State.Private(monster, "Respawns", fallback: -1) switch { 0 => new[] { all[0] }, 1 => new[] { all[1] }, _ => Array.Empty<Applied>() }),
         // A loop over the move's targets, which always include you: every one of them gets it (its Sandpit made first, its Target set).
         ["TheInsatiable.LiquifyMove"] = new(new[] { nameof(SandpitPower) }, (_, all) => all),
         // One Swipe for each card it steals: one from each target's draw and discard piles, which are never both empty in a fight.
@@ -72,22 +69,33 @@ internal static class MoveBranches
     /// <summary>
     /// The powers that land, read from the move's code (decision #377): its program's PowerCmd.Apply&lt;T&gt; steps, one for each power applied in the
     /// same order, each on its condition asked of the monster now (ProgramEvaluator.Holds: its own powers, its side, the run's ascension), as the
-    /// rules picked them; an amount the IL reading couldn't give (a local) is its argument worked out now. Null where a condition can't be told
-    /// now or reads a field of its own the move stores first (Test Subject's Respawns), or the steps don't match: the rule, or Maybe, then.
+    /// rules picked them; an amount the IL reading couldn't give (a local) is its argument worked out now; a field of its own the move stores before
+    /// it tests it (Test Subject's Respawns++) tested as the store leaves it (decision #568). Null where a condition can't be told now, or the steps
+    /// don't match: the rule, or Maybe, then.
     /// </summary>
     internal static IReadOnlyList<MovePowers.Applied>? FromCode(MonsterModel monster, MethodInfo perform, IReadOnlyList<MovePowers.Applied> all)
     {
         try
         {
             if (ReadableSteps(perform, all.Select(applied => applied.Power.Name).ToList()) is not { } read) return null;
-            var (program, applies) = read;
+            var (program, applies, stores) = read;
             var board = Procs.Programs.ProgramBoard.Of(monster);
+            // A count of its own the move stores before it tests it (Test Subject's Respawns++, then its switch): the test reads what the store
+            // leaves, its value worked out from the monster now.
+            var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var store in stores)
+            {
+                if (Procs.Programs.ProgramEvaluator.Value(store.Value, board, program) is not { } stored) return null;
+                counts[store.Field] = Convert.ToInt64(stored, System.Globalization.CultureInfo.InvariantCulture);
+            }
             var landing = new List<MovePowers.Applied>();
             for (var index = 0; index < applies.Count; index++)
             {
                 var apply = applies[index];
-                if (apply.Condition is { } condition)
+                if (apply.Condition is { } asked)
                 {
+                    var condition = counts.Count == 0 ? asked : asked.Map(value => value is Procs.Programs.QueryValue { Of: Procs.Programs.NamedValue { Name: "this" } } own
+                        && counts.TryGetValue(own.Name, out var count) ? new Procs.Programs.ConstantValue(count) : null);
                     if (Procs.Programs.ProgramEvaluator.Holds(condition, board, program) is not { } holds) return null;
                     if (!holds) continue;
                 }
@@ -107,11 +115,12 @@ internal static class MoveBranches
 
     /// <summary>
     /// A move whose branch powers FromCode reads (decision #377), known from its code alone (the scan's: MoveBranchTests): its program read whole, each
-    /// PowerCmd.Apply&lt;T&gt; outside a loop, one for each of <paramref name="powers"/> in order, no condition reading a field of its own the move stores.
+    /// PowerCmd.Apply&lt;T&gt; outside a loop, one for each of <paramref name="powers"/> in order, a condition reading a field of its own the move stores
+    /// only where that store is the move's one store to it, made first on every way through (decision #568: Test Subject's Respawns).
     /// </summary>
     internal static bool Readable(MethodInfo perform, IReadOnlyList<string> powers) => ReadableSteps(perform, powers) != null;
 
-    private static (Procs.Programs.ModelProgram Program, List<Procs.Programs.CommandStep> Applies)? ReadableSteps(MethodInfo perform, IReadOnlyList<string> powers)
+    private static (Procs.Programs.ModelProgram Program, List<Procs.Programs.CommandStep> Applies, List<Procs.Programs.StoreStep> Stores)? ReadableSteps(MethodInfo perform, IReadOnlyList<string> powers)
     {
         if (perform.DeclaringType is not { } owner) return null;
         var program = Procs.Programs.ModelPrograms.Of(owner, perform.Name);
@@ -129,10 +138,22 @@ internal static class MoveBranches
             .Where(IsApply).Cast<Procs.Programs.CommandStep>().ToList();
         if (program.All().Count(IsApply) != applies.Count) return null;
         if (applies.Count != powers.Count || applies.Where((apply, index) => apply.Command.GenericArguments is not [var power] || power != powers[index]).Any()) return null;
-        // A test of a field of its own the move stores (Test Subject's Respawns, counted up before its switch): asked now, it would read the count before.
-        var stored = program.All().OfType<Procs.Programs.StoreStep>().Select(store => store.Field).ToHashSet(StringComparer.Ordinal);
-        if (applies.Any(apply => apply.Condition?.Literals.Any(literal => literal.Test.Parts().Any(part =>
-                part is Procs.Programs.QueryValue { Of: Procs.Programs.NamedValue { Name: "this" } } own && stored.Contains(own.Name))) == true)) return null;
-        return (program, applies);
+        // A test of a field of its own the move stores (Test Subject's Respawns, counted up before its switch): asked now, it would read the count before,
+        // so it reads what the store leaves (FromCode), where that store is the move's only one to the field, made on every way through (no condition,
+        // outside any loop) before any of its applications. Any other: not read here.
+        var stores = program.All().OfType<Procs.Programs.StoreStep>().ToList();
+        var tested = applies.SelectMany(apply => apply.Condition?.Literals ?? Enumerable.Empty<Procs.Programs.ConditionLiteral>())
+            .SelectMany(literal => literal.Test.Parts()).OfType<Procs.Programs.QueryValue>()
+            .Where(own => own.Of is Procs.Programs.NamedValue { Name: "this" } && stores.Any(store => store.Field == own.Name)).Select(own => own.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var firstApply = applies.Count == 0 ? int.MaxValue : applies.Min(apply => apply.Offset);
+        var kept = new List<Procs.Programs.StoreStep>();
+        foreach (var field in tested)
+        {
+            var toField = stores.Where(store => store.Field == field).ToList();
+            if (toField is not [var only] || only.Condition != null || !program.Steps.Contains(only) || only.Offset > firstApply) return null;
+            kept.Add(only);
+        }
+        return (program, applies, kept);
     }
 }
