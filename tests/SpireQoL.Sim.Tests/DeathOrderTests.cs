@@ -80,6 +80,25 @@ public class DeathOrderTests
         Assert.Equal(10, SimEngine.Run(state).TakenMax);
     }
 
+    [Fact]
+    public void ADeadYouOnTheBoardGainsNoBlockFromYourRelics()
+    {
+        // Dead on the board while your teammate plays on (2.0.1's report: Ripple Basin's 4 block forecast at your turn's end, the game's 0): the game
+        // put you out at your death (Player.DeactivateHooks: IsActiveForHooks false, which the adapter reads as SimPlayer.HooksDeactivated), so
+        // your relics hear no turn's end. With your hooks on, the same board gives Ripple Basin's 4.
+        static int BlockGained(bool hooksOff)
+        {
+            var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "E1", Hp = 50, TeammateHits = new() { new List<int>() } } } };
+            state.You.Hp = 0;
+            state.You.HooksDeactivated = hooksOff;
+            state.Teammates.Add(new SimPlayer { Hp = 40 });
+            ArtOfWarRippleBasinParityTests.WithRippleBasin(state, owner: Who.You);
+            return Assert.Single(SimEngine.Run(state).Branches).You.Block;
+        }
+        Assert.Equal(0, BlockGained(hooksOff: true));
+        Assert.Equal(4, BlockGained(hooksOff: false));
+    }
+
     private static SimPlay AttackOnEveryEnemy(int damage, params int[] targets)
     {
         var play = new SimPlay { Name = "Cleave", IsAttack = true, HitTarget = SimPlay.Target.All, TargetId = targets[0], Hits = 1,

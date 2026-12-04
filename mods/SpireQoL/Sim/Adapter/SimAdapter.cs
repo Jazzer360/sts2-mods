@@ -328,6 +328,9 @@ public static partial class SimAdapter
     {
         simPlayer.Hp = player.Creature.CurrentHp;
         simPlayer.MaxHp = player.Creature.MaxHp;
+        // Dead on the board, out of the fight (CreatureCmd.Kill's Player.DeactivateHooks): their relics, powers and cards hear nothing (the game's
+        // hook listeners leave out a player not IsActiveForHooks), as one who dies in a simulation (SimPlayer.HooksDeactivated).
+        simPlayer.HooksDeactivated = !SafeBool(() => player.IsActiveForHooks);
         var maxHp = player.Creature.MaxHp;
         simPlayer.Fairies = SafeInt(() => player.Potions.Count(CountsAsFairy));
         // The potions in their belt (on screen): a potion's use takes one (decision #313), which Belt Buckle's code counts.
