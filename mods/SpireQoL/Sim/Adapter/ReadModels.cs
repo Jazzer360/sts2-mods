@@ -87,27 +87,13 @@ public static partial class ReadModels
             {
                 reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
             }
-            // Its command as it acts in hand at the turn's end (decision #503: Regret's OnTurnEndInHand) is a program to run too.
-            if (reading.Whole && reading.Spec.Hooks.Count == 0 && reading.Spec.Commands == null) continue;
-            if (reading.Whole && Compiles(reading.Spec) is null)
+            var (status, why) = CardStatusOf(type.Name, reading);
+            if (status == CardReadStatus.Read) specs.Add(reading.Spec);
+            else if (status == CardReadStatus.Unread)
             {
-                specs.Add(reading.Spec);
-                continue;
+                specs.Add(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()) { Unread = why });
+                unread?.Invoke(type.Name, why!);
             }
-            // One that acts in its owner's hand as the turn ends, not modelled, is unread too unless its review says why not (decision #510: Doubt's Weak, Shame's
-            // Frail and Debt's gold, unfollowed): what it does there would otherwise silently be nothing.
-            var actsUnfollowed = HookReader.ActsInHand(reading) && !Diagnostics.CardCoverage.ActsInHandReviewed.ContainsKey(type.Name);
-            // One with a hook neither run nor reviewed that has no hook the simulator runs to be unknown in is unread too (decision #515).
-            // So is one with a hook read as unknown where it acts that isn't modelled (another of its hooks doesn't read): that unknown would run nowhere.
-            var hookUnfollowed = reading.Hooks.Any(hook => hook.Unknown != null || hook.Gap?.EndsWith(HookReader.NoHookToBeUnknownIn, StringComparison.Ordinal) == true);
-            if (!ReadWholeAtReview.Contains(type.Name) && !actsUnfollowed && !hookUnfollowed) continue;
-            var why = ReadWholeAtReview.Contains(type.Name)
-                ? $"{type.Name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})"
-                : actsUnfollowed
-                    ? $"{type.Name} acts in your hand as your turn ends, and its code there isn't read: what it does isn't simulated ({string.Join("; ", reading.Gaps)})"
-                    : $"{type.Name} has a hook the simulator doesn't follow: what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
-            specs.Add(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()) { Unread = why });
-            unread?.Invoke(type.Name, why);
         }
         // The orbs (decision #214): every orb class read whole is the engine's to run; one read whole at the reviewed builds that isn't now is unread.
         foreach (var type in HookReader.Orbs(all).OrderBy(type => type.Name, StringComparer.Ordinal))
@@ -451,6 +437,46 @@ public static partial class ReadModels
             }
             default: return null;
         }
+    }
+
+    /// <summary>What becomes of a card class's own hooks read (decision #535): every class is one of these, none in between (CardReadScanTests).</summary>
+    internal enum CardReadStatus
+    {
+        /// <summary>Read whole, nothing to run (no hook of its own the engine runs, no command in hand).</summary>
+        Nothing,
+        /// <summary>Read whole and compiled: a listener from its owner's piles.</summary>
+        Read,
+        /// <summary>Its only gaps are its code in its owner's hand as the turn ends, reviewed as unfollowed (decision #510: Debt, Doubt, Shame).</summary>
+        Reviewed,
+        /// <summary>Unread: a simulation with it in a player's piles is unknown, with the reason.</summary>
+        Unread,
+    }
+
+    /// <summary>
+    /// A card class's reading's status (decision #535): read whole (nothing to run, or a listener), or reviewed (its only gaps its turn-end code in hand,
+    /// unfollowed by review: decision #510), else unread with its gaps, whatever they are: a hook neither run nor reviewed with nowhere to be unknown
+    /// (decision #515), its unknown where it acts that would run nowhere, its own value an upgrade of a copy can change, its copy's own facts, code in hand
+    /// not read, a reading that doesn't compile. Before, a class with any other gap (one of its own values, its copy's facts) was neither, its hooks
+    /// silently nothing.
+    /// </summary>
+    internal static (CardReadStatus Status, string? Why) CardStatusOf(string name, ModelReading reading)
+    {
+        // Its command as it acts in hand at the turn's end (decision #503: Regret's OnTurnEndInHand) is a program to run too.
+        if (reading.Whole && reading.Spec.Hooks.Count == 0 && reading.Spec.Commands == null) return (CardReadStatus.Nothing, null);
+        string? notCompiled = null;
+        if (reading.Whole && (notCompiled = Compiles(reading.Spec)) is null) return (CardReadStatus.Read, null);
+        var gaps = notCompiled != null ? new[] { "(compiled): gap: " + notCompiled } : reading.Gaps.ToArray();
+        if (ReadWholeAtReview.Contains(name))
+            return (CardReadStatus.Unread, $"{name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", gaps)})");
+        // One that acts in its owner's hand as the turn ends, not modelled, is unread unless its review says why not (decision #510: Doubt's Weak, Shame's
+        // Frail and Debt's gold, unfollowed): what it does there would otherwise silently be nothing.
+        var reviewedInHand = Diagnostics.CardCoverage.ActsInHandReviewed.ContainsKey(name);
+        if (HookReader.ActsInHand(reading) && !reviewedInHand)
+            return (CardReadStatus.Unread, $"{name} acts in your hand as your turn ends, and its code there isn't read: what it does isn't simulated ({string.Join("; ", gaps)})");
+        if (notCompiled == null && reviewedInHand
+            && reading.Hooks.Where(hook => !hook.Read).All(hook => hook.Hook is ReadModel.TurnEndInHandCommand or HookReader.ActsInHandReading))
+            return (CardReadStatus.Reviewed, null);
+        return (CardReadStatus.Unread, $"{name} has a hook the simulator doesn't follow: what it does isn't simulated ({string.Join("; ", gaps)})");
     }
 
     /// <summary>Why the simulator can't compile a spec read whole (ReadModel's constructor refuses it), or null when it can.</summary>

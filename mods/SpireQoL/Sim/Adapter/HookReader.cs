@@ -401,7 +401,8 @@ public static class HookReader
     /// A card's own hooks read (decision #500): each of its hooks (CardHooks) read as a power's are, `this` a card of its class in its owner's piles; a hook the
     /// engine runs for a card (CardListens) is its program, any other one reviewed (CardCoverage.CardHooksReviewed) or unknown where it acts (decision #515:
     /// UnknownWhereItActs), never silently nothing. A value of its own (its DynamicVars)
-    /// is its class's when the class can't be upgraded (MaxUpgradeLevel 0): each copy's the same. Its tab and its flags are none: what it does is the
+    /// is its class's when the class can't be upgraded (MaxUpgradeLevel 0): each copy's the same; else a gap, its class unread (decision #535:
+    /// ReadModels.CardStatusOf). Its tab and its flags are none: what it does is the
     /// simulation's, and no settings row marks a card's own hook.
     /// </summary>
     public static ModelReading ReadCard(Type type, Func<MethodBase, List<CodeOp>> read)
@@ -477,7 +478,7 @@ public static class HookReader
     /// <summary>
     /// A card's own values in a step that acts only where the event's card is this one (decision #529): that copy's (HookFact.EventCardVar), not its class's,
     /// so an upgraded copy gives its own. Only in a hook whose event's card the engine carries with its values: AfterArrowDislodged's source, the play in
-    /// progress (Epic Retrieval's Energy). Elsewhere a value stays its class's, a gap where a copy can be upgraded.
+    /// progress (Epic Retrieval's Energy). Elsewhere a value stays its class's, a gap where a copy can be upgraded (its class unread: decision #535).
     /// </summary>
     private static HookProgram EventCardValues(HookProgram program)
     {
