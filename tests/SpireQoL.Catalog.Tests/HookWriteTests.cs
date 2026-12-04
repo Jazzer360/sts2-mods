@@ -414,6 +414,9 @@ public class HookWriteTests
         if (member.Namespace.Contains(".Nodes", StringComparison.Ordinal) || member.Namespace.Contains(".Bindings", StringComparison.Ordinal) || member.DeclaringType.StartsWith('<') || Helpers.Contains(member.DeclaringType)) return null;
         // A text set (a StringVar's StringValue: words a tooltip shows) only shows.
         if (member.Name.StartsWith("set_", StringComparison.Ordinal) && member.HasThis && member.ParameterTypes is ["String"]) return null;
+        // One of the engine's objects a class keeps for the show (Vantom.ScaleTween, the tween that shrinks its sprite: decision #566).
+        if (member.Name.StartsWith("set_", StringComparison.Ordinal) && member.HasThis && type.Assembly.GetType(member.Namespace + "." + member.DeclaringType) is { } declaring
+            && ProgramReader.KeepsAShowObject(declaring, member.Name[4..])) return null;
         if (member.Name.StartsWith("set_", StringComparison.Ordinal) && member.HasThis)
             return member.Namespace.StartsWith("System.Collections", StringComparison.Ordinal) ? new Write("data", member.Name)
                 : member.Namespace.StartsWith("MegaCrit", StringComparison.Ordinal) ? new Write("store", member.Name[4..]) : null;

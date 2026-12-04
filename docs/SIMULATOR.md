@@ -276,9 +276,9 @@ Reads state only (CLAUDE.md: rules live in the simulator):
     Tracking, Colossus, Surrounded, Covered, Intercept, Tainted, Unmovable, Flutter, Hard to Kill, Intangible, Shadowmeld,
     Double Damage, Undying Sigil, One for All, Soar, Leadership and Conqueror (read from their code by decision #195's rule);
     Accuracy, Strike Dummy, Fake Strike Dummy, Vitruvian Minion and Fasten too since their damage's or block's card's tags are
-    read (decision #491).
+    read (decision #491); Shrink (read from its code, decision #566).
   - Captured (fixed for the turn): Calcify, Conductor's Baton, Dislike You, Flanking, Guarded, Hang,
-    Honing, Knockdown, Shrink, Tank, Miniature Cannon, Mystic Lighter, No Block, Mock Revive, multiplayer scaling.
+    Honing, Knockdown, Tank, Miniature Cannon, Mystic Lighter, No Block, Mock Revive, multiplayer scaling.
 - Every class with combat hooks keeps its ledger entry (covered / ignore / gap); "covered" now names the model.
 - A source new in a game update is captured (exact for the turn) and reported by the coverage check until reviewed.
 

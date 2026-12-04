@@ -32,8 +32,22 @@ public class ReplayTests
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Cases", file)));
         var root = doc.RootElement;
         var state = SimState.FromJson(root.GetProperty("state").GetRawText());
-        var outcome = SimEngine.Run(state);
+        // A potion report's (decision #566): the potion drunk first, its powers as its code applies them (Snapshots/potion-uses.txt), the turn after it.
+        var potion = root.TryGetProperty("potion", out var drunk) ? Potion(drunk) : null;
+        var outcome = potion == null ? SimEngine.Run(state) : SimEngine.Run(state, potion);
         var expect = root.GetProperty("expect");
+        // Each enemy's intent as the potion leaves it (the potion check's "after potion enemy intent": each hit's damage on you).
+        if (potion != null && expect.TryGetProperty("intentAfter", out var intents))
+        {
+            SimEngine.ApplyPlayTo(state, potion, out var after, out _);
+            var branch = Assert.Single(after);
+            foreach (var jsonProperty in intents.EnumerateObject())
+            {
+                var enemy = branch.Enemy(int.Parse(jsonProperty.Name))!;
+                var hits = Enumerable.Range(0, enemy.Intent!.Count).Select(hit => SimEngine.IntentDamage(branch, enemy, hit, Who.You)).ToList();
+                Assert.Equal(jsonProperty.Value.EnumerateArray().Select(hit => hit.GetInt32()).ToList(), hits);
+            }
+        }
 
         if (expect.TryGetProperty("takenMin", out var tmin)) Assert.Equal(tmin.GetInt32(), outcome.TakenMin);
         if (expect.TryGetProperty("takenMax", out var tmax)) Assert.Equal(tmax.GetInt32(), outcome.TakenMax);
@@ -59,6 +73,18 @@ public class ReplayTests
                 Assert.Equal(jsonProperty.Value[1].GetInt32(), outcome.UnblockedMax(id));
             }
         }
+    }
+
+    /// <summary>A potion aimed at its target that applies each of its powers there, as the adapter reads a potion's code.</summary>
+    private static SimPlay Potion(JsonElement potion)
+    {
+        var name = potion.GetProperty("name").GetString()!;
+        var target = potion.GetProperty("target").GetInt32();
+        var play = new SimPlay { Name = name, TargetId = target, Potion = new SimPotionUse(name, Who.You, target) };
+        foreach (var applied in potion.GetProperty("applies").EnumerateArray())
+            play.Body.Add(new ApplyPowerAction(new PowerId(applied.GetProperty("power").GetString()!), applied.GetProperty("amount").GetInt32())
+                { To = ApplyPowerAction.Where.Creature, Creature = target, Debuff = Who.IsEnemy(target) });
+        return play;
     }
 
     [Fact]

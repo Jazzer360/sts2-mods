@@ -2570,7 +2570,9 @@ public static class HookReader
                 for (var type = _type.BaseType; type != null && method == null; type = type.BaseType)
                     if (type.Name == member.DeclaringType) method = type.GetMethods(Declared).FirstOrDefault(candidate => candidate.Name == member.Name && !candidate.IsAbstract);
             }
-            else if (member.Namespace == "MegaCrit.Sts2.Core.Entities.Creatures" && member.DeclaringType == nameof(MegaCrit.Sts2.Core.Entities.Creatures.Creature))
+            // A creature's, or a monster class's (Vantom.ScaleTo, its sprite shrunk on screen as Shrink lands or goes: decision #566).
+            else if (member.Namespace == "MegaCrit.Sts2.Core.Entities.Creatures" && member.DeclaringType == nameof(MegaCrit.Sts2.Core.Entities.Creatures.Creature)
+                     || member.Namespace == "MegaCrit.Sts2.Core.Models.Monsters")
                 method = _type.Assembly.GetType(member.Namespace + "." + member.DeclaringType)?.GetMethods(Declared)
                     .FirstOrDefault(candidate => candidate.Name == member.Name && candidate.GetParameters().Length == member.ParameterCount && !candidate.IsAbstract);
             if (method == null) return false;
@@ -2584,6 +2586,11 @@ public static class HookReader
                 if (called.Name.StartsWith("get_", StringComparison.Ordinal) || called.Name == nameof(Action.Invoke) || called.Namespace.StartsWith("System", StringComparison.Ordinal)
                     || called.Namespace.Contains(".Nodes", StringComparison.Ordinal) || called.Namespace.Contains(".Audio", StringComparison.Ordinal)
                     || called.Namespace.StartsWith("Godot", StringComparison.Ordinal) || called.DeclaringType is "SfxCmd" or "VfxCmd") continue;
+                // A creature's node on screen asked for (Creature.GetCreatureNode), or one of the engine's objects its class keeps for the show
+                // (Vantom.ScaleTween: the tween it shrinks its sprite with).
+                if (called.ReturnsValue && called.ParameterCount == 0 && ProgramReader.IsNodeType(_type.Assembly, called.ValueType)) continue;
+                if (called.Name.StartsWith("set_", StringComparison.Ordinal) && called.DeclaringType == member.DeclaringType && method.DeclaringType is { } declaring
+                    && ProgramReader.KeepsAShowObject(declaring, called.Name[4..])) continue;
                 if (called.DeclaringType != member.DeclaringType || !ShowsOnly(called, depth + 1)) return false;
             }
             return true;

@@ -355,6 +355,19 @@ public static class ProgramReader
     /// <summary>Commands that only show or sound something: they change nothing.</summary>
     private static readonly HashSet<string> ShowOnlyTypes = new() { "Cmd", "SfxCmd", "VfxCmd", "TalkCmd", "ThinkCmd", "MelodyCmd" };
 
+    /// <summary>
+    /// A property of <paramref name="type"/>'s own, <paramref name="property"/>, whose type is one of the engine's (Godot's: a node, a tween): kept for
+    /// the show, never a number a fight reads (Vantom.ScaleTween, decision #566).
+    /// </summary>
+    internal static bool KeepsAShowObject(Type type, string property) =>
+        type.GetProperty(property, All)?.PropertyType.Namespace?.StartsWith("Godot", StringComparison.Ordinal) == true;
+
+    /// <summary>A type of the game's scene (its namespace a ".Nodes" one: NCreature), by its simple name.</summary>
+    internal static bool IsNodeType(Assembly assembly, string name) =>
+        NodeTypes.GetOrAdd((assembly, name), key => key.Assembly.GetTypes().Any(type => type.Name == key.Name && type.Namespace?.Contains(".Nodes", StringComparison.Ordinal) == true));
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Assembly Assembly, string Name), bool> NodeTypes = new();
+
     public static ModelProgram Read(Type cardType, Func<MethodBase, List<CodeOp>> read, string method = "OnPlay")
     {
         var body = Body(cardType, method);
@@ -1152,6 +1165,8 @@ public static class ProgramReader
                 if (member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal) && OwnState(member) is { } property
                     && flow.ReceiverValue(i, arguments: 1) is NamedValue { Name: "this" })
                 {
+                    // One of the engine's objects kept for the show (Vantom.ScaleTween, the tween ScaleTo makes to shrink it on screen: decision #566): no state.
+                    if (KeepsAShowObject(member)) continue;
                     into.Add(new StoreStep(instruction.Offset, property, flow.ArgumentValues(i, member)[0]) { Condition = condition });
                     continue;
                 }
@@ -1741,9 +1756,7 @@ public static class ProgramReader
         }
 
         /// <summary>A class of the scene's nodes, by its simple name (NCreature), in the model's assembly: what's shown.</summary>
-        private bool IsNodeType(string name) => NodeTypes.GetOrAdd((_card.Assembly, name), key => key.Assembly.GetTypes().Any(type => type.Name == key.Name && type.Namespace?.Contains(".Nodes", StringComparison.Ordinal) == true));
-
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Assembly Assembly, string Name), bool> NodeTypes = new();
+        private bool IsNodeType(string name) => ProgramReader.IsNodeType(_card.Assembly, name);
 
         /// <summary>The model read is a power or a relic (its own values are state its hooks keep; a card's are its play's numbers, read apart).</summary>
         private bool IsPowerOrRelic
@@ -1775,6 +1788,18 @@ public static class ProgramReader
         /// game's: an auto-property's backing field by the property's name); null for anything else (a state machine's locals, another
         /// object's).
         /// </summary>
+
+        /// <summary>
+        /// A property of the model's own whose type is one of the engine's (Godot's: a node, a tween), set by <paramref name="setter"/>: what's shown,
+        /// never a number a fight reads (Vantom.ScaleTween, decision #566).
+        /// </summary>
+        private bool KeepsAShowObject(CodeMember setter)
+        {
+            for (var type = _card; type != null; type = type.BaseType)
+                if (type.Name == setter.DeclaringType)
+                    return ProgramReader.KeepsAShowObject(type, setter.Name[4..]);
+            return false;
+        }
 
         private string? OwnState(CodeMember member)
         {

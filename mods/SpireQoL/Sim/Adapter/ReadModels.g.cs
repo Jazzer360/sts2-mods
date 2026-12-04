@@ -345,6 +345,7 @@ public static partial class ReadModels
         PowerId.ShadowStep.Name,
         PowerId.Shadowmeld.Name,
         PowerId.Shriek.Name,
+        PowerId.Shrink.Name,
         PowerId.Shroud.Name,
         RelicId.Shuriken.Name,
         PowerId.SicEm.Name,

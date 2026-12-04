@@ -47,6 +47,23 @@ public class SimReviveTests
     }
 
     [Fact]
+    public void LizardTailKeepsYouInAMultiplayerFight()
+    {
+        // Lizard Tail holds the death back through ShouldDieLate before CreatureCmd.Kill puts anyone out, so you're never read dead (decision #565: read
+        // on the board with your hooks on). With a teammate alive the same as alone: healed 40 from 0, the second hit lands on you, not dead.
+        var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "E1", Hp = 50, Hits = [12, 6], TeammateHits = new() { new List<int> { 12, 6 } } } } };
+        state.You.Hp = 10;
+        state.You.LizardTailHeal = 40;
+        state.You.ReadOnTheBoard(activeForHooks: true, alive: true);
+        state.Teammates.Add(new SimPlayer { Hp = 40, Block = 30 });
+        var branch = SimEngine.Run(state).Worst;
+        Assert.False(branch.Died);
+        Assert.True(branch.LizardTailUsed);
+        Assert.Equal(34, branch.You.Hp);
+        Assert.Equal(18, branch.Taken);
+    }
+
+    [Fact]
     public void FairyInABottleGoesFirstAndLizardTailStaysForLater()
     {
         var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: 12) } };

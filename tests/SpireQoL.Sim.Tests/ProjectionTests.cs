@@ -308,15 +308,34 @@ public class ProjectionTests
     [Fact]
     public void WhatTheEnemiesTurnEndCantFollowLeavesTheLaterTurnsUnknown()
     {
-        // Shrink on it (ShrinkPower.AfterSideTurnEnd acts there, its AfterApplied not read: turn-end-gaps.json, decision #303), which changes its
-        // attacks: the state after this turn is unknown, so the next turn is.
+        // The Battleworn Dummy's time limit on it (BattlewornDummyTimeLimitPower.AfterSideTurnEnd acts there and isn't read: turn-end-gaps.json,
+        // decision #303): the state after this turn is unknown, so the next turn is.
         var state = Fight(Attacker(id: 0, hp: 60, hit: 5));
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Shrink, amount: 3);
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.BattlewornDummyTimeLimit, amount: 3);
         var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }));
         var hits = projection.Of(turn: 0, enemyId: 0, move: "JAB")!;
         Assert.Null(hits.Lands);
         Assert.Null(hits.AtYourTurnStart);
-        Assert.Contains(PowerId.Shrink.Name, hits.Unknown, StringComparison.Ordinal);
+        Assert.Contains(PowerId.BattlewornDummyTimeLimit.Name, hits.Unknown, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, 10, 10)]
+    [InlineData(2, 7, 10)]
+    [InlineData(3, 7, 7)]
+    public void ShrinkTicksDownAtItsOwnersTurnEndAndTheLaterAttacksFollowIt(int shrink, int nextHit, int hitAfterThat)
+    {
+        // ShrinkPower is read from its code (decision #566): AfterSideTurnEnd takes one off as its owner's side ends, and ModifyDamageMultiplicative
+        // takes 30% off its owner's powered attacks while any is left. This turn's attack is the board's (7); each later turn has one less Shrink.
+        var state = Fight(Attacker(id: 0, hp: 60, hit: 7));
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Shrink, amount: shrink);
+        var claw = Attack("CLAW", damage: 10);
+        var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, claw) }, new[] { Certain(enemyId: 0, claw) }));
+        var next = projection.Of(turn: 0, enemyId: 0, move: "CLAW")!;
+        var afterThat = projection.Of(turn: 1, enemyId: 0, move: "CLAW")!;
+        Assert.True(next.Unknown == null && afterThat.Unknown == null, next.Unknown + afterThat.Unknown);
+        Assert.Equal(new[] { nextHit }, next.Lands);
+        Assert.Equal(new[] { hitAfterThat }, afterThat.Lands);
     }
 
     [Fact]

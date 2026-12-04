@@ -167,6 +167,9 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Juggernaut's hit goes through the enemy's damage modifiers, as in the game: on an Intangible enemy it deals 1, where the predictions dealt its whole amount.
 - Multiplayer: playing Beacon of Hope shares the block you gain later that turn (your end-of-turn Plating, Orichalcum or Frost) with your teammates in the predictions, where only a Beacon of Hope you already had did.
 - Cho Barbs: the Thorns it gives goes as the enemies' turn ends, as in the game, so the projected turns after your next one (Intent Forecast) no longer keep it or show `?` for it.
+- Multiplayer: while you're dead and a teammate plays on, Incoming Damage shows nothing, and a dead player takes no hits in the predictions, as in the game (the enemies hit only the living), so nothing reacts to hits on them. A death Fairy in a Bottle or Lizard Tail is about to save still shows the turn.
+- Beetle Juice: the potion preview counts Shrink's 30% off the enemy's attack, and Intent Forecast follows Shrink wearing off on the turns after your next one, where it showed `?` (Shrink is read from the game's code).
+- The forecast audit with you dead in multiplayer: your death during the enemy turn is checked once that turn is over, with the enemies' later hits on your teammate in it, and a turn you spent dead is checked on your teammates and the enemies only.
 
 ### Spire QoL 2.0.1
 #### Changed

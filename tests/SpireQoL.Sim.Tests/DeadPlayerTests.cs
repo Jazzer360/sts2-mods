@@ -234,4 +234,62 @@ public class DeadPlayerTests
         Assert.Equal(0, branch.You.OstyHp);
         Assert.Equal(45, branch.Enemy(id: 0)!.Hp);
     }
+
+    [Fact]
+    public void YouDeadOnTheBoardAreOutOfTheFight()
+    {
+        // You died before this turn and your teammate plays on (2.0.1's reports #507, #514): the game put you out (Player.IsActiveForHooks false), and the
+        // enemies hit only the living. Read so (SimPlayer.ReadOnTheBoard), the enemy's two hits reach your teammate alone: their 20 block takes both, so
+        // Suck (Strength for each hit with HP through) gives none. Read alive at 0 HP, as before, a hit on you got HP through and gave it Strength.
+        static SimState Read(bool outOfTheFight)
+        {
+            var state = Board(teammates: 1, TwoHits(id: 1, hp: 50, hit: 10, teammates: 1));
+            state.You.Hp = 0;
+            state.You.ReadOnTheBoard(activeForHooks: !outOfTheFight, alive: false);
+            state.Teammates[0].Block = 20;
+            state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Suck, amount: 1);
+            return Assert.Single(SimEngine.Run(state).Branches);
+        }
+        var after = Read(outOfTheFight: true);
+        Assert.True(after.You.Died);
+        Assert.False(after.Enemy(id: 1)!.Powers.Has(PowerId.Strength));
+        Assert.Equal(40, after.Teammates[0].Hp);
+        Assert.Equal(0, after.Teammates[0].Taken);
+        Assert.True(Read(outOfTheFight: false).Enemy(id: 1)!.Powers.Has(PowerId.Strength));
+    }
+
+    [Fact]
+    public void ATeammateDeadOnTheBoardTakesNoHits()
+    {
+        // A teammate dead before this turn, you alive: their Incoming Damage is nothing (the game hits only the living), and the forecast audit holds their
+        // HP lost to 0, where it counted the hits as landing on them at 0 HP.
+        var state = Board(teammates: 1, Attacker(id: 1, hp: 50, hit: 10, teammates: 1));
+        state.Teammates[0].Hp = 0;
+        state.Teammates[0].ReadOnTheBoard(activeForHooks: false, alive: false);
+        var after = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Equal(0, after.Teammates[0].Taken);
+        Assert.Equal(0, after.Teammates[0].Incoming);
+        Assert.Equal(10, after.You.Taken);
+        Assert.False(after.You.Died);
+    }
+
+    [Fact]
+    public void APlayerIsReadOutOfTheFightOnlyOnceTheGamePutThemOut()
+    {
+        // CreatureCmd.Kill: HP 0 first, then Hook.ShouldDie; only a death nothing holds back reaches DeactivateHooks. Through the frames at 0 HP before
+        // Lizard Tail's or Fairy in a Bottle's heal the player's hooks are on: they're read alive, their death not yet decided.
+        var holdingBack = new SimPlayer { Hp = 0 };
+        holdingBack.ReadOnTheBoard(activeForHooks: true, alive: false);
+        Assert.False(holdingBack.Died);
+        Assert.False(holdingBack.HooksDeactivated);
+        var dead = new SimPlayer { Hp = 0 };
+        dead.ReadOnTheBoard(activeForHooks: false, alive: false);
+        Assert.True(dead.Died);
+        Assert.True(dead.DeathTold);
+        Assert.True(dead.HooksDeactivated);
+        var living = new SimPlayer { Hp = 30 };
+        living.ReadOnTheBoard(activeForHooks: true, alive: true);
+        Assert.False(living.Died);
+        Assert.False(living.HooksDeactivated);
+    }
 }

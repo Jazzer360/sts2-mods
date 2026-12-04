@@ -58,7 +58,9 @@ public sealed class IncomingDamageFeature : IFeature, IFrameFeature
     public void OnFrame(OverlayHost host)
     {
         // The held card's turn while you hold one (Play Preview, decision #183), else ending it now.
-        var forecast = Sts2State.IsPlayerTurn ? PlayPreview.Model(_ctx) : null;
+        // Nothing while you're dead and a teammate plays on (decision #565: out of the fight, CreatureCmd.Kill's DeactivateHooks): the enemies hit only
+        // the living. A death Lizard Tail or Fairy in a Bottle holds back keeps your hooks on, and the turn shows.
+        var forecast = Sts2State.IsPlayerTurn && Sts2State.Me is { IsActiveForHooks: true } ? PlayPreview.Model(_ctx) : null;
         // Hovering a teammate (multiplayer): theirs shows beside them (Teammate Incoming Damage) and yours steps aside, so a crowded board shows one;
         // not while you hold a card (aiming it at them focuses them too), where yours is that card's preview.
         if (forecast is { IsPreview: false } && Sts2State.FocusedTeammate() != null) forecast = null;

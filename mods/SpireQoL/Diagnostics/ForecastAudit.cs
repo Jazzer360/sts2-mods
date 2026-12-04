@@ -55,7 +55,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// isn't a death: Fairy in a Bottle and Lizard Tail heal you from 0 a few frames later (Hook.ShouldDie, AfterPreventingDeath).
     /// </summary>
     private MegaCrit.Sts2.Core.Entities.Creatures.Creature? _watched;
-    private bool _youDied;
+    /// <summary>When the frozen turn is checked, with your death since the freeze (decision #565).</summary>
+    private readonly ForecastCheckTiming _timing = new();
 
     private void Watch(MegaCrit.Sts2.Core.Entities.Creatures.Creature? creature)
     {
@@ -66,17 +67,17 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _watched.Revived -= OnYouRevived;
         }
         _watched = creature;
-        _youDied = false;
+        _timing.Reset();
         if (creature == null) return;
         creature.Died += OnYouDied;
         creature.Revived += OnYouRevived;
     }
 
-    private void OnYouDied(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature) => _youDied = true;
+    private void OnYouDied(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature) => _timing.OnYouDied();
 
     /// <summary>A teammate of yours still alive (multiplayer): the fight goes on past your death.</summary>
     private static bool TeammateAlive(Player me) => Sts2State.Combat is { } combat && combat.Players.Any(player => player != me && player.Creature.IsAlive);
-    private void OnYouRevived(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature) => _youDied = false;
+    private void OnYouRevived(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature) => _timing.OnYouRevived();
 
     private TurnEndModel? _frozen;
     /// <summary>
@@ -425,16 +426,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     public void OnFrame(OverlayHost host)
     {
         var me = Sts2State.Me;
-        // You died before your next turn with no teammate alive: the fight ends without one, so check the turn now, with what happened up to your
-        // death. With a teammate alive the enemy turn goes on (its later hits on them: a dev review, a teammate's HP lost checked before Aeonglass's
-        // second hit), so it's checked as the players' next turn starts, holding you to your death. A death is the game's Died event, not HP 0: a
-        // death something prevents passes through 0 before its heal.
         Watch(me?.Creature);
-        if (HasFrozen && _history != null && me != null && _youDied && !TeammateAlive(me)) CheckFrozen(_history, me, youDied: true);
         if (me == null || !Sts2State.InCombat)
         {
-            // You died, then your teammates (the fight lost before a next turn): the turn is checked with what happened.
-            if (HasFrozen && _history != null && me != null && _youDied) CheckFrozen(_history, me, youDied: true);
             Summarize();
             Unfreeze(cancel: true);
             StopWatchingBonuses();
@@ -452,10 +446,14 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         }
 
         var playerTurn = Sts2State.IsPlayerTurn;
+        // The frozen turn, once its enemy turn is over (the players' next turn), or at your death with no teammate alive (ForecastCheckTiming, decision
+        // #565): with a teammate alive the enemies' later hits land on them, and you're held to your death as the next turn starts.
+        // (The players are looked up only after your death: the game's list of them is made anew on every call.)
+        var teammateAlive = HasFrozen && _timing.YouDied && TeammateAlive(me);
+        if (_timing.Due(HasFrozen, teammateAlive, playerTurn, Sts2State.TurnNumber, _frozenTurn) != ForecastCheckTiming.Check.NotYet)
+            CheckFrozen(history, me, youDied: _timing.YouDied);
         if (playerTurn)
         {
-            // A frozen forecast from the previous turn: the enemy turn is over, compare.
-            if (HasFrozen && Sts2State.TurnNumber > _frozenTurn) CheckFrozen(history, me, youDied: _youDied);
             if (_projectionDue && MovesRolled(me))
             {
                 CheckProjection(history);
@@ -476,7 +474,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         {
             // Ending the turn just started: freeze the last forecast. A death before it (you were dead all turn, a teammate playing on) isn't this
             // turn's: the forecast was made with you dead (a dev review: "you died" reported as the next turn began).
-            _youDied = false;
+            _timing.Froze();
             _frozen = _last.Full; // teammates' hands included (decision #25: the check uses everything that isn't a roll)
             if (_frozen == null && _last.PendingFull is { } pendingJob)
             {
@@ -716,12 +714,18 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // The forecast is the worst branch; a random target can make it come in lower (down to TakenMin).
         // Your death ends the enemy turn: hits after it never come, so it's the death that's checked (the forecast's worst
         // branch, or any branch when a roll decides it).
-        if (youDied)
+        // Dead on the board as your turn ended (a teammate playing on: decision #565): the enemies hit only the living, and Incoming Damage shows
+        // nothing for you, so there's nothing of yours to hold; your teammates and the enemies are checked as ever.
+        var deadOnTheBoard = forecast.State.You.Died;
+        if (!deadOnTheBoard)
         {
-            if (!forecast.Dies && !forecast.Outcome.Branches.Any(branch => branch.Died)) issues.Add($"your death: forecast you survive (HP lost {forecast.Taken}), but you died (HP lost {actualTaken})");
+            if (youDied)
+            {
+                if (!forecast.Dies && !forecast.Outcome.Branches.Any(branch => branch.Died)) issues.Add($"your death: forecast you survive (HP lost {forecast.Taken}), but you died (HP lost {actualTaken})");
+            }
+            else if (actualTaken > forecast.Taken || actualTaken < forecast.TakenMin) issues.Add($"HP lost: forecast {forecast.Taken}, actual {actualTaken}");
+            if (actualOsty > forecast.OstyTaken || actualOsty < forecast.OstyTakenMin) issues.Add($"Osty HP lost: forecast {forecast.OstyTaken}, actual {actualOsty}");
         }
-        else if (actualTaken > forecast.Taken || actualTaken < forecast.TakenMin) issues.Add($"HP lost: forecast {forecast.Taken}, actual {actualTaken}");
-        if (actualOsty > forecast.OstyTaken || actualOsty < forecast.OstyTakenMin) issues.Add($"Osty HP lost: forecast {forecast.OstyTaken}, actual {actualOsty}");
         // Your end-of-turn block: any branch's, since a roll can decide it (I Am Invincible on top of a draw pile whose order isn't
         // known). Every branch keeps its own breakdown (the forecast runs with Log on).
         var blockGains = forecast.Outcome.Branches.Count == 0 ? new List<int> { forecast.BlockGain }
@@ -738,7 +742,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (issues.Count == 0 && !youDied && outcome.Branches.Count > 1)
         {
             bool Explains(SimState state) =>
-                state.Taken == actualTaken && (osty == null || state.OstyTaken == actualOsty) && state.AutoPlayed == autoPlays.Count
+                (deadOnTheBoard || state.Taken == actualTaken && (osty == null || state.OstyTaken == actualOsty)) && state.AutoPlayed == autoPlays.Count
                 && actuals.All(entry => state.Enemy(entry.Key) is { } enemy && enemy.HpAtTurnEnd == entry.Value.Hp && enemy.UnblockedAtTurnEnd == entry.Value.Through && enemy.DiedBeforeActing == entry.Value.Died);
             if (!outcome.Branches.Any(Explains))
                 issues.Add($"no single branch: each result is possible on its own, but none of the {outcome.Branches.Count} branches gives them all (HP lost {actualTaken}; {outcomeLine})");
@@ -747,13 +751,13 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         foreach (var (_, id) in forecast.Ids)
             if (forecast.State.Enemy(id) is { Hp: > 0 } simEnemy && actuals.TryGetValue(id, out var act))
                 Odds($"{simEnemy.Name} dies before acting", shownChances.DeathSkullChance(id), act.DiedBeforeItsMove);
-        Odds("you die", shownChances.YouDieChance(), youDied);
+        if (!deadOnTheBoard) Odds("you die", shownChances.YouDieChance(), youDied);
         // The most likely outcome Incoming Damage showed (decision #155): what you lost (or your death), as it said.
-        if (forecast.Outcomes.Count > 1 && forecast.MostLikely is { } likely)
+        if (!deadOnTheBoard && forecast.Outcomes.Count > 1 && forecast.MostLikely is { } likely)
             Odds($"the most likely outcome ({(likely.Dies ? "you die" : $"lose {likely.Taken} HP")})", likely.Chance, youDied ? likely.Dies : !likely.Dies && actualTaken == likely.Taken);
 
         // Every enemy turn, matched or not: predicted vs actual per enemy, so patterns show before they're reports.
-        ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}:{(youDied ? " you died;" : "")} HP lost {actualTaken} (predicted {(forecast.TakenMin == forecast.Taken ? $"{forecast.Taken}" : $"{forecast.TakenMin}-{forecast.Taken}")}); {outcomeLine}{teamLine}");
+        ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}:{(youDied ? " you died;" : deadOnTheBoard ? " you dead all turn;" : "")} HP lost {actualTaken} (predicted {(forecast.TakenMin == forecast.Taken ? $"{forecast.Taken}" : $"{forecast.TakenMin}-{forecast.Taken}")}); {outcomeLine}{teamLine}");
 
         _checked++;
         Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, issues.Count == 0, issues.Count == 0 ? null : issues[0].Split(':')[0]));

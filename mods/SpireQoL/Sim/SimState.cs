@@ -1006,6 +1006,21 @@ public sealed class SimPlayer
     /// no more, SimEngine.Listeners).
     /// </summary>
     public bool HooksDeactivated;
+
+    /// <summary>
+    /// The player as the board has them (decisions #564, #565): out of the fight's hooks once CreatureCmd.Kill put them out (Player.IsActiveForHooks
+    /// false), and then dead and out of the fight, their death long told (decision #456's dead player: no hit lands on them while another lives,
+    /// decision #459). A death Fairy in a Bottle or Lizard Tail is holding back isn't one: Hook.ShouldDie answered no before the kill, so their hooks
+    /// stay on through the frames at 0 HP before the heal.
+    /// </summary>
+    public void ReadOnTheBoard(bool activeForHooks, bool alive)
+    {
+        HooksDeactivated = !activeForHooks;
+        if (activeForHooks || alive) return;
+        Died = true;
+        DeathTold = true;
+    }
+
     public int FairiesUsed;
     /// <summary>
     /// What gives this player another turn before the enemies act, as the players' turn is over (Hook.ShouldTakeExtraTurn: the first listener that
