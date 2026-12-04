@@ -117,8 +117,26 @@ public static partial class SimEngine
     {
         if (card.Cost == XCost) return XCost;
         if (card.LocalCost is not { } cost || card.Card is not { } facts) return card.Cost;
+        if (card.CostUnknown != null) return MaskedCost(state, player, facts, pile, without);
         return LiveCost(state, player, cost, facts, pile, without);
     }
+
+    /// <summary>
+    /// The live cost of a hand card whose cost before global modifiers you don't know (SimHandCard.CostUnknown, decision #531): what the passes give
+    /// whatever it is (a free power or Brilliant Scarf still masking it: 0), else null. Every cost pass in the game adds or takes away a number, sets
+    /// 0 or clamps at 0 (Hook.ModifyEnergyCostInCombat's listeners, both decompiles), so a cost they give the same at 0 and at <see cref="FarAboveAnyCost"/>
+    /// they give at every cost between.
+    /// </summary>
+    private static int? MaskedCost(SimState state, int player, SimCard facts, SimCardPile pile, IReadOnlyCollection<string>? without)
+    {
+        var low = LiveCost(state, player, 0, facts, pile, without);
+        return low != null && low == LiveCost(state, player, FarAboveAnyCost, facts, pile, without) ? low : null;
+    }
+
+    private const int FarAboveAnyCost = 99;
+
+    /// <summary>Why a hand card's live cost (HandCost) is null: a cost pass the simulator doesn't run, or a cost you don't know that no mask covers.</summary>
+    private static string CostUnknownWhy(SimState state, SimHandCard card) => state.CostsUnknown ?? card.CostUnknown ?? CostChangeUnknown;
 
     /// <summary>
     /// <see cref="HandCost"/> of a card by its cost before global modifiers and its facts (a hand card's, or a drawn card's once in your hand:
@@ -178,7 +196,7 @@ public static partial class SimEngine
             if (card.Id == played) continue;
             if (HandCost(state, player, card) is not { } cost || HandStarCost(state, player, card) is not { } stars)
             {
-                state.Unmodelled ??= state.CostsUnknown;
+                state.Unmodelled ??= CostUnknownWhy(state, card);
                 return new[] { state };
             }
             if (cost is not (> 0 and < XCost) && stars <= 0) continue;
@@ -218,7 +236,7 @@ public static partial class SimEngine
             if (HandCost(state, player, hand[i]) is { } cost) costs[i] = cost;
             else
             {
-                state.Unmodelled ??= state.CostsUnknown;
+                state.Unmodelled ??= CostUnknownWhy(state, hand[i]);
                 costs[i] = hand[i].Cost;
             }
         }
@@ -361,6 +379,18 @@ public static partial class SimEngine
         if (card.LocalCost is not { } cost) return null;
         // Its cost below 0 before any modifier (Unplayable): GetWithModifiers gives it whatever its modifiers are, and SetToFree adds none (Canonical < 0).
         if (cost < 0) return card;
+        // A cost you don't know (decision #531) stays one where the change works on it (added to, or lowered to a number only where it's higher).
+        if (card.CostUnknown != null && (action.Change == CostChange.Add || action.Change == CostChange.Set && action.ReduceOnly)
+            && ChangedKnownCost(card, cost, action) is { } stillUnknown)
+        {
+            stillUnknown.CostUnknown = card.CostUnknown;
+            return stillUnknown;
+        }
+        return ChangedKnownCost(card, cost, action);
+    }
+
+    private static SimHandCard? ChangedKnownCost(SimHandCard card, int cost, ChangeCostsAction action)
+    {
         switch (action.Change)
         {
             case CostChange.Free: return card.FreeCopy();

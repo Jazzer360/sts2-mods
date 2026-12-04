@@ -1,7 +1,12 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Combat.History.Entries;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Enchantments;
+using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Models.Relics;
 using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Procs;
@@ -14,9 +19,10 @@ namespace SpireQoL.Procs;
 /// So a card that already costs 0, or an X-cost card (its X is your energy, never 0 from these), wastes the charge.
 ///
 /// Under a free power the card shows 0, so what it saves is only shown when a player could know the cost anyway
-/// (decision #54): they saw it in hand, with no free power on it, and it hasn't left the hand or changed since; or no copy
+/// (decisions #54, #531): they saw it in hand, with no free power on it, and it hasn't left the hand or changed since; or no roll could
+/// have changed its cost unseen (Snecko Oil drunk at you this turn, Mummified Hand, Bookmark: RandomCostSources) and no copy
 /// that looks the same has had its cost changed for the rest of the combat (Snecko Eye's re-roll: ConfusedPower.AfterCardDrawn,
-/// SetThisCombat; Frantic Escape's +1 per play: AddThisCombat), so every such copy costs what the card says. Otherwise the
+/// SetThisCombat; Frantic Escape's +1 per play: AddThisCombat), so every such copy costs what the game's rules make it. Otherwise the
 /// tab says "?" and is never crossed.
 /// </summary>
 internal static class FreeCards
@@ -85,12 +91,14 @@ internal static class FreeCards
 
     // ------------------------------------------------------------------ what the player could know
 
-    /// <summary>Cards in your hand whose cost you saw with no free power on them: the local cost modifiers they had then.</summary>
-    private static readonly Dictionary<CardModel, int> Seen = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
+    /// Cards in your hand whose cost you saw unmasked: their local cost modifiers then, by count and the last one (a modifier is appended as it's
+    /// made, CardEnergyCost; one made since is a new last one, or a new count).
+    /// </summary>
+    private static readonly Dictionary<CardModel, (int Count, LocalCostModifier? Last)> Seen = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// Each frame: remembers the cards in your hand whose cost is on screen (no free power applies to them), and forgets the
-    /// ones that left your hand.
+    /// Each frame: remembers the cards in your hand whose cost is on screen (not masked: <see cref="Masked"/>), and forgets the ones that left your hand.
     /// </summary>
     public static void Observe(Player me, IReadOnlyList<CardModel> hand)
     {
@@ -101,8 +109,9 @@ internal static class FreeCards
             foreach (var card in Seen.Keys)
                 if (!InHand(hand, card)) Gone.Add(card);
             foreach (var card in Gone) Seen.Remove(card);
+            var scarf = ScarfMasks(me);
             for (var i = 0; i < hand.Count; i++)
-                if (!AnyActiveOn(hand[i], me) && LocalModifiers(hand[i]) is { } mods) Seen[hand[i]] = mods.Count;
+                if (!scarf && !AnyActiveOn(hand[i], me) && LocalModifiers(hand[i]) is { } mods) Seen[hand[i]] = (mods.Count, mods.Count > 0 ? mods[^1] : null);
         }
         catch
         {
@@ -111,15 +120,81 @@ internal static class FreeCards
     }
 
     /// <summary>
-    /// What this copy costs is something you couldn't know while a free power shows it as 0: you haven't seen it unchanged
-    /// in your hand, and it or a copy that looks the same had its cost changed for the rest of the combat.
+    /// Your hand card shows a cost of 0 whatever it costs, a mask a play can lift this turn: a free power applies to it (spent by the next card of its
+    /// type), or Brilliant Scarf's next card is free (BrilliantScarf.TryModifyEnergyCostInCombatLate: every card in your hand while you've played one
+    /// fewer than its Cards this turn, until you play it). A cost pass that never lifts this turn (Corruption's Skills) masks nothing a play could show.
+    /// </summary>
+    public static bool Masked(CardModel card, Player me) => ScarfMasks(me) || AnyActiveOn(card, me);
+
+    /// <summary>Brilliant Scarf's next card is free: its count (DisplayAmount, its CardsPlayedThisTurn) one short of its Cards. Every frame: no list made.</summary>
+    private static bool ScarfMasks(Player me)
+    {
+        var relics = me.Relics;
+        for (var i = 0; i < relics.Count; i++)
+            if (relics[i] is BrilliantScarf scarf && scarf.DisplayAmount == scarf.DynamicVars.Cards.IntValue - 1) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The game's classes that change the cost of a card in your hand by a roll (a random cost, or a random card of your hand), each with whether it
+    /// could have rolled a cost on your hand this turn: such a change made while a card is masked is one you couldn't see. FreeCardsScanTests (catalog
+    /// tests) finds every class whose code reads the fight's cost or card-selection roll and sets a card's local cost, and holds it to this list.
+    /// <list type="bullet">
+    /// <item>Snecko Oil (SneckoOil.OnUse: every card in the target's hand but X costs, SetThisTurnOrUntilPlayed of Rng.CombatEnergyCosts.NextInt(4)): drunk
+    /// at you this turn (the game's log, PotionUsedEntry; its cost lasts the turn).</item>
+    /// <item>Mummified Hand (AfterCardPlayed of its owner's Power: SetToFreeThisTurn of a random card in their hand), Bookmark (AfterFlush: AddUntilPlayed(-1)
+    /// of a random card they retained): you hold it.</item>
+    /// <item>Confused (AfterCardDrawn: SetThisCombat of a random cost on its owner's drawn card): on you; Slither (AfterCardDrawn: its card's): on the card.
+    /// Both last the combat, so a copy that looks the same hides the card's cost too (CostHidden's look-alikes).</item>
+    /// </list>
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, Func<CardModel, Player, bool>> RandomCostSources = new Dictionary<string, Func<CardModel, Player, bool>>
+    {
+        [nameof(SneckoOil)] = SneckoOilAtYouThisTurn,
+        [nameof(MummifiedHand)] = (_, me) => me.Relics.Any(relic => relic is MummifiedHand),
+        [nameof(Bookmark)] = (_, me) => me.Relics.Any(relic => relic is Bookmark),
+        [nameof(ConfusedPower)] = (_, me) => me.Creature.Powers.Any(power => power is ConfusedPower),
+        [nameof(Slither)] = (card, _) => card.Enchantment is Slither,
+    };
+
+    /// <summary>
+    /// Classes whose code reads a roll and sets a card's cost but changes no cost you couldn't see, each with why (FreeCardsScanTests holds the scan to
+    /// these and <see cref="RandomCostSources"/>).
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> NotRandomCosts = new Dictionary<string, string>
+    {
+        [nameof(JeweledMask)] = "its roll picks a Power of your draw pile, made free for the combat as it moves into your hand (BeforeHandDraw, your first turn): you see which card, and its cost is 0",
+    };
+
+    private static bool SneckoOilAtYouThisTurn(CardModel card, Player me)
+    {
+        if (card.CombatState is not { } combat || CombatManager.Instance?.History is not { } history) return true; // can't tell: hide
+        foreach (var entry in history.Entries)
+            if (entry is PotionUsedEntry { Potion: SneckoOil } used && used.Target == me.Creature && used.HappenedThisTurn(combat)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// What this copy costs is something you couldn't know while it's masked (a free power or Brilliant Scarf shows it as 0): you haven't seen it
+    /// unchanged in your hand since its last cost change, and either a roll could have made a change on it you couldn't see (a cost change made while
+    /// it was masked, or before you saw it: <see cref="RandomCostSources"/>, whatever the change lasts), or it or a copy that looks the same had its
+    /// cost changed for the rest of the combat. A change none of those could make is the game's rule on a cost you knew (Enlightenment's 1, Bullet
+    /// Time's 0, a card made free as it joins your hand): known.
     /// </summary>
     public static bool CostHidden(CardModel card, Player me)
     {
         var mods = LocalModifiers(card);
         // Unknown (a game change): hide it rather than risk showing what the player can't know.
         if (mods == null) return true;
-        if (Seen.TryGetValue(card, out var seenMods) && seenMods == mods.Count) return false;
+        if (Seen.TryGetValue(card, out var seen) && seen.Count == mods.Count && ReferenceEquals(seen.Last, mods.Count > 0 ? mods[^1] : null)) return false;
+        try
+        {
+            if (mods.Count > 0 && RandomCostSources.Values.Any(rolled => rolled(card, me))) return true;
+        }
+        catch
+        {
+            return true; // can't tell whether a roll made it: hide
+        }
         return LookAlikes(card, me).Any(lookAlike => LocalModifiers(lookAlike) is not { } localCostModifiers || localCostModifiers.Any(localCostModifier => localCostModifier.Expiration == LocalCostModifierExpiration.EndOfCombat));
     }
 

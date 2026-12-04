@@ -348,6 +348,15 @@ public static partial class SimAdapter
     internal static int? LocalCostOf(CardModel card) => card.EnergyCost.CostsX ? null : card.EnergyCost.GetWithModifiers(CostModifiers.Local);
 
     /// <summary>
+    /// Why a card in your hand costs what you couldn't know (SimHandCard.CostUnknown, decision #531): the game masks it as 0 (a free power, Brilliant
+    /// Scarf's free card) and a roll could have changed it unseen (Procs/FreeCards.CostHidden); null where you know it, and for a teammate's card.
+    /// </summary>
+    internal static string? CostUnknownOf(CardModel card, Player me, int owner) =>
+        owner == Who.You && !card.EnergyCost.CostsX && SpireQoL.Procs.FreeCards.Masked(card, me) && SpireQoL.Procs.FreeCards.CostHidden(card, me) ? HiddenCostReason : null;
+
+    internal const string HiddenCostReason = "a cost in your hand you couldn't see (shown as 0 when it changed), which this turn reads once that's lifted";
+
+    /// <summary>
     /// A card's star cost before the listeners' pass (CardModel.CurrentStarCost: SimHandCard.LocalStarCost, decision #386); null when it costs no stars
     /// (a negative star cost, none, or X stars: CostsEnergyOrStars counts neither).
     /// </summary>
@@ -433,7 +442,7 @@ public static partial class SimAdapter
                             {
                                 Id = HandId(card), Name = card.GetType().Name, IsAttack = card.Type == CardType.Attack,
                                 Cost = card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved(),
-                                LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostsBeforeModifiers = CostsBeforeModifiersOf(card), Card = SimReaders.CostedFacts(card),
+                                LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostUnknown = CostUnknownOf(card, me, owner), CostsBeforeModifiers = CostsBeforeModifiersOf(card), Card = SimReaders.CostedFacts(card),
                             });
                         continue;
                     }
@@ -443,7 +452,7 @@ public static partial class SimAdapter
                         Name = card.GetType().Name,
                         IsAttack = card.Type == CardType.Attack,
                         Cost = card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved(),
-                        LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostsBeforeModifiers = CostsBeforeModifiersOf(card), Card = SimReaders.CostedFacts(card),
+                        LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostUnknown = CostUnknownOf(card, me, owner), CostsBeforeModifiers = CostsBeforeModifiersOf(card), Card = SimReaders.CostedFacts(card),
                         Plays = AutoPlays(card, me, combat, ids, owner),
                         AutoPlayedBy = AutoPlayedBy(card, sources),
                         Upgraded = handUpgraded ? UpgradedHandCard(card, me, combat, ids, owner, sources) : null,

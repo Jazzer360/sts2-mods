@@ -24,7 +24,7 @@ Nimble (both; not modelled by name; ledger: covered): CanEnchant: not run (it de
 PerfectFit (both; read from its code (ReadModel); not modelled by name; ledger: covered): ModifyShuffleOrder: read
 RoyallyApproved (both; not modelled by name; ledger: no review): CanEnchantCardType: not run (it decides which cards it can enchant, as a card is enchanted) | OnEnchant: not run (it changes its card as it's enchanted (EnchantmentModel.ModifyCard): the card the adapter reads already shows it; a card enchanted in a fight is its command's (CardCmd.Enchant))
 Sharp (both; not modelled by name; ledger: covered): CanEnchantCardType: not run (it decides which cards it can enchant, as a card is enchanted) | EnchantDamageAdditive: called live (the adapter runs the game's own code)
-Slither (both; named in Sim/Adapter/SimAdapter.cs; ledger: covered): AfterCardDrawn: [the engine runs no read enchantment (its bodies read whole but for that)] gap: the engine runs no read EnchantmentModel's AfterCardDrawn | CanEnchant: not run (it decides which cards it can enchant, as a card is enchanted)
+Slither (both; named in Procs/FreeCards.cs, Sim/Adapter/SimAdapter.cs; ledger: covered): AfterCardDrawn: [the engine runs no read enchantment (its bodies read whole but for that)] gap: the engine runs no read EnchantmentModel's AfterCardDrawn | CanEnchant: not run (it decides which cards it can enchant, as a card is enchanted)
 SlumberingEssence (both; not modelled by name; ledger: ignore): BeforeFlush: not run (it only changes card costs as the hand is flushed (Hook.BeforeFlush: after the turn's auto-plays and its end steps), which nothing a simulation reads after it)
 SoulsPower (both; not modelled by name; ledger: no review): CanEnchant: not run (it decides which cards it can enchant, as a card is enchanted) | OnEnchant: not run (it changes its card as it's enchanted (EnchantmentModel.ModifyCard): the card the adapter reads already shows it; a card enchanted in a fight is its command's (CardCmd.Enchant))
 Sown (both; read from its code (ReadModel); not modelled by name; ledger: covered): AfterCardPlayed: read | OnPlay: read
@@ -44,7 +44,7 @@ Ringing (both; read from its code (nothing to run); SimAffliction.Ringing, a fac
 Smog (both; read from its code (nothing to run); SimAffliction.Smog, a fact of its card; ledger: no review): no hooks
 Tainted (both; read from its code (nothing to run); SimAffliction.Tainted, a fact of its card; ledger: no review): CanAfflictCardType: not run (it decides which cards it can afflict, as a card is afflicted)
 
-## Potions: 68 classes (beta 68, main 65); handled: not modelled by name 66, a per-name rule 1, no hooks 1
+## Potions: 68 classes (beta 68, main 65); handled: not modelled by name 65, a per-name rule 2, no hooks 1
 
 Ambergris (both; not modelled by name; ledger: no review): OnUse: [a potion's chosen target (OnUse's target, as a card play's)] gap: a heal for target
 Ashwater (both; not modelled by name; ledger: no review): OnUse: [its own data: a card or a play kept, a field used directly] gap: uses its own field (_tint) directly: what a call on it changes isn't read
@@ -104,7 +104,7 @@ RegenPotion (both; not modelled by name; ledger: no review): OnUse: [a potion's 
 ShacklingPotion (both; not modelled by name; ledger: no review): OnUse: [the engine runs no read potion (its bodies read whole but for that)] gap: the engine runs no read PotionModel's OnUse
 ShipInABottle (both; not modelled by name; ledger: no review): OnUse: [a potion's chosen target (OnUse's target, as a card play's)] gap: block for target
 SkillPotion (both; not modelled by name; ledger: no review): OnUse: [commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn)] gap: changes a game object outside a command (CardModel.SetToFreeThisTurn)
-SneckoOil (both; not modelled by name; ledger: no review): OnUse: [commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn)] gap: changes a game object outside a command (CardEnergyCost.SetThisTurnOrUntilPlayed)
+SneckoOil (both; named in Procs/FreeCards.cs; ledger: no review): OnUse: [commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn)] gap: changes a game object outside a command (CardEnergyCost.SetThisTurnOrUntilPlayed)
 SoldiersStew (both; not modelled by name; ledger: no review): OnUse: [commands: a card changed (ApplyKeyword, Upgrade, SetToFreeThisTurn)] gap: sets CardModel.BaseReplayCount where the reader reads no store
 SpeedPotion (both; not modelled by name; ledger: no review): OnUse: [a potion's chosen target (OnUse's target, as a card play's)] gap: acts on target
 StableSerum (both; not modelled by name; ledger: no review): OnUse: [a potion's chosen target (OnUse's target, as a card play's)] gap: acts on target
@@ -127,15 +127,18 @@ PlasmaOrb (both; read from its code (ReadModel); OrbKind.Plasma; ledger: covered
 
 name gate: AccelerantPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: ArtifactPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: a gate its reading could replace
+name gate: Bookmark in Procs/FreeCards.cs: not modelled from code: a gate to replace by a rule
 name gate: ChainsOfBindingPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
-name gate: ConfusedPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
+name gate: ConfusedPower in Procs/FreeCards.cs, Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: DampenPower in Sim/Adapter/MoveBranches.cs: hand-written: goes with its model
 name gate: FreeAttackPower in Procs/FreeCards.cs: read from code: a gate its reading could replace
 name gate: FreePowerPower in Procs/FreeCards.cs: read from code: a gate its reading could replace
 name gate: FreeSkillPower in Procs/FreeCards.cs: read from code: a gate its reading could replace
 name gate: HellraiserPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
+name gate: JeweledMask in Procs/FreeCards.cs: read from code: a gate its reading could replace
 name gate: JuggernautPower in Sim/Adapter/SimAdapter.cs: not modelled from code: a gate to replace by a rule
 name gate: MinionPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
+name gate: MummifiedHand in Procs/FreeCards.cs: read from code: a gate its reading could replace
 name gate: NemesisPower in Sim/Adapter/MoveBranches.cs: read from code: a gate its reading could replace
 name gate: PainfulStabsPower in Sim/Adapter/MoveBranches.cs: not modelled from code: a gate to replace by a rule
 name gate: PoisonPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: a gate its reading could replace

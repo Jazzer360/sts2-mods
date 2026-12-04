@@ -1151,7 +1151,7 @@ public sealed class SimHandCard
     /// <remarks>Its own plays become the copy's (SimPlay.HandCard): played, it's the copy that leaves your hand.</remarks>
     public SimHandCard CopyWithId(int id) => new()
     {
-        Id = id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.CopyWithId(id), _key = Key,
+        Id = id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.CopyWithId(id), _key = Key,
         Plays = Id == 0 ? Plays : Plays.Select(play => play.HandCard == Id ? play.AsHandCard(id) : play).ToList(),
     };
 
@@ -1161,7 +1161,7 @@ public sealed class SimHandCard
     /// </summary>
     public SimHandCard WithReplays(int added) => new()
     {
-        Id = Id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card,
+        Id = Id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card,
         AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.WithReplays(added), Plays = Plays.Select(play => play.WithPlays(play.Plays + added)).ToList(),
     };
 
@@ -1203,6 +1203,13 @@ public sealed class SimHandCard
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? LocalStarCost;
+    /// <summary>
+    /// Why its cost before global modifiers (LocalCost) isn't one you know, or null where it is (decision #531): a cost the game masks as 0 (a free power,
+    /// Brilliant Scarf's free card) that a roll could have changed unseen (Procs/FreeCards.CostHidden). LocalCost holds what the game has, read only where
+    /// the passes give the same at any cost (SimEngine.HandCost: a mask still on), else unknown; a change that sets it (free, a number) makes it known.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CostUnknown;
     /// <summary>
     /// Its cost before any modifier (CardEnergyCost.GetWithModifiers(CostModifiers.None): its base, a free copy's too) or its base star cost (BaseStarCost)
     /// is above 0: Mummified Hand's pick looks among these first (SimEngine.FreeInHand). Null for a card read before the rule (counted as one).
