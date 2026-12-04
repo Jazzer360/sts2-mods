@@ -91,7 +91,7 @@ Non-goals:
     (Lizard Tail's is `ShouldDieLate`), and the monsters' hooks only change music, textures or talk, or (Queen) a flag and a move
     that change no hit this turn: each read as a program, its coverage ledger entry held to what its code does (`MonsterHookTests`,
     decision #195).
-  - Card hooks kept elsewhere, in the game's order: Drum of Battle's energy on its exhaust (after the exhaust's listeners;
+  - Card hooks kept elsewhere, in the game's order: Drum of Battle's energy on its exhaust, given as many times as its own GeneratePlayCount asked then gives (decision #534: `SimEngine.ExhaustedEnergy`, every listener's ModifyCardPlayCount for Drum itself) (after the exhaust's listeners;
     a play exhausting several cards runs every exhaust's listeners first, the game each card's in turn), Howl from Beyond and
     I Am Invincible at the auto-play phase (after Stampede and Simpleton), the enchantments' `AfterCardPlayed` (`PlayGrowth`,
     only their own card's later plays).

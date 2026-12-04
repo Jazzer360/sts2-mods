@@ -2027,6 +2027,11 @@ public static partial class SimEngine
                 break;
             case TakeToHandAction takeToHandAction: branches.Each(branch => RunTakeToHand(branch, takeToHandAction)); break;
             case ExhaustFromHandAction exhaustFromHandAction: branches.Each(branch => RunExhaustFromHand(branch, exhaustFromHandAction)); break;
+            case ExhaustedEnergyAction exhaustedEnergy:
+                // Its own play went before its exhaust: an enchantment's replays it may have changed (Glam's, spent by the play) aren't followed.
+                if (exhaustedEnergy.Card.ExhaustReplays > 0) branches.Do(branch => branch.Unmodelled ??= OwnExhaustReplaysUnknown);
+                branches.Each(branch => ExhaustedEnergy(branch, exhaustedEnergy.Player, exhaustedEnergy.Card, exhaustedEnergy.Energy, replays: 0));
+                break;
             case LeaveHandAction leaveHandAction: branches.Do(branch => RunLeaveHand(branch, leaveHandAction)); break;
             case PickDiscardOntoDrawTopAction: branches.Each(PickDiscardOntoDrawTop); break;
             case TakeFromHandAction takeFromHandAction: RunTakeFromHand(branches, takeFromHandAction); break;

@@ -647,6 +647,13 @@ public sealed record ExhaustFromHandAction(ExhaustPick Pick) : SimAction
 }
 
 /// <summary>
+/// A card that acts when exhausted, sent to the exhaust pile once it's played (its Exhaust, or a model's: Corruption), its own AfterCardExhausted then
+/// (Drum of Battle's, decision #534): its energy as many times as its own GeneratePlayCount gives at that moment (SimEngine.ExhaustedEnergy).
+/// <paramref name="Player"/>: its owner.
+/// </summary>
+public sealed record ExhaustedEnergyAction(SimCard Card, int Energy, int Player) : SimAction;
+
+/// <summary>
 /// Card events of a play (from what the card does: its program's steps), each card's hooks in turn. Indirect: an exhaust, discard,
 /// draw, creation or shuffle the card causes (the Indirect procs setting shows their tabs); the card's own exhaust is direct.
 /// </summary>

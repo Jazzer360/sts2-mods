@@ -96,7 +96,7 @@ public static partial class SimEngine
             {
                 Run(branches, new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = cardPlayAction.Play.Card, Indirect = cardPlayAction.ExhaustOnNextPlay });
                 if (cardPlayAction.Play.Card.ExhaustEnergy > 0)
-                    Run(branches, new CardEventAction(CardEvent.EnergyGained, cardPlayAction.Play.Card.ExhaustEnergy) { Player = cardPlayAction.Play.Owner });
+                    Run(branches, new ExhaustedEnergyAction(cardPlayAction.Play.Card, cardPlayAction.Play.Card.ExhaustEnergy, cardPlayAction.Play.Owner));
             }
             finally
             {
@@ -616,7 +616,7 @@ public static partial class SimEngine
         IEnumerable<SimState> states = new[] { state };
         if (cardEvent == CardEvent.Exhausted)
             foreach (var card in picked)
-                if (card.Exhausting is { } acting) states = Then(states, branch => ProcCardEvent(branch, CardEvent.EnergyGained, acting.Energy, owner, indirect: false));
+                if (card.Exhausting is { } acting) states = Then(states, branch => ExhaustedEnergy(branch, owner, acting));
         states = TakenEvents(states, take, cardEvent, count, picked);
         if (cardEvent == CardEvent.Discarded)
             foreach (var card in picked)
@@ -955,13 +955,13 @@ public static partial class SimEngine
                 // Only cards that act when exhausted, all alike: one of them.
                 var mine = state.MutablePlayer(owner);
                 mine.ExhaustingInHand = mine.ExhaustingInHand.Where(other => other.HandCard != taken[0].HandCard).ToList();
-                return ProcCardEvent(state, CardEvent.EnergyGained, taken[0].Energy, owner, indirect: false);
+                return ExhaustedEnergy(state, owner, taken[0]);
             }
             case ExhaustPick.All:
             {
                 state.MutablePlayer(owner).ExhaustingInHand = player.ExhaustingInHand.Where(card => !Takes(card)).ToList();
                 IEnumerable<SimState> states = new[] { state };
-                foreach (var card in taken) states = Then(states, branch => ProcCardEvent(branch, CardEvent.EnergyGained, card.Energy, owner, indirect: false));
+                foreach (var card in taken) states = Then(states, branch => ExhaustedEnergy(branch, owner, card));
                 return states;
             }
             default:
@@ -981,7 +981,7 @@ public static partial class SimEngine
                     branch.Weight = state.Weight / inHand;
                     var mine = branch.MutablePlayer(owner);
                     mine.ExhaustingInHand = mine.ExhaustingInHand.Where(other => other.HandCard != card.HandCard).ToList();
-                    result.AddRange(ProcCardEvent(branch, CardEvent.EnergyGained, card.Energy, owner, indirect: false));
+                    result.AddRange(ExhaustedEnergy(branch, owner, card));
                 }
                 if (inHand > taken.Count)
                 {
@@ -992,6 +992,37 @@ public static partial class SimEngine
             }
         }
     }
+
+    /// <summary>A card that acts when exhausted, exhausted from a pile by a play (ExhaustingCard): its energy as many times as its own GeneratePlayCount gives (ExhaustedEnergy).</summary>
+    private static IEnumerable<SimState> ExhaustedEnergy(SimState state, int owner, ExhaustingCard card) =>
+        ExhaustedEnergy(state, owner, new SimCard("", card.Type), card.Energy, replays: card.Replays);
+
+    /// <summary>
+    /// A card's energy as it's exhausted (Drum of Battle's AfterCardExhausted, decision #534): it asks its own GeneratePlayCount(combatState, null) at
+    /// that moment, how many times it would be played now (its enchantment's replays + 1, then Hook.ModifyCardPlayCount: every listener's
+    /// ModifyCardPlayCount for this card in turn, then AfterModifyingCardPlayCount for each that changed it: Burst's or Duplication's charge used up),
+    /// and gains its energy that many times (PlayerCmd.GainEnergy each). Nothing to do with how often the card exhausting it is played: each exhaust
+    /// asks again. <paramref name="replays"/>: its enchantment's (ExhaustingCard.Replays, read live at the board for a card in a pile).
+    /// </summary>
+    internal static IEnumerable<SimState> ExhaustedEnergy(SimState state, int owner, SimCard card, int energy, int replays)
+    {
+        var play = new SimCardPlay(card, owner, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        var count = 1 + replays;
+        List<(SimModel Model, int Owner, int Before)>? counted = null;
+        foreach (var (model, modelOwner) in Listeners(state))
+        {
+            var before = count;
+            count = model.ModifyCardPlayCount(state, modelOwner, play, count);
+            if (count != before) (counted ??= new()).Add((model, modelOwner, before));
+        }
+        if (counted != null) foreach (var (model, modelOwner, before) in counted) model.AfterModifyingCardPlayCount(state, modelOwner, play, before);
+        if (count == 1) return ProcCardEvent(state, CardEvent.EnergyGained, energy, owner, indirect: false);
+        IEnumerable<SimState> states = new[] { state };
+        for (var i = 0; i < count; i++) states = Then(states, branch => ProcCardEvent(branch, CardEvent.EnergyGained, energy, owner, indirect: false));
+        return states;
+    }
+
+    internal const string OwnExhaustReplaysUnknown = "a card that acts when exhausted (Drum of Battle) exhausted after its own play, with an enchantment that replays it, which its play may have spent";
 
     /// <summary>
     /// Cleanse: the card you choose from your draw pile is exhausted, your later decision: a branch per way of picking (decisions #440, #441: WaysOfPicking,
@@ -1012,7 +1043,7 @@ public static partial class SimEngine
             simPlayer.Draw = pile.Rest.FindIndex(group => group.Card.Key == card.Key) is var restIndex and >= 0
                 ? pile.WithoutOneOf(restIndex)
                 : pile.WithoutTopAt(pile.Top.FindIndex(top => top.Key == card.Key));
-            var gone = card.Exhausting is { } acting ? ProcCardEvent(branch, CardEvent.EnergyGained, acting.Energy, owner, indirect: false) : new List<SimState> { branch };
+            var gone = card.Exhausting is { } acting ? ExhaustedEnergy(branch, owner, acting) : new List<SimState> { branch };
             return Then(gone, after => ExhaustChosenFromDrawPile(after, owner, take, cardEvent, left - 1, count, [..picked, card]));
         });
     }

@@ -83,6 +83,11 @@ public sealed record SimCard(string Name, SimCardType Type)
     public SimPlay.Target Targets { get; init; }
     /// <summary>The energy its own exhaust gives its owner (its AfterCardExhausted: Drum of Battle's), when a model sends it to the exhaust pile.</summary>
     public int ExhaustEnergy { get; init; }
+    /// <summary>
+    /// The plays its enchantment adds as read at the board (GetEnchantedReplayCount), for its own exhaust's GeneratePlayCount (decision #534): its own
+    /// play may change them before it (Glam is spent by it), so where any, that exhaust's energy is unknown.
+    /// </summary>
+    public int ExhaustReplays { get; init; }
     /// <summary>It can still be upgraded (Razor Tooth).</summary>
     public bool Upgradable { get; init; }
     /// <summary>Another card in your hand still costs energy or stars (Mummified Hand has something to make free).</summary>

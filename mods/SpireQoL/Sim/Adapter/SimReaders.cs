@@ -174,6 +174,16 @@ public static class SimReaders
     public static bool OnTopWhenShuffled(CardModel card) =>
         card.Enchantment is { } enchantment && SimModels.Loaded && SimModels.Enchantment(enchantment.GetType().Name) is { Spec.OnTopWhenShuffled: true };
 
+    /// <summary>
+    /// The plays its enchantment adds (CardModel.GetEnchantedReplayCount: Glam's, Spiral's), read live: where a card's GeneratePlayCount starts as
+    /// it's exhausted (decision #534: Drum of Battle's energy, given as many times as that count).
+    /// </summary>
+    public static int EnchantedReplays(CardModel card)
+    {
+        try { return Math.Max(0, card.GetEnchantedReplayCount()); }
+        catch { return 0; }
+    }
+
     public static SimCardType TypeOf(CardModel card) => card.Type switch
     {
         CardType.Attack => SimCardType.Attack,
@@ -197,6 +207,7 @@ public static class SimReaders
             // the simulator's (decision #192).
             ExhaustsSelf = Safe(() => card.Type != CardType.Power && !card.IsDupe && (card.Keywords.Contains(CardKeyword.Exhaust) || card.ExhaustOnNextPlay)),
             ExhaustEnergy = CardEnergy.WhenExhausted(card),
+            ExhaustReplays = CardEnergy.WhenExhausted(card) > 0 ? EnchantedReplays(card) : 0,
             Targets = card.TargetType switch
             {
                 TargetType.AnyEnemy => SimPlay.Target.Single,

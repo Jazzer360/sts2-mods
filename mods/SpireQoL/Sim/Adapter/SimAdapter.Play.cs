@@ -218,7 +218,7 @@ public static partial class SimAdapter
         if (play.Card!.Card.ExhaustsSelf) play.After.Add(new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = play.Card!.Card });
         // Its own exhaust sets off its own AfterCardExhausted (Drum of Battle's energy).
         if (play.Card!.Card.ExhaustsSelf && play.Card.Card.ExhaustEnergy is > 0 and var ownExhaustEnergy)
-            play.After.Add(new CardEventAction(CardEvent.EnergyGained, ownExhaustEnergy) { Player = play.Card!.Owner });
+            play.After.Add(new ExhaustedEnergyAction(play.Card!.Card, ownExhaustEnergy, play.Card!.Owner));
     }
     /// <summary>
     /// The filtered takes from your hand of a card's play (TakesFromHand's keys, in its order), each with the test a card in your hand
