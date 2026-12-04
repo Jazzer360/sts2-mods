@@ -408,6 +408,12 @@ public abstract class SimModel
     public virtual bool ListensAsACard => false;
 
     /// <summary>
+    /// A card's own <paramref name="hook"/> (SimHookOf's name) that runs for each copy wherever it is (decision #549: ReadModel.RunPileCopies): the first such
+    /// class of an owner a hook reaches runs every such class's copies in the game's order of their cards, and the engine passes over the others (decision #550).
+    /// </summary>
+    public virtual bool RunsForEachPileCopy(string hook) => false;
+
+    /// <summary>
     /// The collections of its game class's own data a hand-written model keeps (decisions #326, #328), read by the adapter into its holder's fields:
     /// one keyed by creature, each entry under its creature (SimKeys.PerCreature: a dictionary's amount, Possess Strength's stolenStrength; a set's
     /// 1, Dampen's casters); any other by its count (SimKeys.OwnDataCount: Dampen's downgraded cards).

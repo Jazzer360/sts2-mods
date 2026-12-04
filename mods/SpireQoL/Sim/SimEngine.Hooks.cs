@@ -202,9 +202,17 @@ public static partial class SimEngine
         // list or merge table for it (decision #517). Once one branches, the rest run through Then on every branch.
         SimState? one = state;
         List<SimState>? states = null;
+        // The owner whose cards' copies a pass over every copy has run (decision #550): their other classes run by it are passed over (their cards lie together
+        // in the list, after the owner's relics).
+        var copiesRunFor = Who.None;
         foreach (var (simModel, owner) in Listeners(state))
         {
             if (!simModel.Overrides(hook) || enemiesSide && !simModel.MayActOnTheEnemiesSide(hook, owner)) continue;
+            if (simModel.ListensAsACard && simModel.RunsForEachPileCopy(hook))
+            {
+                if (owner == copiesRunFor) continue;
+                copiesRunFor = owner;
+            }
             // An enemy killed since the hook started (by an earlier listener): the game removed its powers (CreatureCmd.Kill); a player put out of the
             // fight since: their hooks are off (Player.DeactivateHooks).
             if (one != null)

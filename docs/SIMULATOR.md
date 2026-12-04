@@ -58,7 +58,7 @@ Non-goals:
   discard, exhaust, play), each followed by its affliction and enchantment. "Powers fire before relics" is this order. The
   simulator's list (`SimEngine.Listeners`) is the same: each player in player order (their powers in the order applied,
   their relics, then their cards: `SimPlayer.Cards`, the card classes in their piles with a `CardListener` model, one per
-  class since each copy's hook answers only its own card's events), then each player's pets' powers (Osty's, Wuppy's: decision #265, a pet
+  class since each copy's hook answers only its own card's events, or one pass over the copies in the game's order: below), then each player's pets' powers (Osty's, Wuppy's: decision #265, a pet
   is a creature of its own, `Who.PetOf`), then each living enemy's powers. Its kinds are `ListenerKind`.
   A dead enemy's powers aren't listeners (the game removes them at its death: `CreatureCmd.Kill`, `Creature.RemoveAllPowersAfterDeath`),
   for every model: no model asks whether its owner lives. The hit that killed it and its own `AfterDeath` are told to them still
@@ -85,6 +85,15 @@ Non-goals:
     no hook (Bad Luck, Beckon, Burn, Decay, Infection, Toxic, Wither: their `OnTurnEndInHand` only, read from their code, decisions #505, #506) is
     no listener; the value its `OnTurnEndInHand` deals is each copy's own, carried as its `TurnEndCard`'s Amount (`ReadModel.InHandValue`). Every
     card that acts in hand acts by its code read (`SimEngine.ActsInHandAtTurnEnd`): the engine has no rule of its own for one.
+  - Cards in the game's order of their cards across classes (decision #550): a hook a card runs for each copy wherever it is (Make It So's and
+    Right Hand Hand's `AfterCardPlayedLate`, Whistling Arrows' `AfterArrowShot`: decision #549) is one pass over every such class's copies of an
+    owner, each copy in turn as the game lists them (`SimEngine.PileCopies`: the hand, the draw pile from its known top, the discard pile from its
+    first, the exhaust pile, the play pile); the engine tells the first such class the hook reaches and passes over the others
+    (`SimModel.RunsForEachPileCopy`). The discard pile keeps its followed copies' order (`SimDrawPile.DiscardOrder`, read by the adapter, each
+    card discarded at its bottom, one a full hand turns away from your hand put at its bottom again). Within the draw pile's hidden rest, the hand
+    (its order isn't kept) or a discard pile whose order isn't kept, copies that differ are in an order not known (`SimListedCopy.OrderUnknown`):
+    a full hand leaving out one of them after another came back is `?`. Every other card class's hook runs once at its class's place: each acts
+    only on its own card's event, so another card's turn can't change it (`CardListenerOrderTests` holds every card class read to it).
   - No potion, orb or monster is a listener: no orb class overrides a hook (passives run from `DoTurnEnd`, `OrbQueue`; each orb's own
     Passive, Evoke and values are read from its code and run there: decision #214, `ReadModel.RunOrb`), the
     one potion with combat hooks (Fairy in a Bottle: `ShouldDie`) has no power or relic answering the same hook before it

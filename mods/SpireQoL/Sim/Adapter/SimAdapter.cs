@@ -865,11 +865,16 @@ public static partial class SimAdapter
                 .Select(sameProfile => new SimDrawGroup(sameProfile.First(), sameProfile.Count())).OrderBy(group => group.Card.Key, StringComparer.Ordinal).ToList();
             // The cards known to be on top (placed there: decision #91), in order; the rest as a set.
             var known = SpireQoL.Combat.DrawPileMemory.KnownTop.Where(card => card.Pile?.Type == PileType.Draw && card.Owner == me).ToList();
+            var discardPile = PileType.Discard.GetPile(me).Cards;
+            var discard = Groups(discardPile);
+            // The discard pile's copies followed through your piles in its order (decision #550: a pass over every copy tells them first to last), as you see it.
+            var discardOrder = discardPile.Where(card => SimEngine.FollowsCopies(card.GetType().Name)).Select(card => profiles[card]).ToList();
             player.Draw = new SimDrawPile
             {
                 Top = known.Select(Remembered).ToList(),
                 Rest = Groups(PileType.Draw.GetPile(me).Cards.Where(card => !known.Contains(card))),
-                Discard = Groups(PileType.Discard.GetPile(me).Cards),
+                Discard = discard,
+                DiscardOrder = discardOrder.Count > 0 ? discardOrder : null,
             };
             // The cards in your hand too (decision #392): for a play that puts them into your draw pile (Reboot), and for where each goes once played from
             // your hand (OnPlayWrapper's result location): your discard pile, or the top of your draw pile where a listener sends it there (Rebound's,

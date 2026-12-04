@@ -645,8 +645,18 @@ public static partial class SimEngine
     {
         if (count <= 0 || !DrawsFromPile(state, owner)) return;
         var pile = state.Player(owner)!.Draw!;
+        // The cards go in the hand's order, which isn't kept: copies followed through the piles of more than one profile among them land in an order not
+        // known (decision #550).
+        string? followed = null;
+        var orderKnown = true;
+        foreach (var card in known)
+        {
+            if (!FollowsCopies(card.Listens)) continue;
+            if (followed != null && followed != card.Key) orderKnown = false;
+            followed = card.Key;
+        }
         for (var i = 0; i < count; i++)
-            pile = pile.WithDiscarded(i < known.Count ? known[i] : new SimDrawCard(UnreadHandDiscard) { Unread = UnreadHandDiscard });
+            pile = pile.WithDiscarded(i < known.Count ? known[i] : new SimDrawCard(UnreadHandDiscard) { Unread = UnreadHandDiscard }, orderKnown);
         state.MutablePlayer(owner).Draw = pile;
     }
 

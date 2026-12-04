@@ -77,7 +77,7 @@ internal readonly struct HookArgs
     /// For a card's own hook run for every copy of its class in its owner's piles (decision #549: ReadModel.RunPileCopies), the copy this run is, and its
     /// pile; null otherwise.
     /// </summary>
-    public SimFollowedCopy? PileCopy { get; init; }
+    public SimListedCopy? PileCopy { get; init; }
 
     /// <summary>The orb a hook is told of (ModifyOrbValue, the trigger count, AfterOrbEvoked), or the orb whose own program runs (Passive, Evoke).</summary>
     public OrbCtx Orb { get; init; }
@@ -377,6 +377,7 @@ public sealed class ReadModel : SimModel
             _perCopyInHand[(int)program.Hook] = spec.Kind == ModelKind.Card && ModelSpec.ReadsTheCopy(program) && !_perCopyPile[(int)program.Hook];
             FollowsCopies |= _perCopyPile[(int)program.Hook];
         }
+        _perCopyPileHooks = spec.Hooks.Where(program => _perCopyPile[(int)program.Hook]).Select(program => SimHookOf(program.Hook)).ToArray();
         foreach (var (question, test) in spec.Tests ?? new Dictionary<string, HookValue>()) _tests[question] = Compile(test);
         foreach (var command in spec.Commands ?? Array.Empty<CommandProgram>())
         {
@@ -1655,33 +1656,53 @@ public sealed class ReadModel : SimModel
             Locals = _localSlots.Count > 0 ? new decimal[_localSlots.Count] : null,
         };
         if (_perCopyInHand[(int)hook]) return RunHandCopies(steps, args);
-        if (_perCopyPile[(int)hook]) return RunPileCopies(steps, args);
+        if (_perCopyPile[(int)hook]) return RunPileCopies(args);
         return HasCopies ? RunCopies(steps, args) : RunSteps(steps, args);
     }
 
     /// <summary>
-    /// A card's hook run as each copy of its class in its owner's piles runs it in the game (decision #549: every card is a listener, told in the order of its
-    /// pile, PlayerCombatState.AllPiles: hand, draw, discard, exhaust, play), each on every branch the one before left (HookArgs.PileCopy the copy and its
-    /// pile; SimEngine.PileCopies lists them). A copy a branch no longer holds where it was (an earlier copy's run took it) runs nothing there.
+    /// A card's hook run as each copy in its owner's piles runs it in the game (decisions #549, #550: every card is a listener, told in the game's order of the
+    /// cards, PlayerCombatState.AllPiles: hand, draw, discard, exhaust, play, each pile's in its order), every class's whose hook runs so, in one pass: the
+    /// engine tells the first such class of an owner the hook and passes over the others (SimEngine.Hook: RunsForEachPileCopy), so copies of different classes
+    /// take their turns as their cards lie. Each copy's run is its class's, on every branch the one before left (HookArgs.PileCopy the copy and its place;
+    /// SimEngine.PileCopies lists them). A copy a branch no longer holds where it was (an earlier copy's run took it) runs nothing there.
     /// </summary>
-    private IEnumerable<SimState> RunPileCopies(CompiledStep[] steps, HookArgs args)
+    private IEnumerable<SimState> RunPileCopies(HookArgs args)
     {
-        var copies = SimEngine.PileCopies(args.State, args.Owner, Name);
+        var copies = SimEngine.PileCopies(args.State, args.Owner, args.Hook);
         if (copies.Count == 0) return One(args.State);
         IEnumerable<SimState> states = One(args.State);
-        foreach (var copy in copies)
+        foreach (var listed in copies)
         {
             var start = args;
-            states = SimEngine.Then(states, branch => SimEngine.HoldsCopy(branch, start.Owner, copy)
-                ? RunSteps(steps, start with
-                {
-                    State = branch, PileCopy = copy, Asked = start.Asked == null ? null : new int[start.Asked.Length], Taken = start.Taken == null ? null : new int[1],
-                    Locals = start.Locals == null ? null : new decimal[start.Locals.Length],
-                })
-                : One(branch));
+            var model = listed.Copy.Card.Listens == Name ? this : (ReadModel)SimModels.Get(listed.Copy.Card.Listens!)!;
+            states = SimEngine.Then(states, branch => SimEngine.HoldsCopy(branch, start.Owner, listed.Copy) ? model.RunForPileCopy(start, branch, listed) : One(branch));
         }
         return states;
     }
+
+    /// <summary>One copy's run of a hook run for each copy wherever it is (RunPileCopies), on <paramref name="branch"/>: its class's steps, answers and locals.</summary>
+    private IEnumerable<SimState> RunForPileCopy(HookArgs start, SimState branch, SimListedCopy listed)
+    {
+        var hook = (int)start.Hook;
+        return RunSteps(_steps[hook]!, start with
+        {
+            State = branch, PileCopy = listed, Asked = _asksOnce[hook] ? new int[_testSlots.Count] : null, Taken = _takes[hook] ? new int[1] : null,
+            Locals = _localSlots.Count > 0 ? new decimal[_localSlots.Count] : null,
+        });
+    }
+
+    /// <summary>
+    /// Its own <paramref name="hook"/> runs for each copy wherever it is (decision #549: ModelSpec.FollowedByPile): one pass runs every such class's copies of
+    /// an owner in the game's order of their cards (RunPileCopies, decision #550).
+    /// </summary>
+    public bool RunsForEachPileCopy(HookName hook) => _perCopyPile[(int)hook];
+
+    /// <inheritdoc/>
+    public override bool RunsForEachPileCopy(string hook) => _perCopyPileHooks.Length > 0 && Array.IndexOf(_perCopyPileHooks, hook) >= 0;
+
+    /// <summary>The names of its hooks that run for each copy wherever it is (SimHookOf), for the engine's listener loop.</summary>
+    private readonly string[] _perCopyPileHooks;
 
     /// <summary>
     /// A card's hook that reads its copy's own facts (decision #503: Regret's BeforeSideTurnEnd), run as each copy of its class runs it in the game (every card is
@@ -3687,7 +3708,7 @@ public sealed class ReadModel : SimModel
             case HookFact.CopyInHand:
             {
                 var own = Name;
-                return (in HookArgs args) => args.PileCopy is { } copy ? CopyIn(args.State, own, copy, SimCopyPile.Hand) : HandCopy(in args) != null ? 1m : 0m;
+                return (in HookArgs args) => args.PileCopy is { } listed ? CopyIn(args.State, own, listed.Copy, SimCopyPile.Hand) : HandCopy(in args) != null ? 1m : 0m;
             }
             // A card's own copy in a pile (decision #549): the copy a run for each copy wherever it is is for (RunPileCopies: HookArgs.PileCopy).
             case HookFact.CopyPile:
@@ -3696,7 +3717,7 @@ public sealed class ReadModel : SimModel
                 var pile = Enum.Parse<SimCopyPile>(named ?? "");
                 return (in HookArgs args) =>
                 {
-                    if (args.PileCopy is { } copy) return CopyIn(args.State, own, copy, pile);
+                    if (args.PileCopy is { } listed) return CopyIn(args.State, own, listed.Copy, pile);
                     args.State.Unmodelled ??= $"{own}'s own hook tests its copy's pile, which the simulator follows only as it runs the hook for each copy";
                     return 0m;
                 };

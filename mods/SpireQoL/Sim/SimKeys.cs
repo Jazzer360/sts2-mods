@@ -167,13 +167,14 @@ public static class SimKeys
     /// <summary>What every return's entry in the play log (Returned) starts with.</summary>
     public const string ReturnedPrefix = "return:";
 
-    private static readonly string[] ReturnPassNames = Enum.GetValues<HookName>().Select(hook => "returned:" + hook).ToArray();
+    private static readonly string[][] ReturnPassNames = Enum.GetValues<HookName>()
+        .Select(hook => Enum.GetValues<SimCopyPile>().Select(pile => $"returned:{hook}:{pile}").ToArray()).ToArray();
 
     /// <summary>
-    /// Where a play keeps the copies one hook's pass brought back to their owner's hand (SimState.PlayTests: the copy's key's hash, -1 for copies that differ),
-    /// for which of them a full hand left out (SimEngine.CopyToHand).
+    /// Where a play keeps the copies one hook's pass brought back to their owner's hand from one pile whose order isn't known (SimState.PlayTests: the copy's
+    /// key's hash, -1 for copies that differ), for which of them a full hand left out (decision #550: SimEngine.CopyToHand).
     /// </summary>
-    public static string ReturnPass(HookName hook) => ReturnPassNames[(int)hook];
+    public static string ReturnPass(HookName hook, SimCopyPile pile) => ReturnPassNames[(int)hook][(int)pile];
 }
 
 /// <summary>A card event raised inside a hit or a death, run once it's over (SimEngine.Raise, DrainPending).</summary>

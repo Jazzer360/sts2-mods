@@ -17,7 +17,7 @@ public class ReturnToHandTests
 
     /// <summary>Your board: one enemy, a hand of <paramref name="hand"/> (the card played among them), the Skills you finished this turn, your piles.</summary>
     private static SimState Board(int hand, int skills = 0, IEnumerable<SimDrawGroup>? draw = null, IEnumerable<SimDrawGroup>? discard = null,
-        IEnumerable<SimFollowedCopy>? held = null, int arrows = 0, params SimEnemy[] enemies)
+        IEnumerable<SimFollowedCopy>? held = null, int arrows = 0, IEnumerable<SimDrawCard>? discardOrder = null, params SimEnemy[] enemies)
     {
         var state = new SimState { TurnNumber = 1 };
         state.Enemies.AddRange(enemies.Length > 0 ? enemies : new[] { Enemy(id: 0, hp: 50) });
@@ -26,7 +26,7 @@ public class ReturnToHandTests
         state.You.Arrows = arrows;
         state.You.Turn = state.You.Turn.With(SimKeys.Plays(PlayStage.Started), skills).With(SimKeys.Plays(PlayStage.Finished), skills)
             .With(SimKeys.Plays(PlayStage.Started, SimCardType.Skill), skills).With(SimKeys.Plays(PlayStage.Finished, SimCardType.Skill), skills);
-        state.You.Draw = new SimDrawPile();
+        state.You.Draw = new SimDrawPile { DiscardOrder = discardOrder?.ToList() };
         state.You.Draw.Rest.AddRange(draw ?? Array.Empty<SimDrawGroup>());
         state.You.Draw.Discard.AddRange(discard ?? Array.Empty<SimDrawGroup>());
         state.You.Copies = held?.ToList() is { Count: > 0 } copies ? copies : null;
@@ -135,15 +135,160 @@ public class ReturnToHandTests
         Assert.Equal(1, Discarded(full, CardId.MakeItSo));
     }
 
+    /// <summary>A copy of Make It So upgraded: another profile of the same class.</summary>
+    private static SimDrawCard Upgraded(CardId card) => new(card.Name + "+1") { Listens = card.Name };
+
+    private static readonly SimDrawGroup[] BothDiscarded = { new(Copy(CardId.MakeItSo), Count: 1), new(Copy(CardId.RightHandHand), Count: 1) };
+
     [Fact]
-    public void WhichOfTwoCardsAFullHandLeftOutIsUnknown()
+    public void AFullHandTakesTheFirstOfYourDiscardPileInItsOrder()
     {
-        // Your third Skill of 2 energy: a Make It So and a Right Hand Hand both come back in one Late pass, with room for one. The simulation runs its
-        // listeners by class, not in the game's order of its cards, so which one came first isn't followed.
-        var board = Board(hand: 10, skills: 2, discard: new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1), new SimDrawGroup(Copy(CardId.RightHandHand), Count: 1) });
-        var after = Assert.Single(Played(board, Skill(energy: 2)));
-        Assert.NotNull(after.Unmodelled);
+        // Your third Skill of 2 energy: a Make It So and a Right Hand Hand in your discard pile both come back in one Late pass, with room for one. The hook
+        // tells the discard pile's cards from its first (CombatState.IterateHookListeners over PlayerCombatState.AllPiles), whatever their class: the first
+        // one discarded comes back, the other stays.
+        var makeItSoFirst = Assert.Single(Played(Board(hand: 10, skills: 2, discard: BothDiscarded, discardOrder: new[] { Copy(CardId.MakeItSo), Copy(CardId.RightHandHand) }), Skill(energy: 2)));
+        Assert.Null(makeItSoFirst.Unmodelled);
+        Assert.True(Returned(makeItSoFirst, CardId.MakeItSo));
+        Assert.False(Returned(makeItSoFirst, CardId.RightHandHand));
+        Assert.Equal(10, makeItSoFirst.You.HandCount);
+        Assert.Equal(1, Discarded(makeItSoFirst, CardId.RightHandHand));
+        Assert.Equal(new[] { CardId.RightHandHand.Name }, makeItSoFirst.You.Draw!.KnownDiscardOrder()!.Select(card => card.Listens));
+        var rightHandHandFirst = Assert.Single(Played(Board(hand: 10, skills: 2, discard: BothDiscarded, discardOrder: new[] { Copy(CardId.RightHandHand), Copy(CardId.MakeItSo) }), Skill(energy: 2)));
+        Assert.Null(rightHandHandFirst.Unmodelled);
+        Assert.True(Returned(rightHandHandFirst, CardId.RightHandHand));
+        Assert.False(Returned(rightHandHandFirst, CardId.MakeItSo));
+        Assert.Equal(1, Discarded(rightHandHandFirst, CardId.MakeItSo));
+        // With room for both, each comes back once (the engine's pass runs both classes' copies; the second class's own turn in the hook is passed over).
+        var both = Assert.Single(Played(Board(hand: 9, skills: 2, discard: BothDiscarded, discardOrder: new[] { Copy(CardId.RightHandHand), Copy(CardId.MakeItSo) }), Skill(energy: 2)));
+        Assert.Equal(8 + 2, both.You.HandCount);
+        Assert.Equal(0, Discarded(both, CardId.MakeItSo) + Discarded(both, CardId.RightHandHand));
+    }
+
+    [Fact]
+    public void WhichOfYourDiscardPileAFullHandLeftOutIsUnknownWhereItsOrderIsntKept()
+    {
+        // The same pass with the discard pile's order not kept (a pile built without it): which came first isn't known.
+        var after = Assert.Single(Played(Board(hand: 10, skills: 2, discard: BothDiscarded), Skill(energy: 2)));
+        Assert.Contains("discard pile came first", after.Unmodelled);
         Assert.Equal(10, after.You.HandCount);
+        // Copies of one profile need no order: the first comes back, the other stays.
+        var same = Assert.Single(Played(Board(hand: 10, skills: 2, discard: new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 2) }), Skill()));
+        Assert.Null(same.Unmodelled);
+        Assert.Equal(1, Discarded(same, CardId.MakeItSo));
+    }
+
+    [Fact]
+    public void AFullHandTakesYourDrawPileBeforeYourDiscardPileAndThatBeforeYourExhaustPile()
+    {
+        // AllPiles' order: the draw pile's Make It So before the discard pile's Right Hand Hand, which comes before the exhaust pile's Make It So.
+        var drawFirst = Assert.Single(Played(Board(hand: 10, skills: 2, draw: new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1) },
+            discard: new[] { new SimDrawGroup(Copy(CardId.RightHandHand), Count: 1) }), Skill(energy: 2)));
+        Assert.Null(drawFirst.Unmodelled);
+        Assert.True(Returned(drawFirst, CardId.MakeItSo));
+        Assert.False(Returned(drawFirst, CardId.RightHandHand));
+        Assert.Equal(0, drawFirst.You.Draw!.Count);
+        var discardFirst = Assert.Single(Played(Board(hand: 10, skills: 2, discard: new[] { new SimDrawGroup(Copy(CardId.RightHandHand), Count: 1) },
+            held: new[] { new SimFollowedCopy(Copy(CardId.MakeItSo), SimCopyPile.Exhaust) }), Skill(energy: 2)));
+        Assert.Null(discardFirst.Unmodelled);
+        Assert.True(Returned(discardFirst, CardId.RightHandHand));
+        Assert.False(Returned(discardFirst, CardId.MakeItSo));
+        // The exhaust pile's Make It So had no room: CardPileCmd.Add sends it to the discard pile, after the cards there.
+        Assert.Equal(0, discardFirst.You.ExhaustPile);
+        Assert.Equal(1, Discarded(discardFirst, CardId.MakeItSo));
+    }
+
+    [Fact]
+    public void WhichOfYourDrawPileAFullHandLeftOutIsItsHiddenOrder()
+    {
+        // A Make It So and an upgraded one in your draw pile's unordered rest, room for one: which is nearer the top is hidden, so which comes back is unknown.
+        var mixed = Assert.Single(Played(Board(hand: 10, skills: 2, draw: new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1), new SimDrawGroup(Upgraded(CardId.MakeItSo), Count: 1) }), Skill()));
+        Assert.Contains("hidden order", mixed.Unmodelled);
+        // A known top card comes first: the upgraded one placed on top comes back, the other goes to your discard pile.
+        var onTop = Board(hand: 10, skills: 2, draw: new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1) });
+        onTop.You.Draw!.Top.Add(Upgraded(CardId.MakeItSo));
+        var after = Assert.Single(Played(onTop, Skill()));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(0, after.You.Draw!.Count);
+        Assert.Equal(new[] { Copy(CardId.MakeItSo).Key }, after.You.Draw.Discard.Where(group => group.Card.Listens != null).Select(group => group.Card.Key));
+        Assert.Contains(after.You.Copies!, copy => copy.Pile == SimCopyPile.Hand && copy.Card.Key == Upgraded(CardId.MakeItSo).Key);
+    }
+
+    [Fact]
+    public void YourDiscardPilesOrderFollowsTheCardsThatComeAndGo()
+    {
+        var makeItSo = Copy(CardId.MakeItSo);
+        var rightHandHand = Copy(CardId.RightHandHand);
+        var pile = new SimDrawPile { Discard = { new SimDrawGroup(makeItSo, Count: 2), new SimDrawGroup(rightHandHand, Count: 1) }, DiscardOrder = new[] { makeItSo, rightHandHand, makeItSo } };
+        // A card discarded goes to the bottom, last in the order; one that isn't followed changes nothing.
+        Assert.Equal(new[] { makeItSo, rightHandHand, makeItSo, rightHandHand }, pile.WithDiscarded(rightHandHand).KnownDiscardOrder());
+        Assert.Equal(new[] { makeItSo, rightHandHand, makeItSo }, pile.WithDiscarded(Plain).KnownDiscardOrder());
+        // A Right Hand Hand taken out (its only copy): the order of the rest stays. A Make It So taken by its profile (a pick, a random auto-play): its two
+        // copies aren't next to each other, so which left changes the order: not known.
+        Assert.Equal(new[] { makeItSo, makeItSo }, pile.WithoutOneDiscarded(1).KnownDiscardOrder());
+        Assert.Null(pile.WithoutOneDiscarded(0).KnownDiscardOrder());
+        // Discarded in an order not known (a hand's): known only while they're all one profile.
+        Assert.Null(new SimDrawPile().WithDiscarded(makeItSo, orderKnown: false).WithDiscarded(rightHandHand, orderKnown: false).KnownDiscardOrder());
+        Assert.Equal(new[] { makeItSo, makeItSo }, new SimDrawPile().WithDiscarded(makeItSo, orderKnown: false).WithDiscarded(makeItSo, orderKnown: false).KnownDiscardOrder());
+        // Shuffled into the draw pile: none left.
+        Assert.Empty(pile.Shuffled().KnownDiscardOrder()!);
+    }
+
+    [Fact]
+    public void TheCopyThatComesBackLeavesItsOwnPlaceInYourDiscardPile()
+    {
+        // Your discard pile: Make It So, Right Hand Hand, Make It So; a Skill of 1 energy, the third: both Make It Sos come back, Right Hand Hand (2 energy) stays.
+        var makeItSo = Copy(CardId.MakeItSo);
+        var rightHandHand = Copy(CardId.RightHandHand);
+        var board = Board(hand: 5, skills: 2, discard: new[] { new SimDrawGroup(makeItSo, Count: 2), new SimDrawGroup(rightHandHand, Count: 1) },
+            discardOrder: new[] { makeItSo, rightHandHand, makeItSo });
+        var after = Assert.Single(Played(board, Skill()));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(4 + 2, after.You.HandCount);
+        Assert.Equal(new[] { rightHandHand }, after.You.Draw!.KnownDiscardOrder());
+        // With no room (the Skill draws your known top card into the place it left), each Make It So's CardPileCmd.Add to your hand puts it into your discard
+        // pile again, at its bottom: they end after Right Hand Hand, in the order they were told.
+        var upgraded = Upgraded(CardId.MakeItSo);
+        var full = Board(hand: 10, skills: 2, discard: new[] { new SimDrawGroup(makeItSo, Count: 1), new SimDrawGroup(rightHandHand, Count: 1), new SimDrawGroup(upgraded, Count: 1) },
+            discardOrder: new[] { makeItSo, rightHandHand, upgraded });
+        full.You.Draw!.Top.Add(Plain);
+        var stayed = Assert.Single(Played(full, Skill(draws: 1)));
+        Assert.Null(stayed.Unmodelled);
+        Assert.False(Returned(stayed, CardId.MakeItSo));
+        Assert.Equal(new[] { rightHandHand, makeItSo, upgraded }, stayed.You.Draw!.KnownDiscardOrder());
+    }
+
+    [Fact]
+    public void APassListsEveryClasssCopiesInTheGamesOrderOfTheirCards()
+    {
+        // CombatState.IterateHookListeners: the hand, the draw pile from its top, the discard pile from its first, the exhaust pile, the play pile; every card
+        // in turn, whatever its class. Whistling Arrows doesn't hear AfterCardPlayedLate: it isn't listed.
+        var upgraded = Upgraded(CardId.MakeItSo);
+        var board = Board(hand: 5, draw: new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1) },
+            discard: new[] { new SimDrawGroup(Copy(CardId.RightHandHand), Count: 1), new SimDrawGroup(upgraded, Count: 1), new SimDrawGroup(Copy(CardId.WhistlingArrows), Count: 1) },
+            held: new[] { new SimFollowedCopy(Copy(CardId.MakeItSo), SimCopyPile.Exhaust), new SimFollowedCopy(Copy(CardId.RightHandHand), SimCopyPile.Hand) },
+            discardOrder: new[] { upgraded, Copy(CardId.WhistlingArrows), Copy(CardId.RightHandHand) });
+        var listed = SimEngine.PileCopies(board, Who.You, HookName.AfterCardPlayedLate);
+        Assert.Equal(new[]
+        {
+            (CardId.RightHandHand.Name, SimCopyPile.Hand), (CardId.MakeItSo.Name, SimCopyPile.Draw), (upgraded.Key, SimCopyPile.Discard),
+            (CardId.RightHandHand.Name, SimCopyPile.Discard), (CardId.MakeItSo.Name, SimCopyPile.Exhaust),
+        }, listed.Select(copy => (copy.Copy.Card.Key, copy.Copy.Pile)));
+        Assert.DoesNotContain(listed, copy => copy.OrderUnknown);
+        // The engine tells the pass once for its owner: the first class it reaches runs every class's copies, the others are passed over.
+        var told = new List<string>();
+        _ = SimEngine.Hook(board, nameof(SimModel.AfterCardPlayedLate), (model, owner, branch) => { told.Add(model.Name); return new[] { branch }; }).ToList();
+        Assert.Single(told);
+    }
+
+    [Fact]
+    public void TwoDiscardOrdersAreTwoBranches()
+    {
+        // Piles holding the same cards in another order key apart: a later pass over them can bring back another card.
+        var makeItSo = Copy(CardId.MakeItSo);
+        var rightHandHand = Copy(CardId.RightHandHand);
+        SimState With(params SimDrawCard[] order) => Board(hand: 5, discard: BothDiscarded, discardOrder: order);
+        Assert.NotEqual(With(makeItSo, rightHandHand).Key(), With(rightHandHand, makeItSo).Key());
+        Assert.Equal(With(makeItSo, rightHandHand).Key(), With(makeItSo, rightHandHand).Key());
     }
 
     [Fact]

@@ -10,38 +10,79 @@ public static partial class SimEngine
     /// <summary>A card class some hook of which runs for each copy wherever it is (ReadModel.FollowsCopies): its copies are followed through the piles.</summary>
     internal static bool FollowsCopies(string? card) => card != null && SimModels.Get(card) is ReadModel { FollowsCopies: true };
 
+    /// <summary>A card class whose own <paramref name="hook"/> runs for each copy wherever it is (ReadModel.RunsForEachPileCopy).</summary>
+    private static bool RunsForEachPileCopy(string? card, HookName hook) => card != null && SimModels.Get(card) is ReadModel read && read.RunsForEachPileCopy(hook);
+
     /// <summary>
-    /// Every copy of <paramref name="card"/>'s class of <paramref name="owner"/>'s, in the order a hook tells them (PlayerCombatState.AllPiles: the hand, the
-    /// draw pile (its known top first), the discard pile, the exhaust pile, the play pile), then the ones in no pile followed. A player whose piles aren't
-    /// followed (no draw pile read: a teammate's) has each copy of their cards (SimPlayer.Cards) in no pile followed.
+    /// Every copy of <paramref name="owner"/>'s whose class's own <paramref name="hook"/> runs for each copy wherever it is, whatever its class, in the order the
+    /// game's hook tells them (decision #550: CombatState.IterateHookListeners lists each card of each pile in turn, PlayerCombatState.AllPiles: the hand, the
+    /// draw pile from its top, the discard pile from its first, the exhaust pile, the play pile), then the ones in no pile followed. Where the order within a
+    /// pile isn't known (the hand's, which the simulation doesn't keep; the draw pile's rest, hidden; a discard pile whose order isn't kept) and the copies
+    /// listed there differ, each of them is marked (SimListedCopy.OrderUnknown). A player whose piles aren't followed (no draw pile read: a teammate's) has
+    /// each copy of their cards (SimPlayer.Cards) in no pile followed.
     /// </summary>
-    internal static IReadOnlyList<SimFollowedCopy> PileCopies(SimState state, int owner, string card)
+    internal static IReadOnlyList<SimListedCopy> PileCopies(SimState state, int owner, HookName hook)
     {
-        if (state.Player(owner) is not { } player) return Array.Empty<SimFollowedCopy>();
+        if (state.Player(owner) is not { } player) return Array.Empty<SimListedCopy>();
+        var copies = new List<SimListedCopy>();
         if (player.Draw is not { } pile)
         {
-            var count = player.Cards[new CardId(card)];
-            return count <= 0 ? Array.Empty<SimFollowedCopy>() : Enumerable.Repeat(new SimFollowedCopy(new SimDrawCard(card) { Listens = card }, SimCopyPile.Unknown), count).ToList();
+            foreach (var entry in player.Cards.Items)
+            {
+                var card = entry.Name.Name;
+                if (!RunsForEachPileCopy(card, hook)) continue;
+                for (var i = 0; i < entry.Amount; i++) copies.Add(ListedCopy(new SimFollowedCopy(new SimDrawCard(card) { Listens = card }, SimCopyPile.Unknown)));
+            }
+            return copies;
         }
-        var copies = new List<SimFollowedCopy>();
-        void Held(SimCopyPile at)
+        // The copies listed from one pile whose order isn't known: each marked where they differ.
+        void Unordered(int from)
+        {
+            for (var i = from + 1; i < copies.Count; i++)
+                if (copies[i].Copy.Card.Key != copies[from].Copy.Card.Key)
+                {
+                    for (var j = from; j < copies.Count; j++) copies[j] = copies[j] with { OrderUnknown = true };
+                    return;
+                }
+        }
+        void Held(SimCopyPile at, bool ordered)
         {
             if (player.Copies == null) return;
+            var from = copies.Count;
             foreach (var copy in player.Copies)
-                if (copy.Pile == at && copy.Card.Listens == card) copies.Add(copy);
+                if (copy.Pile == at && RunsForEachPileCopy(copy.Card.Listens, hook)) copies.Add(ListedCopy(copy));
+            if (!ordered) Unordered(from);
         }
-        Held(SimCopyPile.Hand);
+        // The hand's order isn't kept (a card can join it at either end).
+        Held(SimCopyPile.Hand, ordered: false);
         foreach (var top in pile.Top)
-            if (top.Listens == card) copies.Add(new SimFollowedCopy(top, SimCopyPile.Draw));
+            if (RunsForEachPileCopy(top.Listens, hook)) copies.Add(ListedCopy(new SimFollowedCopy(top, SimCopyPile.Draw)));
+        var rest = copies.Count;
         foreach (var group in pile.Rest)
-            if (group.Card.Listens == card) for (var i = 0; i < group.Count; i++) copies.Add(new SimFollowedCopy(group.Card, SimCopyPile.Draw));
-        foreach (var group in pile.Discard)
-            if (group.Card.Listens == card) for (var i = 0; i < group.Count; i++) copies.Add(new SimFollowedCopy(group.Card, SimCopyPile.Discard));
-        Held(SimCopyPile.Exhaust);
-        Held(SimCopyPile.Play);
-        Held(SimCopyPile.Unknown);
+            if (RunsForEachPileCopy(group.Card.Listens, hook))
+                for (var i = 0; i < group.Count; i++) copies.Add(ListedCopy(new SimFollowedCopy(group.Card, SimCopyPile.Draw)));
+        Unordered(rest);
+        if (pile.KnownDiscardOrder() is { } order)
+        {
+            foreach (var card in order)
+                if (RunsForEachPileCopy(card.Listens, hook)) copies.Add(ListedCopy(new SimFollowedCopy(card, SimCopyPile.Discard)));
+        }
+        else
+        {
+            var discard = copies.Count;
+            foreach (var group in pile.Discard)
+                if (RunsForEachPileCopy(group.Card.Listens, hook))
+                    for (var i = 0; i < group.Count; i++) copies.Add(ListedCopy(new SimFollowedCopy(group.Card, SimCopyPile.Discard)));
+            Unordered(discard);
+        }
+        Held(SimCopyPile.Exhaust, ordered: true);
+        Held(SimCopyPile.Play, ordered: true);
+        Held(SimCopyPile.Unknown, ordered: true);
         return copies;
     }
+
+    /// <summary>A copy as PileCopies lists it, its place in its pile known as its pile's order is (no place of its own among its profile's copies).</summary>
+    private static SimListedCopy ListedCopy(SimFollowedCopy copy) => new(copy, OrderUnknown: false);
 
     /// <summary>A copy listed as a hook started (PileCopies) is still where it was in this branch: an earlier copy's run may have taken it.</summary>
     internal static bool HoldsCopy(SimState state, int owner, SimFollowedCopy copy)
@@ -61,17 +102,18 @@ public static partial class SimEngine
     /// CardPileCmd.Add(this, PileType.Hand) for the copy a card's own hook runs for (ReturnToHandStep): out of its pile into its owner's hand, or into their
     /// discard pile when the hand is full (CardPile.MaxCardsInHand, the cards being played not in it), each a card joining the hand as a take's does; nothing
     /// for an owner who died (CardPileCmd.Add skips a card whose owner is dead). Its step does nothing once the fight is ending (ReadModel.StoppedOnceTheFightEnds).
-    /// One that came back is logged under its return tab's key (SimKeys.Returned). Where a full hand leaves out a copy that differs from one an earlier copy
-    /// brought back in the same pass, which came first decides which is in hand: the simulation follows its listeners by class, not in the game's order of
-    /// its cards, so that's unknown.
+    /// One that came back is logged under its return tab's key (SimKeys.Returned). The pass runs the copies in the game's order of their cards (decision #550),
+    /// so a full hand leaves out the ones the game's does; where that order is hidden or not kept within a pile (SimListedCopy.OrderUnknown) and a copy left
+    /// out differs from one of that pile that came back, which is in hand is unknown.
     /// </summary>
-    internal static void CopyToHand(SimState state, int owner, SimFollowedCopy? copy, HookName hook, string card)
+    internal static void CopyToHand(SimState state, int owner, SimListedCopy? listed, HookName hook, string card)
     {
-        if (copy == null)
+        if (listed == null)
         {
             state.Unmodelled ??= $"{card}'s own hook moves a copy of it the simulator doesn't follow";
             return;
         }
+        var copy = listed.Copy;
         if (state.Player(owner) is not { Died: false }) return;
         if (copy.Pile is SimCopyPile.Unknown or SimCopyPile.Hand or SimCopyPile.Play)
         {
@@ -82,10 +124,19 @@ public static partial class SimEngine
         }
         var player = state.MutablePlayer(owner);
         var room = RoomFor(state, player, wanted: 1) > 0;
-        var pass = SimKeys.ReturnPass(hook);
+        // The pass runs the copies in the game's order (decision #550: PileCopies), so a full hand leaves out the later ones as the game does. Only among copies
+        // of one pile whose order isn't known (the draw pile's hidden rest, a discard pile whose order isn't kept) does which came first stay unknown: one
+        // left out that differs from one of them that came back.
+        string? pass = null;
         var key = copy.Card.Key.GetHashCode();
-        if (!room && state.PlayTests.Has(pass) && state.PlayTests.DataOf(pass) != key)
-            state.Unmodelled ??= "your hand is full, and which of the cards coming back to it came first isn't followed";
+        if (listed.OrderUnknown)
+        {
+            pass = SimKeys.ReturnPass(hook, copy.Pile);
+            if (!room && state.PlayTests.Has(pass) && state.PlayTests.DataOf(pass) != key)
+                state.Unmodelled ??= copy.Pile == SimCopyPile.Draw
+                    ? "your hand is full, and which of the cards coming back to it from your draw pile comes first is its hidden order"
+                    : "your hand is full, and which of the cards coming back to it from your discard pile came first isn't followed (its order isn't kept)";
+        }
         var pile = player.Draw!;
         switch (copy.Pile)
         {
@@ -93,11 +144,15 @@ public static partial class SimEngine
             {
                 var top = pile.Top.FindIndex(drawCard => drawCard.Key == copy.Card.Key);
                 pile = top >= 0 ? pile.WithoutTopAt(top) : pile.WithoutOneOf(pile.Rest.FindIndex(group => group.Card.Key == copy.Card.Key));
-                if (!room) pile = pile.WithDiscarded(copy.Card);
+                // Into the discard pile's bottom: after the others from the draw pile's hidden rest in an order not known, where they differ.
+                if (!room) pile = pile.WithDiscarded(copy.Card, orderKnown: !listed.OrderUnknown);
                 break;
             }
             case SimCopyPile.Discard:
-                if (room) pile = pile.WithoutOneDiscarded(pile.Discard.FindIndex(group => group.Card.Key == copy.Card.Key));
+                // Out of its place; with no room CardPileCmd.Add puts it into the discard pile again, at its bottom (CardPile.AddInternal after
+                // RemoveFromCurrentPile), so it goes last in the order.
+                pile = WithoutDiscardedCopy(pile, listed);
+                if (!room) pile = pile.WithDiscarded(copy.Card, orderKnown: !listed.OrderUnknown);
                 break;
             case SimCopyPile.Exhaust:
                 CopyLeaves(player, copy);
@@ -115,8 +170,23 @@ public static partial class SimEngine
         player.HandCount++;
         player.TakenToHand++;
         JoinHand(state, player, copy.Card, TakenId(player.TakenToHand));
-        state.PlayTests = state.PlayTests.With(pass, amount: 1, data: state.PlayTests.Has(pass) && state.PlayTests.DataOf(pass) != key ? -1 : key);
+        if (pass != null) state.PlayTests = state.PlayTests.With(pass, amount: 1, data: state.PlayTests.Has(pass) && state.PlayTests.DataOf(pass) != key ? -1 : key);
         state.LogFired(SimKeys.Returned(card), owner: owner);
+    }
+
+    /// <summary>
+    /// The discard pile once <paramref name="listed"/> has left its place there. Where the pile's order of followed copies is kept, it's the first of its
+    /// profile there: the pass tells them from the first, and every copy of its profile listed before it acted as it does (copies of one profile answer the
+    /// hook's test alike: what it reads, the copy's profile and pile and the board's history, none of them changes for it), so each has left its place for
+    /// the hand or for the pile's bottom, after the ones still in theirs. Else one of its profile (its order not known).
+    /// </summary>
+    private static SimDrawPile WithoutDiscardedCopy(SimDrawPile pile, SimListedCopy listed)
+    {
+        var key = listed.Copy.Card.Key;
+        if (!listed.OrderUnknown && pile.KnownDiscardOrder() is { } order)
+            for (var i = 0; i < order.Count; i++)
+                if (order[i].Key == key) return pile.WithoutDiscardedAt(order, i);
+        return pile.WithoutOneDiscarded(pile.Discard.FindIndex(group => group.Card.Key == key));
     }
 
     /// <summary>A copy of a followed class joins its owner's hand (JoinHand): held there (SimPlayer.Copies).</summary>

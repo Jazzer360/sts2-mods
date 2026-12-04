@@ -151,6 +151,15 @@ public enum SimCopyPile { Hand, Draw, Discard, Exhaust, Play, Unknown }
 public sealed record SimFollowedCopy(SimDrawCard Card, SimCopyPile Pile);
 
 /// <summary>
+/// A copy as a pass over every followed copy of a player's lists it, in the game's order of their cards (decision #550: SimEngine.PileCopies), the one
+/// a run of a card's own hook is for (HookArgs.PileCopy).
+/// </summary>
+/// <param name="Copy">The copy and the pile it's in.</param>
+/// <param name="OrderUnknown">Its place among the copies of its pile listed with it isn't known (the draw pile's unordered rest, the hand, a discard pile
+/// whose order isn't kept), and some of those differ from it: which of them comes first isn't known.</param>
+public sealed record SimListedCopy(SimFollowedCopy Copy, bool OrderUnknown);
+
+/// <summary>
 /// Your draw pile as a perfect memory knows it (decision #90): cards known to be on top, in order (placed there), then the rest,
 /// whose contents are known (the game lets you view the pile) but not their order; and your discard pile, shuffled in when the
 /// draw pile runs out. Never changed in place (shared between branches): each draw makes a new one.
@@ -161,37 +170,127 @@ public sealed class SimDrawPile
     public List<SimDrawGroup> Rest { get; init; } = new();
     public List<SimDrawGroup> Discard { get; init; } = new();
 
+    /// <summary>
+    /// The copies of the card classes followed through their piles (decision #549: SimEngine.FollowsCopies) in the discard pile, by profile, in the pile's
+    /// order (decision #550: CardPile's, first in first, as CardPileCmd.Add puts a card at its bottom and a hook tells its cards from the first), which a
+    /// player sees and a perfect memory keeps; null where it isn't kept (a pile built without it, a move whose order isn't known). Read through
+    /// <see cref="KnownDiscardOrder"/>, which knows the order of a discard pile whose followed copies are all of one profile without it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SimDrawCard>? DiscardOrder { get; init; }
+
     public int RestCount => Rest.Sum(group => group.Count);
     public int Count => Top.Count + RestCount;
     public int DiscardCount => Discard.Sum(group => group.Count);
+
+    /// <summary>
+    /// The followed copies of the discard pile in its order (<see cref="DiscardOrder"/>, where it holds what the pile holds; else the one profile they all
+    /// are, however many); empty for none; null where their order isn't known.
+    /// </summary>
+    internal IReadOnlyList<SimDrawCard>? KnownDiscardOrder()
+    {
+        var followed = 0;
+        SimDrawCard? only = null;
+        var several = false;
+        foreach (var group in Discard)
+        {
+            if (group.Card.Listens == null || !SimEngine.FollowsCopies(group.Card.Listens)) continue;
+            followed += group.Count;
+            if (only == null) only = group.Card;
+            else if (only.Key != group.Card.Key) several = true;
+        }
+        if (followed == 0) return Array.Empty<SimDrawCard>();
+        if (DiscardOrder is { } order && order.Count == followed && HoldsAsTheGroups(order)) return order;
+        return several ? null : Enumerable.Repeat(only!, followed).ToList();
+    }
+
+    /// <summary>The order lists each followed profile of the discard pile as many times as its group holds it.</summary>
+    private bool HoldsAsTheGroups(IReadOnlyList<SimDrawCard> order)
+    {
+        foreach (var group in Discard)
+        {
+            if (group.Card.Listens == null || !SimEngine.FollowsCopies(group.Card.Listens)) continue;
+            var listed = 0;
+            foreach (var card in order) if (card.Key == group.Card.Key) listed++;
+            if (listed != group.Count) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The discard pile's order once one copy of <paramref name="card"/>'s profile has left it, where which one left doesn't change it: every copy of its
+    /// profile there is next to the others (any one taken leaves the same order); otherwise not known (null).
+    /// </summary>
+    private IReadOnlyList<SimDrawCard>? OrderWithoutOne(SimDrawCard card)
+    {
+        if (card.Listens == null || !SimEngine.FollowsCopies(card.Listens)) return DiscardOrder;
+        if (KnownDiscardOrder() is not { } order) return null;
+        var first = -1;
+        var last = -1;
+        for (var i = 0; i < order.Count; i++)
+        {
+            if (order[i].Key != card.Key) continue;
+            if (first < 0) first = i;
+            else if (i != last + 1) return null;
+            last = i;
+        }
+        if (first < 0) return order;
+        var left = order.ToList();
+        left.RemoveAt(first);
+        return left;
+    }
 
     /// <summary>The top card drawn.</summary>
     internal SimDrawPile WithoutTop() => WithoutTopAt(0);
 
     /// <summary>The known top card at <paramref name="index"/> taken out (the cards above it stay on top, in order).</summary>
-    internal SimDrawPile WithoutTopAt(int index) => new() { Top = Top.Where((_, at) => at != index).ToList(), Rest = Rest, Discard = Discard };
+    internal SimDrawPile WithoutTopAt(int index) => new() { Top = Top.Where((_, at) => at != index).ToList(), Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder };
 
     /// <summary>One card of the group at <paramref name="groupIndex"/> drawn from the rest.</summary>
     internal SimDrawPile WithoutOneOf(int groupIndex) => new()
     {
         Top = Top,
         Rest = Rest.Select((group, index) => index == groupIndex ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
-        Discard = Discard,
+        Discard = Discard, DiscardOrder = DiscardOrder,
     };
 
-    /// <summary>One card of the discard pile's group at <paramref name="groupIndex"/> taken out.</summary>
+    /// <summary>
+    /// One card of the discard pile's group at <paramref name="groupIndex"/> taken out: a followed copy's order kept where which copy of its profile left
+    /// doesn't change it (OrderWithoutOne).
+    /// </summary>
     internal SimDrawPile WithoutOneDiscarded(int groupIndex) => new()
     {
         Top = Top, Rest = Rest,
         Discard = Discard.Select((group, index) => index == groupIndex ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
+        DiscardOrder = OrderWithoutOne(Discard[groupIndex].Card),
     };
+
+    /// <summary>
+    /// The followed copy at <paramref name="orderIndex"/> of the discard pile's order (KnownDiscardOrder, which the caller read) taken out (decision #550:
+    /// a copy a pass over every copy runs for, SimEngine.CopyToHand), from its group too.
+    /// </summary>
+    internal SimDrawPile WithoutDiscardedAt(IReadOnlyList<SimDrawCard> order, int orderIndex)
+    {
+        var key = order[orderIndex].Key;
+        var left = order.ToList();
+        left.RemoveAt(orderIndex);
+        return new()
+        {
+            Top = Top, Rest = Rest,
+            Discard = Discard.Select(group => group.Card.Key == key ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
+            DiscardOrder = left,
+        };
+    }
+
+    /// <summary>The same pile with its discard pile's order of followed copies not known (null) from here.</summary>
+    internal SimDrawPile WithDiscardOrderUnknown() => new() { Top = Top, Rest = Rest, Discard = Discard };
 
     /// <summary>A card put among the known top cards, at <paramref name="index"/> (the ones above it stay above).</summary>
     internal SimDrawPile WithTopAt(int index, SimDrawCard card)
     {
         var top = new List<SimDrawCard>(Top);
         top.Insert(index, card);
-        return new() { Top = top, Rest = Rest, Discard = Discard };
+        return new() { Top = top, Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder };
     }
 
     /// <summary>A card put somewhere in the unordered rest.</summary>
@@ -201,7 +300,7 @@ public sealed class SimDrawPile
         Rest = Rest.Any(group => group.Card.Key == card.Key)
             ? Rest.Select(group => group.Card.Key == card.Key ? group with { Count = group.Count + 1 } : group).ToList()
             : Rest.Append(new SimDrawGroup(card, Count: 1)).OrderBy(group => group.Card.Key, StringComparer.Ordinal).ToList(),
-        Discard = Discard,
+        Discard = Discard, DiscardOrder = DiscardOrder,
     };
 
     /// <summary>
@@ -226,19 +325,27 @@ public sealed class SimDrawPile
         var rest = draw ? Groups(Rest) : Rest;
         var discarded = discard ? Groups(Discard) : Discard;
         if (top.Any(card => card == null) || rest == null || discarded == null) return null;
-        return new SimDrawPile { Top = top.Select(card => card!).ToList(), Rest = rest, Discard = discarded };
+        // The discard pile's followed copies keep their order, each as its upgraded profile.
+        var order = discard ? KnownDiscardOrder()?.Select(card => Upgrade(card)!).ToList() : DiscardOrder;
+        return new SimDrawPile { Top = top.Select(card => card!).ToList(), Rest = rest, Discard = discarded, DiscardOrder = order };
     }
 
     /// <summary>Some I Am Invincible in the pile.</summary>
     public bool HasInvincible => Top.Any(drawn => drawn.InvincibleBlock > 0) || Rest.Any(group => group.Card.InvincibleBlock > 0);
 
-    /// <summary>A card played from the top goes to the discard pile.</summary>
-    internal SimDrawPile WithDiscarded(SimDrawCard card) => new()
+    /// <summary>
+    /// A card goes to the discard pile (a card played from the top, one discarded): at its bottom, so a followed copy is last in its order (decision #550).
+    /// <paramref name="orderKnown"/> false: it's one of several put there in an order not known (each discarded from a hand whose order isn't kept), so the
+    /// followed copies' order is known only while they're all one profile.
+    /// </summary>
+    internal SimDrawPile WithDiscarded(SimDrawCard card, bool orderKnown = true) => new()
     {
         Top = Top, Rest = Rest,
         Discard = Discard.Any(group => group.Card.Key == card.Key)
             ? Discard.Select(group => group.Card.Key == card.Key ? group with { Count = group.Count + 1 } : group).ToList()
             : new List<SimDrawGroup>(Discard) { new(card, Count: 1) },
+        DiscardOrder = card.Listens == null || !SimEngine.FollowsCopies(card.Listens) ? DiscardOrder
+            : orderKnown && KnownDiscardOrder() is { } order ? new List<SimDrawCard>(order) { card } : null,
     };
 
     /// <summary>
@@ -294,7 +401,10 @@ public sealed class SimDrawPile
 
     private sealed record KeptKey(long Digest, int Top, int Rest, int Discard);
 
-    /// <summary>The pile's own key: its known top in order, the rest by profile in order, the discard pile's profiles in any order.</summary>
+    /// <summary>
+    /// The pile's own key: its known top in order, the rest by profile in order, the discard pile's profiles in any order, and its followed copies' order
+    /// (decision #550).
+    /// </summary>
     private long Digest()
     {
         var key = new BranchKey();
@@ -314,6 +424,16 @@ public sealed class SimDrawPile
         }
         key.Add(discarded);
         key.Add(profiles);
+        // The followed copies' order there (decision #550), where the pile holds any: which comes back first in a pass over them depends on it.
+        if (DiscardOrder != null || Discard.Exists(group => group.Card.Listens != null))
+        {
+            if (KnownDiscardOrder() is not { } order) key.Add(-1);
+            else if (order.Count > 0)
+            {
+                key.Add(order.Count);
+                foreach (var card in order) key.Add(card.Key.GetHashCode());
+            }
+        }
         return key.Value;
     }
 }
