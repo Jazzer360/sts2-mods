@@ -3321,7 +3321,7 @@ public static partial class SimEngine
         state.Enemies.Add(new SimEnemy
         {
             Id = id, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = spawn.Hp[0], Powers = SpawnPowers(state, spawn.Powers), AddedBy = summoner.Id,
-            InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = spawn.Hp[0],
+            InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = spawn.Hp[0], Spawns = spawn.Spawns,
         });
         foreach (var branch in AddedToCombat(state, id, spawn.JoinUnread))
             if (!ReferenceEquals(branch, state)) state.Unmodelled ??= $"a creature joining the fight in the enemy turn ({spawn.Name}) branches, which the enemy turn doesn't follow";

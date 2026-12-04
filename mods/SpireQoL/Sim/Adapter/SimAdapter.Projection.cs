@@ -99,12 +99,25 @@ public static partial class SimAdapter
         {
             if (actions == null) return;
             foreach (var action in actions)
-                if (action is MoveSpawnAction add) Named(add.Spawn.Monster);
+                if (action is MoveSpawnAction add)
+                {
+                    Named(add.Spawn.Monster);
+                    Spawned(add.Spawn.Spawns);
+                }
                 else if (action is WhenAction when) InMoves(when.Then);
+        }
+        // A death's creatures, and the ones their own deaths add (SimSpawn.Spawns, decision #555).
+        void Spawned(List<SimSpawn>? spawns)
+        {
+            foreach (var spawn in spawns ?? new List<SimSpawn>())
+            {
+                Named(spawn.Monster);
+                Spawned(spawn.Spawns);
+            }
         }
         foreach (var enemy in state.Enemies)
         {
-            foreach (var spawn in enemy.Spawns ?? new List<SimSpawn>()) Named(spawn.Monster);
+            Spawned(enemy.Spawns);
             InMoves(enemy.Move);
         }
         foreach (var read in rules) foreach (var move in read.Moves.Values) InMoves(move.Actions);

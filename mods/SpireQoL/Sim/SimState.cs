@@ -205,7 +205,8 @@ public sealed class SimEnemy
     /// <summary>
     /// The creatures its death adds to the fight (Surprise: the Gremlin Merc's Sneaky and Fat Gremlin; Infested's Wrigglers; Stock's next Axebot), in
     /// the order the game adds them, each by the power that adds it: SimEngine.Spawn. Null: none read (a state written without them: a test's, an older
-    /// report's), so a death adds none; the adapter lists every creature a power's code adds, or why it couldn't (SimSpawn.Unread).
+    /// report's), so a death adds none, or for one that joined in the simulation is unknown (decision #554); the adapter lists every creature a power's
+    /// code adds, or why it couldn't (SimSpawn.Unread), and one that joins has its SimSpawn.Spawns (decision #555).
     /// </summary>
     public List<SimSpawn>? Spawns { get => _spawns; set => _spawns = Written(value); }
     private List<SimSpawn>? _spawns;
@@ -699,6 +700,14 @@ public sealed record SimSpawn(string Name, IReadOnlyList<int> Hp)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ReadAtAmount { get; init; }
+
+    /// <summary>
+    /// The creatures its own death adds once it has joined (its SimEnemy.Spawns: Stock's next Axebot's own next), read by the adapter from the powers
+    /// it joins with, made off the board (decision #555: SimAdapter.JoinedSpawnsOf). Null: none read (it joins with no power whose death adds one, or
+    /// its adds weren't read), so a death of it that would add one is unknown (decision #554).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<SimSpawn>? Spawns { get; init; }
 }
 
 /// <summary>

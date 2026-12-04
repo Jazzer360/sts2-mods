@@ -98,9 +98,10 @@ public static partial class SimAdapter
     /// that adds it (SimSpawn.Source): a CreatureCmd.Add&lt;T&gt;, a CreatureCmd.Add of a creature CombatState.CreateCreature made from
     /// ModelDb.Monster&lt;T&gt;(), or a CreatureCmd.Add of a monster its code makes and sets up first ((T)ModelDb.Monster&lt;T&gt;().ToMutable() and its
     /// properties set: Infested's StartStunned, Stock's StockAmount), each round of a counter loop its own, on a condition that holds when it dies now
-    /// (its hook's target the creature, its removal not prevented). Null when it adds none.
+    /// (its hook's target the creature, its removal not prevented). Null when it adds none. Each creature it adds carries what its own death adds in turn
+    /// (SimSpawn.Spawns: JoinedSpawnsOf), <paramref name="depth"/> being how many joined creatures deep this one is (0: on the board).
     /// </summary>
-    internal static List<SimSpawn>? SpawnsOf(Creature creature, ICombatState combat, List<string>? gaps = null)
+    internal static List<SimSpawn>? SpawnsOf(Creature creature, ICombatState combat, List<string>? gaps = null, int depth = 0)
     {
         List<SimSpawn>? spawns = null;
         var taken = combat.Enemies.Select(enemy => enemy.MaxHp).ToHashSet();
@@ -211,7 +212,8 @@ public static partial class SimAdapter
                                     Unread("changeable", add);
                                     continue;
                                 }
-                                var monster = madeClass != null ? SetUp(type, setUp.TryGetValue(madeClass, out var properties) ? properties : new List<(string, object?)>(), combat) : CanonicalMonster(type);
+                                var properties = madeClass != null && setUp.TryGetValue(madeClass, out var set) ? set : NoSetUp;
+                                var monster = madeClass != null ? SetUp(type, properties, combat) : CanonicalMonster(type);
                                 if (monster == null)
                                 {
                                     Unread("set up", add);
@@ -230,7 +232,11 @@ public static partial class SimAdapter
                                 var spawn = Spawn(type, monster, combat, taken);
                                 if (made != null && madePowers.TryGetValue(made, out var applied))
                                     foreach (var (power, amount) in applied) spawn = spawn with { Powers = spawn.Powers.Add(power, delta: amount) };
-                                (spawns ??= new List<SimSpawn>()).Add(spawn with { Source = source, Monster = name, UniqueFromEarlier = madeAsAdded, At = add.Offset });
+                                (spawns ??= new List<SimSpawn>()).Add(spawn with
+                                {
+                                    Source = source, Monster = name, UniqueFromEarlier = madeAsAdded, At = add.Offset,
+                                    Spawns = JoinedSpawnsOf(type, properties, spawn.Powers, combat, depth),
+                                });
                                 break;
                             }
                         }
@@ -313,22 +319,72 @@ public static partial class SimAdapter
     private static MonsterModel? SetUp(Type type, IReadOnlyList<(string Property, object? Value)> properties, ICombatState combat)
     {
         var key = type.Name + ":" + string.Join(";", properties.Select(property => property.Property + "=" + property.Value));
-        return SetUpMonsters.GetOrCreateValue(combat).GetOrAdd(key, _ =>
+        return SetUpMonsters.GetOrCreateValue(combat).GetOrAdd(key, _ => MadeMonster(type, properties));
+    }
+
+    /// <summary>A new copy of the monster of <paramref name="type"/> (ModelDb.Monster&lt;T&gt;().ToMutable()) with each property set as SetUp sets it; null as there.</summary>
+    private static MonsterModel? MadeMonster(Type type, IReadOnlyList<(string Property, object? Value)> properties)
+    {
+        if (CanonicalMonster(type)?.ToMutable() is not { } monster) return null;
+        foreach (var (name, value) in properties)
         {
-            if (CanonicalMonster(type)?.ToMutable() is not { } monster) return null;
-            foreach (var (name, value) in properties)
+            var property = type.GetProperty(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            if (property?.SetMethod == null || Number(value) is not { } number) return null;
+            object? given = property.PropertyType == typeof(bool) ? number != 0m
+                : property.PropertyType == typeof(int) ? (int)number
+                : property.PropertyType == typeof(decimal) ? number
+                : null;
+            if (given == null) return null;
+            property.SetValue(monster, given);
+        }
+        return monster;
+    }
+
+    /// <summary>A monster added as its class makes it, nothing set on it first.</summary>
+    private static readonly IReadOnlyList<(string Property, object? Value)> NoSetUp = Array.Empty<(string, object?)>();
+
+    /// <summary>
+    /// How many creatures deep the adds of creatures that join are read (decision #555): a death adds a creature whose death adds one, whose death adds
+    /// one... A creature joining deeper has no adds read, and its death that adds one is unknown (decision #554). Stock's Axebots go two deep (the next
+    /// one adds the last, which adds none).
+    /// </summary>
+    internal const int MaxJoinedSpawnDepth = 3;
+
+    /// <summary>
+    /// The creatures a creature joining the fight adds as it dies (SimSpawn.Spawns, decision #555), read as a board creature's are (SpawnsOf): its
+    /// monster made and set up as the code adding it sets it up (MadeMonster: Stock's next Axebot, StockAmount = Amount - 1), on a creature of its own
+    /// in the fight but not on its board (new Creature, as MonsterRules makes one: nothing added), given each power it joins with as a new one
+    /// off the board (ModelDb.Power&lt;T&gt;().ToMutable().ApplyInternal: Stock 1 on the next Axebot), each one's AfterDeath read there. Null where none of
+    /// its powers' AfterDeath adds a creature, and where it can't be read or goes deeper than <see cref="MaxJoinedSpawnDepth"/>: a death of it that
+    /// adds one is then unknown (ReadModel's SpawnStep), never one that adds none.
+    /// </summary>
+    private static List<SimSpawn>? JoinedSpawnsOf(Type type, IReadOnlyList<(string Property, object? Value)> properties, PowerSet powers, ICombatState combat, int depth)
+    {
+        if (powers.Count == 0) return null;
+        try
+        {
+            var givers = new List<(Type Power, int Amount)>();
+            foreach (var entry in powers.Items)
             {
-                var property = type.GetProperty(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                if (property?.SetMethod == null || Number(value) is not { } number) return null;
-                object? given = property.PropertyType == typeof(bool) ? number != 0m
-                    : property.PropertyType == typeof(int) ? (int)number
-                    : property.PropertyType == typeof(decimal) ? number
-                    : null;
-                if (given == null) return null;
-                property.SetValue(monster, given);
+                if (PowerType(entry.Name.Name) is not { } powerType) return null;
+                givers.Add((powerType, entry.Amount));
             }
-            return monster;
-        });
+            // None whose death adds one: nothing to read (most creatures that join).
+            if (!givers.Any(giver => ModelPrograms.Of(giver.Power, "AfterDeath").All().Any(step => step is CommandStep { Command.FullName: "CreatureCmd.Add" }))) return null;
+            if (depth + 1 > MaxJoinedSpawnDepth || MadeMonster(type, properties) is not { } monster) return null;
+            var creature = new Creature(monster, MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slotName: null) { CombatState = combat };
+            foreach (var (powerType, amount) in givers)
+            {
+                if (Canonical(powerType)?.ToMutable() is not { } power) return null;
+                power.ApplyInternal(creature, amount, silent: true);
+            }
+            return SpawnsOf(creature, combat, gaps: null, depth: depth + 1);
+        }
+        catch (Exception exception)
+        {
+            ModEntry.Log.Detail($"[sim] what a {type.Name} that joins adds as it dies couldn't be read: {exception.GetType().Name}: {exception.Message}");
+            return null;
+        }
     }
 
     /// <summary>

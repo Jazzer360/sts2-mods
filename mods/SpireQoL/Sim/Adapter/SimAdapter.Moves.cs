@@ -893,7 +893,7 @@ public static partial class SimAdapter
         if (gap == null && add.Command.GenericArguments.Count == 0 && PickOf(add.Values[0]) is { } pick)
         {
             // A random pick (decision #379): every option read, or none; the field it leaves out read on the board until a pick sets it.
-            var options = pick.Options.Select(option => JoiningSpawn(option, add, context)).ToList();
+            var options = pick.Options.Select(option => JoiningSpawn(option, add, context, afterJoin)).ToList();
             if (options.Any(option => option == null))
             {
                 context.Gaps.Add("unread value");
@@ -904,7 +904,7 @@ public static partial class SimAdapter
             return new SimAction[] { new MovePickSpawnAction(options!, pick.Field, lastNow?.GetType().Name) { AfterJoin = afterJoin } };
         }
         var type = gap == null ? MonsterType(add.Command.GenericArguments[0]) : null;
-        var spawn = type != null ? JoiningSpawn(type, add, context) : null;
+        var spawn = type != null ? JoiningSpawn(type, add, context, afterJoin) : null;
         if (gap != null || spawn == null)
         {
             context.Gaps.Add(gap ?? "unread value");
@@ -918,16 +918,20 @@ public static partial class SimAdapter
 
     /// <summary>
     /// The monster of <paramref name="type"/> joining in the enemy turn (Spawn: its HP none an enemy has, its starting powers), or null; with the numbers of
-    /// its own its rules ask as a new one has them, its next move before its first roll, and the slot <paramref name="add"/> puts it in (decision #416).
+    /// its own its rules ask as a new one has them, its next move before its first roll, and the slot <paramref name="add"/> puts it in (decision #416);
+    /// and what its own death adds, read with its starting powers and the ones the move then gives it (<paramref name="afterJoin"/>: JoinedSpawnsOf).
     /// </summary>
-    private static SimSpawn? JoiningSpawn(Type type, CommandStep add, MoveContext context)
+    private static SimSpawn? JoiningSpawn(Type type, CommandStep add, MoveContext context, PowerSet afterJoin)
     {
         if (CanonicalMonster(type) is not { } monster) return null;
         var taken = context.Combat.Enemies.Select(enemy => enemy.MaxHp).ToHashSet();
-        return Spawn(type, monster, context.Combat, taken) with
+        var spawn = Spawn(type, monster, context.Combat, taken);
+        var joinsWith = spawn.Powers;
+        foreach (var entry in afterJoin.Items) joinsWith = joinsWith.Add(entry.Name, delta: entry.Amount);
+        return spawn with
         {
             Monster = type.Name, UniqueFromEarlier = true, JoinUnread = JoinUnread(context.Combat), Fields = MoveConditions.CounterFields(monster, NamedCounts.Empty),
-            NextMoveId = NewMonstersMove, Slot = SlotOf(add, context.Combat),
+            NextMoveId = NewMonstersMove, Slot = SlotOf(add, context.Combat), Spawns = JoinedSpawnsOf(type, NoSetUp, joinsWith, context.Combat, depth: 0),
         };
     }
 

@@ -82,17 +82,57 @@ public class DeathAddsTests
         Assert.Equal("Axebot", next.Monster);
     }
 
+    /// <summary>
+    /// The board's Axebot (Stock 2, its HP <paramref name="hp"/>), as the adapter reads it (decision #555): its next (Stock 1, read with Stock 2) and,
+    /// read from the next one's own Stock made off the board, the last (no Stock, read with Stock 1), each 10 HP more; with <paramref name="lastRead"/>
+    /// false, the next one's own adds unread (past the depth read, or a power that couldn't be made).
+    /// </summary>
+    private static SimEnemy AxebotWithTwoMore(int hp, bool lastRead = true)
+    {
+        var lastAxebot = new SimSpawn("Axebot", new[] { 100 }) { Source = PowerId.Stock, Monster = "Axebot", UniqueFromEarlier = true, ReadAtAmount = 1 };
+        return new SimEnemy
+        {
+            Id = 0, Name = "Axebot", Monster = "Axebot", Hp = hp, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 2),
+            Spawns = new List<SimSpawn>
+            {
+                new("Axebot", new[] { 5 })
+                {
+                    Source = PowerId.Stock, Monster = "Axebot", UniqueFromEarlier = true, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 1), ReadAtAmount = 2,
+                    Spawns = lastRead ? new List<SimSpawn> { lastAxebot } : null,
+                },
+            },
+        };
+    }
+
+    [Fact]
+    public void APlayKillingTheNextAxebotTooBringsInTheLast()
+    {
+        // StockPower.AfterDeath of the next Axebot (Stock 1, its AfterAddedToRoom's) adds the last one, with none left (decision #555: read from the
+        // Stock it joins with, made off the board). Two hits on every enemy: the first kills the board's Axebot, the second the next one; the last joins.
+        var twice = Strike(target: 0, damage: 6, hits: 2, mode: SimPlay.Target.All);
+        twice.HitDamage[1] = 6;
+        var branch = Assert.Single(SimEngine.Run(Fight(AxebotWithTwoMore(hp: 4)), twice).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.False(branch.Enemy(id: 1)!.Alive);
+        var lastAxebot = branch.Enemy(id: 2)!;
+        Assert.Equal((100, 1, 0), (lastAxebot.Hp, lastAxebot.AddedBy!.Value, lastAxebot.Powers[PowerId.Stock]));
+        Assert.False(SimEngine.FightOver(branch));
+        // A third hit kills the last one too: it has no Stock, so its death adds none, and the fight is won.
+        var thrice = Strike(target: 0, damage: 200, hits: 3, mode: SimPlay.Target.All);
+        thrice.HitDamage[1] = 200;
+        thrice.HitDamage[2] = 200;
+        var won = Assert.Single(SimEngine.Run(Fight(AxebotWithTwoMore(hp: 4)), thrice).Branches);
+        Assert.Null(won.Unmodelled);
+        Assert.Equal(3, won.Enemies.Count);
+        Assert.All(won.Enemies, enemy => Assert.False(enemy.Alive));
+    }
+
     [Fact]
     public void TheNextAxebotKilledInTheSamePlayIsUnknown()
     {
-        // StockPower.AfterDeath of the next Axebot (Stock 1, its AfterAddedToRoom's) adds one more, with none left: the adapter reads only the board's
-        // creatures' spawns, so what the joined one's death adds isn't known (decision #554), never none. Two hits on every enemy: the first kills the
-        // board's Axebot, the second the next one.
-        var axebot = new SimEnemy
-        {
-            Id = 0, Name = "Axebot", Hp = 4, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 2),
-            Spawns = new List<SimSpawn> { new("Axebot", new[] { 5 }) { Source = PowerId.Stock, Monster = "Axebot", UniqueFromEarlier = true, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 1) } },
-        };
+        // What the joined one's death adds, where the adapter couldn't read it (decision #555 reads it where it can), isn't known (decision #554), never
+        // none. Two hits on every enemy.
+        var axebot = AxebotWithTwoMore(hp: 4, lastRead: false);
         var twice = Strike(target: 0, damage: 6, hits: 2, mode: SimPlay.Target.All);
         twice.HitDamage[1] = 6;
         var killed = SimEngine.Run(Fight(axebot), twice);
@@ -110,6 +150,29 @@ public class DeathAddsTests
         var both = Assert.Single(SimEngine.Run(Fight(last), twice).Branches);
         Assert.Null(both.Unmodelled);
         Assert.False(both.Enemy(id: 1)!.Alive);
+    }
+
+    [Fact]
+    public void TheNextAxebotDyingAsTheEnemiesTurnStartsBringsInTheLast()
+    {
+        // The play kills the board's Axebot; the next one joins with Poison (a power it joins with, here for the test), which kills it as the enemies'
+        // turn starts, bringing in the last (decision #555). The Biter's attack after it is known. With the next one's own adds unread, that turn is
+        // unknown from its death on (decision #554), never a fight without the last Axebot.
+        SimState FightWith(bool lastRead)
+        {
+            var axebot = AxebotWithTwoMore(hp: 3, lastRead);
+            axebot.Spawns![0] = axebot.Spawns[0] with { Powers = axebot.Spawns[0].Powers.With(PowerId.Poison, amount: 10) };
+            var biter = new SimEnemy { Id = 1, Name = "Biter", Hp = 200, Hits = new() { 5 }, Intent = new List<IntentHit> { new(Base: 5) }, IntendsToAttack = true };
+            return Fight(axebot, biter);
+        }
+        var outcome = SimEngine.Run(FightWith(lastRead: true), Strike(target: 0, damage: 6));
+        var followed = Assert.Single(outcome.Branches);
+        Assert.Null(followed.Unmodelled);
+        Assert.False(followed.Enemy(id: 2)!.Alive);
+        Assert.Equal((100, 2), (followed.Enemy(id: 3)!.Hp, followed.Enemy(id: 3)!.AddedBy!.Value));
+        Assert.Equal(5, outcome.TakenMax);
+        var unread = SimEngine.Run(FightWith(lastRead: false), Strike(target: 0, damage: 6));
+        Assert.Contains(unread.Branches, branch => branch.Unmodelled?.Contains("that joined in the prediction adds one as it dies", StringComparison.Ordinal) == true);
     }
 
     private static SimEnemy AxebotReadAt(int stock) => new()

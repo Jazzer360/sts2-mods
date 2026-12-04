@@ -148,6 +148,28 @@ public class SpawnTests
         var final = Assert.Single(SimAdapter.SpawnsOf(last, fight.Combat)!);
         Assert.Equal(next.MinInitialHp + 10, final.Hp.Single());
         Assert.False(final.Powers.Has(PowerId.Stock));
+        Assert.Null(final.Spawns); // it joins with no Stock: its death adds none
+    }
+
+    [Fact]
+    public void TheNextAxebotsOwnNextIsReadFromTheStockItJoinsWith()
+    {
+        // Decision #555: the next Axebot's own death (its Stock 1, its AfterAddedToRoom's) is read as a board creature's is, on a creature made off the
+        // board with that Stock: the last Axebot (StockAmount 0: no Stock, 10 HP more again), read with Stock 1. Nothing joins the fight to read it.
+        var fight = new GameFight();
+        var axebot = fight.Combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(axebot);
+        ModelDb.Power<StockPower>().ToMutable().ApplyInternal(axebot, amount: 2m);
+        var enemies = fight.Combat.Enemies.Count;
+        var next = Assert.Single(SimAdapter.SpawnsOf(axebot, fight.Combat)!);
+        var lastAxebot = Assert.Single(next.Spawns!);
+        var expected = (Axebot)ModelDb.Monster<Axebot>().ToMutable();
+        expected.StockAmount = 0;
+        Assert.Equal((PowerId.Stock, nameof(Axebot), expected.MinInitialHp, 1), (lastAxebot.Source!.Value, lastAxebot.Monster, lastAxebot.Hp.Single(), lastAxebot.ReadAtAmount));
+        Assert.Null(lastAxebot.Unread);
+        Assert.Equal(0, lastAxebot.Powers.Count);
+        Assert.Null(lastAxebot.Spawns);
+        Assert.Equal(enemies, fight.Combat.Enemies.Count);
     }
 
     [Fact]
