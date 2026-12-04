@@ -459,10 +459,9 @@ public static partial class SimAdapter
                     });
                 }
             }
-            foreach (var card in PileType.Exhaust.GetPile(me).Cards)
-            {
-                if (PlaysFromExhaustPile(card)) player.ExhaustAutoPlays.Add(AutoPlay(card, me, combat, ids, target: Who.None, owner: owner));
-            }
+            // A teammate's copies of the classes whose own hooks act wherever a copy is (decision #553: Howl from Beyond playing itself from their exhaust pile);
+            // yours are followed through your piles (FillDrawPile).
+            if (owner != Who.You) player.Copies = TeammateCopies(me, combat, ids, owner);
             var drawPile = PileType.Draw.GetPile(me).Cards;
             if (drawPile.Count > 0 && drawPile.All(ActsFromTopOfDrawPile))
             {
@@ -478,11 +477,55 @@ public static partial class SimAdapter
             player.AutoHand = player.UnplayableHand = null;
             player.Stampede = player.Simpleton = 0;
             player.PileAutoPlays = null; // a card's auto-play of your piles' cards is unknown then (AutoPlayCardsAction: not read)
+            if (owner != Who.You) player.Copies = null; // their copies in no pile followed then (SimEngine.PileCopies: each of their cards)
         }
     }
 
-    /// <summary>A card that plays itself from its owner's exhaust pile as the turn ends (Howl from Beyond's AfterAutoPostPlayPhaseEntered): exhausted, it acts.</summary>
-    internal static bool PlaysFromExhaustPile(CardModel card) => card is HowlFromBeyond;
+    /// <summary>
+    /// A card whose own hook plays it (decision #553, ReadModel.PlaysItself, read from its code: Howl from Beyond's AfterAutoPostPlayPhaseEntered from its owner's
+    /// exhaust pile as the turn ends): exhausted, it acts.
+    /// </summary>
+    internal static bool PlaysItself(CardModel card) => SimModels.Get(card.GetType().Name) is ReadModel { PlaysItself: true };
+
+    /// <summary>
+    /// A teammate's copies of the card classes whose own hooks act wherever a copy is (decision #553; SimPlayer.Copies): their draw and discard piles aren't
+    /// followed by card (no draw pile is read for them) and their hand is theirs (decision #25), so the copies there are held as in one of those piles, which
+    /// isn't followed (SimCopyPile.Unfollowed: never in their exhaust or play pile); the ones in their exhaust and play piles are held there. Each by its class,
+    /// upgrade and enchantment, with its play of itself built as theirs where its own hook plays it (Howl from Beyond's: SimDrawCard.PlaysItself). Null: none.
+    /// </summary>
+    private static IReadOnlyList<SimFollowedCopy>? TeammateCopies(Player mate, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner)
+    {
+        List<SimFollowedCopy>? copies = null;
+        foreach (var (pile, at) in new[] { (PileType.Hand, SimCopyPile.Unfollowed), (PileType.Draw, SimCopyPile.Unfollowed), (PileType.Discard, SimCopyPile.Unfollowed), (PileType.Exhaust, SimCopyPile.Exhaust), (PileType.Play, SimCopyPile.Play) })
+            foreach (var card in pile.GetPile(mate).Cards)
+            {
+                var name = card.GetType().Name;
+                if (!SimEngine.FollowsCopies(name)) continue;
+                var itself = PlaysItself(card) ? PlaysItselfOf(card, mate, combat, ids, owner) : null;
+                var profile = new SimDrawCard($"{name}+{card.CurrentUpgradeLevel}/{card.Enchantment?.GetType().Name}") { Listens = name, PlaysItself = itself, Upgradable = Safe(() => card.IsUpgradable) };
+                (copies ??= new()).Add(new SimFollowedCopy(profile, at));
+            }
+        return copies;
+    }
+
+    /// <summary>
+    /// How a card plays when its own hook plays it (decision #553: SimDrawCard.PlaysItself, Howl from Beyond's CardCmd.AutoPlay of itself), for its owner: as a
+    /// pile's card plays (FromPile), from no hand, so its leaving the hand changes nothing (no hand card, its hand delta 0, nothing it does in hand as the turn
+    /// ends, no Ethereal leaving). Null where it can't be built.
+    /// </summary>
+    private static SimHandCard? PlaysItselfOf(CardModel card, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner = Who.You)
+    {
+        if (FromPile(card, card, me, combat, ids, owner) is not { } built) return null;
+        foreach (var play in built.Plays)
+        {
+            play.HandCard = 0;
+            play.HandDelta = 0;
+            play.TurnEndLeaving = null;
+            play.FadingDelta = 0;
+            play.KeywordFadingLeaves = null;
+        }
+        return built;
+    }
 
     /// <summary>The end-of-turn auto-plays a card in the hand gives as it plays (PowerCmd.Apply of StampedePower or SimpletonPower in its OnPlay).</summary>
     private static (bool Stampede, bool Simpleton) GivenFromHand(Player me)
@@ -747,6 +790,7 @@ public static partial class SimAdapter
             // one (SimDrawCard.UpgradedTo), read from the card's upgraded copy.
             var everyUpgraded = PilesYourCardsUpgrade(me);
             var fromPileByKey = new Dictionary<string, (SimHandCard? Plain, SimHandCard? Upgraded)>();
+            var itselfByKey = new Dictionary<string, SimHandCard?>();
             // The filtered takes of the cards in your hand (decision #189): a card drawn or taken into your hand during a play counts for
             // the ones it would be taken by (Second Wind's non-Attacks, The Hermit's Curse).
             var takeFilters = handCards.SelectMany(TakeFiltersOf).ToList();
@@ -776,11 +820,13 @@ public static partial class SimAdapter
                 // profile (even where costs aren't read) and its play from the discard pile is built, so a pick that discards it plays it (decision #441).
                 var sly = (readsCost || discardsFromHand) && (keywords.Contains(CardKeyword.Sly) || Safe(() => card.IsSlyThisTurn));
                 var playsFromPile = topPlays || exhausted && exhaustPlays || sly && discardsFromHand;
+                // Its own hook plays it (decision #553: Howl from Beyond from your exhaust pile as your turn ends): its play of itself, wherever it is now.
+                var playsItself = PlaysItself(card);
                 // Its cost only where the card itself is kept (CardEnergyCost.GetResolved allocates).
-                var cost = pickable || strike || playsFromPile ? card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved() : 0;
+                var cost = pickable || strike || playsFromPile || playsItself ? card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved() : 0;
                 // The card itself, with what its play from your hand keeps of its costs (decision #394: its cost before global modifiers, whether it costs
                 // before any, and the facts the cost passes test), so copies that differ only there aren't one profile.
-                var who = pickable || strike || playsFromPile
+                var who = pickable || strike || playsFromPile || playsItself
                     ? $"{card.GetType().Name}+{card.CurrentUpgradeLevel}/{card.Enchantment?.GetType().Name}/{cost}{(LocalStarCostOf(card) is { } stars ? "*" + stars : "")}"
                       + $"/{LocalCostOf(card)}/{CostsBeforeModifiersOf(card)}/{keywords.Contains(CardKeyword.Ethereal)}/{card.Affliction?.GetType().Name}"
                     : "";
@@ -832,9 +878,15 @@ public static partial class SimAdapter
                     fromPile = (FromPile(card, card, me, combat, ids), topUpgrades || exhausted && exhaustUpgrades ? UpgradedFromPile(card, me, combat, ids) : null);
                     fromPileByKey[key + (exhausted ? "|exhausted" : "")] = fromPile;
                 }
+                SimHandCard? itself = null;
+                if (playsItself && !itselfByKey.TryGetValue(key, out itself))
+                {
+                    itself = PlaysItselfOf(card, me, combat, ids);
+                    itselfByKey[key] = itself;
+                }
                 var drawCard = new SimDrawCard(key)
                 {
-                    FromPile = fromPile.Plain, FromPileUpgraded = fromPile.Upgraded,
+                    FromPile = fromPile.Plain, FromPileUpgraded = fromPile.Upgraded, PlaysItself = itself,
                     Listens = listens,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) : null,
                     TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Strike = strike,
@@ -967,6 +1019,7 @@ public static partial class SimAdapter
         catch
         {
             player.Draw = null; // unreadable: draws are only counted, as before
+            player.Copies = null; // and the followed copies are each in no pile followed (SimEngine.PileCopies)
         }
     }
 
@@ -1182,13 +1235,13 @@ public static partial class SimAdapter
     /// same, or the one an upgraded copy stands for). No plays for an Unplayable card (it goes to the discard pile unplayed). Null when
     /// it can't be built. Where it goes after is its play's result location, worked out in the simulation (SimEngine.PlayFromPile).
     /// </summary>
-    private static SimHandCard? FromPile(CardModel played, CardModel pileCard, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids)
+    private static SimHandCard? FromPile(CardModel played, CardModel pileCard, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner = Who.You)
     {
         try
         {
-            var plays = played.Keywords.Contains(CardKeyword.Unplayable) ? new List<SimPlay>() : AutoPlays(played, me, combat, ids);
-            // Built for a card leaving your hand unless it's in your draw pile (SimPlay's HandDelta): it isn't in your hand.
-            if (played.Pile?.Type != PileType.Draw) foreach (var play in plays) play.HandDelta += 1;
+            var plays = played.Keywords.Contains(CardKeyword.Unplayable) ? new List<SimPlay>() : AutoPlays(played, me, combat, ids, owner);
+            // Built for a card leaving your hand unless it's in your draw or exhaust pile (SimPlay's HandDelta): it isn't in your hand.
+            if (played.Pile?.Type is not (PileType.Draw or PileType.Exhaust)) foreach (var play in plays) play.HandDelta += 1;
             var cost = played.EnergyCost.CostsX ? 999999999 : played.EnergyCost.GetResolved();
             return new SimHandCard { Id = 0, Name = pileCard.GetType().Name, IsAttack = played.Type == CardType.Attack, Cost = cost, Plays = plays };
         }

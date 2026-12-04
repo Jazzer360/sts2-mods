@@ -681,6 +681,11 @@ public abstract class SimModel
     /// side's turn-start hooks and the orbs' passives), run in a projection (decision #466). Every listener.
     /// </summary>
     public virtual IEnumerable<SimState> AfterAutoPrePlayPhaseEntered(SimState state, int owner, int player) => One(state);
+    /// <summary>
+    /// Hook.AfterAutoPostPlayPhaseEntered: <paramref name="player"/>'s auto-post-play phase as the players' turn ends (CombatManager.EndPlayerTurnPhaseOneInternal,
+    /// before BeforeSideTurnEnd: SimEngine.AutoPostPlayOf), every listener for each player ending the turn (decision #553: Howl from Beyond's play of itself).
+    /// </summary>
+    public virtual IEnumerable<SimState> AfterAutoPostPlayPhaseEntered(SimState state, int owner, int player) => One(state);
     /// <summary>Hook.ModifySummonAmount: a summon's amount for <paramref name="summoner"/> as this listener leaves it (OstyCmd.Summon). Pure.</summary>
     public virtual decimal ModifySummonAmount(SimState state, int owner, int summoner, decimal amount) => amount;
     /// <summary>Hook.AfterSummon: <paramref name="summoner"/> summoned <paramref name="amount"/> (OstyCmd.Summon's last step).</summary>

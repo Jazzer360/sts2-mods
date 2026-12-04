@@ -2079,7 +2079,8 @@ public static partial class SimEngine
                         state.MutablePlayer(player).AutoHand = hand.Select(card => card.Card!.Tags.Contains(tag) ? card.WithReplays(action.Count) : card).ToList();
                 }
                 if (holder.Draw is { } piles && (piles.Top.Any(PlayedLater) || piles.Rest.Any(group => PlayedLater(group.Card)) || piles.Discard.Any(group => PlayedLater(group.Card)))
-                    || holder.ExhaustAutoPlays.Any(play => play.Card?.Card is not { } card || card.Tags.Contains(tag)) || holder.PileAutoPlays?.ExhaustCards != null || holder.PileAutoPlays?.Listed != null)
+                    || holder.Copies?.Any(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.PlaysItself?.Plays.Any(play => play.Card?.Card is not { } card || card.Tags.Contains(tag)) == true) == true
+                    || holder.PileAutoPlays?.ExhaustCards != null || holder.PileAutoPlays?.Listed != null)
                     unknown ??= TaggedReplaysUnknown;
                 break;
         }

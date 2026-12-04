@@ -909,8 +909,9 @@ public sealed class SimPlayer
     public List<ExhaustingCard> ExhaustingInHand = new();
     /// <summary>
     /// The copies of the card classes whose own hooks act wherever a copy is (decision #549: ReadModel.FollowsCopies, Make It So's return from any pile but
-    /// the hand), in their owner's hand, exhaust and play piles, and those the simulation lost track of (SimCopyPile.Unknown), in that order; their draw and
-    /// discard piles hold theirs as their profiles (SimDrawCard.Listens). Null: none. Never changed in place (shared between clones).
+    /// the hand), in their owner's hand, exhaust and play piles, and those the simulation lost track of (SimCopyPile.Unknown), in the order of SimCopyPile; their draw and
+    /// discard piles hold theirs as their profiles (SimDrawCard.Listens). A teammate's draw and discard piles aren't followed by card (no Draw): their copies
+    /// in those and in their hand are SimCopyPile.Unfollowed (decision #553). Null: none. Never changed in place (shared between clones).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SimFollowedCopy>? Copies;
@@ -1044,8 +1045,6 @@ public sealed class SimPlayer
     /// that costs (Beat Down, Eidolon) can take its pick from the cards AutoHand follows. Null where nothing asks it.
     /// </summary>
     public List<SimHandCard>? UnplayableHand;
-    /// <summary>Howl from Beyond copies in your exhaust pile: each auto-plays (its play, one per copy).</summary>
-    public List<SimPlay> ExhaustAutoPlays = new();
     /// <summary>
     /// What the board read for its cards' auto-plays of cards in their piles (decision #360: The Fool, Cho Chorus, Uproar, Beat Down, Eidolon, Knife Trap),
     /// and where such an auto-play under way is; null with none (one reference, so a copy of every other player's state stays its size).

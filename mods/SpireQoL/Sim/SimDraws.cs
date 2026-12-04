@@ -42,6 +42,12 @@ public sealed record SimDrawCard(string Key)
     public SimHandCard? FromPile { get; init; }
     public SimHandCard? FromPileUpgraded { get; init; }
     /// <summary>
+    /// How it plays when its own hook plays it (decision #553: Howl from Beyond's CardCmd.AutoPlay of itself from its owner's exhaust pile as their turn
+    /// ends: SimEngine.CopyPlaysItself), built for every copy of such a class wherever it is, as a pile's card's (no hand card, its hand delta 0). Null:
+    /// its class plays itself by no hook of its own, or its play isn't built (`?` where it plays).
+    /// </summary>
+    public SimHandCard? PlaysItself { get; init; }
+    /// <summary>
     /// A shuffle puts it on top: its enchantment's ModifyShuffleOrder moves it to the front (ModelSpec.OnTopWhenShuffled, read from its code:
     /// Perfect Fit's).
     /// </summary>
@@ -140,9 +146,10 @@ public sealed record SimDrawGroup(SimDrawCard Card, int Count);
 
 /// <summary>
 /// The piles a player's card can be in, in the order the game tells their cards a hook (PlayerCombatState.AllPiles: hand, draw, discard, exhaust,
-/// play), and Unknown: a copy the simulation lost track of (decision #549).
+/// play), and Unknown: a copy the simulation lost track of (decision #549). Unfollowed: a copy in its owner's hand, draw or discard pile, which of them not
+/// followed (decision #553: a teammate's, whose piles the simulation doesn't follow by card and whose hand is theirs), in no pile it follows to the end.
 /// </summary>
-public enum SimCopyPile { Hand, Draw, Discard, Exhaust, Play, Unknown }
+public enum SimCopyPile { Hand, Draw, Discard, Unfollowed, Exhaust, Play, Unknown }
 
 /// <summary>
 /// A copy of a card class whose own hooks act wherever it is (decision #549: SimPlayer.Copies), by its profile (its class its Listens) and its pile:

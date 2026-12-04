@@ -101,12 +101,13 @@ public class UpgradeCardsTests
     public void AnUpgradeOfTheExhaustPileWithACardPlayingItselfFromThereIsUnknown()
     {
         var state = You();
-        state.You.ExhaustAutoPlays = new List<SimPlay>
-        {
-            new() { Name = "HowlFromBeyond", HandDelta = 0, Card = new SimCardPlay(new SimCard("HowlFromBeyond", SimCardType.Attack) { Upgradable = true }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true) },
-        };
+        ScriptBuilder.GiveHowl(state, Who.You, damage: 18, upgradable: true);
         var outcome = SimEngine.Run(state, Upgrades(UpgradedPiles.Exhaust));
         Assert.Contains("exhaust pile", Assert.Single(outcome.Branches).Unmodelled);
+        // Howl from Beyond+ can't be upgraded further: known.
+        var upgraded = You();
+        ScriptBuilder.GiveHowl(upgraded, Who.You, damage: 24);
+        Assert.DoesNotContain(SimEngine.Run(upgraded, Upgrades(UpgradedPiles.Exhaust)).UnmodelledReasons, reason => reason.Contains("exhaust pile"));
     }
 
     [Fact]

@@ -159,11 +159,12 @@ public class DevReviewAdapterTests
     [Fact]
     public void HowlFromBeyondPlaysFromYourExhaustPile()
     {
-        // True Grit+ exhausting Howl from Beyond: the play audit's pick check (decision #167) counts a card that plays from your exhaust pile as one the
-        // simulation follows, as the board read does (SimAdapter.FillAutoPlays).
+        // True Grit+ exhausting Howl from Beyond: the play audit's pick check (decision #167) counts a card that plays itself from your exhaust pile as one the
+        // simulation follows: its own hook read from its code (decision #553: ReadModel.PlaysItself), as the board read does (SimAdapter.FillDrawPile).
         GameModels.EnsureLoaded();
-        Assert.True(SimAdapter.PlaysFromExhaustPile(ModelDb.Card<HowlFromBeyond>()));
-        Assert.False(SimAdapter.PlaysFromExhaustPile(ModelDb.Card<TrueGrit>()));
+        Assert.True(SimAdapter.PlaysItself(ModelDb.Card<HowlFromBeyond>()));
+        Assert.False(SimAdapter.PlaysItself(ModelDb.Card<TrueGrit>()));
+        Assert.False(SimAdapter.PlaysItself(ModelDb.Card<IAmInvincible>()));
     }
 
     [Fact]

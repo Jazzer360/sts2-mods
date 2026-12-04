@@ -1,4 +1,5 @@
 using Xunit;
+using static SpireQoL.Sim.Tests.ScriptBuilder;
 
 namespace SpireQoL.Sim.Tests;
 
@@ -6,7 +7,7 @@ namespace SpireQoL.Sim.Tests;
 /// The auto-play phase of your end of turn (decompile v0.113.1: CombatManager.EndPlayerTurnPhaseOneInternal sets
 /// PlayerTurnPhase.AutoPostPlay and runs Hook.AfterAutoPostPlayPhaseEntered before BeforeSideTurnEnd). Stampede
 /// auto-plays a random Attack from your hand, Simpleton a random card among your cheapest (each its Amount times),
-/// I Am Invincible plays from the top of your draw pile, Howl from Beyond from your exhaust pile. CardCmd.AutoPlay
+/// I Am Invincible plays from the top of your draw pile, Howl from Beyond from your exhaust pile (its own hook, read from its code: decision #553). CardCmd.AutoPlay
 /// aims a card that needs an enemy at a random hittable one. Random picks are branches.
 /// </summary>
 public class SimAutoPlayTests
@@ -15,13 +16,6 @@ public class SimAutoPlayTests
 
     private static SimPlay Strike(int target, int damage, int hand = 0)
         => new() { Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = target, HitDamage = { [target] = damage }, Hits = 1, HandCard = hand, HandDelta = -1 };
-
-    private static SimPlay AllEnemies(string name, int damage, params int[] ids)
-    {
-        var play = new SimPlay { Name = name, IsAttack = true, HitTarget = SimPlay.Target.All, Hits = 1, HandDelta = -1 };
-        foreach (var id in ids) play.HitDamage[id] = damage;
-        return play;
-    }
 
     /// <summary>A Strike in hand: one play per enemy it can be aimed at.</summary>
     private static SimHandCard StrikeCard(int id, int damage, int cost, params int[] targets)
@@ -49,20 +43,27 @@ public class SimAutoPlayTests
     public void HowlFromBeyondInYourExhaustPileHitsEveryEnemy()
     {
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 10, hits: 5), Enemy(id: 2, hp: 12, hits: 5) } };
-        state.You.ExhaustAutoPlays.Add(AllEnemies("HowlFromBeyond", damage: 10, ids: [1, 2]));
+        state.You.Draw = new SimDrawPile();
+        GiveHowl(state, Who.You, damage: 10);
         var outcome = SimEngine.Run(state);
         Assert.True(outcome.DeadInAll(enemyId: 1));
         Assert.False(outcome.DeadInAny(enemyId: 2));
         Assert.Equal(5, outcome.TakenMax);
         Assert.All(outcome.Branches, branch => Assert.Equal(1, branch.AutoPlayed));
+        // Its play sends it to your discard pile (CardModel.OnPlayWrapper's result location): out of your exhaust pile.
+        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.ExhaustPile));
+        Assert.All(outcome.Branches, branch => Assert.Equal(1, branch.You.Draw!.DiscardCount));
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.You.Copies));
+        Assert.Empty(outcome.UnmodelledReasons);
     }
 
     [Fact]
     public void EachHowlCopyPlays()
     {
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 20, hits: 5) } };
-        state.You.ExhaustAutoPlays.Add(AllEnemies("HowlFromBeyond", damage: 10, ids: 1));
-        state.You.ExhaustAutoPlays.Add(AllEnemies("HowlFromBeyond", damage: 10, ids: 1));
+        state.You.Draw = new SimDrawPile();
+        GiveHowl(state, Who.You, damage: 10);
+        GiveHowl(state, Who.You, damage: 10);
         Assert.True(SimEngine.Run(state).DeadInAll(enemyId: 1));
     }
 
@@ -73,7 +74,8 @@ public class SimAutoPlayTests
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10) } };
         state.WithRelic(Who.You, RelicId.RippleBasin, "Block", value: 4);
         Assert.Equal(6, SimEngine.Run(state).TakenMax);
-        state.You.ExhaustAutoPlays.Add(AllEnemies("HowlFromBeyond", damage: 3, ids: 1));
+        state.You.Draw = new SimDrawPile();
+        GiveHowl(state, Who.You, damage: 3);
         Assert.Equal(10, SimEngine.Run(state).TakenMax);
     }
 
@@ -261,27 +263,19 @@ public class SimAutoPlayTests
         Assert.All(outcome.Branches, branch => Assert.Equal(30, branch.Enemy(id: 2)!.HpAtTurnEnd));
     }
 
-    /// <summary>Teammate 0's Howl from Beyond: their card (the play's owner), with its damage as final numbers.</summary>
-    private static SimPlay TeammatesHowl(int damage, params int[] ids)
-    {
-        var play = AllEnemies("HowlFromBeyond", damage, ids);
-        play.HandDelta = 0; // from their exhaust pile
-        play.AutoPlay = true;
-        play.Card = new SimCardPlay(new SimCard("HowlFromBeyond", SimCardType.Attack), Who.Teammate(teammateIndex: 0), Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true);
-        return play;
-    }
-
     [Fact]
     public void ATeammatesHowlFromBeyondKillsBeforeTheEnemyActs()
     {
         // Hook.AfterAutoPostPlayPhaseEntered runs for every player ending the turn: their Howl from Beyond in their exhaust
         // pile (you can see it) plays too. It isn't your auto-play (the outcome audit counts yours).
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 10, hits: 5) } };
-        var mate = new SimPlayer { Hp = 50 };
-        mate.ExhaustAutoPlays.Add(TeammatesHowl(damage: 10, ids: 1));
-        state.Teammates.Add(mate);
+        state.Teammates.Add(new SimPlayer { Hp = 50 });
+        GiveHowl(state, Who.Teammate(teammateIndex: 0), damage: 10);
         var outcome = SimEngine.Run(state);
         Assert.True(outcome.DeadInAll(enemyId: 1));
+        // Its kill ended the fight: it stays in their play pile (CardPileCmd.Add does nothing once the fight is ending).
+        Assert.All(outcome.Branches, branch => Assert.Equal(SimCopyPile.Play, Assert.Single(branch.Teammates[0].Copies!).Pile));
+        Assert.Empty(outcome.UnmodelledReasons);
         Assert.Equal(0, outcome.TakenMax);
         Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.AutoPlayed));
     }
@@ -293,9 +287,8 @@ public class SimAutoPlayTests
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10) } };
         state.WithRelic(Who.You, RelicId.RippleBasin, "Block", value: 4);
         state.You.HandCount = 3;
-        var mate = new SimPlayer { Hp = 50 };
-        mate.ExhaustAutoPlays.Add(TeammatesHowl(damage: 3, ids: 1));
-        state.Teammates.Add(mate);
+        state.Teammates.Add(new SimPlayer { Hp = 50 });
+        GiveHowl(state, Who.Teammate(teammateIndex: 0), damage: 3);
         var outcome = SimEngine.Run(state);
         Assert.Equal(6, outcome.TakenMax);
         Assert.All(outcome.Branches, branch => Assert.Equal(3, branch.You.HandCount));
@@ -316,14 +309,12 @@ public class SimAutoPlayTests
     public void YourHowlFromBeyondDoesntLeaveYourHand()
     {
         // It plays from your exhaust pile: Cloak Clasp (block per card in hand, BeforeSideTurnEnd, after the auto-plays) counts
-        // the hand as it was. The adapter builds it with HandDelta 0 (SimAdapter.Play: the card isn't in your hand).
+        // the hand as it was. The adapter builds its play of itself with HandDelta 0 (SimAdapter.PlaysItselfOf: the card isn't in your hand).
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10) } };
         state.You.HandCount = 3;
         state.WithRelic(Who.You, RelicId.CloakClasp, "Block", value: 1);
-        var howl = AllEnemies("HowlFromBeyond", damage: 3, ids: 1);
-        howl.HandDelta = 0;
-        howl.AutoPlay = true;
-        state.You.ExhaustAutoPlays.Add(howl);
+        state.You.Draw = new SimDrawPile();
+        GiveHowl(state, Who.You, damage: 3);
         Assert.Equal(7, SimEngine.Run(state).TakenMax);
     }
 

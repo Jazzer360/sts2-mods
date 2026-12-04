@@ -409,6 +409,7 @@ public class ReadModelParityTests
         nameof(SimModel.AfterRemoved), nameof(SimModel.BeforeApplied), nameof(SimModel.BeforePowerAmountChanged),
         nameof(SimModel.AfterEnergyReset), nameof(SimModel.AfterEnergyResetLate), nameof(SimModel.BeforeHandDraw), nameof(SimModel.BeforeHandDrawLate),
         nameof(SimModel.AfterPlayerTurnStartEarly), nameof(SimModel.AfterPlayerTurnStart), nameof(SimModel.AfterPlayerTurnStartLate), nameof(SimModel.AfterAutoPrePlayPhaseEntered),
+        nameof(SimModel.AfterAutoPostPlayPhaseEntered),
         nameof(SimModel.AfterDiedToDoom), nameof(SimModel.BeforePotionUsed), nameof(SimModel.AfterPotionUsed), nameof(SimModel.AfterPotionProcured), nameof(SimModel.AfterGoldGained),
         nameof(SimModel.AfterCurrentHpChanged),
     };
@@ -1047,6 +1048,13 @@ public class ReadModelParityTests
                 });
                 // Your next turn starting (a projection's, decision #306): every hook of it in the game's order, for each player.
                 yield return ("your next turn starting", (model, state) => YourTurnStarting(model, state, owner));
+                break;
+            case nameof(SimModel.AfterAutoPostPlayPhaseEntered):
+                // Each player's turn ending, past its auto-plays (decision #553: Howl from Beyond's), each player's in turn.
+                foreach (var player in new[] { Who.You, Who.Teammate(0) })
+                    yield return ($"{hook} for {player}", (model, state) => Branches(model.AfterAutoPostPlayPhaseEntered(state, owner, player)));
+                yield return ($"{hook} for each player in turn", (model, state) =>
+                    Sequence(state, new[] { Who.You, Who.Teammate(0) }, (branch, player) => model.AfterAutoPostPlayPhaseEntered(branch, owner, player)));
                 break;
             case nameof(SimModel.AfterEnergyReset) or nameof(SimModel.AfterEnergyResetLate) or nameof(SimModel.BeforeHandDraw) or nameof(SimModel.BeforeHandDrawLate)
                 or nameof(SimModel.AfterPlayerTurnStartEarly) or nameof(SimModel.AfterPlayerTurnStart) or nameof(SimModel.AfterPlayerTurnStartLate) or nameof(SimModel.AfterAutoPrePlayPhaseEntered):

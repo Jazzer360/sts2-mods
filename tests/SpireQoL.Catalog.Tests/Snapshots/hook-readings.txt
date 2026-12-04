@@ -190,7 +190,7 @@ power ShrinkPower: AfterApplied: gap: the value {not this.Owner.Monster.Creature
 power ShroudPower: AfterPowerAmountChanged: read
 power SicEmPower: AfterDamageGiven: read | AfterSideTurnEnd: read
 power SignalBoostPower: AfterModifyingCardPlayCount: read | ModifyCardPlayCount: read
-power SimpletonPower: AfterAutoPostPlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPostPlayPhaseEntered
+power SimpletonPower: AfterAutoPostPlayPhaseEntered: gap: CardCmd.AutoPlay isn't translated
 power SkittishPower: AfterAttack: read | AfterSideTurnEnd: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power SleightOfFleshPower: AfterPowerAmountChanged: read
 power SlipperyPower: AfterDamageReceived: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | ModifyHpLostAfterOsty: read
@@ -206,7 +206,7 @@ power SpectrumShiftPower: BeforeHandDraw: unknown where it runs: gap: CardPileCm
 power SpeedsterPower: AfterCardDrawn: read
 power SpinnerPower: AfterEnergyReset: read
 power SpiritOfAshPower: BeforeCardPlayed: read
-power StampedePower: AfterAutoPostPlayPhaseEntered: gap: the simulator runs no read model's AfterAutoPostPlayPhaseEntered
+power StampedePower: AfterAutoPostPlayPhaseEntered: gap: CardCmd.AutoPlay isn't translated
 power StarNextTurnPower: AfterEnergyReset: unknown where it runs: gap: stars for someone else
 power SteamEruptionPower: AfterDeath: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read | ShouldStopCombatFromEnding: read
 power StockPower: AfterDeath: read | ShouldStopCombatFromEnding: read
@@ -431,8 +431,8 @@ card DrumOfBattle: AfterCardExhausted: not run: reviewed: its energy as it's exh
 card Enthralled: ShouldPlay: read
 card EpicRetrieval: AfterArrowDislodged: read
 card Flatten: AfterAttack: unknown where it runs: Flatten's AfterAttack isn't followed (the engine runs no read card's AfterAttack) | AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow
-card HowlFromBeyond: AfterAutoPostPlayPhaseEntered: not run: reviewed: each copy in its owner's exhaust pile plays itself as their turn ends: the engine's own rule (SimPlayer.ExhaustAutoPlays, SimEngine.AutoPostPlay)
-card IAmInvincible: AfterAutoPostPlayPhaseEntered: not run: reviewed: plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile)
+card HowlFromBeyond: AfterAutoPostPlayPhaseEntered: read
+card IAmInvincible: AfterAutoPostPlayPhaseEntered: not run: reviewed: plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile), which follows the known top and else each card's chance of being there; its code asks whether it's the pile's first card, the draw pile's hidden order, which no read copy can answer (decision #553)
 card KinglyKick: AfterCardDrawn: unknown where it runs: KinglyKick's AfterCardDrawn isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))
 card KinglyPunch: AfterCardDrawn: unknown where it runs: KinglyPunch's AfterCardDrawn isn't followed (gap: sets DynamicVar.BaseValue where the reader reads no store)
 card MakeItSo: AfterCardPlayedLate: read

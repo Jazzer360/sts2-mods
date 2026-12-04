@@ -248,6 +248,12 @@ public enum HookName
     /// their owner's hand: decision #549).
     /// </summary>
     AfterCardPlayedLate,
+    /// <summary>
+    /// Hook.AfterAutoPostPlayPhaseEntered (CombatManager.EndPlayerTurnPhaseOneInternal, decision #553): a player's auto-post-play phase as the players'
+    /// turn ends, before BeforeSideTurnEnd, told to every listener for each player ending the turn in turn; the hook's player theirs
+    /// (HookFact.EventIsOwners). Only cards' own hooks are run on it (Howl from Beyond playing itself from its owner's exhaust pile).
+    /// </summary>
+    AfterAutoPostPlayPhaseEntered,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>
@@ -1273,6 +1279,13 @@ public sealed record ExhaustHandStep : HookStep;
 public sealed record ReturnToHandStep : HookStep;
 
 /// <summary>
+/// CardCmd.AutoPlay(choiceContext, this, null) in a card's own hook (decision #553: Howl from Beyond's AfterAutoPostPlayPhaseEntered): the copy the hook runs for
+/// (HookArgs.PileCopy) plays itself, free, from the pile it's in, with the play its profile carries (SimDrawCard.FromPile), then goes where its play sends it;
+/// nothing once the fight is ending or for an owner who died (SimEngine.CopyPlaysItself).
+/// </summary>
+public sealed record AutoPlayItselfStep : HookStep;
+
+/// <summary>
 /// CardCmd.ApplyKeyword of the card played (cardPlay.Card), with the keyword named (the game's CardKeyword): it has it for its later plays in
 /// this card play (SimEngine.KeywordCardInPlay, decision #218).
 /// </summary>
@@ -1780,18 +1793,18 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     {
         var one = new ModelSpec("", ModelKind.Card, new[] { program });
         return one.Values().Any(value => value is HookFactValue { Fact: HookFact.CopyInHand or HookFact.CopyPile or HookFact.OwnPileCount } or HookField)
-               || one.Steps().Any(step => step is StoreFieldStep or ReturnToHandStep);
+               || one.Steps().Any(step => step is StoreFieldStep or ReturnToHandStep or AutoPlayItselfStep);
     }
 
     /// <summary>
-    /// A card's hook whose copy's own facts are only its pile and its move back to its owner's hand (decision #549: Make It So, Right Hand Hand, Whistling
-    /// Arrows): the engine runs it once for every copy of its class in its owner's piles, wherever it is (ReadModel.RunPileCopies), as each copy is a listener
+    /// A card's hook whose copy's own facts are only its pile and its move back to its owner's hand or its play of itself (decision #549: Make It So, Right Hand
+    /// Hand, Whistling Arrows; decision #553: Howl from Beyond): the engine runs it once for every copy of its class in its owner's piles, wherever it is (ReadModel.RunPileCopies), as each copy is a listener
     /// in the game. One that reads its pile's count or its own fields is followed only in its owner's hand (ReadsTheCopy, ReadModel.RunHandCopies).
     /// </summary>
     public static bool FollowedByPile(HookProgram program)
     {
         var one = new ModelSpec("", ModelKind.Card, new[] { program });
-        return (one.Values().Any(value => value is HookFactValue { Fact: HookFact.CopyPile }) || one.Steps().Any(step => step is ReturnToHandStep))
+        return (one.Values().Any(value => value is HookFactValue { Fact: HookFact.CopyPile }) || one.Steps().Any(step => step is ReturnToHandStep or AutoPlayItselfStep))
                && !one.Values().Any(value => value is HookFactValue { Fact: HookFact.OwnPileCount } or HookField) && !one.Steps().Any(step => step is StoreFieldStep);
     }
 

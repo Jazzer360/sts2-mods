@@ -42,9 +42,9 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.MaybeSkipped), // a card you may have skipped taking (decision #408): the simulation's own count of what a play of yours offered
         nameof(SimPlayer.Energy),          // on screen for every player (Pael's Tears, Orbit)
         nameof(SimPlayer.Arrows),          // on screen (the Fool's arrows)
-        // Auto-plays from their piles: Howl from Beyond in their exhaust pile (you can view it), I Am Invincible when every card
-        // in their draw pile is one (its count and contents are viewable; the order doesn't matter then).
-        nameof(SimPlayer.ExhaustAutoPlays), nameof(SimPlayer.InvincibleBlock), nameof(SimPlayer.InvincibleCard), nameof(SimPlayer.InvincibleDrawPile),
+        // Auto-plays from their piles: I Am Invincible when every card in their draw pile is one (its count and contents are viewable; the order doesn't
+        // matter then). Howl from Beyond in their exhaust pile (you can view it) is one of their copies (SimPlayer.Copies).
+        nameof(SimPlayer.InvincibleBlock), nameof(SimPlayer.InvincibleCard), nameof(SimPlayer.InvincibleDrawPile),
         nameof(SimPlayer.Orbs), nameof(SimPlayer.OrbCapacity), nameof(SimPlayer.SlotOnFirstChannel),
         nameof(SimPlayer.BlockGains), 
         nameof(SimPlayer.OstyHp), nameof(SimPlayer.OstyMaxHp), nameof(SimPlayer.OstyShields), nameof(SimPlayer.WuppyHp), nameof(SimPlayer.Hp), nameof(SimPlayer.MaxHp),
@@ -108,7 +108,6 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(List<TurnEndCard>)) field.SetValue(player, new List<TurnEndCard> { new("Burn", "Burn", Amount: 2) });
         else if (type == typeof(List<ExhaustingCard>)) field.SetValue(player, new List<ExhaustingCard> { new(HandCard: 7, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount) });
         else if (type == typeof(List<SimHandCard>)) field.SetValue(player, new List<SimHandCard> { new() { Id = 3, Name = "Strike", IsAttack = true } });
-        else if (type == typeof(List<SimPlay>)) field.SetValue(player, new List<SimPlay> { new() { Name = "HowlFromBeyond" } });
         else if (type == typeof(PowerSet)) field.SetValue(player, PowerSet.Empty.With(PowerId.Strength, amount: 2));
         else if (type == typeof(RelicSet)) field.SetValue(player, RelicSet.Empty.With(RelicId.PenNib, amount: 2));
         else if (type == typeof(CardSet)) field.SetValue(player, CardSet.Empty.With(CardId.Regret, amount: 1));

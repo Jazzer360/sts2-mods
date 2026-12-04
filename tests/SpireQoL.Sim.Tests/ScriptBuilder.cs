@@ -31,6 +31,35 @@ internal static class ScriptBuilder
     public static SimEnemy Bystander(int id) => new() { Id = id, Name = $"E{id}", Hp = 100, Hittable = false };
 
     /// <summary>
+    /// Howl from Beyond's play of itself (decision #553: SimDrawCard.PlaysItself, as the adapter builds it): an Attack of <paramref name="damage"/> on every
+    /// enemy of the board, free, from no hand (its hand delta 0).
+    /// </summary>
+    public static SimHandCard HowlPlay(SimState state, int owner, int damage, bool upgradable = false)
+    {
+        var play = new SimPlay { Name = CardId.HowlFromBeyond.Name, IsAttack = true, AutoPlay = true, HitTarget = SimPlay.Target.All, Hits = 1, HandDelta = 0, TargetId = Who.None };
+        foreach (var enemy in state.Enemies) play.HitDamage[enemy.Id] = damage;
+        play.Card = new SimCardPlay(new SimCard(CardId.HowlFromBeyond.Name, SimCardType.Attack) { Upgradable = upgradable }, owner, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true);
+        return new SimHandCard { Name = CardId.HowlFromBeyond.Name, IsAttack = true, Cost = 3, Plays = { play } };
+    }
+
+    /// <summary>A copy of Howl from Beyond as the adapter profiles it (decision #553): listening as its class, with its play of itself.</summary>
+    public static SimDrawCard HowlCopy(SimState state, int owner, int damage, bool upgradable = false) =>
+        new($"HowlFromBeyond/{damage}{(upgradable ? "|upgradable" : "")}") { Listens = CardId.HowlFromBeyond.Name, PlaysItself = HowlPlay(state, owner, damage, upgradable), Upgradable = upgradable };
+
+    /// <summary>
+    /// A copy of Howl from Beyond held in a pile of <paramref name="owner"/>'s (decision #553: its own AfterAutoPostPlayPhaseEntered, read from its code, plays
+    /// each copy in its owner's exhaust pile as their turn ends): in SimPlayer.Copies, listening as its class (SimPlayer.Cards), counted in the exhaust pile
+    /// when it's there.
+    /// </summary>
+    public static void GiveHowl(SimState state, int owner, int damage, SimCopyPile pile = SimCopyPile.Exhaust, bool upgradable = false)
+    {
+        var player = state.MutablePlayer(owner);
+        player.Copies = (player.Copies ?? Array.Empty<SimFollowedCopy>()).Append(new SimFollowedCopy(HowlCopy(state, owner, damage, upgradable), pile)).OrderBy(copy => copy.Pile).ToList();
+        player.Cards = player.Cards.Add(CardId.HowlFromBeyond, delta: 1);
+        if (pile == SimCopyPile.Exhaust) player.ExhaustPile++;
+    }
+
+    /// <summary>
     /// A copy of Withering Presence on an enemy (an Aeonglass gives one for each player: Aeonglass.AfterAddedToRoom), aimed at a player and with its cards
     /// left, as the adapter reads a read model's copy: its own fields ("WitheringPresencePower@copy", its Target's player, its CardsLeft value).
     /// </summary>

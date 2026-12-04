@@ -195,6 +195,7 @@ public static partial class ReadModels
         PowerId.HighVoltage.Name,
         RelicId.HistoryCourse.Name,
         PowerId.Honing.Name,
+        CardId.HowlFromBeyond.Name,
         PowerId.Imbalanced.Name,
         PowerId.Impaled.Name,
         CardId.Infection.Name,

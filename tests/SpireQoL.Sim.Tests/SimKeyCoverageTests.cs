@@ -46,7 +46,7 @@ public class SimKeyCoverageTests
         ["SimEnemy.PoisonTriggers"] = Constant, ["SimEnemy.DeathSetsOffFatal"] = Constant,
         ["SimPlayer.SlotOnFirstChannel"] = Constant,
         ["SimPlayer.OstyShields"] = Constant, ["SimPlayer.FairyHeal"] = Constant, ["SimPlayer.BeaconOfHope"] = Constant,
-        ["SimPlayer.ExhaustAutoPlays"] = Constant, ["SimPlayer.InvincibleCard"] = Constant,
+        ["SimPlayer.InvincibleCard"] = Constant,
         ["SimPlayer.MadeCards"] = Constant, ["SimEnemy.Spawns"] = Constant, ["SimPlayer.Cards"] = Constant,
         // Per-play results, merged.
         ["SimState.PlayHpReached"] = Merged, ["SimState.PlayHpLosses"] = Merged, ["SimState.PlayHpLost"] = Merged,

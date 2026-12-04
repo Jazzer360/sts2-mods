@@ -67,13 +67,6 @@ public class SimShouldPlayTests
         Assert.Equal(5, BlockAfter(WithSloth(amount: 3, played: 1), Cascade()));
     }
 
-    /// <summary>Howl from Beyond in your exhaust pile: an Attack on every enemy, played as your turn ends.</summary>
-    private static SimPlay Howl(int damage) => new()
-    {
-        Name = "HowlFromBeyond", IsAttack = true, AutoPlay = true, HitTarget = SimPlay.Target.All, Hits = 1, HitDamage = { [1] = damage }, HandDelta = 0,
-        Card = new SimCardPlay(new SimCard("HowlFromBeyond", SimCardType.Attack), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
-    };
-
     [Fact]
     public void HowlFromBeyondPlaysInTheOutcomesItsListenerLetsItAndNotTheOthers()
     {
@@ -89,10 +82,13 @@ public class SimShouldPlayTests
                 new SimDrawGroup(new SimDrawCard("unplayable") { FromPile = new SimHandCard { Name = "Unplayable" } }, Count: 1),
             },
         };
-        state.You.ExhaustAutoPlays.Add(Howl(damage: 18));
+        ScriptBuilder.GiveHowl(state, Who.You, damage: 18);
         var outcome = SimEngine.Run(state, SimScript.Of(Cascade()));
         Assert.Empty(outcome.UnmodelledReasons);
         Assert.Equal(2, outcome.Branches.Count);
+        // Refused, it went to your discard pile unplayed (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying): out of your exhaust pile either way.
+        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.ExhaustPile));
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.You.Copies));
         // The auto-plays counted: the Defend alone in the first; the Unplayable card (to the discard pile) and Howl from Beyond in the second.
         Assert.Contains(outcome.Branches, branch => branch.You.Block == 5 && branch.Enemy(id: 1)!.Hp == 50 && branch.AutoPlayed == 1);
         Assert.Contains(outcome.Branches, branch => branch.You.Block == 0 && branch.Enemy(id: 1)!.Hp == 32 && branch.AutoPlayed == 2);

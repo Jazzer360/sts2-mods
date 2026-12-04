@@ -78,6 +78,7 @@ public static class HookReader
         ["OrbCmd.Channel"] = "ChannelStep: an orb of the kind named channeled for the owner",
         ["OrbCmd.EvokeLast"] = "EvokeLastStep: the owner's last orb evoked and dequeued",
         ["CardCmd.Upgrade"] = "UpgradeCardStep: the card played upgraded, its later plays its upgraded copy's",
+        ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile)",
         ["CardCmd.ApplyKeyword"] = "ApplyKeywordStep: a keyword added to the card played, for its later plays",
     };
 
@@ -392,10 +393,10 @@ public static class HookReader
     /// Epic Retrieval's, decision #529), the side's turn end's (BeforeSideTurnEnd: Regret's) and the damage pipeline's multiplier (ModifyDamageMultiplicative: Wah
     /// Hammer's, decision #537), the cost passes (TryModifyEnergyCostInCombat, its Late pass and TryModifyStarCost: Cho Limbs' and Coda's, decision #540) and the
     /// play's Late pass and a shot's (AfterCardPlayedLate, AfterArrowShot: Make It So's, Right Hand Hand's and Whistling Arrows' return to your hand, decision #549),
-    /// the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
-    /// hooks are followed by an engine rule of their own: Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Howl from Beyond's auto-play as the turn
-    /// ends, which a read program run beside it would count twice) or unknown where it acts
-    /// (decision #515). A ShouldPlay, which the engine asks of every listener, is run where its answer reads without its copy's own facts (decision #524:
+    /// and the auto-post-play phase's (AfterAutoPostPlayPhaseEntered: Howl from Beyond playing itself from its owner's exhaust pile, decision #553), the hooks of
+    /// the simulator's own card listeners. Any other a card overrides is reviewed (some card hooks are followed by an engine rule of their own: Drum of Battle's
+    /// energy as it's exhausted, CardEnergy.Rules; I Am Invincible's play of itself off its owner's draw pile's top, which asks the pile's hidden order) or
+    /// unknown where it acts (decision #515). A ShouldPlay, which the engine asks of every listener, is run where its answer reads without its copy's own facts (decision #524:
     /// Translation.CardAnswer).
     /// </summary>
     internal static readonly IReadOnlySet<string> CardListens = new HashSet<string>(StringComparer.Ordinal)
@@ -408,6 +409,8 @@ public static class HookReader
         // A card moving itself back into its owner's hand on a play or a shot (decision #549: Make It So's and Right Hand Hand's AfterCardPlayedLate, Whistling
         // Arrows' AfterArrowShot), each copy run with its own pile (HookFact.CopyPile).
         "AfterCardPlayedLate", "AfterArrowShot",
+        // A card playing itself as its owner's turn ends (decision #553: Howl from Beyond's from their exhaust pile), each copy run with its own pile.
+        "AfterAutoPostPlayPhaseEntered",
     };
 
     /// <summary>
@@ -3201,6 +3204,24 @@ public static class HookReader
                         throw new Gap(ReaderCapability.CardChanged, "gap: moves itself with more than its pile given");
                     return new ReturnToHandStep();
                 }
+                // A card's own copy playing itself (decision #553: Howl from Beyond's CardCmd.AutoPlay(choiceContext, this, null)): the copy the hook runs for,
+                // with no target given and the command's defaults (AutoPlayType.Default, its X captured). Another card, a target or another way is a gap.
+                case "CardCmd.AutoPlay" when _kind == ModelKind.Card:
+                {
+                    var cardAt = IndexOf(types, "CardModel");
+                    var targetAt = IndexOf(types, "Creature");
+                    if (cardAt < 0 || values[cardAt] is not NamedValue { Name: "this" }) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays {(cardAt < 0 ? "a card" : values[cardAt])}");
+                    if (targetAt < 0 || values[targetAt] is not NullValue) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays itself at {(targetAt < 0 ? "a target" : values[targetAt])}");
+                    for (var i = 0; i < values.Count; i++)
+                    {
+                        if (i == cardAt || i == targetAt || types[i] == "PlayerChoiceContext") continue;
+                        var asDefault = values[i] is ConstantValue constant && (types[i] == "AutoPlayType"
+                            ? EnumName(_type.Assembly, "AutoPlayType", constant.Value) == "Default"
+                            : types[i] == "Boolean" && Convert.ToInt64(constant.Value, System.Globalization.CultureInfo.InvariantCulture) == 0);
+                        if (!asDefault) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays itself with {values[i]} for its {types[i]}");
+                    }
+                    return new AutoPlayItselfStep();
+                }
                 // A copy of the card played made into its owner's hand (MusicBox's cardPlay.Card.CreateClone(), its keywords applied to the copy first):
                 // a card made, its facts the card played's with those keywords (MakeCopyStep). Any other card made is a gap.
                 case "CardPileCmd.AddGeneratedCardToCombat":
@@ -4887,8 +4908,9 @@ public static class HookReader
                 return new HookFactValue(HookFact.EventIsOwners);
             // The potion's owner (BeforePotionUsed's and AfterPotionUsed's potion.Owner, a player, or its Creature): the hook's player (decision #313).
             if (_hook is "BeforePotionUsed" or "AfterPotionUsed" or "AfterPotionProcured" && IsPotionOwner(other)) return new HookFactValue(HookFact.EventIsOwners);
-            // The player whose next turn starts (AfterEnergyReset's, AfterPlayerTurnStart's player: a payout's hook, decision #239): asked of its owner's.
-            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && (PlayersTurnStartHooks.Contains(_hook) || _hook == "ModifyHandDraw"))
+            // The player whose next turn starts (AfterEnergyReset's, AfterPlayerTurnStart's player: a payout's hook, decision #239), or whose auto-post-play phase it is as the
+            // turn ends (AfterAutoPostPlayPhaseEntered's: Howl from Beyond's, decision #553): asked of its owner's.
+            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && (PlayersTurnStartHooks.Contains(_hook) || _hook is "ModifyHandDraw" or nameof(HookName.AfterAutoPostPlayPhaseEntered)))
                 return new HookFactValue(HookFact.EventIsOwners);
             // The player asked whether they take an extra turn (ShouldTakeExtraTurn's player): the hook's player, the one the engine asks it for.
             if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && _hook is nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn))

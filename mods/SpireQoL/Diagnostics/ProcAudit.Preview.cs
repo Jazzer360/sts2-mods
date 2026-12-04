@@ -99,7 +99,7 @@ public sealed partial class ProcAudit
             if (before.Pile != MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand || ReferenceEquals(card, window.Card)) continue;
             if (window.FullAfter.Cards.TryGetValue(card, out var after) && after.Pile == MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand) continue;
             // Or one that, exhausted, plays itself from your exhaust pile as the turn ends (Howl from Beyond: True Grit+ choosing it).
-            var exhaustPlays = SimAdapter.PlaysFromExhaustPile(card) && window.FullAfter.Cards.TryGetValue(card, out var moved) && moved.Pile == MegaCrit.Sts2.Core.Entities.Cards.PileType.Exhaust;
+            var exhaustPlays = SimAdapter.PlaysItself(card) && window.FullAfter.Cards.TryGetValue(card, out var moved) && moved.Pile == MegaCrit.Sts2.Core.Entities.Cards.PileType.Exhaust;
             var followed = SimEngine.ActsInHandAtTurnEnd(card.GetType().Name) || CardEnergy.WhenExhausted(card) > 0 || exhaustPlays
                            || card.Keywords.Contains(MegaCrit.Sts2.Core.Entities.Cards.CardKeyword.Ethereal);
             if (followed) return SafeTitle(card);

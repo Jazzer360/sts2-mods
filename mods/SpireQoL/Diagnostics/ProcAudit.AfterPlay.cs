@@ -179,7 +179,7 @@ public sealed partial class ProcAudit
         var waysFollowed = SimEngine.FollowsPickedCards(play.Body);
         if (SimAdapter.ExhaustPickOf(window.Card) is { Pick: ExhaustPick.Chosen }
             && entries.OfType<CardExhaustedEntry>().Any(exhausted => !ReferenceEquals(exhausted.Card, window.Card)
-                && (CardEnergy.WhenExhausted(exhausted.Card) > 0 && !waysFollowed || SimAdapter.PlaysFromExhaustPile(exhausted.Card))))
+                && (CardEnergy.WhenExhausted(exhausted.Card) > 0 && !waysFollowed || SimAdapter.PlaysItself(exhausted.Card))))
         {
             model.Skip("state after the play", "your pick inside the play exhausted a card that acts when exhausted");
             return;

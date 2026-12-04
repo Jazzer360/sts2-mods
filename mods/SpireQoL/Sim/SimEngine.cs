@@ -2186,14 +2186,14 @@ public static partial class SimEngine
     /// The auto-play phase of the players' end of turn (CombatManager.EndPlayerTurnPhaseOneInternal: PlayerTurnPhase.AutoPostPlay,
     /// Hook.AfterAutoPostPlayPhaseEntered for each player ending the turn, in player order), before BeforeSideTurnEnd. For each
     /// player, hook listeners run their powers first (Stampede, Simpleton), then the cards in their piles (I Am Invincible on
-    /// top of their draw pile, Howl from Beyond in their exhaust pile). Auto-played cards cost nothing (CardCmd.AutoPlay); one
+    /// top of their draw pile, then every listener's read hook: Howl from Beyond in their exhaust pile, decision #553). Auto-played cards cost nothing (CardCmd.AutoPlay); one
     /// aimed at an enemy takes a random hittable one. A teammate's Stampede and Simpleton pick from their hand: only with
     /// their hand (SimState.WithoutTeammateHands clears them; decision #25), and Stampede is never filled for them.
     /// </summary>
     private static void AutoPostPlay(BranchSet branches)
     {
-        static bool Any(SimPlayer player) => player.Stampede > 0 || player.Simpleton > 0 || player.ExhaustAutoPlays.Count > 0 || player.InvincibleBlock > 0 || player.Draw?.HasInvincible == true;
-        if (!branches.States.Any(branch => Any(branch.You) || branch.Teammates.Any(Any))) return;
+        static bool Any(SimPlayer player) => player.Stampede > 0 || player.Simpleton > 0 || player.InvincibleBlock > 0 || player.Draw?.HasInvincible == true;
+        if (!branches.States.Any(branch => Any(branch.You) || branch.Teammates.Any(Any)) && !AnyListens(branches, nameof(SimModel.AfterAutoPostPlayPhaseEntered))) return;
         // Your turn is over: block gained now (the auto-played card's, Daughter of the Wind's on it) is end-of-turn block in the
         // Incoming Damage breakdown, as the forecast check counts it.
         branches.Do(branch => branch.EndOfTurnNow = true);
@@ -2232,33 +2232,11 @@ public static partial class SimEngine
             if (yours) branch.AutoPlayed++; // the outcome audit counts your auto-plays
             return GainBlock(branch, P(branch).InvincibleBlock, "I Am Invincible", player);
         });
-        // Howl from Beyond in their exhaust pile: each copy plays (an attack on every enemy).
-        var howls = branches.States.Max(branch => P(branch).ExhaustAutoPlays.Count);
-        for (var i = 0; i < howls; i++)
-        {
-            var play = branches.States.Select(branch => P(branch).ExhaustAutoPlays).First(plays => plays.Count > i)[i];
-            if (!branches.States.Any(Alive)) break;
-            // A listener's ShouldPlay says no (decision #475) in some branches only (Sloth past its limit after a play only some outcomes made): those stay
-            // as they are (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying), set aside while it plays in the others (decision #476).
-            var refused = new List<SimState>();
-            var playing = new List<SimState>();
-            var asked = new[] { play };
-            foreach (var branch in branches.States) (RefusesToPlay(branch, asked) ? refused : playing).Add(branch);
-            if (playing.Count == 0) continue;
-            branches.States = playing;
-            branches.Aside += refused.Count;
-            try
-            {
-                if (yours) branches.Do(branch => branch.AutoPlayed++);
-                ApplyPlay(branches, play);
-            }
-            finally
-            {
-                // Stopped at a cap or not, the branches set aside are kept (as they are), after the ones it played in.
-                branches.Aside -= refused.Count;
-                branches.States.AddRange(refused);
-            }
-        }
+        // Then every listener's AfterAutoPostPlayPhaseEntered for this player, read from its code (decision #553: Howl from Beyond playing itself from its
+        // owner's exhaust pile, each copy in the game's order of their cards: ReadModel.RunPileCopies). The game tells it to every listener; a card's own
+        // hook asks whether the phase is its owner's (HookFact.EventIsOwners).
+        HookStep(branches, nameof(SimModel.AfterAutoPostPlayPhaseEntered),
+            (model, owner, branch) => branch.TakesPart(player) ? model.AfterAutoPostPlayPhaseEntered(branch, owner, player) : new[] { branch });
     }
 
     /// <summary>

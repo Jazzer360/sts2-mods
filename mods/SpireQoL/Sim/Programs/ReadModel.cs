@@ -287,6 +287,12 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public bool FollowsCopies { get; }
 
+    /// <summary>
+    /// A card class whose own hook plays a copy of it, run for each copy wherever it is (decision #553: Howl from Beyond's CardCmd.AutoPlay of itself from its owner's
+    /// exhaust pile): the adapter builds that play on every profile of it (SimDrawCard.PlaysItself), for a copy wherever it is by then.
+    /// </summary>
+    public bool PlaysItself { get; }
+
     /// <summary>Its applications are copies, each with its own amount, state and applier (ModelSpec.Copies): each runs its hooks on its own.</summary>
     public bool HasCopies { get; }
 
@@ -376,6 +382,7 @@ public sealed class ReadModel : SimModel
             _perCopyPile[(int)program.Hook] = spec.Kind == ModelKind.Card && ModelSpec.FollowedByPile(program);
             _perCopyInHand[(int)program.Hook] = spec.Kind == ModelKind.Card && ModelSpec.ReadsTheCopy(program) && !_perCopyPile[(int)program.Hook];
             FollowsCopies |= _perCopyPile[(int)program.Hook];
+            PlaysItself |= _perCopyPile[(int)program.Hook] && new ModelSpec(spec.Name, spec.Kind, new[] { program }).Steps().Any(step => step is AutoPlayItselfStep);
         }
         _perCopyPileHooks = spec.Hooks.Where(program => _perCopyPile[(int)program.Hook]).Select(program => SimHookOf(program.Hook)).ToArray();
         foreach (var (question, test) in spec.Tests ?? new Dictionary<string, HookValue>()) _tests[question] = Compile(test);
@@ -614,6 +621,7 @@ public sealed class ReadModel : SimModel
         [nameof(ChannelStep)] = "OrbCmd.Channel",
         [nameof(UpgradeCardStep)] = "CardCmd.Upgrade",
         [nameof(ReturnToHandStep)] = "CardPileCmd.Add",
+        [nameof(AutoPlayItselfStep)] = "CardCmd.AutoPlay",
     };
 
     /// <summary>
@@ -720,6 +728,7 @@ public sealed class ReadModel : SimModel
         HookName.AfterCreatureAddedToCombat => nameof(AfterCreatureAddedToCombat),
         HookName.AfterCurrentHpChanged => nameof(AfterCurrentHpChanged),
         HookName.AfterAutoPrePlayPhaseEntered => nameof(AfterAutoPrePlayPhaseEntered),
+        HookName.AfterAutoPostPlayPhaseEntered => nameof(AfterAutoPostPlayPhaseEntered),
         HookName.ModifyHpLostBeforeOsty => nameof(ModifyHpLostBeforeOsty),
         HookName.ModifyHpLostBeforeOstyLate => nameof(ModifyHpLostBeforeOstyLate),
         HookName.ModifyHpLostAfterOsty => nameof(ModifyHpLostAfterOsty),
@@ -824,6 +833,10 @@ public sealed class ReadModel : SimModel
     public override IEnumerable<SimState> AfterPlayerTurnStart(SimState state, int owner, int player) => PlayersTurnStart(HookName.AfterPlayerTurnStart, state, owner, player);
     public override IEnumerable<SimState> AfterPlayerTurnStartLate(SimState state, int owner, int player) => PlayersTurnStart(HookName.AfterPlayerTurnStartLate, state, owner, player);
     public override IEnumerable<SimState> AfterAutoPrePlayPhaseEntered(SimState state, int owner, int player) => PlayersTurnStart(HookName.AfterAutoPrePlayPhaseEntered, state, owner, player);
+
+    /// <summary>A player's auto-post-play phase as the players' turn ends (decision #553): its code's steps, the hook's player <paramref name="player"/>.</summary>
+    public override IEnumerable<SimState> AfterAutoPostPlayPhaseEntered(SimState state, int owner, int player) =>
+        Run(HookName.AfterAutoPostPlayPhaseEntered, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Player = player });
 
     /// <summary>A player's next turn's start in a projection (CombatManager.SetupPlayerTurn's hooks): its code's steps, the hook's player <paramref name="player"/>.</summary>
     private IEnumerable<SimState> PlayersTurnStart(HookName hook, SimState state, int owner, int player) =>
@@ -1768,7 +1781,9 @@ public sealed class ReadModel : SimModel
     /// <summary>Whether a copy a run is for (HookArgs.PileCopy) is in <paramref name="pile"/>: unknown for one whose pile the simulation lost track of (decision #549).</summary>
     private static decimal CopyIn(SimState state, string own, SimFollowedCopy copy, SimCopyPile pile)
     {
-        if (copy.Pile != SimCopyPile.Unknown) return copy.Pile == pile ? 1m : 0m;
+        // One in its owner's hand, draw or discard pile, which isn't followed (decision #553: a teammate's): known not to be in the exhaust or play pile.
+        if (copy.Pile == SimCopyPile.Unfollowed && pile is SimCopyPile.Exhaust or SimCopyPile.Play) return 0m;
+        if (copy.Pile is not (SimCopyPile.Unknown or SimCopyPile.Unfollowed)) return copy.Pile == pile ? 1m : 0m;
         state.Unmodelled ??= $"{own}'s own hook tests its copy's pile, and which pile a copy of it is in isn't followed";
         return 0m;
     }
@@ -2743,6 +2758,9 @@ public sealed class ReadModel : SimModel
                     SimEngine.CopyToHand(args.State, args.Owner, args.PileCopy, args.Hook, Name);
                     return One(args.State);
                 };
+            // The copy the hook runs for playing itself (decision #553: CardCmd.AutoPlay(choiceContext, this, null), Howl from Beyond's).
+            case AutoPlayItselfStep when Spec.Kind == ModelKind.Card:
+                return args => SimEngine.CopyPlaysItself(args.State, args.Owner, args.PileCopy, Name);
             // A card in its owner's hand made free this turn (Mummified Hand's pick): it acts when another card in that hand costs something (the
             // card played's fact, read as it was played), on a card the game picks at random (SimEngine.FreeInHand).
             // A copy of the card played made into its owner's hand (Music Box's): it joins the hand (SimEngine.AddToHand, Ethereal: it exhausts as the

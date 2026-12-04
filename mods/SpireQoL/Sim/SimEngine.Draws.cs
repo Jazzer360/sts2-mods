@@ -540,13 +540,14 @@ public static partial class SimEngine
     /// <summary>
     /// A card off the top of the draw pile plays itself (AutoPlayFromDraw), then goes where it goes; or a card a card's auto-play takes from a pile
     /// (AutoPlayCardsAction: decision #360), at the play's target when <paramref name="atPlayTarget"/> (CardCmd.AutoPlay given it: Knife Trap's), and
-    /// back to its exhaust pile with <paramref name="exhaustedBack"/> when its play exhausts it (one taken from there).
+    /// back to its exhaust pile with <paramref name="exhaustedBack"/> when its play exhausts it (one taken from there); or a copy its own hook plays
+    /// (decision #553: SimEngine.CopyPlaysItself), as <paramref name="playsAs"/>.
     /// </summary>
     private static IEnumerable<SimState> PlayFromPile(SimState state, int player, SimDrawCard card, bool forceExhaust, bool upgrade, bool atPlayTarget = false,
-        Action<SimState>? exhaustedBack = null)
+        Action<SimState>? exhaustedBack = null, SimHandCard? playsAs = null)
     {
-        if (card.Upgradable && state.Player(player) is { PilesUpgraded: true }) state.Unmodelled ??= "a card that could have been upgraded in your draw pile played itself from there";
-        if ((upgrade ? card.FromPileUpgraded : card.FromPile) is not { } built)
+        if (playsAs == null && card.Upgradable && state.Player(player) is { PilesUpgraded: true }) state.Unmodelled ??= "a card that could have been upgraded in your draw pile played itself from there";
+        if ((playsAs ?? (upgrade ? card.FromPileUpgraded : card.FromPile)) is not { } built)
         {
             state.AutoPlaysUnknown = true;
             state.Unmodelled ??= "a card auto-played from your draw pile whose play isn't built";
@@ -555,6 +556,7 @@ public static partial class SimEngine
         // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to the discard pile unplayed (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying).
         if (RefusesToPlay(state, built.Plays))
         {
+            PileCopyUnplayed(state, player, card, fromExhaust: exhaustedBack != null);
             Discarded(state, player, card);
             return new[] { state };
         }
@@ -573,6 +575,7 @@ public static partial class SimEngine
         if (plays.Count == 0)
         {
             // Unplayable, or no enemy to hit: to the discard pile unplayed (CardCmd.MoveToResultPileWithoutPlaying).
+            PileCopyUnplayed(state, player, card, fromExhaust: exhaustedBack != null);
             Discarded(state, player, card);
             return new[] { state };
         }
@@ -607,15 +610,18 @@ public static partial class SimEngine
         return result;
     }
 
+    /// <summary>A card into its owner's discard pile; nothing for an owner whose piles aren't followed by card (decision #553: a teammate's Howl from Beyond).</summary>
     private static void Discarded(SimState state, int player, SimDrawCard card)
     {
+        if (state.Player(player)?.Draw == null) return;
         var simPlayer = state.MutablePlayer(player);
         simPlayer.Draw = simPlayer.Draw!.WithDiscarded(card);
     }
 
-    /// <summary>A card put on top of its owner's draw pile (CardPilePosition.Top), known there.</summary>
+    /// <summary>A card put on top of its owner's draw pile (CardPilePosition.Top), known there; nothing for an owner whose piles aren't followed by card.</summary>
     private static void OnTop(SimState state, int player, SimDrawCard card)
     {
+        if (state.Player(player)?.Draw == null) return;
         var simPlayer = state.MutablePlayer(player);
         simPlayer.Draw = simPlayer.Draw!.WithTopAt(index: 0, card);
     }

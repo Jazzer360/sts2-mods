@@ -18,13 +18,20 @@ public static partial class SimEngine
     /// game's hook tells them (decision #550: CombatState.IterateHookListeners lists each card of each pile in turn, PlayerCombatState.AllPiles: the hand, the
     /// draw pile from its top, the discard pile from its first, the exhaust pile, the play pile), then the ones in no pile followed. Where the order within a
     /// pile isn't known (the hand's, which the simulation doesn't keep; the draw pile's rest, hidden; a discard pile whose order isn't kept) and the copies
-    /// listed there differ, each of them is marked (SimListedCopy.OrderUnknown). A player whose piles aren't followed (no draw pile read: a teammate's) has
-    /// each copy of their cards (SimPlayer.Cards) in no pile followed.
+    /// listed there differ, each of them is marked (SimListedCopy.OrderUnknown). A player whose draw and discard piles aren't followed (no draw pile read: a
+    /// teammate's) has the copies held for them (decision #553: their exhaust and play piles', and the rest in one of their other piles, SimCopyPile.Unfollowed),
+    /// or with none held each copy of their cards (SimPlayer.Cards) in no pile followed.
     /// </summary>
     internal static IReadOnlyList<SimListedCopy> PileCopies(SimState state, int owner, HookName hook)
     {
         if (state.Player(owner) is not { } player) return Array.Empty<SimListedCopy>();
         var copies = new List<SimListedCopy>();
+        if (player.Draw == null && player.Copies is { } held)
+        {
+            foreach (var copy in held)
+                if (RunsForEachPileCopy(copy.Card.Listens, hook)) copies.Add(ListedCopy(copy));
+            return copies;
+        }
         if (player.Draw is not { } pile)
         {
             foreach (var entry in player.Cards.Items)
@@ -93,7 +100,7 @@ public static partial class SimEngine
         {
             SimCopyPile.Draw => player.Draw is { } pile && (pile.Top.Exists(card => card.Key == key) || pile.Rest.Exists(group => group.Card.Key == key)),
             SimCopyPile.Discard => player.Draw is { } discard && discard.Discard.Exists(group => group.Card.Key == key),
-            SimCopyPile.Unknown when player.Draw == null => true,
+            SimCopyPile.Unknown when player.Draw == null && player.Copies == null => true,
             _ => player.Copies?.Contains(copy) == true,
         };
     }
@@ -114,11 +121,12 @@ public static partial class SimEngine
             return;
         }
         var copy = listed.Copy;
-        if (state.Player(owner) is not { Died: false }) return;
-        if (copy.Pile is SimCopyPile.Unknown or SimCopyPile.Hand or SimCopyPile.Play)
+        if (state.Player(owner) is not { Died: false } owning) return;
+        if (copy.Pile is SimCopyPile.Unknown or SimCopyPile.Unfollowed or SimCopyPile.Hand or SimCopyPile.Play || owning.Draw == null)
         {
-            state.Unmodelled ??= copy.Pile == SimCopyPile.Unknown
+            state.Unmodelled ??= copy.Pile is SimCopyPile.Unknown or SimCopyPile.Unfollowed
                 ? $"a copy of {card} moves itself to its owner's hand, and which pile it was in isn't followed"
+                : owning.Draw == null ? $"a copy of {card} moves itself to its owner's hand, whose piles the simulator doesn't follow by card"
                 : $"a copy of {card} moves itself to its owner's hand from their {(copy.Pile == SimCopyPile.Hand ? "hand" : "play pile")}, which the simulator doesn't follow";
             return;
         }
@@ -184,6 +192,54 @@ public static partial class SimEngine
     {
         state.PlayTests = state.PlayTests.Without(SimKeys.ReturnPass(hook, SimCopyPile.Draw)).Without(SimKeys.ReturnPass(hook, SimCopyPile.Discard));
         return state;
+    }
+
+    /// <summary>
+    /// CardCmd.AutoPlay(choiceContext, this, null) for the copy a card's own hook runs for (decision #553: AutoPlayItselfStep, Howl from Beyond's from its owner's
+    /// exhaust pile as their turn ends): nothing for an owner who died (the command returns; its step does nothing once the fight is ending:
+    /// ReadModel.StoppedOnceTheFightEnds). It leaves its pile and plays as a pile's card plays (SimEngine.PlayFromPile: free, a listener's ShouldPlay asked, to
+    /// the discard pile unplayed when one says no or no enemy is left to aim at, else in the play pile while it plays and then where its play sends it), its
+    /// play the one built for its profile (SimDrawCard.PlaysItself). The exhaust pile is the only pile a copy plays itself from that the engine follows; a copy
+    /// whose pile isn't followed, or one in another pile, is unknown there.
+    /// </summary>
+    internal static IEnumerable<SimState> CopyPlaysItself(SimState state, int owner, SimListedCopy? listed, string card)
+    {
+        if (listed == null)
+        {
+            state.Unmodelled ??= $"{card}'s own hook plays a copy of it the simulator doesn't follow";
+            return new[] { state };
+        }
+        if (state.Player(owner) is not { Died: false }) return new[] { state };
+        var copy = listed.Copy;
+        if (copy.Pile != SimCopyPile.Exhaust)
+        {
+            state.Unmodelled ??= copy.Pile is SimCopyPile.Unknown or SimCopyPile.Unfollowed
+                ? $"a copy of {card} plays itself, and which pile it was in isn't followed"
+                : $"a copy of {card} plays itself from its owner's {copy.Pile.ToString().ToLowerInvariant()} pile, which the simulator doesn't follow";
+            return new[] { state };
+        }
+        if (copy.Card.PlaysItself is not { } built)
+        {
+            state.AutoPlaysUnknown = true;
+            state.Unmodelled ??= $"a copy of {card} plays itself, a play that isn't built";
+            return new[] { state };
+        }
+        var player = state.MutablePlayer(owner);
+        player.ExhaustPile = Math.Max(0, player.ExhaustPile - 1);
+        // The exhaust pile's cards a card in the hand auto-plays from there (decision #360): it's no longer one of them, unless its play exhausts it again.
+        var listedThere = false;
+        if (player.PileAutoPlays is { ExhaustCards: { } exhausted } piles && exhausted.ToList() is var left && left.FindIndex(exhaustedCard => exhaustedCard.Key == copy.Card.Key) is var at and >= 0)
+        {
+            left.RemoveAt(at);
+            player.PileAutoPlays = piles with { ExhaustCards = left };
+            listedThere = true;
+        }
+        return PlayFromPile(state, owner, copy.Card, forceExhaust: false, upgrade: false, playsAs: built,
+            exhaustedBack: branch =>
+            {
+                var exhausting = branch.MutablePlayer(owner);
+                if (listedThere && exhausting.PileAutoPlays is { ExhaustCards: { } cards } now) exhausting.PileAutoPlays = now with { ExhaustCards = new List<SimDrawCard>(cards) { copy.Card } };
+            });
     }
 
     /// <summary>
@@ -296,6 +352,21 @@ public static partial class SimEngine
         else if (location == SimResultLocation.HandTop) CopyGoes(player, played with { Pile = SimCopyPile.Hand });
         else if (location == SimResultLocation.Exhaust) CopyGoes(player, played with { Pile = SimCopyPile.Exhaust });
         else if (location is not (SimResultLocation.DrawTop or SimResultLocation.Default)) CopyGoes(player, played with { Pile = SimCopyPile.Unknown });
+        // Into a draw or discard pile not followed by card (decision #553: a teammate's).
+        else if (player.Draw == null) CopyGoes(player, played with { Pile = SimCopyPile.Unfollowed });
+    }
+
+    /// <summary>
+    /// A card of a followed class auto-played from a pile that went to the discard pile unplayed (PlayFromPile: CardCmd.AutoPlay's MoveToResultPileWithoutPlaying,
+    /// a listener's ShouldPlay saying no or no enemy to aim at): out of the exhaust pile it came from (<paramref name="fromExhaust"/>), the discard pile holding it
+    /// as its profile, or one not followed by card holding it as a copy in one of its owner's piles not followed (decision #553: a teammate's).
+    /// </summary>
+    private static void PileCopyUnplayed(SimState state, int owner, SimDrawCard card, bool fromExhaust)
+    {
+        if (!FollowsCopies(card.Listens) || state.Player(owner) == null) return;
+        var player = state.MutablePlayer(owner);
+        if (fromExhaust && player.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.Key == card.Key) is { } exhausted) CopyLeaves(player, exhausted);
+        if (player.Draw == null) CopyGoes(player, new SimFollowedCopy(card, SimCopyPile.Unfollowed));
     }
 
     /// <summary>A card of a followed class in its owner's hand auto-played from there (AutoPlays' PlayFromHand): where it goes after isn't followed.</summary>

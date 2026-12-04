@@ -25778,6 +25778,52 @@
     "HelpsOwner": false
   },
   {
+    "Name": "HowlFromBeyond",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterAutoPostPlayPhaseEntered",
+        "Steps": [
+          {
+            "$kind": "AutoPlayItselfStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterAutoPostPlayPhaseEntered\u003Ed__6.MoveNext:0029",
+                  "Test": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterAutoPostPlayPhaseEntered\u003Ed__6.MoveNext:0027:value",
+                    "Test": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CopyPile",
+                        "Of": "Exhaust"
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterAutoPostPlayPhaseEntered\u003Ed__6.MoveNext:003C",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "ImbalancedPower",
     "Kind": "Power",
     "Hooks": [
