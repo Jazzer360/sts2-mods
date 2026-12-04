@@ -305,6 +305,7 @@ public static partial class SimEngine
     private static void JoinHand(SimState state, SimPlayer simPlayer, SimDrawCard card, int id)
     {
         if (card.Unread != null) state.Unmodelled ??= card.Unread;
+        CopyJoinsHand(simPlayer, card);
         JoinsTakes(state, card.TakenBy, known: true, intoHand: true, made: false);
         // Kept for the play's pick from this hand onto the draw pile's top after it (decisions #439, #440).
         if (state.PlayHandChanges is { } changes && ReferenceEquals(simPlayer, state.Player(state.CurrentPlay?.Owner ?? Who.You)))
@@ -575,6 +576,8 @@ public static partial class SimEngine
             Discarded(state, player, card);
             return new[] { state };
         }
+        // A copy whose own hooks act wherever it is (decision #549) is in the play pile while it plays.
+        var followed = PileCopyPlays(state, player, card, fromExhaust: exhaustedBack != null);
         var frame = state.SaveFrame();
         var result = new List<SimState>();
         var weight = state.Weight / plays.Count;
@@ -589,6 +592,7 @@ public static partial class SimEngine
                 // Where its play left it (CardModel.OnPlayWrapper's result location, through every listener: Corruption's Skills to the exhaust
                 // pile, Rebound's to the top of the draw pile, Feral's to your hand), its exhaust already counted by its card play.
                 var location = copy.PlayResultLocation;
+                if (followed) PileCopyResolves(copy, player, card, location);
                 copy.RestoreFrame(frame);
                 switch (location)
                 {

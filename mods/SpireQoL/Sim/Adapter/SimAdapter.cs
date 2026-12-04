@@ -794,8 +794,9 @@ public static partial class SimAdapter
                 var type = readsType || fading && takenTypeAsked ? SimReaders.TypeOf(card) : SimCardType.None;
                 bool? free = readsCost ? !card.EnergyCost.CostsX && card.EnergyCost.GetWithModifiers(CostModifiers.All) == 0 : null;
                 // Its class where it has a model of its own (decision #500: a card read from its code), whose hooks ask whether the card drawn is theirs
-                // (Void's energy as it's drawn, Cho Limbs' own cost); in its key 0 for none, the slot the energy a Void took had.
-                var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } listener && (listener is not ReadModel read || read.AsksItsCard) ? card.GetType().Name : null;
+                // (Void's energy as it's drawn, Cho Limbs' own cost), or whose hooks act for each copy wherever it is (decision #549: Make It So's return to
+                // your hand, its copies followed through your piles); in its key 0 for none, the slot the energy a Void took had.
+                var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } listener && (listener is not ReadModel read || read.AsksItsCard || read.FollowsCopies) ? card.GetType().Name : null;
                 // What it costs once drawn, worked out in your hand as the state stands then (decision #381): its cost before global modifiers and the
                 // facts the cost passes test (its type, Ethereal, affliction; its class only where it listens as it, a pass of its own asking card == this:
                 // decision #540), so cards that cost alike stay one profile.
@@ -905,6 +906,18 @@ public static partial class SimAdapter
             ids.PlayedProfiles = played;
             ids.ExhaustedPlayedProfiles = exhaustedPlayed ?? EmptyProfiles;
             ids.ProfilesRead = true;
+            // The copies of a card whose own hooks act wherever each copy is (decision #549: Make It So's return to your hand), followed through your piles:
+            // the draw and discard piles hold them as their profiles; your hand's, exhaust pile's and play pile's are listed here, each as its profile.
+            var followed = new List<SimFollowedCopy>();
+            void Follow(IEnumerable<CardModel> cards, SimCopyPile pile)
+            {
+                foreach (var card in cards)
+                    if (SimEngine.FollowsCopies(card.GetType().Name)) followed.Add(new SimFollowedCopy(profiles.GetValueOrDefault(card) ?? Profile(card), pile));
+            }
+            Follow(handCards, SimCopyPile.Hand);
+            Follow(PileType.Exhaust.GetPile(me).Cards, SimCopyPile.Exhaust);
+            Follow(PileType.Play.GetPile(me).Cards, SimCopyPile.Play);
+            player.Copies = followed.Count > 0 ? followed : null;
             // Cards something on this board makes into a draw pile (its code's MakeIntoDrawStep: Personal Hive's Dazed, Biiig Hug's Soot): their
             // profiles, from the game's own card, for a draw later in the same simulation.
             var made = new Dictionary<string, SimDrawCard>();

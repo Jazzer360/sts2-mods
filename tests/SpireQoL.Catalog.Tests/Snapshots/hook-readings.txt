@@ -435,17 +435,17 @@ card HowlFromBeyond: AfterAutoPostPlayPhaseEntered: not run: reviewed: each copy
 card IAmInvincible: AfterAutoPostPlayPhaseEntered: not run: reviewed: plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile)
 card KinglyKick: AfterCardDrawn: unknown where it runs: KinglyKick's AfterCardDrawn isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))
 card KinglyPunch: AfterCardDrawn: unknown where it runs: KinglyPunch's AfterCardDrawn isn't followed (gap: sets DynamicVar.BaseValue where the reader reads no store)
-card MakeItSo: AfterCardPlayedLate: not run: reviewed: back to your hand on every third Skill of yours this turn: the engine's own rule (Procs.ReturnToHand: its return tab and your hand size after)
+card MakeItSo: AfterCardPlayedLate: read
 card Melancholy: AfterDeath: unknown where it runs: Melancholy's AfterDeath isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))
 card Midnight: AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow | AfterCardExhausted: unknown where it runs: Midnight's AfterCardExhausted isn't followed (the engine runs no read card's AfterCardExhausted)
 card Normality: ShouldPlay: unknown where it runs: Normality's ShouldPlay isn't followed (it asks its copy's own pile, which the simulator follows by card only in its owner's hand as the turn ends)
 card Pinpoint: AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow | AfterCardPlayed: unknown where it runs: Pinpoint's AfterCardPlayed isn't followed (the engine runs no read card's AfterCardPlayed)
 card Regret: BeforeSideTurnEnd: read | OnTurnEndInHand: read
-card RightHandHand: AfterCardPlayedLate: not run: reviewed: back to your hand from your discard pile on a card of yours whose energy value is 2 or more: the engine's own rule (Procs.ReturnToHand)
+card RightHandHand: AfterCardPlayedLate: read
 card RocketPunch: AfterCardGeneratedForCombat: unknown where it runs: RocketPunch's AfterCardGeneratedForCombat isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddUntilPlayed))
 card SovereignBlade: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 card SpoilsMap: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | AfterMapGenerated: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | BeforeCardRemoved: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyGeneratedMap: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyGeneratedMapLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 card Stomp: AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow | BeforeCardPlayed: unknown where it runs: Stomp's BeforeCardPlayed isn't followed (the engine runs no read card's BeforeCardPlayed)
 card ThrummingHatchet: BeforeHandDraw: not run: reviewed: back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)
 card Void: AfterCardDrawn: read
-card WhistlingArrows: AfterArrowShot: not run: reviewed: back to your hand from your discard pile when you shoot an arrow: the engine's own rule (Procs.ReturnToHand)
+card WhistlingArrows: AfterArrowShot: read

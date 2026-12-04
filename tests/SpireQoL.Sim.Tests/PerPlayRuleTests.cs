@@ -37,10 +37,7 @@ public class PerPlayRuleTests
         ["mods/SpireQoL/Sim/SimEngine.Draws.cs: public const int MaxHand = 10;"] = "the constant itself (CardPile.MaxCardsInHand)",
         ["mods/SpireQoL/Sim/SimEngine.Draws.cs: internal static int RoomIn(SimPlayer player) => Math.Max(0, MaxHand - (player.HandCount - player.PlayingFromHand));"] = "the one rule",
         ["mods/SpireQoL/Sim/SimEngine.Plays.cs: player.HandCount = Math.Clamp(player.HandCount + handDelta, 0, player.Draw != null ? MaxHand + player.PlayingFromHand : int.MaxValue);"] =
-            "the card leaving and the cards its own hooks bring back after its plays (HandDelta: Make It So, Whistling Arrows): a tracker item to make them adds",
-
-        ["mods/SpireQoL/Procs/ReturnToHand.cs: return Returning(card, me, plays, Math.Min(MegaCrit.Sts2.Core.Entities.Cards.CardPile.MaxCardsInHand, hand - 1 + made) + draws, Fool.Shoots(card, me) ? 1 : 0);"] =
-            "cards' own hooks after the play (ReturnToHand, docs/CARD_PROGRAMS.md A5): a tracker item with HandDelta's",
+            "the card leaving and what its play makes (HandDelta): a tracker item to make them adds",
         ["mods/SpireQoL/Procs/Programs/BoardCounts.cs: if (chosen.Count == 0 || handCount - 1 >= CardPile.MaxCardsInHand) return false;"] = "whether Neow's Fury's how-many is a choice at all (its NotModelledAction)",
         ["mods/SpireQoL/Procs/Programs/CardEffects.cs: value != null && value.Parts().Any(part => part is QueryValue { Name: \"MaxCardsInHand\" } or NamedValue { Name: \"MaxCardsInHand\" });"] =
             "reads the game's own name in a card's code (a count of your hand's room: SimCount.HandRoom), compares nothing",

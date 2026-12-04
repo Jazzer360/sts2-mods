@@ -23,6 +23,8 @@ public static partial class SimEngine
                 // Nor can an auto-play from the hand pick it (decision #360: The Fool's, Cho Chorus'): the game moved it to the play pile.
                 if (player.AutoHand?.Any(card => card.Id == cardPlayAction.HandCard) == true)
                     player.AutoHand = player.AutoHand.Where(card => card.Id != cardPlayAction.HandCard).ToList();
+                // A copy whose own hooks act wherever it is is in the play pile now (decision #549).
+                CopyPlayed(player, cardPlayAction);
             });
         // Each filtered take's cards in the hand as the card play starts (decision #189): its plays follow them from here.
         var matching = NamedCounts.Empty;
@@ -111,6 +113,7 @@ public static partial class SimEngine
         // play pile (a dev review: Mourning Blow's kill left it out of your hand).
         branches.Do(branch =>
         {
+            if (cardPlayAction is { FromHand: true, FromPile: false }) PlayedCopyResolves(branch, cardPlayAction);
             if (FightOver(branch)) { }
             else if (branch.PlayResultLocation == SimResultLocation.HandTop) AddToHand(branch, cardPlayAction.Play.Owner, count: 1);
             else if (cardPlayAction is { FromHand: true, FromPile: false })
@@ -170,7 +173,8 @@ public static partial class SimEngine
 
     /// <summary>
     /// One play of a card play (CardModel.OnPlayWrapper's loop body): BeforeCardPlayed, the play started, its body (OnPlay), its enchantment's
-    /// OnPlay, the play finished, AfterCardPlayed, its enchantment's AfterCardPlayed; <paramref name="play"/>'s card as the plays before left it.
+    /// OnPlay, the play finished, AfterCardPlayed, its enchantment's AfterCardPlayed, AfterCardPlayedLate; <paramref name="play"/>'s card as the plays before
+    /// left it.
     /// </summary>
     private static void PlayOnce(BranchSet branches, SimCardPlay play, IReadOnlyList<SimAction> body, int index)
     {
@@ -199,6 +203,8 @@ public static partial class SimEngine
         // Its enchantment hears its own card's play (Swift and Sown turn themselves off): it's a listener among its card's pile's cards, after
         // its owner's powers and relics, and no other listener reads its state, so it runs once the play's listeners have.
         RunEnchantment(branches, play.Card, HookName.AfterCardPlayed);
+        // Then Hook.AfterCardPlayed's second pass, every listener's AfterCardPlayedLate (decision #549: Make It So and Right Hand Hand back to their owner's hand).
+        HookStep(branches, nameof(SimModel.AfterCardPlayedLate), (model, owner, branch) => model.AfterCardPlayedLate(branch, owner, branch.CurrentPlay!));
     }
 
     private const string UpgradedUnread = "the card was upgraded during its play and its upgraded copy wasn't read: its later plays aren't known";
@@ -425,7 +431,8 @@ public static partial class SimEngine
         if (take.Leaves && count > 0)
         {
             var wholeHand = take.Way == HandTakeWay.Each && take.Filter == null;
-            RunLeaveHand(state, new LeaveHandAction(count) { Whole = wholeHand }, picked: onTopOptions != null || pickedOptions != null || rolled != null || filtered != null);
+            RunLeaveHand(state, new LeaveHandAction(count) { Whole = wholeHand }, picked: onTopOptions != null || pickedOptions != null || rolled != null || filtered != null,
+                wholeTo: cardEvent == CardEvent.Exhausted && take.EventIfNot == null ? SimCopyPile.Exhaust : SimCopyPile.Unknown);
             // A take of some cards of the hand: the other filtered takes' cards may be among them (only a take of one kind follows its own).
             if (!wholeHand && take.Filter == null && state.Player(owner) is { } after)
                 foreach (var entry in state.TakeMatching.Items)
@@ -441,7 +448,11 @@ public static partial class SimEngine
         // Cards discarded from the hand go to the discard pile (decision #442); a pick's ways put their own cards there (PickedGo).
         // Every card of the hand taken, where they're read (decision #445): each card's event tells its card.
         var wholeHandCards = take.Way == HandTakeWay.Each && take.Leaves && count > 0 ? WholeHandTaken(state, take, count) : Array.Empty<SimDrawCard>();
-        if (cardEvent == CardEvent.Discarded && take.Leaves && count > 0 && pickedOptions == null && rolled == null && filtered == null) IntoDiscardPile(state, owner, wholeHandCards, count);
+        if (cardEvent == CardEvent.Discarded && take.Leaves && count > 0 && pickedOptions == null && rolled == null && filtered == null)
+        {
+            IntoDiscardPile(state, owner, wholeHandCards, count);
+            HandCopiesDiscarded(state, owner, wholeHandCards);
+        }
         if (filtered is var (filteredCards, filteredCount))
             return take.Way switch
             {
@@ -484,7 +495,7 @@ public static partial class SimEngine
             // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
             var branch = state.Branch(last: i == groups.Count - 1);
             branch.Weight = weight * group.Count / total;
-            LeaveHandAs(branch, owner, group.Card);
+            LeaveHandAs(branch, owner, group.Card, cardEvent == CardEvent.Exhausted ? SimCopyPile.Exhaust : SimCopyPile.Discard);
             result.AddRange(RollFromHand(branch, owner, take, cardEvent, LessOne(groups, group.Card.Key), inHand - 1, left - 1, count, [..taken, group.Card]));
         }
         return result;
@@ -506,7 +517,7 @@ public static partial class SimEngine
         return Choose(state, ProfileOptions(options), (branch, option) =>
         {
             var picked = options[option];
-            LeaveHandAs(branch, owner, picked);
+            LeaveHandAs(branch, owner, picked, SimCopyPile.Draw);
             OnTop(branch, owner, picked);
             PutBack(branch, picked);
             return PickOntoTop(branch, owner, LessOne(groups, picked.Key), inHand - 1, left - 1);
@@ -530,7 +541,8 @@ public static partial class SimEngine
         return Choose(state, ProfileOptions(options), (branch, option) =>
         {
             var card = options[option];
-            LeaveHandAs(branch, owner, card);
+            var goes = take is { EventIfNot: { } otherwise, Filter: { } sent } && card.TakenByFilter(sent) != true ? otherwise : cardEvent;
+            LeaveHandAs(branch, owner, card, goes == CardEvent.Exhausted ? SimCopyPile.Exhaust : SimCopyPile.Discard);
             PutBack(branch, card);
             // A pick its test sends either way (The Hermit): a card the filter lets through is one fewer of its cards in your hand (decision #448).
             if (take is { EventIfNot: not null, Filter: { } filter } && card.TakenByFilter(filter) == true) branch.TakeMatching = branch.TakeMatching.Add(filter, -1);
@@ -577,7 +589,8 @@ public static partial class SimEngine
             for (var copy = 0; copy < groups[i].Count; copy++) cards.Add(groups[i].Card);
         foreach (var card in cards)
         {
-            LeaveHandAs(state, owner, cardEvent == CardEvent.Exhausted && card.Exhausting != null ? card with { Exhausting = null } : card);
+            LeaveHandAs(state, owner, cardEvent == CardEvent.Exhausted && card.Exhausting != null ? card with { Exhausting = null } : card,
+                cardEvent == CardEvent.Exhausted ? SimCopyPile.Exhaust : cardEvent == CardEvent.Discarded ? SimCopyPile.Discard : SimCopyPile.Unknown);
             PutBack(state, card);
         }
         if (cardEvent == CardEvent.Discarded) IntoDiscardPile(state, owner, cards, count);
@@ -784,10 +797,11 @@ public static partial class SimEngine
     /// A card of the hand by its draw-pile profile leaves it (the inverse of JoinHand): what the hand follows of it goes (its act as the turn ends, its act
     /// when exhausted, its Ethereal fade, the copy an auto-play could pick). One the hand's lists don't hold makes the branch unknown.
     /// </summary>
-    private static void LeaveHandAs(SimState state, int owner, SimDrawCard card)
+    private static void LeaveHandAs(SimState state, int owner, SimDrawCard card, SimCopyPile to)
     {
         var player = state.MutablePlayer(owner);
-        var held = true;
+        // A copy whose own hooks act wherever it is (decision #549) goes where it goes: the draw and discard piles hold it as its profile (the caller's).
+        var held = CopyLeavesHand(player, card, to);
         if (card.TurnEnd is { } turnEnd)
         {
             var at = player.TurnEndCards.FindIndex(other => other.Card == turnEnd.Card && other.Amount == turnEnd.Amount);
@@ -901,7 +915,7 @@ public static partial class SimEngine
     /// The whole hand: what was in it is gone too (its Burns, its Ethereal cards, what Stampede could pick, what acts when exhausted).
     /// Which cards go when it isn't the whole hand isn't kept, but how many is.
     /// </summary>
-    private static void RunLeaveHand(SimState state, LeaveHandAction leave, bool picked = false)
+    private static void RunLeaveHand(SimState state, LeaveHandAction leave, bool picked = false, SimCopyPile wholeTo = SimCopyPile.Unknown)
     {
         var owner = state.CurrentPlay?.Owner ?? Who.You;
         if (state.Player(owner) == null) return;
@@ -914,7 +928,7 @@ public static partial class SimEngine
             // your later decision): there are enough of them unless the cards it follows in your hand (acting at the end of your turn,
             // acting when exhausted, Ethereal, what Stampede or Simpleton could pick) may be all that's left to take.
             var picks = player.AutoHand == null ? 0 : player.Simpleton > 0 || player.PileAutoPlays?.FromHand == true ? player.AutoHand.Count : player.AutoHand.Count(handCard => handCard.IsAttack);
-            var followed = player.TurnEndCards.Count + player.ExhaustingInHand.Count + player.Fading + picks;
+            var followed = player.TurnEndCards.Count + player.ExhaustingInHand.Count + player.Fading + picks + HandCopies(player);
             // A pick followed card by card (decision #437: OntoTopOptions) takes what it takes itself.
             if (!picked && inHand - followed < Math.Min(leave.Count, inHand))
                 state.Unmodelled ??= "it takes cards from your hand, and the cards the simulation follows there may be all it can take";
@@ -927,6 +941,8 @@ public static partial class SimEngine
         player.ExhaustingInHand = new();
         if (player.AutoHand != null) player.AutoHand = new();
         if (player.UnplayableHand != null) player.UnplayableHand = new();
+        // A copy whose own hooks act wherever it is (decision #549) goes with it: exhausted, or into a pile not followed card by card here.
+        HandCopiesGo(player, wholeTo);
     }
 
     /// <summary>
@@ -1053,6 +1069,7 @@ public static partial class SimEngine
             simPlayer.Draw = pile.Rest.FindIndex(group => group.Card.Key == card.Key) is var restIndex and >= 0
                 ? pile.WithoutOneOf(restIndex)
                 : pile.WithoutTopAt(pile.Top.FindIndex(top => top.Key == card.Key));
+            CopyLeftPile(branch, owner, card, SimCopyPile.Exhaust);
             var gone = card.Exhausting is { } acting ? ExhaustedEnergy(branch, owner, acting) : new List<SimState> { branch };
             return Then(gone, after => ExhaustChosenFromDrawPile(after, owner, take, cardEvent, left - 1, count, [..picked, card]));
         });

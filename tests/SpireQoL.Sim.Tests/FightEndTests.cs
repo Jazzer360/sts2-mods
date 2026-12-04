@@ -52,25 +52,33 @@ public class FightEndTests
     /// <summary>
     /// Right Hand Hand comes back to your hand after a play of 2 energy or more (its AfterCardPlayedLate: CardPileCmd.Add to your hand). Hook.
     /// AfterCardPlayed still reaches it once the play has won the fight, but CardPileCmd.Add returns at its start then (IsOverOrEnding): the
-    /// card stays in your discard pile (2.0.0's audit: Squeeze killing the last Wriggler).
+    /// card stays in your discard pile (2.0.0's audit: Squeeze killing the last Wriggler). Its hook read from its code (decision #549).
     /// </summary>
     [Fact]
     public void ACardBroughtBackToYourHandStaysOutOnceThePlayWinsTheFight()
     {
-        static int HandAfter(params SimEnemy[] enemies)
+        static SimState After(params SimEnemy[] enemies)
         {
             var state = new SimState();
             state.Enemies.AddRange(enemies);
             state.You.HandCount = 5;
-            var play = new SimPlay { Name = "Squeeze", IsAttack = true, HandCard = 7, HandDelta = -1, BroughtBack = 1, TargetId = 0,
-                Card = new SimCardPlay(new SimCard("Squeeze", SimCardType.Attack), Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
+            state.You.Cards = state.You.Cards.With(CardId.RightHandHand, amount: 1);
+            state.You.Draw = new SimDrawPile { Discard = { new SimDrawGroup(new SimDrawCard(CardId.RightHandHand.Name) { Listens = CardId.RightHandHand.Name }, Count: 1) } };
+            var play = new SimPlay { Name = "Squeeze", IsAttack = true, HandCard = 7, HandDelta = -1, TargetId = 0,
+                Card = new SimCardPlay(new SimCard("Squeeze", SimCardType.Attack) { Energy = 2 }, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
             play.Body.Add(Attack(baseDamage: 30));
             SimEngine.ApplyPlayTo(state, play, out var branches, out _);
-            return Assert.Single(branches).You.HandCount;
+            return Assert.Single(branches);
         }
-        Assert.Equal(4, HandAfter(Enemy(id: 0, hp: 19)));
+        var won = After(Enemy(id: 0, hp: 19));
+        Assert.Equal(4, won.You.HandCount);
+        Assert.Contains(won.You.Draw!.Discard, group => group.Card.Listens == CardId.RightHandHand.Name);
+        Assert.False(won.Fired.Has(SimKeys.Returned(CardId.RightHandHand.Name)));
         // With another enemy left, it comes back: the hand is as it was.
-        Assert.Equal(5, HandAfter(Enemy(id: 0, hp: 19), Enemy(id: 1, hp: 30)));
+        var goesOn = After(Enemy(id: 0, hp: 19), Enemy(id: 1, hp: 30));
+        Assert.Equal(5, goesOn.You.HandCount);
+        Assert.DoesNotContain(goesOn.You.Draw!.Discard, group => group.Card.Listens == CardId.RightHandHand.Name);
+        Assert.True(goesOn.Fired.Has(SimKeys.Returned(CardId.RightHandHand.Name)));
     }
 
     /// <summary>

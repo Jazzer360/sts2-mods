@@ -89,11 +89,6 @@ public sealed class SimPlay
     /// <summary>Your hand's size change (-1 for the card, plus the cards it draws or creates).</summary>
     public int HandDelta = -1;
     /// <summary>
-    /// Cards your hooks bring back to your hand as it resolves (Procs.ReturnToHand: Right Hand Hand, Make It So, Whistling Arrows): only while
-    /// the fight goes on, since CardPileCmd.Add returns at its start once it's ending (a play that wins the fight brings nothing back).
-    /// </summary>
-    public int BroughtBack;
-    /// <summary>
     /// What the card itself would do in your hand as the turn ends (a playable one: Beckon's HP loss, OnTurnEndInHand), which leaves your hand
     /// with it (SimPlayer.TurnEndCards lists the whole hand); null for any other card.
     /// </summary>
@@ -199,8 +194,6 @@ public sealed record CardResolvedAction(int HandDelta, int HandCard, bool AutoPl
     public SimCard? KeywordFadingLeaves { get; init; }
     /// <summary>The card's type, which leaves the hand's Ethereal cards' types where it was one of them (FadingDelta; SimPlayer.FadingTypes, decision #445).</summary>
     public SimCardType FadingType { get; init; }
-    /// <summary>Cards brought back to their hand (SimPlay.BroughtBack): only while the fight goes on.</summary>
-    public int BroughtBack { get; init; }
     /// <summary>The played card's own end-of-turn effect (SimPlay.TurnEndLeaving): gone from its owner's hand with it.</summary>
     public TurnEndCard? TurnEndLeaving { get; init; }
 }
@@ -240,7 +233,7 @@ public sealed class SimScript
             FromPile = fromPile, ExhaustOnNextPlay = exhaustOnNextPlay, PileProfile = simPlay.PileProfile, ExhaustProfile = simPlay.ExhaustProfile,
             OwnResult = simPlay.OwnResult, OwnResultUnknown = simPlay.OwnResultUnknown });
         script.Actions.AddRange(simPlay.After);
-        script.Actions.Add(new CardResolvedAction(simPlay.HandDelta, simPlay.HandCard, simPlay.AutoPlay, simPlay.Draws, simPlay.FadingDelta, simPlay.IsAttack) { Owner = play.Owner, KeywordFadingLeaves = simPlay.KeywordFadingLeaves, FadingType = play.Card.Type, BroughtBack = simPlay.BroughtBack, TurnEndLeaving = simPlay.TurnEndLeaving });
+        script.Actions.Add(new CardResolvedAction(simPlay.HandDelta, simPlay.HandCard, simPlay.AutoPlay, simPlay.Draws, simPlay.FadingDelta, simPlay.IsAttack) { Owner = play.Owner, KeywordFadingLeaves = simPlay.KeywordFadingLeaves, FadingType = play.Card.Type, TurnEndLeaving = simPlay.TurnEndLeaving });
         if (simPlay.RandomPoison > 0 && simPlay.RandomPoisonTimes > 0)
             script.Actions.Add(new ApplyPowerAction(PowerId.Poison, simPlay.RandomPoison) { To = ApplyPowerAction.Where.RandomEnemy, Times = simPlay.RandomPoisonTimes, Debuff = true });
         foreach (var proc in simPlay.Procs) script.Actions.Add(new FixedHitsAction(proc.Spread, proc.TargetId, proc.Damage, proc.Times));

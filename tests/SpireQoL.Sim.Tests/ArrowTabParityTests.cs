@@ -10,7 +10,9 @@ namespace SpireQoL.Sim.Tests;
 /// Covering Fire, Yah and Twine, enemies of every HP (a shot that kills lets its arrow go), a shot with an arrow or without, aimed at each enemy,
 /// each simulated against ending the turn now and read into its tabs (CardTabs: every tab's key, crossing, number, chance and aim marker, in order,
 /// and what the play check holds the play to), with what each player's block and arrows come to. Recorded with the hand-written models
-/// (Cases/arrow-tab-parity.txt, SPIREQOL_RECORD_ARROW_TABS=path writes it): each class read from its code must show the same.
+/// (Cases/arrow-tab-parity.txt, SPIREQOL_RECORD_ARROW_TABS=path writes it): each class read from its code must show the same. Re-recorded once for a
+/// fix of the engine's (decision #549): a shot at a dead target tells no one (ArrowCmd.ShootArrowAtTarget returns before TryShootArrow), so a replay at
+/// the enemy the first play killed gives no Covering Fire block (5 scenarios' teammate block, no tab changed).
 /// </summary>
 public class ArrowTabParityTests
 {

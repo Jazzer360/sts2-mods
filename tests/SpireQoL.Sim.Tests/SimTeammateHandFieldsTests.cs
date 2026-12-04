@@ -21,6 +21,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.UpgradableAtTurnEnd), // of their cards, the upgradable ones that act as the turn ends
         nameof(SimPlayer.Draw),            // their draw pile: never filled for a teammate (decision #90), cleared all the same
         nameof(SimPlayer.MadeCards),       // what goes into their draw pile: only with it (never filled for a teammate), cleared all the same
+        nameof(SimPlayer.Copies),          // the copies of their cards followed through their piles, their hand's among them (decision #549): only with their draw pile (never filled for a teammate), cleared all the same
         nameof(SimPlayer.TurnEndCards),    // Burn, Decay, Bad Luck, Regret...
         nameof(SimPlayer.ExhaustingInHand), // Drum of Battle: which of their cards a play could exhaust
         nameof(SimPlayer.Cards),           // the cards in their piles that listen for hooks (their hand's among them: a Regret)
@@ -119,6 +120,7 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(SimCard)) field.SetValue(player, new SimCard("IAmInvincible", SimCardType.Skill));
         else if (type == typeof(SimPileAutoPlays)) field.SetValue(player, new SimPileAutoPlays(new[] { "TheFool#0" }) { FromHand = true });
         else if (type == typeof(IReadOnlyDictionary<string, SimDrawCard>)) field.SetValue(player, new Dictionary<string, SimDrawCard> { ["Dazed"] = new("dazed") });
+        else if (type == typeof(IReadOnlyList<SimFollowedCopy>)) field.SetValue(player, new[] { new SimFollowedCopy(new SimDrawCard("MakeItSo") { Listens = "MakeItSo" }, SimCopyPile.Hand) });
         else Assert.Fail($"SimPlayer.{field.Name}: type {type.Name} isn't handled by this test's Fill: add it");
     }
 

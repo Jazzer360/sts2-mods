@@ -1444,8 +1444,9 @@ public sealed partial class SettingsMenu
         if (combat == null) return set;
         foreach (var power in me.Creature.Powers) set.Add(power.GetType().Name);
         foreach (var creature in combat.Enemies) foreach (var power in creature.Powers) set.Add(power.GetType().Name);
-        foreach (var name in Procs.ReturnToHand.Modelled)
-            if (Procs.ReturnToHand.Copies(me, name).Any()) set.Add(name);
+        // Cards whose own hooks bring them back to your hand (decision #549): in your fight's piles (an Attack Potion's copy too).
+        foreach (var card in me.PlayerCombatState?.AllCards ?? Enumerable.Empty<CardModel>())
+            if (Sim.SimEngine.FollowsCopies(card.GetType().Name)) set.Add(card.GetType().Name);
         return set;
     }
 

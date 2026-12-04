@@ -1,7 +1,6 @@
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
-using SpireQoL.Procs;
 using SpireQoL.Procs.Programs;
 using Xunit;
 
@@ -157,20 +156,5 @@ public class BoardCountsTests
         var gameFight = new GameFight();
         var card = gameFight.Add<SovereignBlade>();
         Assert.Equal(0, BoardCounts.BlockGainCount(card));
-    }
-
-    [Fact]
-    public void CardsAPlayPutsInYourHandFillItBeforeMakeItSoComesBack()
-    {
-        // A report from 1.11.4: Bundle of Joy+ with six other cards in hand filled it (10), so Make It So went to the discard
-        // pile (CardPileCmd.Add to a full hand). Make It So set to come back on every Skill.
-        var gameFight = new GameFight();
-        var bundle = gameFight.Add<BundleOfJoy>(upgraded: true);
-        var makeItSo = gameFight.Add<MakeItSo>(PileType.Draw);
-        makeItSo.DynamicVars["Cards"].BaseValue = 1;
-        for (var i = 0; i < 5; i++) gameFight.Add<DefendIronclad>();
-        Assert.Single(ReturnToHand.Back(bundle, gameFight.Me, plays: 1));
-        gameFight.Add<DefendIronclad>();
-        Assert.Empty(ReturnToHand.Back(bundle, gameFight.Me, plays: 1));
     }
 }

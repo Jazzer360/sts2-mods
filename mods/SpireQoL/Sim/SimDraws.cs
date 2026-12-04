@@ -139,6 +139,18 @@ public sealed record SimDrawCard(string Key)
 public sealed record SimDrawGroup(SimDrawCard Card, int Count);
 
 /// <summary>
+/// The piles a player's card can be in, in the order the game tells their cards a hook (PlayerCombatState.AllPiles: hand, draw, discard, exhaust,
+/// play), and Unknown: a copy the simulation lost track of (decision #549).
+/// </summary>
+public enum SimCopyPile { Hand, Draw, Discard, Exhaust, Play, Unknown }
+
+/// <summary>
+/// A copy of a card class whose own hooks act wherever it is (decision #549: SimPlayer.Copies), by its profile (its class its Listens) and its pile:
+/// the one a hook's run is for (HookArgs.PileCopy), and a copy held in its owner's hand, exhaust or play pile.
+/// </summary>
+public sealed record SimFollowedCopy(SimDrawCard Card, SimCopyPile Pile);
+
+/// <summary>
 /// Your draw pile as a perfect memory knows it (decision #90): cards known to be on top, in order (placed there), then the rest,
 /// whose contents are known (the game lets you view the pile) but not their order; and your discard pile, shuffled in when the
 /// draw pile runs out. Never changed in place (shared between branches): each draw makes a new one.

@@ -43,9 +43,9 @@ internal static class CatalogCheck
         foreach (var name in procRows.Except(ruleNames).Order()) problems.Add($"settings row (proc tab) without a rule: {name}");
 
         // Tracker rows.
-        // Cards with a tray row of their own (Make It So's Skill count: RelicCountersFeature, Procs/ReturnToHand).
+        // Cards with a tray row of their own (Make It So's Skill count: RelicCountersFeature).
         var specs = RelicSpecs.All.Where(relicCounterSpec => relicCounterSpec.InTray).Select(relicCounterSpec => relicCounterSpec.TypeName).Concat(PowerSpecs.All.Select(powerCounterSpec => powerCounterSpec.TypeName))
-            .Append(Procs.ReturnToHand.MakeItSo).ToHashSet();
+            .Append(nameof(MegaCrit.Sts2.Core.Models.Cards.MakeItSo)).ToHashSet();
         var trackerRows = sources.Where(sourceEntry => sourceEntry.Tracker != null).Select(sourceEntry => sourceEntry.Type).ToHashSet();
         foreach (var name in specs.Except(trackerRows).Order()) problems.Add($"tracker row without a settings row: {name}");
         foreach (var name in trackerRows.Except(specs).Order()) problems.Add($"settings row (tracker) without a tracker spec: {name}");

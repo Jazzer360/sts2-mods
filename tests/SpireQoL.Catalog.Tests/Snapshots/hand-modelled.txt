@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 48 engine rules naming 247 game methods; 2 adapter rules; 9 hand-written models.
+# 49 engine rules naming 249 game methods; 2 adapter rules; 9 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -37,6 +37,9 @@ Cards afflicted by a loop over a player's cards (decision #475): one mark per ca
 A player's whole hand exhausted by a loop over its cards (decision #486: Pael's Eye's): each card an exhaust its listeners hear, its card not known; nothing left in the hand after
   game: CardCmd.Exhaust, CardPile.GetCards
   simulator: SimEngine.ExhaustWholeHand
+A card's own hook that acts wherever each copy is (decision #549: Make It So's, Right Hand Hand's, Whistling Arrows'): each copy a listener in its owner's piles, in their order (hand, draw, discard, exhaust, play), followed through them as it's drawn, played, discarded, exhausted and taken; one moving itself to its owner's hand goes there, or to the discard pile when the hand is full, nothing once the fight is ending or for an owner who died
+  game: CombatState.IterateHookListeners, PlayerCombatState.AllPiles, CardPileCmd.Add, CardModel.OnPlayWrapper, ArrowCmd.TryShootArrow (beta only)
+  simulator: SimEngine.FollowsCopies, SimEngine.PileCopies, SimEngine.HoldsCopy, SimEngine.CopyToHand, SimEngine.CopyJoinsHand, SimEngine.CopyLeavesHand, SimEngine.HandCopiesGo, SimEngine.HandCopies, SimEngine.CopyPlayed, SimEngine.PlayedCopyResolves, SimEngine.PileCopyPlays, SimEngine.PileCopyResolves, SimEngine.HandCopyAutoPlayed, SimEngine.HandCopiesDiscarded, SimEngine.CopyLeftPile, SimEngine.CopyLeaves, SimEngine.CopyGoes, SimEngine.Ordered
 A card in a hand made free this turn: the game's random pick among the cards that cost, what a simulation reads of it (the cheapest card at the turn's end)
   game: CardModel.SetToFreeThisTurn, CardModel.CostsEnergyOrStars
   simulator: SimEngine.FreeInHand, SimEngine.SplitRolledCosting

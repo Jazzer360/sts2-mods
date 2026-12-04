@@ -19,6 +19,7 @@ public static partial class SimEngine
             emptied.Fading = 0;
             emptied.FadingCleared();
             emptied.TurnEndCards = new();
+            HandCopiesGo(emptied, SimCopyPile.Exhaust);
             return branch;
         }).ToList();
     }

@@ -138,7 +138,7 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
         }
 
         // Make It So (a card, decision #42): your Skills this turn toward its next return.
-        if (Sts2State.InCombat && _ctx.Settings.TrackerEnabled(Procs.ReturnToHand.MakeItSo) && MakeItSo(me) is { } mis) entries.Add((mis.Card, 3, mis.State, 0));
+        if (Sts2State.InCombat && _ctx.Settings.TrackerEnabled(nameof(MegaCrit.Sts2.Core.Models.Cards.MakeItSo)) && MakeItSo(me) is { } mis) entries.Add((mis.Card, 3, mis.State, 0));
 
         // By sort key, in the order they were found within one (a stable sort: List.Sort isn't, so the order found breaks ties).
         for (var i = 0; i < entries.Count; i++) entries[i] = entries[i] with { Order = i };
@@ -289,18 +289,19 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
 
     /// <summary>
     /// Make It So in your fight's piles (an Attack Potion's copy too): Skills played this turn toward the next multiple
-    /// of its count (MakeItSo.AfterCardPlayedLate, Procs.ReturnToHand). Flashes when your next Skill brings a copy back.
+    /// of its count (MakeItSo.AfterCardPlayedLate: its Cards value; each play of a replay counts, as the game counts them). Flashes when your next
+    /// Skill brings a copy back.
     /// </summary>
     private static (CardModel Card, RowState State)? MakeItSo(Player me)
     {
-        var copies = Procs.ReturnToHand.Copies(me, Procs.ReturnToHand.MakeItSo).ToList();
-        if (copies.Count == 0) return null;
-        var every = Procs.ReturnToHand.Every(copies[0].Card);
-        var filled = Procs.ReturnToHand.SkillsThisTurn(me) % every;
-        var outside = copies.Count(copy => copy.Pile != PileType.Hand);
+        var copies = me.PlayerCombatState?.AllCards.OfType<MegaCrit.Sts2.Core.Models.Cards.MakeItSo>().ToList();
+        if (copies is not { Count: > 0 }) return null;
+        var every = Math.Max(1, Sts2State.Var(copies[0], "Cards", fallback: 3));
+        var filled = Sts2State.CountPlayedThisTurn(me, CardType.Skill) % every;
+        var outside = copies.Count(copy => copy.Pile?.Type != PileType.Hand);
         var next = filled == every - 1;
         var label = outside == 0 ? $"{filled}/{every} Skills (in hand)" : next ? $"{filled}/{every} Skills: back on the next" : $"{filled}/{every} Skills";
-        return (copies[0].Card, new RowState(filled, every, outside > 0 && next, PowerFill, label));
+        return (copies[0], new RowState(filled, every, outside > 0 && next, PowerFill, label));
     }
 
     private static Row MakeRow(AbstractModel model)

@@ -4,7 +4,6 @@ using MegaCrit.Sts2.Core.Combat.History.Entries;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Data;
-using SpireQoL.Procs;
 using Sts2Mods.Core.Game;
 using MegaCrit.Sts2.Core.Models.Relics;
 
@@ -74,28 +73,34 @@ public sealed partial class ProcAudit
         if (UnpredictedAutoPlay(window, entries, me)) foreach (var relic in me.Relics) tracked.Add(relic.GetType().Name);
         issues.AddRange(PlaySnapshot.Unexplained(window.FullBefore, window.FullAfter, window.Card, entries, window.Shuffles, explainers, present, me, tracked));
 
-        // ---- Cards that come back to your hand (Procs.ReturnToHand): what moved back during the play against the return
-        // tabs. A card moving itself always explains its own move, so this is the only check on those tabs.
+        // ---- Cards that come back to your hand by their own hooks (decision #549: Make It So, Right Hand Hand, Whistling Arrows, read from their code):
+        // what moved back during the play against the copies its simulation brought back (its log, SimKeys.Returned: the return tabs' source). A card
+        // moving itself always explains its own move, so this is the only check on them.
         if (window.FullBefore != null && window.FullAfter != null)
         {
             var drawnNow = entries.OfType<CardDrawnEntry>().Select(cardDrawnEntry => cardDrawnEntry.Card).ToHashSet(ReferenceEqualityComparer.Instance);
             var cameBack = window.FullAfter.Cards
-                .Where(entry => ReturnToHand.Modelled.Contains(entry.Key.GetType().Name) && entry.Value.Pile == PileType.Hand && !ReferenceEquals(entry.Key, window.Card)
+                .Where(entry => SpireQoL.Sim.SimEngine.FollowsCopies(entry.Key.GetType().Name) && entry.Value.Pile == PileType.Hand && !ReferenceEquals(entry.Key, window.Card)
                              && window.FullBefore.Cards.TryGetValue(entry.Key, out var was) && was.Pile != PileType.Hand && !drawnNow.Contains(entry.Key))
-                .Select(entry => entry.Key.GetType().Name).ToHashSet();
-            var tabbedBack = window.Predicted.Where(tab => tab.Key.StartsWith("return:", StringComparison.Ordinal)).Select(tab => tab.Key["return:".Length..]).ToHashSet();
+                .GroupBy(entry => entry.Key.GetType().Name).ToDictionary(group => group.Key, group => group.Count());
+            var simulated = window.Prediction?.OutcomeAt(window.Target) is { } outcome
+                ? outcome.PlayFiredAny.Items.Select(entry => entry.Name).Where(name => name.StartsWith(SpireQoL.Sim.SimKeys.ReturnedPrefix, StringComparison.Ordinal) && !name.Contains('@'))
+                    .Select(name => name[SpireQoL.Sim.SimKeys.ReturnedPrefix.Length..])
+                : Enumerable.Empty<string>();
             var randomPlays = UnpredictedAutoPlay(window, entries, me);
-            foreach (var name in cameBack.Except(tabbedBack))
+            foreach (var name in cameBack.Keys.Union(simulated).ToList())
             {
-                if (randomPlays) model.Skip("no tab", AutoPlayReason(window, entries, "random auto-plays"), $"{name} came back to your hand");
-                else issues.Add($"no tab: {name} came back to your hand");
-            }
-            foreach (var name in tabbedBack.Except(cameBack))
-            {
-                // The play won the fight: CardPileCmd.Add returns at its start once it's ending, so nothing comes back (the tab can't know a
-                // kill ends it; the simulator's hand doesn't count it then: SimPlay.BroughtBack).
-                if (window.FightEnded) model.Skip("didn't fire", FightEndedSkip, $"{name} didn't come back to your hand");
-                else issues.Add($"didn't fire: {name} didn't come back to your hand");
+                var came = cameBack.GetValueOrDefault(name);
+                if (window.Prediction?.Logged(SpireQoL.Sim.SimKeys.Returned(name), window.Target) is not (var least, var most))
+                {
+                    model.Skip("returned", "its simulation has no finished outcome at the target it was played at", $"{name} came back to your hand {came} times");
+                    continue;
+                }
+                if (came >= least && came <= most) continue;
+                if (randomPlays) model.Skip("returned", AutoPlayReason(window, entries, "random auto-plays"), $"{name} came back to your hand {came} times");
+                else issues.Add(came > most
+                    ? $"no tab: {name} came back to your hand {came} times, predicted at most {most}"
+                    : $"didn't fire: {name} came back to your hand {came} times, predicted at least {least}");
             }
         }
     }

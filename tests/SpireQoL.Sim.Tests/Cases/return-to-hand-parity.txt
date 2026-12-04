@@ -1,0 +1,300 @@
+0 hand 5 arrows 1 skills 0 enemies 12,5 make it so 1/1/1/0 right hand hand 0/1/0/0 whistling arrows 0/1/0/0 plain 2/3 regret then Strike: tabs [] || hand 4 || hp 30
+1 hand 10 arrows 1 skills 0 enemies 30 make it so 1/0/1/1 right hand hand 1/0/2/0 whistling arrows 1/1/1/0 plain 3/0 then Strike: tabs [] || hand 9 || hp 34
+2 hand 9 arrows 1 skills 5 enemies 60,30 make it so 1/1/2/0 right hand hand 1/0/1/0 whistling arrows 0/0/0/0 plain 2/0 then Defend: tabs [MakeItSo] || hand 10 || hp 33
+3 hand 2 arrows 0 skills 4 enemies 12,12 make it so 0/0/0/0 right hand hand 0/0/0/0 whistling arrows 1/1/2/0 plain 4/3 then Big Shield: tabs [] || hand 1 || hp 36
+4 hand 4 arrows 0 skills 2 enemies 30 make it so 1/0/2/0 right hand hand 1/0/0/0 whistling arrows 1/0/1/0 plain 2/1 then Heavy Blade: tabs [] || hand 3 || hp 34
+5 hand 5 arrows 2 skills 2 enemies 60,30 make it so 1/0/0/0 right hand hand 1/1/1/0 whistling arrows 1/0/0/0 plain 3/0 then Strike: tabs [] || hand 4 || hp 28
+6 hand 5 arrows 1 skills 2 enemies 5 make it so 0/0/2/0 right hand hand 0/1/1/0 whistling arrows 0/0/2/0 plain 3/0 then Heavy Blade: tabs [] || hand 4 || hp 40
+7 hand 9 arrows 2 skills 1 enemies 12,5 make it so 1/0/1/1 right hand hand 0/0/2/0 whistling arrows 1/1/1/0 plain 2/1 then MakeItSo: tabs [] || hand 8 || hp 34
+8 hand 9 arrows 0 skills 1 enemies 30 make it so 0/0/2/1 right hand hand 0/0/0/0 whistling arrows 1/0/0/0 plain 0/3 then Big Shield twice: tabs [MakeItSo] || hand 10 || hp 40
+9 hand 4 arrows 2 skills 5 enemies 5,30 make it so 1/0/2/1 right hand hand 1/1/0/0 whistling arrows 1/1/2/0 plain 1/2 then Draw 2: tabs [MakeItSo] || hand 8 | hand 8 | hand 8 || hp 28 | hp 28 | hp 28
+10 hand 5 arrows 1 skills 1 enemies 12 make it so 1/0/2/1 right hand hand 1/1/2/0 whistling arrows 1/0/2/0 plain 1/3 regret then Big Shield twice: tabs [MakeItSo,RightHandHand] || hand 9 || hp 31
+11 hand 8 arrows 1 skills 4 enemies 30,60 make it so 1/0/2/0 right hand hand 0/0/2/0 whistling arrows 1/0/2/0 plain 1/3 then Shot: tabs [WhistlingArrows] || hand 9 || hp 28
+12 hand 7 arrows 2 skills 0 enemies 60 make it so 1/0/2/0 right hand hand 1/0/0/0 whistling arrows 0/0/0/0 plain 2/2 then Shot: tabs [] || hand 6 || hp 34
+13 hand 4 arrows 1 skills 2 enemies 5,12 make it so 1/0/0/0 right hand hand 1/0/0/0 whistling arrows 1/1/0/0 plain 0/0 then Heavy Blade: tabs [] || hand 3 || hp 34
+14 hand 2 arrows 1 skills 5 enemies 12 make it so 0/1/2/0 right hand hand 0/1/2/0 whistling arrows 1/0/1/0 plain 3/1 then Shot: tabs [WhistlingArrows] || hand 2 || hp 34
+15 hand 7 arrows 1 skills 1 enemies 60,30 make it so 0/0/1/1 right hand hand 0/1/1/0 whistling arrows 1/0/1/0 plain 4/1 then Defend: tabs [] || hand 6 || hp 33
+16 hand 5 arrows 2 skills 5 enemies 5 make it so 0/1/2/1 right hand hand 0/0/1/0 whistling arrows 0/0/2/0 plain 0/1 then Draw 2: tabs [MakeItSo] || hand 9 | hand 8 | hand 9 | hand 9 || hp 34 | hp 34 | hp 34 | hp 34
+17 hand 10 arrows 0 skills 5 enemies 12,5 make it so 0/0/2/1 right hand hand 1/0/2/0 whistling arrows 1/1/1/0 plain 3/2 then Free Skill: tabs [MakeItSo] || hand 10 || hp 31
+18 hand 9 arrows 0 skills 4 enemies 30 make it so 1/1/2/1 right hand hand 1/1/2/0 whistling arrows 0/0/0/0 plain 1/0 regret then Draw 1: tabs [] || hand 9 | hand 9 | hand 9 || hp 25 | hp 25 | hp 25
+19 hand 5 arrows 0 skills 4 enemies 60,30 make it so 0/0/2/0 right hand hand 0/1/0/0 whistling arrows 0/1/2/0 plain 2/3 then Shot: tabs [] || hand 4 || hp 28
+20 hand 4 arrows 1 skills 4 enemies 5 make it so 1/1/2/0 right hand hand 1/0/1/0 whistling arrows 1/1/2/0 plain 2/0 then Free Skill: tabs [] || hand 3 || hp 37
+21 hand 9 arrows 0 skills 2 enemies 30,60 make it so 0/0/0/0 right hand hand 1/0/1/0 whistling arrows 0/0/0/0 plain 2/0 then Big Shield twice: tabs [RightHandHand] || hand 9 || hp 40
+22 hand 7 arrows 0 skills 3 enemies 60 make it so 0/1/2/0 right hand hand 0/0/0/0 whistling arrows 0/1/0/0 plain 3/3 then Free Skill: tabs [] || hand 6 || hp 37
+23 hand 4 arrows 0 skills 1 enemies 5,12 make it so 0/0/1/1 right hand hand 0/1/2/0 whistling arrows 0/1/1/0 plain 1/0 then Strike: tabs [] || hand 3 || hp 28
+24 hand 2 arrows 1 skills 2 enemies 12 make it so 0/0/0/1 right hand hand 0/1/1/0 whistling arrows 1/1/1/0 plain 0/2 then Free Skill: tabs [MakeItSo] || hand 2 || hp 37
+25 hand 8 arrows 2 skills 5 enemies 30 make it so 1/1/1/1 right hand hand 1/1/1/0 whistling arrows 0/0/0/0 plain 3/0 then MakeItSo: tabs [] || hand 7 || hp 34
+26 hand 10 arrows 1 skills 4 enemies 60,12 make it so 0/0/2/1 right hand hand 0/0/2/0 whistling arrows 1/1/0/0 plain 2/0 then Heavy Blade: tabs [RightHandHand] || hand 10 || hp 28
+27 hand 3 arrows 0 skills 5 enemies 12 make it so 1/1/1/1 right hand hand 0/0/2/0 whistling arrows 1/0/1/0 plain 4/3 then MakeItSo: tabs [] || hand 2 || hp 34
+28 hand 5 arrows 0 skills 3 enemies 30,60 make it so 0/0/0/1 right hand hand 1/1/1/0 whistling arrows 1/0/1/0 plain 1/1 then Defend: tabs [] || hand 4 || hp 33
+29 hand 6 arrows 1 skills 4 enemies 60 make it so 0/1/1/0 right hand hand 1/1/1/0 whistling arrows 0/0/2/0 plain 0/3 then Strike: tabs [] || hand 5 || hp 34
+30 hand 8 arrows 0 skills 1 enemies 5,5 make it so 0/0/1/0 right hand hand 0/0/2/0 whistling arrows 1/1/2/0 plain 1/2 regret then Free Skill: tabs [] || hand 7 || hp 24
+31 hand 10 arrows 2 skills 3 enemies 12 make it so 0/1/1/0 right hand hand 1/0/0/0 whistling arrows 0/0/1/0 plain 2/2 regret then Defend: tabs [] || hand 9 || hp 30
+32 hand 4 arrows 0 skills 0 enemies 60,30 make it so 0/0/1/0 right hand hand 1/1/0/0 whistling arrows 1/0/0/0 plain 0/3 regret then Draw 1: tabs [] || hand 4 || hp 24
+33 hand 4 arrows 1 skills 3 enemies 5 make it so 1/0/1/1 right hand hand 0/1/1/0 whistling arrows 1/0/2/0 plain 3/1 then Defend: tabs [] || hand 3 || hp 39
+34 hand 7 arrows 0 skills 4 enemies 12,5 make it so 1/0/2/1 right hand hand 0/0/1/0 whistling arrows 1/0/0/0 plain 4/0 regret then Big Shield twice: tabs [MakeItSo,RightHandHand] || hand 10 || hp 30
+35 hand 8 arrows 2 skills 2 enemies 30 make it so 1/0/1/1 right hand hand 0/0/0/0 whistling arrows 0/0/0/0 plain 4/1 then Strike: tabs [] || hand 7 || hp 34
+36 hand 5 arrows 2 skills 3 enemies 60,12 make it so 1/0/0/1 right hand hand 1/0/2/0 whistling arrows 1/1/1/0 plain 3/1 regret then Strike: tabs [] || hand 4 || hp 24
+37 hand 3 arrows 0 skills 2 enemies 5 make it so 0/0/1/0 right hand hand 1/1/2/0 whistling arrows 1/0/1/0 plain 0/0 then Strike: tabs [] || hand 2 || hp 40
+38 hand 6 arrows 2 skills 1 enemies 30,60 make it so 1/0/0/0 right hand hand 0/1/0/0 whistling arrows 1/0/2/0 plain 2/2 regret then MakeItSo: tabs [] || hand 5 || hp 23
+39 hand 6 arrows 2 skills 1 enemies 60 make it so 0/0/1/0 right hand hand 1/0/1/0 whistling arrows 1/0/2/0 plain 2/3 regret then Heavy Blade: tabs [RightHandHand] || hand 6 || hp 28
+40 hand 10 arrows 2 skills 0 enemies 5,5 make it so 1/0/1/0 right hand hand 1/0/1/0 whistling arrows 1/1/0/0 plain 2/3 then Draw 1: tabs [] || hand 10 | hand 10 || hp 28 | hp 28
+41 hand 10 arrows 0 skills 1 enemies 12 make it so 1/0/1/1 right hand hand 0/0/2/0 whistling arrows 0/0/1/0 plain 3/3 then Heavy Blade: tabs [] || hand 9 || hp 40
+42 hand 4 arrows 1 skills 4 enemies 30,30 make it so 1/0/2/1 right hand hand 0/1/2/0 whistling arrows 1/0/0/0 plain 1/0 then Shot: tabs [] || hand 3 || hp 28
+43 hand 4 arrows 1 skills 0 enemies 60 make it so 1/1/1/1 right hand hand 0/1/1/0 whistling arrows 1/0/2/0 plain 4/2 then Heavy Blade: tabs [RightHandHand] || hand 4 || hp 34
+44 hand 8 arrows 1 skills 3 enemies 12,60 make it so 0/0/0/1 right hand hand 1/0/1/0 whistling arrows 0/0/1/0 plain 0/1 then Heavy Blade: tabs [RightHandHand] || hand 8 || hp 28
+45 hand 8 arrows 2 skills 5 enemies 30 make it so 0/1/1/0 right hand hand 1/0/0/0 whistling arrows 0/1/0/0 plain 0/2 then Big Shield twice: tabs [MakeItSo] || hand 9 || hp 40
+46 hand 3 arrows 1 skills 1 enemies 60,12 make it so 0/0/0/0 right hand hand 0/1/2/0 whistling arrows 0/1/2/0 plain 4/2 then Defend: tabs [] || hand 2 || hp 33
+47 hand 5 arrows 2 skills 1 enemies 5,5 make it so 1/1/1/1 right hand hand 1/1/1/0 whistling arrows 1/1/1/0 plain 1/0 then Big Shield twice: tabs [MakeItSo,RightHandHand] || hand 8 || hp 40
+48 hand 9 arrows 1 skills 1 enemies 12 make it so 0/0/0/1 right hand hand 1/1/1/0 whistling arrows 0/0/0/0 plain 0/3 then Shot: tabs [] || hand 8 || hp 34
+49 hand 9 arrows 2 skills 5 enemies 30,12 make it so 1/1/2/0 right hand hand 0/0/2/0 whistling arrows 1/1/1/0 plain 0/1 then Strike: tabs [] || hand 8 || hp 28
+50 hand 3 arrows 0 skills 1 enemies 5 make it so 1/0/0/1 right hand hand 1/0/2/0 whistling arrows 0/0/2/0 plain 1/2 then Shot: tabs [] || hand 2 || hp 34
+51 hand 4 arrows 2 skills 3 enemies 12,60 make it so 1/1/2/0 right hand hand 1/1/0/0 whistling arrows 1/0/2/0 plain 0/2 then MakeItSo: tabs [] || hand 3 || hp 28
+52 hand 7 arrows 1 skills 0 enemies 30 make it so 1/1/0/0 right hand hand 0/1/1/0 whistling arrows 1/0/0/0 plain 2/1 regret then Shot: tabs [] || hand 6 || hp 28
+53 hand 8 arrows 1 skills 2 enemies 60,12 make it so 0/1/0/1 right hand hand 0/0/1/0 whistling arrows 1/1/0/0 plain 4/3 then Free Skill: tabs [MakeItSo] || hand 9 || hp 31
+54 hand 10 arrows 2 skills 0 enemies 5 make it so 0/1/0/0 right hand hand 0/0/0/0 whistling arrows 0/0/1/0 plain 3/1 then Draw 2: tabs [] || hand 10 | hand 10 || hp 34 | hp 34
+55 hand 3 arrows 1 skills 0 enemies 30,30 make it so 0/1/1/1 right hand hand 1/1/2/0 whistling arrows 1/0/1/0 plain 3/0 then Shot: tabs [WhistlingArrows] || hand 3 || hp 28
+56 hand 5 arrows 0 skills 5 enemies 60 make it so 0/1/0/1 right hand hand 1/1/1/0 whistling arrows 1/0/2/0 plain 0/0 then Draw 1: tabs [MakeItSo] || hand 6 | hand 7 || hp 34 | hp 34
+57 hand 6 arrows 1 skills 5 enemies 5,5 make it so 0/1/2/0 right hand hand 0/0/0/0 whistling arrows 1/1/1/0 plain 2/1 then Heavy Blade: tabs [] || hand 5 || hp 34
+58 hand 9 arrows 2 skills 5 enemies 12 make it so 1/1/0/1 right hand hand 1/0/0/0 whistling arrows 1/0/0/0 plain 1/3 then Free Skill: tabs [MakeItSo] || hand 10 || hp 37
+59 hand 10 arrows 0 skills 3 enemies 30,12 make it so 0/1/2/0 right hand hand 1/1/2/0 whistling arrows 1/1/2/0 plain 1/2 then Defend: tabs [] || hand 9 || hp 33
+60 hand 3 arrows 0 skills 4 enemies 60 make it so 1/1/0/0 right hand hand 0/0/2/0 whistling arrows 0/0/2/0 plain 2/3 regret then Free Skill: tabs [] || hand 2 || hp 35
+61 hand 5 arrows 0 skills 2 enemies 12,60 make it so 0/1/0/1 right hand hand 0/1/0/0 whistling arrows 1/0/0/0 plain 1/3 then Free Skill: tabs [MakeItSo] || hand 6 || hp 31
+62 hand 7 arrows 1 skills 3 enemies 30 make it so 0/0/0/0 right hand hand 0/1/0/0 whistling arrows 1/0/0/0 plain 3/2 then Strike: tabs [] || hand 6 || hp 34
+63 hand 9 arrows 0 skills 0 enemies 60,12 make it so 1/1/1/1 right hand hand 1/0/1/0 whistling arrows 1/1/1/0 plain 0/0 then Draw 2: tabs [] || hand 10 || hp 28
+64 hand 10 arrows 0 skills 3 enemies 5 make it so 0/0/0/1 right hand hand 1/0/2/0 whistling arrows 0/0/1/0 plain 0/1 then Strike: tabs [] || hand 9 || hp 40
+65 hand 4 arrows 0 skills 5 enemies 12,30 make it so 1/1/2/0 right hand hand 0/1/2/0 whistling arrows 1/0/1/0 plain 4/1 then Big Shield: tabs [MakeItSo,RightHandHand] || hand 8 || hp 36
+66 hand 5 arrows 1 skills 2 enemies 30 make it so 1/0/0/1 right hand hand 1/1/1/0 whistling arrows 0/0/2/0 plain 1/1 then MakeItSo: tabs [] || hand 4 || hp 34
+67 hand 7 arrows 2 skills 3 enemies 5,5 make it so 1/1/2/1 right hand hand 1/0/0/0 whistling arrows 1/1/2/0 plain 3/2 regret then Strike: tabs [] || hand 6 || hp 28
+68 hand 8 arrows 2 skills 2 enemies 12 make it so 1/0/0/0 right hand hand 0/0/2/0 whistling arrows 1/1/0/0 plain 2/0 regret then Defend: tabs [] || hand 7 || hp 32
+69 hand 3 arrows 2 skills 2 enemies 30,12 make it so 1/1/0/1 right hand hand 0/1/1/0 whistling arrows 0/1/0/0 plain 3/3 regret then MakeItSo: tabs [] || hand 2 || hp 26
+70 hand 4 arrows 0 skills 1 enemies 60,5 make it so 0/0/0/0 right hand hand 1/1/0/0 whistling arrows 1/1/2/0 plain 0/1 regret then Heavy Blade: tabs [] || hand 3 || hp 31
+71 hand 9 arrows 1 skills 4 enemies 5 make it so 0/1/1/0 right hand hand 0/1/0/0 whistling arrows 1/0/1/0 plain 1/1 regret then Strike: tabs [] || hand 8 || hp 40
+72 hand 8 arrows 0 skills 0 enemies 12,30 make it so 1/0/1/1 right hand hand 0/0/1/0 whistling arrows 1/0/0/0 plain 4/2 regret then Defend: tabs [] || hand 7 || hp 26
+73 hand 4 arrows 2 skills 3 enemies 60 make it so 1/0/1/1 right hand hand 0/0/2/0 whistling arrows 0/0/2/0 plain 3/1 regret then Strike: tabs [] || hand 3 || hp 31
+74 hand 5 arrows 0 skills 4 enemies 5,60 make it so 1/0/2/1 right hand hand 1/1/2/0 whistling arrows 1/0/0/0 plain 3/3 regret then MakeItSo: tabs [] || hand 4 || hp 24
+75 hand 8 arrows 1 skills 3 enemies 12 make it so 1/0/1/1 right hand hand 1/1/1/0 whistling arrows 1/0/0/0 plain 4/0 then Strike: tabs [] || hand 7 || hp 34
+76 hand 7 arrows 2 skills 3 enemies 30,12 make it so 1/0/0/0 right hand hand 0/0/1/0 whistling arrows 1/1/1/0 plain 2/0 then Draw 2: tabs [] || hand 8 | hand 8 || hp 28 | hp 28
+77 hand 2 arrows 2 skills 2 enemies 60 make it so 0/0/1/0 right hand hand 1/0/0/0 whistling arrows 0/0/1/0 plain 0/3 then Heavy Blade: tabs [] || hand 1 || hp 34
+78 hand 4 arrows 2 skills 1 enemies 12,60 make it so 1/0/0/0 right hand hand 1/1/2/0 whistling arrows 1/0/2/0 plain 1/1 then Big Shield: tabs [RightHandHand] || hand 5 || hp 36
+79 hand 6 arrows 0 skills 1 enemies 30 make it so 0/0/1/0 right hand hand 0/0/1/0 whistling arrows 0/0/2/0 plain 1/3 then Heavy Blade: tabs [RightHandHand] || hand 6 || hp 34
+80 hand 5 arrows 2 skills 0 enemies 60,5 make it so 1/0/1/1 right hand hand 0/0/0/0 whistling arrows 1/1/0/0 plain 1/2 then Strike: tabs [] || hand 4 || hp 28
+81 hand 9 arrows 1 skills 1 enemies 5 make it so 1/1/1/1 right hand hand 0/1/0/0 whistling arrows 1/0/1/0 plain 3/2 regret then Big Shield: tabs [] || hand 8 || hp 32
+82 hand 9 arrows 2 skills 4 enemies 12,30 make it so 0/0/2/1 right hand hand 1/1/1/0 whistling arrows 1/0/0/0 plain 0/3 then Strike: tabs [] || hand 8 || hp 28
+83 hand 4 arrows 0 skills 0 enemies 30 make it so 1/1/1/1 right hand hand 1/0/2/0 whistling arrows 0/0/2/0 plain 4/1 then Big Shield twice: tabs [RightHandHand] || hand 5 || hp 40
+84 hand 4 arrows 1 skills 3 enemies 5,60 make it so 0/0/0/0 right hand hand 0/0/2/0 whistling arrows 1/0/1/0 plain 4/0 then Free Skill: tabs [] || hand 3 || hp 31
+85 hand 7 arrows 1 skills 0 enemies 12 make it so 0/1/1/0 right hand hand 1/1/0/0 whistling arrows 1/0/0/0 plain 0/1 then Shot: tabs [] || hand 6 || hp 34
+86 hand 8 arrows 1 skills 1 enemies 30,12 make it so 0/0/0/1 right hand hand 1/0/0/0 whistling arrows 1/1/2/0 plain 3/1 then Shot: tabs [WhistlingArrows] || hand 9 || hp 28
+87 hand 2 arrows 2 skills 5 enemies 60 make it so 0/1/1/0 right hand hand 0/0/2/0 whistling arrows 1/0/1/0 plain 1/0 then Shot: tabs [WhistlingArrows] || hand 2 || hp 34
+88 hand 3 arrows 1 skills 5 enemies 5,60 make it so 0/0/1/1 right hand hand 0/1/1/0 whistling arrows 1/0/0/0 plain 2/2 then Heavy Blade: tabs [RightHandHand] || hand 3 || hp 34
+89 hand 6 arrows 1 skills 5 enemies 12 make it so 1/1/1/1 right hand hand 0/1/1/0 whistling arrows 0/0/2/0 plain 3/0 regret then Shot: tabs [WhistlingArrows] || hand 7 || hp 27
+90 hand 7 arrows 0 skills 4 enemies 60,5 make it so 0/0/2/0 right hand hand 1/0/2/0 whistling arrows 1/1/0/0 plain 2/3 then Defend: tabs [] || hand 6 || hp 33
+91 hand 9 arrows 2 skills 4 enemies 5 make it so 1/0/1/1 right hand hand 1/0/2/0 whistling arrows 1/0/1/0 plain 4/3 then Draw 2: tabs [] || hand 10 || hp 34
+92 hand 6 arrows 0 skills 1 enemies 12 make it so 0/1/0/0 right hand hand 0/0/2/0 whistling arrows 0/1/0/0 plain 2/1 regret then Draw 2: tabs [] || hand 7 | hand 7 | hand 7 | hand 7 || hp 27 | hp 27 | hp 27 | hp 27
+93 hand 3 arrows 1 skills 2 enemies 30,5 make it so 0/1/0/1 right hand hand 1/1/0/0 whistling arrows 1/1/0/0 plain 3/2 then Heavy Blade: tabs [] || hand 2 || hp 28
+94 hand 10 arrows 1 skills 0 enemies 60 make it so 0/1/0/0 right hand hand 1/1/0/0 whistling arrows 1/0/1/0 plain 3/0 then Free Skill: tabs [] || hand 9 || hp 37
+95 hand 7 arrows 1 skills 0 enemies 5,30 make it so 0/1/1/0 right hand hand 0/0/1/0 whistling arrows 1/0/1/0 plain 2/3 then Defend: tabs [] || hand 6 || hp 33
+96 hand 5 arrows 2 skills 0 enemies 30 make it so 1/1/0/1 right hand hand 1/0/2/0 whistling arrows 0/0/2/0 plain 0/3 then Free Skill: tabs [] || hand 4 || hp 37
+97 hand 3 arrows 1 skills 5 enemies 60,5 make it so 0/1/1/0 right hand hand 1/1/2/0 whistling arrows 1/1/1/0 plain 1/0 then Free Skill: tabs [MakeItSo] || hand 4 || hp 31
+98 hand 8 arrows 0 skills 5 enemies 5 make it so 1/1/0/1 right hand hand 0/0/1/0 whistling arrows 0/0/0/0 plain 1/3 then Free Skill: tabs [MakeItSo] || hand 9 || hp 37
+99 hand 6 arrows 1 skills 3 enemies 12,12 make it so 0/1/2/1 right hand hand 0/0/0/0 whistling arrows 1/1/2/0 plain 1/1 then Shot: tabs [WhistlingArrows] || hand 7 || hp 28
+100 hand 3 arrows 2 skills 4 enemies 30 make it so 0/1/0/0 right hand hand 0/1/2/0 whistling arrows 1/0/2/0 plain 2/2 then Strike: tabs [] || hand 2 || hp 34
+101 hand 10 arrows 0 skills 2 enemies 5,60 make it so 1/1/0/1 right hand hand 1/1/1/0 whistling arrows 1/0/0/0 plain 0/2 then Heavy Blade: tabs [RightHandHand] || hand 10 || hp 34
+102 hand 6 arrows 0 skills 4 enemies 12 make it so 0/0/0/0 right hand hand 1/0/1/0 whistling arrows 0/0/0/0 plain 3/1 regret then Strike: tabs [] || hand 5 || hp 29
+103 hand 5 arrows 0 skills 0 enemies 30,5 make it so 1/1/1/0 right hand hand 0/0/2/0 whistling arrows 1/1/1/0 plain 4/3 then Strike: tabs [] || hand 4 || hp 28
+104 hand 10 arrows 1 skills 3 enemies 60 make it so 1/0/0/0 right hand hand 1/1/0/0 whistling arrows 1/0/1/0 plain 4/1 then Defend: tabs [] || hand 9 || hp 39
+105 hand 8 arrows 0 skills 5 enemies 5,30 make it so 1/1/1/0 right hand hand 1/1/0/0 whistling arrows 1/0/1/0 plain 3/0 regret then MakeItSo: tabs [] || hand 7 || hp 21
+106 hand 5 arrows 2 skills 3 enemies 12 make it so 1/0/0/1 right hand hand 0/0/1/0 whistling arrows 1/0/2/0 plain 1/0 then Defend: tabs [] || hand 4 || hp 39
+107 hand 4 arrows 2 skills 3 enemies 60,5 make it so 1/1/2/1 right hand hand 0/0/2/0 whistling arrows 1/1/2/0 plain 2/1 regret then Draw 2: tabs [] || hand 5 | hand 5 | hand 5 | hand 5 || hp 23 | hp 23 | hp 23 | hp 23
+108 hand 8 arrows 1 skills 2 enemies 5 make it so 0/0/0/1 right hand hand 0/1/0/0 whistling arrows 0/0/0/0 plain 2/3 then Strike: tabs [] || hand 7 || hp 40
+109 hand 7 arrows 2 skills 2 enemies 12,12 make it so 1/1/0/0 right hand hand 1/1/0/0 whistling arrows 1/1/0/0 plain 2/2 regret then Big Shield: tabs [MakeItSo] || hand 7 || hp 29
+110 hand 4 arrows 2 skills 1 enemies 30 make it so 0/1/0/0 right hand hand 1/0/2/0 whistling arrows 1/0/2/0 plain 3/3 regret then Strike: tabs [] || hand 3 || hp 31
+111 hand 3 arrows 2 skills 0 enemies 60,60 make it so 0/1/1/0 right hand hand 0/1/1/0 whistling arrows 1/0/1/0 plain 1/3 regret then Strike: tabs [] || hand 2 || hp 26
+112 hand 6 arrows 0 skills 1 enemies 5 make it so 1/1/0/0 right hand hand 1/1/1/0 whistling arrows 0/0/0/0 plain 4/2 then Strike: tabs [] || hand 5 || hp 40
+113 hand 6 arrows 2 skills 5 enemies 30,5 make it so 0/1/1/1 right hand hand 1/0/2/0 whistling arrows 1/1/1/0 plain 0/0 then Strike: tabs [] || hand 5 || hp 34
+114 hand 8 arrows 0 skills 4 enemies 60,60 make it so 1/0/2/0 right hand hand 0/1/1/0 whistling arrows 0/0/0/0 plain 2/2 then Big Shield: tabs [RightHandHand] || hand 8 || hp 36
+115 hand 7 arrows 2 skills 3 enemies 5 make it so 1/0/1/1 right hand hand 1/0/2/0 whistling arrows 0/1/0/0 plain 4/3 then Heavy Blade: tabs [] || hand 6 || hp 40
+116 hand 3 arrows 0 skills 2 enemies 12,12 make it so 1/0/2/0 right hand hand 1/0/2/0 whistling arrows 0/1/1/0 plain 1/3 then Strike: tabs [] || hand 2 || hp 28
+117 hand 2 arrows 1 skills 2 enemies 30 make it so 0/0/1/0 right hand hand 0/0/0/0 whistling arrows 1/1/1/0 plain 0/3 then Big Shield: tabs [MakeItSo] || hand 2 || hp 40
+118 hand 6 arrows 2 skills 1 enemies 60,30 make it so 1/0/0/1 right hand hand 0/0/0/0 whistling arrows 1/0/2/0 plain 0/0 then MakeItSo: tabs [] || hand 5 || hp 28
+119 hand 5 arrows 2 skills 2 enemies 12 make it so 0/0/1/0 right hand hand 0/1/2/0 whistling arrows 1/0/2/0 plain 1/2 then Big Shield: tabs [MakeItSo,RightHandHand] || hand 7 || hp 40
+120 hand 10 arrows 2 skills 5 enemies 30,5 make it so 0/0/1/1 right hand hand 1/1/1/0 whistling arrows 1/1/2/0 plain 0/1 then Draw 2: tabs [] || hand 10 | hand 10 || hp 28 | hp 28
+121 hand 9 arrows 0 skills 1 enemies 60 make it so 1/1/1/1 right hand hand 1/0/1/0 whistling arrows 0/0/1/0 plain 3/1 regret then Big Shield twice: tabs [MakeItSo,RightHandHand] || hand 10 || hp 30
+122 hand 5 arrows 2 skills 4 enemies 5,30 make it so 0/0/2/0 right hand hand 0/0/2/0 whistling arrows 1/0/0/0 plain 4/2 then Big Shield: tabs [RightHandHand] || hand 6 || hp 36
+123 hand 5 arrows 1 skills 1 enemies 12 make it so 1/1/2/1 right hand hand 1/1/2/0 whistling arrows 1/0/2/0 plain 4/1 regret then Shot: tabs [WhistlingArrows] || hand 6 || hp 28
+124 hand 9 arrows 1 skills 2 enemies 60,60 make it so 0/0/2/0 right hand hand 1/1/1/0 whistling arrows 1/0/1/0 plain 3/3 then Heavy Blade: tabs [RightHandHand] || hand 9 || hp 28
+125 hand 7 arrows 0 skills 0 enemies 5 make it so 0/1/2/0 right hand hand 0/0/1/0 whistling arrows 0/0/0/0 plain 0/0 then Shot: tabs [] || hand 6 || hp 34
+126 hand 4 arrows 1 skills 1 enemies 12,12 make it so 0/0/0/1 right hand hand 0/0/2/0 whistling arrows 1/1/2/0 plain 2/0 then Defend: tabs [] || hand 3 || hp 33
+127 hand 2 arrows 1 skills 5 enemies 30 make it so 0/1/2/0 right hand hand 0/1/0/0 whistling arrows 0/0/1/0 plain 1/3 then Draw 2: tabs [MakeItSo] || hand 5 | hand 6 | hand 5 | hand 5 || hp 34 | hp 34 | hp 34 | hp 34
+128 hand 8 arrows 1 skills 5 enemies 60,30 make it so 0/0/1/0 right hand hand 1/1/0/0 whistling arrows 1/0/2/0 plain 2/1 then Free Skill: tabs [MakeItSo] || hand 8 || hp 31
+129 hand 5 arrows 2 skills 5 enemies 5 make it so 1/0/2/1 right hand hand 1/0/1/0 whistling arrows 1/0/2/0 plain 3/3 then Draw 2: tabs [MakeItSo] || hand 9 || hp 34
+130 hand 3 arrows 1 skills 4 enemies 30,5 make it so 1/0/2/0 right hand hand 0/0/1/0 whistling arrows 1/1/0/0 plain 1/2 then Shot: tabs [] || hand 2 || hp 28
+131 hand 9 arrows 0 skills 4 enemies 60 make it so 1/0/2/1 right hand hand 1/1/0/0 whistling arrows 0/0/1/0 plain 4/2 regret then Free Skill: tabs [] || hand 8 || hp 29
+132 hand 6 arrows 0 skills 2 enemies 5,30 make it so 1/0/2/1 right hand hand 1/1/2/0 whistling arrows 1/0/1/0 plain 0/3 then Heavy Blade: tabs [RightHandHand] || hand 7 || hp 34
+133 hand 3 arrows 2 skills 4 enemies 12 make it so 0/0/2/0 right hand hand 0/0/2/0 whistling arrows 1/0/2/0 plain 0/2 then Free Skill: tabs [] || hand 2 || hp 37
+134 hand 10 arrows 0 skills 1 enemies 30,60 make it so 1/0/0/1 right hand hand 0/1/0/0 whistling arrows 1/0/2/0 plain 4/0 then Strike: tabs [] || hand 9 || hp 28
+135 hand 7 arrows 0 skills 3 enemies 60 make it so 0/0/2/0 right hand hand 0/1/0/0 whistling arrows 1/0/0/0 plain 1/1 then Free Skill: tabs [] || hand 6 || hp 37
+136 hand 5 arrows 0 skills 5 enemies 12,12 make it so 1/0/1/0 right hand hand 0/0/1/0 whistling arrows 1/1/2/0 plain 3/1 then MakeItSo: tabs [] || hand 4 || hp 28
+137 hand 7 arrows 1 skills 4 enemies 30,5 make it so 0/1/1/1 right hand hand 0/1/0/0 whistling arrows 0/1/1/0 plain 0/3 then Heavy Blade: tabs [] || hand 6 || hp 34
+138 hand 8 arrows 2 skills 5 enemies 60 make it so 1/1/0/1 right hand hand 0/1/1/0 whistling arrows 1/1/0/0 plain 1/2 then MakeItSo: tabs [] || hand 7 || hp 34
+139 hand 3 arrows 1 skills 3 enemies 5,12 make it so 1/1/2/1 right hand hand 1/0/2/0 whistling arrows 0/1/2/0 plain 0/0 then Defend: tabs [] || hand 2 || hp 33
+140 hand 2 arrows 0 skills 5 enemies 12 make it so 0/0/0/1 right hand hand 1/0/0/0 whistling arrows 0/1/2/0 plain 2/1 then Strike: tabs [] || hand 1 || hp 34
+141 hand 6 arrows 0 skills 1 enemies 30,60 make it so 1/1/0/0 right hand hand 0/1/0/0 whistling arrows 0/0/0/0 plain 4/1 regret then Free Skill: tabs [] || hand 5 || hp 26
+142 hand 6 arrows 2 skills 4 enemies 5 make it so 0/0/0/0 right hand hand 1/1/2/0 whistling arrows 1/0/0/0 plain 3/1 regret then Defend: tabs [] || hand 5 || hp 34
+143 hand 9 arrows 0 skills 0 enemies 12,5 make it so 1/1/0/0 right hand hand 1/1/1/0 whistling arrows 1/1/1/0 plain 3/2 regret then Shot: tabs [] || hand 8 || hp 20
+144 hand 10 arrows 0 skills 4 enemies 30 make it so 1/0/0/0 right hand hand 0/0/0/0 whistling arrows 0/0/1/0 plain 4/0 then Defend: tabs [] || hand 9 || hp 39
+145 hand 4 arrows 0 skills 4 enemies 60,30 make it so 1/1/1/1 right hand hand 0/0/2/0 whistling arrows 1/0/1/0 plain 2/3 regret then Big Shield twice: tabs [MakeItSo,RightHandHand] || hand 8 || hp 32
+146 hand 4 arrows 1 skills 3 enemies 5 make it so 1/0/0/1 right hand hand 0/1/2/0 whistling arrows 0/0/2/0 plain 1/3 then Strike: tabs [] || hand 3 || hp 40
+147 hand 8 arrows 0 skills 3 enemies 30,60 make it so 1/1/2/0 right hand hand 1/1/0/0 whistling arrows 1/1/2/0 plain 1/0 regret then Strike: tabs [] || hand 7 || hp 21
+148 hand 8 arrows 2 skills 2 enemies 60 make it so 0/0/0/1 right hand hand 1/0/1/0 whistling arrows 1/0/0/0 plain 2/3 then Strike: tabs [] || hand 7 || hp 34
+149 hand 3 arrows 2 skills 1 enemies 5,12 make it so 0/1/0/0 right hand hand 0/0/1/0 whistling arrows 1/1/0/0 plain 1/1 regret then Strike: tabs [] || hand 2 || hp 32
+150 hand 2 arrows 1 skills 2 enemies 12 make it so 0/1/0/0 right hand hand 1/1/0/0 whistling arrows 0/0/2/0 plain 3/2 then Heavy Blade: tabs [] || hand 1 || hp 40
+151 hand 7 arrows 2 skills 0 enemies 30,60 make it so 0/1/0/1 right hand hand 1/1/2/0 whistling arrows 1/0/1/0 plain 0/2 then Draw 1: tabs [] || hand 7 | hand 7 || hp 28 | hp 28
+152 hand 6 arrows 2 skills 1 enemies 60 make it so 1/1/0/0 right hand hand 0/0/1/0 whistling arrows 1/0/0/0 plain 4/1 regret then Heavy Blade: tabs [RightHandHand] || hand 6 || hp 28
+153 hand 2 arrows 2 skills 4 enemies 12,5 make it so 0/1/1/1 right hand hand 0/0/0/0 whistling arrows 1/1/1/0 plain 4/3 then Big Shield twice: tabs [MakeItSo] || hand 4 || hp 40
+154 hand 9 arrows 0 skills 1 enemies 30 make it so 1/1/0/1 right hand hand 0/1/0/0 whistling arrows 1/0/1/0 plain 1/1 then Big Shield: tabs [] || hand 8 || hp 40
+155 hand 6 arrows 1 skills 3 enemies 60,30 make it so 0/1/2/0 right hand hand 0/1/2/0 whistling arrows 1/0/2/0 plain 3/0 then Heavy Blade: tabs [RightHandHand] || hand 7 || hp 28
+156 hand 4 arrows 1 skills 0 enemies 5 make it so 0/1/0/1 right hand hand 1/0/2/0 whistling arrows 0/0/2/0 plain 2/0 then Big Shield: tabs [RightHandHand] || hand 5 || hp 40
+157 hand 9 arrows 1 skills 1 enemies 12,60 make it so 0/1/0/0 right hand hand 1/0/0/0 whistling arrows 1/1/0/0 plain 2/1 then Defend: tabs [] || hand 8 || hp 33
+158 hand 8 arrows 0 skills 5 enemies 30 make it so 0/0/0/0 right hand hand 1/1/0/0 whistling arrows 1/0/0/0 plain 3/0 then Big Shield twice: tabs [] || hand 7 || hp 40
+159 hand 5 arrows 0 skills 2 enemies 5 make it so 0/1/2/0 right hand hand 1/0/0/0 whistling arrows 0/1/2/0 plain 1/1 then Shot: tabs [] || hand 4 || hp 34
+160 hand 6 arrows 2 skills 5 enemies 12,5 make it so 0/0/1/0 right hand hand 0/1/0/0 whistling arrows 0/1/2/0 plain 4/0 then Strike: tabs [] || hand 5 || hp 34
+161 hand 9 arrows 2 skills 2 enemies 30 make it so 1/1/2/1 right hand hand 1/1/1/0 whistling arrows 1/1/1/0 plain 2/1 then Shot: tabs [WhistlingArrows] || hand 9 || hp 34
+162 hand 10 arrows 2 skills 4 enemies 60,12 make it so 0/0/2/0 right hand hand 1/0/1/0 whistling arrows 0/0/0/0 plain 3/1 then Strike: tabs [] || hand 9 || hp 28
+163 hand 3 arrows 0 skills 1 enemies 5 make it so 1/1/2/1 right hand hand 0/0/0/0 whistling arrows 0/1/2/0 plain 4/0 regret then Shot: tabs [] || hand 2 || hp 32
+164 hand 5 arrows 2 skills 2 enemies 12,60 make it so 0/0/2/1 right hand hand 0/1/2/0 whistling arrows 0/0/1/0 plain 2/2 then Draw 2: tabs [MakeItSo] || hand 9 | hand 9 || hp 28 | hp 28
+165 hand 7 arrows 1 skills 0 enemies 60 make it so 0/1/2/0 right hand hand 0/1/2/0 whistling arrows 1/1/0/0 plain 0/3 then Draw 2: tabs [] || hand 8 | hand 8 | hand 8 || hp 34 | hp 34 | hp 34
+166 hand 9 arrows 1 skills 0 enemies 5,12 make it so 0/0/0/0 right hand hand 1/0/0/0 whistling arrows 0/1/2/0 plain 1/3 then Shot: tabs [WhistlingArrows] || hand 10 || hp 28
+167 hand 10 arrows 0 skills 0 enemies 12 make it so 0/1/2/0 right hand hand 1/0/0/0 whistling arrows 1/0/1/0 plain 1/3 then Draw 2: tabs [] || hand 10 | hand 10 || hp 34 | hp 34
+168 hand 4 arrows 1 skills 5 enemies 30,30 make it so 1/0/1/0 right hand hand 0/0/1/0 whistling arrows 1/0/2/0 plain 1/0 then Heavy Blade: tabs [RightHandHand] || hand 4 || hp 28
+169 hand 5 arrows 1 skills 5 enemies 60 make it so 1/0/2/1 right hand hand 1/1/2/0 whistling arrows 0/0/2/0 plain 2/2 then Free Skill: tabs [MakeItSo] || hand 7 || hp 37
+170 hand 7 arrows 1 skills 3 enemies 12,5 make it so 1/0/1/1 right hand hand 1/1/2/0 whistling arrows 1/1/0/0 plain 0/1 then Defend: tabs [] || hand 6 || hp 33
+171 hand 8 arrows 2 skills 5 enemies 30 make it so 1/0/2/1 right hand hand 0/0/1/0 whistling arrows 1/0/1/0 plain 4/1 regret then Free Skill: tabs [MakeItSo] || hand 10 || hp 27
+172 hand 3 arrows 0 skills 2 enemies 60,12 make it so 1/0/2/1 right hand hand 0/0/1/0 whistling arrows 1/0/1/0 plain 4/2 then Free Skill: tabs [MakeItSo] || hand 5 || hp 31
+173 hand 3 arrows 0 skills 4 enemies 5 make it so 0/0/2/0 right hand hand 0/1/2/0 whistling arrows 0/0/2/0 plain 0/1 regret then Strike: tabs [] || hand 2 || hp 40
+174 hand 6 arrows 0 skills 0 enemies 12,60 make it so 1/0/0/0 right hand hand 0/1/2/0 whistling arrows 1/0/2/0 plain 3/3 then Shot: tabs [] || hand 5 || hp 28
+175 hand 7 arrows 2 skills 4 enemies 30 make it so 0/0/2/0 right hand hand 1/0/1/0 whistling arrows 0/0/0/0 plain 1/0 then Strike: tabs [] || hand 6 || hp 34
+176 hand 10 arrows 0 skills 5 enemies 5,12 make it so 1/0/1/0 right hand hand 1/0/0/0 whistling arrows 1/1/2/0 plain 2/0 then Big Shield twice: tabs [MakeItSo] || hand 10 || hp 40
+177 hand 10 arrows 0 skills 3 enemies 12 make it so 1/0/2/1 right hand hand 1/1/0/0 whistling arrows 1/0/1/0 plain 2/0 then Defend: tabs [] || hand 9 || hp 39
+178 hand 5 arrows 0 skills 3 enemies 30,30 make it so 0/0/1/1 right hand hand 0/1/1/0 whistling arrows 1/0/0/0 plain 2/1 regret then Strike: tabs [] || hand 4 || hp 24
+179 hand 5 arrows 1 skills 2 enemies 60 make it so 1/1/2/1 right hand hand 0/0/1/0 whistling arrows 0/0/2/0 plain 4/3 then Defend: tabs [MakeItSo] || hand 8 || hp 39
+180 hand 9 arrows 2 skills 2 enemies 5,5 make it so 0/0/2/1 right hand hand 1/0/2/0 whistling arrows 1/1/1/0 plain 1/2 regret then Strike: tabs [] || hand 8 || hp 26
+181 hand 10 arrows 1 skills 1 enemies 12,60 make it so 1/1/0/0 right hand hand 1/0/1/0 whistling arrows 0/0/0/0 plain 3/0 regret then Heavy Blade: tabs [RightHandHand] || hand 10 || hp 18
+182 hand 6 arrows 0 skills 4 enemies 60 make it so 0/0/0/0 right hand hand 0/0/2/0 whistling arrows 0/1/0/0 plain 3/0 then Strike: tabs [] || hand 5 || hp 34
+183 hand 5 arrows 0 skills 0 enemies 5,5 make it so 1/1/0/1 right hand hand 0/1/2/0 whistling arrows 0/1/1/0 plain 2/1 regret then Defend: tabs [] || hand 4 || hp 29
+184 hand 9 arrows 1 skills 4 enemies 12 make it so 1/0/0/0 right hand hand 0/1/1/0 whistling arrows 1/1/1/0 plain 4/3 regret then Strike: tabs [] || hand 8 || hp 26
+185 hand 9 arrows 0 skills 4 enemies 30,30 make it so 1/1/1/1 right hand hand 1/0/0/0 whistling arrows 0/0/1/0 plain 1/2 regret then MakeItSo: tabs [] || hand 8 || hp 20
+186 hand 4 arrows 0 skills 3 enemies 60 make it so 1/0/0/1 right hand hand 1/0/0/0 whistling arrows 1/1/2/0 plain 1/3 then Strike: tabs [] || hand 3 || hp 34
+187 hand 4 arrows 0 skills 3 enemies 5,60 make it so 0/1/2/0 right hand hand 0/1/2/0 whistling arrows 0/1/2/0 plain 1/3 then Draw 1: tabs [] || hand 4 | hand 4 | hand 4 | hand 4 || hp 28 | hp 28 | hp 28 | hp 28
+188 hand 7 arrows 1 skills 3 enemies 30 make it so 0/1/0/1 right hand hand 1/1/2/0 whistling arrows 0/1/0/0 plain 2/2 then Heavy Blade: tabs [RightHandHand] || hand 8 || hp 34
+189 hand 8 arrows 2 skills 1 enemies 60,12 make it so 0/1/0/1 right hand hand 1/0/0/0 whistling arrows 0/1/0/0 plain 0/0 then Big Shield twice: tabs [MakeItSo] || hand 9 || hp 40
+190 hand 2 arrows 2 skills 2 enemies 5 make it so 0/1/0/0 right hand hand 0/0/0/0 whistling arrows 1/1/2/0 plain 3/1 then Heavy Blade: tabs [] || hand 1 || hp 40
+191 hand 3 arrows 2 skills 0 enemies 12,30 make it so 0/1/0/1 right hand hand 0/0/1/0 whistling arrows 0/0/0/0 plain 4/1 then Strike: tabs [] || hand 2 || hp 28
+192 hand 6 arrows 1 skills 2 enemies 30 make it so 1/1/0/0 right hand hand 0/1/2/0 whistling arrows 0/0/0/0 plain 4/1 regret then Big Shield: tabs [MakeItSo,RightHandHand] || hand 8 || hp 32
+193 hand 7 arrows 2 skills 4 enemies 5,5 make it so 0/1/1/0 right hand hand 0/1/2/0 whistling arrows 1/1/1/0 plain 3/2 then Strike: tabs [] || hand 6 || hp 34
+194 hand 9 arrows 2 skills 1 enemies 12 make it so 1/1/0/1 right hand hand 1/0/1/0 whistling arrows 0/0/1/0 plain 1/0 then Big Shield: tabs [RightHandHand] || hand 9 || hp 40
+195 hand 10 arrows 2 skills 3 enemies 30,30 make it so 0/1/2/0 right hand hand 1/0/0/0 whistling arrows 1/0/2/0 plain 2/3 then Free Skill: tabs [] || hand 9 || hp 31
+196 hand 4 arrows 0 skills 0 enemies 60 make it so 0/1/0/1 right hand hand 1/1/2/0 whistling arrows 1/0/2/0 plain 2/3 then Shot: tabs [] || hand 3 || hp 34
+197 hand 5 arrows 1 skills 1 enemies 5,60 make it so 1/1/0/1 right hand hand 0/1/1/0 whistling arrows 1/1/0/0 plain 2/0 then Shot: tabs [] || hand 4 || hp 28
+198 hand 7 arrows 1 skills 0 enemies 12 make it so 0/0/0/0 right hand hand 0/0/1/0 whistling arrows 0/0/0/0 plain 3/3 then Shot: tabs [] || hand 6 || hp 34
+199 hand 9 arrows 1 skills 0 enemies 60,12 make it so 1/1/0/1 right hand hand 1/0/2/0 whistling arrows 1/1/0/0 plain 1/1 then Heavy Blade: tabs [RightHandHand] || hand 10 || hp 28
+200 hand 3 arrows 0 skills 5 enemies 5 make it so 1/0/0/0 right hand hand 0/1/0/0 whistling arrows 1/0/2/0 plain 4/2 then Shot: tabs [] || hand 2 || hp 34
+201 hand 4 arrows 1 skills 4 enemies 12,30 make it so 1/1/1/0 right hand hand 0/1/0/0 whistling arrows 1/0/1/0 plain 0/2 then Defend: tabs [] || hand 3 || hp 33
+202 hand 5 arrows 1 skills 5 enemies 30 make it so 1/0/0/1 right hand hand 1/0/1/0 whistling arrows 1/0/0/0 plain 1/2 regret then Draw 2: tabs [MakeItSo] || hand 7 | hand 7 || hp 27 | hp 27
+203 hand 3 arrows 2 skills 1 enemies 60 make it so 0/1/2/1 right hand hand 0/1/1/0 whistling arrows 1/1/2/0 plain 4/3 then Draw 2: tabs [] || hand 4 | hand 4 | hand 4 | hand 4 | hand 4 | hand 4 | hand 4 || hp 34 | hp 34 | hp 34 | hp 34 | hp 34 | hp 34 | hp 34
+204 hand 10 arrows 2 skills 2 enemies 5,60 make it so 0/0/2/1 right hand hand 1/0/1/0 whistling arrows 0/0/1/0 plain 1/1 then Strike: tabs [] || hand 9 || hp 28
+205 hand 6 arrows 0 skills 1 enemies 30 make it so 0/1/2/1 right hand hand 1/0/2/0 whistling arrows 0/1/0/0 plain 0/3 regret then Free Skill: tabs [] || hand 5 || hp 32
+206 hand 5 arrows 1 skills 0 enemies 60,5 make it so 1/0/0/0 right hand hand 0/1/2/0 whistling arrows 0/1/2/0 plain 0/2 then Defend: tabs [] || hand 4 || hp 33
+207 hand 10 arrows 1 skills 0 enemies 5 make it so 1/0/2/0 right hand hand 1/1/1/0 whistling arrows 0/1/1/0 plain 1/2 then Free Skill: tabs [] || hand 9 || hp 37
+208 hand 8 arrows 1 skills 5 enemies 12,30 make it so 1/0/1/1 right hand hand 1/0/0/0 whistling arrows 0/0/2/0 plain 0/3 then Free Skill: tabs [MakeItSo] || hand 9 || hp 31
+209 hand 4 arrows 2 skills 0 enemies 30 make it so 1/0/2/0 right hand hand 0/0/0/0 whistling arrows 1/1/2/0 plain 2/1 then Free Skill: tabs [] || hand 3 || hp 37
+210 hand 3 arrows 1 skills 3 enemies 60,5 make it so 1/0/1/1 right hand hand 0/1/1/0 whistling arrows 0/1/0/0 plain 4/0 then Shot: tabs [] || hand 2 || hp 28
+211 hand 8 arrows 1 skills 5 enemies 12 make it so 0/0/2/1 right hand hand 0/1/1/0 whistling arrows 0/1/1/0 plain 4/1 then Strike: tabs [] || hand 7 || hp 34
+212 hand 7 arrows 1 skills 2 enemies 30,12 make it so 1/0/2/0 right hand hand 0/0/2/0 whistling arrows 0/0/1/0 plain 3/1 then Heavy Blade: tabs [RightHandHand] || hand 8 || hp 34
+213 hand 4 arrows 2 skills 4 enemies 60 make it so 0/0/2/1 right hand hand 1/0/0/0 whistling arrows 1/1/2/0 plain 0/0 regret then Strike: tabs [] || hand 3 || hp 31
+214 hand 4 arrows 0 skills 0 enemies 5,60 make it so 1/0/0/0 right hand hand 1/1/0/0 whistling arrows 0/0/2/0 plain 2/2 regret then Defend: tabs [] || hand 3 || hp 30
+215 hand 6 arrows 0 skills 4 enemies 12 make it so 1/0/2/0 right hand hand 1/1/2/0 whistling arrows 1/1/0/0 plain 1/3 then Defend: tabs [] || hand 5 || hp 39
+216 hand 6 arrows 0 skills 5 enemies 30,5 make it so 0/0/1/1 right hand hand 0/1/1/0 whistling arrows 0/1/2/0 plain 1/3 regret then Strike: tabs [] || hand 5 || hp 23
+217 hand 10 arrows 2 skills 3 enemies 5 make it so 1/1/2/0 right hand hand 0/0/0/0 whistling arrows 0/0/1/0 plain 2/3 then Defend: tabs [] || hand 9 || hp 39
+218 hand 10 arrows 0 skills 3 enemies 12,30 make it so 0/0/1/1 right hand hand 1/0/2/0 whistling arrows 1/0/0/0 plain 1/0 regret then Draw 2: tabs [] || hand 10 || hp 18
+219 hand 4 arrows 0 skills 3 enemies 30 make it so 0/1/2/1 right hand hand 0/1/2/0 whistling arrows 1/0/2/0 plain 4/2 then Strike: tabs [] || hand 3 || hp 34
+220 hand 4 arrows 2 skills 2 enemies 60,5 make it so 0/0/2/0 right hand hand 0/1/1/0 whistling arrows 1/1/1/0 plain 0/1 regret then Big Shield: tabs [MakeItSo,RightHandHand] || hand 6 || hp 30
+221 hand 8 arrows 1 skills 2 enemies 5 make it so 0/1/2/1 right hand hand 1/0/1/0 whistling arrows 0/0/1/0 plain 0/1 regret then Strike: tabs [] || hand 7 || hp 40
+222 hand 8 arrows 2 skills 0 enemies 30,12 make it so 0/0/0/0 right hand hand 1/0/2/0 whistling arrows 1/0/2/0 plain 4/2 regret then Strike: tabs [] || hand 7 || hp 21
+223 hand 4 arrows 2 skills 2 enemies 60 make it so 1/1/2/0 right hand hand 1/1/2/0 whistling arrows 0/0/2/0 plain 1/1 regret then Strike: tabs [] || hand 3 || hp 31
+224 hand 3 arrows 2 skills 5 enemies 5,60 make it so 0/0/1/1 right hand hand 0/1/0/0 whistling arrows 1/0/2/0 plain 3/3 then Strike: tabs [] || hand 2 || hp 34
+225 hand 6 arrows 1 skills 1 enemies 12 make it so 1/1/2/0 right hand hand 0/0/1/0 whistling arrows 1/0/0/0 plain 2/0 then Heavy Blade: tabs [] || hand 5 || hp 40
+226 hand 4 arrows 1 skills 4 enemies 30 make it so 1/1/1/1 right hand hand 1/1/1/0 whistling arrows 0/1/2/0 plain 0/2 regret then Heavy Blade: tabs [RightHandHand] || hand 4 || hp 30
+227 hand 9 arrows 0 skills 2 enemies 60,60 make it so 0/1/2/1 right hand hand 1/0/0/0 whistling arrows 0/1/2/0 plain 0/2 then Strike: tabs [] || hand 8 || hp 28
+228 hand 7 arrows 0 skills 3 enemies 12 make it so 0/1/1/1 right hand hand 0/0/2/0 whistling arrows 1/1/0/0 plain 2/1 then Big Shield twice: tabs [RightHandHand] || hand 8 || hp 40
+229 hand 4 arrows 0 skills 1 enemies 30,12 make it so 0/1/2/1 right hand hand 0/1/1/0 whistling arrows 0/1/0/0 plain 4/3 then Strike: tabs [] || hand 3 || hp 28
+230 hand 2 arrows 1 skills 2 enemies 60 make it so 0/1/1/0 right hand hand 0/1/1/0 whistling arrows 0/1/2/0 plain 3/1 then Big Shield: tabs [MakeItSo,RightHandHand] || hand 4 || hp 40
+231 hand 8 arrows 2 skills 5 enemies 5,30 make it so 0/1/0/0 right hand hand 0/0/2/0 whistling arrows 0/0/0/0 plain 3/0 then Draw 1: tabs [] || hand 9 | hand 8 || hp 28 | hp 28
+232 hand 5 arrows 2 skills 2 enemies 12 make it so 1/1/1/0 right hand hand 1/0/0/0 whistling arrows 1/1/0/0 plain 4/0 then Big Shield: tabs [MakeItSo] || hand 6 || hp 40
+233 hand 2 arrows 2 skills 4 enemies 30,5 make it so 0/1/1/0 right hand hand 1/1/0/0 whistling arrows 0/1/1/0 plain 2/1 then Big Shield twice: tabs [MakeItSo] || hand 3 || hp 40
+234 hand 9 arrows 0 skills 1 enemies 5 make it so 1/1/1/1 right hand hand 1/1/1/0 whistling arrows 1/1/1/0 plain 0/3 regret then Shot: tabs [] || hand 8 || hp 26
+235 hand 6 arrows 2 skills 2 enemies 12,30 make it so 1/1/2/1 right hand hand 0/0/2/0 whistling arrows 0/0/2/0 plain 1/2 then Strike: tabs [] || hand 5 || hp 28
+236 hand 3 arrows 2 skills 1 enemies 30 make it so 0/0/1/1 right hand hand 0/0/0/0 whistling arrows 0/1/2/0 plain 2/3 then Shot: tabs [WhistlingArrows] || hand 4 || hp 34
+237 hand 10 arrows 1 skills 1 enemies 60,60 make it so 1/1/2/1 right hand hand 1/1/0/0 whistling arrows 0/1/0/0 plain 1/3 then Defend: tabs [] || hand 9 || hp 33
+238 hand 7 arrows 0 skills 0 enemies 5 make it so 0/0/1/0 right hand hand 0/1/2/0 whistling arrows 1/1/0/0 plain 3/2 then Draw 1: tabs [] || hand 7 | hand 7 | hand 7 || hp 34 | hp 34 | hp 34
+239 hand 5 arrows 1 skills 5 enemies 12,12 make it so 1/1/0/0 right hand hand 0/0/1/0 whistling arrows 0/1/0/0 plain 0/0 then Free Skill: tabs [MakeItSo] || hand 5 || hp 31
+240 hand 3 arrows 1 skills 0 enemies 60 make it so 1/0/1/0 right hand hand 1/0/0/0 whistling arrows 0/1/2/0 plain 4/1 then Draw 2: tabs [] || hand 4 | hand 4 || hp 34 | hp 34
+241 hand 9 arrows 1 skills 4 enemies 5,30 make it so 1/1/1/0 right hand hand 1/0/2/0 whistling arrows 1/0/1/0 plain 4/1 then Shot: tabs [WhistlingArrows] || hand 9 || hp 28
+242 hand 5 arrows 0 skills 5 enemies 12 make it so 1/0/1/1 right hand hand 1/1/2/0 whistling arrows 0/0/0/0 plain 0/1 regret then Free Skill: tabs [MakeItSo] || hand 6 || hp 31
+243 hand 4 arrows 1 skills 2 enemies 30,5 make it so 1/1/2/1 right hand hand 0/1/0/0 whistling arrows 1/1/2/0 plain 3/2 then Heavy Blade: tabs [] || hand 3 || hp 34
+244 hand 9 arrows 1 skills 4 enemies 60 make it so 0/0/1/1 right hand hand 0/0/1/0 whistling arrows 1/0/1/0 plain 2/0 then Free Skill: tabs [] || hand 8 || hp 37
+245 hand 7 arrows 0 skills 1 enemies 12,12 make it so 0/1/2/1 right hand hand 1/0/1/0 whistling arrows 1/0/0/0 plain 2/3 then Defend: tabs [] || hand 6 || hp 33
+246 hand 3 arrows 2 skills 4 enemies 30 make it so 0/1/1/0 right hand hand 1/1/2/0 whistling arrows 0/0/2/0 plain 3/0 then Free Skill: tabs [] || hand 2 || hp 37
+247 hand 2 arrows 0 skills 5 enemies 60,60 make it so 0/1/0/0 right hand hand 0/1/2/0 whistling arrows 1/1/0/0 plain 2/0 then Strike: tabs [] || hand 1 || hp 28
+248 hand 4 arrows 1 skills 4 enemies 5,30 make it so 1/0/0/1 right hand hand 1/1/1/0 whistling arrows 0/0/2/0 plain 4/2 then Heavy Blade: tabs [RightHandHand] || hand 4 || hp 28
+249 hand 4 arrows 1 skills 0 enemies 12 make it so 1/0/2/0 right hand hand 0/1/0/0 whistling arrows 0/1/2/0 plain 2/1 then MakeItSo: tabs [] || hand 3 || hp 34
+250 hand 8 arrows 1 skills 3 enemies 30,60 make it so 1/0/1/0 right hand hand 0/0/2/0 whistling arrows 0/1/0/0 plain 3/3 then Defend: tabs [] || hand 7 || hp 33
+251 hand 8 arrows 2 skills 5 enemies 5 make it so 0/0/2/1 right hand hand 1/0/2/0 whistling arrows 1/1/1/0 plain 4/0 then Defend: tabs [MakeItSo] || hand 10 || hp 39
+252 hand 4 arrows 1 skills 1 enemies 12,12 make it so 1/0/2/0 right hand hand 1/1/1/0 whistling arrows 0/0/1/0 plain 2/0 regret then Free Skill: tabs [] || hand 3 || hp 28
+253 hand 2 arrows 1 skills 5 enemies 30 make it so 0/0/2/1 right hand hand 1/1/1/0 whistling arrows 0/1/2/0 plain 0/3 then Defend: tabs [MakeItSo] || hand 4 || hp 39
+254 hand 7 arrows 1 skills 0 enemies 60,60 make it so 1/0/0/1 right hand hand 0/0/2/0 whistling arrows 0/0/2/0 plain 1/1 regret then Shot: tabs [WhistlingArrows] || hand 8 || hp 20
+255 hand 6 arrows 2 skills 4 enemies 5 make it so 1/1/2/0 right hand hand 0/0/2/0 whistling arrows 0/1/0/0 plain 1/3 regret then Defend: tabs [] || hand 5 || hp 34
+256 hand 3 arrows 0 skills 4 enemies 12,5 make it so 0/0/0/1 right hand hand 1/1/0/0 whistling arrows 0/1/2/0 plain 1/2 regret then Heavy Blade: tabs [] || hand 2 || hp 32
+257 hand 9 arrows 0 skills 4 enemies 60 make it so 1/1/2/0 right hand hand 0/1/1/0 whistling arrows 1/1/1/0 plain 2/2 then Strike: tabs [] || hand 8 || hp 34
+258 hand 5 arrows 0 skills 3 enemies 5,30 make it so 0/0/1/0 right hand hand 0/0/1/0 whistling arrows 0/0/0/0 plain 0/3 regret then Strike: tabs [] || hand 4 || hp 24
+259 hand 4 arrows 1 skills 3 enemies 12 make it so 0/1/2/1 right hand hand 1/0/0/0 whistling arrows 0/1/2/0 plain 3/1 then Strike: tabs [] || hand 3 || hp 34
+260 hand 9 arrows 0 skills 1 enemies 30,60 make it so 0/0/2/0 right hand hand 1/1/2/0 whistling arrows 0/1/1/0 plain 4/0 regret then Strike: tabs [] || hand 8 || hp 20
+261 hand 8 arrows 0 skills 2 enemies 60 make it so 0/1/2/1 right hand hand 1/1/1/0 whistling arrows 1/1/1/0 plain 0/1 then Heavy Blade: tabs [RightHandHand] || hand 8 || hp 34
+262 hand 4 arrows 2 skills 0 enemies 5,12 make it so 0/0/0/1 right hand hand 0/0/0/0 whistling arrows 0/0/2/0 plain 3/1 then Draw 2: tabs [] || hand 5 || hp 28
+263 hand 4 arrows 1 skills 2 enemies 30 make it so 1/1/2/0 right hand hand 0/0/0/0 whistling arrows 1/1/2/0 plain 1/0 regret then Heavy Blade: tabs [] || hand 3 || hp 31
+264 hand 8 arrows 2 skills 4 enemies 60,60 make it so 1/0/0/1 right hand hand 1/0/1/0 whistling arrows 0/0/2/0 plain 2/2 then Big Shield: tabs [RightHandHand] || hand 8 || hp 36
+265 hand 6 arrows 2 skills 1 enemies 5 make it so 1/0/2/0 right hand hand 0/1/2/0 whistling arrows 0/1/0/0 plain 2/3 then Big Shield twice: tabs [MakeItSo,RightHandHand] || hand 9 || hp 40
+266 hand 3 arrows 2 skills 3 enemies 12,5 make it so 1/0/1/0 right hand hand 0/1/2/0 whistling arrows 1/1/0/0 plain 2/3 then Strike: tabs [] || hand 2 || hp 28
+267 hand 9 arrows 1 skills 1 enemies 30 make it so 0/0/2/1 right hand hand 1/1/1/0 whistling arrows 1/0/1/0 plain 3/3 then Big Shield: tabs [RightHandHand] || hand 9 || hp 40
+268 hand 7 arrows 1 skills 1 enemies 5,30 make it so 1/0/2/0 right hand hand 1/0/1/0 whistling arrows 1/0/1/0 plain 1/0 then Defend: tabs [] || hand 6 || hp 33
+269 hand 4 arrows 2 skills 0 enemies 12 make it so 0/0/2/1 right hand hand 0/0/2/0 whistling arrows 0/0/2/0 plain 0/2 then Big Shield: tabs [RightHandHand] || hand 5 || hp 40
+270 hand 10 arrows 2 skills 3 enemies 30 make it so 0/1/1/0 right hand hand 1/0/2/0 whistling arrows 1/1/2/0 plain 3/0 then Shot: tabs [WhistlingArrows] || hand 10 || hp 34
+271 hand 3 arrows 0 skills 5 enemies 60,30 make it so 0/1/0/0 right hand hand 1/0/1/0 whistling arrows 0/0/0/0 plain 2/0 then Strike: tabs [] || hand 2 || hp 28
+272 hand 5 arrows 1 skills 2 enemies 5 make it so 1/1/1/0 right hand hand 1/1/0/0 whistling arrows 0/1/0/0 plain 4/3 then Shot: tabs [] || hand 4 || hp 34
+273 hand 7 arrows 2 skills 4 enemies 12,5 make it so 0/1/1/1 right hand hand 0/0/2/0 whistling arrows 0/1/1/0 plain 1/0 then Strike: tabs [] || hand 6 || hp 34
+274 hand 8 arrows 2 skills 2 enemies 60 make it so 1/0/1/1 right hand hand 0/0/2/0 whistling arrows 0/1/1/0 plain 0/3 then Draw 1: tabs [MakeItSo] || hand 10 || hp 34
+275 hand 3 arrows 2 skills 2 enemies 5,12 make it so 1/1/1/1 right hand hand 1/1/0/0 whistling arrows 0/0/2/0 plain 0/1 then Draw 2: tabs [MakeItSo] || hand 6 | hand 6 || hp 28 | hp 28
+276 hand 3 arrows 0 skills 1 enemies 12 make it so 0/0/1/1 right hand hand 0/1/1/0 whistling arrows 1/1/2/0 plain 2/2 regret then Draw 1: tabs [] || hand 3 | hand 3 | hand 3 || hp 31 | hp 31 | hp 31
+277 hand 6 arrows 2 skills 0 enemies 30,60 make it so 1/1/2/0 right hand hand 0/0/1/0 whistling arrows 0/1/0/0 plain 0/2 then Shot: tabs [] || hand 5 || hp 28
+278 hand 7 arrows 2 skills 1 enemies 60 make it so 0/0/1/0 right hand hand 1/0/2/0 whistling arrows 0/1/0/0 plain 3/1 then Draw 2: tabs [] || hand 8 | hand 8 || hp 34 | hp 34
+279 hand 10 arrows 1 skills 5 enemies 5,12 make it so 1/1/0/0 right hand hand 1/1/2/0 whistling arrows 0/1/0/0 plain 4/3 then Heavy Blade: tabs [RightHandHand] || hand 10 || hp 34
+280 hand 10 arrows 0 skills 0 enemies 30 make it so 1/0/1/0 right hand hand 1/1/1/0 whistling arrows 1/1/2/0 plain 4/1 then Free Skill: tabs [] || hand 9 || hp 37
+281 hand 5 arrows 1 skills 3 enemies 60,30 make it so 1/1/1/1 right hand hand 0/0/0/0 whistling arrows 0/0/1/0 plain 3/0 then Defend: tabs [] || hand 4 || hp 33
+282 hand 5 arrows 1 skills 5 enemies 5 make it so 1/0/1/1 right hand hand 0/0/0/0 whistling arrows 1/1/0/0 plain 0/0 then Free Skill: tabs [MakeItSo] || hand 6 || hp 37
+283 hand 8 arrows 1 skills 2 enemies 12,5 make it so 0/1/1/1 right hand hand 1/1/2/0 whistling arrows 0/1/2/0 plain 2/1 then Free Skill: tabs [MakeItSo] || hand 10 || hp 31
+284 hand 8 arrows 2 skills 5 enemies 30 make it so 0/1/1/1 right hand hand 0/1/1/0 whistling arrows 0/1/1/0 plain 2/3 regret then Strike: tabs [] || hand 7 || hp 27
+285 hand 3 arrows 0 skills 0 enemies 60,12 make it so 0/1/2/0 right hand hand 0/0/0/0 whistling arrows 0/0/0/0 plain 1/2 then Shot: tabs [] || hand 2 || hp 28
+286 hand 3 arrows 1 skills 4 enemies 12 make it so 0/1/1/0 right hand hand 1/1/0/0 whistling arrows 1/1/2/0 plain 3/3 then Strike: tabs [] || hand 2 || hp 34
+287 hand 7 arrows 0 skills 5 enemies 30,60 make it so 0/1/0/0 right hand hand 1/1/1/0 whistling arrows 0/1/0/0 plain 1/3 then Heavy Blade: tabs [RightHandHand] || hand 7 || hp 28
+288 hand 6 arrows 2 skills 4 enemies 60 make it so 1/1/1/0 right hand hand 0/0/2/0 whistling arrows 0/1/0/0 plain 4/2 then Defend: tabs [] || hand 5 || hp 39
+289 hand 2 arrows 0 skills 3 enemies 5,12 make it so 0/1/1/1 right hand hand 0/1/2/0 whistling arrows 0/1/1/0 plain 0/0 regret then Strike: tabs [] || hand 1 || hp 33
+290 hand 10 arrows 0 skills 3 enemies 12 make it so 1/1/1/1 right hand hand 0/1/0/0 whistling arrows 0/1/2/0 plain 0/2 then Defend: tabs [] || hand 9 || hp 39
+291 hand 6 arrows 0 skills 2 enemies 60,30 make it so 0/1/1/1 right hand hand 1/0/0/0 whistling arrows 1/0/2/0 plain 4/1 regret then Strike: tabs [] || hand 5 || hp 23
+292 hand 5 arrows 2 skills 2 enemies 5 make it so 0/1/1/1 right hand hand 1/0/2/0 whistling arrows 1/0/0/0 plain 2/1 regret then Defend: tabs [MakeItSo] || hand 7 || hp 32
+293 hand 2 arrows 2 skills 5 enemies 12 make it so 0/1/2/1 right hand hand 0/0/1/0 whistling arrows 1/1/2/0 plain 0/3 then Strike: tabs [] || hand 1 || hp 34
+294 hand 3 arrows 1 skills 0 enemies 30,30 make it so 0/0/0/1 right hand hand 1/0/0/0 whistling arrows 0/0/1/0 plain 0/1 regret then Defend: tabs [] || hand 2 || hp 31
+295 hand 6 arrows 0 skills 5 enemies 60 make it so 1/1/2/0 right hand hand 0/1/0/0 whistling arrows 1/1/0/0 plain 1/2 then Strike: tabs [] || hand 5 || hp 34
+296 hand 6 arrows 0 skills 4 enemies 5,5 make it so 0/0/0/0 right hand hand 0/1/1/0 whistling arrows 0/1/2/0 plain 0/2 regret then Free Skill: tabs [] || hand 5 || hp 26
+297 hand 9 arrows 2 skills 4 enemies 30 make it so 1/1/2/0 right hand hand 1/0/2/0 whistling arrows 0/1/1/0 plain 2/1 regret then Strike: tabs [] || hand 8 || hp 26
+298 hand 10 arrows 0 skills 3 enemies 60,30 make it so 0/0/1/0 right hand hand 1/1/2/0 whistling arrows 0/0/0/0 plain 4/2 then Draw 1: tabs [] || hand 10 | hand 10 || hp 28 | hp 28
+299 hand 4 arrows 0 skills 3 enemies 5 make it so 0/1/2/1 right hand hand 1/1/0/0 whistling arrows 1/1/2/0 plain 3/1 then Heavy Blade: tabs [] || hand 3 || hp 40

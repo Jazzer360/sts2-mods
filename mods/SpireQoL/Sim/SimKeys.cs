@@ -158,6 +158,22 @@ public static class SimKeys
         foreach (var tag in tags) counts = counts.Add(Plays(stage, tag), delta: 1);
         return counts;
     }
+
+    private static readonly ConcurrentDictionary<string, string> ReturnedNames = new();
+
+    /// <summary>What the play log has for a copy of a card that came back to its owner's hand by its own hook (SimEngine.CopyToHand): "return:Name", its return tab's key.</summary>
+    public static string Returned(string card) => ReturnedNames.GetOrAdd(card, name => ReturnedPrefix + name);
+
+    /// <summary>What every return's entry in the play log (Returned) starts with.</summary>
+    public const string ReturnedPrefix = "return:";
+
+    private static readonly string[] ReturnPassNames = Enum.GetValues<HookName>().Select(hook => "returned:" + hook).ToArray();
+
+    /// <summary>
+    /// Where a play keeps the copies one hook's pass brought back to their owner's hand (SimState.PlayTests: the copy's key's hash, -1 for copies that differ),
+    /// for which of them a full hand left out (SimEngine.CopyToHand).
+    /// </summary>
+    public static string ReturnPass(HookName hook) => ReturnPassNames[(int)hook];
 }
 
 /// <summary>A card event raised inside a hit or a death, run once it's over (SimEngine.Raise, DrainPending).</summary>

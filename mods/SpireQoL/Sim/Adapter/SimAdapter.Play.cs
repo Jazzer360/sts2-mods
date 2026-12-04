@@ -41,9 +41,8 @@ public static partial class SimAdapter
             IsAttack = card.Type == CardType.Attack,
             Plays = plays,
             // A card played from elsewhere (Howl from Beyond from the exhaust pile) doesn't leave the hand.
-            // What its plays draw, make and take into your hand joins it as they run (decision #189); the cards its hooks bring back after.
+            // What its plays draw, make and take into your hand joins it as they run (decision #189), and so do the cards whose own hooks bring them back (decision #549).
             HandDelta = card.Pile?.Type is PileType.Exhaust or PileType.Draw ? 0 : -1,
-            BroughtBack = ReturnToHand.Back(card, me, playCount).Count,
             TurnEndLeaving = card.Pile?.Type == PileType.Hand ? TurnEndOf(card) : null,
             FadingDelta = IsFading(card, combat) ? -1 : 0,
             KeywordFadingLeaves = IsFading(card, combat) && EtherealOnlyFromKeywordPasses(card, combat) ? SimReaders.CostedFacts(card) with { Name = "" } : null,

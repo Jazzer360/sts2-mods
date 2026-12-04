@@ -907,6 +907,13 @@ public sealed class SimPlayer
     /// one played leaves the list as it leaves the hand. Never changed in place (shared between clones).
     /// </summary>
     public List<ExhaustingCard> ExhaustingInHand = new();
+    /// <summary>
+    /// The copies of the card classes whose own hooks act wherever a copy is (decision #549: ReadModel.FollowsCopies, Make It So's return from any pile but
+    /// the hand), in their owner's hand, exhaust and play piles, and those the simulation lost track of (SimCopyPile.Unknown), in that order; their draw and
+    /// discard piles hold theirs as their profiles (SimDrawCard.Listens). Null: none. Never changed in place (shared between clones).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SimFollowedCopy>? Copies;
 
     // Orbs, front first.
     public List<SimOrb> Orbs = new();
@@ -1119,6 +1126,11 @@ public sealed class SimPlayer
             foreach (var exhausting in ExhaustingInHand.OrderBy(card => card.Energy).ThenBy(card => card.Type).ThenBy(card => card.Times).ThenBy(card => card.Replays))
             { key.Add(exhausting.Energy); key.Add((int)exhausting.Type + 8 * (int)exhausting.Times); if (exhausting.Replays != 0) key.Add(exhausting.Replays); }
         PileAutoPlays?.Hash(ref key);
+        if (Copies != null)
+        {
+            key.Add(Copies.Count);
+            foreach (var copy in Copies) key.Add(copy.Card.Key.GetHashCode() * 8 + (int)copy.Pile);
+        }
         key.Add(AutoHand?.Count ?? -1);
         // By what each card is, in any order: branches that picked identical copies hold the same hand, and merge.
         if (AutoHand != null) foreach (var cardKey in AutoHand.Select(handCard => handCard.Key).OrderBy(cardKey => cardKey.Digest)) key.Add(cardKey.GetHashCode());
@@ -2164,6 +2176,7 @@ public sealed class SimState
             player.FadingTypes = null;
             player.Draw = null;
             player.MadeCards = null;
+            player.Copies = null;
             player.Cards = CardSet.Empty;
             player.Stampede = player.Simpleton = 0;
             player.AutoHand = player.UnplayableHand = null;

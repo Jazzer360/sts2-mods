@@ -66,7 +66,7 @@ public static class HookReader
         ["Hook.AfterDiedToDoom"] = "KillEachStep.Tells: the listeners told the list a kill went over (DoomPower.DoomKill, after its foreach)",
         ["CardPileCmd.Draw"] = "DrawStep: cards drawn by the owner, each a card event",
         ["CardPileCmd.AutoPlayFromDrawPile"] = "AutoPlayFromDrawStep: cards played from the top of the owner's draw pile, free, as the engine auto-plays them",
-        ["CardPileCmd.Add"] = "PickToHandStep: each card the owner picked from their draw pile put into their hand (a loop over the pick), the rest to the discard pile once it's full",
+        ["CardPileCmd.Add"] = "PickToHandStep: each card the owner picked from their draw pile put into their hand (a loop over the pick), the rest to the discard pile once it's full; ReturnToHandStep: a card's own copy moving itself into its owner's hand (decision #549)",
         ["PlayerCmd.GainEnergy"] = "GainEnergyStep: energy for the owner, each a card event",
         ["PlayerCmd.LoseEnergy"] = "LoseEnergyStep: energy off the owner, never below 0, no hooks",
         ["PlayerCmd.GainStars"] = "GainStarsStep: stars for the owner, one stars-gained event (as a card's)",
@@ -390,10 +390,11 @@ public static class HookReader
     /// <summary>
     /// The hooks the engine runs a read card's program on, as a listener from its owner's piles (decision #500): a card event's (AfterCardDrawn: Void's; AfterArrowDislodged:
     /// Epic Retrieval's, decision #529), the side's turn end's (BeforeSideTurnEnd: Regret's) and the damage pipeline's multiplier (ModifyDamageMultiplicative: Wah
-    /// Hammer's, decision #537) and the cost passes (TryModifyEnergyCostInCombat, its Late pass and TryModifyStarCost: Cho Limbs' and Coda's, decision #540), the
-    /// hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
-    /// hooks are followed by an engine rule of their own: Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Make It So's return to your hand,
-    /// Procs.ReturnToHand; Howl from Beyond's auto-play as the turn ends, which a read program run beside it would count twice) or unknown where it acts
+    /// Hammer's, decision #537), the cost passes (TryModifyEnergyCostInCombat, its Late pass and TryModifyStarCost: Cho Limbs' and Coda's, decision #540) and the
+    /// play's Late pass and a shot's (AfterCardPlayedLate, AfterArrowShot: Make It So's, Right Hand Hand's and Whistling Arrows' return to your hand, decision #549),
+    /// the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
+    /// hooks are followed by an engine rule of their own: Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Howl from Beyond's auto-play as the turn
+    /// ends, which a read program run beside it would count twice) or unknown where it acts
     /// (decision #515). A ShouldPlay, which the engine asks of every listener, is run where its answer reads without its copy's own facts (decision #524:
     /// Translation.CardAnswer).
     /// </summary>
@@ -404,6 +405,9 @@ public static class HookReader
         "ModifyDamageMultiplicative",
         // The cost passes (decision #540: Cho Limbs' and Coda's own cost, card == this), asked of every listener for each card's live cost (SimEngine.LiveCost).
         "TryModifyEnergyCostInCombat", "TryModifyEnergyCostInCombatLate", "TryModifyStarCost",
+        // A card moving itself back into its owner's hand on a play or a shot (decision #549: Make It So's and Right Hand Hand's AfterCardPlayedLate, Whistling
+        // Arrows' AfterArrowShot), each copy run with its own pile (HookFact.CopyPile).
+        "AfterCardPlayedLate", "AfterArrowShot",
     };
 
     /// <summary>
@@ -472,12 +476,17 @@ public static class HookReader
         else if (acts == null && TurnEndInHandOf(type) != null)
             readings.Add(new HookReading(ActsInHandReading, "gap: whether it acts in its owner's hand as the turn ends (its HasTurnEndInHandEffect) isn't a constant") { Capability = ReaderCapability.NotRead });
         var spec = new ModelSpec(type.Name, ModelKind.Card, programs.Select(EventCardValues).ToList()) { Commands = commands.Count > 0 ? commands : null };
-        if (spec.Values().OfType<HookVar>().FirstOrDefault() is { } own && !reader.CannotBeUpgraded())
+        // A value of its own a copy can have differently (an upgrade, its own code changing it: decision #549, OwnValuesItsCodeChanges) is a gap; one none of its
+        // code changes is every copy's alike (Make It So's Cards, Right Hand Hand's Energy).
+        if (!reader.CannotBeUpgraded() && reader.OwnValuesItsCodeChanges() is var changed
+            && spec.Values().OfType<HookVar>().FirstOrDefault(value => changed == null || changed.Contains(value.Key)) is { } own)
             readings.Add(new HookReading("(its values)", $"gap: its own {own.Key}, which an upgrade of a copy can change") { Capability = ReaderCapability.OwnData });
         // A copy's own facts (its pile, its own fields: decision #503) are followed only for a copy in its owner's hand of a class that acts there as the turn
-        // ends (SimPlayer.TurnEndCards), each copy run on its own: a hook reading them must act only for a copy in that hand.
+        // ends (SimPlayer.TurnEndCards), each copy run on its own: a hook reading them must act only for a copy in that hand. A hook whose copy's facts are only
+        // its pile and its move to its owner's hand runs for every copy wherever it is (decision #549: ModelSpec.FollowedByPile, ReadModel.RunPileCopies).
         foreach (var program in programs.Where(ModelSpec.ReadsTheCopy))
         {
+            if (ModelSpec.FollowedByPile(program)) continue;
             if (!actsInHand)
                 readings.Add(new HookReading(program.Hook + " (its copy)", "gap: its copy's own facts, which the simulator follows only for a card acting in its owner's hand as the turn ends") { Capability = ReaderCapability.OwnData });
             else if (program.Returns != null || program.Steps.Any(step => !ModelSpec.WaitsOnCopyInHand(step.When)))
@@ -2054,7 +2063,7 @@ public static class HookReader
         private static bool IsHookPlay(ProgramValue value) => Unstored(value) is ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" };
 
         /// <summary>The hooks given a card play of their own beside the play hooks (a block's or damage's: cardPlay).</summary>
-        private static readonly HashSet<string> GivenAPlay = new(StringComparer.Ordinal) { "ModifyBlockAdditive", "ModifyBlockMultiplicative", "AfterModifyingBlockAmount", "BeforeCardPlayed", "AfterCardPlayed" };
+        private static readonly HashSet<string> GivenAPlay = new(StringComparer.Ordinal) { "ModifyBlockAdditive", "ModifyBlockMultiplicative", "AfterModifyingBlockAmount", "BeforeCardPlayed", "AfterCardPlayed", "AfterCardPlayedLate" };
 
         /// <summary>
         /// A field or property of its own class (not a base class's: an enchantment's base.Card is its card), or a field of its own data ("Data.cardToClone"),
@@ -2375,8 +2384,8 @@ public static class HookReader
         }
 
         /// <summary>
-        /// A shot's card against null (AfterArrowShot's source: a card made the shot, HookFact.HookCardThere). Null for anything else (its arrow
-        /// against null: no game class asks since v0.114.0 took out Quietus' AfterArrowShot, a gap).
+        /// A shot's card against null (AfterArrowShot's source: a card made the shot, HookFact.HookCardThere), or its arrow (the shot had one: HookFact.ShotHadArrow,
+        /// decision #549's Whistling Arrows). Null for anything else.
         /// </summary>
         private HookValue? ArrowCompare(CompareValue compare)
         {
@@ -2386,6 +2395,8 @@ public static class HookReader
             {
                 if (other is not NullValue) continue;
                 if (Unstored(one) is ParameterValue { Name: "source" } or NamedValue { Name: "source" }) there = new HookFactValue(HookFact.HookCardThere);
+                // Its arrow (decision #549: Whistling Arrows' arrow != null): the shot had one to shoot.
+                if (Unstored(one) is ParameterValue { Name: "arrow" } or NamedValue { Name: "arrow" }) there = new HookFactValue(HookFact.ShotHadArrow);
                 if (there != null) break;
             }
             return there == null ? null : compare.Op == Comparison.NotEqual ? there : Not(there);
@@ -2403,7 +2414,7 @@ public static class HookReader
         private bool _handPickHolds;
 
         /// <summary>The hook is the card played's own (BeforeCardPlayed, AfterCardPlayed): its card's facts are the play's.</summary>
-        private static bool IsPlayHook(string? hook) => hook is "BeforeCardPlayed" or "AfterCardPlayed";
+        private static bool IsPlayHook(string? hook) => hook is "BeforeCardPlayed" or "AfterCardPlayed" or "AfterCardPlayedLate";
 
         /// <summary>
         /// The card is the game's random pick from the owner's hand (every way a NextItem over GetPile(PileType.Hand, base.Owner).Cards, filtered
@@ -3180,6 +3191,16 @@ public static class HookReader
                         throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: damage to {values[targetAt]}");
                     return new DamageStep(damaged, amount, props) { NoDealer = noDealer };
                 }
+                // A card's own copy moving itself into its owner's hand (decision #549: CardPileCmd.Add(this, PileType.Hand), Make It So's, Right Hand Hand's,
+                // Whistling Arrows'): the copy the hook runs for (ReturnToHandStep). Another card, another pile or a position given is a gap.
+                case "CardPileCmd.Add" when _kind == ModelKind.Card && values.Count >= 2 && values[0] is NamedValue { Name: "this" }:
+                {
+                    if (values[1] is not ConstantValue toPile || EnumName(_type.Assembly, "PileType", toPile.Value) != "Hand")
+                        throw new Gap(ReaderCapability.CardChanged, $"gap: moves itself to {values[1]}");
+                    if (values.Count > 2 && !values.Skip(2).All(rest => rest is ConstantValue or NullValue))
+                        throw new Gap(ReaderCapability.CardChanged, "gap: moves itself with more than its pile given");
+                    return new ReturnToHandStep();
+                }
                 // A copy of the card played made into its owner's hand (MusicBox's cardPlay.Card.CreateClone(), its keywords applied to the copy first):
                 // a card made, its facts the card played's with those keywords (MakeCopyStep). Any other card made is a gap.
                 case "CardPileCmd.AddGeneratedCardToCombat":
@@ -3926,6 +3947,39 @@ public static class HookReader
         }
 
         /// <summary>
+        /// The keys of its own values its code may change on a copy (decision #549): every one a method of its class (its OnUpgrade, an async method's body)
+        /// names, where that method changes a DynamicVar (UpgradeValueBy, a BaseValue set: any call on a var that isn't a getter). A value none of its code
+        /// changes is every copy's alike, its class's (Make It So's Cards: its OnUpgrade raises its Damage only). Null where a method can't be read.
+        /// </summary>
+        public IReadOnlySet<string>? OwnValuesItsCodeChanges()
+        {
+            const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            var changed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var type in Procs.CardCode.NestedTypes(_type).Prepend(_type))
+                foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
+                {
+                    if (method.IsAbstract || method.Name == "get_CanonicalVars") continue;
+                    List<CodeOp> ops;
+                    try { ops = _read(method); }
+                    catch (Exception) { return null; }
+                    var named = new List<string>();
+                    var changes = false;
+                    for (var i = 0; i < ops.Count; i++)
+                    {
+                        if (ops[i].Member is not { } member || !ops[i].IsCall) continue;
+                        if (member.DeclaringType.EndsWith("DynamicVarSet", StringComparison.Ordinal))
+                        {
+                            if (member.Name == "get_Item") { if (i > 0 && ops[i - 1].Text is { } text) named.Add(text); }
+                            else if (member.Name.StartsWith("get_", StringComparison.Ordinal)) named.Add(KeyOfProperty(member.Name["get_".Length..]));
+                        }
+                        else if ((member.DeclaringType.EndsWith("Var", StringComparison.Ordinal) || member.DeclaringType.Contains("Var`", StringComparison.Ordinal)) && !member.Name.StartsWith("get_", StringComparison.Ordinal)) changes = true;
+                    }
+                    if (changes) changed.UnionWith(named);
+                }
+            return changed;
+        }
+
+        /// <summary>
         /// A card class acts in its owner's hand as their turn ends (its HasTurnEndInHandEffect getter returns true: CombatManager.DoTurnEnd lists the copies in
         /// hand that do, and runs each one's OnTurnEndInHand): true or false where the getter returns a constant, null where it returns anything else or isn't
         /// read (decision #510: whether a copy acts there isn't known, so what it does there isn't followed).
@@ -4360,6 +4414,9 @@ public static class HookReader
                 // A shot's card tested as there (AfterArrowShot's source: a card made the shot).
                 case ParameterValue { Name: "source" } or NamedValue { Name: "source" } when _hook == "AfterArrowShot":
                     return new HookFactValue(HookFact.HookCardThere);
+                // A shot's arrow tested as there (decision #549: Whistling Arrows' arrow != null): the shot had one to shoot.
+                case ParameterValue { Name: "arrow" } or NamedValue { Name: "arrow" } when _hook == "AfterArrowShot":
+                    return new HookFactValue(HookFact.ShotHadArrow);
                 // The damage's card is the play its model bound (its own data's ContainsKey(cardSource): Rupture's, the card in play its BeforeCardPlayed added).
                 case QueryValue { Name: "ContainsKey", Of: { } boundOf, Arguments: [var boundKey] } when Unstored(boundOf) is QueryValue { Of: { } dataOf } && ProgramReader.IsOwnData(dataOf)
                     && IsSourceCard(Unstored(boundKey)) && DamageHooks.Contains(_hook):
@@ -4721,17 +4778,27 @@ public static class HookReader
                 HookValue isThisCard = new HookFactValue(HookFact.SourceIsThisCard);
                 return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
             }
-            // A card's own pile against the hand (Regret's BeforeSideTurnEnd: base.Pile.Type != PileType.Hand): this copy is in its owner's hand. Any other
-            // pile is a gap: the simulator follows a copy by card only in that hand (the cards acting there as the turn ends).
+            // A card's own pile against the hand (Regret's BeforeSideTurnEnd: base.Pile.Type != PileType.Hand): this copy is in its owner's hand; against the
+            // draw, discard, exhaust or play pile (decision #549: Right Hand Hand's and Whistling Arrows' pile.Type == PileType.Discard), this copy is there. Its
+            // copy is the one a run for each copy is for (ReadModel.RunPileCopies; in hand also RunHandCopies). Any other pile is a gap.
             if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card)
                 foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
                 {
                     if (!IsOwnPileType(one) || other is not ConstantValue pile) continue;
-                    if (EnumName(_type.Assembly, "PileType", pile.Value) != "Hand")
-                        throw new Gap(ReaderCapability.CardFacts, $"gap: its copy's pile tested against {EnumName(_type.Assembly, "PileType", pile.Value) ?? pile.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}, which the simulator follows only for its owner's hand");
-                    HookValue inHand = new HookFactValue(HookFact.CopyInHand);
-                    return compare.Op == Comparison.Equal ? inHand : Not(inHand);
+                    var pileName = EnumName(_type.Assembly, "PileType", pile.Value);
+                    HookValue inPile = pileName switch
+                    {
+                        "Hand" => new HookFactValue(HookFact.CopyInHand),
+                        "Draw" or "Discard" or "Exhaust" or "Play" => new HookFactValue(HookFact.CopyPile) { Of = pileName },
+                        _ => throw new Gap(ReaderCapability.CardFacts, $"gap: its copy's pile tested against {pileName ?? pile.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}, which the simulator doesn't follow a copy into"),
+                    };
+                    return compare.Op == Comparison.Equal ? inPile : Not(inPile);
                 }
+            // A card's own pile against null (Right Hand Hand's CardPile? pile = base.Pile; pile != null): a copy the engine runs a hook for is in one of its owner's
+            // piles (decision #549), so it's there.
+            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card
+                && (IsOwnPile(compare.Left) && compare.Right is NullValue || IsOwnPile(compare.Right) && compare.Left is NullValue))
+                return new HookConstant(compare.Op == Comparison.NotEqual ? 1m : 0m);
             if (compare.Left is QueryValue { Name: "GetTypeForAmount", Of: { } typedPower, Arguments: var typeArguments } && IsPowerTold(typedPower) && compare.Right is ConstantValue powerType
                 && compare.Op is Comparison.Equal or Comparison.NotEqual)
             {

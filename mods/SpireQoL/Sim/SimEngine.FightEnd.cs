@@ -18,6 +18,7 @@ public static partial class SimEngine
     internal static readonly IReadOnlyDictionary<string, string> HooksAfterTheFightEnds = new Dictionary<string, string>
     {
         [nameof(SimModel.AfterCardPlayed)] = "Hook.AfterCardPlayed loops over every listener (and its Late) whatever the fight's state",
+        [nameof(SimModel.AfterCardPlayedLate)] = "Hook.AfterCardPlayed loops over every listener for its Late pass too, whatever the fight's state",
         [nameof(SimModel.AfterPlayResolved)] = "not a game hook: the simulator's own, for a tab judged on what the play leaves",
         [nameof(SimModel.BeforePotionUsed)] = "Hook.BeforePotionUsed loops over the run's listeners (RunState.IterateHookListeners) whatever the fight's state",
         [nameof(SimModel.AfterPotionUsed)] = "Hook.AfterPotionUsed loops over the run's listeners (RunState.IterateHookListeners) whatever the fight's state",
@@ -33,6 +34,7 @@ public static partial class SimEngine
     {
         [nameof(SimModel.BeforeCardPlayed)] = new[] { "BeforeCardPlayed" },
         [nameof(SimModel.AfterCardPlayed)] = new[] { "AfterCardPlayed" },
+        [nameof(SimModel.AfterCardPlayedLate)] = new[] { "AfterCardPlayed" },
         [nameof(SimModel.BeforeAttack)] = new[] { "BeforeAttack" },
         [nameof(SimModel.AfterAttack)] = new[] { "AfterAttack" },
         [nameof(SimModel.AfterCardEvent)] = new[] { "AfterCardDrawn", "AfterCardExhausted", "AfterCardDiscarded", "AfterCardGeneratedForCombat", "AfterStarsGained", "AfterShuffle" },

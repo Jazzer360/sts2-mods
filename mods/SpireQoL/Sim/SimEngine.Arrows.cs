@@ -72,6 +72,8 @@ public static partial class SimEngine
             }
             // Its result, for what the card does only when the shot had an arrow (Hobbling Shot's debuffs: ShotHadArrowCondition).
             branch.PlayTests = branch.PlayTests.With(ShotKey, hasArrow ? 1 : 2);
+            // At a dead target nothing is shot (ArrowCmd.ShootArrowAtTarget returns before TryShootArrow): no one is told.
+            if (branch.Enemy(target) is { Alive: false }) return new[] { branch };
             return Hook(branch, nameof(SimModel.AfterArrowShot), (model, owner, copy) => model.AfterArrowShot(copy, owner, shooter));
         });
     }

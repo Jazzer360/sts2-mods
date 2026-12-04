@@ -388,7 +388,7 @@ public class ReadModelParityTests
     {
         nameof(SimModel.ModifyDamageAdditive), nameof(SimModel.ModifyDamageMultiplicative), nameof(SimModel.ModifyDamageMultiplicativeLate),
         nameof(SimModel.ModifyBlockAdditive), nameof(SimModel.ModifyBlockMultiplicative), nameof(SimModel.AfterModifyingBlockAmount),
-        nameof(SimModel.BeforeCardPlayed), nameof(SimModel.AfterCardPlayed), nameof(SimModel.AfterCardEvent), nameof(SimModel.AfterPowerApplied),
+        nameof(SimModel.BeforeCardPlayed), nameof(SimModel.AfterCardPlayed), nameof(SimModel.AfterCardPlayedLate), nameof(SimModel.AfterCardEvent), nameof(SimModel.AfterPowerApplied),
         nameof(SimModel.BeforeSideTurnEndVeryEarly), nameof(SimModel.BeforeSideTurnEndEarly), nameof(SimModel.BeforeSideTurnEnd), nameof(SimModel.AfterSideTurnEnd),
         nameof(SimModel.AfterSideTurnEndLate), nameof(SimModel.ModifyCardPlayCount), nameof(SimModel.AfterModifyingCardPlayCount), nameof(SimModel.ModifyXValue),
         nameof(SimModel.AfterDamageGiven), nameof(SimModel.AfterDamageReceived), nameof(SimModel.AfterDeath), nameof(SimModel.AfterApplied),
@@ -692,6 +692,15 @@ public class ReadModelParityTests
                         return Branches(model.BeforeCardPlayed(state, owner, play).SelectMany(branch => model.AfterCardPlayed(branch, owner, play)).ToList());
                     });
                 }
+                break;
+            case nameof(SimModel.AfterCardPlayedLate):
+                // The play's Late pass (decision #549: a card's own return to its owner's hand), for each play.
+                foreach (var play in Plays(others))
+                    yield return ($"{hook} of {Describe(play)}", (model, state) =>
+                    {
+                        state.CurrentPlay = play;
+                        return Branches(model.AfterCardPlayedLate(state, owner, play));
+                    });
                 break;
             case nameof(SimModel.AfterCardEvent):
                 // Twelve of each event in turn (a counter's count, a once-a-turn flag), each step's outcome compared.

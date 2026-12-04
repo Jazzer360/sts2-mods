@@ -242,6 +242,12 @@ public enum HookName
     /// (SimEngine.XPassesActed) whether it changes that X, and a pass that does acts on that play (its tab).
     /// </summary>
     ModifyXValue,
+    /// <summary>
+    /// Hook.AfterCardPlayed's second pass (AfterCardPlayedLate: CardModel.OnPlayWrapper, after every listener's AfterCardPlayed, for each play), told to
+    /// every listener; its card play the one played (HookArgs.Play). Only cards' own hooks override it (Make It So's and Right Hand Hand's return to
+    /// their owner's hand: decision #549).
+    /// </summary>
+    AfterCardPlayedLate,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>
@@ -333,7 +339,8 @@ public enum HookFact
     EventIsThisCard,
     /// <summary>
     /// A card's own hook (ModelKind.Card): this copy is in its owner's hand (base.Pile.Type == PileType.Hand: Regret's BeforeSideTurnEnd), a copy the engine
-    /// runs the hook for out of the cards that act in that hand as the turn ends (SimPlayer.TurnEndCards: HookArgs.Copy); the only pile a copy is followed in.
+    /// runs the hook for out of the cards that act in that hand as the turn ends (SimPlayer.TurnEndCards: HookArgs.Copy), or out of every copy of its class in
+    /// its owner's piles (decision #549: Make It So's base.Pile.Type != PileType.Hand; ReadModel.RunPileCopies, HookArgs.PileCopy).
     /// </summary>
     CopyInHand,
     /// <summary>
@@ -696,6 +703,14 @@ public enum HookFact
     /// for each copy. A card made at random, or known only by what a pick took, has a class the simulation doesn't follow: unknown.
     /// </summary>
     SourceIsThisCard,
+    /// <summary>
+    /// A card's own hook (ModelKind.Card, decision #549): this copy is in the pile named in Of (base.Pile.Type == PileType.Discard: Right Hand Hand's and
+    /// Whistling Arrows'), a copy the engine runs the hook for out of every copy of its class in its owner's piles (ReadModel.RunPileCopies: HookArgs.PileCopy).
+    /// A copy whose pile the simulation lost track of is unknown.
+    /// </summary>
+    CopyPile,
+    /// <summary>A shot had an arrow to shoot (AfterArrowShot's arrow != null: ArrowCmd.TryShootArrow tells the hook either way, decision #549).</summary>
+    ShotHadArrow,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>
@@ -1251,6 +1266,13 @@ public sealed record ClearAfflictionsStep(SimAffliction Affliction) : HookStep;
 public sealed record ExhaustHandStep : HookStep;
 
 /// <summary>
+/// CardPileCmd.Add(this, PileType.Hand) in a card's own hook (decision #549: Make It So's and Right Hand Hand's AfterCardPlayedLate, Whistling Arrows'
+/// AfterArrowShot): the copy the hook runs for (HookArgs.PileCopy) leaves its pile for its owner's hand, or for their discard pile when the hand is full;
+/// nothing once the fight is ending (SimEngine.CopyToHand).
+/// </summary>
+public sealed record ReturnToHandStep : HookStep;
+
+/// <summary>
 /// CardCmd.ApplyKeyword of the card played (cardPlay.Card), with the keyword named (the game's CardKeyword): it has it for its later plays in
 /// this card play (SimEngine.KeywordCardInPlay, decision #218).
 /// </summary>
@@ -1757,7 +1779,20 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     public static bool ReadsTheCopy(HookProgram program)
     {
         var one = new ModelSpec("", ModelKind.Card, new[] { program });
-        return one.Values().Any(value => value is HookFactValue { Fact: HookFact.CopyInHand or HookFact.OwnPileCount } or HookField) || one.Steps().Any(step => step is StoreFieldStep);
+        return one.Values().Any(value => value is HookFactValue { Fact: HookFact.CopyInHand or HookFact.CopyPile or HookFact.OwnPileCount } or HookField)
+               || one.Steps().Any(step => step is StoreFieldStep or ReturnToHandStep);
+    }
+
+    /// <summary>
+    /// A card's hook whose copy's own facts are only its pile and its move back to its owner's hand (decision #549: Make It So, Right Hand Hand, Whistling
+    /// Arrows): the engine runs it once for every copy of its class in its owner's piles, wherever it is (ReadModel.RunPileCopies), as each copy is a listener
+    /// in the game. One that reads its pile's count or its own fields is followed only in its owner's hand (ReadsTheCopy, ReadModel.RunHandCopies).
+    /// </summary>
+    public static bool FollowedByPile(HookProgram program)
+    {
+        var one = new ModelSpec("", ModelKind.Card, new[] { program });
+        return (one.Values().Any(value => value is HookFactValue { Fact: HookFact.CopyPile }) || one.Steps().Any(step => step is ReturnToHandStep))
+               && !one.Values().Any(value => value is HookFactValue { Fact: HookFact.OwnPileCount } or HookField) && !one.Steps().Any(step => step is StoreFieldStep);
     }
 
     /// <summary>

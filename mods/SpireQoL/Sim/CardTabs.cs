@@ -85,6 +85,23 @@ public sealed class CardTabs
     public static bool AlreadySetOff(SimModel model, SimState start, SimOutcome endingNow, int owner) =>
         model.JudgedOnOutcome && model.OutcomeTab(start, endingNow, owner) == null;
 
+    /// <summary>
+    /// The card classes of yours a play brings back to your hand by their own hooks (decision #549: SimKeys.Returned in its log, SimEngine.CopyToHand), each
+    /// where every outcome at some aim brings one back (a return tab is plain: a play that wins the fight, or a random kill that ends it, brings none back);
+    /// aimed where not every aim does. In the order of their names.
+    /// </summary>
+    public static IEnumerable<(string Card, bool Aimed)> Returned(SimOutcome[] outcomes)
+    {
+        var keys = outcomes.SelectMany(outcome => outcome.PlayFiredAny.Items).Select(entry => entry.Name)
+            .Where(name => name.StartsWith(SimKeys.ReturnedPrefix, StringComparison.Ordinal) && !name.Contains('@')).Distinct().Order(StringComparer.Ordinal).ToList();
+        foreach (var key in keys)
+        {
+            var at = outcomes.Select(outcome => outcome.PlayFiredEvery.Has(key)).ToArray();
+            if (!at.Any(fires => fires)) continue;
+            yield return (key[SimKeys.ReturnedPrefix.Length..], at.Length > 1 && !at.All(fires => fires));
+        }
+    }
+
     /// <summary>A warning only some outcomes set off shows its chance (the Chances setting, decision #159).</summary>
     public bool Chances { get; set; }
 

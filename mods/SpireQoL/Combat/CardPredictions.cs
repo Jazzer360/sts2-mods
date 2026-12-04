@@ -386,10 +386,13 @@ public sealed class CardPredictions
         if (prepared.F.OutcomeByAim is { Count: > 0 } byAim && byAim.Values.Any(outcome => outcome.PlayFiredEvery.Has(nameof(NoDrawPower)))
             && _me.Creature.GetPower<NoDrawPower>() is { } noDraw)
             list.Add(new TabSpec("proc:" + nameof(NoDrawPower), GameIcons.Power(noDraw)));
-        // Cards this play brings back to your hand (Make It So, Right Hand Hand, Whistling Arrows): plain, one per card name,
-        // with the returning card as the icon.
-        foreach (var back in prepared.F.CardsBack.GroupBy(otherCard => otherCard.GetType().Name))
-            list.Add(new TabSpec("return:" + back.Key, Icon: null, Card: back.First()));
+        // Cards of yours this play brings back to your hand by their own hooks (decision #549: Make It So, Right Hand Hand, Whistling Arrows, read from their
+        // code), from its simulation's log: plain, one per card class, where every outcome at some aim brings one back (the aim marker where not every aim
+        // does), the returning card as the icon.
+        if (prepared.F.OutcomeByAim is { Count: > 0 } returnsByAim)
+            foreach (var (returned, aimed) in CardTabs.Returned(returnsByAim.Values.ToArray()))
+                if (_me.PlayerCombatState?.AllCards.FirstOrDefault(other => other.GetType().Name == returned) is { } returning)
+                    list.Add(new TabSpec(SimKeys.ReturnedPrefix + returned, Icon: null, Card: returning, Aimed: aimed));
         // Free Attack, Free Skill, Free Power: the energy this play saves (or "?" when you couldn't know the cost); crossed when
         // the card already costs 0 or is X-cost, so playing it throws the free card away.
         foreach (var use in FreeCards.Uses(card, _me, _start?.State))

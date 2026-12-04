@@ -159,9 +159,6 @@ internal static class CardCoverage
         ["DrumOfBattle.AfterCardExhausted"] = "its energy as it's exhausted: the engine's own rule (CardEnergy.Rules: WhenExhausted, from your hand by another play or its own exhaust under Corruption; how many times, CardEnergy.ExhaustTimesOf)",
         ["HowlFromBeyond.AfterAutoPostPlayPhaseEntered"] = "each copy in its owner's exhaust pile plays itself as their turn ends: the engine's own rule (SimPlayer.ExhaustAutoPlays, SimEngine.AutoPostPlay)",
         ["IAmInvincible.AfterAutoPostPlayPhaseEntered"] = "plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile)",
-        ["MakeItSo.AfterCardPlayedLate"] = "back to your hand on every third Skill of yours this turn: the engine's own rule (Procs.ReturnToHand: its return tab and your hand size after)",
-        ["RightHandHand.AfterCardPlayedLate"] = "back to your hand from your discard pile on a card of yours whose energy value is 2 or more: the engine's own rule (Procs.ReturnToHand)",
-        ["WhistlingArrows.AfterArrowShot"] = "back to your hand from your discard pile when you shoot an arrow: the engine's own rule (Procs.ReturnToHand)",
     };
 
     private const string OwnCostAsItJoins = "its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow";
@@ -322,10 +319,6 @@ internal static class CardCoverage
             issues.Add("creates cards (not counted: created-card procs)");
         if (Procs.Programs.MadeCards.Summary(card).Unread || upgraded != null && Procs.Programs.MadeCards.Summary(upgraded).Unread)
             issues.Add("creates cards in a count its program's evaluator can't read (counted as one: created-card procs)");
-        // A card whose hooks (not its play) move a card (itself: Make It So, Right Hand Hand...) to a pile: it comes back to
-        // your hand on something you do, which only ReturnToHand models (the return tabs, your hand size after).
-        if (HookCalls(card.GetType()).Contains("CardPileCmd.Add") && !ReturnToHand.Modelled.Contains(name) && !ReturnToHand.NextTurn.Contains(name))
-            issues.Add("moves a card from its own hooks (comes back to your hand? not counted: return tabs, hand size)");
         // A card that reads a hit's overkill: to deal it again to the other enemies (Rain Shot, Omnislice: damage, lethal), or as block or
         // Stretch from what its attack dealt (Fisticuffs, Blossom Shot), each read from the command its code gives it to.
         if (Calls("DamageResult", "get_OverkillDamage") && !Procs.Programs.CardEffects.OverkillReadsFollowed(card.GetType()))

@@ -29,9 +29,6 @@ public sealed class CardPrediction
     /// <summary>Auto-played by an open hand choice (Decisions, Decisions): no energy is spent.</summary>
     public bool AutoPlayed { get; init; }
 
-    /// <summary>Cards outside your hand this play brings back (Make It So, Right Hand Hand, Whistling Arrows: ReturnToHand): their tabs.</summary>
-    public IReadOnlyList<CardModel> CardsBack { get; init; } = Array.Empty<CardModel>();
-
     /// <summary>
     /// The most cards it can transform when you choose how many (Guards: 0 or more, its pick's selector): not simulated (how many is your
     /// later decision), so the play check's created-card budget allows up to this many more. 0 for any other card.
@@ -117,7 +114,6 @@ public sealed class CardPrediction
         Energy = CardPlays.EnergyOf(card),
         Stars = CardPlays.StarsOf(card),
         AutoPlayed = CardPlays.ChoiceAutoPlayed(card),
-        CardsBack = ReturnToHand.Back(card, me, plays),
         ChosenTransformsAtMost = Procs.Programs.BoardCounts.TransformsChosen(card)
             ? Procs.Programs.BoardCounts.TransformCount(card, Sts2State.Hand(me).Where(other => !ReferenceEquals(other, card)).ToList(), Sts2State.DrawPileCount(me)) : 0,
         // A card aimed at a random enemy whose every attack its code aims itself at the least-HP enemy (Memento Mori: decision #320) rolls nothing.
@@ -168,7 +164,6 @@ public sealed class CardPrediction
     internal CardPrediction Then(CardPrediction next) => new()
     {
         Card = Card, Plays = Plays, Energy = Energy, Stars = Stars, AutoPlayed = AutoPlayed,
-        CardsBack = CardsBack.Concat(next.CardsBack).ToList(),
         ChosenTransformsAtMost = ChosenTransformsAtMost + next.ChosenTransformsAtMost,
         Sim = next.Sim, Drawn = next.Drawn, OutcomeByAim = next.OutcomeByAim, DeathByAim = next.DeathByAim,
         FiresEveryByAim = next.FiresEveryByAim, FiresAnyByAim = next.FiresAnyByAim, FlashUnknown = next.FlashUnknown.Count == 0 ? FlashUnknown : FlashUnknown.Count == 0 ? next.FlashUnknown : FlashUnknown.Union(next.FlashUnknown).ToList(),

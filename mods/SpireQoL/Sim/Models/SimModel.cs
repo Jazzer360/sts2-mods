@@ -563,6 +563,11 @@ public abstract class SimModel
     public virtual IEnumerable<SimState> BeforeCardPlayed(SimState state, int owner, SimCardPlay play) => One(state);
     public virtual IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play) => One(state);
     /// <summary>
+    /// Hook.AfterCardPlayed's second pass (AfterCardPlayedLate: every listener's, after every listener's AfterCardPlayed, for each play of a card play):
+    /// only cards' own hooks override it (decision #549: Make It So's and Right Hand Hand's return to their owner's hand).
+    /// </summary>
+    public virtual IEnumerable<SimState> AfterCardPlayedLate(SimState state, int owner, SimCardPlay play) => One(state);
+    /// <summary>
     /// Not a game hook: once a play has fully resolved (every AfterCardPlayed, whatever their order, and what follows the play), for a
     /// tab judged on what the play leaves rather than on a moment inside it (Pael's Tears: the energy left). <paramref name="player"/>:
     /// who played it.

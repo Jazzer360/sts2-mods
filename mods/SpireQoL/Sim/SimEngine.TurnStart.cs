@@ -98,6 +98,7 @@ public static partial class SimEngine
             player.FadingCleared();
             player.Stampede = player.Simpleton = 0;
             player.AutoHand = player.UnplayableHand = null;
+            HandCopiesGo(player, SimCopyPile.Unknown);
         }
         YourTurnStartGaps(state);
     }

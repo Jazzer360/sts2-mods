@@ -33200,6 +33200,105 @@
     "Copies": "EachApplication"
   },
   {
+    "Name": "MakeItSo",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayedLate",
+        "Steps": [
+          {
+            "$kind": "ReturnToHandStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCardPlayedLate\u003Ed__4.MoveNext:002A",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PlayIsOwners"
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCardPlayedLate\u003Ed__4.MoveNext:0042",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Equal",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CardType"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 2
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayedLate\u003Ed__4.MoveNext:0055",
+                  "Test": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CopyInHand"
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayedLate\u003Ed__4.MoveNext:008F",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "Remainder",
+                      "Left": {
+                        "$kind": "HookHistory",
+                        "Query": {
+                          "Kind": "CardPlayFinished",
+                          "Scope": "ThisTurn",
+                          "Whose": "Owner",
+                          "Details": "None",
+                          "CardType": "Skill",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
+                        },
+                        "Any": false
+                      },
+                      "Right": {
+                        "$kind": "HookVar",
+                        "Key": "Cards",
+                        "Canonical": 3
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "ManglePower",
     "Kind": "Power",
     "Hooks": [
@@ -51444,6 +51543,106 @@
               "Test": {
                 "$kind": "HookFactValue",
                 "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "RightHandHand",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayedLate",
+        "Steps": [
+          {
+            "$kind": "ReturnToHandStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayedLate\u003Ed__10.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayedLate\u003Ed__10.MoveNext:0054",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "GreaterOrEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardEnergy"
+                    },
+                    "Right": {
+                      "$kind": "HookVar",
+                      "Key": "Energy",
+                      "Canonical": 2
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayedLate\u003Ed__10.MoveNext:0073",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardPlayedLate\u003Ed__10.MoveNext:002A",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "PlayIsOwners"
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardPlayedLate\u003Ed__10.MoveNext:0054",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "GreaterOrEqual",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardEnergy"
+                          },
+                          "Right": {
+                            "$kind": "HookVar",
+                            "Key": "Energy",
+                            "Canonical": 2
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterCardPlayedLate\u003Ed__10.MoveNext:0071:value",
+                      "Test": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CopyPile",
+                          "Of": "Discard"
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -77516,6 +77715,54 @@
             }
           ]
         }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "WhistlingArrows",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterArrowShot",
+        "Steps": [
+          {
+            "$kind": "ReturnToHandStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterArrowShot\u003Ed__8.MoveNext:001D",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterArrowShot\u003Ed__8.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "ShotHadArrow"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterArrowShot\u003Ed__8.MoveNext:003D",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CopyPile",
+                  "Of": "Discard"
+                }
+              }
+            }
+          }
+        ]
       }
     ],
     "HelpsOwner": false
