@@ -252,7 +252,14 @@ public static partial class SimEngine
     public static int CalcDamage(SimState state, decimal baseDamage, DamageCtx damage, CapturedTerms? captured = null) => CalcDamage(state, baseDamage, damage, captured, modifiers: null);
 
     /// <param name="modifiers">Gets the modelled sources whose term changed the amount (the game's modifiers list), when given.</param>
-    public static int CalcDamage(SimState state, decimal baseDamage, DamageCtx damage, CapturedTerms? captured, List<(SimModel Model, int Owner)>? modifiers)
+    public static int CalcDamage(SimState state, decimal baseDamage, DamageCtx damage, CapturedTerms? captured, List<(SimModel Model, int Owner)>? modifiers) =>
+        (int)ModifyDamage(state, baseDamage, damage, captured, modifiers);
+
+    /// <summary>
+    /// Hook.ModifyDamage's own value, before anything casts it: Max(0, the amount) as a decimal. A hit's damage is its int cast (CalcDamage); the
+    /// preview of a poison tick sums these and casts once (PoisonPreview).
+    /// </summary>
+    internal static decimal ModifyDamage(SimState state, decimal baseDamage, DamageCtx damage, CapturedTerms? captured, List<(SimModel Model, int Owner)>? modifiers)
     {
         var terms = captured ?? CapturedTerms.None;
         var num = baseDamage;
@@ -269,7 +276,7 @@ public static partial class SimEngine
         (SimModel, int)? capper = null;
         foreach (var (model, owner) in listeners) { var term = model.ModifyDamageCap(state, owner, damage); if (term < cap) { cap = term; capper = (model, owner); } }
         if (num > cap) { num = cap; if (capper is { } capping) modifiers?.Add(capping); }
-        return Math.Max(0, (int)num);
+        return Math.Max(0m, num);
     }
 
     /// <summary>

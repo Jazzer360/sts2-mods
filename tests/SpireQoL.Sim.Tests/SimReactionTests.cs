@@ -30,7 +30,7 @@ public class SimReactionTests
         state.You.Envenom = 2;
         var after = AfterPlay(state, Strike(target: 1, damage: 4, hits: 3)); // 4 blocked (block 5 → 1), then 3 through, 4 through
         Assert.Equal(4, after.Enemy(id: 1)!.PoisonStacks);
-        Assert.Equal(4, after.Enemy(id: 1)!.Poison);
+        Assert.Equal(4, SimEngine.PoisonPreview(after, creature: 1));
     }
 
     [Fact]
@@ -57,11 +57,13 @@ public class SimReactionTests
     [Fact]
     public void PoisonWithSeveralTicksAddsTheStacksOfEachTick()
     {
-        // PoisonPower.CalculateTotalDamageNextTurn: min(stacks, triggers) ticks of stacks, stacks-1, ...
-        var enemy = new SimEnemy { Id = 1, Hp = 50, PoisonStacks = 3, PoisonTriggers = 2, Poison = 5 };
-        enemy.AddPoison(stacks: 2);
-        Assert.Equal(5, enemy.PoisonStacks);
-        Assert.Equal(9, enemy.Poison); // 5 + 4
+        // PoisonPower.CalculateTotalDamageNextTurn: min(stacks, triggers) ticks of stacks, stacks-1, ... (Accelerant 1: two triggers)
+        var state = new SimState { Enemies = { new SimEnemy { Id = 1, Hp = 50, PoisonStacks = 3 } } };
+        state.You.Powers = state.You.Powers.With(PowerId.Accelerant, amount: 1);
+        Assert.Equal(5, SimEngine.PoisonPreview(state, creature: 1)); // 3 + 2
+        state.Enemies[0].AddPoison(stacks: 2);
+        Assert.Equal(5, state.Enemies[0].PoisonStacks);
+        Assert.Equal(9, SimEngine.PoisonPreview(state, creature: 1)); // 5 + 4
     }
 
     [Fact]

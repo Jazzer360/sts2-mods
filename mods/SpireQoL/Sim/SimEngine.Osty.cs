@@ -194,8 +194,7 @@ public static partial class SimEngine
     /// <summary>
     /// A card calling a power's own command on each hittable enemy that has it, one after another (Outbreak: PoisonPower.Trigger on each enemy's
     /// poison), as the power's code runs it (ReadModel.RunCommand, decision #210), the deaths it causes handled after each. A power whose command
-    /// isn't read makes the simulation unknown. The game's preview of an enemy's next poison tick (PoisonPower.CalculateTotalDamageNextTurn, the
-    /// play check's) follows the stacks the command spent.
+    /// isn't read makes the simulation unknown.
     /// </summary>
     private static IEnumerable<SimState> RunModelCommand(SimState state, string power, string method)
     {
@@ -209,11 +208,9 @@ public static partial class SimEngine
         foreach (var enemyId in state.Targetable.Select(enemy => enemy.Id).ToList())
             states = Then(states.ToList(), branch =>
             {
-                if (branch.Enemy(enemyId) is not { Alive: true } enemy || !PowersOf(branch, enemyId).Has(id)) return new[] { branch };
-                var before = enemy.PoisonStacks;
+                if (branch.Enemy(enemyId) is not { Alive: true } || !PowersOf(branch, enemyId).Has(id)) return new[] { branch };
                 return Then(model.RunCommand(method, branch, enemyId).ToList(), after =>
                 {
-                    if (after.Enemy(enemyId) is { } poisoned && poisoned.PoisonStacks != before) after.MutableEnemy(enemyId)!.FollowPoisonPreview(before);
                     AllyDeaths(after);
                     return DrainPending(after);
                 });
@@ -221,12 +218,44 @@ public static partial class SimEngine
         return states;
     }
 
-    /// <summary>A poison tick's damage before modifiers: the stacks, then one less, for min(stacks, triggers) hits.</summary>
-    internal static int PoisonTick(int stacks, int triggers)
+    /// <summary>
+    /// The game's preview of a creature's next poison tick (PoisonPower.CalculateTotalDamageNextTurn, what the play check holds the state after a play to):
+    /// for each of its TriggerCount ticks (Min(stacks, 1 + its living opponents' Accelerant)), Hook.ModifyDamage of the stacks less the ticks before it,
+    /// on it from no dealer, Unblockable and Unpowered, from no card; their decimals summed, then cast once. Its Poison power's amount on the state as
+    /// it stands, so whatever added or took stacks is followed; none on a dead enemy, whose Poison went with its powers (Creature.RemoveAllPowersAfterDeath:
+    /// the simulator keeps a dead enemy's powers for what reads them later), nor on a revived one, whose powers went as it came back.
+    /// </summary>
+    internal static int PoisonPreview(SimState state, int creature)
     {
-        var sum = 0;
-        for (var i = 0; i < Math.Min(stacks, Math.Max(1, triggers)); i++) sum += stacks - i;
-        return sum;
+        if (Who.IsEnemy(creature) && state.Enemy(creature) is not { Alive: true }) return 0;
+        var stacks = PowersOf(state, creature)[PowerId.Poison];
+        if (stacks <= 0) return 0;
+        var ticks = Math.Min(stacks, 1 + OpponentsPowerAmount(state, creature, PowerId.Accelerant));
+        var damage = new DamageCtx(Dealer: null, creature, SimProps.Unblockable | SimProps.Unpowered, Card: null, Play: null);
+        var total = 0m;
+        for (var i = 0; i < ticks; i++) total += ModifyDamage(state, stacks - i, damage, captured: null, modifiers: null);
+        return (int)total;
+    }
+
+    /// <summary>
+    /// A power summed over a creature's living opponents (Sum(Where(CombatState.GetOpponentsOf(owner), c =&gt; c.IsAlive), a =&gt; a.GetPowerAmount&lt;T&gt;())):
+    /// the living players and their living pets for an enemy, the living enemies for a player or a pet.
+    /// </summary>
+    internal static int OpponentsPowerAmount(SimState state, int creature, PowerId power)
+    {
+        var total = 0;
+        if (Who.IsEnemy(creature))
+            foreach (var id in state.PlayerIds)
+            {
+                var player = state.Player(id)!;
+                if (player is { Hp: > 0, Died: false }) total += player.Powers[power];
+                if (player.OstyHp > 0) total += player.OstyPowers[power];
+                if (player.WuppyHp > 0) total += player.WuppyPowers[power];
+            }
+        else
+            foreach (var enemy in state.Enemies)
+                if (enemy.Alive) total += enemy.Powers[power];
+        return total;
     }
 
     private static void RunExecute(BranchSet branches, ExecuteAction ex) => branches.Do(branch =>

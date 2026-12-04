@@ -65,6 +65,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Expose taking its target's Artifact is read from the game's code as any card taking a power off its target (nothing shown changes).
 
 #### Fixed
+- The check of a play against the game works out each enemy's next poison tick as the game does, each tick through its damage modifiers: poisoning an Intangible enemy (each tick 1) no longer reports a mismatch (nothing shown changes).
 - An Ethereal Burn, Decay, Infection, Toxic, Wither, Regret, Bad Luck or Beckon in your hand (Sculpting Strike's pick, a Hexed one) burns you as your turn ends before its exhaust sets off Feel No Pain, Charon's Ashes or Forgotten Soul, as in the game: Incoming Damage no longer counts that block against it.
 - Intent Forecast: Aeonglass's next Increasing Intensity after the one it makes this turn shows its Strength without a number, where it showed this turn's amount: each one gives one more than the last.
 - A card a game update adds that acts in your hand as your turn ends, whose effect there the mod doesn't read, makes the predictions with it in your piles `?` (reported once) where it would have counted for nothing. No card today: every one is read from the game's code but Doubt, Shame and Debt, which stay unfollowed.

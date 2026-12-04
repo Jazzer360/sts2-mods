@@ -170,8 +170,11 @@ public sealed class SimEnemy
     /// </summary>
     public bool? DeathSetsOffFatal { get => _deathSetsOffFatal; set => _deathSetsOffFatal = Written(value); }
     private bool? _deathSetsOffFatal = true;
-    /// <summary>Damage of its poison tick at the start of its turn.</summary>
-    public int Poison { get => Read(_poison); set => _poison = Written(value); }
+    /// <summary>
+    /// The game's preview of its next poison tick as the board was read (PoisonPower.CalculateTotalDamageNextTurn), what the play check holds the
+    /// simulator's own (SimEngine.PoisonPreview, worked out from the state) to. The simulator never changes it.
+    /// </summary>
+    public int Poison { get => _poison; set => _poison = Written(value); }
     private int _poison;
     /// <summary>Barricade, its power: whether its block is kept between turns is its ShouldClearBlock's, read from its code (SimEngine.ClearsBlock).</summary>
     [JsonIgnore] public bool Barricade { get => Powers.Has(PowerId.Barricade); set => Set(PowerId.Barricade, value ? 1 : 0); }
@@ -252,11 +255,9 @@ public sealed class SimEnemy
 
     /// <summary>
     /// Its Poison's stacks: the power (PoisonPower, read from its code: it ticks as the enemies' turn starts), in its place among its powers.
-    /// Poison above is the game's preview of their next tick, PoisonTriggers how many times they tick as read (Accelerant), for the preview.
+    /// Poison above is the game's preview of their next tick as read; the simulator's is SimEngine.PoisonPreview.
     /// </summary>
     [JsonIgnore] public int PoisonStacks { get => Powers[PowerId.Poison]; set => Set(PowerId.Poison, value); }
-    public int PoisonTriggers { get => _poisonTriggers; set => _poisonTriggers = Written(value); }
-    private int _poisonTriggers = 1;
 
     // Reactions to your card plays (block it gains during your turn; decompile v0.111.0).
     /// <summary>Curl Up: block it gains after a card whose attack damaged it (once; the power goes).</summary>
@@ -377,29 +378,10 @@ public sealed class SimEnemy
     public bool KeptDead { get => Read(_keptDead); set => _keptDead = Written(value); }
     private bool _keptDead;
 
-    /// <summary>
-    /// Adds poison stacks and raises the tick damage by what they add: each tick deals the stacks left,
-    /// for min(stacks, triggers) ticks (PoisonPower.CalculateTotalDamageNextTurn, without damage modifiers).
-    /// </summary>
+    /// <summary>Adds poison stacks (a board built for a test or a generated fight).</summary>
     public void AddPoison(int stacks)
     {
-        if (stacks <= 0) return;
-        RaisePoisonPreview(stacks);
-        PoisonStacks += stacks;
-    }
-
-    /// <summary>The preview of its next tick (Poison) lowered by what the stacks it had (<paramref name="before"/>) dealt more than its stacks now.</summary>
-    internal void FollowPoisonPreview(int before)
-    {
-        if (PoisonStacks == before) return;
-        Poison = Math.Max(0, Poison - (SimEngine.PoisonTick(before, PoisonTriggers) - SimEngine.PoisonTick(PoisonStacks, PoisonTriggers)));
-    }
-
-    /// <summary>The preview of its next tick (Poison) raised by what <paramref name="stacks"/> more stacks add, before they land.</summary>
-    internal void RaisePoisonPreview(int stacks)
-    {
-        if (stacks <= 0) return;
-        Poison += SimEngine.PoisonTick(PoisonStacks + stacks, PoisonTriggers) - SimEngine.PoisonTick(PoisonStacks, PoisonTriggers);
+        if (stacks > 0) PoisonStacks += stacks;
     }
 
     /// <summary>Its HP when your end of turn is over (before its turn), for the outcome audit.</summary>
@@ -512,7 +494,7 @@ public sealed class SimEnemy
     /// <summary>For branch keys (KeyOf): every number that can differ between branches of one run.</summary>
     private void Hash(ref BranchKey key)
     {
-        key.Add(Id); key.Add(Hp); key.Add(Block); key.Add(UnblockedInstances); key.Add(Poison); key.Add(DiedBeforeActing ? 1 : 0);
+        key.Add(Id); key.Add(Hp); key.Add(Block); key.Add(UnblockedInstances); key.Add(DiedBeforeActing ? 1 : 0);
         key.Add(Stunned ? 1 : 0); key.Add(IntendsToAttack ? 1 : 0); key.Add(BlockBroken ? 1 : 0); key.Add(KilledByItsPower ? 1 : 0);
         key.Add(MoveBlock); key.Add(Revived ? 1 : 0); key.Add(RevivedBeforeActing ? 1 : 0);
         key.Add(TurnEndBlock); key.Add(TurnEndBlockBroken ? 1 : 0);

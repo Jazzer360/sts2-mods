@@ -1513,19 +1513,6 @@ public static partial class SimEngine
         landed = amount;
         // The game's log has it now (PowerReceivedEntry: the power, who applied it), before its hooks (decision #191).
         if (state.History.Count > 0) Record(state, new HistoryEvent(HistoryKind.PowerReceived, applier) { Power = power });
-        // The game's preview of an enemy's next poison tick (PoisonPower.CalculateTotalDamageNextTurn, read by the adapter: the play check
-        // compares it) follows the stacks landing; the stacks are the power's entry, landing below as any power's.
-        if (target >= 0 && power == PowerId.Poison) state.MutableEnemy(target)?.RaisePoisonPreview(amount);
-        // Accelerant on any player: every enemy's poison preview ticks that many more times (PoisonPower.TriggerCount sums every living
-        // player's; the tick itself reads it from the board as it runs).
-        if (Who.IsPlayer(target) && power == PowerId.Accelerant)
-            for (var i = 0; i < state.Enemies.Count; i++)
-            {
-                var enemy = state.MutableEnemyAt(i);
-                var more = enemy.PoisonTriggers + amount;
-                enemy.Poison += PoisonTick(enemy.PoisonStacks, more) - PoisonTick(enemy.PoisonStacks, enemy.PoisonTriggers);
-                enemy.PoisonTriggers = more;
-            }
         var had = powers.Has(power);
         var powerModel = SimModels.Get(power.Name);
         var after = powers.Add(power, amount);

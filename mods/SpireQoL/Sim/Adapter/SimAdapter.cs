@@ -34,16 +34,6 @@ public static partial class SimAdapter
         PowerId.Simpleton.Name,
     };
 
-    /// <summary>
-    /// How many times an enemy's poison ticks: 1 plus the Accelerant of every living opponent of it, so every player's
-    /// (PoisonPower.TriggerCount). Not capped at its stacks, as the game's count is: stacks added later tick that many times.
-    /// </summary>
-    private static int PoisonTriggers(Creature enemy, ICombatState combat)
-    {
-        try { return 1 + combat.GetOpponentsOf(enemy).Where(creature => creature.IsAlive).Sum(creature => creature.GetPowerAmount<AccelerantPower>()); }
-        catch { return 1; }
-    }
-
 
 
     /// <summary>
@@ -193,7 +183,6 @@ public static partial class SimAdapter
                 Hittable = creature.IsAlive && creature.IsHittable,
                 Stunned = creature.IsStunned,
                 Poison = SafeInt(() => creature.GetPower<PoisonPower>()?.CalculateTotalDamageNextTurn() ?? 0),
-                PoisonTriggers = PoisonTriggers(creature, combat),
                 IntendsToAttack = creature.IsAlive && SafeBool(() => creature.Monster?.IntendsToAttack == true),
             };
             // Every power, with the numbers its model keeps (Curl Up, Sneaky, Skittish, Thorns, Burrowed, Asleep, Slumber, Flutter,

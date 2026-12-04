@@ -6,14 +6,13 @@ namespace SpireQoL.Sim.Tests;
 /// <summary>
 /// Outbreak setting off every enemy's poison during the play (Outbreak.OnPlay: PoisonPower.Trigger on each, run from PoisonPower's own code:
 /// ModelCommandAction, decision #210), and Accelerant's extra ticks: PoisonPower.TriggerCount is 1 + every living player's Accelerant, at most
-/// the stacks (decompile v0.113.1). The board has the Accelerant the adapter reads the trigger count from (SimEnemy.PoisonTriggers, the preview's).
+/// the stacks (decompile v0.113.1). The preview of the next tick (SimEngine.PoisonPreview) is worked out from the state: its stacks and the living players' Accelerant.
 /// </summary>
 public class PoisonTriggerTests
 {
-    private static SimEnemy Poisoned(int id, int hp, int stacks, int triggers = 1)
+    private static SimEnemy Poisoned(int id, int hp, int stacks)
     {
         var enemy = Enemy(id, hp);
-        enemy.PoisonTriggers = triggers;
         enemy.AddPoison(stacks);
         return enemy;
     }
@@ -36,24 +35,24 @@ public class PoisonTriggerTests
         var after = After(state, Outbreak(poison: 9)).Single();
         Assert.Equal(new[] { 21, 28, 35 }, after.Enemies.Select(enemy => enemy.Hp));
         Assert.Equal(new[] { 11, 15, 11 }, after.Enemies.Select(enemy => enemy.PoisonStacks));
-        Assert.Equal(new[] { 11, 15, 11 }, after.Enemies.Select(enemy => enemy.Poison)); // the next tick
+        Assert.Equal(new[] { 11, 15, 11 }, after.Enemies.Select(enemy => SimEngine.PoisonPreview(after, enemy.Id))); // the next tick
     }
 
     [Fact]
     public void AccelerantTicksItMoreTimesEvenOnAnUnpoisonedEnemy()
     {
         // Accelerant 2 (from any players): 3 ticks per trigger. A fresh 9 poison hits 9, 8, 7 and leaves 6.
-        var state = WithAccelerant(new SimState { Enemies = { Poisoned(id: 0, hp: 50, stacks: 0, triggers: 3) } }, triggers: 3);
+        var state = WithAccelerant(new SimState { Enemies = { Poisoned(id: 0, hp: 50, stacks: 0) } }, triggers: 3);
         var after = After(state, Outbreak(poison: 9)).Single();
         Assert.Equal(26, after.Enemy(id: 0)!.Hp);
         Assert.Equal(6, after.Enemy(id: 0)!.PoisonStacks);
-        Assert.Equal(6 + 5 + 4, after.Enemy(id: 0)!.Poison);
+        Assert.Equal(6 + 5 + 4, SimEngine.PoisonPreview(after, creature: 0));
     }
 
     [Fact]
     public void TicksStopAtTheStacksAndAtDeath()
     {
-        var state = WithAccelerant(new SimState { Enemies = { Poisoned(id: 0, hp: 50, stacks: 0, triggers: 5), Poisoned(id: 1, hp: 3, stacks: 0, triggers: 5) } }, triggers: 5);
+        var state = WithAccelerant(new SimState { Enemies = { Poisoned(id: 0, hp: 50, stacks: 0), Poisoned(id: 1, hp: 3, stacks: 0) } }, triggers: 5);
         var after = After(state, Outbreak(poison: 2)).Single();
         Assert.Equal(47, after.Enemy(id: 0)!.Hp); // 2 + 1: two stacks, two ticks
         Assert.Equal(0, after.Enemy(id: 0)!.PoisonStacks);
@@ -66,9 +65,37 @@ public class PoisonTriggerTests
         // Your Accelerant (or a teammate's) raises every enemy's trigger count: poison 5 ticks 5 + 4 with 1 Accelerant.
         var state = new SimState { Enemies = { Poisoned(id: 0, hp: 50, stacks: 5), Poisoned(id: 1, hp: 50, stacks: 0) } };
         var after = After(state, Play(Card("Accelerant", SimCardType.Power), target: Who.None, plays: 1, new ApplyPowerAction(PowerId.Accelerant, Amount: 1) { To = ApplyPowerAction.Where.You })).Single();
-        Assert.Equal(9, after.Enemy(id: 0)!.Poison);
-        Assert.Equal(2, after.Enemy(id: 1)!.PoisonTriggers);
+        Assert.Equal(9, SimEngine.PoisonPreview(after, creature: 0));
+        Assert.Equal(0, SimEngine.PoisonPreview(after, creature: 1)); // no stacks, no tick
+        after.MutableEnemy(id: 1)!.AddPoison(stacks: 3);
+        Assert.Equal(3 + 2, SimEngine.PoisonPreview(after, creature: 1)); // stacks it gets later tick twice too
         Assert.Equal(1, after.You.Powers[PowerId.Accelerant]);
+    }
+
+    [Fact]
+    public void ThePreviewRunsEachTickThroughTheDamageModifiers()
+    {
+        // CalculateTotalDamageNextTurn runs Hook.ModifyDamage on each tick (no dealer, Unblockable | Unpowered): Intangible caps each at 1, so 6 stacks
+        // ticking 3 times preview 1 + 1 + 1, not 6 + 5 + 4; a play adding stacks leaves it there. Vulnerable is only on powered attacks: no change.
+        var state = WithAccelerant(new SimState { Enemies = { Poisoned(id: 0, hp: 50, stacks: 6) } }, triggers: 3);
+        Assert.Equal(6 + 5 + 4, SimEngine.PoisonPreview(state, creature: 0));
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Vulnerable, amount: 2);
+        Assert.Equal(6 + 5 + 4, SimEngine.PoisonPreview(state, creature: 0));
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Intangible, amount: 1);
+        Assert.Equal(3, SimEngine.PoisonPreview(state, creature: 0));
+        var after = After(state, Play(Card("Deadly Poison", SimCardType.Skill), target: 0, plays: 1, new ApplyPowerAction(PowerId.Poison, Amount: 5) { Debuff = true })).Single();
+        Assert.Equal(11, after.Enemy(id: 0)!.PoisonStacks);
+        Assert.Equal(3, SimEngine.PoisonPreview(after, creature: 0));
+    }
+
+    [Fact]
+    public void ADeadEnemyHasNoPreview()
+    {
+        // Its powers go at its death (Creature.RemoveAllPowersAfterDeath), its Poison with them.
+        var state = new SimState { Enemies = { Poisoned(id: 0, hp: 5, stacks: 4) } };
+        var after = After(state, Play(Card("Strike", SimCardType.Attack), target: 0, plays: 1, Attack(baseDamage: 6))).Single();
+        Assert.False(after.Enemy(id: 0)!.Alive);
+        Assert.Equal(0, SimEngine.PoisonPreview(after, creature: 0));
     }
 
     [Fact]

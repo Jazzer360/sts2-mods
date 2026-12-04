@@ -3667,25 +3667,7 @@ public sealed class ReadModel : SimModel
             {
                 // GetOpponentsOf(owner) where alive: the living players and their living pets for an enemy, the living enemies for a player.
                 var power = new PowerId(named!);
-                return (in HookArgs args) =>
-                {
-                    var state = args.State;
-                    var total = 0;
-                    if (Who.IsEnemy(args.Owner))
-                    {
-                        foreach (var id in state.PlayerIds)
-                        {
-                            var player = state.Player(id)!;
-                            if (player is { Hp: > 0, Died: false }) total += player.Powers[power];
-                            if (player.OstyHp > 0) total += player.OstyPowers[power];
-                            if (player.WuppyHp > 0) total += player.WuppyPowers[power];
-                        }
-                    }
-                    else
-                        foreach (var enemy in state.Enemies)
-                            if (enemy.Alive) total += enemy.Powers[power];
-                    return total;
-                };
+                return (in HookArgs args) => SimEngine.OpponentsPowerAmount(args.State, args.Owner, power);
             }
             case HookFact.ApplierIsOwner: return (in HookArgs args) => args.Applier == args.Owner ? 1m : 0m;
             case HookFact.PowerIs: return (in HookArgs args) => args.Power.Name == named ? 1m : 0m;

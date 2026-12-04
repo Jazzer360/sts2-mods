@@ -125,7 +125,7 @@ public class SimOstyAttackTests
         var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
         state.You.Envenom = 2;
         SimEngine.ApplyPlayTo(state, Poke(target: 1, damage: 6, byOsty: true), out var branches, out _);
-        Assert.All(branches, branch => Assert.Equal(0, branch.Enemy(id: 1)!.Poison));
+        Assert.All(branches, branch => Assert.Equal(0, SimEngine.PoisonPreview(branch, creature: 1)));
     }
 
     [Fact]
