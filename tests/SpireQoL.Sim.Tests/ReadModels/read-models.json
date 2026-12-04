@@ -47459,7 +47459,72 @@
           }
         ]
       }
-    ]
+    ],
+    "Numbers": {
+      "CalculateTotalDamageNextTurn": {
+        "$kind": "HookSum",
+        "Before": {
+          "$kind": "HookConstant",
+          "Value": 0
+        },
+        "From": {
+          "$kind": "HookConstant",
+          "Value": 0
+        },
+        "Below": {
+          "$kind": "HookMath",
+          "Operation": "Min",
+          "Left": {
+            "$kind": "HookFactValue",
+            "Fact": "Amount"
+          },
+          "Right": {
+            "$kind": "HookMath",
+            "Operation": "Min",
+            "Left": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Right": {
+              "$kind": "HookMath",
+              "Operation": "Add",
+              "Left": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Right": {
+                "$kind": "HookFactValue",
+                "Fact": "OpponentsPowerAmount",
+                "Of": "AccelerantPower"
+              }
+            }
+          }
+        },
+        "Term": {
+          "$kind": "HookModifiedDamage",
+          "Target": {
+            "Who": "Owner",
+            "PetOwner": false
+          },
+          "Amount": {
+            "$kind": "HookMath",
+            "Operation": "Subtract",
+            "Left": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Right": {
+              "$kind": "HookFactValue",
+              "Fact": "LoopRound"
+            }
+          },
+          "Props": {
+            "$kind": "HookConstant",
+            "Value": 6
+          }
+        }
+      }
+    }
   },
   {
     "Name": "PollinousCore",

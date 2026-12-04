@@ -35,7 +35,7 @@ public class PoisonTriggerTests
         var after = After(state, Outbreak(poison: 9)).Single();
         Assert.Equal(new[] { 21, 28, 35 }, after.Enemies.Select(enemy => enemy.Hp));
         Assert.Equal(new[] { 11, 15, 11 }, after.Enemies.Select(enemy => enemy.PoisonStacks));
-        Assert.Equal(new[] { 11, 15, 11 }, after.Enemies.Select(enemy => SimEngine.PoisonPreview(after, enemy.Id))); // the next tick
+        Assert.Equal(new int?[] { 11, 15, 11 }, after.Enemies.Select(enemy => SimEngine.PoisonPreview(after, enemy.Id))); // the next tick
     }
 
     [Fact]

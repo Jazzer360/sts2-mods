@@ -332,6 +332,7 @@ public static class HookReader
             Copies = kind == ModelKind.Power ? reader.Copies() : PowerCopies.One,
             Commands = commands.Count > 0 ? commands : null,
             Tests = kind == ModelKind.Power ? reader.OwnQuestions() : null,
+            Numbers = kind == ModelKind.Power ? reader.OwnNumbers() : null,
         };
         // Nothing else gives it a tab, and its damage term changing a damage is it acting (decision #247: Conqueror on a Sovereign Blade's hit).
         if (spec.Tab == null && outcome == null && payouts.Count == 0 && TermActsOf(inTheTurn)) spec = spec with { Tab = TabKind.Trigger, TermActs = true };
@@ -1439,6 +1440,22 @@ public static class HookReader
             {
                 _hook = method.Name;
                 try { read[method.Name] = Pruned(TestWays(ProgramReader.ReadReturnedWays(_type, method, _read))); }
+                catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException) { }
+            }
+            return read.Count > 0 ? read : null;
+        }
+
+        /// <summary>
+        /// Its own whole numbers another class's code asks of it (ModelSpec.Numbers, decision #562: PoisonPower.CalculateTotalDamageNextTurn), each the value
+        /// its code returns; one that doesn't read is left out (nothing asks it then: the caller's own reading says what it can't follow).
+        /// </summary>
+        public IReadOnlyDictionary<string, HookValue>? OwnNumbers()
+        {
+            var read = new SortedDictionary<string, HookValue>(StringComparer.Ordinal);
+            foreach (var method in Numbers(_type))
+            {
+                _hook = method.Name;
+                try { read[method.Name] = Pruned(Ways(ProgramReader.ReadReturnedWays(_type, method, _read))); }
                 catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException) { }
             }
             return read.Count > 0 ? read : null;
@@ -5214,6 +5231,17 @@ public static class HookReader
                 // A power summed over the owner's living opponents (Sum(Where(GetOpponentsOf(base.Owner), c => c.IsAlive), a => a.GetPowerAmount<T>())).
                 case QueryValue { Type: "Enumerable", Name: "Sum", Arguments: [var opponents, LambdaValue each] } when LivingOpponents(opponents) && PowerAmountOf(each) is { } summed:
                     return new HookFactValue(HookFact.OpponentsPowerAmount) { Of = PowerClass(summed) };
+                // A sum a counter loop works out (decision #562: PoisonPower.CalculateTotalDamageNextTurn): its term for each round, the round's counter
+                // HookFact.LoopRound.
+                case LoopSumValue loopSum:
+                    return new HookSum(Value(loopSum.Before), Value(loopSum.From), Value(loopSum.Below), Value(loopSum.Term));
+                case ParameterValue { Name: LoopSumValue.RoundName }:
+                    return new HookFactValue(HookFact.LoopRound);
+                // Hook.ModifyDamage(runState, combatState, target, null, amount, props, null, null, ModifyDamageHookType.All, CardPreviewMode.None, out _) as a
+                // value (decision #562: a poison tick's preview): the amount through the damage pipeline on the target, from no dealer and no card.
+                case QueryValue { Type: "Hook", Name: "ModifyDamage", Arguments: [_, _, var damaged, NullValue, var amount, var props, NullValue, NullValue, ConstantValue hookType, ConstantValue previewMode, _] }
+                    when hookType.Value == GameEnum("ModifyDamageHookType", "All") && previewMode.Value == GameEnum("CardPreviewMode", "None") && CreatureOf(damaged) is { } damagedCreature:
+                    return new HookModifiedDamage(damagedCreature, Value(amount), Value(props));
                 // x-- and x++ on a decimal (Panache's DynamicVars["CardsLeft"].BaseValue--).
                 case QueryValue { Type: "Decimal", Name: "op_Decrement" or "op_Increment", Arguments: [var stepped] } step:
                     return new HookMath(step.Name == "op_Decrement" ? HookOperation.Subtract : HookOperation.Add, Value(stepped), new HookConstant(1m));
@@ -6142,6 +6170,15 @@ public static class HookReader
         /// <summary>A question of a power class's own (one of its <see cref="Questions"/>: DoomPower.IsOwnerDoomed).</summary>
         private bool IsPowerQuestion(string power, string question) =>
             _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType && Questions(powerType).Any(method => method.Name == question);
+
+        /// <summary>The value of the game's enum <paramref name="enumName"/>'s member <paramref name="member"/>, read from the game's types; null where it has none.</summary>
+        private long? GameEnum(string enumName, string member) =>
+            _type.Assembly.GetTypes().FirstOrDefault(type => type.IsEnum && type.Name == enumName)?.GetField(member)?.GetRawConstantValue() is { } raw
+                ? Convert.ToInt64(raw, System.Globalization.CultureInfo.InvariantCulture) : null;
+
+        /// <summary>A power's own public whole-number methods with no parameters another class can ask (ModelSpec.Numbers: PoisonPower.CalculateTotalDamageNextTurn).</summary>
+        internal static IEnumerable<MethodInfo> Numbers(Type type) => type.GetMethods(Declared)
+            .Where(method => method.IsPublic && !method.IsStatic && !method.IsVirtual && !method.IsSpecialName && method.GetParameters().Length == 0 && method.ReturnType.Name == "Int32");
 
         /// <summary>
         /// A class's own questions another class's code may ask of it: its instance methods that take nothing and give a true-or-false, not a hook (not

@@ -494,6 +494,8 @@ public enum HookFact
     /// a =&gt; a.GetPowerAmount&lt;T&gt;()): PoisonPower.TriggerCount's Accelerant): the living players for an enemy, the living enemies for a player.
     /// </summary>
     OpponentsPowerAmount,
+    /// <summary>The round's counter of the counter loop whose sum is being worked out (HookSum, decision #562: PoisonPower's tick i).</summary>
+    LoopRound,
     /// <summary>The card a damage or block comes from is the class named in Of (`cardSource is SovereignBlade`: Conqueror's).</summary>
     SourceCardIs,
     /// <summary>The card a damage or block comes from has the tag named in Of (`cardSource.Tags.Contains(CardTag.Shiv)`: Phantom Blades', decision #491).</summary>
@@ -877,6 +879,18 @@ public sealed record HookCount(HookItems Over, HookValue? Where) : HookValue;
 /// (HookFact.CreatureId's), Who.None when none does.
 /// </summary>
 public sealed record HookFirst(HookItems Over, HookValue? Where) : HookValue;
+
+/// <summary>
+/// A sum a counter loop works out (decision #562: PoisonPower.CalculateTotalDamageNextTurn's num += Hook.ModifyDamage(...) for each tick): <see cref="Before"/>
+/// plus <see cref="Term"/> for each round, the round's counter (HookFact.LoopRound) going from <see cref="From"/> up by one while it's below <see cref="Below"/>.
+/// </summary>
+public sealed record HookSum(HookValue Before, HookValue From, HookValue Below, HookValue Term) : HookValue;
+
+/// <summary>
+/// An amount through the damage pipeline on a creature (Hook.ModifyDamage as a value, decision #562: PoisonPower's preview of a tick), from no dealer and no
+/// card: every listener's additive, multiplicative, late and cap terms, then Max(0, the amount), as a decimal (SimEngine.ModifyDamage).
+/// </summary>
+public sealed record HookModifiedDamage(HookCreature Target, HookValue Amount, HookValue Props) : HookValue;
 
 /// <summary>Not: 1 when the value is 0.</summary>
 public sealed record HookNot(HookValue Inner) : HookValue;
@@ -1631,6 +1645,14 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, HookValue>? Tests { get; init; }
 
+    /// <summary>
+    /// Its own whole numbers another class's code asks of it (a power's parameterless method giving an int: PoisonPower.CalculateTotalDamageNextTurn, the
+    /// game's preview of its next ticks that the health bar shows and the play check holds the state to), each read from its code as a value for its owner,
+    /// made a whole number as the method returns it (C#'s (int) of a decimal: toward 0) where it's asked (ReadModel.Number, decision #562). Null: none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, HookValue>? Numbers { get; init; }
+
     /// <summary>An orb's kind (the engine's name for its class, OrbKind); null for a power or a relic.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public OrbKind? Orb { get; init; }
@@ -1722,6 +1744,8 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         HookOrbValue orbValue => new[] { value }.Concat(ValuesIn(orbValue.Base)),
         HookCount count => new[] { value }.Concat(ValuesIn(count.Where)),
         HookFirst first => new[] { value }.Concat(ValuesIn(first.Where)),
+        HookSum sum => new[] { value }.Concat(ValuesIn(sum.Before)).Concat(ValuesIn(sum.From)).Concat(ValuesIn(sum.Below)).Concat(ValuesIn(sum.Term)),
+        HookModifiedDamage damage => new[] { value }.Concat(ValuesIn(damage.Amount)).Concat(ValuesIn(damage.Props)),
         _ => new[] { value },
     };
 
@@ -1764,6 +1788,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             .Concat((Commands ?? Array.Empty<CommandProgram>()).SelectMany(command => command.Steps.SelectMany(OfStep)))
             .Concat((OrbValues ?? new Dictionary<string, HookValue>()).Values.SelectMany(Inside))
             .Concat((Tests ?? new Dictionary<string, HookValue>()).Values.SelectMany(Inside))
+            .Concat((Numbers ?? new Dictionary<string, HookValue>()).Values.SelectMany(Inside))
             .Concat((Payouts ?? Array.Empty<Payout>()).SelectMany(payout => Inside(payout.Condition).Concat(Inside(payout.AtTheTurnsEnd))
                 .Concat(Inside(payout.Amount))));
     }

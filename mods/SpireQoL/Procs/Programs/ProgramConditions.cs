@@ -306,6 +306,35 @@ public sealed record FieldsSetValue(ProgramValue Of, IReadOnlyList<(string Field
     public override string ToString() => $"{Of} with {string.Join(", ", Fields.Select(set => $"{set.Field} = {set.Value}"))}";
 }
 
+/// <summary>
+/// A sum a counter loop works out (decision #562: decimal num = 0; for (int i = 0; i &lt; n; i++) num += X(i): PoisonPower.CalculateTotalDamageNextTurn):
+/// what the local held before the loop (<paramref name="Before"/>) plus <paramref name="Term"/> for each round, the counter going from
+/// <paramref name="From"/> up by one while it's below <paramref name="Below"/> (no round where it starts there or above), read in the term as
+/// <see cref="Round"/>.
+/// </summary>
+public sealed record LoopSumValue(ProgramValue Before, ProgramValue From, ProgramValue Below, ProgramValue Term) : ProgramValue
+{
+    /// <summary>The name the round's counter is read under in the term: no name the game's code can have.</summary>
+    public const string RoundName = "<the round's counter>";
+
+    /// <summary>The round's counter, as the term reads it.</summary>
+    public static readonly ParameterValue Round = new(RoundName);
+
+    public override IEnumerable<ProgramValue> Parts()
+    {
+        yield return this;
+        foreach (var part in Before.Parts()) yield return part;
+        foreach (var part in From.Parts()) yield return part;
+        foreach (var part in Below.Parts()) yield return part;
+        foreach (var part in Term.Parts()) yield return part;
+    }
+
+    public override ProgramValue Map(Func<ProgramValue, ProgramValue?> replace) =>
+        replace(this) ?? this with { Before = Before.Map(replace), From = From.Map(replace), Below = Below.Map(replace), Term = Term.Map(replace) };
+
+    public override string ToString() => $"{Before} + Sum(round from {From} below {Below}: {Term})";
+}
+
 /// <summary>Something the reader couldn't follow, named by what it saw.</summary>
 public sealed record UnknownValue(string Text) : ProgramValue
 {

@@ -219,23 +219,21 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The game's preview of a creature's next poison tick (PoisonPower.CalculateTotalDamageNextTurn, what the play check holds the state after a play to):
-    /// for each of its TriggerCount ticks (Min(stacks, 1 + its living opponents' Accelerant)), Hook.ModifyDamage of the stacks less the ticks before it,
-    /// on it from no dealer, Unblockable and Unpowered, from no card; their decimals summed, then cast once. Its Poison power's amount on the state as
-    /// it stands, so whatever added or took stacks is followed; none on a dead enemy, whose Poison went with its powers (Creature.RemoveAllPowersAfterDeath:
-    /// the simulator keeps a dead enemy's powers for what reads them later), nor on a revived one, whose powers went as it came back.
+    /// The game's preview of a creature's next poison tick (`GetPower&lt;PoisonPower&gt;()?.CalculateTotalDamageNextTurn() ?? 0`, what the play check holds the
+    /// state after a play to): read from its code by Poison's read model (decision #562: ModelSpec.Numbers, a sum over TriggerCount's ticks of
+    /// Hook.ModifyDamage through the engine's damage pipeline, cast once), on the state as it stands. None without the power, nor on a dead enemy, whose
+    /// Poison went with its powers (Creature.RemoveAllPowersAfterDeath: the simulator keeps a dead enemy's powers for what reads them later), nor on a revived
+    /// one, whose powers went as it came back. Null where its code wasn't read (a game update): no number to hold the game's to.
     /// </summary>
-    internal static int PoisonPreview(SimState state, int creature)
+    internal static int? PoisonPreview(SimState state, int creature)
     {
         if (Who.IsEnemy(creature) && state.Enemy(creature) is not { Alive: true }) return 0;
-        var stacks = PowersOf(state, creature)[PowerId.Poison];
-        if (stacks <= 0) return 0;
-        var ticks = Math.Min(stacks, 1 + OpponentsPowerAmount(state, creature, PowerId.Accelerant));
-        var damage = new DamageCtx(Dealer: null, creature, SimProps.Unblockable | SimProps.Unpowered, Card: null, Play: null);
-        var total = 0m;
-        for (var i = 0; i < ticks; i++) total += ModifyDamage(state, stacks - i, damage, captured: null, modifiers: null);
-        return (int)total;
+        if (PowersOf(state, creature)[PowerId.Poison] <= 0) return 0;
+        return SimModels.Get(PowerId.Poison.Name) is ReadModel poison ? poison.Number(PoisonPreviewMethod, state, creature) : null;
     }
+
+    /// <summary>The method of PoisonPower whose number the preview is (NHealthBar shows it).</summary>
+    internal const string PoisonPreviewMethod = "CalculateTotalDamageNextTurn";
 
     /// <summary>
     /// A power summed over a creature's living opponents (Sum(Where(CombatState.GetOpponentsOf(owner), c =&gt; c.IsAlive), a =&gt; a.GetPowerAmount&lt;T&gt;())):

@@ -100,6 +100,8 @@ internal readonly struct HookArgs
     public decimal[]? Locals { get; init; }
     /// <summary>Asked of the players' next turn (a payout there: decision #239): the turn number is the next one.</summary>
     public bool NextTurn { get; init; }
+    /// <summary>The round of the counter loop whose sum is being worked out (HookSum's term: HookFact.LoopRound, decision #562).</summary>
+    public int Round { get; init; }
 
     /// <summary>The same hook on another branch (its answers so far its own).</summary>
     public HookArgs On(SimState branch) => this with { State = branch, Asked = (int[]?)Asked?.Clone(), Taken = (int[]?)Taken?.Clone(), Locals = (decimal[]?)Locals?.Clone() };
@@ -386,6 +388,7 @@ public sealed class ReadModel : SimModel
         }
         _perCopyPileHooks = spec.Hooks.Where(program => _perCopyPile[(int)program.Hook]).Select(program => SimHookOf(program.Hook)).ToArray();
         foreach (var (question, test) in spec.Tests ?? new Dictionary<string, HookValue>()) _tests[question] = Compile(test);
+        foreach (var (method, number) in spec.Numbers ?? new Dictionary<string, HookValue>()) _numbers[method] = Compile(number);
         foreach (var command in spec.Commands ?? Array.Empty<CommandProgram>())
         {
             var one = new ModelSpec(spec.Name, spec.Kind, new[] { new HookProgram(HookName.OwnCommand, command.Steps) });
@@ -527,6 +530,9 @@ public sealed class ReadModel : SimModel
 
     /// <summary>Its own questions read from its code (ModelSpec.Tests), each compiled for its owner.</summary>
     private readonly Dictionary<string, Evaluate> _tests = new(StringComparer.Ordinal);
+
+    /// <summary>Its own whole numbers read from its code (ModelSpec.Numbers), each compiled for its owner.</summary>
+    private readonly Dictionary<string, Evaluate> _numbers = new(StringComparer.Ordinal);
 
     /// <summary>It has this command of its own read (PoisonPower's Trigger).</summary>
     public bool HasCommand(string method) => _commands.ContainsKey(method);
@@ -1126,6 +1132,13 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public bool? Answers(string question, SimState state, int owner) =>
         _tests.TryGetValue(question, out var test) ? test(new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay }) != 0m : null;
+
+    /// <summary>
+    /// Its own whole number (ModelSpec.Numbers: PoisonPower.CalculateTotalDamageNextTurn) for a creature that has it, on the state given, made a whole number as
+    /// the method returns it (C#'s (int) of a decimal, toward 0: decision #562); null for a method its code wasn't read for.
+    /// </summary>
+    public int? Number(string method, SimState state, int owner) =>
+        _numbers.TryGetValue(method, out var number) ? (int)number(new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay }) : null;
 
     /// <summary>
     /// Its tab judged on how the turn ends, by what its AfterDeath waits on (ModelSpec.Outcome): an enemy's own death or an ally's, a warning on a
@@ -3426,6 +3439,34 @@ public sealed class ReadModel : SimModel
                 var name = property.Property;
                 return (in HookArgs args) => OrbOf(in args) is { } orb ? OrbProperty(orb, name) : 0m;
             }
+            case HookSum sum:
+            {
+                // A counter loop's sum (decision #562): the term for each round, the round's counter HookFact.LoopRound.
+                var before = Compile(sum.Before);
+                var from = Compile(sum.From);
+                var below = Compile(sum.Below);
+                var term = Compile(sum.Term);
+                return (in HookArgs args) =>
+                {
+                    var total = before(in args);
+                    var end = below(in args);
+                    for (var round = from(in args); round < end; round++)
+                    {
+                        var roundArgs = args with { Round = (int)round };
+                        total += term(in roundArgs);
+                    }
+                    return total;
+                };
+            }
+            case HookModifiedDamage modified:
+            {
+                // Hook.ModifyDamage as a value (decision #562): the amount through the damage pipeline on the target, from no dealer and no card.
+                var target = modified.Target;
+                var amount = Compile(modified.Amount);
+                var props = Compile(modified.Props);
+                return (in HookArgs args) => SimEngine.ModifyDamage(args.State, amount(in args),
+                    new DamageCtx(Dealer: null, CreatureOf(in args, target), (SimProps)(int)props(in args), Card: null, Play: null), captured: null, modifiers: null);
+            }
             case HookOrbValue orbValue:
             {
                 // OrbModel.ModifyOrbValue: Hook.ModifyOrbValue on the value, every listener's term in turn.
@@ -3762,6 +3803,7 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) => SimEngine.OpponentsPowerAmount(args.State, args.Owner, power);
             }
             case HookFact.ApplierIsOwner: return (in HookArgs args) => args.Applier == args.Owner ? 1m : 0m;
+            case HookFact.LoopRound: return (in HookArgs args) => args.Round;
             case HookFact.PowerIs: return (in HookArgs args) => args.Power.Name == named ? 1m : 0m;
             case HookFact.PowerIsThis:
             {

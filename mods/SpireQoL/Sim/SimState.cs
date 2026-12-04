@@ -172,7 +172,7 @@ public sealed class SimEnemy
     private bool? _deathSetsOffFatal = true;
     /// <summary>
     /// The game's preview of its next poison tick as the board was read (PoisonPower.CalculateTotalDamageNextTurn), what the play check holds the
-    /// simulator's own (SimEngine.PoisonPreview, worked out from the state) to. The simulator never changes it.
+    /// simulator's own (SimEngine.PoisonPreview, worked out from the state by Poison's code: decision #562) to. The simulator never changes it.
     /// </summary>
     public int Poison { get => _poison; set => _poison = Written(value); }
     private int _poison;

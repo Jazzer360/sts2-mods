@@ -304,9 +304,10 @@ public sealed partial class ProcAudit
             if (simEnemy.Hp <= 0 || enemy.Hp <= 0) continue;
             if (enemy.Block != simEnemy.Block) differences.Add($"{what} enemy block: {name} predicted {enemy.Block}, actual {simEnemy.Block}");
             // The game's preview of its next poison tick (PoisonPower.CalculateTotalDamageNextTurn, read from the game's board) against the simulator's,
-            // worked out from the predicted state through its damage pipeline (decision #558).
+            // worked out from the predicted state by Poison's read model, read from its code (decisions #558, #562). None where its code wasn't read: a game
+            // update that leaves Poison unread makes every simulation it's in unknown (ModelSpec.Unread), reported there.
             var poison = SimEngine.PoisonPreview(pred, id);
-            if (poison != simEnemy.Poison) differences.Add($"{what} enemy poison: {name} predicted {poison}, actual {simEnemy.Poison}");
+            if (poison is { } preview && preview != simEnemy.Poison) differences.Add($"{what} enemy poison: {name} predicted {poison}, actual {simEnemy.Poison}");
             // FlutterPower.AfterDamageReceived: one stack per powered hit that gets through (no flash until it stuns).
             if (enemy.Flutter != simEnemy.Flutter) differences.Add($"{what} enemy Flutter: {name} predicted {enemy.Flutter}, actual {simEnemy.Flutter}");
             if (enemy.Stunned != simEnemy.Stunned) differences.Add($"{what} enemy stunned: {name} predicted {(enemy.Stunned ? "stunned" : "not stunned")}, actual {(simEnemy.Stunned ? "stunned" : "not stunned")}");

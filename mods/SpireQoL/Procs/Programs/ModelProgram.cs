@@ -1840,6 +1840,11 @@ public static class ProgramReader
         /// <summary>The condition each instruction is reached on (null: never reached).</summary>
         private ProgramCondition?[] _reached = Array.Empty<ProgramCondition?>();
         private readonly Dictionary<int, ProgramCondition?> _loopEntries = new();
+        /// <summary>
+        /// The counter loop whose round's term is being read (LoopSum): its counter's slot, read before the round's own increment as the round's counter
+        /// (LoopSumValue.Round); null outside such a read.
+        /// </summary>
+        private (int Start, int Increment, int Slot)? _round;
         /// <summary>The method read (names its literals' places and its parameters).</summary>
         private readonly System.Reflection.MethodBase? _method;
         private readonly string _site;
@@ -2532,6 +2537,11 @@ public static class ProgramReader
                 if (!name.StartsWith("ldloca", StringComparison.Ordinal) && at >= 2 && Ops[at - 1].OpCode == OpCodes.Initobj && Ops[at - 1].Member is { Name: "Nullable`1" }
                     && Ops[at - 2].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal) && Ops[at - 2].Slot == instruction.Slot && !_jumpsTo.ContainsKey(at - 1) && !_jumpsTo.ContainsKey(at))
                     return (NullValue.Instance, at - 2);
+                // The counter of the loop whose round is being read, before the round adds to it: the round's own (decision #562).
+                if (_round is { } round && instruction.Slot == round.Slot && round.Start <= at && at < round.Increment && !name.StartsWith("ldloca", StringComparison.Ordinal))
+                    return (LoopSumValue.Round, at);
+                // A sum a counter loop before the read adds up (decision #562): its value, not the add's last round.
+                if (instruction.Slot is { } sumSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && LoopSum(sumSlot, at, depth) is { } sum) return (sum, at);
                 if (instruction.Slot is { } slot && StoredOnce(slot) is { } store && ReadBack(store, depth + 1) is { Start: >= 0 } stored)
                     // A name (the card itself, kept in a local by the state machine) is the same wherever it's read; anything else is as it
                     // was where it was stored. One stored just before it's read (stloc x; ldloca x: a nullable's GetValueOrDefault) is a temporary
@@ -3080,6 +3090,73 @@ public static class ProgramReader
             ProgramValue count = new QueryValue("Enumerable", "Count", null, new ProgramValue[] { items, new LambdaValue("each", test) }, "Int32");
             if (added != 1) count = new ArithmeticValue("mul", count, new ConstantValue(added));
             return (before is StoredValue stored ? stored.Value : before) is ConstantValue { Value: 0 } ? count : new ArithmeticValue("add", before, count);
+        }
+
+        /// <summary>
+        /// A local a counter loop before the read at <paramref name="loadAt"/> adds to (decision #562: decimal num = 0; for (int i = 0; i &lt; n; i++)
+        /// num += X(i), PoisonPower.CalculateTotalDamageNextTurn): what it held before the loop plus X for each round, the round's counter read in X as
+        /// LoopSumValue.Round. The loop is a for: its entry jumps over the body to its test at the bottom, which compares its counter (a local, from a start,
+        /// up by one each round: Counter) below a bound (blt) or up to it (ble). The local's one store in the loop is made on every round, in no loop inside
+        /// it, of an add whose other side reads the local itself; nothing stores it between the loop and the read; the loop is inside no other. Null for
+        /// anything else: the reader's other readings go on (decision #422's count over a foreach's items among them).
+        /// </summary>
+        private ProgramValue? LoopSum(int slot, int loadAt, int depth)
+        {
+            bool IsStore(int index) => Ops[index].Slot == slot && Ops[index].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal);
+            foreach (var (start, end) in _loopEnds)
+            {
+                if (loadAt <= end) continue;
+                var inside = Enumerable.Range(start, end - start + 1).Where(IsStore).ToList();
+                if (inside.Count == 0) continue;
+                if (inside is not [var store] || Enumerable.Range(end + 1, loadAt - end - 1).Any(IsStore)) return null;
+                if (_loopEnds.Any(other => other.Key != start && (other.Key <= start && end <= other.Value || start < other.Key && other.Key <= store && store <= other.Value))) return null;
+                if (store >= _reached.Length || _reached[store] is not { } reached || LoopEntry(start) is not { } entry || !reached.Without(entry).IsAlways) return null;
+                var adding = Ops[store - 1];
+                if (!(adding.OpCode == OpCodes.Add || adding.IsCall && adding.Member is { Name: "op_Addition", ParameterCount: 2 })) return null;
+                if (CodeDecoder.Producer(Ops, store - 1, depth: 1, stop: at => _noise[at]) is not { } accumulated || !ReadsWhatIsStored(accumulated, store)) return null;
+                // A for: its entry jumps over the body to the test at the bottom (a loop that may go round no times).
+                if (start == 0 || Ops[start - 1].OpCode.FlowControl != FlowControl.Branch || Ops[start - 1].Targets.Count != 1) return null;
+                var test = IndexOf(Ops[start - 1].Targets[0]);
+                if (test <= start || test > end) return null;
+                var jump = Ops[end].OpCode.Name!;
+                var upTo = jump.StartsWith("ble", StringComparison.Ordinal);
+                if (!upTo && !jump.StartsWith("blt", StringComparison.Ordinal)) return null;
+                if (Counter(start, end) is not { Step: ConstantValue { Value: 1 }, Start: var from } || from is UnknownValue) return null;
+                if (CodeDecoder.Producer(Ops, end, depth: 1, stop: at => _noise[at]) is not { } counterLoad || !Ops[counterLoad].OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal)
+                    || Ops[counterLoad].Slot is not { } counterSlot)
+                    return null;
+                var increment = Enumerable.Range(start, end - start + 1).First(index => Ops[index].Slot == counterSlot && Ops[index].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal));
+                var bound = ReadBack(end, depth + 1);
+                if (bound.Start < 0) return null;
+                var before = LastStored(IsStore, start - 1, depth + 1) switch
+                {
+                    StoredValue stored => stored.Value,
+                    { } value => value,
+                    null => DefaultBefore(slot, start) ? new ConstantValue(0) : null,
+                };
+                if (before == null) return null;
+                var outer = _round;
+                _round = (start, increment, counterSlot);
+                ProgramValue term;
+                try
+                {
+                    term = ReadBack(store - 1, depth + 1).Value;
+                }
+                finally
+                {
+                    _round = outer;
+                }
+                return new LoopSumValue(before, from, upTo ? new ArithmeticValue("add", bound.Value, new ConstantValue(1)) : bound.Value, term);
+            }
+            return null;
+        }
+
+        /// <summary>The local in <paramref name="slot"/> is set to its type's default before <paramref name="before"/> (ldloca slot; initobj T: decimal num = default).</summary>
+        private bool DefaultBefore(int slot, int before)
+        {
+            for (var i = 1; i < before; i++)
+                if (Ops[i].OpCode == OpCodes.Initobj && Ops[i - 1].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal) && Ops[i - 1].Slot == slot) return true;
+            return false;
         }
 
         /// <summary>
