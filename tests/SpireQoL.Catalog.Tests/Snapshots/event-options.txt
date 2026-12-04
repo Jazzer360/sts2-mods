@@ -125,7 +125,7 @@ Orobas.RelicOption.OnChosen [RadiantPearl]: RelicGain RelicCmd.Obtain(-1)
 Orobas.RelicOption.OnChosen [SandCastle]: RelicGain RelicCmd.Obtain(-1); UpgradeCard CardCmd.Upgrade via SandCastle
 Orobas.RelicOption.OnChosen [SeaGlass]: RelicGain RelicCmd.Obtain(-1); CardToDeck CardPileCmd.Add via SeaGlass; other: CardSelectCmd.FromSimpleGridForRewards
 Orobas.RelicOption.OnChosen [PrismaticGem]: RelicGain RelicCmd.Obtain(-1)
-Orobas.RelicOption.OnChosen [TouchOfOrobas]: RelicGain RelicCmd.Obtain(-1); other: RelicCmd.Replace
+Orobas.RelicOption.OnChosen [TouchOfOrobas]: RelicGain RelicCmd.Obtain(-1); RelicGain, RelicLoss RelicCmd.Replace via TouchOfOrobas
 Orobas.RelicOption.OnChosen [ArchaicTooth]: RelicGain RelicCmd.Obtain(-1); UpgradeCard CardCmd.Upgrade via ArchaicTooth if TranscendenceUpgrades.TryGetValue(FirstOrDefault(this.Owner.Deck.Cards, c => TranscendenceUpgrades.ContainsKey(c.Id))...; EnchantCard CardCmd.Enchant(FirstOrDefault(this.Owner.Deck.Cards, c => TranscendenceUpgrades.ContainsKey(c.Id)).Enchantment.MutableClone().Amount) via ArchaicTooth if TranscendenceUpgrades.TryGetValue(FirstOrDefault(this.Owner.Deck.Cards, c => TranscendenceUpgrades.ContainsKey(c.Id))...; CurseToDeck create Doubt via ArchaicTooth if not TranscendenceUpgrades.TryGetValue(FirstOrDefault(this.Owner.Deck.Cards, c => TranscendenceUpgrades.ContainsKey(c....; CardToDeck, CardRemoval CardCmd.Transform via ArchaicTooth
 Pael.RelicOption.OnChosen [PaelsClaw]: RelicGain RelicCmd.Obtain(-1); EnchantCard CardCmd.Enchant(Decimal.One) via PaelsClaw if Enchantment<Goopy>().CanEnchant(each)
 Pael.RelicOption.OnChosen [PaelsTooth]: RelicGain RelicCmd.Obtain(-1); CardRemoval CardSelectCmd.FromDeckForRemoval via PaelsTooth; CardRemoval CardPileCmd.RemoveFromDeck via PaelsTooth
@@ -354,7 +354,7 @@ relic SneckoEye: other: PowerCmd.Apply
 relic Storybook: CardToDeck CardPileCmd.Add
 relic Strawberry: Heal, MaxHpGain CreatureCmd.GainMaxHp(MaxHp)
 relic TanxsWhistle: CardToDeck CardPileCmd.Add
-relic TouchOfOrobas: other: RelicCmd.Replace
+relic TouchOfOrobas: RelicGain, RelicLoss RelicCmd.Replace
 relic ToyBox: RelicGain RelicCmd.Obtain(-1) via reward RelicReward; ? obtains a reward's relic via reward RelicReward; other: RewardsCmd.OfferCustom
 relic TriBoomerang: EnchantCard CardSelectCmd.FromDeckForEnchantment; EnchantCard CardCmd.Enchant(Decimal.One)
 relic WarPaint: UpgradeCard CardCmd.Upgrade

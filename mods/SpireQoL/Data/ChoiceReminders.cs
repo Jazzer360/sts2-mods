@@ -71,8 +71,9 @@ public static class ChoiceEffects
         new(ChoiceEffect.GoldLoss, AgainstYou: true, new[] { "PlayerCmd.LoseGold" }),
         new(ChoiceEffect.PotionLoss, AgainstYou: true, new[] { "PotionCmd.Discard" }),
         new(ChoiceEffect.CardRemoval, AgainstYou: true, new[] { "CardCmd.Transform*", "CardPileCmd.RemoveFromDeck", "CardSelectCmd.FromDeckForRemoval" }),
-        new(ChoiceEffect.RelicGain, AgainstYou: false, new[] { "RelicCmd.Obtain*" }),
-        new(ChoiceEffect.RelicLoss, AgainstYou: true, new[] { "RelicCmd.Remove*" }),
+        // RelicCmd.Replace is a Remove then an Obtain at the original's place (Touch of Orobas's starter relic): both.
+        new(ChoiceEffect.RelicGain, AgainstYou: false, new[] { "RelicCmd.Obtain*", "RelicCmd.Replace" }),
+        new(ChoiceEffect.RelicLoss, AgainstYou: true, new[] { "RelicCmd.Remove*", "RelicCmd.Replace" }),
         new(ChoiceEffect.Fight, AgainstYou: false, new[] { "EventModel.EnterCombat*" }),
     };
 

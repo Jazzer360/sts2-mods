@@ -170,6 +170,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Multiplayer: while you're dead and a teammate plays on, Incoming Damage shows nothing, and a dead player takes no hits in the predictions, as in the game (the enemies hit only the living), so nothing reacts to hits on them. A death Fairy in a Bottle or Lizard Tail is about to save still shows the turn.
 - Beetle Juice: the potion preview counts Shrink's 30% off the enemy's attack, and Intent Forecast follows Shrink wearing off on the turns after your next one, where it showed `?` (Shrink is read from the game's code).
 - The forecast audit with you dead in multiplayer: your death during the enemy turn is checked once that turn is over, with the enemies' later hits on your teammate in it, and a turn you spent dead is checked on your teammates and the enemies only.
+- The event check reads Touch of Orobas's swap of your starter relic as a relic lost as well as one gained, where it reported the loss as unread.
 
 ### Spire QoL 2.0.1
 #### Changed

@@ -649,6 +649,60 @@ public class PlayBehaviourTests
     }
 
     [Fact]
+    public void FinesseDrawingFromAnEmptyDrawPileShufflesAndWhittlingKnifeGivesAim()
+    {
+        // 2.0.1's #523 (the board as the report has it): Finesse's draw with your draw pile empty and 15 cards in your discard pile shuffles
+        // (CardPileCmd.Draw), and Whittling Knife's AfterShuffle gives its Aim, as the game did.
+        var gameFight = Fight();
+        var enemy = Enemy(gameFight);
+        Cards<Sadness>(gameFight, count: 3, PileType.Hand);
+        Cards<StrikeFool>(gameFight, count: 2, PileType.Hand);
+        gameFight.Add<RainShot>();
+        gameFight.Add<AscendersBane>();
+        var card = gameFight.Add<Finesse>();
+        Cards<StrikeIronclad>(gameFight, count: 15, PileType.Discard);
+        Relic<WhittlingKnife>(gameFight);
+        Relic<SongBow>(gameFight); Relic<ScrollBoxes>(gameFight); Relic<LastingCandy>(gameFight); Relic<BloodVial>(gameFight);
+        Power<AimPower>(gameFight.Me.Creature, amount: 3);
+        Power<ShriekPower>(enemy, amount: 75);
+        Power<VulnerablePower>(enemy, amount: 3);
+        var after = Only(PlayOut(gameFight, card));
+        Assert.Equal(1, after.PlayEvents[CardEvent.Shuffled]);
+        Assert.True(after.Fired.Has(nameof(WhittlingKnife)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ASovereignBladeHitThatLeavesTheEelAboveItsShriekDoesntSetItOff(int teammates)
+    {
+        // 2.0.1's #520 (the board as the report has it, the blades forged to the 18 the game hit with): 18 through Vulnerable is 27, leaving the
+        // Terror Eel at 168, above its Shriek of 154 (ShriekPower.AfterDamageReceived: CurrentHp <= Amount), so it isn't set off, alone or with a
+        // teammate (the board's Shriek is already scaled for the players: PowerCmd.Apply scales it as it's applied).
+        var gameFight = new GameFight(teammates: teammates);
+        gameFight.Me.PlayerCombatState!.Energy = 2;
+        var eel = gameFight.Combat.CreateCreature(ModelDb.Monster<TerrorEel>().ToMutable(), CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(eel);
+        eel.SetMaxHpInternal(308);
+        eel.SetCurrentHpInternal(195);
+        Power<ShriekPower>(eel, amount: 154);
+        Power<WeakPower>(eel, amount: 2);
+        Power<VulnerablePower>(eel, amount: 2);
+        Power<VigorPower>(eel, amount: 6);
+        Power<OrbitPower>(gameFight.Me.Creature, amount: 1);
+        Relic<DivineRight>(gameFight); Relic<CursedPearl>(gameFight); Relic<Planisphere>(gameFight); Relic<HandDrill>(gameFight);
+        Relic<FestivePopper>(gameFight); Relic<BookOfFiveRings>(gameFight);
+        var card = gameFight.Add<SovereignBlade>();
+        var other = gameFight.Add<SovereignBlade>();
+        card.DynamicVars.Damage.BaseValue = 18;
+        other.DynamicVars.Damage.BaseValue = 18;
+        var branches = PlayOut(gameFight, card, eel);
+        var after = Only(branches);
+        Assert.Equal(168, Assert.Single(after.Enemies).Hp);
+        Assert.False(after.Fired.Has(nameof(ShriekPower)));
+    }
+
+    [Fact]
     public void ShivsAHelperMakesForEachTeammateJoinTheirHands()
     {
         // BladeSymphony.OnPlay: Shiv.CreateInHand(teammate.Player, ...) for each player of your side: each player's Shivs go to their own
