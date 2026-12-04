@@ -121,6 +121,7 @@ public sealed class SimEnemy
     private T Written<T>(T value)
     {
         if (_retired) throw new InvalidOperationException(RetiredUse);
+        _keptKey = 0;
         if (Shared) throw new InvalidOperationException("an enemy shared between copies of a state was changed: a change goes through SimState.MutableEnemy, which copies it for its state first");
         return value;
     }
@@ -131,7 +132,12 @@ public sealed class SimEnemy
     internal void Retire() => _retired = true;
 #else
     private static T Read<T>(T value) => value;
-    private static T Written<T>(T value) => value;
+
+    private T Written<T>(T value)
+    {
+        _keptKey = 0;
+        return value;
+    }
 #endif
 
     /// <summary>A copy of a state holds it too (SimState.Copy).</summary>
@@ -469,8 +475,41 @@ public sealed class SimEnemy
         return enemy;
     }
 
-    /// <summary>For branch keys (SimState.Key): every number that can differ between branches of one run.</summary>
-    internal void Hash(ref BranchKey key)
+    /// <summary>
+    /// Its own branch key (Hash's numbers, mixed into one), its part of SimState.Key. <paramref name="keep"/> (a state inside a run, whose enemies are
+    /// its thread's alone: decision #107): kept on it until it's changed (every change goes through a setter, which forgets it: Written), so an enemy
+    /// shared by many branches, or one no step changes, is hashed once rather than for every key (decision #547). Under the test switch
+    /// (SimState.GuardBranches) the kept key is worked out again and held to the one kept, so a change that went around the setters fails.
+    /// </summary>
+    internal long KeyOf(bool keep)
+    {
+        if (keep && _keptKey != 0)
+        {
+
+#if DEBUG
+            if (SimState.GuardBranches)
+            {
+                var check = new BranchKey();
+                Hash(ref check);
+                if (check.Value != _keptKey) throw new InvalidOperationException($"an enemy's kept key isn't its key any more: {Name} (id {Id}) was changed around its setters (SimEnemy.KeyOf)");
+            }
+#endif
+            return _keptKey;
+        }
+        var key = new BranchKey();
+        Hash(ref key);
+        if (keep) _keptKey = key.Value;
+        return key.Value;
+    }
+
+    /// <summary>
+    /// The key KeyOf kept, until a setter changes the enemy (Written); 0: none (a key that is 0 is worked out each time). A copy keeps it (the same
+    /// numbers).
+    /// </summary>
+    private long _keptKey;
+
+    /// <summary>For branch keys (KeyOf): every number that can differ between branches of one run.</summary>
+    private void Hash(ref BranchKey key)
     {
         key.Add(Id); key.Add(Hp); key.Add(Block); key.Add(UnblockedInstances); key.Add(Poison); key.Add(DiedBeforeActing ? 1 : 0);
         key.Add(Stunned ? 1 : 0); key.Add(IntendsToAttack ? 1 : 0); key.Add(BlockBroken ? 1 : 0); key.Add(KilledByItsPower ? 1 : 0);
@@ -2427,7 +2466,9 @@ public sealed class SimState
             ulong net = 0;
             for (var i = 0; i < changes.Count; i++) net = unchecked(net + (ulong)(long)changes[i].Count * Spread(changes[i].Card.Key.GetHashCode()));
             if (net != 0) { key.Add(-8_000_000); key.Add(unchecked((long)net)); }        }
-        foreach (var enemy in Enemies) enemy.Hash(ref key);
+        // Each enemy's own key, kept on it inside a run until it's changed (decision #547): shared enemies (decision #546) and ones no step changes are hashed once.
+        var keep = Work != null;
+        foreach (var enemy in Enemies) key.Add(enemy.KeyOf(keep));
         You.Hash(ref key);
         // Teammates (shared between branches until one changes them): a branch that differs only in a teammate stays apart. Each one's own key, kept
         // on a copy that's shared inside a run (decision #498: Work set, the run's own copies from its start, StartOfRun): most branches share their

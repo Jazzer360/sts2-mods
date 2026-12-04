@@ -50,6 +50,36 @@ public class EnemySharingTests
     }
 
     [Fact]
+    public void AnEnemysKeptKeyIsItsKeyUntilItChanges()
+    {
+        // Decision #547: inside a run an enemy's key is kept on it until a setter changes it; the state's key is the same kept or worked out again.
+        var state = InARun();
+        var kept = state.Key();
+        Assert.Equal(kept, state.Key());
+        var outside = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20, Block = 5 }, new SimEnemy { Id = 1, Name = "E1", Hp = 30 } } };
+        Assert.Equal(kept, outside.Key());
+        state.MutableEnemy(id: 0)!.Hp = 19;
+        Assert.NotEqual(kept, state.Key());
+        state.MutableEnemy(id: 0)!.Powers = PowerSet.Empty.With(PowerId.Strength, amount: 1);
+        outside.Enemies[0].Hp = 19;
+        outside.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Strength, amount: 1);
+        Assert.Equal(outside.Key(), state.Key());
+        // A copy holds the same numbers, so it keeps the key.
+        Assert.Equal(state.Key(), state.Clone().Key());
+    }
+
+    [Fact]
+    public void AChangeAroundTheSettersFailsAtTheNextKeyUnderTheSwitch()
+    {
+        using var guard = SimState.Guarding();
+        var state = InARun();
+        state.Key();
+        // What no change in Sim/ does (each goes through a setter, which forgets the kept key): the switch works the key out again and finds it.
+        typeof(SimEnemy).GetField("_hp", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(state.Enemies[0], 4);
+        Assert.Throws<InvalidOperationException>(() => state.Key());
+    }
+
+    [Fact]
     public void AChangeToASharedEnemyFails()
     {
         using var guard = SimState.Guarding();

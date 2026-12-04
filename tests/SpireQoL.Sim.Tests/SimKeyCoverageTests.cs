@@ -31,6 +31,7 @@ public class SimKeyCoverageTests
 #endif
         ["SimPlayer._frozenKey"] = "the key itself, kept on a teammate shared inside a run (decision #498: SimPlayer.KeyOf)",
         ["SimEnemy._alsoHeldBy"] = "how many copies of a state inside a run hold an enemy (decisions #545, #546: SimEnemy.Shared), the same whichever holds it",
+        ["SimEnemy._keptKey"] = "the key itself, kept on an enemy inside a run until it changes (decision #547: SimEnemy.KeyOf)",
 #if DEBUG
         ["SimEnemy._retired"] = "the test switch's mark of an enemy a state put a copy in place of (SimState.MutableEnemy, the Debug build only): never a branch's",
 #endif
