@@ -118,7 +118,34 @@ public static partial class SimEngine
         if (card.Cost == XCost) return XCost;
         if (card.LocalCost is not { } cost || card.Card is not { } facts) return card.Cost;
         if (card.CostUnknown != null) return MaskedCost(state, player, facts, pile, without);
+        if (card.RolledCosts is { } rolled)
+        {
+            // A roll not yet read (decision #533): known where the passes give every outcome the same (a mask on it), else read where it's rolled.
+            var first = LiveCost(state, player, rolled[0], facts, pile, without);
+            for (var i = 1; i < rolled.Length && first != null; i++)
+                if (LiveCost(state, player, rolled[i], facts, pile, without) != first) return null;
+            return first;
+        }
         return LiveCost(state, player, cost, facts, pile, without);
+    }
+
+    /// <summary>
+    /// A hand card's live cost by its chance (decision #533): one cost certain, or each a rolled card's outcomes give with its share of them (each
+    /// outcome as likely). Null where it isn't known (HandCost's null for a card with no roll).
+    /// </summary>
+    private static List<(int Cost, double Chance)>? HandCostChances(SimState state, int player, SimHandCard card)
+    {
+        if (card.RolledCosts is not { } rolled || card.Cost == XCost || card.Card is not { } facts)
+            return HandCost(state, player, card) is { } cost ? new List<(int, double)> { (cost, 1) } : null;
+        var chances = new List<(int Cost, double Chance)>(rolled.Length);
+        foreach (var local in rolled)
+        {
+            if (LiveCost(state, player, local, facts) is not { } live) return null;
+            var at = chances.FindIndex(chance => chance.Cost == live);
+            if (at >= 0) chances[at] = (live, chances[at].Chance + 1.0 / rolled.Length);
+            else chances.Add((live, 1.0 / rolled.Length));
+        }
+        return chances;
     }
 
     /// <summary>
@@ -136,7 +163,11 @@ public static partial class SimEngine
     private const int FarAboveAnyCost = 99;
 
     /// <summary>Why a hand card's live cost (HandCost) is null: a cost pass the simulator doesn't run, or a cost you don't know that no mask covers.</summary>
-    private static string CostUnknownWhy(SimState state, SimHandCard card) => state.CostsUnknown ?? card.CostUnknown ?? CostChangeUnknown;
+    private static string CostUnknownWhy(SimState state, SimHandCard card) =>
+        state.CostsUnknown ?? card.CostUnknown ?? (card.RolledCosts != null ? RolledCostUnread : CostChangeUnknown);
+
+    internal const string RolledCostUnread = "a cost in your hand rolled at random (Snecko Oil), read where the simulator doesn't branch on its roll";
+    internal const string RolledCostReadAgain = "a cost in your hand rolled at random (Snecko Oil), read again after Simpleton's pick of the cheapest, which its roll took part in";
 
     /// <summary>
     /// <see cref="HandCost"/> of a card by its cost before global modifiers and its facts (a hand card's, or a drawn card's once in your hand:
@@ -180,7 +211,8 @@ public static partial class SimEngine
     /// as AutoHand holds it, which is then every playable card; the pick is among those and the Unplayable cards beside them (UnplayableHand, decision
     /// #393), as the game's is among your whole hand: a branch per card there that costs energy or stars, each equally likely, that card
     /// free (its local cost and star cost 0, the listeners' passes still on them). Otherwise nothing a simulation reads changes. A cost that isn't
-    /// known makes the branch unknown (SimState.CostsUnknown).
+    /// known makes the branch unknown (SimState.CostsUnknown). A rolled cost not yet read (decision #533) that costs in some outcomes and not in others
+    /// is a branch each way first (SplitRolledCosting).
     /// <paramref name="played"/> is the card in play (SimCard.HandId), no longer in the hand.
     /// </summary>
     internal static IEnumerable<SimState> FreeInHand(SimState state, int player, int played)
@@ -191,18 +223,26 @@ public static partial class SimEngine
         // The game picks among your whole hand (PileType.Hand's cards): its Unplayable cards too (UnplayableHand), whose being free changes nothing a
         // simulation reads, but takes the pick from the others.
         var unplayable = state.Player(player)!.UnplayableHand;
+        List<SimHandCard>? split = null;
         foreach (var card in unplayable == null ? hand : hand.Concat(unplayable))
         {
             if (card.Id == played) continue;
-            if (HandCost(state, player, card) is not { } cost || HandStarCost(state, player, card) is not { } stars)
+            if (HandCostChances(state, player, card) is not { } chances || HandStarCost(state, player, card) is not { } stars)
             {
                 state.Unmodelled ??= CostUnknownWhy(state, card);
                 return new[] { state };
             }
-            if (cost is not (> 0 and < XCost) && stars <= 0) continue;
+            // A rolled cost (decision #533) that costs in some outcomes and not in others: whether it's among the cards the pick is from is a branch.
+            if (stars <= 0 && chances.Exists(chance => chance.Cost is > 0 and < XCost) && !chances.TrueForAll(chance => chance.Cost is > 0 and < XCost))
+            {
+                (split ??= new List<SimHandCard>()).Add(card);
+                continue;
+            }
+            if (chances[0].Cost is not (> 0 and < XCost) && stars <= 0) continue;
             costing.Add(card);
             if (card.CostsBeforeModifiers != false) narrowed.Add(card);
         }
+        if (split != null) return SplitRolledCosting(state, player, played, split);
         // Its pick looks first among the cards that cost before any modifier (CostsBeforeModifiers: a card that costs only through a global modifier,
         // Borrowed Time's, isn't one), then among every card that costs now; its last two fallbacks pick a card that costs nothing now, whose being
         // free changes nothing a simulation reads.
@@ -223,28 +263,120 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// SimpletonPower's pick: the playable cards in <paramref name="player"/>'s hand at the lowest live cost (GetResolved, an X cost last), the
-    /// game's random pick among them. Unknown where a cost isn't (SimState.CostsUnknown): the branch is marked, and the costs the game showed when
-    /// the hand was read stand for the pick.
+    /// Mummified Hand's pick (FreeInHand) where rolled costs (decision #533) decide which cards it's among: a branch per way the <paramref name="split"/>
+    /// cards could cost or not (each card's own chance, apart from the others'), each card held to the outcomes that give it (SimHandCard.WithRolledCosts),
+    /// then the pick in each. More such cards than <see cref="MostRolledCostingSplit"/> (2^n branches before the pick): unknown, with the reason.
     /// </summary>
-    private static List<SimHandCard> Cheapest(SimState state, int player, List<SimHandCard> hand)
+    private static IEnumerable<SimState> SplitRolledCosting(SimState state, int player, int played, List<SimHandCard> split)
     {
-        if (hand.Count == 0) return hand;
-        var costs = new int[hand.Count];
+        if (split.Count > MostRolledCostingSplit)
+        {
+            state.Unmodelled ??= RolledCostingTooMany;
+            return new[] { state };
+        }
+        var costing = new SimHandCard[split.Count];
+        var notCosting = new SimHandCard[split.Count];
+        var costingChance = new double[split.Count];
+        for (var i = 0; i < split.Count; i++)
+        {
+            var card = split[i];
+            var outcomes = card.RolledCosts!;
+            var costs = outcomes.Where(local => LiveCost(state, player, local, card.Card!) is > 0 and < XCost).ToArray();
+            costing[i] = card.WithRolledCosts(costs);
+            notCosting[i] = card.WithRolledCosts(outcomes.Where(local => !costs.Contains(local)).ToArray());
+            costingChance[i] = (double)costs.Length / outcomes.Length;
+        }
+        var result = new List<SimState>();
+        var ways = 1 << split.Count;
+        var weight = state.Weight;
+        for (var way = 0; way < ways; way++)
+        {
+            var branch = way == ways - 1 ? state : state.Clone();
+            var chance = 1.0;
+            var holder = branch.MutablePlayer(player);
+            for (var i = 0; i < split.Count; i++)
+            {
+                var costs = (way >> i & 1) == 1;
+                chance *= costs ? costingChance[i] : 1 - costingChance[i];
+                var held = costs ? costing[i] : notCosting[i];
+                var id = split[i].Id;
+                if (holder.AutoHand!.Exists(card => card.Id == id)) holder.AutoHand = holder.AutoHand!.Select(card => card.Id == id ? held : card).ToList();
+                else holder.UnplayableHand = holder.UnplayableHand!.Select(card => card.Id == id ? held : card).ToList();
+            }
+            branch.Weight = weight * chance;
+            result.AddRange(FreeInHand(branch, player, played));
+        }
+        return result;
+    }
+
+    /// <summary>The most cards whose rolled cost decides whether Mummified Hand's pick is among them that the simulation splits on (64 branches before the pick).</summary>
+    private const int MostRolledCostingSplit = 6;
+
+    internal const string RolledCostingTooMany = "more cards in your hand whose rolled cost (Snecko Oil) decides Mummified Hand's pick than the simulator splits on";
+
+    /// <summary>
+    /// SimpletonPower's pick: the playable cards in <paramref name="player"/>'s hand at the lowest live cost (GetResolved, an X cost last), the
+    /// game's random pick among them; where a cost was rolled and not yet read (Snecko Oil's, decision #533), each card's exact chance of being the
+    /// pick. Unknown where a cost isn't (SimState.CostsUnknown): the branch is marked, and the costs the game showed when the hand was read stand for
+    /// the pick.
+    /// </summary>
+    private static HandPick Cheapest(SimState state, int player, List<SimHandCard> hand)
+    {
+        // A rolled cost not yet read (decision #533) is each of its outcomes by its chance: each card's exact chance of the pick (CheapestByChance).
+        if (hand.Count == 0) return HandPick.Even(hand);
+        var chances = new List<(int Cost, double Chance)>[hand.Count];
+        var rolled = false;
         for (var i = 0; i < hand.Count; i++)
         {
-            if (HandCost(state, player, hand[i]) is { } cost) costs[i] = cost;
+            if (HandCostChances(state, player, hand[i]) is { } known) chances[i] = known;
             else
             {
                 state.Unmodelled ??= CostUnknownWhy(state, hand[i]);
-                costs[i] = hand[i].Cost;
+                chances[i] = new List<(int, double)> { (hand[i].Cost, 1) };
             }
+            rolled |= chances[i].Count > 1;
         }
-        var lowest = costs.Min();
-        var cheapest = new List<SimHandCard>();
+        if (!rolled)
+        {
+            var lowest = chances.Min(only => only[0].Cost);
+            return HandPick.Even(hand.Where((_, index) => chances[index][0].Cost == lowest).ToList());
+        }
+        return new HandPick(CheapestByChance(hand, chances), RollsRead: true);
+    }
+
+    /// <summary>
+    /// SimpletonPower's pick among cards whose live costs are each by its chance, apart from the others' (a roll per card: decision #533): each card's
+    /// chance of being picked, the game's random pick among the cheapest. For card i at each cost c it could have, the chance the others all cost c or
+    /// more with t of them at c, the pick then its with 1/(t + 1): worked out card by card over the others (how many at c so far), never over every
+    /// outcome of every roll together. Only the cards with a chance above 0.
+    /// </summary>
+    internal static List<(SimHandCard Card, double Share)> CheapestByChance(List<SimHandCard> hand, List<(int Cost, double Chance)>[] chances)
+    {
+        var picks = new List<(SimHandCard, double)>(hand.Count);
+        var tied = new double[hand.Count + 1];
         for (var i = 0; i < hand.Count; i++)
-            if (costs[i] == lowest) cheapest.Add(hand[i]);
-        return cheapest;
+        {
+            var share = 0.0;
+            foreach (var (cost, chance) in chances[i])
+            {
+                Array.Clear(tied);
+                tied[0] = 1;
+                var others = 0;
+                for (var j = 0; j < hand.Count; j++)
+                {
+                    if (j == i) continue;
+                    double atCost = 0, above = 0;
+                    foreach (var (otherCost, otherChance) in chances[j])
+                        if (otherCost == cost) atCost += otherChance;
+                        else if (otherCost > cost) above += otherChance;
+                    others++;
+                    for (var count = others; count >= 0; count--) tied[count] = tied[count] * above + (count > 0 ? tied[count - 1] * atCost : 0);
+                }
+                for (var count = 0; count <= others; count++) share += chance * tied[count] / (count + 1);
+            }
+            if (share > 0) picks.Add((hand[i], share));
+        }
+        return picks;
     }
 
     /// <summary>
@@ -252,7 +384,7 @@ public static partial class SimEngine
     /// hand card's cost in a simulation is the cheapest card an auto-play picks from the hand and Mummified Hand's pick (SimPlayer.AutoHand and
     /// UnplayableHand, kept while one could act): every card there the change goes to costs what the modifier leaves (LocalCostModifier.Modify on its
     /// cost before global modifiers, at least 0; an X cost or one below 0 before any modifier keeps its own, as CardEnergyCost.GetWithModifiers does);
-    /// where its new cost isn't known (a roll, or a cost raised from 0, which may stand below 0 before the clamp), unknown. Your pick from your hand is a
+    /// a roll's outcomes are each as likely (decision #533: SimHandCard.RolledCosts); where its new cost isn't known (a cost raised from 0, which may stand below 0 before the clamp), unknown. Your pick from your hand is a
     /// branch per card it could be (decision #437: PickInHand); your pick from a pile goes to the card your play's take puts into your hand next
     /// (SimState.PlayPickedCost: Liquid Memories' card free as it joins). A card the play makes of a class it names: where a draw later in the turn reads
     /// that class's cost from its profile (SimPlayer.MadeCards), unknown; elsewhere a made card's cost is read nowhere (one joining a hand an auto-play
@@ -370,8 +502,8 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// A hand card with a cost change on it (LocalCostModifier.Modify after its other modifiers, then at least 0), or null where its new cost isn't known
-    /// (a roll, a card read before the rule with no cost before global modifiers, a cost raised from 0 that may stand below it before the clamp).
+    /// A hand card with a cost change on it (LocalCostModifier.Modify after its other modifiers, then at least 0; a roll's outcomes, decision #533), or
+    /// null where its new cost isn't known (a card read before the rule with no cost before global modifiers, a cost raised from 0 that may stand below it before the clamp).
     /// </summary>
     private static SimHandCard? ChangedCost(SimHandCard card, ChangeCostsAction action)
     {
@@ -379,6 +511,20 @@ public static partial class SimEngine
         if (card.LocalCost is not { } cost) return null;
         // Its cost below 0 before any modifier (Unplayable): GetWithModifiers gives it whatever its modifiers are, and SetToFree adds none (Canonical < 0).
         if (cost < 0) return card;
+        // A roll (decision #533: Snecko Oil's SetThisTurnOrUntilPlayed(NextInt(n))): each of 0 to n - 1 as likely, rolled where it's read.
+        if (action.Change == CostChange.Roll)
+            return action.Amount > 0 && !action.ReduceOnly ? card.WithRolledCosts(Enumerable.Range(0, action.Amount).ToArray()) : null;
+        // A change after a roll not yet read: added to, or lowered to a number only where it's higher, it works on each outcome; anything else sets it.
+        if (card.RolledCosts is { } rolled && (action.Change == CostChange.Add || action.Change == CostChange.Set && action.ReduceOnly))
+        {
+            var changedCosts = new int[rolled.Length];
+            for (var i = 0; i < rolled.Length; i++)
+            {
+                if (ChangedKnownCost(card, rolled[i], action) is not { LocalCost: { } changedCost }) return null;
+                changedCosts[i] = changedCost;
+            }
+            return card.WithRolledCosts(changedCosts);
+        }
         // A cost you don't know (decision #531) stays one where the change works on it (added to, or lowered to a number only where it's higher).
         if (card.CostUnknown != null && (action.Change == CostChange.Add || action.Change == CostChange.Set && action.ReduceOnly)
             && ChangedKnownCost(card, cost, action) is { } stillUnknown)
@@ -407,4 +553,14 @@ public static partial class SimEngine
 
     /// <summary>An X cost in a hand card's Cost (SimHandCard.Cost: SimpletonPower orders X costs last).</summary>
     private const int XCost = 999999999;
+
+    /// <summary>
+    /// An auto-play's pick from a hand (AutoPlayFromHand): each card it could take with its share of the branch, and whether the pick read rolled costs
+    /// (decision #533), which leaves the roll of every other card it could have taken depending on what it took.
+    /// </summary>
+    private readonly record struct HandPick(List<(SimHandCard Card, double Share)> Cards, bool RollsRead)
+    {
+        /// <summary>The game's random pick among <paramref name="cards"/>, each as likely (CombatCardSelection.NextItem).</summary>
+        public static HandPick Even(List<SimHandCard> cards) => new(cards.ConvertAll(card => (card, 1.0 / cards.Count)), RollsRead: false);
+    }
 }

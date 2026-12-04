@@ -868,8 +868,13 @@ public enum CostChange
     Add,
     /// <summary>Free: its energy cost 0 and its star cost 0 (CardModel.SetToFreeThisTurn, SetToFreeThisCombat).</summary>
     Free,
-    /// <summary>Set to a value the translation doesn't read (Snecko Oil's roll of each card's cost): unknown wherever a cost of those cards is read.</summary>
+    /// <summary>Set to a value the translation doesn't read: unknown wherever a cost of those cards is read.</summary>
     NotRead,
+    /// <summary>
+    /// Set to a roll, 0 to <see cref="ChangeCostsAction.Amount"/> - 1, each as likely and each card's its own (Snecko Oil's NextInt(4) for each card:
+    /// decision #533): SimHandCard.RolledCosts, rolled where it's read.
+    /// </summary>
+    Roll,
 }
 
 /// <summary>

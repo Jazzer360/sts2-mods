@@ -7,7 +7,7 @@ namespace SpireQoL.Sim.Tests;
 /// A play that changes other cards' energy cost (decision #435: CardEnergyCost's local modifiers, CardModel.SetToFreeThisTurn): Enlightenment's cost of 1 on
 /// every card of your hand (reduce-only), Bullet Time's free hand, Expect a Fight's Attacks cheaper, Transfigure's +1 on your pick, Snecko Oil's roll. What it
 /// changes this turn is a later read of those cards' cost in it: Simpleton's cheapest card at the turn's end. Where nothing reads the hand's costs, nothing
-/// changes; where which card isn't known (your pick) or its new cost isn't (a roll), unknown. And a power's own method a play runs on the power it applied
+/// changes; where which card isn't known (your pick) or its new cost isn't (a change not read), unknown (a roll's chances: RolledHandCostTests). And a power's own method a play runs on the power it applied
 /// (Crimson Mantle's IncrementSelfDamage): one more on the copy's own value.
 /// </summary>
 public class ChangeCostsTests

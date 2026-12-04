@@ -102,8 +102,8 @@ ShipInABottle [you]: block 10 Unpowered to you
 ShipInABottle [teammate]: block 10 Unpowered to teammate
 SkillPotion [you]: Generated 1
 SkillPotion [teammate]: ? SkillPotion: CardPileCmd.AddGeneratedCardToCombat on a teammate's cards: not followed
-SneckoOil [you]: Drawn 7; ChangeCostsAction { Of = EveryInHand, Change = NotRead, Amount = 0, ReduceOnly = False, Type = , Made = , Player = , FromPile = False }
-SneckoOil [teammate]: ChangeCostsAction { Of = EveryInHand, Change = NotRead, Amount = 0, ReduceOnly = False, Type = , Made = , Player = -2, FromPile = False }
+SneckoOil [you]: Drawn 7; ChangeCostsAction { Of = EveryInHand, Change = Roll, Amount = 4, ReduceOnly = False, Type = , Made = , Player = , FromPile = False }
+SneckoOil [teammate]: ChangeCostsAction { Of = EveryInHand, Change = Roll, Amount = 4, ReduceOnly = False, Type = , Made = , Player = -2, FromPile = False }
 SoldiersStew [you]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player =  }
 SoldiersStew [teammate]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player = -2 }
 SpeedPotion [you]: DexterityPower 5 on You

@@ -1151,7 +1151,7 @@ public sealed class SimHandCard
     /// <remarks>Its own plays become the copy's (SimPlay.HandCard): played, it's the copy that leaves your hand.</remarks>
     public SimHandCard CopyWithId(int id) => new()
     {
-        Id = id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.CopyWithId(id), _key = Key,
+        Id = id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, RolledCosts = RolledCosts, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.CopyWithId(id), _key = Key,
         Plays = Id == 0 ? Plays : Plays.Select(play => play.HandCard == Id ? play.AsHandCard(id) : play).ToList(),
     };
 
@@ -1161,8 +1161,8 @@ public sealed class SimHandCard
     /// </summary>
     public SimHandCard WithReplays(int added) => new()
     {
-        Id = Id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card,
-        AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.WithReplays(added), Plays = Plays.Select(play => play.WithPlays(play.Plays + added)).ToList(),
+        Id = Id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, RolledCosts = RolledCosts,
+        CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.WithReplays(added), Plays = Plays.Select(play => play.WithPlays(play.Plays + added)).ToList(),
     };
 
     /// <summary>
@@ -1210,6 +1210,33 @@ public sealed class SimHandCard
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CostUnknown;
+    /// <summary>
+    /// Its cost before global modifiers under each equally likely outcome of a roll not yet read (decision #533: Snecko Oil's SetThisTurnOrUntilPlayed of
+    /// Rng.CombatEnergyCosts.NextInt(4), the roll's last modifier, then any change after it), or null where it's LocalCost. Rolled where something reads
+    /// it (SimEngine.Cheapest's exact chance per card, a read whose passes give each the same), each card's apart from the others'.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? RolledCosts;
+
+    /// <summary>
+    /// This card with its cost before global modifiers one of <paramref name="costs"/>, each as likely (a roll: decision #533; one of them: that cost),
+    /// the rest the same. Its upgraded copy isn't kept, as WithLocalCost's isn't.
+    /// </summary>
+    public SimHandCard WithRolledCosts(int[] costs) => new()
+    {
+        Id = Id, Name = Name, IsAttack = IsAttack, Cost = costs[0], LocalCost = costs[0], LocalStarCost = LocalStarCost, RolledCosts = costs.Length > 1 ? costs : null,
+        CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Plays = Plays,
+    };
+
+    /// <summary>
+    /// This rolled card once a read has made its roll depend on the others' (decision #533: a pick of the cheapest among rolled cards): its cost unknown
+    /// from here with <paramref name="why"/>, wherever a later read's passes don't give every cost the same.
+    /// </summary>
+    public SimHandCard WithRollUnknown(string why) => new()
+    {
+        Id = Id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = why,
+        CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Plays = Plays,
+    };
     /// <summary>
     /// Its cost before any modifier (CardEnergyCost.GetWithModifiers(CostModifiers.None): its base, a free copy's too) or its base star cost (BaseStarCost)
     /// is above 0: Mummified Hand's pick looks among these first (SimEngine.FreeInHand). Null for a card read before the rule (counted as one).

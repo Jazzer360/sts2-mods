@@ -2085,7 +2085,7 @@ public static partial class SimEngine
         for (var i = 0; i < stampede; i++)
         {
             var stampedeIndex = i;
-            branches.Each(branch => stampedeIndex < P(branch).Stampede && Alive(branch) ? AutoPlayFromHand(branch, player, hand => hand.Where(handCard => handCard.IsAttack).ToList()) : new[] { branch });
+            branches.Each(branch => stampedeIndex < P(branch).Stampede && Alive(branch) ? AutoPlayFromHand(branch, player, hand => HandPick.Even(hand.Where(handCard => handCard.IsAttack).ToList())) : new[] { branch });
         }
         // Simpleton: a random card among their cheapest at its live cost (Cheapest: SimEngine.HandCost), each time.
         var simpleton = branches.States.Max(branch => P(branch).Simpleton);
@@ -2190,11 +2190,13 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// One auto-play from a player's hand: a branch per card <paramref name="pick"/> allows
-    /// (CombatCardSelection.NextItem: each equally likely), and per hittable target for a card aimed at one (SimPlay.TargetId). A card that changes the hand (it draws or makes cards) still plays; later auto-plays in
-    /// that branch aren't predicted (CardResolved). One with no play built ends them too.
+    /// One auto-play from a player's hand: a branch per card <paramref name="pick"/> allows, by its share (CombatCardSelection.NextItem: each equally
+    /// likely; among rolled costs, each card's exact chance: decision #533), and per hittable target for a card aimed at one (SimPlay.TargetId). A card
+    /// that changes the hand (it draws or makes cards) still plays; later auto-plays in that branch aren't predicted (CardResolved). One with no play
+    /// built ends them too. A pick that read rolled costs leaves each other card it could have taken with its roll unknown (what it didn't pick says
+    /// something of every roll together: SimHandCard.WithRollUnknown).
     /// </summary>
-    private static IEnumerable<SimState> AutoPlayFromHand(SimState state, int player, Func<List<SimHandCard>, List<SimHandCard>> pick)
+    private static IEnumerable<SimState> AutoPlayFromHand(SimState state, int player, Func<List<SimHandCard>, HandPick> pick)
     {
         var yours = player == Who.You;
         var hand = state.Player(player)!.AutoHand;
@@ -2210,16 +2212,21 @@ public static partial class SimEngine
             state.Unmodelled ??= "an end-of-turn auto-play from a hand that changed in a way not simulated";
             return new[] { state };
         }
-        var cards = pick(hand);
+        var picked = pick(hand);
+        var cards = picked.Cards;
         if (cards.Count == 0) return new[] { state };
         var result = new List<SimState>();
         // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
-        var weight = state.Weight / cards.Count;
+        var weight = state.Weight;
         for (var i = 0; i < cards.Count; i++)
         {
-            var card = cards[i];
+            var (card, share) = cards[i];
             var branch = state.Branch(last: i == cards.Count - 1);
-            branch.Weight = weight;
+            branch.Weight = weight * share;
+            if (picked.RollsRead)
+                branch.MutablePlayer(player).AutoHand = branch.Player(player)!.AutoHand!.Select(handCard =>
+                    handCard.RolledCosts != null && handCard.Id != card.Id && cards.Exists(other => other.Card.Id == handCard.Id)
+                        ? handCard.WithRollUnknown(RolledCostReadAgain) : handCard).ToList();
             // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): it goes to the discard pile unplayed (CardCmd.AutoPlay).
             if (RefusesToPlay(branch, card.Plays))
             {

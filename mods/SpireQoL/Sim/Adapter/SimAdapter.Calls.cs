@@ -102,6 +102,14 @@ public static partial class SimAdapter
         if (!free)
         {
             if (call.Values.Count > 0 && ProgramEvaluator.Number(call.Values[0], play.Aiming, play.Program) is { } number) amount = (int)number;
+            else if (change == CostChange.Set && call.Values.Count > 0 && call.Values[0] is QueryValue { Of: NamedValue { Name: "this" }, Arguments.Count: 0 } own
+                     && CostsRolledBy(play.Model.GetType(), own.Name) is { } choices)
+            {
+                // Its own method's roll (Snecko Oil's NextEnergyCost: Rng.CombatEnergyCosts.NextInt(4), decision #533), called in the change's own
+                // argument, so each card's apart (one stored in a local could be one roll for every card: not read).
+                change = CostChange.Roll;
+                amount = choices;
+            }
             else change = CostChange.NotRead;
         }
         var reduceOnly = call.Values.Count > 1 && StepValues.Unstored(call.Values[1]) is ConstantValue { Value: 1 };
@@ -119,6 +127,33 @@ public static partial class SimAdapter
             return made.Length == 0 ? new List<SimAction>() : new List<SimAction> { new ChangeCostsAction(CostsOf.MadeOfAClass, change, amount) { ReduceOnly = reduceOnly, Made = made } };
         if (IsPick(on)) return new List<SimAction> { new ChangeCostsAction(CostsOf.Picked, change, amount) { ReduceOnly = reduceOnly, FromPile = IsPick(on, fromPile: true), Player = PickerOf(on, play) } };
         return Unknown(play, OtherCallReason + call.Name + " on cards the translation doesn't name");
+    }
+
+    /// <summary>
+    /// How many costs a model's own method rolls for each card (decision #533): its code's one roll of the fight's cost stream with a constant bound
+    /// (Rng.CombatEnergyCosts.NextInt(n): n, each from 0 to n - 1 as likely), or null where it doesn't read it that way. Snecko Oil's NextEnergyCost
+    /// returns a test override first only in the game's test mode (TestEnergyCostOverride's setter asserts TestMode.AssertOn): never in a fight played.
+    /// </summary>
+    internal static int? CostsRolledBy(Type model, string method)
+    {
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+        if (model.GetMethods(own).Where(candidate => candidate.Name == method && candidate.GetParameters().Length == 0).ToList() is not [var found]) return null;
+        List<HarmonyLib.CodeInstruction> code;
+        try { code = Diagnostics.GameCode.Instructions(found); }
+        catch { return null; }
+        int? rolled = null;
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code[i].operand is not System.Reflection.MethodInfo { Name: "get_CombatEnergyCosts" }) continue;
+            var roll = code.FindIndex(i, instruction => instruction.operand is System.Reflection.MethodInfo { Name: "NextInt" } next && next.GetParameters().Length == 1);
+            if (rolled != null || roll < 1) return null;
+            var bound = code[roll - 1];
+            rolled = bound.opcode == System.Reflection.Emit.OpCodes.Ldc_I4_4 ? 4
+                : bound.opcode == System.Reflection.Emit.OpCodes.Ldc_I4_S || bound.opcode == System.Reflection.Emit.OpCodes.Ldc_I4 ? Convert.ToInt32(bound.operand) : null;
+            if (rolled is null or < 1) return null;
+        }
+        return rolled;
     }
 
     /// <summary>
