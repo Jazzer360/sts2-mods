@@ -63,6 +63,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Predictions spend less time telling their outcomes apart: a tenth less on the simulator's busiest test boards, and each outcome told apart about three times faster on a board with many relics and a draw pile (nothing shown changes).
 - An enemy's move that gives a temporary Strength or Dexterity power lands its Strength or Dexterity and gives it back as its owner's turn ends, as a card's does (no move does this today, so nothing shown changes).
 - Expose taking its target's Artifact is read from the game's code as any card taking a power off its target (nothing shown changes).
+- Juggernaut and Beacon of Hope are read from the game's code: Juggernaut's hit on a random enemy for each block gain and its tag, and Beacon of Hope's half of each block to your teammates, are as before.
 
 #### Fixed
 - The check of a play against the game works out each enemy's next poison tick as the game does, each tick through its damage modifiers: poisoning an Intangible enemy (each tick 1) no longer reports a mismatch (nothing shown changes).
@@ -158,6 +159,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Axebot: a prediction where the next Axebot is killed too (a play that kills both, or a death as the enemies' turn starts) brings in the last Axebot as the game does while the next one's Stock lasts, where it had that one bring in no other.
 - Knife Trap and Eidolon: the cards they play from your exhaust pile no longer count as joining your hand, for what reads your hand size later in the play or as your turn ends.
 - Osty and Wuppy: a power on them that keeps a number of its own (none the game gives them does) makes the prediction `?`, where the number was dropped, and their powers' own values are read as yours are, where their defaults were used.
+- Juggernaut's hit goes through the enemy's damage modifiers, as in the game: on an Intangible enemy it deals 1, where the predictions dealt its whole amount.
+- Multiplayer: playing Beacon of Hope shares the block you gain later that turn (your end-of-turn Plating, Orichalcum or Frost) with your teammates in the predictions, where only a Beacon of Hope you already had did.
 
 ### Spire QoL 2.0.1
 #### Changed

@@ -331,7 +331,7 @@ public sealed class SimOutcome
 ///  5. AfterSideTurnEnd: Consuming Shadow evokes (last orb first), Parrying Shield (random enemy).
 ///  6. Enemy turn, enemy by enemy: poison tick, block cleared (unless Barricade), then each hit:
 ///     your Thorns before it, your block, Osty, HP-loss effects, then Flame Barrier and Reflect.
-/// Every block gain sets off Juggernaut on a random enemy.
+/// Every block gain runs its listeners' AfterBlockGained (Juggernaut on a random enemy, Beacon of Hope's share: read from their code).
 /// </summary>
 public static partial class SimEngine
 {
@@ -877,7 +877,7 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Chains a branching effect inside one step (Juggernaut on each block gain Beacon of Hope shares,
+    /// Chains a branching effect inside one step (several random hits of one proc, a model's hook after another's,
     /// Forgotten Soul after Feel No Pain): identical results merge, as between steps.
     /// </summary>
     internal static List<SimState> Then(IEnumerable<SimState> states, Func<SimState, IEnumerable<SimState>> f)
@@ -1415,50 +1415,30 @@ public static partial class SimEngine
         foreach (var enemy in state.Targetable.ToList()) Damage(state, enemy, amount(state.Enemy(enemy.Id)!)); // as an earlier one's damage left it (decision #545)
     }
 
-    /// <summary>Gaining block (amount &gt; 0) sets off Juggernaut on a random enemy.</summary>
+    /// <summary>
+    /// A block gain once its amount is worked out (CreatureCmd.GainBlock, decompile v0.114.0, main the same): the block lands (amount &gt; 0) and the
+    /// fight's log has it (<paramref name="logged"/>, where the caller's gain is one the log's questions count: a card play's block step), then every
+    /// listener's AfterBlockGained in order, told even of no block (Juggernaut's hit on a random enemy and Beacon of Hope's half to every other living
+    /// player, read from their code: decision #559). Nothing once the fight is ending (CombatManager.IsOverOrEnding, the command's first test).
+    /// </summary>
     /// <param name="player">Who gains it (Who.You, Who.Teammate(k)).</param>
-    internal static IEnumerable<SimState> GainBlock(SimState state, int amount, string? log, int player = Who.You)
+    /// <param name="card">The gain's card (cardPlay?.Card: a card play's block step's; none for a hook's).</param>
+    internal static IEnumerable<SimState> GainBlock(SimState state, int amount, string? log, int player = Who.You, SimCard? card = null, HistoryEvent? logged = null)
     {
-        if (amount <= 0) return new[] { state };
-        var simPlayer = state.MutablePlayer(player);
-        var yours = player == Who.You;
-        simPlayer.Block += amount;
-        simPlayer.BlockGains++;
-        if (!yours) simPlayer.BlockGained += amount;
-        if (yours && log != null && state.Log) state.EndOfTurnBlock.Add((log, amount));
-        IEnumerable<SimState> states = new[] { state };
-        if (simPlayer.Juggernaut > 0)
+        // CombatManager.IsOverOrEnding: no block once the fight is won (a card's second block step after its first's Juggernaut hit killed the last enemy).
+        if (FightOver(state)) return new[] { state };
+        if (amount > 0)
         {
-            var juggernaut = simPlayer.Juggernaut;
-            if (yours && log != null && state.Log) state.EndOfTurnDamage.Add(("Juggernaut", juggernaut));
-            Span<int> targets = stackalloc int[state.Enemies.Count];
-            var count = RandomTargets(state, targets);
-            var hit = HitRandom(state, targets[..count], juggernaut, dealer: Who.You, SimProps.Unpowered);
-            if (count > 0) foreach (var branch in hit) branch.LogFired(PowerId.Juggernaut.Name, juggernaut, player);
-            states = hit;
+            var simPlayer = state.MutablePlayer(player);
+            simPlayer.Block += amount;
+            simPlayer.BlockGains++;
+            if (player != Who.You) simPlayer.BlockGained += amount;
+            if (player == Who.You && log != null && state.Log) state.EndOfTurnBlock.Add((log, amount));
+            if (logged is { } entry) Record(state, entry);
         }
-        // Beacon of Hope: half (whole block only) to every other living player; theirs can pass half of
-        // that on once (the giver's is held while it gives, and the giver still gets block back).
-        if (simPlayer.BeaconOfHope && !simPlayer.BeaconGiving && amount / 2 >= 1) states = Then(states, branch => ShareBlock(branch, player, amount / 2));
-        return states;
-    }
-
-    private static IEnumerable<SimState> ShareBlock(SimState state, int giver, int half)
-    {
-        state.MutablePlayer(giver).BeaconGiving = true;
-        IEnumerable<SimState> states = new[] { state };
-        // Each player it gives to as the gives come (BeaconOfHope.AfterBlockGained's teammates, a query its loop runs as it goes: alive then), in each
-        // branch: a gain's Juggernaut hit can roll and hand this state to its last option.
-        foreach (var other in state.PlayerIds)
-        {
-            if (other == giver) continue;
-            states = Then(states, branch => branch.TakesPart(other) ? GainBlock(branch, half, other == Who.You ? "Beacon of Hope" : null, other) : new[] { branch });
-        }
-        return states.Select(branch =>
-        {
-            branch.MutablePlayer(giver).BeaconGiving = false;
-            return branch;
-        }).ToList();
+        return Listens(state, nameof(SimModel.AfterBlockGained))
+            ? Hook(state, nameof(SimModel.AfterBlockGained), (model, owner, copy) => model.AfterBlockGained(copy, owner, player, amount, card))
+            : new[] { state };
     }
 
     /// <summary>

@@ -1013,12 +1013,6 @@ public sealed class SimPlayer
     /// simulated (what kills an enemy before it acts stays as it was), but what it does to this player isn't shown (decision #319).
     /// </summary>
     [JsonIgnore] public string? ExtraTurnFrom;
-    /// <summary>
-    /// Beacon of Hope: half of each block this player gains on the players' side goes to every other
-    /// living player (BeaconOfHopePower.AfterBlockGained). BeaconGiving: held while it gives (the game's
-    /// guard against two Beacons trading block forever).
-    /// </summary>
-    public bool BeaconOfHope, BeaconGiving;
 
     // The auto-play phase (PlayerTurnPhase.AutoPostPlay: Hook.AfterAutoPostPlayPhaseEntered, before BeforeSideTurnEnd), every
     // player's. A teammate's Stampede and Simpleton aren't filled (their hand; decision #80); their piles' auto-plays are.
@@ -1081,7 +1075,7 @@ public sealed class SimPlayer
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
         key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
         key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
-        key.Add(OrbCapacity); key.Add(BeaconGiving ? 1 : 0); key.Add(InvincibleBlock); key.Add(InvincibleDrawPile);
+        key.Add(OrbCapacity); key.Add(InvincibleBlock); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
         Draw?.Hash(ref key);
         key.Add(TurnEndCards.Count);

@@ -47,10 +47,9 @@ public enum TabShows
 /// teammate's powers and relics), in that order: its game class, the model that stands for it, its owner in the simulation (an enemy's id, a
 /// teammate's; null for yours) and which pass of the outcome rules it's in (OutcomePass: an enemy's power 0, a relic 1, a player's power 2).
 /// </summary>
-/// <param name="LogKind">A tab from the play log of this kind whatever the model says (the engine's own logging: Juggernaut's damage).</param>
 /// <param name="Logs">It has a tab from the play log (a temporary Thorns hasn't: its Thorns has the ThornsPower tab).</param>
 /// <param name="Shows">What its settings row shows of its bonus (decision #244: display configuration).</param>
-public sealed record TabSource(string Class, string Model, int? Owner, int OutcomePass, TabKind? LogKind = null, bool Logs = true, TabShows Shows = TabShows.Default);
+public sealed record TabSource(string Class, string Model, int? Owner, int OutcomePass, bool Logs = true, TabShows Shows = TabShows.Default);
 
 /// <summary>
 /// The proc tabs of one card's simulations (decision #48, docs/SIMULATOR.md "Tabs from the log"), pure so the tests run the same rules the
@@ -126,8 +125,7 @@ public sealed class CardTabs
             if (source.Logs) FromLog(source, outcomes);
         foreach (var source in sources.OrderBy(source => source.OutcomePass))
         {
-            // A source listed again for the engine's own logging (LogKind) has its rules from its own entry.
-            if (source.LogKind != null || SimModels.Get(source.Model) is not { JudgedOnOutcome: true } model) continue;
+            if (SimModels.Get(source.Model) is not { JudgedOnOutcome: true } model) continue;
             if (model.OutcomeTab(start, baseline, source.Owner ?? Who.You) is not { } rule) continue;
             // A bonus whose ending now isn't certain: where some aim lowers the chance of keeping it, its warning in place of its bonus (decision #522).
             if (rule.Warning is not { } warning || !FromRule(source.Class, warning, outcomes, source.Shows)) FromRule(source.Class, rule, outcomes, source.Shows);
@@ -146,7 +144,7 @@ public sealed class CardTabs
         var key = SimKeys.Logged(source.Model, source.Owner);
         // A read model's flash on a condition the reader doesn't read (an unknown flash), tab or not: the play check counts why it can't tell.
         if (model is ReadModel && outcomes.Any(outcome => outcome.PlayFlashedAny.Has(SimKeys.UnknownFlash(key)))) FlashUnknown.Add(source.Class);
-        if ((source.LogKind ?? model?.Tab) is not { } kind) return;
+        if (model?.Tab is not { } kind) return;
         var harmful = model?.HarmfulFor(source.Owner ?? Who.You) ?? false; // by whose side it helps (decision #198)
         bool Fired(NamedCounts log) => log.Has(key) && (Indirect || log[key] > log[SimKeys.Indirect(key)]);
         bool FiredIn(PlayLog log) => log.Has(key) && (Indirect || log[key] > log[SimKeys.Indirect(key)]);

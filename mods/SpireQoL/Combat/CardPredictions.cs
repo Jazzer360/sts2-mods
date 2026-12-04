@@ -694,10 +694,6 @@ public sealed class CardPredictions
                 Shows: Menu.SettingsCatalog.ShowsOf(src.GetType().Name)));
             _tabSourceModels.TryAdd(src.GetType().Name, src);
         }
-        // Effects the engine logs itself (Juggernaut on every block gain; Thunder is read from its code: decision #214): logged under their power's
-        // name, yours and every teammate's.
-        foreach (var src in sources.OfType<PowerModel>().Where(power => OwnerOf(power) is { IsPlayer: true } && power.GetType().Name is nameof(JuggernautPower)))
-            _tabSources.Add(new TabSource(src.GetType().Name, SimReaders.ModelName(src), TeammateOf(src, _me, _cs), OutcomePass: 2, LogKind: TabKind.Damage));
         _cardTabs.Add(_tabSources, prediction.Sim!.Start, baseline, outcomes);
         foreach (var (key, tab) in _cardTabs.Tabs)
         {

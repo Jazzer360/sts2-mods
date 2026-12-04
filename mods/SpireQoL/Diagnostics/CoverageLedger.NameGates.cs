@@ -9,9 +9,6 @@ internal static partial class CoverageLedger
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> NameGates = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["JuggernautPower"] = "your Juggernaut is the engine's rule inside a block gain (SimEngine.GainBlock: a hit on a random enemy for each gain, logged for its tab and the play "
-            + "check), kept by name in SelfPowers so a card's application of it lands: the simulator runs no read model's AfterBlockGained. Reading it means running that hook "
-            + "for read models, its hit a branch per enemy as HitRandom's, then freeze, read and parity on the Beacon of Hope and Juggernaut scenario: a round of its own (TRACKER §22)",
         ["ThornsPower"] = "Temporary Thorns (Cho Barbs) read as Thorns (SimPowerName): TemporaryThornsPower's BeforeApplied and AfterPowerAmountChanged give its owner real Thorns, "
             + "which the read Thorns model answers; its AfterSideTurnEnd takes them back at the other side's turn end. The engine runs no read BeforeApplied with its amount, "
             + "and nothing after the enemies' turn end reads the Thorns but a projection's later turns (TRACKER §22)",

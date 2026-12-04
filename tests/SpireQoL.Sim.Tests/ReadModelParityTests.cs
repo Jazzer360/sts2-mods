@@ -400,7 +400,7 @@ public class ReadModelParityTests
         nameof(SimModel.BeforeDamageReceived), nameof(SimModel.AfterArrowShot), nameof(SimModel.AfterArrowImpaled),
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting), nameof(SimModel.ShouldPlay),
         nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldStopCombatFromEnding),
-        nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
+        nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
         nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative), nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.AfterModifyingPowerAmountGiven),
         nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.AfterModifyingPowerAmountReceived),
@@ -889,6 +889,20 @@ public class ReadModelParityTests
                 // Asked of every creature as its side's turn starts.
                 foreach (var creature in new[] { owner, Who.You, Who.Teammate(0), 0, 1 }.Distinct())
                     yield return ($"asked of {creature}", (model, state) => model.ShouldClearBlock(state, owner, creature).ToString());
+                break;
+            case nameof(SimModel.AfterBlockGained):
+                // A block gain of every player (the owner, another), of none and some (odd, so a half rounds), with a card's play and without, on the
+                // players' side and the enemies' (decision #559: Juggernaut's hit, Beacon of Hope's share).
+                foreach (var gainer in new[] { owner, Who.You, Who.Teammate(0) }.Distinct().Where(Who.IsPlayer))
+                    foreach (var amount in new[] { 0, 1, 7 })
+                        foreach (var play in new SimCardPlay?[] { null }.Concat(Plays(others).Where(play => play.PlayIndex == 0 && play.Card.Energy == 1).Take(1)))
+                            foreach (var enemiesSide in new[] { false, true })
+                                yield return ($"{gainer} gains {amount} block, {(play == null ? "no play" : Describe(play))}{(enemiesSide ? ", on the enemies' turn" : "")}", (model, state) =>
+                                {
+                                    state.CurrentPlay = play;
+                                    state.EnemyTurnNow = enemiesSide;
+                                    return Branches(model.AfterBlockGained(state, owner, gainer, amount, play?.Card));
+                                });
                 break;
             case nameof(SimModel.AfterBlockBroken):
                 // A block broken on every creature, by every breaker (a damage's dealer, a block loss's player; your Osty; no one), inside the hit.

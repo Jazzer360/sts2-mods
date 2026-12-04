@@ -1357,7 +1357,7 @@ public static partial class SimEngine
 
     /// <summary>
     /// One block gain of the action (CreatureCmd.GainBlock, its hooks in SimPipelines): the block pipeline (ModifyBlock), then
-    /// AfterModifyingBlockAmount for the sources that changed the amount, the gain (Juggernaut, Beacon of Hope), then AfterBlockGained.
+    /// AfterModifyingBlockAmount for the sources that changed the amount, then the gain and every listener's AfterBlockGained (SimEngine.GainBlock).
     /// </summary>
     internal static IEnumerable<SimState> BlockOnce(SimState state, GainBlockAction gainBlockAction)
     {
@@ -1371,21 +1371,18 @@ public static partial class SimEngine
             : CalcBlock(state, baseBlock, new BlockCtx(gainBlockAction.To, gainBlockAction.Props, state.CurrentPlay?.Card, state.CurrentPlay), blockTerms, mods);
         // Before the gain (CreatureCmd.GainBlock): what changed the amount hears it first, then the block lands.
         if (mods != null && amount > 0) foreach (var (model, o) in mods) model.AfterModifyingBlockAmount(state, o, amount, state.CurrentPlay);
-        // What the log reads of the state before the gain, which can roll (Juggernaut's hit) and hand this state to its last option.
-        var logs = amount > 0 && state.History.Count > 0;
-        var playOwner = state.CurrentPlay?.Owner;
-        var states = GainBlock(state, amount, state.EndOfTurnNow && gainBlockAction.To == Who.You && state.Log ? state.CurrentPlay?.Card.Name ?? "block" : null, gainBlockAction.To);
-        // The gain in the fight's log (CombatHistory.BlockGained, after Creature.GainBlockInternal): who gained it, its props, its card play (Unmovable's
-        // question, decision #457). A card play's block step is the one block gain the ledger's questions count (HistoryWhose.OwnersPlay).
-        if (logs)
-        {
-            var logged = new HistoryEvent(HistoryKind.BlockGained, gainBlockAction.To)
+        // The gain in the fight's log (CombatHistory.BlockGained, after Creature.GainBlockInternal, before Hook.AfterBlockGained): who gained it, its props,
+        // its card play (Unmovable's question, decision #457). A card play's block step is the one block gain the ledger's questions count
+        // (HistoryWhose.OwnersPlay).
+        HistoryEvent? logged = amount > 0 && state.History.Count > 0
+            ? new HistoryEvent(HistoryKind.BlockGained, gainBlockAction.To)
             {
-                Details = gainBlockAction.Props.IsCardOrMonsterMove() ? HistoryDetail.CardOrMove : HistoryDetail.None, PlayOwner = playOwner,
-            };
-            states = states.Select(branch => { Record(branch, logged); return branch; }).ToList();
-        }
-        return Then(states, branch => Hook(branch, nameof(SimModel.AfterBlockGained), (model, owner, copy) => model.AfterBlockGained(copy, owner, gainBlockAction.To, amount, copy.CurrentPlay?.Card)));
+                Details = gainBlockAction.Props.IsCardOrMonsterMove() ? HistoryDetail.CardOrMove : HistoryDetail.None, PlayOwner = state.CurrentPlay?.Owner,
+            }
+            : null;
+        // The gain, then every listener's AfterBlockGained (Juggernaut's hit, decision #559) with its card play's card.
+        return GainBlock(state, amount, state.EndOfTurnNow && gainBlockAction.To == Who.You && state.Log ? state.CurrentPlay?.Card.Name ?? "block" : null, gainBlockAction.To,
+            state.CurrentPlay?.Card, logged);
     }
 
     /// <summary>

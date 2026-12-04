@@ -4550,6 +4550,8 @@ public static class HookReader
             // The creature whose HP changed (AfterCurrentHpChanged(creature, delta): decision #425).
             // (A local of that name in a method the hook calls is a stored value, read above: Red Skull's ModifyStrengthIfNecessary keeps its owner's.)
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" } && _hook == nameof(HookName.AfterCurrentHpChanged)) return new HookCreature(HookWho.Asked);
+            // The creature that gained block (AfterBlockGained(creature, amount, ...): decision #559, Juggernaut's own test of it).
+            if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" } && _hook == nameof(HookName.AfterBlockGained)) return new HookCreature(HookWho.Asked);
             // The creature a Should hook asks about.
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" }
                 && _hook is nameof(HookName.ShouldAllowHitting) or nameof(HookName.ShouldCreatureBeRemovedFromCombatAfterDeath) or nameof(HookName.ShouldClearBlock) or nameof(HookName.AfterCreatureAddedToCombat))
@@ -5042,6 +5044,9 @@ public static class HookReader
                     return new HookFactValue(HookFact.CostSoFar);
                 // The block a gain came to (AfterModifyingBlockAmount's modifiedAmount).
                 case NamedValue { Name: "modifiedAmount" } or ParameterValue { Name: "modifiedAmount" } when _hook == nameof(HookName.AfterModifyingBlockAmount):
+                    return new HookFactValue(HookFact.BlockModified);
+                // The block a gain came to, told once it landed (AfterBlockGained's amount: CreatureCmd.GainBlock's modifiedAmount, decision #559).
+                case NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } when _hook == nameof(HookName.AfterBlockGained):
                     return new HookFactValue(HookFact.BlockModified);
                 // The player of a card play its code keeps (Data.cardPlay.Player).
                 case var keptPlayer when KeptPlayPlayer(keptPlayer) is { } playerField:

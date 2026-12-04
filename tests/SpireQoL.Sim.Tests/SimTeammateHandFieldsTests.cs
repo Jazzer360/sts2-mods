@@ -51,7 +51,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.Fairies), nameof(SimPlayer.FairyHeal), nameof(SimPlayer.LizardTailHeal), nameof(SimPlayer.Potions), nameof(SimPlayer.PotionSlots), // their potions and relics are on screen
         nameof(SimPlayer.Taken), nameof(SimPlayer.Through), nameof(SimPlayer.OstyTaken), nameof(SimPlayer.Incoming),
         nameof(SimPlayer.UnblockableTaken), nameof(SimPlayer.WuppyTaken), nameof(SimPlayer.Died), nameof(SimPlayer.DeathTold), nameof(SimPlayer.HeldBackDeathsToTell), nameof(SimPlayer.HeldBackHeal), nameof(SimPlayer.HooksDeactivated), nameof(SimPlayer.LizardTailUsed), nameof(SimPlayer.FairiesUsed), // results
-        nameof(SimPlayer.BlockGained), nameof(SimPlayer.BeaconOfHope), nameof(SimPlayer.BeaconGiving),
+        nameof(SimPlayer.BlockGained),
         nameof(SimPlayer.ExtraTurnFrom), // a result: what gives them an extra turn (their powers and relics, on screen; decision #319)
         nameof(SimPlayer.Powers), nameof(SimPlayer.Relics), nameof(SimPlayer.OstyPowers), nameof(SimPlayer.WuppyPowers), // their powers and relics, and their pets', are on screen
         nameof(SimPlayer.Turn), // the cards they played this turn: you watch them play

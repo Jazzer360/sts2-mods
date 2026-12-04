@@ -70,9 +70,9 @@ public class SimStepBudgetTests
         for (var i = 0; i < 4; i++) state.Enemies.Add(new SimEnemy { Id = i, Name = $"E{i}", Hp = 30, Hits = new() { 20 } });
         SimPlayer Setup(SimPlayer player)
         {
-            player.BeaconOfHope = true;
             player.Juggernaut = 3;
             player.Plating = 4;
+            player.WithBeaconOfHope();
             return player;
         }
         Setup(state.You);

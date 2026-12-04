@@ -49,10 +49,10 @@ public class BranchReuseGuardTests
     {
         var state = new SimState();
         for (var i = 0; i < 3; i++) state.Enemies.Add(new SimEnemy { Id = i, Name = $"E{i}", Hp = 30, Hits = new() { 20 } });
-        state.You.BeaconOfHope = true;
         state.You.Juggernaut = 3;
         state.You.Plating = 4;
-        state.Teammates.Add(new SimPlayer { Hp = 80, HandCount = -1, BeaconOfHope = true, Juggernaut = 2, Plating = 3 });
+        state.You.WithBeaconOfHope();
+        state.Teammates.Add(new SimPlayer { Hp = 80, HandCount = -1, Juggernaut = 2, Plating = 3 }.WithBeaconOfHope());
         return state;
     }
 

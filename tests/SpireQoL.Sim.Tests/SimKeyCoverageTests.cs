@@ -45,7 +45,7 @@ public class SimKeyCoverageTests
         ["SimEnemy.Intent"] = SetByAMove, ["SimEnemy.TeammateHits"] = SetByAMove, ["SimEnemy.Move"] = SetByAMove,
         ["SimEnemy.Poison"] = "the game's preview of its next poison tick as the board was read, for the play check: the simulator never changes it (SimEngine.PoisonPreview is its own: decision #558)", ["SimEnemy.DeathSetsOffFatal"] = Constant,
         ["SimPlayer.SlotOnFirstChannel"] = Constant,
-        ["SimPlayer.OstyShields"] = Constant, ["SimPlayer.FairyHeal"] = Constant, ["SimPlayer.BeaconOfHope"] = Constant,
+        ["SimPlayer.OstyShields"] = Constant, ["SimPlayer.FairyHeal"] = Constant,
         ["SimPlayer.InvincibleCard"] = Constant,
         ["SimPlayer.MadeCards"] = Constant, ["SimEnemy.Spawns"] = Constant, ["SimPlayer.Cards"] = Constant,
         // Per-play results, merged.

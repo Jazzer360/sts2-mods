@@ -144,7 +144,7 @@ public class SimTeammateTests
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10) } };
         var mate = Mate();
         mate.Plating = 7;
-        mate.BeaconOfHope = true;
+        mate.WithBeaconOfHope();
         state.Teammates.Add(mate);
         Assert.Equal(7, SimEngine.Run(state).TakenMax);
 
@@ -158,9 +158,9 @@ public class SimTeammateTests
         // You gain 10 block with Beacon of Hope: the teammate gets 5; their Beacon passes 2 back to you
         // (you get it, but yours is held while it gives, so nothing goes round again).
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 20) } };
-        state.You.BeaconOfHope = true;
+        state.You.WithBeaconOfHope();
         var mate = Mate();
-        mate.BeaconOfHope = true;
+        mate.WithBeaconOfHope();
         state.Teammates.Add(mate);
         var play = new SimPlay { Name = "Defend", BlockGains = 1, BlockAmount = 10 };
         var outcome = SimEngine.Run(state, play);

@@ -76,7 +76,7 @@ public class DeathOrderTests
         state.You.Died = true;
         state.You.DeathTold = true;
         state.You.HooksDeactivated = true;
-        state.Teammates.Add(new SimPlayer { Hp = 40, Plating = 6, BeaconOfHope = true });
+        state.Teammates.Add(new SimPlayer { Hp = 40, Plating = 6 }.WithBeaconOfHope());
         Assert.Equal(10, SimEngine.Run(state).TakenMax);
     }
 

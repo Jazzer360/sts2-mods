@@ -9,12 +9,16 @@ public static partial class SimEngine
     /// <summary>
     /// Block for a player from a relic or power (CreatureCmd.GainBlock without a card, its hooks in SimPipelines), <paramref name="times"/>
     /// separate gains, each through the block pipeline (Dexterity and Frail only for powered block), AfterModifyingBlockAmount for the
-    /// sources that changed it, then the gain (Juggernaut, Beacon of Hope) and AfterBlockGained. Logged with the block gained.
+    /// sources that changed it, then the gain and every listener's AfterBlockGained (Juggernaut, Beacon of Hope: SimEngine.GainBlock). Logged with the
+    /// block gained.
     /// </summary>
     public static IEnumerable<SimState> ProcBlock(SimState state, int owner, string name, decimal baseBlock, SimProps props, int times = 1, string? label = null) =>
         ProcBlockFor(state, owner, name, owner, baseBlock, props, times, label);
 
-    /// <summary>The same, gained by another player (Covering Fire's block for your teammates), logged under its owner.</summary>
+    /// <summary>
+    /// The same, gained by another player (Covering Fire's block for your teammates, a teammate's Beacon of Hope's share of theirs for you), logged under its
+    /// owner; block you gain as your turn ends is in Incoming Damage's breakdown under its source's name, whoever's it is.
+    /// </summary>
     public static IEnumerable<SimState> ProcBlockFor(SimState state, int owner, string name, int gainer, decimal baseBlock, SimProps props, int times = 1, string? label = null)
     {
         IEnumerable<SimState> states = new[] { state };
@@ -29,7 +33,7 @@ public static partial class SimEngine
                 branch.LogFired(name, amount, owner);
                 if (amount <= 0) return new[] { branch };
                 if (modifiers != null) foreach (var (model, listenerOwner) in modifiers) model.AfterModifyingBlockAmount(branch, listenerOwner, amount, play: null);
-                return Then(GainBlock(branch, amount, gainer == Who.You ? Breakdown(branch, owner, name, label) : null, gainer), copy => Hook(copy, nameof(SimModel.AfterBlockGained), (model, listenerOwner, simState) => model.AfterBlockGained(simState, listenerOwner, gainer, amount, card: null)));
+                return GainBlock(branch, amount, gainer == Who.You && branch.Log && branch.EndOfTurnNow ? label ?? Title(branch, owner, name) : null, gainer);
             });
         }
         return states;
@@ -103,15 +107,33 @@ public static partial class SimEngine
     public static IEnumerable<SimState> ProcDamageRandom(SimState state, int owner, string name, decimal baseDamage, SimProps props, int times = 1, bool noDealer = false, string? label = null)
     {
         if (Breakdown(state, owner, name, label) is { } shown && baseDamage > 0) for (var i = 0; i < times; i++) state.EndOfTurnDamage.Add((shown, (int)baseDamage));
+        if (times == 1) return ProcHitRandom(state, owner, name, baseDamage, props, noDealer);
         IEnumerable<SimState> states = new[] { state };
-        for (var i = 0; i < times; i++)
-            states = Then(states, branch => RandomTarget(branch, (copy, id) =>
-            {
-                copy.LogFired(name, ProcHitOn(copy, noDealer ? null : owner, copy.Enemy(id)!, baseDamage, props), owner);
-                AllyDeaths(copy);
-                return new[] { copy };
-            }));
+        for (var i = 0; i < times; i++) states = Then(states, branch => ProcHitRandom(branch, owner, name, baseDamage, props, noDealer));
         return states;
+    }
+
+    /// <summary>
+    /// One proc hit on a random hittable enemy (RandomTargets'): a branch per target, the last of them <paramref name="state"/> itself (decision #498),
+    /// each hit through the damage pipeline on its own branch, logged, its deaths run; <paramref name="state"/> alone with none. No closure or delegate
+    /// (decision #528): a read Juggernaut's roll on every block gain (decision #559).
+    /// </summary>
+    private static SimState[] ProcHitRandom(SimState state, int owner, string name, decimal baseDamage, SimProps props, bool noDealer)
+    {
+        Span<int> targets = stackalloc int[state.Enemies.Count];
+        var count = RandomTargets(state, targets);
+        if (count == 0) return new[] { state };
+        var branches = new SimState[count];
+        var weight = state.Weight / count;
+        for (var i = 0; i < count; i++)
+        {
+            var branch = count == 1 ? state : state.Branch(last: i == count - 1);
+            if (count > 1) branch.Weight = weight;
+            branch.LogFired(name, ProcHitOn(branch, noDealer ? null : owner, branch.Enemy(targets[i])!, baseDamage, props), owner);
+            AllyDeaths(branch);
+            branches[i] = branch;
+        }
+        return branches;
     }
 
     /// <summary>Damage to one enemy (Strangle on its owner). Logged with the damage.</summary>

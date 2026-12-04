@@ -254,6 +254,12 @@ public enum HookName
     /// (HookFact.EventIsOwners). Only cards' own hooks are run on it (Howl from Beyond playing itself from its owner's exhaust pile).
     /// </summary>
     AfterAutoPostPlayPhaseEntered,
+    /// <summary>
+    /// Hook.AfterBlockGained(creature, amount, props, cardSource) (CreatureCmd.GainBlock, after the block landed and the fight's log has it, decision #559):
+    /// told to every listener for every block gain, its creature HookWho.Asked, its amount the block it came to (HookFact.BlockModified, 0 for none):
+    /// Juggernaut's hit on a random enemy.
+    /// </summary>
+    AfterBlockGained,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>

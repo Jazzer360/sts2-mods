@@ -22,13 +22,13 @@ public static partial class SimAdapter
 {
 
     /// <summary>
-    /// Your powers the simulator tracks that aren't read from their code (Juggernaut, Stampede, Simpleton). One read from its code (Feel No Pain,
-    /// Thorns, Flame Barrier: decision #281; Plating: decision #289) is simulated as any read model is, its amount the card's step's; one another class's
-    /// code checks for (Accelerant, which Poison's TriggerCount reads: ReadModels.CheckedByOtherCode) is kept as a power with no behaviour of its own.
+    /// Your powers the simulator tracks that aren't read from their code (Stampede, Simpleton). One read from its code (Feel No Pain, Thorns, Flame
+    /// Barrier: decision #281; Plating: decision #289; Juggernaut: decision #559) is simulated as any read model is, its amount the card's step's; one
+    /// another class's code checks for (Accelerant, which Poison's TriggerCount reads: ReadModels.CheckedByOtherCode) is kept as a power with no
+    /// behaviour of its own.
     /// </summary>
     internal static readonly HashSet<string> SelfPowers = new()
     {
-        nameof(JuggernautPower),
         // The end-of-turn auto-plays from your hand: a play that gives one sets it off as the turn ends (SimEngine.AutoPostPlay).
         PowerId.Stampede.Name,
         PowerId.Simpleton.Name,
@@ -266,7 +266,6 @@ public static partial class SimAdapter
         FillAutoPlays(state.You, me, combat, ids);
         state.CostsUnknown = CostPassesNotRun(combat);
         FillDrawPile(state.You, me, combat, idMap, state.History, pileAutoPlays);
-        state.You.BeaconOfHope = me.Creature.HasPower<BeaconOfHopePower>();
         FillSurvival(state.You, me);
 
         // Teammates (multiplayer): built like you (FillPlayer), in player order. Decision #25: their hand is
@@ -288,7 +287,6 @@ public static partial class SimAdapter
             foreach (var relic in other.Relics) SimReaders.AddVars(state, mateId, relic);
             FillAutoPlays(player, other, combat, ids, mateId);
             FillSurvival(player, other); // their potions show in the game's expanded player view, their relics on screen
-            player.BeaconOfHope = creature.HasPower<BeaconOfHopePower>();
             state.Teammates.Add(player);
             teamCreatures.Add(creature);
             if (i < myIndex) state.TeammatesBeforeMe++;

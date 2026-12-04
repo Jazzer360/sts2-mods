@@ -3027,6 +3027,442 @@
     "HelpsOwner": false
   },
   {
+    "Name": "BeaconOfHopePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterBlockGained",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "HasAlreadyBeenGivenBlock",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0024",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Less",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "BlockModified"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0037",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "SameCreature",
+                        "Creature": {
+                          "Who": "Asked",
+                          "PetOwner": false
+                        },
+                        "Other": {
+                          "Who": "Owner",
+                          "PetOwner": false
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0054",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "OwnersTurn"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0061",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "HasAlreadyBeenGivenBlock"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0093",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Less",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "Multiply",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "BlockModified"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0.5
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "ForEachStep",
+            "Over": "Teammates",
+            "Steps": [
+              {
+                "$kind": "GainBlockStep",
+                "Amount": {
+                  "$kind": "HookMath",
+                  "Operation": "Multiply",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "BlockModified"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0.5
+                  }
+                },
+                "Props": {
+                  "$kind": "HookConstant",
+                  "Value": 4
+                },
+                "To": "Each"
+              }
+            ],
+            "Where": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "BeaconOfHopePower.\u003CAfterBlockGained\u003Eb__8_0:0001",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureThere",
+                      "Creature": {
+                        "Who": "Each",
+                        "PetOwner": false
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "BeaconOfHopePower.\u003CAfterBlockGained\u003Eb__8_0:0009",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureAlive",
+                      "Creature": {
+                        "Who": "Each",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "BeaconOfHopePower.\u003CAfterBlockGained\u003Eb__8_0:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureIsPlayer",
+                    "Creature": {
+                      "Who": "Each",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "BeaconOfHopePower.\u003CAfterBlockGained\u003Eb__8_0:0029",
+                "Test": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Each",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              }
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0024",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Less",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "BlockModified"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0037",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "SameCreature",
+                        "Creature": {
+                          "Who": "Asked",
+                          "PetOwner": false
+                        },
+                        "Other": {
+                          "Who": "Owner",
+                          "PetOwner": false
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0054",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "OwnersTurn"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0061",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "HasAlreadyBeenGivenBlock"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0093",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Less",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "Multiply",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "BlockModified"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0.5
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "HasAlreadyBeenGivenBlock",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0024",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Less",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "BlockModified"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0037",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "SameCreature",
+                        "Creature": {
+                          "Who": "Asked",
+                          "PetOwner": false
+                        },
+                        "Other": {
+                          "Who": "Owner",
+                          "PetOwner": false
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0054",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "OwnersTurn"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0061",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "HasAlreadyBeenGivenBlock"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterBlockGained\u003Ed__8.MoveNext:0093",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Less",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "Multiply",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "BlockModified"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0.5
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "BeatingRemnant",
     "Kind": "Relic",
     "Hooks": [
@@ -28308,6 +28744,153 @@
       }
     ],
     "Tab": "Draw",
+    "HelpsOwner": false
+  },
+  {
+    "Name": "JuggernautPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterBlockGained",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterBlockGained\u003Ed__4.MoveNext:0024",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "BlockModified"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterBlockGained\u003Ed__4.MoveNext:0037",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Asked",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockGained\u003Ed__4.MoveNext:0050",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "DamageStep",
+            "Target": "RandomEnemy",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 4
+            },
+            "NoDealer": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterBlockGained\u003Ed__4.MoveNext:0024",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "BlockModified"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterBlockGained\u003Ed__4.MoveNext:0037",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Asked",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockGained\u003Ed__4.MoveNext:0050",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tab": "Damage",
     "HelpsOwner": false
   },
   {

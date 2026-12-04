@@ -130,7 +130,8 @@ public class PlatingTabParityTests
         var baseline = SimEngine.Run(state);
         var sources = new List<TabSource>();
         foreach (var player in state.PlayerIds)
-            foreach (var power in state.Player(player)!.Powers.Items) sources.Add(new TabSource(power.Name.Name, power.Name.Name, player, OutcomePass: 2));
+            // Juggernaut's tab is its own parity's (JuggernautParityTests): recorded while the engine logged it, which only Proc Tags listed.
+            foreach (var power in state.Player(player)!.Powers.Items.Where(power => power.Name != PowerId.Juggernaut)) sources.Add(new TabSource(power.Name.Name, power.Name.Name, player, OutcomePass: 2));
         foreach (var enemy in state.Enemies)
             foreach (var power in enemy.Powers.Items) sources.Add(new TabSource(power.Name.Name, power.Name.Name, enemy.Id, OutcomePass: 0));
         var tabs = new CardTabs { Indirect = index % 2 == 0, Chances = true, ProcNumbers = true };

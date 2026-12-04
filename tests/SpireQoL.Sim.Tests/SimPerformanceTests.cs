@@ -105,9 +105,9 @@ public class SimPerformanceTests
         void Setup(int id)
         {
             var player = state.MutablePlayer(id);
-            player.BeaconOfHope = true;
             player.Juggernaut = 3;
             player.Plating = 4;
+            player.WithBeaconOfHope();
             player.OrbCapacity = 3;
             player.Orbs = Enumerable.Range(0, 3).Select(_ => Frost()).ToList();
             state.WithRelic(id, RelicId.Orichalcum, "Block", value: 6);
@@ -223,7 +223,12 @@ public class SimPerformanceTests
         // its copies, steps and bytes unchanged: 70,192, 35,905, 48, 858.7 MB), so the suite's run failed it about every other time; its work counts are
         // what hold it (decision #31). Its time has grown from the 294 ms below with no change in copies or branches stepped: worth a profile.
         new object[] { "four Defects", 66_000, 45_000, 55, 591_000_000L, 2_000 },            // 52,643, 35,905, 48, 397.3 MB, 414 ms (six orbs each; ten: 460,000 copies, 2 s)
-        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 12_600_000L, 60 },         // 604, 381, 29, 8.35 MB, 8 ms (two players, two enemies)
+        // Beacon of Hope and Juggernaut's bytes 25.7 MB from 12.6 (2026-12-04, decision #559): both read from their code, each block gain runs every
+        // listener's AfterBlockGained (a read model's run, its arguments and steps) and Juggernaut's hit goes through the damage pipeline (its terms, the
+        // hit's hooks) where the engine's rule dealt a fixed amount; Beacon's share is a block gain of its own that runs them again. 8.35 MB to 17.12,
+        // 8 ms to 22; copies, stepped and steps unchanged. A proc's random hit without a closure (ProcHitRandom) took 18.94 MB to 17.12. Limit about 50% over.
+        // Its time 120 ms from 60, about five times what it takes alone (the check's suite run went past 60 once).
+        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 25_700_000L, 120 },         // 604, 381, 29, 17.12 MB, 22 ms (two players, two enemies)
         new object[] { "typical fight", 4, 48, 27, 379_000L, 10 },                              // 3, 34, 21, 0.25 MB, 0.1 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
@@ -334,8 +339,8 @@ public class SimPerformanceTests
                 player.Plating = 4;
                 if (beacon)
                 {
-                    player.BeaconOfHope = true;
                     player.Juggernaut = 3;
+                    player.WithBeaconOfHope();
                 }
                 return player;
             }

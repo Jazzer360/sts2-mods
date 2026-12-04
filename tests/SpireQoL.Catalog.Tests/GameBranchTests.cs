@@ -26,7 +26,6 @@ public class GameBranchTests
     /// <summary>Literals that name something else that shares a class's name: the text, and why.</summary>
     private static readonly Dictionary<string, string> Reviewed = new()
     {
-        ["EndOfTurnDamage.Add((\"Juggernaut\", "] = "Incoming Damage's breakdown label (what the player reads), not the class",
     };
 
     private static string RepoRoot()

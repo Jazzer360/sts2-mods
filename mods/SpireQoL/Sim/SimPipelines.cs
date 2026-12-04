@@ -20,7 +20,7 @@ public static class SimPipelines
         {
             "ModifyBlock",               // CalcBlock
             "AfterModifyingBlockAmount", // the sources whose term changed the amount (Vambrace, Pael's Legion)
-            "AfterBlockGained",          // GainBlock (Juggernaut, Beacon of Hope), then the models
+            "AfterBlockGained",          // GainBlock: the models (Juggernaut, Beacon of Hope: decision #559)
         }),
         new("CreatureCmd.Damage", "CreatureCmd.Damage", "SimEngine.Damage, after its caller's ModifiedDamage (HitOnce, ProcHitOn, RunDamage)", new[]
         {

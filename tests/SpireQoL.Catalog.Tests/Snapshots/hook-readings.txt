@@ -12,7 +12,7 @@ power AsleepPower: AfterDamageReceived: read | AfterSideTurnEnd: read | BeforeSi
 power AutomationPower: AfterCardDrawn: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power BarricadePower: AfterApplied: read | ShouldClearBlock: read
 power BattlewornDummyTimeLimitPower: AfterSideTurnEnd: gap: sets BattlewornDummyEventEncounter.RanOutOfTime where the reader reads no store
-power BeaconOfHopePower: AfterBlockGained: gap: the simulator runs no read model's AfterBlockGained
+power BeaconOfHopePower: AfterBlockGained: read
 power BiasedCognitionPower: AfterSideTurnStart: read
 power BlackHolePower: AfterCardPlayed: read | AfterStarsGained: read
 power BlockNextTurnPower: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
@@ -117,7 +117,7 @@ power InsatiableDominionPower: AfterApplied: read | AfterSideTurnEndLate: read |
 power IntangiblePower: AfterModifyingDamageAmount: read | AfterModifyingHpLostAfterOsty: read | AfterSideTurnEnd: read | ModifyDamageCap: read | ModifyHpLostAfterOsty: read
 power InterceptPower: AfterRemoved: read | AfterSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageMultiplicative: read
 power IterationPower: AfterCardDrawn: read
-power JuggernautPower: AfterBlockGained: gap: the simulator runs no read model's AfterBlockGained
+power JuggernautPower: AfterBlockGained: read
 power JugglingPower: AfterApplied: read | AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power KiVersePower: AfterModifyingCardPlayCount: read | AfterSideTurnEnd: read | ModifyCardPlayCount: read
 power KnockdownPower: AfterApplied: read | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read

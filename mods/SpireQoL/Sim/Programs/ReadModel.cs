@@ -729,6 +729,7 @@ public sealed class ReadModel : SimModel
         HookName.AfterCurrentHpChanged => nameof(AfterCurrentHpChanged),
         HookName.AfterAutoPrePlayPhaseEntered => nameof(AfterAutoPrePlayPhaseEntered),
         HookName.AfterAutoPostPlayPhaseEntered => nameof(AfterAutoPostPlayPhaseEntered),
+        HookName.AfterBlockGained => nameof(AfterBlockGained),
         HookName.ModifyHpLostBeforeOsty => nameof(ModifyHpLostBeforeOsty),
         HookName.ModifyHpLostBeforeOstyLate => nameof(ModifyHpLostBeforeOstyLate),
         HookName.ModifyHpLostAfterOsty => nameof(ModifyHpLostAfterOsty),
@@ -837,6 +838,13 @@ public sealed class ReadModel : SimModel
     /// <summary>A player's auto-post-play phase as the players' turn ends (decision #553): its code's steps, the hook's player <paramref name="player"/>.</summary>
     public override IEnumerable<SimState> AfterAutoPostPlayPhaseEntered(SimState state, int owner, int player) =>
         Run(HookName.AfterAutoPostPlayPhaseEntered, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Player = player });
+
+    /// <summary>
+    /// A block gain (Hook.AfterBlockGained, decision #559): its code's steps, the creature that gained it <paramref name="gainer"/> (HookWho.Asked), the
+    /// block it came to <paramref name="amount"/> (HookFact.BlockModified): Juggernaut's hit on a random enemy, a branch each.
+    /// </summary>
+    public override IEnumerable<SimState> AfterBlockGained(SimState state, int owner, int gainer, int amount, SimCard? card) =>
+        Run(HookName.AfterBlockGained, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = gainer, BlockModified = amount });
 
     /// <summary>A player's next turn's start in a projection (CombatManager.SetupPlayerTurn's hooks): its code's steps, the hook's player <paramref name="player"/>.</summary>
     private IEnumerable<SimState> PlayersTurnStart(HookName hook, SimState state, int owner, int player) =>
