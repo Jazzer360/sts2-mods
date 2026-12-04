@@ -3121,6 +3121,39 @@ public sealed class ReadModel : SimModel
             }
             case HookMath math:
                 return CompileMath(math.Operation, Compile(math.Left), Compile(math.Right));
+            case HookWays ways when GuardChain(ways) is var (guards, guarded, rest) && guards.Length > 0:
+            {
+                // A chain of guards (decision #538: Wah Hammer's `if (cardSource != this) return 1m; if (target == null) return 1m; if
+                // (!target.HasPower<ImpaledPower>()) return 1m; return 2m;`): each way but the last a test with nothing else to it, all returning the same value,
+                // the last taken whatever. Its value is that one where any guard holds, whatever order they're asked in, so a guard whose answer isn't known
+                // (a fact that marks the simulation unknown as it answers: a card made at random's class) makes the value unknown only where no other guard
+                // holds and the rest's value differs: the game's answer is the same either way there. The guards' tests are each asked once
+                // (distinct places), so no answer kept from an unknown one is read again as known.
+                var whens = guards.Select(Compile).ToArray();
+                var last = Compile(rest);
+                return (in HookArgs args) =>
+                {
+                    string? unknown = null;
+                    var unknownHolds = false;
+                    foreach (var when in whens)
+                    {
+                        var before = args.State.Unmodelled;
+                        var holds = when(in args) != 0m;
+                        if (before == null && args.State.Unmodelled is { } why)
+                        {
+                            unknown ??= why;
+                            unknownHolds |= holds;
+                            args.State.Unmodelled = null;
+                            continue;
+                        }
+                        if (holds) return guarded;
+                    }
+                    var value = last(in args);
+                    if (unknown == null || value == guarded) return value;
+                    args.State.Unmodelled = unknown;
+                    return unknownHolds ? guarded : value;
+                };
+            }
             case HookWays ways:
             {
                 var compiled = ways.Ways.Select(way => (When: Compile(way.When), Value: Compile(way.Value))).ToArray();
@@ -3235,6 +3268,29 @@ public sealed class ReadModel : SimModel
             default:
                 throw new InvalidOperationException($"{Name}: no value {value.GetType().Name}");
         }
+    }
+
+    /// <summary>
+    /// A return that's a chain of guards (decision #538): every way but the last returns the same constant, the last is taken whatever, and no test place is
+    /// asked in two guards or in a guard and the last way's value. The guards, their value and the last way's; no guards where it isn't one.
+    /// </summary>
+    private static (HookValue[] Guards, decimal Value, HookValue Last) GuardChain(HookWays ways)
+    {
+        var none = (Array.Empty<HookValue>(), 0m, (HookValue)new HookConstant(0));
+        if (ways.Ways.Count < 2 || ways.Ways[^1].When is not HookConstant { Value: not 0m }) return none;
+        if (ways.Ways[0].Value is not HookConstant { Value: var guarded }) return none;
+        var guards = new HookValue[ways.Ways.Count - 1];
+        var places = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < guards.Length; i++)
+        {
+            if (ways.Ways[i].Value is not HookConstant { Value: var value } || value != guarded) return none;
+            foreach (var place in ModelSpec.ValuesIn(ways.Ways[i].When).OfType<HookTest>().Select(test => test.At).Distinct(StringComparer.Ordinal))
+                if (!places.Add(place)) return none;
+            guards[i] = ways.Ways[i].When;
+        }
+        var rest = ways.Ways[^1].Value;
+        if (ModelSpec.ValuesIn(rest).OfType<HookTest>().Any(test => places.Contains(test.At))) return none;
+        return (guards, guarded, rest);
     }
 
     private static Evaluate CompileMath(HookOperation operation, Evaluate left, Evaluate right) => operation switch

@@ -1670,21 +1670,24 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         return fields;
     }
 
+    /// <summary>A value and every value inside it.</summary>
+    public static IEnumerable<HookValue> ValuesIn(HookValue? value) => value switch
+    {
+        null => Array.Empty<HookValue>(),
+        HookMath math => new[] { value }.Concat(ValuesIn(math.Left)).Concat(ValuesIn(math.Right)),
+        HookNot not => new[] { value }.Concat(ValuesIn(not.Inner)),
+        HookTest test => new[] { value }.Concat(ValuesIn(test.Test)),
+        HookWays ways => new[] { value }.Concat(ways.Ways.SelectMany(way => ValuesIn(way.When).Concat(ValuesIn(way.Value)))),
+        HookOrbValue orbValue => new[] { value }.Concat(ValuesIn(orbValue.Base)),
+        HookCount count => new[] { value }.Concat(ValuesIn(count.Where)),
+        HookFirst first => new[] { value }.Concat(ValuesIn(first.Where)),
+        _ => new[] { value },
+    };
+
     /// <summary>Every value its programs work out (each condition, amount and return, with the values inside them).</summary>
     public IEnumerable<HookValue> Values()
     {
-        static IEnumerable<HookValue> Inside(HookValue? value) => value switch
-        {
-            null => Array.Empty<HookValue>(),
-            HookMath math => new[] { value }.Concat(Inside(math.Left)).Concat(Inside(math.Right)),
-            HookNot not => new[] { value }.Concat(Inside(not.Inner)),
-            HookTest test => new[] { value }.Concat(Inside(test.Test)),
-            HookWays ways => new[] { value }.Concat(ways.Ways.SelectMany(way => Inside(way.When).Concat(Inside(way.Value)))),
-            HookOrbValue orbValue => new[] { value }.Concat(Inside(orbValue.Base)),
-            HookCount count => new[] { value }.Concat(Inside(count.Where)),
-            HookFirst first => new[] { value }.Concat(Inside(first.Where)),
-            _ => new[] { value },
-        };
+        static IEnumerable<HookValue> Inside(HookValue? value) => ValuesIn(value);
         static IEnumerable<HookValue> OfStep(HookStep step) => Inside(step.When).Concat(step switch
         {
             KillEachStep kill => Inside(kill.Where),

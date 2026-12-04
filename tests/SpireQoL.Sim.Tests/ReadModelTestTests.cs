@@ -62,6 +62,60 @@ public class ReadModelTestTests
 }
 
 /// <summary>
+/// A return that's a chain of guards (decision #538: `if (a) return 1; if (b) return 1; return 2;`): its value is the guards' where any of them holds,
+/// so a guard whose answer isn't known makes it unknown only where no other guard holds and the last way's value differs.
+/// </summary>
+public class GuardChainTests
+{
+    private static readonly HookValue NoBlock = new HookMath(HookOperation.Equal, new HookFactValue(HookFact.OwnerBlock), new HookConstant(0m));
+    private static readonly HookValue Unpowered = new HookConstant((int)SimProps.Unpowered);
+
+    private static SimCardPlay Played() => new(new SimCard("Played", SimCardType.Skill), Owner: Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+
+    /// <summary>A power of yours whose AfterCardPlayed gains the block <paramref name="amount"/> works out, with <paramref name="block"/> block to start.</summary>
+    private static SimState After(HookValue amount, int block)
+    {
+        var model = new ReadModel(new ModelSpec("TestGuardPower", ModelKind.Power, new[] { new HookProgram(HookName.AfterCardPlayed, new HookStep[] { new GainBlockStep(amount, Unpowered) }) }));
+        var state = new SimState { You = new SimPlayer { Hp = 50, Block = block, HandCount = 3, Energy = 3 }, Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 40 } } };
+        state.You.Powers = state.You.Powers.With(new PowerId("TestGuardPower"), amount: 1);
+        return Assert.Single(model.AfterCardPlayed(state, Who.You, Played()));
+    }
+
+    private static HookWays Chain(params HookValue[] guards) =>
+        new(guards.Select(guard => new HookWay(guard, new HookConstant(1m))).Append(new HookWay(new HookConstant(1m), new HookConstant(2m))).ToArray());
+
+    [Fact]
+    public void AnUnknownGuardIsKnownWhereAnotherHolds()
+    {
+        // The unknown guard first, as Wah Hammer's card test is: with no block the second holds, so the value is 1 either way.
+        var chain = Chain(new HookTest("T:01", new HookUnknown("not read")), new HookTest("T:02", NoBlock));
+        var known = After(chain, block: 0);
+        Assert.Null(known.Unmodelled);
+        Assert.Equal(1, known.You.Block);
+        // With block, only the unknown guard could hold: unknown.
+        Assert.Equal("not read", After(chain, block: 5).Unmodelled);
+    }
+
+    [Fact]
+    public void ALastWayGivingTheSameValueIsKnown()
+    {
+        var chain = new HookWays(new[] { new HookWay(new HookUnknown("not read"), new HookConstant(3m)), new HookWay(new HookConstant(1m), new HookConstant(3m)) });
+        var after = After(chain, block: 5);
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(8, after.You.Block);
+    }
+
+    [Fact]
+    public void ATestAskedInTwoGuardsIsntAChain()
+    {
+        // The same test place in two guards would read the unknown one's kept answer as known: asked in order, as the code has it, the unknown kept.
+        var unread = new HookTest("T:01", new HookUnknown("not read"));
+        var chain = Chain(unread, new HookMath(HookOperation.And, unread, NoBlock), new HookTest("T:02", NoBlock));
+        Assert.Equal("not read", After(chain, block: 0).Unmodelled);
+    }
+}
+
+/// <summary>
 /// An amount per card in its owner's hand (its code's cards.Count * value) is named with the count in Incoming Damage's breakdown, as "Cloak
 /// Clasp ×3": the read model's own value, as the hand-written model named it.
 /// </summary>

@@ -71,4 +71,22 @@ public class WahHammerTests
         var after = Assert.Single(After(Board(impaled: true), Play(random, target: 0, plays: 1, Attack(baseDamage: 9))));
         Assert.Contains(CardId.WahHammer.Name, after.Unmodelled ?? "", StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ACardMadeAtRandomAtATargetWithoutImpaledIsPredicted()
+    {
+        // Decision #538: its code asks cardSource != this first, but every guard returns 1, so at a target without Impaled its answer is 1 whatever the
+        // card is: no unknown, the hit as dealt. Likewise a card known only by what a pick took.
+        var random = Card("Random", SimCardType.Attack) with { RandomClass = true };
+        var after = Assert.Single(After(Board(impaled: false), Play(random, target: 0, plays: 1, Attack(baseDamage: 9))));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(91, after.Enemy(id: 0)!.Hp);
+        var picked = Card("Picked", SimCardType.Attack) with { Picked = true };
+        var afterPicked = Assert.Single(After(Board(impaled: false), Play(picked, target: 0, plays: 1, Attack(baseDamage: 9))));
+        Assert.Null(afterPicked.Unmodelled);
+        Assert.Equal(91, afterPicked.Enemy(id: 0)!.Hp);
+        // At an impaled target it's still unknown: the game's answer is 2 if it's a Wah Hammer, else 1.
+        var impaled = Assert.Single(After(Board(impaled: true), Play(picked, target: 0, plays: 1, Attack(baseDamage: 9))));
+        Assert.NotNull(impaled.Unmodelled);
+    }
 }
