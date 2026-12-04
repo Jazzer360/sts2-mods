@@ -1243,23 +1243,15 @@ public static partial class SimEngine
     /// One hit on a random living enemy: a branch per possible target, the last of them <paramref name="state"/> itself (decision #498: a copy
     /// fewer, as every other roll's last option; each copy is made from it before it's hit). Run now, not as it's enumerated.
     /// </summary>
-    private static IReadOnlyList<SimState> HitRandom(SimState state, Func<SimEnemy, int> amount, Action<SimState, SimEnemy>? then = null, int? dealer = Who.You, SimProps props = SimProps.Unpowered)
+    private static IReadOnlyList<SimState> HitRandom(SimState state, Func<SimEnemy, int> amount, int? dealer = Who.You, SimProps props = SimProps.Unpowered)
     {
-        void Hit(SimState branch, SimEnemy enemy)
-        {
-            Damage(branch, enemy, amount(enemy), dealer, props);
-            then?.Invoke(branch, enemy);
-        }
-        // The targets (SimState.Targetable, in order) without an iterator or a list: a roll on every orb, Juggernaut and random hit.
-        var enemies = state.Enemies;
-        Span<int> targets = stackalloc int[enemies.Count];
-        var count = 0;
-        for (var i = 0; i < enemies.Count; i++)
-            if (enemies[i].Hittable && enemies[i].Alive) targets[count++] = enemies[i].Id;
+        Span<int> targets = stackalloc int[state.Enemies.Count];
+        var count = RandomTargets(state, targets);
         if (count == 0) return new[] { state };
         if (count == 1)
         {
-            Hit(state, state.Enemy(targets[0])!);
+            var enemy = state.Enemy(targets[0])!;
+            Damage(state, enemy, amount(enemy), dealer, props);
             return new[] { state };
         }
         var branches = new SimState[count];
@@ -1268,10 +1260,49 @@ public static partial class SimEngine
         {
             var branch = state.Branch(last: i == count - 1);
             branch.Weight = weight;
-            Hit(branch, branch.Enemy(targets[i])!);
+            var enemy = branch.Enemy(targets[i])!;
+            Damage(branch, enemy, amount(enemy), dealer, props);
             branches[i] = branch;
         }
         return branches;
+    }
+
+    /// <summary>
+    /// One hit of <paramref name="amount"/> on a random living enemy out of <paramref name="targets"/> (RandomTargets'): branch i hits targets[i], the
+    /// last of them <paramref name="state"/> itself (decision #498), each copy made from it before it's hit; <paramref name="state"/> alone with none.
+    /// A fixed amount and no callback, so an orb's or Juggernaut's roll makes no closure or delegate (decision #528): what each branch does after its
+    /// hit, the caller does over the branches, as nothing else runs on a branch between its hit and that.
+    /// </summary>
+    private static SimState[] HitRandom(SimState state, ReadOnlySpan<int> targets, int amount, int? dealer, SimProps props)
+    {
+        if (targets.Length <= 1)
+        {
+            if (targets.Length == 1) Damage(state, state.Enemy(targets[0])!, amount, dealer, props);
+            return new[] { state };
+        }
+        var branches = new SimState[targets.Length];
+        var weight = state.Weight / targets.Length;
+        for (var i = 0; i < targets.Length; i++)
+        {
+            var branch = state.Branch(last: i == targets.Length - 1);
+            branch.Weight = weight;
+            Damage(branch, branch.Enemy(targets[i])!, amount, dealer, props);
+            branches[i] = branch;
+        }
+        return branches;
+    }
+
+    /// <summary>
+    /// The targets of a random hit (SimState.Targetable's ids, in order) into <paramref name="targets"/>, at least as long as the enemy list, without an
+    /// iterator or a list: a roll on every orb, Juggernaut and random hit. How many there are.
+    /// </summary>
+    private static int RandomTargets(SimState state, Span<int> targets)
+    {
+        var enemies = state.Enemies;
+        var count = 0;
+        for (var i = 0; i < enemies.Count; i++)
+            if (enemies[i].Hittable && enemies[i].Alive) targets[count++] = enemies[i].Id;
+        return count;
     }
 
     /// <summary>Unpowered damage from you to every hittable enemy (orbs, procs), each its own amount.</summary>
@@ -1296,7 +1327,11 @@ public static partial class SimEngine
         {
             var juggernaut = simPlayer.Juggernaut;
             if (yours && log != null && state.Log) state.EndOfTurnDamage.Add(("Juggernaut", juggernaut));
-            states = HitRandom(state, _ => juggernaut, then: (branch, _) => branch.LogFired(PowerId.Juggernaut.Name, juggernaut, player));
+            Span<int> targets = stackalloc int[state.Enemies.Count];
+            var count = RandomTargets(state, targets);
+            var hit = HitRandom(state, targets[..count], juggernaut, dealer: Who.You, SimProps.Unpowered);
+            if (count > 0) foreach (var branch in hit) branch.LogFired(PowerId.Juggernaut.Name, juggernaut, player);
+            states = hit;
         }
         // Beacon of Hope: half (whole block only) to every other living player; theirs can pass half of
         // that on once (the giver's is held while it gives, and the giver still gets block back).

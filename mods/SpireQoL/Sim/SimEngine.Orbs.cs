@@ -140,40 +140,54 @@ public static partial class SimEngine
         var listed = evoke ? state.Log && state.EndOfTurnNow && player == Who.You : state.Log;
         // Made only for the breakdown that lists it (a card simulation keeps none): the enum's name boxes and joins a string.
         var label = listed ? OrbLabel(orb.Kind, evoke, all: target == HookTarget.AllEnemies) : "";
+        // What an evoke during a play dealt is logged on each branch once its hit is over (the play audit's damage with no card).
         var inPlay = evoke && state.CurrentPlay != null && !state.EndOfTurnNow;
         var dealtBefore = state.AttackDealt;
-        void Dealt(SimState branch)
-        {
-            if (inPlay && branch.AttackDealt > dealtBefore) branch.LogFired(SimKeys.OrbEvokeDamage, branch.AttackDealt - dealtBefore);
-        }
+        // The targets as the hit starts (SimState.Targetable's ids, in order), without an iterator, a list or a closure (decision #528).
+        Span<int> targetable = stackalloc int[state.Enemies.Count];
+        var count = RandomTargets(state, targetable);
         switch (target)
         {
             case HookTarget.RandomEnemy:
-                if (listed && state.Targetable.Any()) state.EndOfTurnDamage.Add((label, amount));
-                return HitRandom(state, _ => amount, then: (branch, enemy) =>
+            {
+                if (listed && count > 0) state.EndOfTurnDamage.Add((label, amount));
+                var hit = HitRandom(state, targetable[..count], amount, player, props);
+                if (count == 0) return hit;
+                for (var i = 0; i < hit.Length; i++)
                 {
-                    Dealt(branch);
-                    if (evoke && branch.OrbTargets != null) branch.OrbTargets = new[] { enemy.Id };
-                }, dealer: player, props: props);
+                    OrbDealt(hit[i], inPlay, dealtBefore);
+                    if (evoke && hit[i].OrbTargets != null) hit[i].OrbTargets = new[] { targetable[i] };
+                }
+                return hit;
+            }
             case HookTarget.AllEnemies:
             {
-                var targets = state.Targetable.Select(enemy => enemy.Id).ToArray();
+                var targets = targetable[..count].ToArray();
                 if (listed && targets.Length > 0) state.EndOfTurnDamage.Add((label, amount));
                 foreach (var id in targets) if (state.Enemy(id) is { } enemy) Damage(state, enemy, amount, player, props);
-                Dealt(state);
+                OrbDealt(state, inPlay, dealtBefore);
                 if (evoke && state.OrbTargets != null) state.OrbTargets = targets;
                 return new[] { state };
             }
             default:
             {
-                var weakest = state.Targetable.OrderBy(enemy => enemy.Hp).FirstOrDefault();
+                // The one with the least HP, the first of them on a tie (OrderBy's stable order).
+                SimEnemy? weakest = null;
+                for (var i = 0; i < count; i++)
+                    if (state.Enemy(targetable[i]) is { } enemy && (weakest == null || enemy.Hp < weakest.Hp)) weakest = enemy;
                 if (listed && weakest != null) state.EndOfTurnDamage.Add((label, amount));
                 if (weakest != null) Damage(state, weakest, amount, player, props);
-                Dealt(state);
+                OrbDealt(state, inPlay, dealtBefore);
                 if (evoke && state.OrbTargets != null) state.OrbTargets = weakest != null ? new[] { weakest.Id } : Array.Empty<int>();
                 return new[] { state };
             }
         }
+    }
+
+    /// <summary>An evoke during a play: what its hit dealt on this branch, for the play audit (SimKeys.OrbEvokeDamage).</summary>
+    private static void OrbDealt(SimState branch, bool inPlay, int dealtBefore)
+    {
+        if (inPlay && branch.AttackDealt > dealtBefore) branch.LogFired(SimKeys.OrbEvokeDamage, branch.AttackDealt - dealtBefore);
     }
 
     /// <summary>
