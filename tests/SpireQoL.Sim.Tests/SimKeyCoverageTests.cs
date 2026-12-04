@@ -23,7 +23,8 @@ public class SimKeyCoverageTests
         // The search itself.
         ["SimState.Weight"] = "the branch's share of the rolls: identical branches add theirs when they merge",
         ["SimState.Log"] = Bookkeeping, ["SimState.Work"] = Bookkeeping, ["SimState.ListenerCache"] = Bookkeeping, ["SimState.ListenerSets"] = Bookkeeping, ["SimState.ListenerDead"] = Bookkeeping,
-        ["SimState._teammatesShared"] = Bookkeeping, ["SimPlayer._orbsShared"] = Bookkeeping,
+        ["SimState._teammatesShared"] = Bookkeeping, ["SimPlayer._orbsShared"] = Bookkeeping, ["SimState._playShared"] = Bookkeeping,
+        ["SimState._play"] = "the card play in progress (decision #527): its fields are changed one by one here (PlayInProgress.*)",
 #if DEBUG
         ["SimState._spent"] = "the test switch's mark of a state a roll rolled from once its last option had it (SimState.Branch, the Debug build only): never a branch's",
         ["SimState._spentInto"] = "the copy that took a spent state's place (SimState.Branch's test switch, the Debug build only): never a branch's",
@@ -46,14 +47,14 @@ public class SimKeyCoverageTests
         ["SimState.PlayHpReached"] = Merged, ["SimState.PlayHpLosses"] = Merged, ["SimState.PlayHpLost"] = Merged,
         ["SimState.PlayBiggestHit"] = Merged, ["SimState.Fired"] = Merged, ["SimState.FiredAny"] = Merged, ["SimState.Flashed"] = Merged, ["SimState.FlashedAny"] = Merged,
         // Inside one step only.
-        ["SimState.IndirectNow"] = Scratch, ["SimState.EtherealNow"] = Scratch, ["SimState.PowerCardSource"] = Scratch, ["SimState.CurrentPlay"] = Scratch, ["SimState.AttackSerial"] = Scratch,
+        ["SimState.IndirectNow"] = Scratch, ["SimState.EtherealNow"] = Scratch, ["SimState.PowerCardSource"] = Scratch, ["PlayInProgress.Play"] = Scratch, ["SimState.AttackSerial"] = Scratch,
         ["SimState.CurrentAttack"] = Scratch, ["SimState.CurrentHit"] = Scratch, ["SimState.EnemyTurnNow"] = Scratch, ["SimState.SideEnding"] = Scratch, ["SimState.SideStarting"] = Scratch,
         ["SimState.HandLeftOut"] = "the same in every branch of a search: set as a projection's next turn starts, never in a card's simulation (decision #306)",
         ["SimState.EndOfTurnNow"] = Scratch, ["SimState.Bound"] = Scratch, ["SimState.Pending"] = Scratch, ["SimState.PendingIntoDraw"] = Scratch, ["SimState.PendingSpawns"] = Scratch, ["SimState.PendingPowers"] = Scratch, ["SimState.AttackDealt"] = Scratch, ["SimState.ArrowAwayAt"] = Scratch,
         ["SimState.MadePicks"] = "the same on every branch of a run: the picks the game shows you made, given at its start (decision #438); where each branch is in them is keyed (MadePickAt, MadePickUsed)",
-        ["SimState.PlayPickedCost"] = "the same on every branch of a play: its cost change on its pick from a pile, set before the take that uses it (decision #437)",
-        ["SimState.PlayHandChangesBy"] = "the same on every branch of a card play: the serial of the one keeping PlayHandChanges, set as its first play starts (decision #440)",
-        ["SimState.EventCard"] = Scratch, ["SimState.PlayEvents"] = Scratch, ["SimState.PlayLogged"] = Scratch,
+        ["PlayInProgress.PickedCost"] = "the same on every branch of a play: its cost change on its pick from a pile, set before the take that uses it (decision #437)",
+        ["PlayInProgress.HandChangesBy"] = "the same on every branch of a card play: the serial of the one keeping PlayHandChanges, set as its first play starts (decision #440)",
+        ["SimState.EventCard"] = Scratch, ["SimState.PlayEvents"] = Scratch, ["PlayInProgress.Logged"] = Scratch,
         ["SimState.DrawRecord"] = "in the key while it's set (as a set: decision #120); null between steps",
         ["SimState.OrbTargets"] = "in the key while it's set (an evoke's targets until AfterOrbEvoked); null between steps",
         ["SimState.FirstHits"] = "the damage-formula audit's first hit on each enemy: the outcome keeps it only when every branch has the same",
@@ -134,6 +135,56 @@ public class SimKeyCoverageTests
         foreach (var field in FieldsOf(typeof(SimPlayer))) yield return ($"SimPlayer.{field.Name} (teammate)", branch => branch.MutableTeammate(teammateIndex: 0), field);
         foreach (var field in FieldsOf(typeof(SimEnemy))) yield return ($"SimEnemy.{field.Name}", branch => branch.Enemies[0], field);
         foreach (var field in FieldsOf(typeof(SimOrb))) yield return ($"SimOrb.{field.Name}", branch => branch.You.OwnOrbs()[0], field);
+        // The card play in progress (decision #527): SimState's own, made or copied for the branch by its PlayToChange.
+        var play = typeof(SimState).GetNestedType("PlayInProgress", BindingFlags.NonPublic)!;
+        var toChange = typeof(SimState).GetMethod("PlayToChange", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        foreach (var field in FieldsOf(play)) yield return ($"PlayInProgress.{field.Name}", branch => toChange.Invoke(branch, null)!, field);
+    }
+
+    /// <summary>A copy's change to the play in progress it shares reaches neither the state it was copied from nor a frame put aside (decision #527).</summary>
+    [Fact]
+    public void APlayInProgressIsCopiedBeforeABranchChangesIt()
+    {
+        var start = Board();
+        start.PlayTaken = 2;
+        var copy = start.Clone();
+        copy.PlayTaken = 3;
+        Assert.Equal(2, start.PlayTaken);
+        var frame = copy.SaveFrame();
+        copy.PlayTaken = 4;
+        copy.RestoreFrame(frame);
+        Assert.Equal(3, copy.PlayTaken);
+        var again = copy.Clone();
+        again.PlayTaken = 5;
+        Assert.Equal(3, copy.PlayTaken);
+    }
+
+    /// <summary>A card play's end lets its context go, but where a card played from a pile goes and the hand's changes a play around it keeps.</summary>
+    [Fact]
+    public void ACardPlaysEndKeepsOnlyWhatOutlastsIt()
+    {
+        var state = Board();
+        state.CurrentPlay = new SimCardPlay(new SimCard("Played", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false) { Serial = 2 };
+        state.PlayTaken = 1;
+        state.PlayResultLocation = SimResultLocation.Exhaust;
+        state.EndCardPlay(fromPile: false);
+        Assert.Null(state.CurrentPlay);
+        Assert.Equal(0, state.PlayTaken);
+        Assert.Equal(SimResultLocation.Default, state.PlayResultLocation);
+
+        state.CurrentPlay = new SimCardPlay(new SimCard("Inner", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true) { Serial = 3 };
+        state.PlayResultLocation = SimResultLocation.Exhaust;
+        (state.PlayHandChanges, state.PlayHandChangesBy) = (new[] { new SimDrawGroup(new SimDrawCard("kept"), Count: 1) }, 2);
+        state.EndCardPlay(fromPile: true);
+        Assert.Null(state.CurrentPlay);
+        Assert.Equal(SimResultLocation.Exhaust, state.PlayResultLocation);
+        Assert.Equal(2, state.PlayHandChangesBy);
+        Assert.Single(state.PlayHandChanges!);
+
+        state.CurrentPlay = new SimCardPlay(new SimCard("Keeper", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false) { Serial = 2 };
+        state.EndCardPlay(fromPile: false);
+        Assert.Null(state.PlayHandChanges);
+        Assert.Equal(0, state.PlayHandChangesBy);
     }
 
     [Fact]

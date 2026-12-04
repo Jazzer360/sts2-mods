@@ -1312,11 +1312,20 @@ public sealed class SimState
     /// How the playing player's hand changed during this card play, by profile, in order: a card that joined it from their piles (Count 1) or that a pick
     /// put on top of their draw pile (Count -1). Kept while the card play has a pick from that hand onto their draw pile's top (decisions #439, #440:
     /// Glimmer, Thinking Ahead and Photon Cut draw first; a replay's later pick finds the cards the earlier ones put back gone), from its first play to its
-    /// end, a card play inside it (an auto-play) adding to it; null otherwise. Never changed in place (shared between clones).
+    /// end, a card play inside it (an auto-play) adding to it; null otherwise. Never changed in place (shared between clones). The play in progress's
+    /// (<see cref="PlayInProgress"/>).
     /// </summary>
-    [JsonIgnore] public IReadOnlyList<SimDrawGroup>? PlayHandChanges;
-    /// <summary>The serial of the card play that keeps PlayHandChanges (SimCardPlay.Serial): only its own end clears them.</summary>
-    [JsonIgnore] public int PlayHandChangesBy;
+    [JsonIgnore] public IReadOnlyList<SimDrawGroup>? PlayHandChanges
+    {
+        get => _play?.HandChanges;
+        set { if (value != null || _play != null) PlayToChange().HandChanges = value; }
+    }
+    /// <summary>The serial of the card play that keeps PlayHandChanges (SimCardPlay.Serial): only its own end clears them. The play in progress's.</summary>
+    [JsonIgnore] public int PlayHandChangesBy
+    {
+        get => _play?.HandChangesBy ?? 0;
+        set { if (value != 0 || _play != null) PlayToChange().HandChangesBy = value; }
+    }
     /// <summary>How far this branch's picks have matched MadePicks: the choice its last option was found in, and that choice's cards matched (a bit each).</summary>
     [JsonIgnore] public int MadePickAt;
     [JsonIgnore] public long MadePickUsed;
@@ -1567,8 +1576,13 @@ public sealed class SimState
     /// </summary>
     internal int PowerCardSource;
 
-    /// <summary>The card play being resolved (its hooks and actions read it), and the attack in progress (Vigor, Aim...).</summary>
-    internal SimCardPlay? CurrentPlay;
+    /// <summary>The card play being resolved (its hooks and actions read it): the play in progress's (<see cref="PlayInProgress"/>).</summary>
+    internal SimCardPlay? CurrentPlay
+    {
+        get => _play?.Play;
+        set { if (value != null || _play != null) PlayToChange().Play = value; }
+    }
+    /// <summary>The attacks started in this simulation, and the attack in progress (Vigor, Aim...), a card's or an enemy's.</summary>
     internal int AttackSerial, CurrentAttack;
     /// <summary>The hit of the attack in progress being dealt (its index: every target takes it before the next), an enemy's or a card's (Suck's hits).</summary>
     internal int CurrentHit;
@@ -1631,23 +1645,38 @@ public sealed class SimState
     internal bool HasPending => !Pending.IsEmpty || !PendingIntoDraw.IsEmpty || !PendingSpawns.IsEmpty || !PendingPowers.IsEmpty;
     /// <summary>The damage the current attack's hits dealt, blocked, unblocked and overkill (Blossom Shot's Stretch); reset as each attack starts.</summary>
     internal int AttackDealt;
-    /// <summary>The card play in progress': how many times it plays, and where the card goes after (SimEngine.DecideCardPlay); 0 and Default outside one.</summary>
-    internal int PlayCountNow;
+    /// <summary>The card play in progress': how many times it plays (SimEngine.DecideCardPlay); 0 outside one.</summary>
+    internal int PlayCountNow
+    {
+        get => _play?.PlayCount ?? 0;
+        set { if (value != 0 || _play != null) PlayToChange().PlayCount = value; }
+    }
 
     /// <summary>The card plays started in this simulation: the next one's SimCardPlay.Serial is one more (decision #267).</summary>
     internal int CardPlaysStarted;
-    internal SimResultLocation PlayResultLocation;
+    /// <summary>The card play in progress': where the card goes after (SimEngine.DecideCardPlay); Default outside one.</summary>
+    internal SimResultLocation PlayResultLocation
+    {
+        get => _play?.Location ?? SimResultLocation.Default;
+        set { if (value != SimResultLocation.Default || _play != null) PlayToChange().Location = value; }
+    }
     /// <summary>
     /// What the card play in progress changed of its card (decision #218): the upgrades so far (SimEngine.UpgradeCardInPlay), its upgraded copy (the
     /// card play's, CardPlayAction.Upgraded) and the keywords added (SimEngine.KeywordCardInPlay); none outside one.
     /// </summary>
-    internal CardChanges PlayChanges = CardChanges.None;
+    internal CardChanges PlayChanges
+    {
+        get => _play?.Changes ?? CardChanges.None;
+        set { if (!value.IsNone || _play != null) PlayToChange().Changes = value; }
+    }
     internal int PlayUpgrades => PlayChanges.Upgrades;
 
     /// <summary>A card play's changes to its card (SimState.PlayChanges).</summary>
     internal readonly record struct CardChanges(int Upgrades, CardVersion? Upgraded, NamedCounts Keywords)
     {
         public static readonly CardChanges None = new(Upgrades: 0, Upgraded: null, NamedCounts.Empty);
+        /// <summary>No change: <see cref="None"/>'s values, its keywords the empty set itself.</summary>
+        public bool IsNone => Upgrades == 0 && Upgraded == null && ReferenceEquals(Keywords, NamedCounts.Empty);
     }
     /// <summary>The enemy a shot's arrow is flying at (spent before the attack, impaling after it); -1 none.</summary>
     internal int ArrowAwayAt = Who.None;
@@ -1668,45 +1697,135 @@ public sealed class SimState
     internal CardEventCounts PlayEvents = CardEventCounts.None;
     /// <summary>
     /// What the current card play logged of the questions that leave a play's own entries out or count a play once (HistoryQuery.ExceptThisPlay,
-    /// PerCardPlay: Unmovable's block gains), by the question's key, in its player's ledger; empty at each play's start.
+    /// PerCardPlay: Unmovable's block gains), by the question's key, in its player's ledger; empty at each play's start, and outside a play (read only
+    /// while one is in progress: SimEngine.Record, HistoryCount).
     /// </summary>
-    internal NamedCounts PlayLogged = NamedCounts.Empty;
+    internal NamedCounts PlayLogged
+    {
+        get => _play?.Logged ?? NamedCounts.Empty;
+        set { if (!ReferenceEquals(value, NamedCounts.Empty) || _play != null) PlayToChange().Logged = value; }
+    }
     /// <summary>The cards the current play's last take took (TakeFromHandAction; SimCount.CardsTaken), 0 at each play's start.</summary>
-    internal int PlayTaken;
+    internal int PlayTaken
+    {
+        get => _play?.Taken ?? 0;
+        set { if (value != 0 || _play != null) PlayToChange().Taken = value; }
+    }
     /// <summary>
     /// Through the current card play, each filtered take's cards in its owner's hand (TakeFromHandAction.Filter): set as the card play
     /// starts, then followed as cards leave and join the hand. Data 1: not known any more (a card joined whose kind wasn't read).
     /// </summary>
-    internal NamedCounts TakeMatching = NamedCounts.Empty;
+    internal NamedCounts TakeMatching
+    {
+        get => _play?.Matching ?? NamedCounts.Empty;
+        set { if (!ReferenceEquals(value, NamedCounts.Empty) || _play != null) PlayToChange().Matching = value; }
+    }
     /// <summary>The current play's last attack killed a creature it hit (SimTest.AttackKilled), false at each play's start and each attack's.</summary>
-    internal bool AttackKilled;
+    internal bool AttackKilled
+    {
+        get => _play?.Killed ?? false;
+        set { if (value || _play != null) PlayToChange().Killed = value; }
+    }
     /// <summary>
     /// The answers of the card code's tests the current play asked (SimCondition.At: 1 held, 2 didn't, 3 not known), kept for the rest of the
     /// play as the code asks each once (decision #190); empty at each play's start.
     /// </summary>
-    internal NamedCounts PlayTests = NamedCounts.Empty;
+    internal NamedCounts PlayTests
+    {
+        get => _play?.Tests ?? NamedCounts.Empty;
+        set { if (!ReferenceEquals(value, NamedCounts.Empty) || _play != null) PlayToChange().Tests = value; }
+    }
     /// <summary>
     /// The card the current play's pick from its player's hand took (decision #437: its id in SimPlayer.AutoHand or UnplayableHand; 0, a card there the
     /// simulation doesn't follow), so every change its code makes to the picked card lands on the one card (Transfigure's cost and replay); null before
     /// the play picks, and at each play's start (a replay picks again). Part of the key while set.
     /// </summary>
-    internal int? PlayPicked;
+    internal int? PlayPicked
+    {
+        get => _play?.Picked;
+        set { if (value != null || _play != null) PlayToChange().Picked = value; }
+    }
     /// <summary>
     /// A cost change the current play made on its pick from a pile (ChangeCostsAction.FromPile: Liquid Memories' card free this turn), waiting for the take
     /// that puts that card into the hand (SimEngine.TakeToHand: it changes the card as it joins); null otherwise, and at each play's start and end.
     /// </summary>
-    internal ChangeCostsAction? PlayPickedCost;
+    internal ChangeCostsAction? PlayPickedCost
+    {
+        get => _play?.PickedCost;
+        set { if (value != null || _play != null) PlayToChange().PickedCost = value; }
+    }
 
-    /// <summary>What a card play inside another (an auto-play) puts aside and gives back: the outer play's own scratch.</summary>
-    internal readonly record struct PlayFrame(SimCardPlay? Play, CardEventCounts Events, NamedCounts Logged, int Attack, int Taken, NamedCounts Matching, bool Killed, NamedCounts Tests,
-        int PlayCount, SimResultLocation Location, CardChanges Changes, AttackResult? Results, int? Picked);
+    /// <summary>
+    /// The card play in progress's own context (decision #527): the fields above that read <c>_play</c>, every one at its default outside a card play, so
+    /// outside one (your turn's end, the enemy turn, where most copies are made) there's none, and a copy shares it until it changes one (copy on write,
+    /// as teammates are shared: <see cref="PlayToChange"/>). A field set to its default with none in progress makes none; a card play's end lets it go
+    /// (<see cref="EndCardPlay"/>). Only SimState reads or writes it, through those properties, so no write can reach a copy that shares it.
+    /// </summary>
+    private sealed class PlayInProgress
+    {
+        public SimCardPlay? Play;
+        public NamedCounts Logged = NamedCounts.Empty, Matching = NamedCounts.Empty, Tests = NamedCounts.Empty;
+        public int Taken, PlayCount, HandChangesBy;
+        public bool Killed;
+        public SimResultLocation Location;
+        public CardChanges Changes = CardChanges.None;
+        public int? Picked;
+        public ChangeCostsAction? PickedCost;
+        public IReadOnlyList<SimDrawGroup>? HandChanges;
 
-    internal PlayFrame SaveFrame() =>
-        new(CurrentPlay, PlayEvents, PlayLogged, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults, PlayPicked);
+        public PlayInProgress Copy() => (PlayInProgress)MemberwiseClone();
+    }
 
-    internal void RestoreFrame(PlayFrame frame) =>
-        (CurrentPlay, PlayEvents, PlayLogged, CurrentAttack, PlayTaken, TakeMatching, AttackKilled, PlayTests, PlayCountNow, PlayResultLocation, PlayChanges, AttackResults, PlayPicked) =
-        (frame.Play, frame.Events, frame.Logged, frame.Attack, frame.Taken, frame.Matching, frame.Killed, frame.Tests, frame.PlayCount, frame.Location, frame.Changes, frame.Results, frame.Picked);
+    private PlayInProgress? _play;
+    /// <summary>The play in progress is shared with another copy (or a frame put aside): the next change copies it first.</summary>
+    private bool _playShared;
+
+    /// <summary>The play in progress, to change: made where there's none, copied for this state first where it's shared.</summary>
+    private PlayInProgress PlayToChange()
+    {
+        if (_play == null) _play = new PlayInProgress();
+        else if (_playShared) _play = _play.Copy();
+        _playShared = false;
+        return _play;
+    }
+
+    /// <summary>
+    /// A card play is over (SimEngine.RunCardPlay, after its card has gone where it goes): its context goes, but where its card goes for a play from a
+    /// pile (<paramref name="fromPile"/>: SimEngine.PlayFromPile reads it, then puts the outer play's frame back) and the hand's changes a play around it
+    /// keeps (decision #440: an auto-play's own end leaves them to the play that keeps them).
+    /// </summary>
+    internal void EndCardPlay(bool fromPile)
+    {
+        if (_play is not { } play) return;
+        var location = fromPile ? play.Location : SimResultLocation.Default;
+        var keptByAnother = play.HandChanges != null && play.Play?.Serial != play.HandChangesBy;
+        _play = null;
+        _playShared = false;
+        PlayResultLocation = location;
+        if (keptByAnother) (PlayHandChanges, PlayHandChangesBy) = (play.HandChanges, play.HandChangesBy);
+    }
+
+    /// <summary>
+    /// What a card play inside another (an auto-play) puts aside and gives back: the outer play's own context, and its attack and events. The hand's changes
+    /// and a pick's waiting cost aren't given back: the play inside adds to the hand's changes (decision #440), and its own start and end clear the cost.
+    /// The context is held as an object: its class is SimState's own, so nothing else can change it.
+    /// </summary>
+    internal readonly record struct PlayFrame(object? Play, CardEventCounts Events, int Attack, AttackResult? Results);
+
+    internal PlayFrame SaveFrame()
+    {
+        if (_play != null) _playShared = true; // the frame holds it as it is now
+        return new(_play, PlayEvents, CurrentAttack, AttackResults);
+    }
+
+    internal void RestoreFrame(PlayFrame frame)
+    {
+        var (handChanges, handChangesBy, pickedCost) = (PlayHandChanges, PlayHandChangesBy, PlayPickedCost);
+        _play = (PlayInProgress?)frame.Play;
+        _playShared = _play != null; // the frame's, which every branch of the play inside is given back
+        (PlayEvents, CurrentAttack, AttackResults) = (frame.Events, frame.Attack, frame.Results);
+        (PlayHandChanges, PlayHandChangesBy, PlayPickedCost) = (handChanges, handChangesBy, pickedCost);
+    }
 
     /// <summary>The listeners (SimEngine.Listeners) and the power and relic sets they were built from: rebuilt when one changes.</summary>
     internal List<(SimModel Model, int Owner)>? ListenerCache;
@@ -2001,6 +2120,7 @@ public sealed class SimState
     /// <summary>A copy of this state (Clone without the work cap's count).</summary>
     private SimState Copy()
     {
+        if (_play != null) _playShared = true; // the copy shares the play in progress until either changes it
         var state = (SimState)MemberwiseClone();
         state.You = You.Clone();
         _teammatesShared = true;

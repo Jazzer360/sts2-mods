@@ -120,7 +120,8 @@ don't change. Added:
 - `Models` on each player: the relic models with their counters (Pen Nib's count, Pael's Legion armed...).
 - `Fields` on each player and enemy (decision #195): what the models read from their code keep of their own (Kunai's AttacksPlayedThisTurn), `Model.Field` → value, seeded from the game and part of the state key.
 - The play and attack in progress, players' turn counters (cards started and finished this turn, by type and tag), and an
-  **event log** for the current play (which model flashed, damage and block it caused).
+  **event log** for the current play (which model flashed, damage and block it caused). The card play's own context is one object
+  (`SimState.PlayInProgress`, decision #527): none outside a card play, shared by copies until one changes it; its fields read as the state's.
 - The **history ledger** (decision #191, `Sim/SimHistory.cs`, `SimEngine.History.cs`): the questions the board's models ask of the game's
   log of the fight (`SimState.History`: an entry kind, this turn or the fight, whose, the detail the code tests), each player's count
   of each (`SimPlayer.Turn`, `SimPlayer.Fight`) seeded once by the adapter from the game's log and counted forward by the simulator's

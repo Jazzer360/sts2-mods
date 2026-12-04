@@ -120,11 +120,9 @@ public static partial class SimEngine
                     case SimResultLocation.Default: PlayedIntoDiscardPile(branch, cardPlayAction); break;
                     case SimResultLocation.Exhaust: PlayedIntoExhaustPile(branch, cardPlayAction); break;
                 }
-            // The hand's changes a card play keeps are its own: one played inside it (an auto-play) leaves them to it (decision #440).
-            if (branch.PlayHandChanges != null && branch.CurrentPlay?.Serial == branch.PlayHandChangesBy) branch.PlayHandChanges = null;
-            branch.CurrentPlay = null; branch.PlayTaken = 0; branch.TakeMatching = NamedCounts.Empty; branch.AttackKilled = false; branch.PlayTests = NamedCounts.Empty;
-            branch.PlayCountNow = 0; branch.PlayChanges = SimState.CardChanges.None; branch.PlayPicked = null; branch.PlayPickedCost = null;
-            if (!cardPlayAction.FromPile) branch.PlayResultLocation = SimResultLocation.Default;
+            // The play's context goes (decision #527), but where a card auto-played from a pile goes (its frame put back after) and the hand's changes a
+            // card play around it keeps: those are a card play's own, and one played inside it (an auto-play) leaves them to it (decision #440).
+            branch.EndCardPlay(cardPlayAction.FromPile);
         });
     }
 
