@@ -12,6 +12,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Relic Counters: HP to activation rows for Red Skull and Meat on the Bone, the HP you still need to lose to reach their threshold (and Meat on the Bone's heal after the fight), green once you're there. Meat on the Bone's shows only while ending the fight there and healing leaves you higher than you are now.
 
 #### Changed
+- Play Preview for potions keeps what it worked out for the board, as a card's preview does: pointing at the potion again shows it at once, and a search still going when you move off finishes. It's dropped once a play changes the board, the fight ends or the potion leaves your belt.
 - Multiplayer: hovering a teammate hides your own Incoming Damage while theirs shows beside them (not while you hold a card, where yours is that card's preview).
 - Intent Details and Intent Forecast: the buffs and debuffs a move applies sit in the top-left corner of their intent, larger, so they no longer cover an attack's damage (a multi-hit's `9x5`).
 - Prepared+ and Hidden Daggers follow each pair of cards you could discard once, not each order you could pick them in, so their previews take less work (nothing shown changes). The same goes inside the play itself, and for the cards a play draws before a pick or a discard of your hand: Calculated Gamble's and Wheel of Fortune's previews with a big hand follow a few outcomes where they followed hundreds.

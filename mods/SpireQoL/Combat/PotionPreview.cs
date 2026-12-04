@@ -22,7 +22,9 @@ namespace SpireQoL.Combat;
 /// or while you aim it (NTargetManager selecting, the potion the game marks as yours in hand, HoveredModelTracker's selected potion, at the node
 /// the arrow is on), Incoming Damage, the Death Skull, Teammate Incoming Damage and the intents show the turn as it would go after using it there.
 /// Its use and the turn after it are searched on a worker (SimJob, decision #107), the frame waiting out of its shared 8 ms at most, and nothing
-/// shows until the search is done. One that needs a target shows only once aimed; a potion whose code only procures potions (Entropic Brew: its
+/// shows until the search is done. Each search is kept for the board, as a card's is (decision #532): hovering the potion again, or moving off and
+/// back, shows what it found; one still going when you move off goes on. They're all dropped, any still going stopped, when the board changes, the
+/// fight ends or the potion leaves your belt. One that needs a target shows only once aimed; a potion whose code only procures potions (Entropic Brew: its
 /// random potions don't change the fight, the owner's decision) shows nothing. Reads the game's nodes only: no patches.
 /// </summary>
 internal static class PotionPreview
@@ -49,12 +51,14 @@ internal static class PotionPreview
     }
 
     /// <summary>
-    /// The search for the potion being previewed: what it's for (the potion, its aim, the forecast's key of the board), the start it searches from (the
-    /// forecast's, or its own read of the board: decision #338) and the job.
+    /// A potion's search for the board: what it's for (the potion, its aim), the start it searches from (the forecast's, shared, or its own read of the
+    /// board: decision #338) and the job, which holds what it found.
     /// </summary>
-    private sealed record Search(PotionModel Potion, int Aim, long StateKey, TurnEndModel.ForecastStart Start, SimJob Job);
+    private sealed record Search(PotionModel Potion, int Aim, TurnEndModel.ForecastStart Start, SimJob Job);
 
-    private static Search? _search;
+    /// <summary>The searches for the board <see cref="_board"/> (the forecast's StateKey), one per potion and aim asked for: a few at most.</summary>
+    private static readonly List<Search> Searches = new();
+    private static long _board;
     private static PlayPreview.Shown? _built;
 
     /// <summary>
@@ -96,23 +100,24 @@ internal static class PotionPreview
     /// </summary>
     internal static PlayPreview.Shown? Current(Player me)
     {
-        if (Selected(me) is not var (potion, target))
-        {
-            Stop();
-            return null;
-        }
-        if (TurnEndModel.Begin() is not { } start) return null;
+        var selected = Selected(me);
+        // Each frame while a search is kept or one is asked for (the forecast's start is read once a frame anyway: TurnEndModel.Begin).
+        if (Searches.Count == 0 && selected == null) return null;
+        var begun = Sts2State.Combat != null ? TurnEndModel.Begin() : null;
+        Forget(me, begun);
+        if (selected is not var (potion, target)) return null;
+        if (begun is not { } start) return null;
         if (!SimAdapter.Usable(potion) || OnlyProcuresPotions(potion) || Sts2State.Combat is not { } combat || !SimWait.Models()) return null;
         var aim = SimAdapter.AimOf(target, me, combat, start.Ids);
         if (target != null && aim == Who.None) return null;
-        if (_search is not { } search || !ReferenceEquals(search.Potion, potion) || search.Aim != aim || search.StateKey != start.StateKey)
+        if (Kept(potion, aim) is not { } search)
         {
-            _search?.Job.Cancel();
             // A use that auto-plays your draw pile's top (Distilled Chaos) searches from its own read of the board, with the pile's plays built
             // (decision #338): once per potion, aim and board, as the search starts.
             var own = SimAdapter.PlaysFromDrawPile(potion, aim) ? TurnEndModel.WithPileAutoPlays(start) ?? start : start;
             var play = SimAdapter.Potion(potion, me, combat, own.Ids, aim);
-            search = _search = new Search(potion, aim, start.StateKey, own, SimJob.Start(SimSearch.Of(own.State, play), $"{potion.GetType().Name} (potion at {aim})"));
+            search = new Search(potion, aim, own, SimJob.Start(SimSearch.Of(own.State, play), $"{potion.GetType().Name} (potion at {aim})"));
+            Searches.Add(search);
         }
         // Waited for on the first frame it's asked for only (SimWait): a later frame reads what it has.
         if (!search.Job.Waited) SimWait.Ready(search.Job);
@@ -121,13 +126,43 @@ internal static class PotionPreview
         return _built = new PlayPreview.Shown(potion, outcome, TurnEndModel.Preview(search.Start, outcome), search.Start.Ids);
     }
 
-    /// <summary>No potion selected: its search (if still going) is no longer wanted.</summary>
-    private static void Stop()
+    /// <summary>The search kept for this potion and aim on the board, or null. Every frame: no list or closure made.</summary>
+    private static Search? Kept(PotionModel potion, int aim)
     {
-        if (_search == null) return;
-        _search.Job.Cancel();
-        _search = null;
-        _built = null;
+        for (var i = 0; i < Searches.Count; i++)
+            if (ReferenceEquals(Searches[i].Potion, potion) && Searches[i].Aim == aim) return Searches[i];
+        return null;
+    }
+
+    /// <summary>
+    /// Drops what's no longer wanted, stopping a search still going: every search once the board changes (<paramref name="begun"/>'s StateKey) or there's
+    /// none to read (out of a fight, between states), and a potion's once it's off your belt. Every frame while one is kept: nothing made.
+    /// </summary>
+    private static void Forget(Player me, TurnEndModel.ForecastStart? begun)
+    {
+        if (begun == null || begun.StateKey != _board)
+        {
+            for (var i = 0; i < Searches.Count; i++) Searches[i].Job.Cancel();
+            Searches.Clear();
+            _built = null;
+            _board = begun?.StateKey ?? 0;
+            return;
+        }
+        for (var i = Searches.Count - 1; i >= 0; i--)
+        {
+            if (OnBelt(me, Searches[i].Potion)) continue;
+            Searches[i].Job.Cancel();
+            if (_built != null && ReferenceEquals(_built.Source, Searches[i].Potion)) _built = null;
+            Searches.RemoveAt(i);
+        }
+    }
+
+    private static bool OnBelt(Player me, PotionModel potion)
+    {
+        var slots = me.PotionSlots;
+        for (var i = 0; i < slots.Count; i++)
+            if (ReferenceEquals(slots[i], potion)) return true;
+        return false;
     }
 
     /// <summary>

@@ -141,6 +141,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             : null;
         var seen = new HashSet<ulong>();
         var onBelt = new HashSet<PotionModel>(ReferenceEqualityComparer.Instance);
+        // The board the uses are searched for (the forecast's StateKey), or null where none is (no relic listening, out of a fight).
+        long? board = null;
         if (me != null && holders != null && Sts2State.InCombat && Sts2State.Combat is { } combat && !host.HideAll)
         {
             var full = !me.HasOpenPotionSlots;
@@ -157,6 +159,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
                     }
                 }
             var start = listening.Count > 0 ? TurnEndModel.Begin() : null;
+            board = start?.StateKey;
             foreach (var holder in holders)
             {
                 if (!GodotObject.IsInstanceValid(holder) || holder.Potion is not { } node || !GodotObject.IsInstanceValid(node)) continue;
@@ -192,8 +195,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             if (seen.Contains(id)) continue;
             foreach (var control in tabs) if (GodotObject.IsInstanceValid(control)) control.Visible = false;
         }
-        // A potion no longer on your belt: its search isn't wanted.
-        foreach (var potion in _uses.Keys.Where(potion => !onBelt.Contains(potion)).ToList())
+        // A potion no longer on your belt, or a use searched for another board (decision #532: kept for the board, never past it): its search isn't wanted.
+        foreach (var potion in _uses.Keys.Where(potion => !onBelt.Contains(potion) || _uses[potion].StateKey != board).ToList())
         {
             _uses[potion].Job.Cancel();
             _uses.Remove(potion);
