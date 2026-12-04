@@ -358,7 +358,8 @@ public static partial class SimEngine
         var first = SimState.StartOfRun(start, work);
         MarkUnread(first);
         var branches = new BranchSet(first);
-        var aliveAtStart = start.Enemies.Where(enemy => enemy.Alive).Select(enemy => enemy.Id).ToList();
+        var aliveAtStart = new List<int>(start.Enemies.Count);
+        foreach (var enemy in start.Enemies) if (enemy.Alive) aliveAtStart.Add(enemy.Id);
         SimOutcome? outcome = null;
         try
         {
@@ -489,36 +490,89 @@ public static partial class SimEngine
     /// </summary>
     private static SimOutcome PlayResults(List<SimState> states, SimState start, List<int> aliveAtStart, bool complete)
     {
-        // Kills during the play itself (its hits, orbs, procs, Juggernaut), for kill-reactive tabs.
-        var killedPerBranch = states.Select(branch => aliveAtStart.Where(id => branch.Enemy(id) is not { Died: false }).ToHashSet()).ToList();
-        // Enemies that gained block from Curl Up, Sneaky or Skittish because of the play, in some branch.
+        // Loops, not LINQ: worked out once a search, every turn forecast's included (decision #544); the same values in the same orders as before.
+        // Kills during the play itself (its hits, orbs, procs, Juggernaut), for kill-reactive tabs: in some branch (each branch's in turn, in the order
+        // of the enemies alive at the start), in every branch (in that order), and some kill in every branch.
+        var killedInAny = new HashSet<int>();
+        var killsInEvery = complete && states.Count > 0;
+        foreach (var branch in states)
+        {
+            var killedHere = false;
+            foreach (var id in aliveAtStart)
+                if (branch.Enemy(id) is not { Died: false })
+                {
+                    killedInAny.Add(id);
+                    killedHere = true;
+                }
+            killsInEvery &= killedHere;
+        }
+        var killedInAll = new HashSet<int>();
+        if (complete && states.Count > 0)
+            foreach (var id in aliveAtStart)
+                if (KilledInEvery(states, id)) killedInAll.Add(id);
         // Some enemy's block broken by the play, in every branch (Hand Drill).
-        var breaksBlock = complete && states.All(branch => branch.Enemies.Any(enemy => enemy.BlockBroken && start.Enemy(enemy.Id) is { BlockBroken: false }));
-        // Block gains during the play (each sets off Juggernaut).
-        var gains = states.Select(branch => branch.You.BlockGains - start.You.BlockGains).ToList();
-        int PlayMin(Func<SimState, int> valueOf) => !complete || states.Count == 0 ? 0 : states.Min(valueOf);
+        var breaksBlock = complete;
+        if (complete)
+            foreach (var branch in states)
+                if (!BreaksBlock(branch, start)) { breaksBlock = false; break; }
+        // Block gains during the play (each sets off Juggernaut): the most in any branch.
+        var gainsMax = 0;
+        for (var i = 0; i < states.Count; i++)
+        {
+            var gains = states[i].You.BlockGains - start.You.BlockGains;
+            gainsMax = i == 0 ? gains : Math.Max(gainsMax, gains);
+        }
+        // The least in any branch, once the play is over in every branch.
+        int biggestHit = 0, hpReached = 0, hpLosses = 0, hpLost = 0;
+        if (complete)
+            for (var i = 0; i < states.Count; i++)
+            {
+                var branch = states[i];
+                biggestHit = i == 0 ? branch.PlayBiggestHit : Math.Min(biggestHit, branch.PlayBiggestHit);
+                hpReached = i == 0 ? branch.PlayHpReached : Math.Min(hpReached, branch.PlayHpReached);
+                hpLosses = i == 0 ? branch.PlayHpLosses : Math.Min(hpLosses, branch.PlayHpLosses);
+                hpLost = i == 0 ? branch.PlayHpLost : Math.Min(hpLost, branch.PlayHpLost);
+            }
         // The play's log over its branches: in every branch (each merged one keeps its smallest), and in some branch.
-        var firedEvery = !complete || states.Count == 0 ? NamedCounts.Empty
-            : states.Skip(1).Aggregate(states[0].Fired, (acc, branch) => SimState.MergeLog(acc, branch.Fired, every: true));
-        var firedAny = states.Aggregate(NamedCounts.Empty, (acc, branch) => SimState.MergeLog(acc, branch.FiredAny, every: false));
-        var flashedEvery = !complete || states.Count == 0 ? NamedCounts.Empty
-            : states.Skip(1).Aggregate(states[0].Flashed, (acc, branch) => SimState.MergeLog(acc, branch.Flashed, every: true));
-        var flashedAny = states.Aggregate(NamedCounts.Empty, (acc, branch) => SimState.MergeLog(acc, branch.FlashedAny, every: false));
+        var everyLog = complete && states.Count > 0;
+        var firedEvery = everyLog ? states[0].Fired : NamedCounts.Empty;
+        var flashedEvery = everyLog ? states[0].Flashed : NamedCounts.Empty;
+        var firedAny = NamedCounts.Empty;
+        var flashedAny = NamedCounts.Empty;
+        for (var i = 0; i < states.Count; i++)
+        {
+            var branch = states[i];
+            if (everyLog && i > 0)
+            {
+                firedEvery = SimState.MergeLog(firedEvery, branch.Fired, every: true);
+                flashedEvery = SimState.MergeLog(flashedEvery, branch.Flashed, every: true);
+            }
+            firedAny = SimState.MergeLog(firedAny, branch.FiredAny, every: false);
+            flashedAny = SimState.MergeLog(flashedAny, branch.FlashedAny, every: false);
+        }
         // The first hit of the card's attack on each enemy, when nothing random came before it (the damage-formula audit).
-        var firstHits = complete && states.Count > 0 && states.All(branch => ReferenceEquals(branch.FirstHits, states[0].FirstHits) || branch.FirstHits.SequenceEqual(states[0].FirstHits)) ? states[0].FirstHits : System.Collections.Immutable.ImmutableSortedDictionary<int, int>.Empty;
+        var firstHits = System.Collections.Immutable.ImmutableSortedDictionary<int, int>.Empty;
+        if (complete && states.Count > 0)
+        {
+            firstHits = states[0].FirstHits;
+            foreach (var branch in states)
+                if (!ReferenceEquals(branch.FirstHits, states[0].FirstHits) && !branch.FirstHits.SequenceEqual(states[0].FirstHits))
+                {
+                    firstHits = System.Collections.Immutable.ImmutableSortedDictionary<int, int>.Empty;
+                    break;
+                }
+        }
         return new SimOutcome
         {
-            KilledByPlayInAny = killedPerBranch.SelectMany(killed => killed).ToHashSet(),
-            KilledByPlayInAll = !complete || killedPerBranch.Count == 0
-                ? new HashSet<int>()
-                : killedPerBranch.Skip(1).Aggregate(new HashSet<int>(killedPerBranch[0]), (acc, killed) => { acc.IntersectWith(killed); return acc; }),
-            PlayKillsInAll = complete && killedPerBranch.Count > 0 && killedPerBranch.All(killed => killed.Count > 0),
+            KilledByPlayInAny = killedInAny,
+            KilledByPlayInAll = killedInAll,
+            PlayKillsInAll = killsInEvery,
             PlayBreaksBlockInAll = breaksBlock,
-            PlayBlockGainsMax = gains.Count > 0 ? gains.Max() : 0,
-            PlayBiggestHitMin = PlayMin(branch => branch.PlayBiggestHit),
-            PlayHpReachedMin = PlayMin(branch => branch.PlayHpReached),
-            PlayHpLossesMin = PlayMin(branch => branch.PlayHpLosses),
-            PlayHpLostMin = PlayMin(branch => branch.PlayHpLost),
+            PlayBlockGainsMax = gainsMax,
+            PlayBiggestHitMin = biggestHit,
+            PlayHpReachedMin = hpReached,
+            PlayHpLossesMin = hpLosses,
+            PlayHpLostMin = hpLost,
             PlayFiredEvery = firedEvery,
             PlayFiredAny = firedAny,
             PlayFlashedEvery = flashedEvery,
@@ -526,6 +580,22 @@ public static partial class SimEngine
             PlayFirstHits = firstHits,
             IntentsAfterPlay = complete ? IntentsAfter(states, start) : new Dictionary<int, IntentAfterPlay>(),
         };
+    }
+
+    /// <summary>The enemy <paramref name="id"/> is dead or gone in every branch (PlayResults).</summary>
+    private static bool KilledInEvery(List<SimState> states, int id)
+    {
+        foreach (var branch in states)
+            if (branch.Enemy(id) is { Died: false }) return false;
+        return true;
+    }
+
+    /// <summary>Some enemy's block is broken in this branch that wasn't at the start (PlayResults: Hand Drill).</summary>
+    private static bool BreaksBlock(SimState branch, SimState start)
+    {
+        foreach (var enemy in branch.Enemies)
+            if (enemy.BlockBroken && start.Enemy(enemy.Id) is { BlockBroken: false }) return true;
+        return false;
     }
 
     /// <summary>
