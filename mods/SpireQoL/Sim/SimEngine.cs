@@ -225,8 +225,6 @@ public sealed class SimOutcome
     public static bool Acted(SimState branch, string model, int? owner) => branch.FiredAny.Has(SimKeys.Logged(model, owner)) || branch.FlashedAny.Has(SimKeys.Logged(model, owner));
     /// <summary>The play kills some enemy in every branch (not always the same one).</summary>
     public bool PlayKillsInAll;
-    /// <summary>The play's biggest powered hit (blocked plus HP lost), in the branch where it's smallest (Mighty Wings).</summary>
-    public int PlayBiggestHitMin;
     /// <summary>The play's HP loss of yours, in the branch where it's smallest (SimState.PlayHpReached, PlayHpLosses, PlayHpLost).</summary>
     public int PlayHpReachedMin, PlayHpLossesMin, PlayHpLostMin;
 
@@ -523,12 +521,11 @@ public static partial class SimEngine
             gainsMax = i == 0 ? gains : Math.Max(gainsMax, gains);
         }
         // The least in any branch, once the play is over in every branch.
-        int biggestHit = 0, hpReached = 0, hpLosses = 0, hpLost = 0;
+        int hpReached = 0, hpLosses = 0, hpLost = 0;
         if (complete)
             for (var i = 0; i < states.Count; i++)
             {
                 var branch = states[i];
-                biggestHit = i == 0 ? branch.PlayBiggestHit : Math.Min(biggestHit, branch.PlayBiggestHit);
                 hpReached = i == 0 ? branch.PlayHpReached : Math.Min(hpReached, branch.PlayHpReached);
                 hpLosses = i == 0 ? branch.PlayHpLosses : Math.Min(hpLosses, branch.PlayHpLosses);
                 hpLost = i == 0 ? branch.PlayHpLost : Math.Min(hpLost, branch.PlayHpLost);
@@ -569,7 +566,6 @@ public static partial class SimEngine
             PlayKillsInAll = killsInEvery,
             PlayBreaksBlockInAll = breaksBlock,
             PlayBlockGainsMax = gainsMax,
-            PlayBiggestHitMin = biggestHit,
             PlayHpReachedMin = hpReached,
             PlayHpLossesMin = hpLosses,
             PlayHpLostMin = hpLost,
@@ -1075,7 +1071,7 @@ public static partial class SimEngine
         enemy = state.Enemy(id)!;
         if (amount <= 0 || !enemy.Alive) return 0;
         var listeners = Listeners(state);
-        if (!AnyListensToDamage(listeners)) return PlainDamage(state, enemy, amount, dealer, props);
+        if (!AnyListensToDamage(listeners)) return PlainDamage(state, enemy, amount, props);
         var ctx = new DamageCtx(dealer, enemy.Id, props, card, state.CurrentPlay);
         // The smallest cap (Hook.ModifyDamage's last term); the one that set it flashes when it lowers the amount (AfterModifyingDamageAmount).
         var cap = decimal.MaxValue;
@@ -1129,7 +1125,6 @@ public static partial class SimEngine
         var fullyBlocked = !props.Has(SimProps.Unblockable) && (hadBlock || absorbed > 0) && toHp == 0;
         var hit = new DamageEvent(dealer, enemy.Id, props, card, absorbed + Math.Min(toHp, Math.Max(0, hpBefore)), absorbed, toHp, hpBefore > 0 && enemy.Hp <= 0, fullyBlocked);
         RecordAttackResult(state, enemy.Id, toHp);
-        if (props.IsPoweredAttack() && dealer is Who.You or Who.YourOsty) BiggestHit(state, hit.Total);
         var result = new DeferredHit(id, hit, blockBroken, dealer);
         // Its kill waits for the damage's end (CreatureCmd.Kill after the results loop): one with several targets is raised by its caller for them all.
         if (deferred != null)
@@ -1177,14 +1172,13 @@ public static partial class SimEngine
     }
 
     /// <summary>Damage with no models listening (most fights): block, then HP; nothing else can react.</summary>
-    private static int PlainDamage(SimState state, SimEnemy enemy, int amount, int? dealer, SimProps props)
+    private static int PlainDamage(SimState state, SimEnemy enemy, int amount, SimProps props)
     {
         enemy = state.MutableEnemy(enemy.Id)!;
         var hadBlock = enemy.Block > 0;
         var absorbed = props.Has(SimProps.Unblockable) ? 0 : Math.Min(enemy.Block, amount);
         enemy.Block -= absorbed;
         if (hadBlock && enemy.Block == 0) enemy.BlockBroken = true;
-        var hpBefore = enemy.Hp;
         var toHp = amount - absorbed;
         if (toHp > 0)
         {
@@ -1194,7 +1188,6 @@ public static partial class SimEngine
         else toHp = 0;
         state.AttackDealt += absorbed + toHp;
         RecordAttackResult(state, enemy.Id, toHp);
-        if (props.IsPoweredAttack() && dealer is Who.You or Who.YourOsty) BiggestHit(state, absorbed + Math.Min(toHp, Math.Max(0, hpBefore)));
         return toHp;
     }
 
@@ -1348,15 +1341,6 @@ public static partial class SimEngine
         enemy.Intent = null;
         enemy.Move = move.Actions;
         enemy.IntendsToAttack = move.Hits.Count > 0;
-    }
-
-    /// <summary>
-    /// A powered hit of yours or Osty's: its DamageResult.TotalDamage (blocked plus unblocked, which stops at the HP it had: the
-    /// rest is overkill) for the Mighty Wings tab, and the legacy count of 30+ hits (SimPlay.BigHitThreshold).
-    /// </summary>
-    private static void BiggestHit(SimState state, int total)
-    {
-        if (total > state.PlayBiggestHit) state.PlayBiggestHit = total;
     }
 
     /// <summary>

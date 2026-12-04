@@ -1526,8 +1526,6 @@ public sealed class SimState
     /// <summary>How far this branch's picks have matched MadePicks: the choice its last option was found in, and that choice's cards matched (a bit each).</summary>
     [JsonIgnore] public int MadePickAt;
     [JsonIgnore] public long MadePickUsed;
-    /// <summary>The biggest powered hit (blocked plus HP lost) of the play so far (Mighty Wings).</summary>
-    public int PlayBiggestHit;
     /// <summary>
     /// HP loss of yours during the play so far: times some got past your block to the HP-loss modifiers (Tungsten Rod
     /// flashes when it takes 1 off), times you lost HP (UnblockedDamage > 0: Self-Forming Clay, Emotion Chip, Centennial
@@ -2181,7 +2179,6 @@ public sealed class SimState
         PlayHpReached = Math.Min(PlayHpReached, state.PlayHpReached);
         PlayHpLosses = Math.Min(PlayHpLosses, state.PlayHpLosses);
         PlayHpLost = Math.Min(PlayHpLost, state.PlayHpLost);
-        PlayBiggestHit = Math.Min(PlayBiggestHit, state.PlayBiggestHit);
         Fired = MergeLog(Fired, state.Fired, every: true);
         FiredAny = MergeLog(FiredAny, state.FiredAny, every: false);
         Flashed = MergeLog(Flashed, state.Flashed, every: true);
