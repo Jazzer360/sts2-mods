@@ -2649,7 +2649,8 @@ public static partial class SimEngine
     /// HP (Creature.IsAlive), not their kills: an attack on every enemy that killed them all is ending the fight while its results' hooks run, as a
     /// hit on the last one is. Hook.ShouldStopCombatFromEnding asks the powers of every creature in the fight (CombatState.IterateHookListeners): a
     /// dead enemy's too while they're on it, until CreatureCmd.Kill takes them once the damage that killed it is over (<see cref="KillNotYetRun"/>),
-    /// and on beta to the end of a move it died during (<see cref="Listening"/>).
+    /// and on beta to the end of a move it died during (<see cref="Listening"/>); a dead one kept in the fight (SimEnemy.KeptDead: the Test Subject
+    /// waiting to respawn) keeps the powers that stay on it (Adaptable's, which answers true), asked as long as it's there.
     /// </summary>
     internal static bool FightEnding(SimState state)
     {
@@ -2659,7 +2660,7 @@ public static partial class SimEngine
         foreach (var (model, owner) in Listeners(state))
             if (model.Overrides(nameof(SimModel.ShouldStopCombatFromEnding)) && model.ShouldStopCombatFromEnding(state, owner)) return false;
         foreach (var enemy in state.Enemies)
-            if (KillNotYetRun(enemy) && !Listening(state, enemy, alsoDead: null) && DeadHoldsTheFightOpen(state, enemy)) return false;
+            if ((KillNotYetRun(enemy) || enemy.KeptDead) && !Listening(state, enemy, alsoDead: null) && DeadHoldsTheFightOpen(state, enemy)) return false;
         return true;
     }
 
@@ -2854,17 +2855,19 @@ public static partial class SimEngine
                     if (model.Overrides(nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath)) && !model.ShouldCreatureBeRemovedFromCombatAfterDeath(state, o, dead.Id))
                         keeper ??= model.Name;
                 // Its own powers hear its death (CreatureCmd.Kill runs AfterDeath before RemoveAllPowersAfterDeath); no other dead one's do.
-                var moveBefore = dead.Move;
+                var (moveBefore, moveIdBefore) = (dead.Move, dead.NextMoveId);
                 foreach (var (model, o) in ListenersWith(state, dead.Id)) model.AfterDeath(state, o, dead.Id, removalPrevented: false);
                 dead = state.Enemies[i];
                 // Brought back by its own death's code (Steam Eruption's TriggerAboutToBlowState: SetHpStep), it's in the fight again with the powers
                 // that stay on their dead owner (CreatureCmd.Kill's RemoveAllPowersAfterDeath runs after AfterDeath, whatever its HP: their
                 // ShouldPowerBeRemovedAfterOwnerDeath false), which listen as any living enemy's do.
                 if (dead.Alive) Revive(state, dead);
-                // Kept in the fight with its next move set by its death's code to one read from it (decision #431: Reattach's DeadState, nothing), it makes
-                // that move as its turn comes (SimEnemy.KeptDead); the powers that stay on it don't listen while it's dead (Reattach's hooks there answer
-                // only for its owner). Any other kept dead enemy isn't followed.
-                else if (keeper != null && dead.Move != null && !ReferenceEquals(dead.Move, moveBefore)) state.MutableEnemyAt(i).KeptDead = true;
+                // Kept in the fight with its next move set by its death's code to one read from it (decision #431: Reattach's DeadState, nothing; decision
+                // #563: Adaptable's, the Test Subject's Respawn, whose code isn't followed: no attack, dead before acting), it makes that move as its turn
+                // comes (SimEnemy.KeptDead); the powers that stay on it don't listen while it's dead (Reattach's hooks there answer only for its owner)
+                // but answer whether the fight ends (Adaptable's ShouldStopCombatFromEnding: FightEnding). Any other kept dead enemy isn't followed.
+                else if (keeper != null && (dead.Move != null && !ReferenceEquals(dead.Move, moveBefore) || dead.NextMoveId != null && dead.NextMoveId != moveIdBefore))
+                    state.MutableEnemyAt(i).KeptDead = true;
                 // Kept as the fight ends (Reattach's last segment: every other one dead), it does nothing more.
                 else if (keeper != null && !FightEnding(state)) state.Unmodelled ??= $"{keeper} keeps a dead enemy in the fight: what it does there isn't followed";
             }

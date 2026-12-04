@@ -1808,7 +1808,8 @@ public static class HookReader
                     && call.DeclaringType != "Enumerator"
                     && !(call.Name == "Remove" && call.ParameterCount == 2 && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop))
                     return new GapOf(ReaderCapability.OwnData, $"gap: changes a collection ({call.FullName}) where the reader reads no step");
-                if (instruction.IsCall && !stepsAt.Contains(instruction.Offset) && !(instruction.Member is { } acted && actionsAt.Contains((instruction.Offset, acted.FullName))) && ChangesAGameObject(instruction.Member)) return new GapOf(SetOn(instruction.Member!.DeclaringType, call: true), $"gap: changes a game object outside a command ({instruction.Member!.FullName})");
+                if (instruction.IsCall && !stepsAt.Contains(instruction.Offset) && !(instruction.Member is { } acted && actionsAt.Contains((instruction.Offset, acted.FullName)))
+                    && ChangesAGameObject(instruction.Member) && !FollowedOwnersMonsterCall(instruction, program)) return new GapOf(SetOn(instruction.Member!.DeclaringType, call: true), $"gap: changes a game object outside a command ({instruction.Member!.FullName})");
                 // A property set on one of the game's objects the reader reads no store for (Panache's DynamicVars["CardsLeft"].BaseValue--).
                 // A text set (a StringVar's StringValue: words its tooltip shows) is what's shown, never a number anything reads.
                 if (instruction.IsCall && instruction.Member is { Kind: CodeMemberKind.Method, HasThis: true } setter && setter.Name.StartsWith("set_", StringComparison.Ordinal)
@@ -1825,6 +1826,28 @@ public static class HookReader
                     return new GapOf(ReaderCapability.OwnData, $"gap: uses its own field ({field.Name}) directly: what a call on it changes isn't read");
             }
             return null;
+        }
+
+        /// <summary>
+        /// A call to a method of its owner's monster's class that the program reads where it's called (decision #275: Adaptable's
+        /// TestSubject.TriggerDeadState): every change that method makes to a game object outside a command is a step of the program there (a model
+        /// action: its SetMoveImmediate), as a power's own one is (actionsAt); its stores are read there as the reader reads a called method's
+        /// (its monster's state, or another object's: decision #429). One with any other change stays the gap it is.
+        /// </summary>
+        private bool FollowedOwnersMonsterCall(CodeOp call, ModelProgram program)
+        {
+            if (call.Member is not { Kind: CodeMemberKind.Method } member || member.Namespace != "MegaCrit.Sts2.Core.Models.Monsters") return false;
+            var here = program.All().Where(step => step.Offset == call.Offset).ToList();
+            if (here.Count == 0) return false;
+            var method = _type.Assembly.GetType(member.Namespace + "." + member.DeclaringType)?.GetMethods(Declared)
+                .FirstOrDefault(candidate => candidate.Name == member.Name && candidate.GetParameters().Length == member.ParameterCount && !candidate.IsAbstract);
+            if (method == null) return false;
+            List<CodeOp> ops;
+            try { ops = _read(ProgramReader.BodyOf(method)); }
+            catch { return false; }
+            var commands = here.OfType<CommandStep>().Select(step => step.Command.FullName).ToHashSet(StringComparer.Ordinal);
+            return ops.All(instruction => !instruction.IsCall || instruction.Member is not { } inner || inner.DeclaringType == member.DeclaringType && inner.Name.StartsWith('<')
+                || !ChangesAGameObject(inner) || commands.Contains(inner.FullName));
         }
 
         /// <summary>

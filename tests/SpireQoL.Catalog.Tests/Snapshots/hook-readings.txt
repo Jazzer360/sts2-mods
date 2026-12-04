@@ -1,4 +1,4 @@
-power AdaptablePower: AfterDeath: gap: changes a game object outside a command (TestSubject.TriggerDeadState) | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read | ShouldStopCombatFromEnding: read
+power AdaptablePower: AfterDeath: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read | ShouldStopCombatFromEnding: read
 power AeonglassDominionPower: BeforeHandDraw: unknown where it runs: gap: makes a Wither
 power AfterimagePower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power AggressionPower: BeforeSideTurnStart: gap: a loop

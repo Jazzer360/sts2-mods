@@ -13,6 +13,7 @@ public static partial class ReadModels
     internal static readonly IReadOnlySet<string> ReadWholeAtReview = new HashSet<string>(StringComparer.Ordinal)
     {
         PowerId.Accuracy.Name,
+        PowerId.Adaptable.Name,
         nameof(MegaCrit.Sts2.Core.Models.Enchantments.Adroit),
         PowerId.AeonglassDominion.Name,
         PowerId.Afterimage.Name,

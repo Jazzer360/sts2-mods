@@ -492,7 +492,7 @@ Beside the last number (the heart line when there is one): a skull when this mig
 
 **Audit data:** every damage tag also records the exact range of damage it predicts across its targets, with each target's own modifiers: the sum over every enemy for all-enemy procs, the least- to most-damaged enemy for random ones, or the exact amount for a known target. Thorns on an enemy expects 0 to its full damage when a single-target or random attack could hit an enemy without Thorns instead. The play audit checks real plays against it.
 
-**Not yet:** enemy death effects that revive (Adaptable, Illusion, Reattach).
+**Enemies kept in the fight dead:** a Decimillipede segment killed while another lives waits to reattach (Reattach), and a Test Subject killed by a play waits for its Respawn (Adaptable): the fight goes on, so the rest of the play (its draws, block and exhaust, Iron Club's draw) and your turn's end still happen. **Not yet:** Illusion's revive, and what the Test Subject's Respawn itself does (it has no attack).
 
 ---
 

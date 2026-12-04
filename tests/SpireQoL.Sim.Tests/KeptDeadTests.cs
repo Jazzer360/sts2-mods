@@ -86,6 +86,40 @@ public class KeptDeadTests
         Assert.Equal(6, outcome.TakenMax);
     }
 
+    /// <summary>
+    /// The Test Subject killed by a play (decision #563): Adaptable, read from its code, keeps it in the fight (ShouldCreatureBeRemovedFromCombatAfterDeath
+    /// false for its owner) and its AfterDeath sets its next move to its Respawn (TestSubject.TriggerDeadState's SetMoveImmediate(DeadState, forced));
+    /// dead and kept, its Adaptable stays on it and answers ShouldStopCombatFromEnding true, so the fight goes on and the rest of the play runs (2.0.1's
+    /// reports: a kill of it with an attack that also gains block, draws or exhausts was predicted as a fight won, the rest of the play skipped).
+    /// Its Respawn has no attack: it's dead before acting.
+    /// </summary>
+    [Fact]
+    public void ATestSubjectKilledByAPlayWaitsToRespawnAndTheFightGoesOn()
+    {
+        foreach (var adaptable in new[] { true, false })
+        {
+            var state = Fight();
+            var subject = new SimEnemy { Id = 0, Name = "Test Subject", Monster = "TestSubject", Hp = 5, MaxHp = 100, Hits = new List<int> { 8 }, IntendsToAttack = true, NextMoveId = "BITE_MOVE" };
+            if (adaptable) subject.Powers = subject.Powers.With(PowerId.Adaptable, amount: 1);
+            subject.SetMoves = new Dictionary<string, SimMove?> { ["DeadState"] = new SimMove(Array.Empty<int>(), Actions: null) { Id = "RESPAWN_MOVE" } };
+            state.Enemies.Add(subject);
+            var strike = Strike(target: 0);
+            strike.Body.Add(new GainBlockAction(Times: 1, Base: 7, SimProps.Move) { Fixed = true });
+            var outcome = SimEngine.Run(state, strike);
+            var branch = Assert.Single(outcome.Branches);
+            Assert.Null(branch.Unmodelled);
+            var killed = branch.Enemy(0)!;
+            Assert.False(killed.Alive);
+            Assert.Equal(adaptable, killed.KeptDead);
+            Assert.Equal(adaptable ? "RESPAWN_MOVE" : "BITE_MOVE", killed.NextMoveId);
+            // Held open, the block after the kill comes; with nothing holding it, the fight ended at the kill.
+            Assert.Equal(adaptable ? 7 : 0, branch.BlockAtEnemyTurn);
+            Assert.Equal(!adaptable, SimEngine.FightOver(branch));
+            Assert.True(outcome.DeadInAll(enemyId: 0));
+            Assert.Equal(0, outcome.TakenMax);
+        }
+    }
+
     [Fact]
     public void TheLastSegmentKilledEndsTheFightWithNothingUnknown()
     {
