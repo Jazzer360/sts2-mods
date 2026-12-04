@@ -90,4 +90,34 @@ public class HotPathAllocationTests
             With(new SimDrawPile { Discard = { new SimDrawGroup(plain, Count: 1), new SimDrawGroup(other, Count: 2) } }).Key(),
             With(new SimDrawPile { Discard = { new SimDrawGroup(other, Count: 2), new SimDrawGroup(plain, Count: 1) } }).Key());
     }
+
+    /// <summary>
+    /// A hook told to listeners that leave its one branch one makes nothing for each listener (decision #541): only the list of the one branch it
+    /// returns, the same with one listener as with four. A closure over the hook's own locals was made as it started and for every listener.
+    /// </summary>
+    [Fact]
+    public void AHookOnOneBranchMakesNothingForEachListener()
+    {
+        static SimState With(int listeners)
+        {
+            var state = new SimState();
+            for (var id = 0; id < listeners; id++)
+            {
+                var enemy = new SimEnemy { Id = id, Name = $"E{id}", Hp = 20 };
+                enemy.Powers = enemy.Powers.With(PowerId.Sandpit, 4);
+                state.Enemies.Add(enemy);
+            }
+            return state;
+        }
+        var kept = new SimState[1];
+        Func<SimModel, int, SimState, IEnumerable<SimState>> unchanged = (_, _, branch) =>
+        {
+            kept[0] = branch;
+            return kept;
+        };
+        long BytesFor(SimState state) => BytesOf(() => SimEngine.Hook(state, nameof(SimModel.AfterSideTurnStartLate), unchanged));
+        var one = BytesFor(With(listeners: 1));
+        Assert.Equal(one, BytesFor(With(listeners: 4)));
+        Assert.True(one <= 32, $"{one} bytes for a hook on one branch: only the list of that branch it returns (32)");
+    }
 }

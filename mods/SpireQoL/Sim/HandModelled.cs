@@ -186,7 +186,7 @@ public static class HandModelled
             new[] { "SimEngine.Record", "SimEngine.HistoryCount", "SimEngine.RecordCardEvent", "SimEngine.RecordPlay", "SimEngine.DrawnType", "SimEngine.RecordDamageReceived", "SimEngine.TurnCountsStartOver" },
             new[] { "CombatHistory.Add" }),
         new("The listeners: who hears a hook, in the game's order, a dead enemy's powers left out",
-            new[] { "SimEngine.Listeners", "SimEngine.ListenersWith", "SimEngine.BuildListeners", "SimEngine.ListenerOrder", "SimEngine.DeadMask", "SimEngine.Listening", "SimEngine.CurrentSets", "SimEngine.SameSets", "SimEngine.AnyModelled", "SimEngine.Hook", "SimEngine.HookStep", "SimEngine.HookOnEach", "SimEngine.Listens" },
+            new[] { "SimEngine.Listeners", "SimEngine.ListenersWith", "SimEngine.BuildListeners", "SimEngine.ListenerOrder", "SimEngine.DeadMask", "SimEngine.Listening", "SimEngine.CurrentSets", "SimEngine.SameSets", "SimEngine.AnyModelled", "SimEngine.Hook", "SimEngine.OnEachBranch", "SimEngine.HookStep", "SimEngine.HookOnEach", "SimEngine.Listens" },
             new[] { "CombatState.IterateHookListeners" }),
     };
 

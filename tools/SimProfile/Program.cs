@@ -21,6 +21,8 @@ internal static class Program
           --repeat N         best of N runs for each timing (default 5)
           --only PARTS       a comma-separated list of: scenarios, golden, copy, reports (default: all but reports)
           --reports [DIR]    also your dev reports' start states (default DIR: %USERPROFILE%\SpireQoL-dev\reports)
+          --scenario NAME    of the performance scenarios, only those whose name holds NAME (to trace one board's allocations)
+          --forecasts-only   of your dev reports, only their forecasts, no key or copy timed (to trace the forecasts' allocations)
         """;
 
     private static int Main(string[] args)
@@ -28,6 +30,8 @@ internal static class Program
         var repeat = 5;
         var parts = new HashSet<string>(new[] { "scenarios", "golden", "copy" }, StringComparer.Ordinal);
         string? reports = null;
+        string? scenario = null;
+        var forecastsOnly = false;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -38,6 +42,12 @@ internal static class Program
                     break;
                 case "--only" when i + 1 < args.Length:
                     parts = new HashSet<string>(args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.Ordinal);
+                    break;
+                case "--scenario" when i + 1 < args.Length:
+                    scenario = args[++i];
+                    break;
+                case "--forecasts-only":
+                    forecastsOnly = true;
                     break;
                 case "--reports":
                     reports = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i]
@@ -55,7 +65,7 @@ internal static class Program
         // The read models as the simulator tests have them (ReadModels/*.json, which the catalog tests write from the installed game's code).
         ReadModelsFile.Use();
         Console.WriteLine($"SimProfile: best of {repeat} runs, {Environment.ProcessorCount} processors, .NET {Environment.Version}");
-        if (parts.Contains("scenarios")) Scenarios(repeat);
+        if (parts.Contains("scenarios")) Scenarios(repeat, scenario);
         if (parts.Contains("golden")) Golden(repeat);
         if (parts.Contains("copy")) CopyByPart();
         if (parts.Contains("reports"))
@@ -65,7 +75,7 @@ internal static class Program
                 Console.Error.WriteLine($"No reports folder: {reports ?? "(none given)"}");
                 return 1;
             }
-            Reports(reports, repeat);
+            Reports(reports, repeat, forecastsOnly);
         }
         return 0;
     }
@@ -112,18 +122,21 @@ internal static class Program
     private static string Number(double value, string format = "0.000") => value.ToString(format, CultureInfo.InvariantCulture);
 
     /// <summary>SimPerformanceTests' scenarios and its projection of a big board, a simulation's time and bytes.</summary>
-    private static void Scenarios(int repeat)
+    private static void Scenarios(int repeat, string? only)
     {
+        bool Picked(string name) => only == null || name.Contains(only, StringComparison.OrdinalIgnoreCase);
         Console.WriteLine();
         Console.WriteLine("Performance scenarios (SimPerformanceTests), per simulation:");
         Console.WriteLine($"  {"scenario",-32} {"sims",5} {"ms",9} {"MB",9} {"copies",8} {"stepped",8} {"steps",6} {"held",7}");
         foreach (var row in SimPerformanceTests.Scenarios())
         {
             var name = (string)row[0];
+            if (!Picked(name)) continue;
             var (state, plays) = SimPerformanceTests.Build(name);
             var best = Run.Best(Measure(repeat, () => Simulate(state, plays)));
             Console.WriteLine($"  {name,-32} {plays.Count,5} {Number(best.Ms / plays.Count),9} {Mb((double)best.Bytes / plays.Count),9} {best.Copies,8} {best.Stepped,8} {best.Steps,6} {best.Held,7}");
         }
+        if (!Picked("projection of a big board")) return;
         var (board, turns) = ProjectionTests.BigBoard();
         var projection = Run.Best(Measure(repeat, () =>
         {
@@ -200,7 +213,7 @@ internal static class Program
     /// The start states your dev reports carry (each report's extra.sim_state, the board the simulation started from): its turn forecast's time,
     /// bytes, copies and states held, and a branch key's and a state copy's time and a copy's bytes. Read at run time; nothing is kept.
     /// </summary>
-    private static void Reports(string folder, int repeat)
+    private static void Reports(string folder, int repeat, bool forecastsOnly)
     {
         var states = new List<(string File, SimState State)>();
         var unread = 0;
@@ -232,6 +245,7 @@ internal static class Program
             bytes += best.Bytes;
             copies += best.Copies;
             held = Math.Max(held, best.Held);
+            if (forecastsOnly) continue;
             // A key and a copy as a search makes them: of its run's start (SimState.StartOfRun), whose teammates' keys are kept while they're shared.
             const int times = 2_000;
             var searched = SimState.StartOfRun(state, new SimWork { CopyCap = long.MaxValue });
@@ -256,6 +270,6 @@ internal static class Program
         var slowest = Array.IndexOf(forecast, sorted[^1]);
         Console.WriteLine($"  a forecast: median {Number(sorted[sorted.Length / 2], "0.0000")} ms, mean {Number(forecast.Average(), "0.0000")} ms, the slowest "
             + $"{Number(sorted[^1])} ms ({states[slowest].File}); {Number(bytes / 1024.0 / states.Count, "0.0")} KB and {Number((double)copies / states.Count, "0.0")} copies a forecast, most held {held}");
-        Console.WriteLine($"  a branch key {Number(keyNs / states.Count, "0")} ns and {Number(keyBytes / states.Count, "0")} bytes; a state copy {Number(copyNs / states.Count, "0")} ns and {Number((double)copyBytes / states.Count, "0")} bytes");
+        if (!forecastsOnly) Console.WriteLine($"  a branch key {Number(keyNs / states.Count, "0")} ns and {Number(keyBytes / states.Count, "0")} bytes; a state copy {Number(copyNs / states.Count, "0")} ns and {Number((double)copyBytes / states.Count, "0")} bytes");
     }
 }

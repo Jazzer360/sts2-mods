@@ -208,6 +208,8 @@ What the simulator costs as the game runs it (its Release build), on boards you 
     dotnet run -c Release --project tools/SimProfile                 # the scenarios, the golden fights, a state copy by part
     dotnet run -c Release --project tools/SimProfile -- --reports    # and your dev reports' start states
     dotnet run -c Release --project tools/SimProfile -- --only copy  # one part: scenarios, golden, copy or reports; --repeat N (best of N, 5)
+    dotnet run -c Release --project tools/SimProfile -- --only scenarios --scenario "four Defects"         # one scenario (a name it holds)
+    dotnet run -c Release --project tools/SimProfile -- --only reports --reports --forecasts-only          # the reports' forecasts alone
 
 It prints:
 - **Performance scenarios** (`SimPerformanceTests`' own, and its projection of a big board): a simulation's time and bytes allocated, and the most copies, branches stepped, steps and states held of any of its simulations. The tests count the same work in the Debug build, about four times slower; their limits hold it, this measures it.
@@ -215,7 +217,7 @@ It prints:
 - **A state copy by part** (the four Defects scenario's start: four enemies, three shared teammates): the bytes one `SimState.Clone` allocates, and each object it makes (the state, you, each enemy, the enemy list) with its size and its fields.
 - **Your dev reports** (`--reports [folder]`, `%USERPROFILE%\SpireQoL-dev\reports` by default): each report's simulator start state (its `extra.sim_state`), read at run time and never kept: a turn forecast's time (median, mean, the slowest and its file), bytes and copies, and a branch key's and a state copy's time and bytes as a search makes them (of its run's start). A report from an older format that no longer loads is counted, not read. The only part that reads anything outside the repo; no part needs the game.
 
-Each timing is the best of its runs after a warm-up, on one thread; a busy machine (a build or tests running) slows it by a third or more, so compare numbers from one quiet session. The read models are the simulator tests' (`ReadModels/*.json`, which the catalog tests write from the installed game). For where the time and the bytes go inside a run, trace it (`dotnet-trace collect -- dotnet tools/SimProfile/bin/Release/SimProfile.dll --only golden`) and read the trace with `tools/TraceReport` ("Performance traces" above). `check.ps1` builds it (Release, warnings as errors, which builds the simulator and its tests in Release too) so it keeps up with the simulator; it never runs it.
+Each timing is the best of its runs after a warm-up, on one thread; a busy machine (a build or tests running) slows it by a third or more, so compare numbers from one quiet session. The read models are the simulator tests' (`ReadModels/*.json`, which the catalog tests write from the installed game). For where the time and the bytes go inside a run, trace it (`dotnet-trace collect -- dotnet tools/SimProfile/bin/Release/SimProfile.dll --only golden`; `--profile gc-verbose` for the allocations by call site, with `--scenario` or `--forecasts-only` to trace one board alone and a `--repeat` high enough for a few thousand of its samples, one per 100 KB) and read the trace with `tools/TraceReport` ("Performance traces" above). Keep the trace out of the working tree. `check.ps1` builds it (Release, warnings as errors, which builds the simulator and its tests in Release too) so it keeps up with the simulator; it never runs it.
 
 ## Session metrics
 

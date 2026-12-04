@@ -221,12 +221,17 @@ public static partial class SimEngine
                 one = states.Count == 1 ? states[0] : null;
                 continue;
             }
-            var model = simModel;
-            var listenerOwner = owner;
-            states = Then(states!, branch => StillListening(branch, listenerOwner) ? call(model, listenerOwner, branch) : new[] { branch });
+            states = OnEachBranch(states!, simModel, owner, call);
         }
         return one != null ? new[] { one } : states!;
     }
+
+    /// <summary>
+    /// Hook's listener on every branch once the hook has branched, as Then runs it: a method of its own, so that its closure is made only here (a
+    /// closure over Hook's own locals is made as Hook starts and again for every listener, branched or not: decision #541).
+    /// </summary>
+    private static List<SimState> OnEachBranch(List<SimState> states, SimModel model, int owner, Func<SimModel, int, SimState, IEnumerable<SimState>> call) =>
+        Then(states, branch => StillListening(branch, owner) ? call(model, owner, branch) : new[] { branch });
 
     // ------------------------------------------------------------------ pipelines
 
