@@ -82,6 +82,36 @@ public class DeathAddsTests
         Assert.Equal("Axebot", next.Monster);
     }
 
+    [Fact]
+    public void TheNextAxebotKilledInTheSamePlayIsUnknown()
+    {
+        // StockPower.AfterDeath of the next Axebot (Stock 1, its AfterAddedToRoom's) adds one more, with none left: the adapter reads only the board's
+        // creatures' spawns, so what the joined one's death adds isn't known (decision #554), never none. Two hits on every enemy: the first kills the
+        // board's Axebot, the second the next one.
+        var axebot = new SimEnemy
+        {
+            Id = 0, Name = "Axebot", Hp = 4, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 2),
+            Spawns = new List<SimSpawn> { new("Axebot", new[] { 5 }) { Source = PowerId.Stock, Monster = "Axebot", UniqueFromEarlier = true, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 1) } },
+        };
+        var twice = Strike(target: 0, damage: 6, hits: 2, mode: SimPlay.Target.All);
+        twice.HitDamage[1] = 6;
+        var killed = SimEngine.Run(Fight(axebot), twice);
+        Assert.Contains(killed.Branches, branch => branch.Unmodelled?.Contains("that joined in the prediction adds one as it dies", StringComparison.Ordinal) == true);
+        // Hit once, the next Axebot lives: known.
+        var once = Assert.Single(SimEngine.Run(Fight(axebot), Strike(target: 0, damage: 6, hits: 1, mode: SimPlay.Target.All)).Branches);
+        Assert.Null(once.Unmodelled);
+        Assert.Equal(5, once.Enemy(id: 1)!.Hp);
+        // A joined creature with no power that adds one dies known.
+        var last = new SimEnemy
+        {
+            Id = 0, Name = "Axebot", Hp = 4, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 1),
+            Spawns = new List<SimSpawn> { new("Axebot", new[] { 5 }) { Source = PowerId.Stock, Monster = "Axebot", UniqueFromEarlier = true } },
+        };
+        var both = Assert.Single(SimEngine.Run(Fight(last), twice).Branches);
+        Assert.Null(both.Unmodelled);
+        Assert.False(both.Enemy(id: 1)!.Alive);
+    }
+
     private static SimEnemy AxebotReadAt(int stock) => new()
     {
         Id = 0, Name = "Axebot", Hp = 4, Powers = PowerSet.Empty.With(PowerId.Stock, amount: stock),

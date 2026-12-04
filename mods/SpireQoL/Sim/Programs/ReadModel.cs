@@ -2926,8 +2926,14 @@ public sealed class ReadModel : SimModel
                         args.State.Unmodelled ??= $"{Name} adds a creature other than as its owner, an enemy, dies";
                         return One(args.State);
                     }
-                    // None read (a state written without them): none added.
-                    if (enemy.Spawns == null) return One(args.State);
+                    // None read for a creature that joined in this simulation (SimEngine.Spawn and MoveSpawn give it none: the adapter reads a board
+                    // creature's, decision #554): what its death adds isn't known (Stock's next Axebot's own next). None read for one on the board (a state
+                    // written without them): none added.
+                    if (enemy.Spawns == null)
+                    {
+                        if (enemy.AddedBy != null) args.State.Unmodelled ??= $"{Name}: a creature {enemy.Name} that joined in the prediction adds one as it dies, whose creature isn't read";
+                        return One(args.State);
+                    }
                     // The next of the creatures this add adds (its code offset, decision #345: a round of a loop each its own); where none was read with
                     // its add (a state written without them), the next of its source's, the adds taken in turn.
                     var byAdd = enemy.Spawns.Any(spawn => spawn.Source == source && spawn.At != null);
