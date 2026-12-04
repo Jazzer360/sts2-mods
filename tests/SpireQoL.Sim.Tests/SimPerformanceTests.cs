@@ -198,7 +198,10 @@ public class SimPerformanceTests
         // 163,224; copies, stepped and steps unchanged. Limits about 50% over.
         // Bytes lowered (2026-12-04, decision #541: a hook makes no closure for each listener): branch-heavy 138.7 MB to 134.3, Beacon of Hope and
         // Juggernaut 10.50 to 10.34, a pick on a Dazed board 163,112 bytes to 162,824; four Defects and typical unchanged. Limits about 50% over.
-        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 202_000_000L, 150 },               // 1,913, 5,235, 34, 134.3 MB, 28 ms (was cut off at 128 branches: 926 copies)
+        // Bytes lowered (2026-12-04, decision #542: a step's merge table taken only for a second branch and kept for the next step, a list a step returns
+        // merged as it stands): branch-heavy 134.3 MB to 126.2, four Defects 560.9 to 548.9, Beacon of Hope and Juggernaut 10.34 to 10.25, typical 315,432
+        // bytes to 288,832, a pick on a Dazed board 162,824 to 154,208; copies, stepped and steps unchanged. Limits about 50% over.
+        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 190_000_000L, 150 },               // 1,913, 5,235, 34, 126.2 MB, 28 ms (was cut off at 128 branches: 926 copies)
         // four Defects' bytes: 1,170 MB from 1,140 (2026-11-24, decision #195): each SimPlayer and SimEnemy holds its models' fields (a reference more
         // in each copy), 1,144.6 MB measured, 1.3% more.
         // Bytes measured 2026-11-24 (decision #216: the branch key made by reference, nothing sorted that has no order to choose): branch-heavy
@@ -206,13 +209,13 @@ public class SimPerformanceTests
         // four Defects' time 3,000 ms from 1,500 (2026-12-02): it measures about 840 ms alone and 1,550 to 1,660 ms in the whole suite (dev's tip the same,
         // its copies, steps and bytes unchanged: 70,192, 35,905, 48, 858.7 MB), so the suite's run failed it about every other time; its work counts are
         // what hold it (decision #31). Its time has grown from the 294 ms below with no change in copies or branches stepped: worth a profile.
-        new object[] { "four Defects", 66_000, 45_000, 55, 842_000_000L, 2_000 },            // 52,643, 35,905, 48, 560.8 MB, 450 ms (six orbs each; ten: 460,000 copies, 2 s)
-        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 15_500_000L, 60 },         // 604, 381, 29, 10.34 MB, 11 ms (two players, two enemies)
-        new object[] { "typical fight", 4, 48, 27, 472_000L, 10 },                              // 3, 34, 21, 0.31 MB, 0.1 ms
+        new object[] { "four Defects", 66_000, 45_000, 55, 824_000_000L, 2_000 },            // 52,643, 35,905, 48, 548.9 MB, 450 ms (six orbs each; ten: 460,000 copies, 2 s)
+        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 15_400_000L, 60 },         // 604, 381, 29, 10.25 MB, 11 ms (two players, two enemies)
+        new object[] { "typical fight", 4, 48, 27, 434_000L, 10 },                              // 3, 34, 21, 0.29 MB, 0.1 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
-        // Since decision #498: 30 copies, 154 stepped, 0.18 MB; 48 copies and 244 stepped with each order its own. Since decision #517: 0.17 MB (169,600 bytes; 167,576 since decision #527; 163,224 since #528; 162,824 since #541).
-        new object[] { "a pick on a Dazed board", 38, 211, 58, 245_000L, 10 },
+        // Since decision #498: 30 copies, 154 stepped, 0.18 MB; 48 copies and 244 stepped with each order its own. Since decision #517: 0.17 MB (169,600 bytes; 167,576 since decision #527; 163,224 since #528; 162,824 since #541; 154,208 since #542).
+        new object[] { "a pick on a Dazed board", 38, 211, 58, 232_000L, 10 },
     };
 
     internal static (SimState State, List<SimPlay?> Plays) Build(string name) => name switch
@@ -272,12 +275,12 @@ public class SimPerformanceTests
     /// 41,427 stepped, 68 steps, 11,628 held, 161.5 MB, about 680 ms. Bytes 450,000 from 670,000 (2026-12-03, decision #516: a read model's hook its code
     /// doesn't answer makes nothing inside a hit): 331,032 bytes to 299,736, 69 copies. Bytes 420,000 (decision #517, the hit path): 279,456.
     /// Bytes 412,000 (decision #527, the card play in progress one object): 280,936 to 274,776. Bytes 408,000 (decision #528, orb hits): 272,216.
-    /// Bytes 395,000 (decision #541, no closure for each listener of a hook): 263,152.
+    /// Bytes 395,000 (decision #541, no closure for each listener of a hook): 263,152. Bytes 383,000 (decision #542, a step's scratch): 255,216.
     /// </summary>
     private static class ProjectionLimits
     {
         public const int Copies = 115, Stepped = 130, Steps = 105, Held = 15;
-        public const long Bytes = 395_000L;
+        public const long Bytes = 383_000L;
         public const int Ms = 60;
     }
 

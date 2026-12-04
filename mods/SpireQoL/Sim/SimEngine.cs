@@ -865,13 +865,21 @@ public static partial class SimEngine
     {
     }
 
-    private sealed class BranchSet
+    internal sealed class BranchSet
     {
         public List<SimState> States;
         /// <summary>Branches set aside while a WhenAction's actions run on the others (they're held too).</summary>
         public int Aside;
         /// <summary>Inside another branch set's step (an auto-play's own play): the outer set counts what's held.</summary>
         private readonly bool _nested;
+        /// <summary>
+        /// Each's merge table and its list for a step that doesn't return a list, kept for the next step (decision #542): a branch set is one search's
+        /// (or one auto-play's inside it), stepped on that search's thread alone, so they're never shared with another search or thread.
+        /// </summary>
+        private Dictionary<long, SimState>? _seen;
+        private List<SimState>? _mine;
+        /// <summary>A step under way: an Each inside it (none today) makes scratch of its own.</summary>
+        private bool _stepping;
 
         public BranchSet(SimState state, bool nested = false)
         {
@@ -895,43 +903,71 @@ public static partial class SimEngine
         {
             Count();
             var work = _nested ? null : Work;
-            var next = new List<SimState>();
-            var seen = new Dictionary<long, SimState>();
-            var mine = new List<SimState>();
-            for (var i = 0; i < States.Count; i++)
+            var next = new List<SimState>(States.Count);
+            // The merge table is taken only once a second branch comes (the first is keyed then: nothing changes it in between), as MergeLater does.
+            Dictionary<long, SimState>? seen = null;
+            var inner = _stepping;
+            _stepping = true;
+            try
             {
-                var parent = States[i];
-                var weight = parent.Weight;
-                mine.Clear();
-                try
+                for (var i = 0; i < States.Count; i++)
                 {
-                    var stepped = step(parent);
-                    if (stepped is IReadOnlyList<SimState> list) for (var j = 0; j < list.Count; j++) mine.Add(list[j]); // no enumerator for a list
-                    else foreach (var state in stepped) mine.Add(state);
+                    var parent = States[i];
+                    var weight = parent.Weight;
+                    IReadOnlyList<SimState> children;
+                    try
+                    {
+                        // A list is whole once the step returns (merged as it stands, with no copy); anything else is walked into a list first, so a
+                        // stop part-way through it keeps none of its children.
+                        var stepped = step(parent);
+                        if (stepped is IReadOnlyList<SimState> list) children = list;
+                        else
+                        {
+                            var mine = inner ? new List<SimState>() : _mine ??= new List<SimState>();
+                            mine.Clear();
+                            foreach (var state in stepped) mine.Add(state);
+                            children = mine;
+                        }
+                    }
+                    catch (SimCapped) when (!_nested)
+                    {
+                        // The work cap, part-way through this branch: it stays as far as it got (what happened in it stands: the last option of a roll it
+                        // was in, which had it), its children go.
+                        States[i] = parent = parent.AsFarAsItGot();
+                        parent.Weight = weight;
+                        throw Stop(next, i);
+                    }
+                    for (var j = 0; j < children.Count; j++)
+                    {
+                        var state = children[j];
+                        if (seen == null)
+                        {
+                            if (next.Count == 0) { next.Add(state); continue; }
+                            seen = inner ? new Dictionary<long, SimState>() : _seen ??= new Dictionary<long, SimState>();
+                            seen.Clear();
+                            seen[next[0].Key()] = next[0];
+                        }
+                        Merge(next, seen, state);
+                    }
+                    if (work != null && !work.Hold(next.Count + States.Count + Aside)) throw Stop(next, i + 1);
                 }
-                catch (SimCapped) when (!_nested)
-                {
-                    // The work cap, part-way through this branch: it stays as far as it got (what happened in it stands: the last option of a roll it
-                    // was in, which had it), its children go.
-                    States[i] = parent = parent.AsFarAsItGot();
-                    parent.Weight = weight;
-                    Stop(next, i);
-                }
-                foreach (var state in mine) Merge(next, seen, state);
-                if (work != null && !work.Hold(next.Count + States.Count + Aside)) Stop(next, i + 1);
+            }
+            finally
+            {
+                _stepping = inner;
             }
             // Ways of picking that end the same are one (decision #443).
             States = MergeEqualPicks(next);
             work?.Hold(States.Count + Aside);
         }
 
-        /// <summary>The search stops here: what's stepped and every branch from <paramref name="from"/> on not yet stepped.</summary>
-        private void Stop(List<SimState> next, int from)
+        /// <summary>The search stops here (the caller throws what this returns): what's stepped and every branch from <paramref name="from"/> on not yet stepped.</summary>
+        private SimCapped Stop(List<SimState> next, int from)
         {
             if (Work is { } work) work.CapHit ??= "the work cap";
             next.AddRange(States.Skip(from));
             States = next;
-            throw new SimCapped();
+            return new SimCapped();
         }
 
         public void Do(Action<SimState> step)

@@ -495,7 +495,7 @@ The owner's pass of 2026-12-02: compute, memory per state copy, per-frame cost a
   | Site | Real boards' forecasts (114, ~550 MB) | Golden fights (~780 MB) | Branch-heavy (~800 MB) | Four Defects (~1,600 MB) |
   |---|---|---|---|---|
   | ~~`SimEngine.Hook`'s closures (one as it starts, one for every listener told, branched or not)~~ done, decision #541 | 67 MB, 12% | 36 MB, 5% | 28 MB, 3% | none sampled |
-  | `BranchSet.Each`'s scratch (`next`, `seen`, `mine` and the merge table's growth in `Merge`) | about 60 MB, 11% | about 32 MB, 4% | about 50 MB, 6% | about 48 MB, 3% |
+  | ~~`BranchSet.Each`'s scratch (`next`, `seen`, `mine` and the merge table's growth in `Merge`)~~ done, decision #542 | about 60 MB, 11% | about 32 MB, 4% | about 50 MB, 6% | about 48 MB, 3% |
   | `NamedSet.With` (copy-on-write sets; in the golden fights mostly the play logs': item 12) | 31 MB, 6% | 225 MB, 29% | 3 MB | none sampled |
   | `HookOnEach`, `EnemiesSideStep`, `EndOfTurnSteps` and `Run`'s closures and delegates (one each a step or a turn's end) | about 30 MB, 5% | under 1% | under 1% | under 1% |
   | `BuildListeners`' lists (the listener cache rebuilt as a set changes: item 14) | 14 MB, 3% | 52 MB, 7% | 3 MB | none sampled |

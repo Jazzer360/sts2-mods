@@ -120,4 +120,44 @@ public class HotPathAllocationTests
         Assert.Equal(one, BytesFor(With(listeners: 4)));
         Assert.True(one <= 32, $"{one} bytes for a hook on one branch: only the list of that branch it returns (32)");
     }
+
+    /// <summary>
+    /// A step of a search makes only the list of the branches it leaves (decision #542): its merge table is taken only once a second branch comes and
+    /// kept for the set's next step, a list a step returns is merged as it stands, and the list for a step that returns something else is kept too.
+    /// The branches still merge as before.
+    /// </summary>
+    [Fact]
+    public void AStepMakesOnlyTheListOfItsBranches()
+    {
+        static SimState Branch(int hp)
+        {
+            var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20 } } };
+            state.You.Hp = hp;
+            return state;
+        }
+        var kept = new SimState[1];
+        Func<SimState, IEnumerable<SimState>> same = branch =>
+        {
+            kept[0] = branch;
+            return kept;
+        };
+        static IEnumerable<SimState> Walked(SimState branch)
+        {
+            yield return branch;
+        }
+        Func<SimState, IEnumerable<SimState>> walked = Walked;
+        var single = new SimEngine.BranchSet(Branch(hp: 30));
+        Assert.Equal(BytesOf(() => GC.KeepAlive(new List<SimState>(1))), BytesOf(() => single.Each(same)));
+        var three = new SimEngine.BranchSet(Branch(hp: 30)) { States = { Branch(hp: 31), Branch(hp: 32) } };
+        var listOfThree = BytesOf(() => GC.KeepAlive(new List<SimState>(3)));
+        Assert.Equal(listOfThree, BytesOf(() => three.Each(same)));
+        // A walked step makes its iterator (the step's own) and nothing else of Each's.
+        Assert.Equal(listOfThree + BytesOf(() => GC.KeepAlive(Walked(three.States[0]))) * 3, BytesOf(() => three.Each(walked)));
+        // Identical branches still merge, both shares of the rolls kept.
+        var twins = new SimEngine.BranchSet(Branch(hp: 30)) { States = { Branch(hp: 30), Branch(hp: 31) } };
+        foreach (var state in twins.States) state.Weight = 1.0 / 3;
+        twins.Each(same);
+        Assert.Equal(2, twins.States.Count);
+        Assert.Equal(2.0 / 3, twins.States[0].Weight, precision: 12);
+    }
 }
