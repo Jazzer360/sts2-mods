@@ -94,3 +94,22 @@ public class CreatureReadingTests
         Assert.Equal(0, SimEngine.FieldsOf(Assert.Single(played), Who.You)[facing]);
     }
 }
+
+/// <summary>
+/// The powers on the pets the simulator keeps (TRACKER §22 "Pets, the rest"): it keeps no numbers of a pet's own (SimEngine.FieldsOf), so a board with
+/// a power on a pet that keeps some is unknown (SimAdapter.PetPowerUnread). The pet powers the game gives keep none.
+/// </summary>
+public class PetPowerTests
+{
+    [Fact]
+    public void APowerThatKeepsNumbersOfItsOwnIsUnknownOnAPet()
+    {
+        GameModels.EnsureLoaded();
+        Assert.Null(SimAdapter.PetPowerUnread(ModelDb.Power<DieForYouPower>().ToMutable()));
+        Assert.Null(SimAdapter.PetPowerUnread(ModelDb.Power<WuppysLoyaltyPower>().ToMutable()));
+        Assert.Null(SimAdapter.PetPowerUnread(ModelDb.Power<StrengthPower>().ToMutable()));
+        // Vigor keeps the attack it boosts (commandToModify); Impaled is kept in copies.
+        Assert.Contains("on a pet keeps numbers of its own", SimAdapter.PetPowerUnread(ModelDb.Power<VigorPower>().ToMutable()));
+        Assert.NotNull(SimAdapter.PetPowerUnread(ModelDb.Power<ImpaledPower>().ToMutable()));
+    }
+}

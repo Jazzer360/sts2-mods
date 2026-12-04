@@ -186,4 +186,21 @@ public class SimOstyAttackTests
         Assert.Equal(1, outcome.UnblockedMin(enemyId: 1));
         Assert.Equal(100, outcome.HpAtTurnEndMin(enemyId: 1));
     }
+
+    [Fact]
+    public void APowerOnOstyThatKeepsANumberOfItsOwnIsUnknown()
+    {
+        // VigorPower.BeforeAttack keeps the attack it boosts (commandToModify) when its owner attacks: on Osty, his attack. The simulator keeps no such
+        // number for a pet (SimEngine.FieldsOf), so the play is unknown, never one that drops it (TRACKER §22 "Pets, the rest"). On you, it's followed.
+        Assert.IsType<ReadModel>(SimModels.Get(PowerId.Vigor.Name));
+        var onOsty = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        onOsty.You.WithOsty(hp: 10);
+        onOsty.You.OstyPowers = onOsty.You.OstyPowers.With(PowerId.Vigor, 3);
+        SimEngine.ApplyPlayTo(onOsty, Poke(target: 1, damage: 6, byOsty: true), out var ostys, out _);
+        Assert.Contains(ostys, branch => branch.Unmodelled?.Contains("on a pet keeps a number of its own", StringComparison.Ordinal) == true);
+        var onYou = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        onYou.You.Powers = onYou.You.Powers.With(PowerId.Vigor, 3);
+        SimEngine.ApplyPlayTo(onYou, Poke(target: 1, damage: 6, byOsty: false), out var yours, out _);
+        Assert.All(yours, branch => Assert.Null(branch.Unmodelled));
+    }
 }

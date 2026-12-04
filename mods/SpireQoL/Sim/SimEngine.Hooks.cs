@@ -369,11 +369,22 @@ public static partial class SimEngine
     /// <summary>Sets one of them (a teammate shared between branches is copied first).</summary>
     public static void SetField(SimState state, int id, string key, int value) => SetFields(state, id, FieldsOf(state, id).With(key, value));
 
-    /// <summary>Sets them all (a teammate or an enemy shared between branches is copied first, unless they're the ones it has).</summary>
+    /// <summary>
+    /// Sets them all (a teammate or an enemy shared between branches is copied first, unless they're the ones it has). A pet keeps none (FieldsOf: none):
+    /// a power on it setting one to anything but none makes the simulation unknown, never a number silently dropped (TRACKER §22 "Pets, the rest";
+    /// the adapter makes a board with such a power on a pet unknown too: SimAdapter.PetPowerUnread).
+    /// </summary>
     public static void SetFields(SimState state, int id, NamedCounts fields)
     {
         if (Who.IsEnemy(id)) { if (state.Enemy(id) is { } enemy && !ReferenceEquals(enemy.Fields, fields)) state.MutableEnemy(id)!.Fields = fields; }
         else if (state.Player(id) != null) state.MutablePlayer(id).Fields = fields;
+        else if (Who.IsPet(id))
+            foreach (var entry in fields.Items)
+                if (entry.Amount != 0 || entry.Data != 0)
+                {
+                    state.Unmodelled ??= $"a power on a pet keeps a number of its own ({entry.Name}), which the simulator doesn't keep for a pet";
+                    return;
+                }
     }
 
     /// <summary>

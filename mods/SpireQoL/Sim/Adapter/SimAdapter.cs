@@ -304,6 +304,17 @@ public static partial class SimAdapter
             teamCreatures.Add(creature);
             if (i < myIndex) state.TeammatesBeforeMe++;
         }
+        // The pets the simulator keeps (each player's Osty, the Wuppy relic's): their powers' values under the pet's own id, as a player's are; one
+        // that keeps numbers of its own makes the state unknown (TRACKER §22 "Pets, the rest": SimEngine.FieldsOf keeps none for a pet).
+        foreach (var player in players)
+            if (player == me || IsTeammate(player, me))
+                foreach (var pet in player.Creature.Pets)
+                    if (PetKindOf(player, pet) != null && IdOf(pet) is { } petId)
+                        foreach (var power in pet.Powers)
+                        {
+                            SimReaders.AddVars(state, petId, power);
+                            if (PetPowerUnread(power) is { } why) state.Unmodelled ??= why;
+                        }
         // The powers on the players' side whose next duration tick is skipped (PowerModel.SkipNextDurationTick: a debuff that came during the
         // enemies' turn keeps its stack through that turn's end, PowerCmd.TickDownDuration).
         foreach (var player in players)
@@ -1381,6 +1392,23 @@ public static partial class SimAdapter
             player.WuppyHp = wuppy.IsAlive ? wuppy.CurrentHp : 0;
             player.WuppyPowers = SimReaders.Powers(wuppy, idOf);
         }
+    }
+
+    /// <summary>
+    /// Why the simulator can't follow a power on a pet it keeps (TRACKER §22 "Pets, the rest"), or null: one that keeps numbers of its own (a read
+    /// model's own fields or its copies, a hand-written one's own data), which SimEngine.FieldsOf keeps for players and enemies but not pets. Neither
+    /// pet power the game gives (Die For You, Wuppy's Loyalty) keeps any.
+    /// </summary>
+    internal static string? PetPowerUnread(PowerModel power)
+    {
+        var name = SimReaders.ModelName(power);
+        var keeps = SimModels.Get(name) switch
+        {
+            ReadModel read => read.HasCopies || read.OwnFields.Count > 0,
+            { OwnData.Count: > 0 } => true,
+            _ => false,
+        };
+        return keeps ? $"{name} on a pet keeps numbers of its own, which the simulator doesn't keep for a pet" : null;
     }
 
     /// <summary>

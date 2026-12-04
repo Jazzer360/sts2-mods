@@ -45,6 +45,29 @@ public class BlockHookTests
     }
 
     [Fact]
+    public void ATeammatesOstysBreakSetsOffTheirHandDrillNotYours()
+    {
+        // `breaker?.PetOwner == base.Owner`, asked for each Hand Drill's owner (read from its code, decision #285): a teammate's Osty breaking the block
+        // is theirs, so their Hand Drill puts its Vulnerable on and yours doesn't (TRACKER §22 "Pets, the rest").
+        int VulnerableAfter(bool yours, bool theirs)
+        {
+            var state = new SimState { Enemies = { Enemy(id: 0, hp: 30, block: 5) } };
+            if (yours) state.You.Relics = state.You.Relics.With(RelicId.HandDrill, 0);
+            state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60, Relics = theirs ? RelicSet.Empty.With(RelicId.HandDrill, 0) : RelicSet.Empty }.WithOsty(hp: 10));
+            var card = new SimCard("Bone Strike", SimCardType.Attack) { Energy = 1 };
+            var bite = new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 6, SimProps.Move)) { ByOsty = true };
+            var script = new SimScript { Name = card.Name, Actions = { new CardPlayAction(new SimCardPlay(card, Who.Teammate(teammateIndex: 0), Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false), new SimAction[] { bite }) } };
+            var branch = Assert.Single(ScriptBuilder.After(state, script));
+            Assert.Equal(0, branch.Enemy(0)!.Block);
+            return branch.Enemy(0)!.Powers[PowerId.Vulnerable];
+        }
+        var theirsAlone = VulnerableAfter(yours: false, theirs: true);
+        Assert.True(theirsAlone > 0);
+        Assert.Equal(theirsAlone, VulnerableAfter(yours: true, theirs: true));
+        Assert.Equal(0, VulnerableAfter(yours: true, theirs: false));
+    }
+
+    [Fact]
     public void BurrowedStunsOnlyATunneler()
     {
         // `target.Monster is Tunneler tunneler`: the one monster the game gives Burrowed. Another monster with it is left as it is.

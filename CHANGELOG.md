@@ -155,6 +155,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Howl from Beyond is read from the game's code: a copy a play exhausts from your hand (Fiend Fire's) now plays itself as your turn ends in the predictions, where only the ones already in your exhaust pile did. Once one of them wins the fight the rest no longer play (they were counted as played), and each one that plays goes to your discard pile, for a draw or a reshuffle later in the forecast. One that an upgrade of your hand could have upgraded before it's exhausted shows `?` when it plays (its upgraded damage isn't read). Multiplayer: a teammate's copy that plays is out of their exhaust pile for their next turn's end.
 - Axebot: a prediction where the next Axebot is killed too (a play that kills both, or a death as the enemies' turn starts) brings in the last Axebot as the game does while the next one's Stock lasts, where it had that one bring in no other.
 - Knife Trap and Eidolon: the cards they play from your exhaust pile no longer count as joining your hand, for what reads your hand size later in the play or as your turn ends.
+- Osty and Wuppy: a power on them that keeps a number of its own (none the game gives them does) makes the prediction `?`, where the number was dropped, and their powers' own values are read as yours are, where their defaults were used.
 
 ### Spire QoL 2.0.1
 #### Changed
