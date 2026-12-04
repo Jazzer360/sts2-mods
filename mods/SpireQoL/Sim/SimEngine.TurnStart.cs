@@ -24,7 +24,8 @@ public static partial class SimEngine
     ///     hand acts as that turn ends, none is Ethereal, none auto-plays, and a draw gives nothing the projection follows: SimState.HandLeftOut).
     ///     A listener with no model whose code acts there makes the state after it unknown (YourTurnStartGaps).
     ///  2. Hook.BeforeSideTurnStart, its participants the living players and their pets.
-    ///  3. Each player's block cleared unless a listener's ShouldClearBlock keeps it (Creature.AfterTurnStart: Barricade, Blur).
+    ///  3. Each player's block cleared unless a listener's ShouldClearBlock keeps it (Creature.AfterTurnStart: Barricade, Blur), then Hook.AfterBlockCleared
+    ///     for each creature of their side (BlockCleared, decision #567).
     ///  4. Each living player's SetupPlayerTurn: Hook.AfterEnergyReset (then Late), Hook.BeforeHandDraw (then Late), the hand's draw (left out),
     ///     Hook.AfterPlayerTurnStart (Early, its own, Late), the hook's player that player.
     ///  5. Hook.AfterSideTurnStart, then Late.
@@ -45,6 +46,7 @@ public static partial class SimEngine
         });
         rolled?.Invoke();
         branches.Do(ClearPlayersBlock);
+        BlockCleared(branches);
         var players = branches.States.Count > 0 ? branches.States[0].PlayerIds : Array.Empty<int>();
         foreach (var player in players)
         {
@@ -112,6 +114,29 @@ public static partial class SimEngine
         foreach (var id in state.PlayerIds)
             if (ClearsBlock(state, id)) state.MutablePlayer(id).Block = 0;
     }
+
+    /// <summary>
+    /// Hook.AfterBlockCleared as the players' next turn starts (CombatManager.StartTurn, decision #567): once every creature of their side had its block
+    /// cleared, told to every listener for each of them in turn (CombatState.Allies: every player in their order, then each one's pets while they live),
+    /// before any player's SetupPlayerTurn: Block Next Turn's, Self-Forming Clay's and Toric Toughness's block, Horn Cleat's and Captain's Wheel's on their
+    /// turn, Sparkling Rouge's Strength and Dexterity on its owner's third. Nothing runs, and nothing is made, where no listener answers it. The deaths
+    /// each causes are handled after it. A projection changes no one's HP (decision #308), so the side's creatures are the first branch's.
+    /// </summary>
+    private static void BlockCleared(BranchSet branches)
+    {
+        if (branches.States.Count == 0 || !AnyListens(branches, nameof(SimModel.AfterBlockCleared))) return;
+        var state = branches.States[0];
+        foreach (var player in state.PlayerIds) Fighting(branches, player, TellBlockCleared);
+        foreach (var player in state.PlayerIds)
+            foreach (var kind in PetKinds)
+                if (state.Player(player)!.PetHp(kind) > 0) Fighting(branches, Who.PetOf(player, kind), TellBlockCleared);
+    }
+
+    private static readonly Action<BranchSet, int> TellBlockCleared = static (fighting, creature) =>
+    {
+        HookStep(fighting, nameof(SimModel.AfterBlockCleared), (model, owner, branch) => model.AfterBlockCleared(branch, owner, creature));
+        DeathCheck(fighting);
+    };
 
     /// <summary>
     /// A listener on the board with no model whose code acts as the players' next turn starts (SimModels.YourTurnStartGap, decision #306): the

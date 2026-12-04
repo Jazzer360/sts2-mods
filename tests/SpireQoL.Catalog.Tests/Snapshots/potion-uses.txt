@@ -98,8 +98,8 @@ RadiantTincture [teammate]: EnergyGained 1 for teammate; RadiancePower 3 on team
 RegenPotion [you]: RegenPower 5 on You
 RegenPotion [teammate]: RegenPower 5 on teammate
 ShacklingPotion [no one]: StrengthPower -7 on AllEnemies
-ShipInABottle [you]: block 10 Unpowered to you
-ShipInABottle [teammate]: block 10 Unpowered to teammate
+ShipInABottle [you]: block 10 Unpowered to you; BlockNextTurnPower 10 on You
+ShipInABottle [teammate]: block 10 Unpowered to teammate; BlockNextTurnPower 10 on teammate
 SkillPotion [you]: Generated 1
 SkillPotion [teammate]: ? SkillPotion: CardPileCmd.AddGeneratedCardToCombat on a teammate's cards: not followed
 SneckoOil [you]: Drawn 7; ChangeCostsAction { Of = EveryInHand, Change = Roll, Amount = 4, ReduceOnly = False, Type = , Made = , Player = , FromPile = False }

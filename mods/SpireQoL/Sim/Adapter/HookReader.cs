@@ -136,10 +136,10 @@ public static class HookReader
 
     /// <summary>
     /// The hooks that run as either side's turn starts (CombatManager.StartTurn): a simulation reaches the enemies' (HookName.BeforeSideTurnStart,
-    /// AfterSideTurnStart, AfterSideTurnStartLate: its participants the enemies). A relic's body whose every command and store waits on its owner,
-    /// a player, taking part acts only as the players' next turn starts: past the horizon.
+    /// AfterBlockCleared, AfterSideTurnStart, AfterSideTurnStartLate: its participants the enemies). A relic's body whose every command and store waits
+    /// on its owner, a player, taking part acts only as the players' next turn starts: past the horizon.
     /// </summary>
-    private static readonly HashSet<string> SideTurnStartHooks = new(StringComparer.Ordinal) { "BeforeSideTurnStart", "AfterSideTurnStart", "AfterSideTurnStartLate" };
+    private static readonly HashSet<string> SideTurnStartHooks = new(StringComparer.Ordinal) { "BeforeSideTurnStart", "AfterBlockCleared", "AfterSideTurnStart", "AfterSideTurnStartLate" };
 
     /// <summary>The hook runs as a side's turn starts: the enemies', or the players' next turn in a projection (decision #306).</summary>
     internal static bool StartsATurn(string? hook) => hook != null && SideTurnStartHooks.Contains(hook);
@@ -159,7 +159,8 @@ public static class HookReader
 
     /// <summary>
     /// A condition's value as the enemies' side's turn starts, as far as it's known before the fight (null: not known): their side's turn
-    /// (HookFact.EnemiesTurn); a relic's owner, a player, isn't among their participants (HookFact.TakesPart, OwnersTurn).
+    /// (HookFact.EnemiesTurn); a relic's owner, a player, isn't among their participants (HookFact.TakesPart, OwnersTurn), nor the creature a hook
+    /// is told of there (AfterBlockCleared's: one of the side whose turn starts, decision #567).
     /// </summary>
     private static decimal? AsTheEnemiesTurnStarts(HookValue? value, ModelKind kind)
     {
@@ -172,6 +173,10 @@ public static class HookReader
             case HookNot not: return AsTheEnemiesTurnStarts(not.Inner, kind) is { } inner ? Truth(inner == 0m) : null;
             case HookFactValue { Fact: HookFact.EnemiesTurn }: return 1m;
             case HookFactValue { Fact: HookFact.TakesPart or HookFact.OwnersTurn } when kind == ModelKind.Relic: return 0m;
+            case HookFactValue { Fact: HookFact.SameCreature, Creature: { Who: HookWho.Asked, PetOwner: false }, Other: { Who: HookWho.Owner, PetOwner: false } }
+                or HookFactValue { Fact: HookFact.SameCreature, Creature: { Who: HookWho.Owner, PetOwner: false }, Other: { Who: HookWho.Asked, PetOwner: false } }
+                when kind == ModelKind.Relic:
+                return 0m;
             case HookMath { Operation: HookOperation.And } both:
             {
                 var (left, right) = (AsTheEnemiesTurnStarts(both.Left, kind), AsTheEnemiesTurnStarts(both.Right, kind));
@@ -4622,6 +4627,8 @@ public static class HookReader
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" } && _hook == nameof(HookName.AfterCurrentHpChanged)) return new HookCreature(HookWho.Asked);
             // The creature that gained block (AfterBlockGained(creature, amount, ...): decision #559, Juggernaut's own test of it).
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" } && _hook == nameof(HookName.AfterBlockGained)) return new HookCreature(HookWho.Asked);
+            // The creature whose block was cleared as its side's turn started (AfterBlockCleared(creature): decision #567, each listener's own test of it).
+            if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" } && _hook == nameof(HookName.AfterBlockCleared)) return new HookCreature(HookWho.Asked);
             // The creature a Should hook asks about.
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" }
                 && _hook is nameof(HookName.ShouldAllowHitting) or nameof(HookName.ShouldCreatureBeRemovedFromCombatAfterDeath) or nameof(HookName.ShouldClearBlock) or nameof(HookName.AfterCreatureAddedToCombat))

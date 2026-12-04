@@ -185,7 +185,18 @@ public sealed record GainBlockAction(int Times, decimal Base, SimProps Props) : 
     public decimal GrowsEachPlay { get; init; }
     /// <summary>The enchantment's captured terms are on the first play only: it turns itself off after a play (decision #160).</summary>
     public bool EnchantFirstPlayOnly { get; init; }
+    /// <summary>
+    /// The block it came to is kept for a later step of the play that reads it (CreatureCmd.GainBlock's result: Toric Toughness's SetBlock, decision #567),
+    /// in the play's own tests (SimKeys.BlockGained): 0 where nothing lands (the fight ending, its gainer out of it).
+    /// </summary>
+    public bool KeepsAmount { get; init; }
 }
+
+/// <summary>
+/// A block worked out through the block pipeline on the play's owner and not gained (Hook.ModifyBlock with the card as its source: Glitterstream's
+/// BlockNextTurn, decision #567): its base, its props, and the terms captured for sources that can't change during the turn.
+/// </summary>
+public sealed record SimBlockAmount(decimal Base, SimProps Props, CapturedTerms? Captured);
 
 /// <summary>Applies a power (PowerCmd.Apply): to the play's target, every enemy, or one creature. Artifact takes a debuff.</summary>
 public sealed record ApplyPowerAction(PowerId Power, int Amount) : SimAction
@@ -217,6 +228,19 @@ public sealed record ApplyPowerAction(PowerId Power, int Amount) : SimAction
     /// TotalDamage), as it lands.
     /// </summary>
     public bool FromAttackDealt { get; init; }
+    /// <summary>
+    /// The amount is the block the play's last kept block gain came to (Dodge and Roll: PowerCmd.Apply&lt;BlockNextTurnPower&gt; of its
+    /// CreatureCmd.GainBlock's result, decision #567: GainBlockAction.KeepsAmount), 0 where nothing landed.
+    /// </summary>
+    public bool FromBlockGained { get; init; }
+    /// <summary>The amount is the applier's block as it lands (Prolong: PowerCmd.Apply&lt;BlockNextTurnPower&gt; of its creature's Block, decision #567).</summary>
+    public bool FromOwnBlock { get; init; }
+    /// <summary>
+    /// The amount is this block through the block pipeline as it lands, without gaining it (Glitterstream: PowerCmd.Apply&lt;BlockNextTurnPower&gt;
+    /// of Hook.ModifyBlock of its BlockNextTurn value with the card as its source, decision #567). Null: not a block amount.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SimBlockAmount? BlockOf { get; init; }
     /// <summary>Applications (RandomEnemy: each to a random hittable enemy, a branch per target: Bouncing Flask).</summary>
     public int Times { get; init; } = 1;
     /// <summary>
@@ -859,6 +883,11 @@ public sealed record SetAppliedPowerVarAction(PowerId Power, string Var, int Val
 {
     /// <summary>The value is added to the one the copy has (base.DynamicVars["SelfDamage"].BaseValue++: Crimson Mantle's), not set (decision #435).</summary>
     public bool Adds { get; init; }
+    /// <summary>
+    /// The value is the block the play's last kept block gain came to (GainBlockAction.KeepsAmount: Toric Toughness's SetBlock(blockAmount), decision #567),
+    /// not Value.
+    /// </summary>
+    public bool FromBlockGained { get; init; }
 }
 
 /// <summary>Which cards of a player's a play's cost change goes to (ChangeCostsAction, decision #435), as the code that changes their cost finds them.</summary>

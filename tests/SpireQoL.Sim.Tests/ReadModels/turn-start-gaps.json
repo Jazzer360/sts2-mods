@@ -7,22 +7,8 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "BlockNextTurnPower",
-    "Why": "BlockNextTurnPower acts as your turn starts and isn\u0027t simulated there: AfterBlockCleared (gap: the simulator runs no read model\u0027s AfterBlockCleared)",
-    "ActsForAnEnemy": true,
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
     "Name": "BlurPower",
     "Why": "BlurPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart, its other hooks not read (AfterPreventingBlockClear: gap: the simulator runs no read model\u0027s AfterPreventingBlockClear)",
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
-    "Name": "CaptainsWheel",
-    "Why": "CaptainsWheel acts as your turn starts and isn\u0027t simulated there: AfterBlockCleared (gap: the simulator runs no read model\u0027s AfterBlockCleared)",
-    "ActsForAnEnemy": true,
     "ActsForAPlayer": true,
     "ForecastIgnores": true
   },
@@ -47,35 +33,8 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "HornCleat",
-    "Why": "HornCleat acts as your turn starts and isn\u0027t simulated there: AfterBlockCleared (gap: the simulator runs no read model\u0027s AfterBlockCleared)",
-    "ActsForAnEnemy": true,
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
     "Name": "RampartPower",
     "Why": "RampartPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: a loop)",
-    "ActsForAnEnemy": true,
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
-    "Name": "SelfFormingClayPower",
-    "Why": "SelfFormingClayPower acts as your turn starts and isn\u0027t simulated there: AfterBlockCleared (gap: the simulator runs no read model\u0027s AfterBlockCleared)",
-    "ActsForAnEnemy": true,
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
-    "Name": "SparklingRouge",
-    "Why": "SparklingRouge acts as your turn starts and isn\u0027t simulated there: AfterBlockCleared (gap: the simulator runs no read model\u0027s AfterBlockCleared)",
-    "ActsForAnEnemy": true,
-    "ActsForAPlayer": true
-  },
-  {
-    "Name": "ToricToughnessPower",
-    "Why": "ToricToughnessPower acts as your turn starts and isn\u0027t simulated there: AfterBlockCleared (gap: the simulator runs no read model\u0027s AfterBlockCleared)",
     "ActsForAnEnemy": true,
     "ActsForAPlayer": true,
     "ForecastIgnores": true

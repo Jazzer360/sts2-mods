@@ -15,7 +15,7 @@ power BattlewornDummyTimeLimitPower: AfterSideTurnEnd: gap: sets BattlewornDummy
 power BeaconOfHopePower: AfterBlockGained: read
 power BiasedCognitionPower: AfterSideTurnStart: read
 power BlackHolePower: AfterCardPlayed: read | AfterStarsGained: read
-power BlockNextTurnPower: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
+power BlockNextTurnPower: AfterBlockCleared: read
 power BlurPower: AfterPreventingBlockClear: gap: the simulator runs no read model's AfterPreventingBlockClear | AfterSideTurnStart: read | ShouldClearBlock: read
 power BorrowedTimePower: AfterSideTurnEnd: read | TryModifyEnergyCostInCombat: read
 power BufferPower: AfterModifyingHpLostAfterOsty: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply never calls it: the power's ShouldScaleInMultiplayer is false | ModifyHpLostAfterOstyLate: read
@@ -179,7 +179,7 @@ power RitualPower: AfterApplied: read | AfterSideTurnEnd: read
 power RollingBoulderPower: AfterPlayerTurnStart: unknown where it runs: gap: the reader can't follow it: commands in a callback
 power RupturePower: AfterCardPlayed: read | AfterDamageReceived: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power SandpitPower: AfterApplied: gap: uses its own field (_initialTargetPosition) directly: what a call on it changes isn't read | AfterCreatureAddedToCombat: read | AfterOstyRevived: gap: the simulator runs no read model's AfterOstyRevived | AfterPowerAmountChanged: read | AfterRemoved: unknown where it runs: gap: a loop | AfterSideTurnStartLate: read | BeforeSideTurnEnd: read
-power SelfFormingClayPower: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
+power SelfFormingClayPower: AfterBlockCleared: read
 power SentryModePower: BeforeHandDraw: unknown where it runs: gap: a SweepingGaze made into another pile
 power SerpentFormPower: AfterApplied: read | AfterCardPlayed: read | AfterRemoved: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power ShadowStepPower: AfterSideTurnStart: read
@@ -233,7 +233,7 @@ power TheSealedThronePower: BeforeCardPlayed: read
 power ThornsPower: BeforeDamageReceived: read
 power ThunderPower: AfterOrbEvoked: read
 power ToolsOfTheTradePower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
-power ToricToughnessPower: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
+power ToricToughnessPower: AfterBlockCleared: read
 power TrashToTreasurePower: AfterCardGeneratedForCombat: read
 power TunePower: AfterCardPlayed: read
 power TyrannyPower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
@@ -282,7 +282,7 @@ relic Brimstone: AfterSideTurnStart: read
 relic BurningSticks: AfterCardExhausted: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic Byrdpip: AfterCardPlayed: read | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic Candelabra: AfterSideTurnStart: read
-relic CaptainsWheel: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
+relic CaptainsWheel: AfterBlockCleared: read
 relic CentennialPuzzle: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterDamageReceived: read
 relic Chandelier: AfterSideTurnStart: read
 relic CharonsAshes: AfterCardExhausted: read
@@ -322,7 +322,7 @@ relic HandDrill: AfterBlockBroken: read
 relic HappyFlower: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterPlayerTurnStartEarly: read | BeforeSideTurnStart: read
 relic HelicalDart: AfterCardPlayed: read
 relic HistoryCourse: AfterAutoPrePlayPhaseEntered: unknown where it runs: gap: CardCmd.AutoPlay isn't translated
-relic HornCleat: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
+relic HornCleat: AfterBlockCleared: read
 relic IceCream: ShouldPlayerResetEnergy: gap: the simulator runs no read model's ShouldPlayerResetEnergy
 relic InfusedCore: AfterSideTurnStart: read | ModifyOrbValue: read
 relic IntimidatingHelmet: BeforeCardPlayed: read
@@ -392,7 +392,7 @@ relic Shuriken: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight
 relic SneckoEye: AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic SneckoSkull: AfterModifyingPowerAmountGiven: read | ModifyPowerAmountGivenAdditive: read
 relic Sozu: ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy | ShouldProcurePotion: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
-relic SparklingRouge: AfterBlockCleared: gap: the simulator runs no read model's AfterBlockCleared
+relic SparklingRouge: AfterBlockCleared: read
 relic SpikedGauntlets: ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy | TryModifyEnergyCostInCombat: read
 relic StoneCalendar: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterRoomEntered: not run: entering a room: outside the fight's turns | AfterSideTurnStart: read | BeforeSideTurnEnd: read
 relic Storyteller: AfterRoomEntered: not run: entering a room: outside the fight's turns | BeforeSideTurnEnd: read

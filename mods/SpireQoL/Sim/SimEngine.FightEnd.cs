@@ -46,6 +46,7 @@ public static partial class SimEngine
         [nameof(SimModel.BeforeSideTurnStart)] = new[] { "BeforeSideTurnStart" },
         [nameof(SimModel.AfterSideTurnStart)] = new[] { "AfterSideTurnStart" },
         [nameof(SimModel.AfterSideTurnStartLate)] = new[] { "AfterSideTurnStart" },
+        [nameof(SimModel.AfterBlockCleared)] = new[] { "AfterBlockCleared" },
         [nameof(SimModel.BeforePotionUsed)] = new[] { "BeforePotionUsed" },
         [nameof(SimModel.AfterPotionUsed)] = new[] { "AfterPotionUsed" },
         [nameof(SimModel.AfterPotionProcured)] = new[] { "AfterPotionProcured" },

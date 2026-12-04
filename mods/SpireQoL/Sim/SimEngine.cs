@@ -2934,12 +2934,32 @@ public static partial class SimEngine
     /// </summary>
     private static void EnemyTurnStart(BranchSet branches)
     {
+        // Read only where a listener answers it: no step (and no work) without one.
+        if (AnyListens(branches, nameof(SimModel.AfterBlockCleared))) branches.Do(BlockClearedOnTheEnemiesSide);
         string[] hooks = { nameof(SimModel.BeforeSideTurnStart), nameof(SimModel.AfterSideTurnStart), nameof(SimModel.AfterSideTurnStartLate) };
         if (!branches.States.Any(branch => hooks.Any(hook => AnyMayActOnTheEnemiesSide(branch, hook)))) return; // EnemyTurn starts it
         branches.Do(StartTheEnemiesTurn);
         EnemiesSideStep(branches, nameof(SimModel.BeforeSideTurnStart), (model, owner, branch) => model.BeforeSideTurnStart(branch, owner));
         EnemiesSideStep(branches, nameof(SimModel.AfterSideTurnStart), (model, owner, branch) => model.AfterSideTurnStart(branch, owner));
         EnemiesSideStep(branches, nameof(SimModel.AfterSideTurnStartLate), (model, owner, branch) => model.AfterSideTurnStartLate(branch, owner));
+    }
+
+    /// <summary>
+    /// Hook.AfterBlockCleared as the enemies' side's turn starts (decision #567): the game tells every listener once for each enemy, after their blocks
+    /// are cleared and before AfterSideTurnStart. The simulator clears their block as their turn opens (TheirTurnOpens), past that place, so it doesn't
+    /// run the hook there: a listener that may act there (one on an enemy, or one whose steps don't all wait on the creature told being its owner,
+    /// SimModel.MayActOnTheEnemiesSide) makes the state unknown, with why. None does today: every listener's own test is its owner's block, and none is
+    /// on an enemy.
+    /// </summary>
+    private static void BlockClearedOnTheEnemiesSide(SimState state)
+    {
+        if (state.Unmodelled != null) return;
+        foreach (var (model, owner) in Listeners(state))
+            if (model.MayActOnTheEnemiesSide(nameof(SimModel.AfterBlockCleared), owner))
+            {
+                state.Unmodelled = $"{model.Name}'s AfterBlockCleared as the enemies' turn starts (the simulator runs it only as the players' turn starts)";
+                return;
+            }
     }
 
     private static void StartTheEnemiesTurn(SimState state)

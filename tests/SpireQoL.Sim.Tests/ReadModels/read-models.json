@@ -4495,6 +4495,83 @@
     "HelpsOwner": false
   },
   {
+    "Name": "BlockNextTurnPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterBlockCleared",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0024",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "SameCreature",
+                "Creature": {
+                  "Who": "Asked",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          },
+          {
+            "$kind": "GainBlockStep",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 4
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0024",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "SameCreature",
+                "Creature": {
+                  "Who": "Asked",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0024",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "SameCreature",
+                "Creature": {
+                  "Who": "Asked",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "BloodVial",
     "Kind": "Relic",
     "Hooks": [
@@ -8975,6 +9052,106 @@
                   "Right": {
                     "$kind": "HookConstant",
                     "Value": 2
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "CaptainsWheel",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterBlockCleared",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "SameCreature",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": false
+                  },
+                  "Other": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:003D",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 3
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "GainBlockStep",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Block",
+              "Canonical": 18
+            },
+            "Props": {
+              "$kind": "HookVar",
+              "Key": "Block.Props",
+              "Canonical": 4
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "SameCreature",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": false
+                  },
+                  "Other": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:003D",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 3
                   }
                 }
               }
@@ -26525,6 +26702,106 @@
             }
           ]
         }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "HornCleat",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterBlockCleared",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "SameCreature",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": false
+                  },
+                  "Other": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:003D",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 2
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "GainBlockStep",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Block",
+              "Canonical": 14
+            },
+            "Props": {
+              "$kind": "HookVar",
+              "Key": "Block.Props",
+              "Canonical": 4
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "SameCreature",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": false
+                  },
+                  "Other": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:003D",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 2
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ],
     "HelpsOwner": false
@@ -54146,6 +54423,64 @@
     "Outcome": "ReactsToHpLoss"
   },
   {
+    "Name": "SelfFormingClayPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterBlockCleared",
+        "Steps": [
+          {
+            "$kind": "GainBlockStep",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 4
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0024",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "SameCreature",
+                "Creature": {
+                  "Who": "Asked",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0024",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "SameCreature",
+                "Creature": {
+                  "Who": "Asked",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "SentryModePower",
     "Kind": "Power",
     "Hooks": [
@@ -57395,6 +57730,153 @@
                   "Right": {
                     "$kind": "HookConstant",
                     "Value": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "SparklingRouge",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterBlockCleared",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:002C",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "SameCreature",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": false
+                  },
+                  "Other": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0044",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 3
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "StrengthPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "StrengthPower",
+              "Canonical": 1
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:002C",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "SameCreature",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": false
+                  },
+                  "Other": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0044",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 3
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "DexterityPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "DexterityPower",
+              "Canonical": 1
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:002C",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "SameCreature",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": false
+                  },
+                  "Other": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterBlockCleared\u003Ed__6.MoveNext:0044",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 3
                   }
                 }
               }
@@ -65849,6 +66331,85 @@
       }
     ],
     "HelpsOwner": false
+  },
+  {
+    "Name": "ToricToughnessPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterBlockCleared",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterBlockCleared\u003Ed__11.MoveNext:0024",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "SameCreature",
+                "Creature": {
+                  "Who": "Asked",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          },
+          {
+            "$kind": "GainBlockStep",
+            "Amount": {
+              "$kind": "HookField",
+              "Field": "Var.Block"
+            },
+            "Props": {
+              "$kind": "HookVar",
+              "Key": "Block.Props",
+              "Canonical": 4
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterBlockCleared\u003Ed__11.MoveNext:0024",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "SameCreature",
+                "Creature": {
+                  "Who": "Asked",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          },
+          {
+            "$kind": "DecrementPowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterBlockCleared\u003Ed__11.MoveNext:0024",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "SameCreature",
+                "Creature": {
+                  "Who": "Asked",
+                  "PetOwner": false
+                },
+                "Other": {
+                  "Who": "Owner",
+                  "PetOwner": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false,
+    "Copies": "EachApplication"
   },
   {
     "Name": "TormentousCollar",

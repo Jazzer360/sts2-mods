@@ -327,6 +327,13 @@ public static partial class SimAdapter
                         ArithmeticValue { Op: "add", Left: var read, Right: var added } when IsOwn(read) => (true, ProgramEvaluator.Number(added, play.Aiming, play.Program)),
                         var set => (false, ProgramEvaluator.Number(set!, play.Aiming, play.Program)),
                     };
+                    // The block a gain of the play came to (CreatureCmd.GainBlock's result: Toric Toughness's SetBlock(blockAmount), decision #567), which
+                    // that gain keeps for it (GainBlockAction.KeepsAmount).
+                    if (!adds && StepValues.Unstored(store.Value) is ResultValue { Command: "CreatureCmd.GainBlock" })
+                    {
+                        actions.Add(new SetAppliedPowerVarAction(PowerId.Of(simName), key, Value: 0) { FromBlockGained = true });
+                        break;
+                    }
                     if (value == null) return Unknown(play, $"{OtherCallReason}{call.Name}: its {named} set to a value the translation doesn't read");
                     actions.Add(new SetAppliedPowerVarAction(PowerId.Of(simName), key, (int)value) { Adds = adds });
                     break;

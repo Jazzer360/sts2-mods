@@ -158,7 +158,26 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override bool MayActOnTheEnemiesSide(string hook, int owner) =>
         Overrides(hook) && (Who.IsEnemy(owner) || !Enum.TryParse<HookName>(hook, out var name) || _paidWhere.ContainsKey(name)
-            || Spec.Of(name) is not { } program || !AllWaitOnTakingPart(program.Steps));
+            || Spec.Of(name) is not { } program || !(AllWaitOnTakingPart(program.Steps) || name == HookName.AfterBlockCleared && AllWaitOnItsOwnerTold(program.Steps)));
+
+    /// <summary>
+    /// Every step of an AfterBlockCleared waits on the creature told being its owner (creature == base.Owner: decision #567), which, for an owner of the
+    /// players' side, never holds as the enemies' side's turn starts (the creatures told are theirs).
+    /// </summary>
+    private static bool AllWaitOnItsOwnerTold(IReadOnlyList<HookStep> steps)
+    {
+        for (var i = 0; i < steps.Count; i++) if (!WaitsOnItsOwnerTold(steps[i].When)) return false;
+        return true;
+    }
+
+    private static bool WaitsOnItsOwnerTold(HookValue? when) => when switch
+    {
+        HookTest test => WaitsOnItsOwnerTold(test.Test),
+        HookFactValue { Fact: HookFact.SameCreature, Creature: { Who: HookWho.Asked, PetOwner: false }, Other: { Who: HookWho.Owner, PetOwner: false } } => true,
+        HookFactValue { Fact: HookFact.SameCreature, Creature: { Who: HookWho.Owner, PetOwner: false }, Other: { Who: HookWho.Asked, PetOwner: false } } => true,
+        HookMath { Operation: HookOperation.And } both => WaitsOnItsOwnerTold(both.Left) || WaitsOnItsOwnerTold(both.Right),
+        _ => false,
+    };
 
     /// <summary>Every step waits on its owner taking part (a loop: asked for every listener as the enemies' side's turn ends or starts, decision #543).</summary>
     private static bool AllWaitOnTakingPart(IReadOnlyList<HookStep> steps)
@@ -736,6 +755,7 @@ public sealed class ReadModel : SimModel
         HookName.AfterAutoPrePlayPhaseEntered => nameof(AfterAutoPrePlayPhaseEntered),
         HookName.AfterAutoPostPlayPhaseEntered => nameof(AfterAutoPostPlayPhaseEntered),
         HookName.AfterBlockGained => nameof(AfterBlockGained),
+        HookName.AfterBlockCleared => nameof(AfterBlockCleared),
         HookName.ModifyHpLostBeforeOsty => nameof(ModifyHpLostBeforeOsty),
         HookName.ModifyHpLostBeforeOstyLate => nameof(ModifyHpLostBeforeOstyLate),
         HookName.ModifyHpLostAfterOsty => nameof(ModifyHpLostAfterOsty),
@@ -851,6 +871,14 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override IEnumerable<SimState> AfterBlockGained(SimState state, int owner, int gainer, int amount, SimCard? card) =>
         Run(HookName.AfterBlockGained, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = gainer, BlockModified = amount }, mayLeaveUntouched: true);
+
+    /// <summary>
+    /// A creature's block cleared as its side's turn started (Hook.AfterBlockCleared, decision #567): its code's steps, the creature told
+    /// <paramref name="creature"/> (HookWho.Asked): Sparkling Rouge's Strength and Dexterity, Block Next Turn's block. Nothing changes the state before
+    /// the run, so one whose every step was skipped leaves it untouched for the hook's loop.
+    /// </summary>
+    public override IEnumerable<SimState> AfterBlockCleared(SimState state, int owner, int creature) =>
+        Run(HookName.AfterBlockCleared, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = creature }, mayLeaveUntouched: true);
 
     /// <summary>A player's next turn's start in a projection (CombatManager.SetupPlayerTurn's hooks): its code's steps, the hook's player <paramref name="player"/>.</summary>
     private IEnumerable<SimState> PlayersTurnStart(HookName hook, SimState state, int owner, int player) =>

@@ -666,6 +666,11 @@ public abstract class SimModel
     public virtual IEnumerable<SimState> BeforeSideTurnStart(SimState state, int owner) => One(state);
     public virtual IEnumerable<SimState> AfterSideTurnStart(SimState state, int owner) => One(state);
     public virtual IEnumerable<SimState> AfterSideTurnStartLate(SimState state, int owner) => One(state);
+    /// <summary>
+    /// Hook.AfterBlockCleared: <paramref name="creature"/>'s block was cleared as its side's turn started (CombatManager.StartTurn, after every
+    /// creature of the side had its Creature.AfterTurnStart; told once for each of them, decision #567). Every listener.
+    /// </summary>
+    public virtual IEnumerable<SimState> AfterBlockCleared(SimState state, int owner, int creature) => One(state);
     // ---- a player's next turn's start in a projection (CombatManager.SetupPlayerTurn: decision #306): Hook.AfterEnergyReset (then Late),
     // Hook.BeforeHandDraw (then Late), Hook.AfterPlayerTurnStart (Early, its own, Late), each told the player whose turn it sets up. Every listener.
 

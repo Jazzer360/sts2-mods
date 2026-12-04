@@ -1361,6 +1361,8 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> BlockOnce(SimState state, GainBlockAction gainBlockAction)
     {
+        // CreatureCmd.GainBlock gives back 0 where nothing lands (the fight ending, its gainer dead), else the amount worked out (decision #567).
+        if (gainBlockAction.KeepsAmount) state.PlayTests = state.PlayTests.With(BlockGainedKey, 0);
         if (!state.TakesPart(gainBlockAction.To)) return new[] { state };
         var mods = gainBlockAction.Fixed ? null : new List<(SimModel Model, int Owner)>();
         // A replay's block has what the card gained from its plays before it (decision #160).
@@ -1371,6 +1373,7 @@ public static partial class SimEngine
             : CalcBlock(state, baseBlock, new BlockCtx(gainBlockAction.To, gainBlockAction.Props, state.CurrentPlay?.Card, state.CurrentPlay), blockTerms, mods);
         // Before the gain (CreatureCmd.GainBlock): what changed the amount hears it first, then the block lands.
         if (mods != null && amount > 0) foreach (var (model, o) in mods) model.AfterModifyingBlockAmount(state, o, amount, state.CurrentPlay);
+        if (gainBlockAction.KeepsAmount && !FightOver(state)) state.PlayTests = state.PlayTests.With(BlockGainedKey, amount);
         // The gain in the fight's log (CombatHistory.BlockGained, after Creature.GainBlockInternal, before Hook.AfterBlockGained): who gained it, its props,
         // its card play (Unmovable's question, decision #457). A card play's block step is the one block gain the ledger's questions count
         // (HistoryWhose.OwnersPlay).
@@ -1597,10 +1600,15 @@ public static partial class SimEngine
 
     /// <summary>
     /// An application's amount as it lands: its own, the applier's amount of the power (Cho Ki), the target's (Molten Fist), or the play's
-    /// target's amount of another power (Dominate: its Vulnerable), or what the play's last attack dealt (Blight Strike).
+    /// target's amount of another power (Dominate: its Vulnerable), what the play's last attack dealt (Blight Strike), what its last kept block
+    /// gain came to (Dodge and Roll), the applier's block (Prolong), or a block worked out through the block pipeline (Glitterstream).
     /// </summary>
     private static int AmountOf(SimState state, ApplyPowerAction apply, int applier, int target) =>
         apply.FromAttackDealt ? state.AttackDealt
+        : apply.FromBlockGained ? state.PlayTests[BlockGainedKey]
+        : apply.FromOwnBlock ? state.Player(applier)?.Block ?? 0
+        // Hook.ModifyBlock with the card as its source: the enchantment's and every listener's terms, nothing told (no AfterModifyingBlockAmount).
+        : apply.BlockOf is { } block ? CalcBlock(state, block.Base, new BlockCtx(applier, block.Props, state.CurrentPlay?.Card, state.CurrentPlay), block.Captured)
         : apply.CopiesOwn ? PowerOn(state, applier, apply.Power)
         : apply.CopiesTarget ? PowerOn(state, target, apply.Power)
         : apply.TargetsAmountOf is { } other ? (state.CurrentPlay?.Target ?? Who.None) is var aimedAt && state.Enemy(aimedAt) is { Alive: true } aimedEnemy
@@ -2079,6 +2087,9 @@ public static partial class SimEngine
     internal const string RolledReplaysUnknown = "a replay added to a random card of your draw pile, which a play later this turn could take from there";
     internal const string TaggedReplaysUnknown = "a replay added to cards of a tag, which a play later this turn could take from where it can't tell their tags";
 
+    /// <summary>Where a play keeps the block a kept gain came to (SimState.PlayTests: GainBlockAction.KeepsAmount, decision #567).</summary>
+    internal const string BlockGainedKey = "block gained";
+
     /// <summary>
     /// A play's value set on the power it just applied (SetAppliedPowerVarAction, decision #434: Monologue's Strength): on the newest copy, as its code keeps
     /// it. Where the power didn't land (the result its code tests first is null) nothing; where its model keeps no such state, unknown, unless its code
@@ -2088,7 +2099,9 @@ public static partial class SimEngine
     {
         var player = state.CurrentPlay?.Owner ?? Who.You;
         if (!PowersOf(state, player).Has(action.Power)) return;
-        if (SimModels.Get(action.Power.Name) is ReadModel read && (read.SetNewestVar(state, player, action.Var, action.Value, action.Adds) || !read.ReadsVar(action.Var))) return;
+        // The block the play's kept gain came to (Toric Toughness's SetBlock(blockAmount): decision #567).
+        var value = action.FromBlockGained ? state.PlayTests[BlockGainedKey] : action.Value;
+        if (SimModels.Get(action.Power.Name) is ReadModel read && (read.SetNewestVar(state, player, action.Var, value, action.Adds) || !read.ReadsVar(action.Var))) return;
         state.Unmodelled ??= $"{action.Power.Name}'s {action.Var} set by the play that applied it, which its model doesn't keep";
     }
 }

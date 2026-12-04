@@ -260,6 +260,13 @@ public enum HookName
     /// Juggernaut's hit on a random enemy.
     /// </summary>
     AfterBlockGained,
+    /// <summary>
+    /// Hook.AfterBlockCleared(creature) (CombatManager.StartTurn, decision #567): as a side's turn starts, after every creature of that side had its
+    /// block cleared (Creature.AfterTurnStart) and before the players' SetupPlayerTurn, told to every listener once for each creature of the side in
+    /// the fight's order, its creature HookWho.Asked: Block Next Turn's, Self-Forming Clay's and Toric Toughness's block, Horn Cleat's and Captain's
+    /// Wheel's on their turn, Sparkling Rouge's Strength and Dexterity on its owner's third turn.
+    /// </summary>
+    AfterBlockCleared,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>
@@ -1945,7 +1952,7 @@ public sealed record TurnEndGap(string Name, string Why)
 
 /// <summary>
 /// A power or relic class (or an orb) with no model for the players' next turn's start (decision #306): no hand-written model answering the hook,
-/// its hooks not read whole, or a hook the simulator runs no read model's (AfterBlockCleared, the AutoPrePlay phase), whose code acts as their turn
+/// its hooks not read whole, or a hook the simulator runs no read model's (AfterPreventingBlockClear, the AutoPrePlay phase's Early and Late passes), whose code acts as their turn
 /// starts: a projection doesn't follow it there, so the state after that turn's start is unknown where it's on the board (SimState.Unmodelled),
 /// with why. Whether it acts there is read from its turn's-start hooks for each kind of owner, as TurnEndGap's are for a turn's end. Pure data:
 /// the same in the game and in the tests (ReadModels/turn-start-gaps.json).

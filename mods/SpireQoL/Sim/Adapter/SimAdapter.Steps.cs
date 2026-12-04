@@ -1514,6 +1514,27 @@ public static partial class SimAdapter
     /// </summary>
     private static List<SimAction> BlocksFrom(CardEffects.Found found, StepPlay play, int? times)
     {
+        var actions = GainsFrom(found, play, times);
+        // A later step reads the block it came to (Toric Toughness's SetBlock of its GainBlock's result, decision #567): the gain keeps it for the play.
+        if (!ResultRead(found.Command, play)) return actions;
+        for (var i = 0; i < actions.Count; i++)
+            if (actions[i] is GainBlockAction gain) actions[i] = gain with { KeepsAmount = true };
+        return actions;
+    }
+
+    /// <summary>
+    /// A later step of the play reads <paramref name="command"/>'s result: a call on another object passes it (Toric Toughness's
+    /// ToricToughnessPower.SetBlock(blockAmount)), one of that call's own stores sets it, or a command takes it (Dodge and Roll's PowerCmd.Apply).
+    /// </summary>
+    private static bool ResultRead(CommandStep command, StepPlay play)
+    {
+        bool IsResult(ProgramValue value) => value.Parts().Any(part => part is ResultValue result && result.Offset == command.Offset);
+        return play.Program.All().OfType<OtherCallStep>().Any(call => call.Values.Any(IsResult) || call.Inner.OfType<StoreStep>().Any(store => IsResult(store.Value)))
+               || play.Program.Commands.Any(other => other.Values.Any(IsResult));
+    }
+
+    private static List<SimAction> GainsFrom(CardEffects.Found found, StepPlay play, int? times)
+    {
         var command = found.Command;
         var gainer = ValueAt(command, 0);
         var gains = times ?? RoundsOf(found, play, loop => IsEach(gainer) && OverPlayers(loop));
@@ -1747,11 +1768,18 @@ public static partial class SimAdapter
             return new ApplyPowerAction(new PowerId(simPowerName), Amount: 0) { To = to, CopiesOwn = true };
         var amountOf = command.Values.Count > 2 ? ConditionReader.TargetPowerAmountOf(command.Values[2]) : null;
         var fromAttack = AttackDealtTo(command, play, to);
-        if (read == null && amountOf == null && !fromAttack) return unread;
+        // The block a gain of the play came to (Dodge and Roll), your block as it lands (Prolong), or a block worked out through the block pipeline
+        // (Glitterstream): decision #567.
+        var fromBlockGained = IsBlockGainedResult(ValueAt(command, 2));
+        var fromOwnBlock = IsOwnBlock(ValueAt(command, 2));
+        var blockOf = OwnBlockModifiedOf(ValueAt(command, 2)) is { } blockKey && play.Card is { } card && card.DynamicVars.TryGetValue(blockKey, out var blockVar)
+            ? new SimBlockAmount(blockVar.BaseValue, SimReaders.Props(PropsOf(blockVar)), SimReaders.Block(play.Combat, card, play.Me.Creature, blockVar.BaseValue, PropsOf(blockVar)))
+            : null;
+        if (read == null && amountOf == null && !fromAttack && !fromBlockGained && !fromOwnBlock && blockOf == null) return unread;
         return new ApplyPowerAction(new PowerId(simPowerName), amount)
         {
             // Its class's type whoever it lands on (decision #495): a debuff on you is told to PowerCmd's listeners as one.
-            To = to, Creature = creature, Times = times, Debuff = debuff, FromAttackDealt = fromAttack,
+            To = to, Creature = creature, Times = times, Debuff = debuff, FromAttackDealt = fromAttack, FromBlockGained = fromBlockGained, FromOwnBlock = fromOwnBlock, BlockOf = blockOf,
             CopiesTarget = toEnemies && amountOf == powerName,
             TargetsAmountOf = amountOf != null && !(toEnemies && amountOf == powerName) ? PowerId.Of(amountOf) : null,
         };
@@ -1861,10 +1889,29 @@ public static partial class SimAdapter
             var amount = ValueAt(command, 2);
             if (amount != null && (ConditionReader.TargetPowerAmountOf(amount) != null
                                    || CardEffects.ReadsAttackResults(amount) && (amount.Parts().Any(part => part is QueryValue { Name: "OverkillDamage" }) || IsTarget(ValueAt(command, 1)))
+                                   || IsBlockGainedResult(amount) || OwnBlockModifiedOf(amount) is { } blockKey && hasKey(blockKey)
                                    || amount.Parts().All(part => part is not (UnknownValue or ResultValue) && (part is not CardValue { Key: var key } || hasKey(key))))) continue;
             yield return $"{powerName}: {amount?.ToString() ?? "none"}";
         }
     }
+
+    /// <summary>
+    /// An amount that is what a CreatureCmd.GainBlock of the play gave back (Dodge and Roll's BlockNextTurnPower): that gain keeps it as it runs
+    /// (GainBlockAction.KeepsAmount, ResultRead), the application reads it (ApplyPowerAction.FromBlockGained).
+    /// </summary>
+    private static bool IsBlockGainedResult(ProgramValue? amount) => amount != null && Unstored(amount) is ResultValue { Command: "CreatureCmd.GainBlock" };
+
+    /// <summary>Your creature's block, as the amount reads it when it runs (Prolong's BlockNextTurnPower: its creature's Block).</summary>
+    private static bool IsOwnBlock(ProgramValue? amount) => amount != null && Unstored(amount) is QueryValue { Name: "Block", IsProperty: true, Of: { } of } && IsYou(Unstored(of));
+
+    /// <summary>
+    /// Hook.ModifyBlock of one of the card's own values, on you, with the card as its source (Glitterstream's next turn's block: its
+    /// BlockNextTurn's BaseValue and Props): that value's key; null for any other.
+    /// </summary>
+    internal static string? OwnBlockModifiedOf(ProgramValue? amount) =>
+        amount != null && Unstored(amount) is QueryValue { Type: "Hook", Name: "ModifyBlock", Arguments: [_, var gainer, QueryValue { Name: "BaseValue", Of: var baseOf }, QueryValue { Name: "Props", Of: var propsOf }, NamedValue { Name: "this" }, ..] }
+        && IsYou(gainer) && ProgramReader.OwnVarName(baseOf) is { } key && ProgramReader.OwnVarName(propsOf) == key
+            ? key.Trim('"') : null;
 
     /// <summary>
     /// The step's amount is what the play's attack dealt (Blight Strike: the sum of its results' TotalDamage; with their OverkillDamage too, any

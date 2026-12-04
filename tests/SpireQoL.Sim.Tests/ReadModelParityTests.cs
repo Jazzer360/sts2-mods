@@ -400,7 +400,7 @@ public class ReadModelParityTests
         nameof(SimModel.BeforeDamageReceived), nameof(SimModel.AfterArrowShot), nameof(SimModel.AfterArrowImpaled),
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting), nameof(SimModel.ShouldPlay),
         nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldStopCombatFromEnding),
-        nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
+        nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockCleared), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
         nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative), nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.AfterModifyingPowerAmountGiven),
         nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.AfterModifyingPowerAmountReceived),
@@ -903,6 +903,17 @@ public class ReadModelParityTests
                                     state.EnemyTurnNow = enemiesSide;
                                     return Branches(model.AfterBlockGained(state, owner, gainer, amount, play?.Card));
                                 });
+                break;
+            case nameof(SimModel.AfterBlockCleared):
+                // Told for each creature of the side whose turn starts, once their blocks are cleared (decision #567): the owner, another player, your Osty,
+                // an enemy; on turns 2, 3 and 4 (Horn Cleat's turn, Captain's Wheel's and Sparkling Rouge's, and one after).
+                foreach (var creature in new[] { owner, Who.You, Who.Teammate(0), Who.YourOsty, 0 }.Distinct())
+                    foreach (var turn in new[] { 2, 3, 4 })
+                        yield return ($"{creature}'s block cleared on turn {turn}", (model, state) =>
+                        {
+                            state.TurnNumber = turn;
+                            return Branches(model.AfterBlockCleared(state, owner, creature));
+                        });
                 break;
             case nameof(SimModel.AfterBlockBroken):
                 // A block broken on every creature, by every breaker (a damage's dealer, a block loss's player; your Osty; no one), inside the hit.
