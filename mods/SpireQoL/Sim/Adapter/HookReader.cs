@@ -2106,6 +2106,9 @@ public static class HookReader
         /// <summary>The attack a BeforeAttack or AfterAttack is given (its command).</summary>
         private bool IsAttack(ProgramValue value) => AttackHooks.Contains(_hook) && Unstored(value) is ParameterValue { Name: "command" } or NamedValue { Name: "command" };
 
+        /// <summary>The attack's attacker (command.Attacker in an attack hook).</summary>
+        private bool IsAttacker(ProgramValue value) => Unstored(value) is QueryValue { Name: "Attacker", Of: { } attackOf } && IsAttack(attackOf);
+
         /// <summary>
         /// An attack its own data keeps (a field of its data holding an AttackCommand: Vigor's commandToModify): its field's name ("Data.commandToModify"),
         /// else null. The simulator keeps the attack's id there, and beside it what the code asks of it later: its card ("…ModelSource", the card's
@@ -4531,6 +4534,9 @@ public static class HookReader
             // The dealer is its owner's pet (dealer == base.Owner.Osty: Mighty Wings').
             else if (IsDealer(compare.Left) && IsOwnersOsty(compare.Right) || IsDealer(compare.Right) && IsOwnersOsty(compare.Left))
                 holds = new HookFactValue(HookFact.DealerIsOwnersPet);
+            // The attack's attacker is its owner's Osty (command.Attacker == base.Owner.Osty: Flatten's, decision #530).
+            else if (IsAttacker(compare.Left) && IsOwnersOsty(compare.Right) || IsAttacker(compare.Right) && IsOwnersOsty(compare.Left))
+                holds = new HookFactValue(HookFact.AttackerIsOwnersOsty);
             else if (CreatureOf(compare.Left) is { } left)
             {
                 if (compare.Right is NullValue) holds = Not(CreatureFact(HookFact.CreatureThere, left));

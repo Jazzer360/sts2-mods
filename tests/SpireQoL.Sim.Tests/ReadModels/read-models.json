@@ -18149,7 +18149,31 @@
           {
             "$kind": "UnknownStep",
             "Why": "Flatten\u0027s AfterAttack isn\u0027t followed (the engine runs no read card\u0027s AfterAttack)",
-            "Scope": "Costs"
+            "Scope": "Costs",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Flatten.AfterAttack:0006",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureThere",
+                  "Creature": {
+                    "Who": "Attacker",
+                    "PetOwner": false
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "Flatten.AfterAttack:001F",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "AttackerIsOwnersOsty"
+                }
+              }
+            }
           }
         ]
       }

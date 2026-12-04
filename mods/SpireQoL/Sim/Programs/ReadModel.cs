@@ -3556,6 +3556,8 @@ public sealed class ReadModel : SimModel
             case HookFact.StarsSpent: return (in HookArgs args) => args.Event == CardEvent.StarsSpent ? args.Play?.Card.Stars ?? 0 : 0;
             case HookFact.PowerOnEnemy: return (in HookArgs args) => Who.IsEnemy(args.Target) ? 1m : 0m;
             case HookFact.DealerIsOwner: return (in HookArgs args) => (args.Damage?.Dealer ?? args.Hit?.Dealer) == args.Owner ? 1m : 0m;
+            // The attack's attacker is its owner's Osty (decision #530: Flatten's command.Attacker == base.Owner.Osty), the attack in progress's dealer.
+            case HookFact.AttackerIsOwnersOsty: return (in HookArgs args) => Who.IsPlayer(args.Owner) && args.Attack is { } attack && attack.Dealer == Who.OstyOf(args.Owner) ? 1m : 0m;
             case HookFact.DealerIsOwnersPet: return (in HookArgs args) => Who.IsPlayer(args.Owner) && Who.PetOwnerOf(args.Damage?.Dealer ?? args.Hit?.Dealer ?? Who.None) == args.Owner ? 1m : 0m;
             case HookFact.TargetIsOwner: return (in HookArgs args) =>
                 (args.Damage?.Target ?? args.Block?.Target ?? args.Hit?.Target ?? (args.Hook is HookName.AfterBlockBroken or HookName.TryModifyPowerAmountReceived ? args.Target

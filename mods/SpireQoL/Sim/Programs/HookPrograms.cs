@@ -685,6 +685,11 @@ public enum HookFact
     /// (SimCard.Vars: the play in progress's card for an arrow knocked loose), so an upgraded copy gives its own.
     /// </summary>
     EventCardVar,
+    /// <summary>
+    /// The attack's attacker is its owner's Osty (command.Attacker == base.Owner.Osty: Flatten's AfterAttack, decision #530): the attack's dealer
+    /// (AttackInfo.Dealer) is the owner's Osty's id (Who.OstyOf).
+    /// </summary>
+    AttackerIsOwnersOsty,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>

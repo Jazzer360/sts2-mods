@@ -114,6 +114,28 @@ public class CardHookUnknownTests
         Assert.Null(Assert.Single(Played(Board(CardId.Stomp), PlayOf(SimCardType.Skill))).CostsUnknown);
     }
 
+    /// <summary>An attack of yours at the enemy, made by you or by your Osty.</summary>
+    private static SimPlay AttackBy(bool osty)
+    {
+        var play = PlayOf(SimCardType.Attack);
+        play.TargetId = 0;
+        play.IsAttack = true;
+        play.Body.Add(new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 6, SimProps.Move) { Fixed = true }) { ByOsty = osty });
+        return play;
+    }
+
+    [Fact]
+    public void FlattensCostIsUnknownOnlyAfterItsOwnersOstyAttacks()
+    {
+        // AfterAttack: ReduceCost() if command.Attacker is there and is base.Owner.Osty (decision #530: HookFact.AttackerIsOwnersOsty); before, after
+        // any attack.
+        var board = Board(CardId.Flatten);
+        board.You.OstyHp = 10;
+        board.You.OstyMaxHp = 10;
+        Assert.Contains("Flatten's AfterAttack isn't followed", Assert.Single(Played(board, AttackBy(osty: true))).CostsUnknown);
+        Assert.Null(Assert.Single(Played(board, AttackBy(osty: false))).CostsUnknown);
+    }
+
     [Fact]
     public void BansheesCrysCostIsUnknownOnlyAfterItsOwnersEtherealCard()
     {
