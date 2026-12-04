@@ -153,9 +153,9 @@ every step (decision #107: one merged search, bounded by its memory and work cap
 nothing may read that state as it was before the roll once its last option has it (take what the options need, its
 weight first, before the first one). `check.ps1` runs the simulator tests a second time under its test switch
 (`SPIREQOL_GUARD_BRANCHES=1`, the Debug build only: decision #513), which gives the last option a copy and spends the
-state, so such a read fails. An enemy is changed only through its state's `SimState.MutableEnemy` (decision #545). That accessor copies an enemy
-that copies of the state share before changing it. Under the same switch the copies share their enemies, a change to a shared one fails, and
-a reference read before a change fails as it's used. Hooks that run inside
+state, so such a read fails. Copies of a state inside a run share their enemies (decisions #545, #546). An enemy is changed only through its
+state's `SimState.MutableEnemy`, which first copies one that another state still holds. The Debug build fails a change to a shared enemy,
+and under the switch a reference read before a change fails as it's used. Hooks that run inside
 damage (BeforeDamageReceived, the HP-loss pipeline, AfterDamageGiven, AfterDamageReceived, AfterBlockBroken) are
 deterministic and run synchronously inside `SimEngine.Damage`, so every source of damage (hits, procs, orbs, end of turn)
 gets them. (The first draft had an explicit per-branch work stack; composing over branch sets did the same with no new

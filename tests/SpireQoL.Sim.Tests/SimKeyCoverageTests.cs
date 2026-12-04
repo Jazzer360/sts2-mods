@@ -30,7 +30,7 @@ public class SimKeyCoverageTests
         ["SimState._spentInto"] = "the copy that took a spent state's place (SimState.Branch's test switch, the Debug build only): never a branch's",
 #endif
         ["SimPlayer._frozenKey"] = "the key itself, kept on a teammate shared inside a run (decision #498: SimPlayer.KeyOf)",
-        ["SimEnemy._shared"] = "an enemy held by more than one copy of a state inside a run (decision #545: SimEnemy.Shared), the same whichever holds it",
+        ["SimEnemy._alsoHeldBy"] = "how many copies of a state inside a run hold an enemy (decisions #545, #546: SimEnemy.Shared), the same whichever holds it",
 #if DEBUG
         ["SimEnemy._retired"] = "the test switch's mark of an enemy a state put a copy in place of (SimState.MutableEnemy, the Debug build only): never a branch's",
 #endif

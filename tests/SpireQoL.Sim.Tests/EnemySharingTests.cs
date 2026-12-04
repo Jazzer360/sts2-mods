@@ -8,7 +8,7 @@ namespace SpireQoL.Sim.Tests;
 /// <summary>
 /// Copies of a state inside a run share their enemies, each copied for a state only as that state changes it (decision #545: SimState.Copy,
 /// SimState.MutableEnemy). A change to a shared enemy, or one through a reference a state's own change has replaced, would reach a sibling branch or
-/// read stale numbers: the Debug build fails both as they're made, and the test switch (check.ps1's run of the whole suite under it) shares them.
+/// read stale numbers: the Debug build fails the first as it's made, and the test switch (check.ps1's run of the whole suite under it) the second.
 /// </summary>
 public class EnemySharingTests
 {
@@ -18,6 +18,36 @@ public class EnemySharingTests
         Work = new SimWork(),
         Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20, Block = 5 }, new SimEnemy { Id = 1, Name = "E1", Hp = 30 } },
     };
+
+    [Fact]
+    public void ACopyInsideARunSharesItsEnemiesWithoutTheSwitch()
+    {
+        var state = InARun();
+        var copy = state.Clone();
+        Assert.Same(state.Enemies[1], copy.Enemies[1]);
+        Assert.NotSame(state.Enemies, copy.Enemies); // the list is each state's: a spawn or a removal changes it
+        copy.MutableEnemy(id: 0)!.Hp = 3;
+        Assert.Equal(20, state.Enemies[0].Hp);
+        Assert.Same(state.Enemies[1], copy.Enemies[1]);
+    }
+
+    [Fact]
+    public void TheLastStateHoldingAnEnemyChangesItInPlace()
+    {
+        // Decision #546: each copy holding it counts, each state that puts a copy of its own in its place counts off.
+        var state = InARun();
+        var first = state.Clone();
+        var second = state.Clone();
+        var held = state.Enemies[0];
+        first.MutableEnemy(id: 0)!.Hp = 1;
+        Assert.True(held.Shared); // the state and the second copy still hold it
+        second.MutableEnemy(id: 0)!.Hp = 2;
+        Assert.False(held.Shared);
+        // Under the test switch every change puts a copy in place (the state's own one retired), so only without it is the last holder's change in place.
+        if (!SimState.GuardBranches) Assert.Same(held, state.MutableEnemy(id: 0));
+        state.MutableEnemy(id: 0)!.Hp = 3;
+        Assert.Equal(new[] { 3, 1, 2 }, new[] { state, first, second }.Select(each => each.Enemies[0].Hp));
+    }
 
     [Fact]
     public void AChangeToASharedEnemyFails()
@@ -103,9 +133,10 @@ public class EnemySharingTests
     }
 
     [Fact]
-    public void ARunIsTheSameWithItsEnemiesShared()
+    public void ARunIsTheSameWithItsEnemiesCopiedAtEveryChange()
     {
-        // A random hit's branches (each copied from its state, the last option the state itself) and the enemy turn's, with and without sharing.
+        // A random hit's branches (each copied from its state, the last option the state itself) and the enemy turn's: copied only when shared, and under
+        // the test switch copied at every change (and every roll's last option a copy).
         static SimState Board()
         {
             var state = new SimState();
@@ -118,9 +149,9 @@ public class EnemySharingTests
             .Select(branch => $"{branch.Weight:0.######}:{string.Join(",", branch.Enemies.Select(enemy => $"{enemy.Hp}/{enemy.Block}"))}:{branch.You.Hp}")
             .Order(StringComparer.Ordinal));
         var plain = Outcome(SimEngine.Run(Board()));
-        string shared;
-        using (SimState.Guarding()) shared = Outcome(SimEngine.Run(Board()));
-        Assert.Equal(plain, shared);
+        string guarded;
+        using (SimState.Guarding()) guarded = Outcome(SimEngine.Run(Board()));
+        Assert.Equal(plain, guarded);
         Assert.Contains(' ', plain); // Juggernaut's hit rolls: more than one outcome
     }
 }

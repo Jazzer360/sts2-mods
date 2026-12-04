@@ -174,16 +174,18 @@ internal static class Program
     }
 
     /// <summary>
-    /// One state copy (SimState.Clone) of the four Defects scenario's start (four enemies, three shared teammates), by part: each object a copy makes,
-    /// its size (an instance's own bytes, worked out by allocating one) and its fields.
+    /// One state copy (SimState.Clone) of the four Defects scenario's start (four enemies, three shared teammates) as a run makes it, by part: each object
+    /// a copy makes, its size (an instance's own bytes, worked out by allocating one) and its fields. Its enemies are shared (decisions #545, #546): each
+    /// one a state changes is copied then, at the size shown.
     /// </summary>
     private static void CopyByPart()
     {
         var (state, _) = SimPerformanceTests.Build("four Defects");
+        state.Work = new SimWork(); // inside a run: the copy shares the enemies
         state.Clone(); // warm up
         var total = BytesOf(() => state.Clone());
         Console.WriteLine();
-        Console.WriteLine($"One state copy (four Defects' start: {state.Enemies.Count} enemies, {state.Teammates.Count} shared teammates): {total} bytes");
+        Console.WriteLine($"One state copy inside a run (four Defects' start: {state.Enemies.Count} shared enemies, {state.Teammates.Count} shared teammates): {total} bytes");
         void Part(string what, Type type, int count)
         {
             RuntimeHelpers.GetUninitializedObject(type); // warm up: the first makes the type's own cache
@@ -193,7 +195,7 @@ internal static class Program
         }
         Part("the state (SimState)", typeof(SimState), 1);
         Part("you (SimPlayer)", typeof(SimPlayer), 1);
-        Part("an enemy (SimEnemy)", typeof(SimEnemy), state.Enemies.Count);
+        Part("an enemy (SimEnemy)", typeof(SimEnemy), 0);
         var list = BytesOf(() => new List<SimEnemy>(state.Enemies.Count));
         Console.WriteLine($"  {"the enemy list",-28} {1,2} x {list,5} B = {list,6} B");
         if (state.Log) Console.WriteLine("  the end-of-turn logs (Log on): four lists more");

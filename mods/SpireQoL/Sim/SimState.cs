@@ -97,11 +97,17 @@ public sealed class SimOrb
 public sealed class SimEnemy
 {
     /// <summary>
-    /// Held by more than one copy of a state (SimState.Copy inside a run: decision #545), so it's never changed again: a state that changes it puts a
+    /// Held by more than one copy of a state (SimState.Copy inside a run: decision #545), so it isn't changed while it is: a state that changes it puts a
     /// copy of its own in its place first (SimState.MutableEnemy).
     /// </summary>
-    internal bool Shared => _shared;
-    private bool _shared;
+    internal bool Shared => _alsoHeldBy > 0;
+
+    /// <summary>
+    /// How many states hold it besides one (decision #546): one more for each copy of a state holding it (Share), one fewer as one of them puts a copy of
+    /// its own in its place (Released), so the last state holding it changes it in place. A state dropped (merged, cut, spent) never says so: the count
+    /// can only be too high, and too high costs a copy, never a change reaching another state. A run's states are its thread's alone (decision #107).
+    /// </summary>
+    private int _alsoHeldBy;
 
 #if DEBUG
     /// <summary>
@@ -115,7 +121,7 @@ public sealed class SimEnemy
     private T Written<T>(T value)
     {
         if (_retired) throw new InvalidOperationException(RetiredUse);
-        if (_shared) throw new InvalidOperationException("an enemy shared between copies of a state was changed: a change goes through SimState.MutableEnemy, which copies it for its state first");
+        if (Shared) throw new InvalidOperationException("an enemy shared between copies of a state was changed: a change goes through SimState.MutableEnemy, which copies it for its state first");
         return value;
     }
 
@@ -128,8 +134,11 @@ public sealed class SimEnemy
     private static T Written<T>(T value) => value;
 #endif
 
-    /// <summary>Marks it held by more than one copy of a state (SimState.Copy): never changed from now on.</summary>
-    internal void Share() => _shared = true;
+    /// <summary>A copy of a state holds it too (SimState.Copy).</summary>
+    internal void Share() => _alsoHeldBy++;
+
+    /// <summary>A state that held it put a copy of its own in its place (SimState.MutableEnemyAt).</summary>
+    internal void Released() => _alsoHeldBy--;
 
     public int Id { get => _id; set => _id = Written(value); }
     private int _id;
@@ -453,7 +462,7 @@ public sealed class SimEnemy
         if (_retired) throw new InvalidOperationException(RetiredUse);
 #endif
         var enemy = (SimEnemy)MemberwiseClone();
-        enemy._shared = false;
+        enemy._alsoHeldBy = 0;
 #if DEBUG
         enemy._retired = false;
 #endif
@@ -1547,7 +1556,8 @@ public sealed class SimState
     }
 
     /// <summary>
-    /// The enemy at this place in Enemies, to change (MutableEnemy). A copy is put in its place without changing the list's version, so a loop over
+    /// The enemy at this place in Enemies, to change (MutableEnemy). A shared one is copied and the copy put in its place (one state fewer holds the
+    /// shared one: SimEnemy.Released, so the last state holding it changes it in place), without changing the list's version, so a loop over
     /// Enemies that changes one goes on (over the copy from there; the loop's variable is still the one it replaced). Under the test switch
     /// (GuardBranches) every call inside a run puts a copy in its place, and one that was this state's own is retired (SimEnemy.Retire): a reference read
     /// before the change fails as it's used, as it would be stale had a branch shared it. Outside a run nothing is shared, so nothing is stale.
@@ -1560,11 +1570,13 @@ public sealed class SimState
         {
             var own = enemy.Clone();
             CollectionsMarshal.AsSpan(Enemies)[index] = own;
-            if (!enemy.Shared) enemy.Retire();
+            if (enemy.Shared) enemy.Released();
+            else enemy.Retire();
             return own;
         }
 #endif
         if (!enemy.Shared) return enemy;
+        enemy.Released();
         var copy = enemy.Clone();
         CollectionsMarshal.AsSpan(Enemies)[index] = copy;
         return copy;
@@ -2219,17 +2231,8 @@ public sealed class SimState
     /// (decision #107). Outside one (a test's or the adapter's state, a run's start: StartOfRun) every copy has enemies of its own, so nothing a run
     /// changes reaches a state its caller holds, and a state a caller changes was never shared.
     /// </summary>
-    private bool SharesEnemies => Work != null && EnemiesShared;
+    private bool SharesEnemies => Work != null;
 
-    /// <summary>
-    /// Whether copies inside a run share their enemies at all: so far only under the test switch (GuardBranches), whose run of the whole suite holds every
-    /// change to an enemy to MutableEnemy before every build shares them.
-    /// </summary>
-#if DEBUG
-    private static bool EnemiesShared => GuardBranches;
-#else
-    private static bool EnemiesShared => false;
-#endif
 
     /// <summary>
     /// The branch of one option of a roll or a pick from this state: a copy for every option but the last, and this state itself for the last (decisions
