@@ -194,7 +194,9 @@ public static partial class SimEngine
     /// Runs a hook on every listener, in order, on each branch (a listener's random effect branches; identical results
     /// merge). The listeners are the ones present when the hook starts (the game builds the list first).
     /// </summary>
-    internal static IEnumerable<SimState> Hook(SimState state, string hook, Func<SimModel, int, SimState, IEnumerable<SimState>> call)
+    /// <param name="enemiesSide">The enemies' side's turn is ending or starting (SimEngine.EnemiesSideStep): a listener that can't act there
+    /// (SimModel.MayActOnTheEnemiesSide) is passed over, as one that doesn't override the hook is.</param>
+    internal static IEnumerable<SimState> Hook(SimState state, string hook, Func<SimModel, int, SimState, IEnumerable<SimState>> call, bool enemiesSide = false)
     {
         // While the hook has left one branch (most listeners never branch), each listener runs on it here, as Then would on a set of one: no closure,
         // list or merge table for it (decision #517). Once one branches, the rest run through Then on every branch.
@@ -202,7 +204,7 @@ public static partial class SimEngine
         List<SimState>? states = null;
         foreach (var (simModel, owner) in Listeners(state))
         {
-            if (!simModel.Overrides(hook)) continue;
+            if (!simModel.Overrides(hook) || enemiesSide && !simModel.MayActOnTheEnemiesSide(hook, owner)) continue;
             // An enemy killed since the hook started (by an earlier listener): the game removed its powers (CreatureCmd.Kill); a player put out of the
             // fight since: their hooks are off (Player.DeactivateHooks).
             if (one != null)
@@ -449,11 +451,14 @@ public static partial class SimEngine
 public static partial class SimEngine
 {
     /// <summary>A hook on every branch as one step, or nothing when no branch has a listener (so fights without models cost the same).</summary>
-    private static void HookStep(BranchSet branches, string hook, Func<SimModel, int, SimState, IEnumerable<SimState>> call)
+    private static void HookStep(BranchSet branches, string hook, Func<SimModel, int, SimState, IEnumerable<SimState>> call, bool enemiesSide = false)
     {
         if (!AnyListens(branches, hook)) return;
-        HookOnEach(branches, hook, call);
+        HookOnEach(branches, new HookCall(hook, call, enemiesSide));
     }
+
+    /// <summary>A hook as a step runs it on each branch (SimEngine.Hook's arguments), passed to the step beside it: no closure (decision #543).</summary>
+    private readonly record struct HookCall(string Hook, Func<SimModel, int, SimState, IEnumerable<SimState>> Call, bool EnemiesSide);
 
     private static bool AnyListens(BranchSet branches, string hook)
     {
@@ -461,18 +466,20 @@ public static partial class SimEngine
         return false;
     }
 
-    /// <summary>HookStep's step, a method of its own so that a hook no branch listens to makes no closure.</summary>
-    private static void HookOnEach(BranchSet branches, string hook, Func<SimModel, int, SimState, IEnumerable<SimState>> call)
+    /// <summary>HookStep's step on every branch, with no closure (decision #543).</summary>
+    private static void HookOnEach(BranchSet branches, HookCall hook)
     {
         // A combat hook reaches no one once the fight is ending (Hook.IterateCombatHookListeners, decision #301); the few the game dispatches to
         // every listener whatever the fight's state still run.
-        if (!HooksAfterTheFightEnds.ContainsKey(hook) && AnyEnding(branches))
+        if (!HooksAfterTheFightEnds.ContainsKey(hook.Hook) && AnyEnding(branches))
         {
-            NotReachedOnceWon(branches, hook);
-            WhileFighting(branches, () => branches.Each(branch => Hook(branch, hook, call)));
+            NotReachedOnceWon(branches, hook.Hook);
+            WhileFighting(branches, hook, static (fighting, hookCall) => fighting.Each(hookCall, RunHook));
         }
-        else branches.Each(branch => Hook(branch, hook, call));
+        else branches.Each(hook, RunHook);
     }
+
+    private static readonly Func<SimState, HookCall, IEnumerable<SimState>> RunHook = static (branch, hook) => Hook(branch, hook.Hook, hook.Call, hook.EnemiesSide);
 
     /// <summary>
     /// A hook of the players' turn's end that a branch's turn's end never reaches, its fight won by an earlier part of it (decision #490): each read

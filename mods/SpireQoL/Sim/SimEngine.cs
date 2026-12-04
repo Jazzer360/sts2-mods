@@ -372,14 +372,14 @@ public static partial class SimEngine
                 if (!playOnly)
                 {
                     // A play that won the fight has no end of turn after it, nor an enemy turn (decision #301).
-                    Fighting(branches, () => AutoPostPlay(branches));
+                    Fighting(branches, static fighting => AutoPostPlay(fighting));
                     EndOfTurn(branches);
-                    Fighting(branches, () => EnemyTurnStart(branches));
+                    Fighting(branches, static fighting => EnemyTurnStart(fighting));
                     // The enemy turn of a branch whose fight is over moves no one (each move asks FightEnding first): it only marks the dead.
                     PickTheirSpawns(branches);
                     EnemyTurn(branches);
                     // Then the enemies' side's turn ends, while the fight goes on (CombatManager.ExecuteEnemyTurn: EndEnemyTurn after the last move).
-                    Fighting(branches, () => EnemyTurnEnd(branches));
+                    Fighting(branches, static fighting => EnemyTurnEnd(fighting));
                     foreach (var branch in branches.States) TurnEndBlockBack(branch); // not a step of the search: no work counted
                 }
             }
@@ -899,7 +899,10 @@ public static partial class SimEngine
         /// every copy: when one is hit, the branches stepped so far and those not yet stepped are kept as they are (every share of
         /// the rolls stays; a branch stopped part-way is kept as far as it got, with its own share), and the search stops (SimCapped).
         /// </summary>
-        public void Each(Func<SimState, IEnumerable<SimState>> step)
+        public void Each(Func<SimState, IEnumerable<SimState>> step) => Each(step, static (branch, stepOf) => stepOf(branch));
+
+        /// <summary>Each, with what the step needs passed beside it (a static lambda makes no closure: decision #543).</summary>
+        public void Each<TArg>(TArg arg, Func<SimState, TArg, IEnumerable<SimState>> step)
         {
             Count();
             var work = _nested ? null : Work;
@@ -919,7 +922,7 @@ public static partial class SimEngine
                     {
                         // A list is whole once the step returns (merged as it stands, with no copy); anything else is walked into a list first, so a
                         // stop part-way through it keeps none of its children.
-                        var stepped = step(parent);
+                        var stepped = step(parent, arg);
                         if (stepped is IReadOnlyList<SimState> list) children = list;
                         else
                         {
@@ -2398,7 +2401,7 @@ public static partial class SimEngine
         // No end of turn follows a fight that's over (decision #301: the turn loop ends the combat instead); one that ends during it stops there.
         // Where none comes to a player, their payouts of the turn's end are neither given up nor set up (decision #487): a mark, no step of its own.
         foreach (var branch in branches.States) NoTurnEnds(branch);
-        if (AnyEnding(branches)) WhileFighting(branches, () => EndOfTurnSteps(branches));
+        if (AnyEnding(branches)) WhileFighting(branches, branches, static (fighting, _) => EndOfTurnSteps(fighting));
         else EndOfTurnSteps(branches);
         branches.Do(branch =>
         {
@@ -2425,12 +2428,13 @@ public static partial class SimEngine
         // their damage to their owner landing as CreatureCmd.Damage goes on once the fight is ending (decision #469).
         foreach (var player in branches.States[0].PlayerIds)
         {
-            Fighting(branches, () => OrbPassives(branches, player));
+            // Each player's id passed beside the step: no closure (decision #543).
+            Fighting(branches, player, static (fighting, owner) => OrbPassives(fighting, owner));
             DeathCheck(branches); // kills by orb passives
-            Fighting(branches, () =>
+            Fighting(branches, player, static (fighting, owner) =>
             {
-                branches.Each(branch => EtherealExhausts(branch, player));
-                branches.Each(branch => CardsActInHand(branch, player));
+                fighting.Each(owner, static (branch, handOwner) => EtherealExhausts(branch, handOwner));
+                fighting.Each(owner, static (branch, handOwner) => CardsActInHand(branch, handOwner));
             });
             DeathCheck(branches);
         }
@@ -3408,7 +3412,8 @@ public static partial class SimEngine
         var any = false;
         foreach (var branch in branches.States) any |= AnyMayActOnTheEnemiesSide(branch, hook);
         if (!any) return;
-        HookStep(branches, hook, (model, owner, branch) => model.MayActOnTheEnemiesSide(hook, owner) ? call(model, owner, branch) : new[] { branch });
+        // A listener that can't act there is passed over by the hook itself (as one that doesn't override it), with no closure (decision #543).
+        HookStep(branches, hook, call, enemiesSide: true);
     }
 
     /// <summary>Some listener may act in this hook as the enemies' side's turn ends or starts (SimModel.MayActOnTheEnemiesSide).</summary>

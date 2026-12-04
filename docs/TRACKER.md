@@ -497,11 +497,11 @@ The owner's pass of 2026-12-02: compute, memory per state copy, per-frame cost a
   | ~~`SimEngine.Hook`'s closures (one as it starts, one for every listener told, branched or not)~~ done, decision #541 | 67 MB, 12% | 36 MB, 5% | 28 MB, 3% | none sampled |
   | ~~`BranchSet.Each`'s scratch (`next`, `seen`, `mine` and the merge table's growth in `Merge`)~~ done, decision #542 | about 60 MB, 11% | about 32 MB, 4% | about 50 MB, 6% | about 48 MB, 3% |
   | `NamedSet.With` (copy-on-write sets; in the golden fights mostly the play logs': item 12) | 31 MB, 6% | 225 MB, 29% | 3 MB | none sampled |
-  | `HookOnEach`, `EnemiesSideStep`, `EndOfTurnSteps` and `Run`'s closures and delegates (one each a step or a turn's end) | about 30 MB, 5% | under 1% | under 1% | under 1% |
+  | ~~`HookOnEach`, `EnemiesSideStep`, `EndOfTurnSteps` and `Run`'s closures and delegates (one each a step or a turn's end)~~ done, decision #543 | about 30 MB, 5% | under 1% | under 1% | under 1% |
   | `BuildListeners`' lists (the listener cache rebuilt as a set changes: item 14) | 14 MB, 3% | 52 MB, 7% | 3 MB | none sampled |
   | Damage contexts and events (`DamageCtx`, `DamageEvent` records: `Damage`, `PlayerDamaged`, `TellReceived`, `HpLossOnPlayer`, `IntentDamage`, `ProcDamageOn`) | about 12 MB, 2% | about 68 MB, 9% | about 62 MB, 8% | under 1% |
   | A read model's compiled steps (`ReadModel.Runner`'s closure and delegate on each run, `RunInOrder`'s and `RunHere`'s arrays) | about 8 MB, 1% | about 84 MB, 11% | about 13 MB, 2% | under 1% |
-  | `ModelSpec.Of`'s boxed enumerator | 5.5 MB, 1% | 8 MB, 1% | 25 MB, 3% | none sampled |
+  | ~~`ModelSpec.Of`'s boxed enumerator~~ done, decision #543 | 5.5 MB, 1% | 8 MB, 1% | 25 MB, 3% | none sampled |
   | `SimModel.One` (a hand-written model's one branch) | 7 MB, 1% | under 1% | 1 MB | none sampled |
   | `CurrentSets`' array | under 1% | 15.5 MB, 2% | under 1% | none sampled |
   | `ModifiedDamage`'s modifier list, `HpLossPhase`'s | under 1% | 8 MB each, 1% | under 1% | none sampled |

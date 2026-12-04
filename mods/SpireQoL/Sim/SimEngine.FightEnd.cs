@@ -58,10 +58,16 @@ public static partial class SimEngine
     internal static bool FightOver(SimState state) => state.Enemies.Count > 0 && FightEnding(state);
 
     /// <summary>A step on the branches whose fight goes on (WhileFighting), or on all when no fight is ending.</summary>
-    private static void Fighting(BranchSet branches, Action step)
+    private static void Fighting(BranchSet branches, Action step) => Fighting(branches, step, static (_, action) => action());
+
+    /// <summary>Fighting, the step given the branch set: a static lambda makes no closure (decision #543).</summary>
+    private static void Fighting(BranchSet branches, Action<BranchSet> step) => Fighting(branches, step, static (fighting, action) => action(fighting));
+
+    /// <summary>Fighting, with what the step needs passed beside it (a player's id): a static lambda makes no closure.</summary>
+    private static void Fighting<TArg>(BranchSet branches, TArg arg, Action<BranchSet, TArg> step)
     {
-        if (AnyEnding(branches)) WhileFighting(branches, step);
-        else step();
+        if (AnyEnding(branches)) WhileFighting(branches, arg, step);
+        else step(branches, arg);
     }
 
     /// <summary>Some branch's fight is ending (asked before a step, so a fight going on everywhere costs no allocation).</summary>
@@ -120,14 +126,17 @@ public static partial class SimEngine
     /// Runs <paramref name="step"/> on the branches whose fight goes on: one whose fight is ending (FightEnding) is set aside untouched, as the
     /// game's commands and combat hooks do nothing then, and kept after the others.
     /// </summary>
-    private static void WhileFighting(BranchSet branches, Action step)
+    private static void WhileFighting(BranchSet branches, Action step) => WhileFighting(branches, step, static (_, action) => action());
+
+    /// <summary>WhileFighting, with what the step needs passed beside it (decision #543).</summary>
+    private static void WhileFighting<TArg>(BranchSet branches, TArg arg, Action<BranchSet, TArg> step)
     {
         List<SimState>? over = null;
         foreach (var branch in branches.States)
             if (FightOver(branch)) (over ??= new List<SimState>()).Add(branch);
         if (over == null)
         {
-            step();
+            step(branches, arg);
             return;
         }
         if (over.Count == branches.States.Count) return;
@@ -136,7 +145,7 @@ public static partial class SimEngine
         branches.Aside += over.Count;
         try
         {
-            step();
+            step(branches, arg);
         }
         finally
         {

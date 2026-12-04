@@ -1783,7 +1783,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     /// <summary>The program of a hook, or null when it doesn't override it.</summary>
     public HookProgram? Of(HookName hook)
     {
-        foreach (var program in Hooks) if (program.Hook == hook) return program;
+        for (var i = 0; i < Hooks.Count; i++) if (Hooks[i].Hook == hook) return Hooks[i]; // no enumerator: asked as hooks run (decision #543)
         return null;
     }
 }

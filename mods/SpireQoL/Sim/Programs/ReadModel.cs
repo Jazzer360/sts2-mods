@@ -150,7 +150,14 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override bool MayActOnTheEnemiesSide(string hook, int owner) =>
         Overrides(hook) && (Who.IsEnemy(owner) || !Enum.TryParse<HookName>(hook, out var name) || _paidWhere.ContainsKey(name)
-            || Spec.Of(name) is not { } program || !program.Steps.All(step => WaitsOnTakingPart(step.When)));
+            || Spec.Of(name) is not { } program || !AllWaitOnTakingPart(program.Steps));
+
+    /// <summary>Every step waits on its owner taking part (a loop: asked for every listener as the enemies' side's turn ends or starts, decision #543).</summary>
+    private static bool AllWaitOnTakingPart(IReadOnlyList<HookStep> steps)
+    {
+        for (var i = 0; i < steps.Count; i++) if (!WaitsOnTakingPart(steps[i].When)) return false;
+        return true;
+    }
 
     /// <summary>A step's condition holds only while its owner takes part: TakesPart itself, or one side of an And that does.</summary>
     private static bool WaitsOnTakingPart(HookValue? when) => when switch
