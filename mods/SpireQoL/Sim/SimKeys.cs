@@ -171,8 +171,9 @@ public static class SimKeys
         .Select(hook => Enum.GetValues<SimCopyPile>().Select(pile => $"returned:{hook}:{pile}").ToArray()).ToArray();
 
     /// <summary>
-    /// Where a play keeps the copies one hook's pass brought back to their owner's hand from one pile whose order isn't known (SimState.PlayTests: the copy's
-    /// key's hash, -1 for copies that differ), for which of them a full hand left out (decision #550: SimEngine.CopyToHand).
+    /// Where a hook's pass keeps the copies it brought back to their owner's hand from one pile whose order isn't known (SimState.PlayTests: the copy's
+    /// key's hash, -1 for copies that differ), for which of them a full hand left out (decision #550: SimEngine.CopyToHand); gone as the pass ends
+    /// (decision #552: SimEngine.ReturnPassOver), so the hook's next pass in the play starts with none.
     /// </summary>
     public static string ReturnPass(HookName hook, SimCopyPile pile) => ReturnPassNames[(int)hook][(int)pile];
 }

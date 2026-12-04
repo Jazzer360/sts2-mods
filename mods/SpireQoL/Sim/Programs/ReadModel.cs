@@ -1672,11 +1672,20 @@ public sealed class ReadModel : SimModel
         var copies = SimEngine.PileCopies(args.State, args.Owner, args.Hook);
         if (copies.Count == 0) return One(args.State);
         IEnumerable<SimState> states = One(args.State);
+        var unordered = false;
         foreach (var listed in copies)
         {
             var start = args;
             var model = listed.Copy.Card.Listens == Name ? this : (ReadModel)SimModels.Get(listed.Copy.Card.Listens!)!;
             states = SimEngine.Then(states, branch => SimEngine.HoldsCopy(branch, start.Owner, listed.Copy) ? model.RunForPileCopy(start, branch, listed) : One(branch));
+            unordered |= listed.OrderUnknown;
+        }
+        // What this pass brought back from a pile whose order isn't known is its own (SimKeys.ReturnPass): the hook's next pass in the same play (a second
+        // shot's AfterArrowShot) runs its copies after this one's have all acted, so none of this pass's returns makes that one's full hand unknown.
+        if (unordered)
+        {
+            var hook = args.Hook;
+            states = SimEngine.Then(states, branch => One(SimEngine.ReturnPassOver(branch, hook)));
         }
         return states;
     }

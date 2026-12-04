@@ -311,6 +311,36 @@ public class ReturnToHandTests
     }
 
     [Fact]
+    public void WhatAnEarlierShotBroughtBackLeavesALaterShotsFullHandKnown()
+    {
+        // Decision #552. Two shots in one play are two passes of AfterArrowShot: the game tells every copy of the first before the second shot is fired.
+        IEnumerable<SimState> Shot(SimState state) => SimEngine.Hook(state, nameof(SimModel.AfterArrowShot), (model, owner, copy) => model.AfterArrowShot(copy, owner, Who.You));
+        var upgraded = Upgraded(CardId.WhistlingArrows);
+        SimDrawGroup[] Differing() => new[] { new SimDrawGroup(Copy(CardId.WhistlingArrows), Count: 1), new SimDrawGroup(upgraded, Count: 1) };
+        // The first shot: a Whistling Arrows and an upgraded one in your discard pile, its order not kept, with room for both: both come back.
+        var board = Board(hand: 3, discard: Differing(), arrows: 1);
+        board.ArrowAwayAt = 0;
+        var first = Assert.Single(Shot(board).ToList());
+        Assert.Null(first.Unmodelled);
+        Assert.Equal(5, first.You.HandCount);
+        // Before the second shot, two more of them are in your discard pile (its order not kept) and your hand is full: neither has room, whichever is
+        // told first, so both stay. The first shot's returns were all in your hand before this shot's pass began: nothing about them is unknown.
+        first.You.HandCount = 10;
+        first.You.Draw = new SimDrawPile();
+        first.You.Draw.Discard.AddRange(Differing());
+        first.ArrowAwayAt = 0;
+        var second = Assert.Single(Shot(first).ToList());
+        Assert.Null(second.Unmodelled);
+        Assert.Equal(10, second.You.HandCount);
+        Assert.Equal(2, Discarded(second, CardId.WhistlingArrows));
+        // Inside one pass it still is: with room for one of the two, which comes back is the discard pile's order, not kept.
+        second.You.HandCount = 9;
+        second.ArrowAwayAt = 0;
+        var third = Assert.Single(Shot(second).ToList());
+        Assert.Contains("discard pile came first", third.Unmodelled);
+    }
+
+    [Fact]
     public void AShotAtADeadEnemyTellsNoOne()
     {
         // ArrowCmd.ShootArrowAtTarget returns before TryShootArrow when its target is dead: no AfterArrowShot, so Whistling Arrows stays.

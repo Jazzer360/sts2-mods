@@ -175,6 +175,18 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A pass of <paramref name="hook"/> over the copies wherever they are is over (ReadModel.RunPileCopies): what it brought back from a pile whose order isn't
+    /// known (SimKeys.ReturnPass) goes with it. Which copy a full hand leaves out is unknown only among the copies of one pass: the game's hook tells every
+    /// listener of a pass before the next pass starts (a play's second shot), so the copies an earlier pass brought back were in hand before any of the next
+    /// pass's came.
+    /// </summary>
+    internal static SimState ReturnPassOver(SimState state, HookName hook)
+    {
+        state.PlayTests = state.PlayTests.Without(SimKeys.ReturnPass(hook, SimCopyPile.Draw)).Without(SimKeys.ReturnPass(hook, SimCopyPile.Discard));
+        return state;
+    }
+
+    /// <summary>
     /// The discard pile once <paramref name="listed"/> has left its place there. Where the pile's order of followed copies is kept, it's the first of its
     /// profile there: the pass tells them from the first, and every copy of its profile listed before it acted as it does (copies of one profile answer the
     /// hook's test alike: what it reads, the copy's profile and pile and the board's history, none of them changes for it), so each has left its place for
