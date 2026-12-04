@@ -196,11 +196,23 @@ public static partial class SimEngine
     /// </summary>
     /// <param name="enemiesSide">The enemies' side's turn is ending or starting (SimEngine.EnemiesSideStep): a listener that can't act there
     /// (SimModel.MayActOnTheEnemiesSide) is passed over, as one that doesn't override the hook is.</param>
-    internal static IEnumerable<SimState> Hook(SimState state, string hook, Func<SimModel, int, SimState, IEnumerable<SimState>> call, bool enemiesSide = false)
+    internal static IEnumerable<SimState> Hook(SimState state, string hook, Func<SimModel, int, SimState, IEnumerable<SimState>> call, bool enemiesSide = false) =>
+        Hook(state, hook, call, CallWithoutFacts, enemiesSide);
+
+    private static readonly Func<SimModel, int, SimState, Func<SimModel, int, SimState, IEnumerable<SimState>>, IEnumerable<SimState>> CallWithoutFacts =
+        static (model, owner, state, call) => call(model, owner, state);
+
+    /// <summary>
+    /// The same, with the hook's own facts passed beside a static <paramref name="call"/> (the gainer, the amount and the card of a block gain), so a hook
+    /// run as often as every block gain makes no closure over them (TRACKER §24 item 18).
+    /// </summary>
+    internal static IEnumerable<SimState> Hook<TFacts>(SimState state, string hook, TFacts facts, Func<SimModel, int, SimState, TFacts, IEnumerable<SimState>> call, bool enemiesSide = false)
     {
         // While the hook has left one branch (most listeners never branch), each listener runs on it here, as Then would on a set of one: no closure,
         // list or merge table for it (decision #517). Once one branches, the rest run through Then on every branch.
         SimState? one = state;
+        // The last result that left one branch (one's), returned as it is (no array made for the hook's); null while no listener changed the state.
+        IEnumerable<SimState>? oneResult = null;
         List<SimState>? states = null;
         // The owner whose cards' copies a pass over every copy has run (decision #550): their other classes run by it are passed over (their cards lie together
         // in the list, after the owner's relics).
@@ -218,30 +230,59 @@ public static partial class SimEngine
             if (one != null)
             {
                 if (!StillListening(one, owner)) continue;
-                var result = call(simModel, owner, one);
+                var result = call(simModel, owner, one, facts);
+                if (result is Untouched) continue;
                 if (result is IReadOnlyList<SimState> { Count: 1 } single)
                 {
                     one = single[0];
+                    oneResult = result;
                     continue;
                 }
                 // Then's merge of one branch's results.
                 states = new List<SimState>();
-                Dictionary<long, SimState>? seen = null;
+                var seen = new BranchMerge();
                 MergeAll(states, ref seen, result);
                 one = states.Count == 1 ? states[0] : null;
+                oneResult = states;
                 continue;
             }
-            states = OnEachBranch(states!, simModel, owner, call);
+            states = OnEachBranch(states!, simModel, owner, facts, call);
+            if (states.Count == 1)
+            {
+                // Merged back to one: the rest run on it alone, as on a set of one.
+                one = states[0];
+                oneResult = states;
+            }
         }
-        return one != null ? new[] { one } : states!;
+        // Never Untouched itself: its caller may have changed the state before it (a block gain's block).
+        return one == null ? states! : oneResult ?? new[] { one };
     }
 
     /// <summary>
-    /// Hook's listener on every branch once the hook has branched, as Then runs it: a method of its own, so that its closure is made only here (a
-    /// closure over Hook's own locals is made as Hook starts and again for every listener, branched or not: decision #541).
+    /// Hook's listener on every branch once the hook has branched, as Then runs it (each branch's results merged in turn), with no closure (decisions
+    /// #541, #561). The branches are merged already (a hook merges after each listener), so a listener that left every one untouched leaves the set as
+    /// it is: a merge would find nothing.
     /// </summary>
-    private static List<SimState> OnEachBranch(List<SimState> states, SimModel model, int owner, Func<SimModel, int, SimState, IEnumerable<SimState>> call) =>
-        Then(states, branch => StillListening(branch, owner) ? call(model, owner, branch) : new[] { branch });
+    private static List<SimState> OnEachBranch<TFacts>(List<SimState> states, SimModel model, int owner, TFacts facts, Func<SimModel, int, SimState, TFacts, IEnumerable<SimState>> call)
+    {
+        List<SimState>? next = null;
+        var seen = new BranchMerge();
+        for (var i = 0; i < states.Count; i++)
+        {
+            var branch = states[i];
+            var result = StillListening(branch, owner) ? call(model, owner, branch, facts) : null;
+            if (next == null)
+            {
+                if (result is null or Untouched) continue;
+                // The first branch it changed: the ones before it, untouched, are the merged results so far.
+                next = new List<SimState>(states.Count);
+                for (var before = 0; before < i; before++) MergeLater(next, ref seen, states[before]);
+            }
+            if (result is null or Untouched) MergeLater(next, ref seen, branch);
+            else MergeAll(next, ref seen, result);
+        }
+        return next ?? states;
+    }
 
     // ------------------------------------------------------------------ pipelines
 
@@ -261,22 +302,54 @@ public static partial class SimEngine
     /// </summary>
     internal static decimal ModifyDamage(SimState state, decimal baseDamage, DamageCtx damage, CapturedTerms? captured, List<(SimModel Model, int Owner)>? modifiers)
     {
+        var sources = new TermSources(modifiers);
+        return ModifyDamage(state, baseDamage, damage, captured, ref sources);
+    }
+
+    private static decimal ModifyDamage(SimState state, decimal baseDamage, DamageCtx damage, CapturedTerms? captured, ref TermSources modifiers)
+    {
         var terms = captured ?? CapturedTerms.None;
         var num = baseDamage;
         num += terms.EnchantAdd;
         num *= terms.EnchantMul;
         var listeners = Listeners(state);
-        foreach (var (model, owner) in listeners) { var term = model.ModifyDamageAdditive(state, owner, damage); num += term; if (term != 0m) modifiers?.Add((model, owner)); }
+        foreach (var (model, owner) in listeners) { var term = model.ModifyDamageAdditive(state, owner, damage); num += term; if (term != 0m) modifiers.Add(model, owner); }
         num += terms.Add;
-        foreach (var (model, owner) in listeners) { var term = model.ModifyDamageMultiplicative(state, owner, damage); num *= term; if (term != 1m) modifiers?.Add((model, owner)); }
+        foreach (var (model, owner) in listeners) { var term = model.ModifyDamageMultiplicative(state, owner, damage); num *= term; if (term != 1m) modifiers.Add(model, owner); }
         num *= terms.Mul;
-        foreach (var (model, owner) in listeners) { var term = model.ModifyDamageMultiplicativeLate(state, owner, damage); num *= term; if (term != 1m) modifiers?.Add((model, owner)); }
+        foreach (var (model, owner) in listeners) { var term = model.ModifyDamageMultiplicativeLate(state, owner, damage); num *= term; if (term != 1m) modifiers.Add(model, owner); }
         num *= terms.Late;
         var cap = terms.Cap;
-        (SimModel, int)? capper = null;
+        (SimModel Model, int Owner)? capper = null;
         foreach (var (model, owner) in listeners) { var term = model.ModifyDamageCap(state, owner, damage); if (term < cap) { cap = term; capper = (model, owner); } }
-        if (num > cap) { num = cap; if (capper is { } capping) modifiers?.Add(capping); }
+        if (num > cap) { num = cap; if (capper is { } capping) modifiers.Add(capping.Model, capping.Owner); }
         return Math.Max(0m, num);
+    }
+
+    /// <summary>
+    /// The modelled sources whose term changed an amount (the game's modifiers list, for AfterModifyingDamageAmount and AfterModifyingBlockAmount), kept
+    /// where asked: the list given, or one made only once a term changes the amount (decision #561: a proc's every hit and gain made one).
+    /// </summary>
+    internal struct TermSources
+    {
+        private bool _kept;
+
+        /// <summary>Into <paramref name="list"/>; none kept where it's null.</summary>
+        public TermSources(List<(SimModel Model, int Owner)>? list)
+        {
+            _kept = list != null;
+            List = list;
+        }
+
+        /// <summary>None so far, kept once one comes.</summary>
+        public static TermSources Kept() => new() { _kept = true };
+
+        public List<(SimModel Model, int Owner)>? List { get; private set; }
+
+        public void Add(SimModel model, int owner)
+        {
+            if (_kept) (List ??= new List<(SimModel Model, int Owner)>()).Add((model, owner));
+        }
     }
 
     /// <summary>
@@ -287,9 +360,9 @@ public static partial class SimEngine
     internal static int ModifiedDamage(SimState state, decimal baseDamage, DamageCtx damage, CapturedTerms? captured)
     {
         if (Listeners(state).Count == 0) return CalcDamage(state, baseDamage, damage, captured);
-        var modifiers = new List<(SimModel Model, int Owner)>();
-        var amount = CalcDamage(state, baseDamage, damage, captured, modifiers);
-        foreach (var (model, owner) in modifiers) model.AfterModifyingDamageAmount(state, owner, damage.Card);
+        var modifiers = TermSources.Kept();
+        var amount = (int)ModifyDamage(state, baseDamage, damage, captured, ref modifiers);
+        if (modifiers.List is { } changed) foreach (var (model, owner) in changed) model.AfterModifyingDamageAmount(state, owner, damage.Card);
         return amount;
     }
 
@@ -298,14 +371,21 @@ public static partial class SimEngine
 
     public static int CalcBlock(SimState state, decimal baseBlock, BlockCtx block, CapturedTerms? captured, List<(SimModel Model, int Owner)>? modifiers)
     {
+        var sources = new TermSources(modifiers);
+        return CalcBlock(state, baseBlock, block, captured, ref sources);
+    }
+
+    /// <summary>CalcBlock, its sources kept as <paramref name="modifiers"/> asks (TermSources.Kept: a list made only once a term changes the block).</summary>
+    internal static int CalcBlock(SimState state, decimal baseBlock, BlockCtx block, CapturedTerms? captured, ref TermSources modifiers)
+    {
         var terms = captured ?? CapturedTerms.None;
         var num = baseBlock;
         num += terms.EnchantAdd;
         num *= terms.EnchantMul;
         var listeners = Listeners(state);
-        foreach (var (model, owner) in listeners) { var term = model.ModifyBlockAdditive(state, owner, block); num += term; if (term != 0m) modifiers?.Add((model, owner)); }
+        foreach (var (model, owner) in listeners) { var term = model.ModifyBlockAdditive(state, owner, block); num += term; if (term != 0m) modifiers.Add(model, owner); }
         num += terms.Add;
-        foreach (var (model, owner) in listeners) { var term = model.ModifyBlockMultiplicative(state, owner, block); num *= term; if (term != 1m) modifiers?.Add((model, owner)); }
+        foreach (var (model, owner) in listeners) { var term = model.ModifyBlockMultiplicative(state, owner, block); num *= term; if (term != 1m) modifiers.Add(model, owner); }
         num *= terms.Mul;
         return Math.Max(0, (int)Math.Max(0m, num));
     }

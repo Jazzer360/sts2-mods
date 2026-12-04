@@ -844,7 +844,7 @@ public sealed class ReadModel : SimModel
     /// block it came to <paramref name="amount"/> (HookFact.BlockModified): Juggernaut's hit on a random enemy, a branch each.
     /// </summary>
     public override IEnumerable<SimState> AfterBlockGained(SimState state, int owner, int gainer, int amount, SimCard? card) =>
-        Run(HookName.AfterBlockGained, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = gainer, BlockModified = amount });
+        Run(HookName.AfterBlockGained, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Target = gainer, BlockModified = amount }, mayLeaveUntouched: true);
 
     /// <summary>A player's next turn's start in a projection (CombatManager.SetupPlayerTurn's hooks): its code's steps, the hook's player <paramref name="player"/>.</summary>
     private IEnumerable<SimState> PlayersTurnStart(HookName hook, SimState state, int owner, int player) =>
@@ -1668,7 +1668,8 @@ public sealed class ReadModel : SimModel
     /// A hook's commands in order, each on its own condition asked as it runs (a store before it is seen), each on every branch the ones before
     /// it left: a random target branches, and identical branches merge (SimEngine.Then).
     /// </summary>
-    private IEnumerable<SimState> Run(HookName hook, HookArgs args)
+    /// <param name="mayLeaveUntouched">The hook's listener loop takes the result as it is (no state changed around it): a run with no step run says so (decision #561).</param>
+    private IEnumerable<SimState> Run(HookName hook, HookArgs args, bool mayLeaveUntouched = false)
     {
         if (_steps[(int)hook] is not { } steps) return One(args.State);
         args = args with
@@ -1678,7 +1679,7 @@ public sealed class ReadModel : SimModel
         };
         if (_perCopyInHand[(int)hook]) return RunHandCopies(steps, args);
         if (_perCopyPile[(int)hook]) return RunPileCopies(args);
-        return HasCopies ? RunCopies(steps, args) : RunSteps(steps, args);
+        return HasCopies ? RunCopies(steps, args) : RunSteps(steps, args, mayLeaveUntouched);
     }
 
     /// <summary>
@@ -1968,11 +1969,13 @@ public sealed class ReadModel : SimModel
     }
 
     /// <summary>Compiled steps in order on one branch (see Run).</summary>
-    private static IEnumerable<SimState> RunSteps(CompiledStep[] steps, HookArgs args)
+    /// <param name="mayLeaveUntouched">Where no step runs and its tests changed nothing, the result says so (SimEngine.Untouched), for a caller that
+    /// returns it as it is to a hook's listener loop: AfterBlockGained's (decision #561).</param>
+    private static IEnumerable<SimState> RunSteps(CompiledStep[] steps, HookArgs args, bool mayLeaveUntouched = false)
     {
         foreach (var step in steps)
-            if (step.RemovesItself) return ClearedRemoval(RunInOrder(steps, args));
-        return RunInOrder(steps, args);
+            if (step.RemovesItself) return ClearedRemoval(RunInOrder(steps, args, mayLeaveUntouched: false));
+        return RunInOrder(steps, args, mayLeaveUntouched);
     }
 
     /// <summary>The hook's steps are over: what its own removal kept (SimState.RemovedByItsHook) goes, on every branch they left.</summary>
@@ -1983,35 +1986,126 @@ public sealed class ReadModel : SimModel
         return list;
     }
 
-    private static IEnumerable<SimState> RunInOrder(CompiledStep[] steps, HookArgs args)
+    private static IEnumerable<SimState> RunInOrder(CompiledStep[] steps, HookArgs args, bool mayLeaveUntouched)
     {
-        IEnumerable<SimState>? states = null;
+        IReadOnlyList<SimState>? states = null;
+        // The branches are merged (a step's result is merged where it ran on several): a step that changes none of them leaves them as they are.
+        var merged = false;
+        // The last step's own result while the run has one branch, returned as it is where no step after it ran (no array made for the run's).
+        IReadOnlyList<SimState>? oneResult = null;
+        var ran = false;
+        // What its tests can change as they're asked (an unknown's reason, a bound amount taken), so a run whose tests changed one isn't untouched.
+        var unmodelled = args.State.Unmodelled;
+        var bound = args.State.Bound;
         foreach (var step in steps)
         {
             if (states == null)
             {
                 if (step.When != null && step.When(in args) == 0m) continue;
+                ran = true;
                 var result = step.Run(args);
                 var after = result as IReadOnlyList<SimState> ?? result.ToList();
-                if (after.Count == 1) { args = args.On(after[0]); states = null; }
+                // One branch: the run's answers and locals stay its own (no copy of them: no other branch shares them). A step's own untouched result
+                // isn't the run's (the step may have changed the state around it).
+                if (after.Count == 1) { args = args with { State = after[0] }; oneResult = after is SimEngine.Untouched ? null : after; }
                 else states = after;
-                if (after.Count == 1 && step == steps[^1]) return after;
                 continue;
             }
-            states = StepOnEach(states, step, args);
+            if (StepOnEach(states, step, args, merged) is { } stepped)
+            {
+                states = stepped;
+                merged = true;
+            }
         }
-        return states ?? One(args.State);
+        if (states != null) return states;
+        if (oneResult != null) return oneResult;
+        return !ran && mayLeaveUntouched && ReferenceEquals(args.State.Unmodelled, unmodelled) && ReferenceEquals(args.State.Bound, bound)
+            ? new SimEngine.Untouched(args.State)
+            : One(args.State);
     }
 
     /// <summary>
-    /// One compiled step on every branch the ones before it left (RunSteps), its condition asked on each. A method of its own so that the closure (a
-    /// copy of the hook's arguments) is made only once a step has branches to run on, not for every step of every hook run.
+    /// One compiled step on every branch the ones before it left (RunSteps), its condition asked on each, with no closure (decision #561). Null where the
+    /// branches were <paramref name="merged"/> and the step ran on none of them, its tests changing nothing: a merge would find nothing to merge.
     /// </summary>
-    private static List<SimState> StepOnEach(IEnumerable<SimState> states, CompiledStep step, HookArgs args) => SimEngine.Then(states, branch =>
+    private static List<SimState>? StepOnEach(IReadOnlyList<SimState> states, CompiledStep step, in HookArgs args, bool merged)
     {
-        var branchArgs = args.On(branch);
-        return step.When != null && step.When(in branchArgs) == 0m ? One(branch) : step.Run(branchArgs);
-    });
+        List<SimState>? next = null;
+        var seen = new SimEngine.BranchMerge();
+        for (var i = 0; i < states.Count; i++)
+        {
+            var branch = states[i];
+            var branchArgs = args.On(branch);
+            var unmodelled = branch.Unmodelled;
+            var bound = branch.Bound;
+            var skipped = step.When != null && step.When(in branchArgs) == 0m;
+            if (next == null)
+            {
+                if (merged && skipped && ReferenceEquals(branch.Unmodelled, unmodelled) && ReferenceEquals(branch.Bound, bound)) continue;
+                // The first branch it changes: the ones before it, as they were, are the merged results so far.
+                next = new List<SimState>(states.Count);
+                for (var before = 0; before < i; before++) SimEngine.MergeLater(next, ref seen, states[before]);
+            }
+            if (skipped) SimEngine.MergeLater(next, ref seen, branch);
+            else SimEngine.MergeAll(next, ref seen, step.Run(branchArgs));
+        }
+        return next;
+    }
+
+    /// <summary>
+    /// A ForEachStep's body for each item its filter lets through (asked of each as the loop reaches it, on each branch), each item starting from the run's
+    /// kept answers as the loop started. While the loop has left one branch (a loop of block gains, nearly always) each item runs on it with no closure
+    /// (decision #561); once one branches, the rest run on every branch through Then.
+    /// </summary>
+    private static IEnumerable<SimState> RunEach(List<int> items, in HookArgs args, HookItems over, Evaluate? where, CompiledStep[] body)
+    {
+        SimState one = args.State;
+        IEnumerable<SimState>? oneResult = null;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var current = Into(in args, over, items[i]);
+            var branchArgs = current.On(one);
+            if (where != null && where(in branchArgs) == 0m) continue;
+            var result = RunSteps(body, branchArgs);
+            if (result is IReadOnlyList<SimState> { Count: 1 } single)
+            {
+                one = single[0];
+                oneResult = result;
+                continue;
+            }
+            List<SimState> states = SimEngine.Merged(result);
+            for (var later = i + 1; later < items.Count; later++) states = EachItemOn(states, Into(in args, over, items[later]), where, body);
+            return states;
+        }
+        return oneResult ?? One(one);
+    }
+
+    /// <summary>
+    /// One item of RunEach's loop on every branch (merged), once the loop has branched, as Then runs it, with no closure (decision #561): the branches as
+    /// they are where its filter let it through on none, its tests changing nothing.
+    /// </summary>
+    private static List<SimState> EachItemOn(List<SimState> states, in HookArgs current, Evaluate? where, CompiledStep[] body)
+    {
+        List<SimState>? next = null;
+        var seen = new SimEngine.BranchMerge();
+        for (var i = 0; i < states.Count; i++)
+        {
+            var branch = states[i];
+            var branchArgs = current.On(branch);
+            var unmodelled = branch.Unmodelled;
+            var bound = branch.Bound;
+            var filtered = where != null && where(in branchArgs) == 0m;
+            if (next == null)
+            {
+                if (filtered && ReferenceEquals(branch.Unmodelled, unmodelled) && ReferenceEquals(branch.Bound, bound)) continue;
+                next = new List<SimState>(states.Count);
+                for (var before = 0; before < i; before++) SimEngine.MergeLater(next, ref seen, states[before]);
+            }
+            if (filtered) SimEngine.MergeLater(next, ref seen, branch);
+            else SimEngine.MergeAll(next, ref seen, RunSteps(body, branchArgs));
+        }
+        return next ?? states;
+    }
 
     // ---- commands
 
@@ -2100,21 +2194,7 @@ public sealed class ReadModel : SimModel
                 var body = CompileSteps(each.Steps, new List<HookStep>(), firstRound: true);
                 var over = each.Over;
                 var where = each.Where == null ? null : Compile(each.Where);
-                return args =>
-                {
-                    var items = ItemsOf(in args, over);
-                    IEnumerable<SimState> states = One(args.State);
-                    foreach (var item in items)
-                    {
-                        var current = Into(in args, over, item);
-                        states = SimEngine.Then(states, branch =>
-                        {
-                            var branchArgs = current.On(branch);
-                            return where != null && where(in branchArgs) == 0m ? One(branch) : RunSteps(body, branchArgs);
-                        });
-                    }
-                    return states;
-                };
+                return args => RunEach(ItemsOf(in args, over), in args, over, where, body);
             }
             case GainBlockStep orbBlock when Spec.Kind == ModelKind.Orb:
             {
@@ -3092,12 +3172,16 @@ public sealed class ReadModel : SimModel
     /// <summary>The players' side (CombatState.Allies): every player in their order, then each one's pets while they live.</summary>
     private static List<int> PlayersSide(SimState state)
     {
-        var side = state.PlayerIds.ToList();
-        foreach (var player in state.PlayerIds)
-            foreach (var kind in new[] { PetKind.Osty, PetKind.Wuppy })
+        var players = state.PlayerIds;
+        var side = new List<int>(players.Length * 2);
+        side.AddRange(players);
+        foreach (var player in players)
+            foreach (var kind in SidePets)
                 if (state.Player(player)!.PetHp(kind) > 0) side.Add(Who.PetOf(player, kind));
         return side;
     }
+
+    private static readonly PetKind[] SidePets = { PetKind.Osty, PetKind.Wuppy };
 
     /// <summary>
     /// The creatures a list of a model's code goes over, as the list is made (a foreach's items, a filtered list's: HookItems): the fight's players,

@@ -65,6 +65,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Expose taking its target's Artifact is read from the game's code as any card taking a power off its target (nothing shown changes).
 - Juggernaut and Beacon of Hope are read from the game's code: Juggernaut's hit on a random enemy for each block gain and its tag, and Beacon of Hope's half of each block to your teammates, are as before.
 - Cho Barbs' temporary Thorns is read from the game's code: its Thorns through the enemies' turn and its tag are as before.
+- Predictions where you gain block take less memory: on a board with Juggernaut and Beacon of Hope, about half of what reading them from the game's code had made it, and a little less time; a block gain nothing reacts to costs nothing extra (nothing shown changes).
 
 #### Fixed
 - The check of a play against the game works out each enemy's next poison tick as the game does, each tick through its damage modifiers: poisoning an Intangible enemy (each tick 1) no longer reports a mismatch (nothing shown changes).

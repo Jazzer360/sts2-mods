@@ -160,4 +160,50 @@ public class HotPathAllocationTests
         Assert.Equal(2, twins.States.Count);
         Assert.Equal(2.0 / 3, twins.States[0].Weight, precision: 12);
     }
+
+    /// <summary>
+    /// A chain's merge (Then, a hook's listeners, a read model's steps and loops) keys its first eight branches in place and makes a table only past
+    /// them (decision #561): branches merge exactly as a table merges them, each kept in the place it first came, the identical ones after it added to
+    /// it with their shares of the rolls, whether a few come or many.
+    /// </summary>
+    [Fact]
+    public void AChainMergesItsBranchesAsATableDoes()
+    {
+        static SimState Branch(int hp, double weight)
+        {
+            var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20 } } };
+            state.You.Hp = hp;
+            state.Weight = weight;
+            return state;
+        }
+        foreach (var distinct in new[] { 1, 2, 8, 9, 20 })
+        {
+            var count = distinct * 3;
+            var hps = Enumerable.Range(0, count).Select(place => 30 + place * 7 % distinct).ToList();
+            var expected = hps.GroupBy(hp => hp).Select(group => (Hp: group.Key, Weight: group.Count() / (double)count)).ToList();
+
+            var merged = SimEngine.Merged(hps.Select(hp => Branch(hp, weight: 1.0 / count)).ToList());
+            Assert.Equal(expected.Select(entry => entry.Hp), merged.Select(state => state.You.Hp));
+            for (var i = 0; i < expected.Count; i++) Assert.Equal(expected[i].Weight, merged[i].Weight, precision: 12);
+
+            // The same branches coming from three chained branches, a third each.
+            var chained = SimEngine.Then(new[] { 0, 1, 2 }.Select(part => Branch(hp: part, weight: 1.0)),
+                start => hps.Skip(start.You.Hp * distinct).Take(distinct).Select(hp => Branch(hp, weight: 1.0 / count)).ToList());
+            Assert.Equal(merged.Select(state => state.You.Hp), chained.Select(state => state.You.Hp));
+            for (var i = 0; i < expected.Count; i++) Assert.Equal(expected[i].Weight, chained[i].Weight, precision: 12);
+        }
+    }
+
+    /// <summary>
+    /// A block gain no relic or power listens to tells no hook (decision #561): it makes only the list of its one branch. Every block gain told
+    /// AfterBlockGained once Juggernaut and Beacon of Hope were read from their code (decision #559), its listeners or none.
+    /// </summary>
+    [Fact]
+    public void ABlockGainNoOneListensToMakesOnlyItsOneBranch()
+    {
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20 } } };
+        var bytes = BytesOf(() => GC.KeepAlive(SimEngine.GainBlock(state, amount: 5, log: null)));
+        Assert.True(bytes <= 32, $"{bytes} bytes for a block gain no one listens to: only the list of its branch (32)");
+        Assert.Equal(10, state.You.Block);
+    }
 }

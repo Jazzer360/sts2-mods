@@ -214,7 +214,7 @@ public class SimPerformanceTests
         // Bytes lowered (2026-12-04, decision #548: a play log's entry logged once for a branch's two logs, two logs merged in one array): Beacon of Hope
         // and Juggernaut 10.18 MB to 8.35, the projection 201,896 bytes to 191,352, a pick on a Dazed board 151,176 to 148,744, branch-heavy 109.0 MB to
         // 108.5; four Defects and typical unchanged. Limits about 50% over.
-        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 162_000_000L, 150 },               // 1,913, 5,235, 34, 108.5 MB, 26 ms (was cut off at 128 branches: 926 copies)
+        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 162_000_000L, 150 },               // 1,913, 5,235, 34, 105.6 MB, 25 ms (was cut off at 128 branches: 926 copies)
         // four Defects' bytes: 1,170 MB from 1,140 (2026-11-24, decision #195): each SimPlayer and SimEnemy holds its models' fields (a reference more
         // in each copy), 1,144.6 MB measured, 1.3% more.
         // Bytes measured 2026-11-24 (decision #216: the branch key made by reference, nothing sorted that has no order to choose): branch-heavy
@@ -222,13 +222,18 @@ public class SimPerformanceTests
         // four Defects' time 3,000 ms from 1,500 (2026-12-02): it measures about 840 ms alone and 1,550 to 1,660 ms in the whole suite (dev's tip the same,
         // its copies, steps and bytes unchanged: 70,192, 35,905, 48, 858.7 MB), so the suite's run failed it about every other time; its work counts are
         // what hold it (decision #31). Its time has grown from the 294 ms below with no change in copies or branches stepped: worth a profile.
-        new object[] { "four Defects", 66_000, 45_000, 55, 591_000_000L, 2_000 },            // 52,643, 35,905, 48, 397.3 MB, 414 ms (six orbs each; ten: 460,000 copies, 2 s)
+        new object[] { "four Defects", 66_000, 45_000, 55, 591_000_000L, 2_000 },            // 52,643, 35,905, 48, 393.1 MB, 408 ms (six orbs each; ten: 460,000 copies, 2 s)
         // Beacon of Hope and Juggernaut's bytes 25.7 MB from 12.6 (2026-12-04, decision #559): both read from their code, each block gain runs every
         // listener's AfterBlockGained (a read model's run, its arguments and steps) and Juggernaut's hit goes through the damage pipeline (its terms, the
         // hit's hooks) where the engine's rule dealt a fixed amount; Beacon's share is a block gain of its own that runs them again. 8.35 MB to 17.12,
         // 8 ms to 22; copies, stepped and steps unchanged. A proc's random hit without a closure (ProcHitRandom) took 18.94 MB to 17.12. Limit about 50% over.
         // Its time 120 ms from 60, about five times what it takes alone (the check's suite run went past 60 once).
-        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 25_700_000L, 120 },         // 604, 381, 29, 17.12 MB, 22 ms (two players, two enemies)
+        // Bytes 14.1 MB from 25.7 and time 90 ms from 120 (2026-12-04, decision #561): a block gain no one listens to tells no hook, a hook's facts go to
+        // its listeners without a closure, a chain's merge keys its first branches in place, a listener that leaves its branch as it found it is passed
+        // over without a merge, a proc's single block or hit makes no list of its terms. 17.12 MB to 9.39, 22 ms to 18 alone (30.7 to 17.7 in one run
+        // side by side); branch keys worked out 5,919 to 3,925 a simulation (2,490 before decision #559); copies, stepped and steps unchanged. Branch-heavy
+        // 108.5 MB to 105.6, four Defects 397.3 to 393.1, typical 255,648 bytes to 252,384. Bytes about 50% over, time about five times.
+        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 14_100_000L, 90 },          // 604, 381, 29, 9.39 MB, 18 ms (two players, two enemies)
         new object[] { "typical fight", 4, 48, 27, 379_000L, 10 },                              // 3, 34, 21, 0.25 MB, 0.1 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.

@@ -885,7 +885,7 @@ public static partial class SimEngine
         // Lists are walked by index and the merge table is made at the second branch: most chains run on one branch and leave one, and this is
         // run for every listener of every hook, so neither an enumerator nor a table is made for them.
         var next = new List<SimState>();
-        Dictionary<long, SimState>? seen = null;
+        var seen = new BranchMerge();
         if (states is IReadOnlyList<SimState> list)
             for (var i = 0; i < list.Count; i++) MergeAll(next, ref seen, f(list[i]));
         else
@@ -893,24 +893,25 @@ public static partial class SimEngine
         return next;
     }
 
-    private static void MergeAll(List<SimState> next, ref Dictionary<long, SimState>? seen, IEnumerable<SimState> branches)
+    /// <summary>One branch's results merged, as Then merges them: Then on that one branch, with no closure.</summary>
+    internal static List<SimState> Merged(IEnumerable<SimState> branches)
     {
-        if (branches is IReadOnlyList<SimState> list)
-            for (var i = 0; i < list.Count; i++) MergeLater(next, ref seen, list[i]);
-        else
-            foreach (var branch in branches) MergeLater(next, ref seen, branch);
+        var next = new List<SimState>();
+        var seen = new BranchMerge();
+        MergeAll(next, ref seen, branches);
+        return next;
     }
 
-    /// <summary>Merge, with the table made only once a second branch comes (the first is keyed then: nothing changes it in between).</summary>
-    private static void MergeLater(List<SimState> next, ref Dictionary<long, SimState>? seen, SimState state)
+    internal static void MergeAll(List<SimState> next, ref BranchMerge seen, IEnumerable<SimState> branches)
     {
-        if (seen == null)
-        {
-            if (next.Count == 0) { next.Add(state); return; }
-            seen = new Dictionary<long, SimState> { [next[0].Key()] = next[0] };
-        }
-        Merge(next, seen, state);
+        if (branches is IReadOnlyList<SimState> list)
+            for (var i = 0; i < list.Count; i++) seen.Add(next, list[i]);
+        else
+            foreach (var branch in branches) seen.Add(next, branch);
     }
+
+    /// <summary>Merge, with nothing keyed until a second branch comes (the first is keyed then: nothing changes it in between).</summary>
+    internal static void MergeLater(List<SimState> next, ref BranchMerge seen, SimState state) => seen.Add(next, state);
 
     /// <summary>Adds a branch to a step's results, or merges it into the identical one there (both shares of the rolls).</summary>
     private static void Merge(List<SimState> next, Dictionary<long, SimState> seen, SimState state)
@@ -918,12 +919,98 @@ public static partial class SimEngine
         var key = state.Key();
         if (seen.TryGetValue(key, out var same))
         {
-            same.Weight += state.Weight;
-            same.MergeResults(state); // not in the key: the guarantee is the smallest
+            MergeInto(same, state);
             return;
         }
         seen[key] = state;
         next.Add(state);
+    }
+
+    /// <summary>A branch merged into the identical one already kept: both shares of the rolls.</summary>
+    private static void MergeInto(SimState same, SimState state)
+    {
+        same.Weight += state.Weight;
+        same.MergeResults(state); // not in the key: the guarantee is the smallest
+    }
+
+    /// <summary>
+    /// A listener's result that left its one branch as it found it (a read model's hook none of whose steps ran, its tests changing nothing: ReadModel.RunInOrder).
+    /// Over branches already merged, a merge after such a listener would find nothing to merge, so a hook's listener loop and a read model's steps pass it over
+    /// (decision #561). One branch, as any result; made only where the run made its one-branch list anyway.
+    /// </summary>
+    internal sealed class Untouched : IReadOnlyList<SimState>
+    {
+        private readonly SimState _state;
+
+        public Untouched(SimState state) => _state = state;
+
+        public SimState this[int index] => index == 0 ? _state : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public int Count => 1;
+
+        public IEnumerator<SimState> GetEnumerator()
+        {
+            yield return _state;
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>
+    /// The merge table of a chain inside a step (Then, a hook's listeners, a read model's steps and loops), on the stack of the one that merges: the keys of its
+    /// first branches kept in place (a chain leaves a few: a roll's targets), a table made only past them (decision #561). Branches merge exactly as a
+    /// table merges them: one is kept in its place, the identical ones after it added to it. Nothing is keyed while one branch has come.
+    /// </summary>
+    internal struct BranchMerge
+    {
+        private const int InPlace = 8;
+        private InPlaceKeys _keys;
+        /// <summary>How many of the results are keyed in place (all of them, once a second has come, until a table takes over).</summary>
+        private int _count;
+        private Dictionary<long, SimState>? _table;
+
+        [System.Runtime.CompilerServices.InlineArray(InPlace)]
+        private struct InPlaceKeys
+        {
+            private long _first;
+        }
+
+        /// <summary>Adds <paramref name="state"/> to <paramref name="next"/> (the results so far, all merged through this), or merges it into the identical one there.</summary>
+        public void Add(List<SimState> next, SimState state)
+        {
+            if (_table != null)
+            {
+                Merge(next, _table, state);
+                return;
+            }
+            if (next.Count == 0)
+            {
+                next.Add(state);
+                return;
+            }
+            if (_count == 0)
+            {
+                _keys[0] = next[0].Key();
+                _count = 1;
+            }
+            var key = state.Key();
+            for (var i = 0; i < _count; i++)
+                if (_keys[i] == key)
+                {
+                    MergeInto(next[i], state);
+                    return;
+                }
+            if (_count < InPlace)
+            {
+                _keys[_count++] = key;
+                next.Add(state);
+                return;
+            }
+            _table = new Dictionary<long, SimState>(InPlace * 2);
+            for (var i = 0; i < _count; i++) _table[_keys[i]] = next[i];
+            _table[key] = state;
+            next.Add(state);
+        }
     }
 
     /// <summary>The search stopped at the memory cap (SimWork.Hold): Run keeps the branches where it stopped.</summary>
@@ -1437,9 +1524,15 @@ public static partial class SimEngine
             if (logged is { } entry) Record(state, entry);
         }
         return Listens(state, nameof(SimModel.AfterBlockGained))
-            ? Hook(state, nameof(SimModel.AfterBlockGained), (model, owner, copy) => model.AfterBlockGained(copy, owner, player, amount, card))
+            ? Hook(state, nameof(SimModel.AfterBlockGained), new BlockGained(player, amount, card), TellBlockGained)
             : new[] { state };
     }
+
+    /// <summary>A block gain's facts, passed beside its hook's call so that a gain makes no closure (decision #561).</summary>
+    private readonly record struct BlockGained(int Gainer, int Amount, SimCard? Card);
+
+    private static readonly Func<SimModel, int, SimState, BlockGained, IEnumerable<SimState>> TellBlockGained =
+        static (model, owner, state, gain) => model.AfterBlockGained(state, owner, gain.Gainer, gain.Amount, gain.Card);
 
     /// <summary>
     /// What a damage past a player's block does to their HP and their Osty's, as CreatureCmd.GetDamageResults works it out (decompile v0.114.0; main's

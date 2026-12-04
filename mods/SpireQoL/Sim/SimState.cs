@@ -2106,7 +2106,10 @@ public sealed class SimState
     {
         if (_teammatesShared)
         {
-            Teammates = Teammates.Select(player => player.Clone()).ToList();
+            // A loop rather than Select: no iterator for a copy made as often as a teammate's every change after a branch (decision #561).
+            var own = new List<SimPlayer>(Teammates.Count);
+            for (var i = 0; i < Teammates.Count; i++) own.Add(Teammates[i].Clone());
+            Teammates = own;
             _teammatesShared = false;
         }
         return Teammates[teammateIndex];

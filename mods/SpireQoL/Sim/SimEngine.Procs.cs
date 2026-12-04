@@ -21,22 +21,28 @@ public static partial class SimEngine
     /// </summary>
     public static IEnumerable<SimState> ProcBlockFor(SimState state, int owner, string name, int gainer, decimal baseBlock, SimProps props, int times = 1, string? label = null)
     {
+        if (!Who.IsPlayer(gainer)) return new[] { state };
+        // One gain (nearly every one) runs on the state given, with no closure (decision #561); several chain through Then.
+        return times == 1 ? ProcBlockOnce(state, owner, name, gainer, baseBlock, props, label) : ProcBlockTimes(state, owner, name, gainer, baseBlock, props, times, label);
+    }
+
+    private static IEnumerable<SimState> ProcBlockTimes(SimState state, int owner, string name, int gainer, decimal baseBlock, SimProps props, int times, string? label)
+    {
         IEnumerable<SimState> states = new[] { state };
-        if (!Who.IsPlayer(gainer)) return states;
-        for (var i = 0; i < times; i++)
-        {
-            states = Then(states, branch =>
-            {
-                if (!branch.TakesPart(gainer)) return new[] { branch };
-                var modifiers = Listeners(branch).Count > 0 ? new List<(SimModel Model, int Owner)>() : null;
-                var amount = CalcBlock(branch, baseBlock, new BlockCtx(gainer, props, Card: null, Play: null), captured: null, modifiers);
-                branch.LogFired(name, amount, owner);
-                if (amount <= 0) return new[] { branch };
-                if (modifiers != null) foreach (var (model, listenerOwner) in modifiers) model.AfterModifyingBlockAmount(branch, listenerOwner, amount, play: null);
-                return GainBlock(branch, amount, gainer == Who.You && branch.Log && branch.EndOfTurnNow ? label ?? Title(branch, owner, name) : null, gainer);
-            });
-        }
+        for (var i = 0; i < times; i++) states = Then(states, branch => ProcBlockOnce(branch, owner, name, gainer, baseBlock, props, label));
         return states;
+    }
+
+    /// <summary>One of ProcBlockFor's gains, on one branch.</summary>
+    private static IEnumerable<SimState> ProcBlockOnce(SimState branch, int owner, string name, int gainer, decimal baseBlock, SimProps props, string? label)
+    {
+        if (!branch.TakesPart(gainer)) return new[] { branch };
+        var modifiers = TermSources.Kept();
+        var amount = CalcBlock(branch, baseBlock, new BlockCtx(gainer, props, Card: null, Play: null), captured: null, ref modifiers);
+        branch.LogFired(name, amount, owner);
+        if (amount <= 0) return new[] { branch };
+        if (modifiers.List is { } changed) foreach (var (model, listenerOwner) in changed) model.AfterModifyingBlockAmount(branch, listenerOwner, amount, play: null);
+        return GainBlock(branch, amount, gainer == Who.You && branch.Log && branch.EndOfTurnNow ? label ?? Title(branch, owner, name) : null, gainer);
     }
 
     /// <summary>
@@ -107,7 +113,12 @@ public static partial class SimEngine
     public static IEnumerable<SimState> ProcDamageRandom(SimState state, int owner, string name, decimal baseDamage, SimProps props, int times = 1, bool noDealer = false, string? label = null)
     {
         if (Breakdown(state, owner, name, label) is { } shown && baseDamage > 0) for (var i = 0; i < times; i++) state.EndOfTurnDamage.Add((shown, (int)baseDamage));
-        if (times == 1) return ProcHitRandom(state, owner, name, baseDamage, props, noDealer);
+        return times == 1 ? ProcHitRandom(state, owner, name, baseDamage, props, noDealer) : ProcHitsRandom(state, owner, name, baseDamage, props, times, noDealer);
+    }
+
+    /// <summary>Several of them, chained through Then: a method of its own, so that one hit makes no closure (decision #561).</summary>
+    private static IEnumerable<SimState> ProcHitsRandom(SimState state, int owner, string name, decimal baseDamage, SimProps props, int times, bool noDealer)
+    {
         IEnumerable<SimState> states = new[] { state };
         for (var i = 0; i < times; i++) states = Then(states, branch => ProcHitRandom(branch, owner, name, baseDamage, props, noDealer));
         return states;
@@ -212,10 +223,10 @@ public static partial class SimEngine
         if (state.Player(player) is not { OstyHp: > 0 }) return new[] { state };
         var dealer = noDealer ? (int?)null : owner;
         var damage = new DamageCtx(dealer, Who.OstyOf(player), props, Card: null, Play: null);
-        var modifiers = Listeners(state).Count == 0 ? null : new List<(SimModel Model, int Owner)>();
-        var amount = CalcDamage(state, baseDamage, damage, captured: null, modifiers);
+        var modifiers = TermSources.Kept();
+        var amount = (int)ModifyDamage(state, baseDamage, damage, captured: null, ref modifiers);
         state.LogFired(name, amount, owner);
-        if (modifiers != null) foreach (var (model, listener) in modifiers) model.AfterModifyingDamageAmount(state, listener, card: null);
+        if (modifiers.List is { } changed) foreach (var (model, listener) in changed) model.AfterModifyingDamageAmount(state, listener, card: null);
         if (amount <= 0) return new[] { state };
         // Worked out first, then BeforeDamageReceived, then applied (beta, v0.114.0: CreatureCmd.GetDamageResults); main tells BeforeDamageReceived
         // first (MainRule.ReceivedBeforeTheResults).
