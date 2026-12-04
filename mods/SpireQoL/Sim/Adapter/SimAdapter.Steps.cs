@@ -42,10 +42,10 @@ public static partial class SimAdapter
         ["CreatureCmd.LoseMaxHp"] = "LoseMaxHpAction: its amount off its owner's max HP (the card's), HP above the new max lost first as the card's damage",
         ["CreatureCmd.SetCurrentHp"] = "ExecuteAction (the target, on its condition)",
         ["CreatureCmd.Stun"] = "StunTargetAction (the target: its next move the stunned move)",
-        ["CreatureCmd.LoseBlock"] = "StripBlockAction (the target's block, and its Artifact when the play removes it)",
+        ["CreatureCmd.LoseBlock"] = "StripBlockAction (the target's block)",
         ["PowerCmd.Apply"] = "ApplyPowerAction (or FocusAction) to whom its second argument names, its amount its third; a new copy aimed at a player as the code sets its aim on what it gave (decision #322)",
         ["PowerCmd.ModifyAmount"] = "ModifyAimedPowerAction: the holder's copy of a power aimed at a player, found as its code finds it (decision #322), by its offset; any other instance unknown where it runs",
-        ["PowerCmd.Remove"] = "the target's Artifact, folded into StripBlockAction; a power of the card's owner taken off them (RemoveOwnPowerAction)",
+        ["PowerCmd.Remove"] = "a power of the card's target taken off it (RemoveTargetPowerAction: Expose's Artifact), or of the card's owner (RemoveOwnPowerAction)",
         ["CardPileCmd.Draw"] = "CardEventAction(Drawn), or a teammate's draws, its count its own argument",
         ["CardPileCmd.DrawWithoutBlockingOnOtherPlayers"] = "the same as Draw, for each player its loop goes over",
         ["CardPileCmd.Add"] = "TakeToHandAction into your hand, TakeFromHandAction back onto your draw pile or with your whole hand",
@@ -497,10 +497,10 @@ public static partial class SimAdapter
             case ("CreatureCmd", "Stun"):
                 return (new List<SimAction> { new StunTargetAction() }, null);
             case ("CreatureCmd", "LoseBlock"):
-                return (new List<SimAction> { new StripBlockAction(RemoveArtifact: play.Program.Commands.Any(other => RemovesTargetsArtifact(other, play.Program))) }, null);
-            // The target's Artifact after its block (Expose): folded into the strip above.
-            case ("PowerCmd", "Remove") when RemovesTargetsArtifact(command, play.Program):
-                return none;
+                return (new List<SimAction> { new StripBlockAction() }, null);
+            // A power of the card's target taken off (Expose's Artifact after its block: decision #557), its AfterRemoved told.
+            case ("PowerCmd", "Remove") when RemovesTargetsPower(command):
+                return (new List<SimAction> { new RemoveTargetPowerAction(PowerId.Of(command.Command.GenericArguments[0])) }, null);
             // A power of the card's owner taken off (Rain Shot's Aim and Quietus after its shot), its AfterRemoved told.
             case ("PowerCmd", "Remove"):
                 return (new List<SimAction> { new RemoveOwnPowerAction(PowerId.Of(command.Command.GenericArguments[0])) }, null);
@@ -606,7 +606,7 @@ public static partial class SimAdapter
         ["CreatureCmd.Stun"] = "a creature other than the card's target stunned: not followed",
         ["CreatureCmd.LoseBlock"] = "block taken from a creature other than the card's target: not followed",
         ["PlayerCmd.GainStars"] = "stars gained by a player other than the card's owner or its target's player: not followed",
-        ["PowerCmd.Remove"] = "a power taken off a creature other than the card's owner (bar the target's Artifact with its block): not followed",
+        ["PowerCmd.Remove"] = "a power taken off a creature other than the card's owner or its target: not followed",
         ["DamageCmd.Attack"] = "an attack aimed at a creature its code picks by an order other than the enemy you can hit with the least HP: not followed",
     };
 
@@ -627,7 +627,7 @@ public static partial class SimAdapter
             "ArrowCmd.GainArrowSlot" => IsOwnerPlayer(ValueAt(command, 0)),
             "CardCmd.ApplyKeyword" or "CardCmd.ApplySingleTurnSly" or "CardCmd.ApplySingleTurnRetain" => KeywordGivenOf(command, program) != null,
             "PlayerCmd.GainStars" => Argument(command, 1) is "Owner" or "cardPlay.Target.Player",
-            "PowerCmd.Remove" => RemovesTargetsArtifact(command, program) || command.Command.GenericArguments.Count == 1 && IsYou(ValueAt(command, 0)),
+            "PowerCmd.Remove" => RemovesTargetsPower(command) || command.Command.GenericArguments.Count == 1 && IsYou(ValueAt(command, 0)),
             // Its Targeting's creature: one its code picks by an order is read only as the least-HP enemy (SimPlay.Target.LeastHp).
             "DamageCmd.Attack" => command.TargetValue is not { } aimedAt || !PicksByOrder(aimedAt) || IsLeastHpEnemy(aimedAt),
             _ => true,
@@ -1030,10 +1030,9 @@ public static partial class SimAdapter
         return power != null && question != null ? (PowerId.Of(power), question) : null;
     }
 
-    /// <summary>PowerCmd.Remove&lt;ArtifactPower&gt; of the card's target, in a play that takes the target's block (Expose): StripBlockAction's.</summary>
-    private static bool RemovesTargetsArtifact(CommandStep command, ModelProgram program) =>
-        command.Command is { DeclaringType: "PowerCmd", Name: "Remove", GenericArguments: [nameof(ArtifactPower)] } && Argument(command, 0) == "cardPlay.Target"
-        && program.Commands.Any(other => other.Command is { DeclaringType: "CreatureCmd", Name: "LoseBlock" } && Argument(other, 1) == "cardPlay.Target");
+    /// <summary>PowerCmd.Remove&lt;T&gt; of the card's target (Expose's Artifact): RemoveTargetPowerAction, whatever the power (decision #557).</summary>
+    private static bool RemovesTargetsPower(CommandStep command) =>
+        command.Command is { DeclaringType: "PowerCmd", Name: "Remove", GenericArguments.Count: 1 } && Argument(command, 0) == "cardPlay.Target";
 
     /// <summary>
     /// PotionCmd.TryToProcure (decision #362): ProcurePotionAction for a potion of the card's owner's (its player argument the owner) that can't be a Fairy in

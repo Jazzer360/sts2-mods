@@ -2100,7 +2100,11 @@ public static partial class SimEngine
             case DislodgeAllAction: RunDislodgeAll(branches); break;
             case DamageAction damageAction: RunDamage(branches, damageAction); break;
             case ExecuteAction ex: RunExecute(branches, ex); break;
-            case StripBlockAction stripBlockAction: branches.Do(branch => StripBlock(branch, stripBlockAction)); break;
+            case StripBlockAction: branches.Do(StripBlock); break;
+            // PowerCmd.Remove of the target's power: no guard of its own (a dead creature's goes too), nothing where it has none.
+            case RemoveTargetPowerAction removeTargetPowerAction:
+                branches.Do(branch => { if (branch.CurrentPlay?.Target is { } target && target != Who.None) RemovePower(branch, target, removeTargetPowerAction.Power); });
+                break;
             case RemoveOwnPowerAction removeOwnPowerAction: branches.Do(branch => RemovePower(branch, branch.CurrentPlay?.Owner ?? Who.You, removeOwnPowerAction.Power)); break;
             case ModelCommandAction command: branches.Each(branch => RunModelCommand(branch, command.Power, command.Method)); break;
             case KillEachAction killEachAction: branches.Each(branch => RunKillEach(branch, killEachAction)); break;
@@ -2530,7 +2534,7 @@ public static partial class SimEngine
         return true;
     }
 
-    private static void StripBlock(SimState state, StripBlockAction stripBlockAction)
+    private static void StripBlock(SimState state)
     {
         if (state.Enemy(state.CurrentPlay?.Target ?? Who.None) is not { Alive: true } enemy) return;
         if (enemy.Block > 0)
@@ -2540,7 +2544,6 @@ public static partial class SimEngine
             stripped.BlockBroken = true;
             foreach (var (model, o) in Listeners(state)) model.AfterBlockBroken(state, o, enemy.Id, state.CurrentPlay?.Owner);
         }
-        if (stripBlockAction.RemoveArtifact && PowersOf(state, enemy.Id).Has(PowerId.Artifact)) SetPowers(state, enemy.Id, PowersOf(state, enemy.Id).Without(PowerId.Artifact));
     }
 
     /// <summary>

@@ -288,15 +288,39 @@ public class HookGapTests
             }
         }
         // Every other per-class name in the adapter and the procs: a gate on a power's or relic's class by its name.
-        var gates = sources.Where(source => (source.Key.StartsWith("Sim/Adapter/", StringComparison.Ordinal) || source.Key.StartsWith("Procs/", StringComparison.Ordinal)) && source.Key != "Sim/Adapter/SimReaders.cs")
-            .SelectMany(source => Regex.Matches(source.Value, @"nameof\((\w+)\)|""(\w+)""").Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value)
-                .Where(models.ContainsKey).Select(name => (name, source.Key)))
-            .GroupBy(gate => gate.name, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal);
         var readFromCode = beta.Specs().Where(spec => spec.Unread == null).Select(spec => spec.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var group in gates)
-            lines.Add($"name gate: {group.Key} in {string.Join(", ", group.Select(gate => gate.Key).Distinct().Order(StringComparer.Ordinal))}: "
-                + (SimModels.IsHandWritten(group.Key) ? "hand-written: goes with its model" : readFromCode.Contains(group.Key) ? "read from code: a gate its reading could replace" : "not modelled from code: a gate to replace by a rule"));
+        foreach (var (name, files) in NameGates(beta, sources))
+            lines.Add($"name gate: {name} in {string.Join(", ", files)}: "
+                + (SimModels.IsHandWritten(name) ? "hand-written: goes with its model"
+                    : (readFromCode.Contains(name) ? "read from code" : "not modelled from code") + (CoverageLedger.NameGates.TryGetValue(name, out var review) ? ": reviewed: " + review : ": no review")));
         return lines;
+    }
+
+    /// <summary>Every other per-class name in the adapter and the procs (bar SimReaders' tables): a gate on a power's or relic's class by its name, with the files naming it.</summary>
+    private static List<(string Name, List<string> Files)> NameGates(BranchCode beta, Dictionary<string, string> sources)
+    {
+        var types = beta.Assembly.GetTypes();
+        var models = HookReader.Powers(types).Concat(HookReader.Relics(types)).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        return sources.Where(source => (source.Key.StartsWith("Sim/Adapter/", StringComparison.Ordinal) || source.Key.StartsWith("Procs/", StringComparison.Ordinal)) && source.Key != "Sim/Adapter/SimReaders.cs")
+            .SelectMany(source => Regex.Matches(source.Value, @"nameof\((\w+)\)|""(\w+)""").Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value)
+                .Where(models.Contains).Select(name => (name, source.Key)))
+            .GroupBy(gate => gate.name, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => (group.Key, group.Select(gate => gate.Key).Distinct().Order(StringComparer.Ordinal).ToList())).ToList();
+    }
+
+    /// <summary>
+    /// Every name gate on a class that isn't hand-written has a reviewed reason (CoverageLedger.NameGates, decision #557), and every review a gate: a new
+    /// name in the adapter or the procs is read from the class's code instead, or reviewed; a gate gone takes its review with it.
+    /// </summary>
+    [Fact]
+    public void EveryNameGateIsReviewed()
+    {
+        if (!File.Exists(BranchCode.BetaPath)) return;
+        var gates = NameGates(BranchCode.Of(BranchCode.BetaPath), ModSources()).Where(gate => !SimModels.IsHandWritten(gate.Name)).ToList();
+        var missing = gates.Where(gate => !CoverageLedger.NameGates.ContainsKey(gate.Name)).Select(gate => $"{gate.Name} in {string.Join(", ", gate.Files)}").ToList();
+        var stale = CoverageLedger.NameGates.Keys.Except(gates.Select(gate => gate.Name)).ToList();
+        Assert.True(missing.Count == 0, "A power or relic class named in the adapter or the procs with no reviewed reason (CoverageLedger.NameGates): read it from its code, or review it: " + string.Join("; ", missing));
+        Assert.True(stale.Count == 0, "A name gate's review with no gate left: take it out of CoverageLedger.NameGates: " + string.Join(", ", stale));
     }
 
     /// <summary>What would replace one class's reading: a read model's own fields and values (all its own), or more (what it reads of the game).</summary>

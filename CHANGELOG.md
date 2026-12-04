@@ -62,6 +62,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Predictions take nearly a quarter less memory where relics and powers fire often: each outcome keeps one record of what fired where it kept two copies, and adds to it rather than copying it for each thing that fires (nothing shown changes).
 - Predictions spend less time telling their outcomes apart: a tenth less on the simulator's busiest test boards, and each outcome told apart about three times faster on a board with many relics and a draw pile (nothing shown changes).
 - An enemy's move that gives a temporary Strength or Dexterity power lands its Strength or Dexterity and gives it back as its owner's turn ends, as a card's does (no move does this today, so nothing shown changes).
+- Expose taking its target's Artifact is read from the game's code as any card taking a power off its target (nothing shown changes).
 
 #### Fixed
 - An Ethereal Burn, Decay, Infection, Toxic, Wither, Regret, Bad Luck or Beckon in your hand (Sculpting Strike's pick, a Hexed one) burns you as your turn ends before its exhaust sets off Feel No Pain, Charon's Ashes or Forgotten Soul, as in the game: Incoming Damage no longer counts that block against it.

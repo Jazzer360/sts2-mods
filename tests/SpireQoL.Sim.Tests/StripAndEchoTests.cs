@@ -13,11 +13,29 @@ public class StripAndEchoTests
         var state = new SimState { Enemies = { Enemy(id: 0, hp: 30, block: 7), Enemy(id: 1, hp: 30, block: 5) } };
         state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Artifact, amount: 1);
         var after = After(state, Play(Card("Expose", SimCardType.Skill), target: 0, plays: 1,
-            new StripBlockAction(RemoveArtifact: true), new ApplyPowerAction(PowerId.Vulnerable, Amount: 2) { Debuff = true })).Single();
+            new StripBlockAction(), new RemoveTargetPowerAction(PowerId.Artifact), new ApplyPowerAction(PowerId.Vulnerable, Amount: 2) { Debuff = true })).Single();
         Assert.Equal(0, after.Enemy(id: 0)!.Block);
         Assert.Equal(5, after.Enemy(id: 1)!.Block); // only its target
         Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.Artifact));
         Assert.Equal(2, after.Enemy(id: 0)!.Powers[PowerId.Vulnerable]);
+    }
+
+    [Fact]
+    public void APowerTakenOffTheTargetIsOnlyTheTargetsAndToldItWent()
+    {
+        // PowerCmd.Remove<T>(cardPlay.Target) (decision #557): the power off the target alone, whatever its class, its AfterRemoved told; one it doesn't
+        // have is nothing. Thorns stands in for any power: the target's go, the other enemy's and yours stay.
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 30), Enemy(id: 1, hp: 30) } };
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Thorns, amount: 3).With(PowerId.Strength, amount: 2);
+        state.Enemies[1].Powers = PowerSet.Empty.With(PowerId.Thorns, amount: 4);
+        state.You.Powers = PowerSet.Empty.With(PowerId.Thorns, amount: 1);
+        var after = After(state, Play(Card("Remover", SimCardType.Skill), target: 0, plays: 1,
+            new RemoveTargetPowerAction(PowerId.Thorns), new RemoveTargetPowerAction(PowerId.Artifact))).Single();
+        Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.Thorns));
+        Assert.Equal(2, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+        Assert.Equal(4, after.Enemy(id: 1)!.Powers[PowerId.Thorns]);
+        Assert.Equal(1, after.You.Powers[PowerId.Thorns]);
+        Assert.Null(after.Unmodelled);
     }
 
     [Fact]
@@ -29,7 +47,7 @@ public class StripAndEchoTests
         state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Burrowed, amount: 1);
         state.Enemies[0].Monster = "Tunneler";
         state.Enemies[0].Hits = new List<int> { 12 };
-        var after = After(state, Play(Card("Expose", SimCardType.Skill), target: 0, plays: 1, new StripBlockAction(RemoveArtifact: true))).Single();
+        var after = After(state, Play(Card("Expose", SimCardType.Skill), target: 0, plays: 1, new StripBlockAction(), new RemoveTargetPowerAction(PowerId.Artifact))).Single();
         Assert.True(after.Enemy(id: 0)!.Stunned);
     }
 

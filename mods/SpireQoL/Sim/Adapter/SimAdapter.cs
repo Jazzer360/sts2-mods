@@ -22,13 +22,13 @@ public static partial class SimAdapter
 {
 
     /// <summary>
-    /// Your powers the simulator tracks that aren't read from their code (Juggernaut, Accelerant, Stampede, Simpleton). One read from its code (Feel No Pain,
-    /// Thorns, Flame Barrier: decision #281; Plating: decision #289) is simulated as any read model is, its amount the card's step's.
+    /// Your powers the simulator tracks that aren't read from their code (Juggernaut, Stampede, Simpleton). One read from its code (Feel No Pain,
+    /// Thorns, Flame Barrier: decision #281; Plating: decision #289) is simulated as any read model is, its amount the card's step's; one another class's
+    /// code checks for (Accelerant, which Poison's TriggerCount reads: ReadModels.CheckedByOtherCode) is kept as a power with no behaviour of its own.
     /// </summary>
     internal static readonly HashSet<string> SelfPowers = new()
     {
         nameof(JuggernautPower),
-        nameof(AccelerantPower),
         // The end-of-turn auto-plays from your hand: a play that gives one sets it off as the turn ends (SimEngine.AutoPostPlay).
         PowerId.Stampede.Name,
         PowerId.Simpleton.Name,

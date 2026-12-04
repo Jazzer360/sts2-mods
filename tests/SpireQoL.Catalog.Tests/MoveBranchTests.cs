@@ -92,6 +92,9 @@ public class MoveBranchTests
                 wrong.Add($"{key}: the rule expects [{string.Join(", ", rule.Shape)}], the code applies [{Describe(calls)}]");
             else if (calls.All(call => call.Certain))
                 wrong.Add($"{key}: every power lands on every path now; the rule isn't needed");
+            // FromCode is asked first: a move it reads never reaches its rule.
+            else if (MoveBranches.Readable(method, rule.Shape))
+                wrong.Add($"{key}: read from its code now (MoveBranches.FromCode); the rule isn't needed");
         }
         foreach (var key in MoveBranches.Reviewed.Keys.Where(key => !moves.ContainsKey(key))) wrong.Add($"{key}: reviewed, but no such move any more");
         Assert.True(wrong.Count == 0, "MoveBranches rules out of step with the game's moves (a game update?): re-read each in the decompile.\n" + string.Join("\n", wrong));

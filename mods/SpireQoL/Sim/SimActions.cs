@@ -746,10 +746,16 @@ public sealed record KillEachAction(PowerId Power, string Question) : SimAction
 public sealed record TriggerPoisonAction : SimAction;
 
 /// <summary>
-/// Expose: the play's target loses all its block (CreatureCmd.LoseBlock: AfterBlockBroken when it had some, Burrowed), then its
-/// Artifact (PowerCmd.Remove), so the Vulnerable that follows lands.
+/// Expose: the play's target loses all its block (CreatureCmd.LoseBlock: AfterBlockBroken when it had some, Burrowed). Its Artifact after it is a
+/// <see cref="RemoveTargetPowerAction"/> of its own (decision #557); an older report's RemoveArtifact is read as nothing.
 /// </summary>
-public sealed record StripBlockAction(bool RemoveArtifact) : SimAction;
+public sealed record StripBlockAction : SimAction;
+
+/// <summary>
+/// A power of the play's target taken off it (PowerCmd.Remove&lt;T&gt;(cardPlay.Target): Expose's Artifact after its block, decision #557), its
+/// AfterRemoved told (SimEngine.RemovePower). Nothing when there's no living target or it doesn't have it.
+/// </summary>
+public sealed record RemoveTargetPowerAction(PowerId Power) : SimAction;
 
 /// <summary>
 /// A power of the play's owner taken off them (PowerCmd.Remove&lt;T&gt;(Owner.Creature): Rain Shot's Aim and Quietus after its shot), its

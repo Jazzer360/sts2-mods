@@ -101,7 +101,8 @@ public class BlockBreakTabParityTests
         {
             // A Skill that strips its target's block (Expose: CreatureCmd.LoseBlock of all of it).
             play = new SimPlay { Name = "Played", HitTarget = SimPlay.Target.Single, Card = new SimCardPlay(new SimCard("Played", SimCardType.Skill) { Energy = 1 }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
-            play.Body.Add(new StripBlockAction(RemoveArtifact: random.Next(2) == 0));
+            play.Body.Add(new StripBlockAction());
+            if (random.Next(2) == 0) play.Body.Add(new RemoveTargetPowerAction(PowerId.Artifact));
         }
         else
         {
