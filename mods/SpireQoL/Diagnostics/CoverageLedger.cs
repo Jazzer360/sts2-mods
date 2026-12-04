@@ -509,7 +509,7 @@ internal static partial class CoverageLedger
         ["Stomp"] = "covered: read from its code (ReadModel, decisions #515, #524): BeforeCardPlayed takes 1 off its own cost this turn on its owner's Attack, which changes only card costs: unknown where it acts (its owner's Attack played), a cost read after it (Simpleton's, Mummified Hand's picks) unknown (SimState.CostsUnknown); AfterCardEnteredCombat's own cost as a copy that isn't a clone joins the fight reviewed (CardCoverage.CardHooksReviewed)",
         ["Void"] = "covered: read from its code (ReadModel, decision #500): AfterCardDrawn takes its Energy from its owner when it is the card drawn (card == this: the drawn profile listens as Void, SimDrawCard.Listens), a card listener after their powers' and relics' draw reactions",
         // v0.113.0
-        ["EpicRetrieval"] = "covered: AfterArrowDislodged energy when its own hit dislodges your arrow (CardEnergy.Rules: SimCardPlay.ArrowEnergy)",
+        ["EpicRetrieval"] = "covered: read from its code (ReadModel, decision #529): AfterArrowDislodged gives its owner its Energy (the copy played: EventCardVar) for each of their arrows knocked loose with it as the source (source == this: the play in progress), a card listener from its owner's piles",
         ["SpoilsMap"] = "ignore: AfterCardChangedPiles keeps its map quest and AfterCreated sets the act it marks on the map (out of combat)",
         ["WhistlingArrows"] = "covered: AfterArrowShot returns it from your discard pile when you shoot an arrow: a return tab on shots with an arrow ready and your hand size after (Procs.ReturnToHand)",
         // Listed with the turn-start and cost hooks (decision #323).

@@ -129,6 +129,7 @@ public static partial class ReadModels
         CardId.Enthralled.Name,
         PowerId.Entropy.Name,
         PowerId.Envenom.Name,
+        CardId.EpicRetrieval.Name,
         PowerId.EscapeArtist.Name,
         RelicId.ExerciseMat.Name,
         PowerId.ExplosiveArrows.Name,

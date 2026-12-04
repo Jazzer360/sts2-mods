@@ -679,6 +679,12 @@ public enum HookFact
     /// enchantment's), 0 for a model's hook's (the game's hooks pass null).
     /// </summary>
     PowerCardSource,
+    /// <summary>
+    /// A card's own value (its DynamicVars, by its key in Of) in a step of its own hook that acts only where the event's card is this one
+    /// (EventIsThisCard, decision #529: Epic Retrieval's Energy where its own hit knocked the arrow loose): that copy's, as the event's card has it
+    /// (SimCard.Vars: the play in progress's card for an arrow knocked loose), so an upgraded copy gives its own.
+    /// </summary>
+    EventCardVar,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>

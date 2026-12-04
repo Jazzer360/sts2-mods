@@ -388,14 +388,14 @@ public static class HookReader
     }
 
     /// <summary>
-    /// The hooks the engine runs a read card's program on, as a listener from its owner's piles (decision #500): a card event's (AfterCardDrawn: Void's) and the
-    /// side's turn end's (BeforeSideTurnEnd: Regret's), the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
+    /// The hooks the engine runs a read card's program on, as a listener from its owner's piles (decision #500): a card event's (AfterCardDrawn: Void's; AfterArrowDislodged:
+    /// Epic Retrieval's, decision #529) and the side's turn end's (BeforeSideTurnEnd: Regret's), the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
     /// hooks are followed by an engine rule of their own: Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Make It So's return to your hand,
     /// Procs.ReturnToHand; Howl from Beyond's auto-play as the turn ends, which a read program run beside it would count twice) or unknown where it acts
     /// (decision #515). A ShouldPlay, which the engine asks of every listener, is run where its answer reads without its copy's own facts (decision #524:
     /// Translation.CardAnswer).
     /// </summary>
-    internal static readonly IReadOnlySet<string> CardListens = new HashSet<string>(StringComparer.Ordinal) { "AfterCardDrawn", "BeforeSideTurnEnd" };
+    internal static readonly IReadOnlySet<string> CardListens = new HashSet<string>(StringComparer.Ordinal) { "AfterCardDrawn", "AfterArrowDislodged", "BeforeSideTurnEnd" };
 
     /// <summary>
     /// A card's own hooks read (decision #500): each of its hooks (CardHooks) read as a power's are, `this` a card of its class in its owner's piles; a hook the
@@ -457,7 +457,7 @@ public static class HookReader
         // Whether it acts there at all isn't read (its HasTurnEndInHandEffect isn't a constant: decision #510), where it has something to do there.
         else if (acts == null && TurnEndInHandOf(type) != null)
             readings.Add(new HookReading(ActsInHandReading, "gap: whether it acts in its owner's hand as the turn ends (its HasTurnEndInHandEffect) isn't a constant") { Capability = ReaderCapability.NotRead });
-        var spec = new ModelSpec(type.Name, ModelKind.Card, programs) { Commands = commands.Count > 0 ? commands : null };
+        var spec = new ModelSpec(type.Name, ModelKind.Card, programs.Select(EventCardValues).ToList()) { Commands = commands.Count > 0 ? commands : null };
         if (spec.Values().OfType<HookVar>().FirstOrDefault() is { } own && !reader.CannotBeUpgraded())
             readings.Add(new HookReading("(its values)", $"gap: its own {own.Key}, which an upgrade of a copy can change") { Capability = ReaderCapability.OwnData });
         // A copy's own facts (its pile, its own fields: decision #503) are followed only for a copy in its owner's hand of a class that acts there as the turn
@@ -473,6 +473,28 @@ public static class HookReader
     }
 
 
+
+    /// <summary>
+    /// A card's own values in a step that acts only where the event's card is this one (decision #529): that copy's (HookFact.EventCardVar), not its class's,
+    /// so an upgraded copy gives its own. Only in a hook whose event's card the engine carries with its values: AfterArrowDislodged's source, the play in
+    /// progress (Epic Retrieval's Energy). Elsewhere a value stays its class's, a gap where a copy can be upgraded.
+    /// </summary>
+    private static HookProgram EventCardValues(HookProgram program)
+    {
+        if (program.Hook != HookName.AfterArrowDislodged) return program;
+        static bool Requires(HookValue? when) => when switch
+        {
+            HookFactValue { Fact: HookFact.EventIsThisCard } => true,
+            HookTest test => Requires(test.Test),
+            HookMath { Operation: HookOperation.And } both => Requires(both.Left) || Requires(both.Right),
+            _ => false,
+        };
+        HookStep Own(HookStep step) => Requires(step.When)
+            ? Mapped(new HookProgram(program.Hook, new[] { step with { When = null } }), value => value is HookVar own ? new HookFactValue(HookFact.EventCardVar) { Of = own.Key } : null)
+                .Steps[0] with { When = step.When }
+            : step;
+        return program with { Steps = program.Steps.Select(Own).ToList() };
+    }
 
     /// <summary>A card hook's review (CardCoverage.CardHooksReviewed), by its class and hook.</summary>
     public static string CardHookKey(string card, string hook) => card + "." + hook;
@@ -4656,8 +4678,10 @@ public static class HookReader
                 return compare.Op == Comparison.Equal ? isThis : Not(isThis);
             }
             // A card's own hook (decision #500): the event's card is this card (Void's AfterCardDrawn: card == this), one of its class in its owner's piles.
+            // So too the card whose hit or play knocked an arrow loose (AfterArrowDislodged's source == this: Epic Retrieval's, decision #529).
             if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card
-                && (IsEventCard(compare.Left) && compare.Right is NamedValue { Name: "this" } || IsEventCard(compare.Right) && compare.Left is NamedValue { Name: "this" }))
+                && ((IsEventCard(compare.Left) || IsDislodgeSource(compare.Left)) && compare.Right is NamedValue { Name: "this" }
+                    || (IsEventCard(compare.Right) || IsDislodgeSource(compare.Right)) && compare.Left is NamedValue { Name: "this" }))
             {
                 HookValue isThisCard = new HookFactValue(HookFact.EventIsThisCard);
                 return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
@@ -6110,11 +6134,22 @@ public static class HookReader
         private string? HookCardParameter() =>
             _type.GetMethods(Declared).FirstOrDefault(method => method.Name == _hook)?.GetParameters().FirstOrDefault(parameter => parameter.ParameterType.Name == "CardModel")?.Name;
 
-        /// <summary>An arrow's owner (arrow.owner: its player), or that player's creature (arrow.owner.Creature).</summary>
+        /// <summary>
+        /// An arrow's owner (arrow.owner: its player), or that player's creature (arrow.owner.Creature); in AfterArrowDislodged, the applier of the copy of
+        /// Impaled it was in (power.Applier: Epic Retrieval's), the creature of the player whose arrows that copy holds (ArrowCmd.ShootArrowAtTarget adds an
+        /// arrow only to its owner's copy).
+        /// </summary>
         private bool IsArrowOwner(ProgramValue value) =>
             value is QueryValue { Name: "owner", Of: { } first } && IsImpaledsFirstArrow(first) ||
             value is QueryValue { Name: "owner", Of: ParameterValue { Name: "arrow" } or NamedValue { Name: "arrow" } }
-            || value is QueryValue { Type: "Player", Name: "Creature", Of: { } player } && IsArrowOwner(player);
+            || value is QueryValue { Type: "Player", Name: "Creature", Of: { } player } && IsArrowOwner(player)
+            || _hook == "AfterArrowDislodged" && value is QueryValue { Name: "Applier", Of: ParameterValue { Name: "power" } or NamedValue { Name: "power" } };
+
+        /// <summary>
+        /// The card that knocked an arrow loose (AfterArrowDislodged's source: the hit's card, a shot's, Recall's own, or a killing blow's), which the engine
+        /// raises the hook in, as the play in progress (decision #529).
+        /// </summary>
+        private bool IsDislodgeSource(ProgramValue value) => _hook == "AfterArrowDislodged" && value is ParameterValue { Name: "source" } or NamedValue { Name: "source" };
 
         /// <summary>The player a card event happened to, as its hook names it: a made card's creator, the player who shuffled or spent stars.</summary>
         private static bool IsCreator(ProgramValue value) =>

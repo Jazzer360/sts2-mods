@@ -176,12 +176,6 @@ public sealed record OutcomeRule(bool Harmful, Func<SimOutcome, bool> SetOff, Fu
 /// <summary>One card play as the hooks see it (the game's CardPlay): the card, its target, and which play of how many.</summary>
 public sealed record SimCardPlay(SimCard Card, int Owner, [property: JsonConverter(typeof(CreatureIdJson))] int Target, int PlayIndex, int PlayCount, bool AutoPlay)
 {
-    /// <summary>
-    /// Epic Retrieval (AfterArrowDislodged, source this card): energy for each arrow of its player's knocked loose during the play
-    /// (decision #117).
-    /// </summary>
-    public int ArrowEnergy { get; init; }
-
     /// <summary>What this play is the first of this turn among its player's plays, set as it starts (SimKeys.FirstThisTurn's bits).</summary>
     public int FirstThisTurn { get; init; }
 

@@ -15986,6 +15986,46 @@
     "HelpsOwner": false
   },
   {
+    "Name": "EpicRetrieval",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "AfterArrowDislodged",
+        "Steps": [
+          {
+            "$kind": "GainEnergyStep",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "EventCardVar",
+              "Of": "Energy"
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterArrowDislodged\u003Ed__8.MoveNext:0027",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterArrowDislodged\u003Ed__8.MoveNext:0035",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsThisCard"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "EscapeArtistPower",
     "Kind": "Power",
     "Hooks": [

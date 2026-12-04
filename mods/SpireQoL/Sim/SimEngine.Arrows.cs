@@ -294,11 +294,9 @@ public static partial class SimEngine
         foreach (var (cardEvent, player, source, count) in pending)
         {
             var tally = source != null && SimModels.Get(source) is { } model ? TallyFor(model.Name, model.Tab, cardEvent, player) : null;
+            // An arrow knocked loose is heard with the play in progress as its source (Epic Retrieval's energy, read from its code as a card listener:
+            // decision #529).
             states = Then(states.ToList(), branch => ProcCardEvent(branch, cardEvent, count, player, indirect: false, tally));
-            // Epic Retrieval: its own energy for each of its player's arrows its play knocks loose (the game passes the card as the source).
-            if (cardEvent == CardEvent.ArrowDislodged)
-                states = Then(states.ToList(), branch => branch.CurrentPlay is { ArrowEnergy: > 0 } play && play.Owner == player
-                    ? ProcCardEvent(branch, CardEvent.EnergyGained, play.ArrowEnergy * count, player, indirect: false) : new[] { branch });
         }
         return Then(states.ToList(), DrainPending);
     }

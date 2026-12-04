@@ -275,9 +275,11 @@ public sealed class ReadModel : SimModel
 
     /// <summary>
     /// A card's hook asks whether a card event's card is this one (HookFact.EventIsThisCard: Void's energy as it's drawn), so a drawn profile names the class it
-    /// listens as (SimDrawCard.Listens); a card whose hooks never ask (one unknown where it acts: decision #515) keeps its profile with its like.
+    /// listens as (SimDrawCard.Listens); a card whose hooks never ask (one unknown where it acts: decision #515) keeps its profile with its like. An arrow knocked
+    /// loose asks the play in progress's card (decision #529: Epic Retrieval's), not a drawn one: that hook's ask splits no profile.
     /// </summary>
-    public bool AsksItsCard => _asksItsCard ??= Spec.Values().Any(value => value is HookFactValue { Fact: HookFact.EventIsThisCard });
+    public bool AsksItsCard => _asksItsCard ??= (Spec with { Hooks = Spec.Hooks.Where(program => program.Hook != HookName.AfterArrowDislodged).ToList() })
+        .Values().Any(value => value is HookFactValue { Fact: HookFact.EventIsThisCard });
 
     private bool? _asksItsCard;
 
@@ -3510,9 +3512,13 @@ public sealed class ReadModel : SimModel
             {
                 // A card's own hook (decision #500): the card drawn is of its class (the drawn profile's: SimDrawCard.Listens, read where a card of a listening
                 // class is), drawn by its owner, whose piles hold it. One listener per class answers for every copy, as each copy's own test holds for one.
+                // An arrow knocked loose (decision #529: Epic Retrieval's source == this): the card whose hit, shot or play knocked it loose, the play in
+                // progress the engine raises the hook in (SimEngine.DrainPending), a card of its class played by its owner. The arrow's owner is its own
+                // test (power.Applier: EventIsOwners).
                 var own = Name;
                 return (in HookArgs args) =>
                 {
+                    if (args.Event == CardEvent.ArrowDislodged) return args.Play is { } play && play.Owner == args.Owner && play.Card.Name == own ? 1m : 0m;
                     if (args.Player != args.Owner) return 0m;
                     if (args.Event != CardEvent.Drawn)
                     {
@@ -3568,6 +3574,19 @@ public sealed class ReadModel : SimModel
             {
                 var key = named ?? throw new InvalidOperationException($"{Name}: a card value with no key");
                 return (in HookArgs args) => (args.Damage?.Card ?? args.Block?.Card)?.Vars.TryGetValue(key, out var cardValue) == true ? cardValue : 0m;
+            }
+            // Its own value where the event's card is this one (decision #529): that copy's, an arrow knocked loose's the play in progress's card (the
+            // reader maps it only there: HookReader.EventCardValues). A card that doesn't carry it leaves the simulation unknown, never a silent 0.
+            case HookFact.EventCardVar:
+            {
+                var key = named ?? throw new InvalidOperationException($"{Name}: a card value with no key");
+                var own = Name;
+                return (in HookArgs args) =>
+                {
+                    if (args.Event == CardEvent.ArrowDislodged && args.Play?.Card.Vars.TryGetValue(key, out var cardValue) == true) return cardValue;
+                    args.State.Unmodelled ??= $"{own}'s own {key} as the card it acts for has it, which the simulator doesn't carry there";
+                    return 0m;
+                };
             }
             case HookFact.CardIsOwners: return (in HookArgs args) => (args.Damage?.Play ?? args.Block?.Play)?.Owner == args.Owner ? 1m : 0m;
             // The side whose turn ends is the players' as your turn ends (a living player takes part), the enemies' as theirs does (a living enemy:

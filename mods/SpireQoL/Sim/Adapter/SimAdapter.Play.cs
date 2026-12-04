@@ -83,8 +83,6 @@ public static partial class SimAdapter
         // On any later play, the simulator's own replays (Echo Form's, decided as the play starts) too.
         if (PlayGrowth.Of(card).Unmodelled is { } growthUnknown) play.Body.Add(new FirstPlayOnly(Array.Empty<SimAction>()) { LaterPlays = new SimAction[] { new NotModelledAction(growthUnknown) } });
         if (DrawnCardReaderOf(card.GetType()) is { } reader) UseDrawnCard(play, reader);
-        // The card's energy from its own hooks during the play (Epic Retrieval's for each arrow it knocks loose: CardEnergy.Rules).
-        CardEnergy.AddHookEnergy(play, card);
         AddCardEvents(play, card);
         // What it turns into once its last play is over (Mourning Blow's Sadness).
         play.After.AddRange(MadeAfterPlay(card));

@@ -82,28 +82,58 @@ public class CardEnergyTests
         Assert.True(TearsCrossed(withOne, doubled));
     }
 
+    /// <summary>An Epic Retrieval of <paramref name="owner"/>'s as the adapter reads its play: its own Energy among its values (SimCard.Vars), its hit at enemy 0.</summary>
+    private static SimScript EpicRetrieval(int owner = Who.You, bool upgraded = false) => new()
+    {
+        Name = "EpicRetrieval",
+        Actions =
+        {
+            new CardEventAction(CardEvent.EnergySpent, Count: 2) { Player = owner },
+            new CardPlayAction(new SimCardPlay(new SimCard(CardId.EpicRetrieval.Name, SimCardType.Attack) { Energy = 2, Upgraded = upgraded, Vars = new Dictionary<string, decimal> { ["Energy"] = upgraded ? 4 : 3 } },
+                owner, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false), new SimAction[] { Attack(baseDamage: 9) }),
+        },
+    };
+
     [Fact]
     public void EpicRetrievalGainsPerArrowItsPlayKnocksLoose()
     {
-        // Two of your arrows in an enemy it kills: both come loose (ImpaledPower.AfterDeath), 3 energy each.
-        // The fight goes on: the last enemy's death would end it, and its energy with it (decision #301).
+        // Read from its code as a card listener (decision #529): AfterArrowDislodged, power.Applier == base.Owner.Creature && source == this, its Energy.
+        // Two of your arrows in an enemy it kills: both come loose (ImpaledPower.AfterDeath), 3 energy each. The fight goes on: the last enemy's death
+        // would end it, and its energy with it (decision #301).
         var state = WithBystander(State(hp: 5, energy: 2));
+        state.You.Cards = state.You.Cards.With(CardId.EpicRetrieval, amount: 1);
         ScriptBuilder.Impale(state, enemyId: 0, applier: Who.You, arrows: 2, hitCounter: 3);
-        var card = new SimCard("EpicRetrieval", SimCardType.Attack) { Energy = 2 };
-        var script = new SimScript
-        {
-            Name = card.Name,
-            Actions =
-            {
-                new CardEventAction(CardEvent.EnergySpent, Count: 2),
-                new CardPlayAction(new SimCardPlay(card, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false) { ArrowEnergy = 3 }, new SimAction[] { Attack(baseDamage: 9) }),
-            },
-        };
-        var after = One(state, script);
+        var after = One(state, EpicRetrieval());
         Assert.Equal(2, after.You.Arrows);
         Assert.Equal(6, after.You.Energy);
-        // Another card knocking them loose gives nothing.
+        Assert.Null(after.Unmodelled);
+        // An upgraded copy gives its own Energy (the copy played, not its class's).
+        Assert.Equal(8, One(state, EpicRetrieval(upgraded: true)).You.Energy);
+        // Another card knocking them loose gives nothing, though an Epic Retrieval is in your piles.
         var other = One(state, Spending(new SimCard("Strike", SimCardType.Attack) { Energy = 2 }, cost: 2, Attack(baseDamage: 9)));
         Assert.Equal(0, other.You.Energy);
+        // Its hit knocking none loose gives nothing.
+        var none = WithBystander(State(hp: 50, energy: 2));
+        none.You.Cards = none.You.Cards.With(CardId.EpicRetrieval, amount: 1);
+        Assert.Equal(0, One(none, EpicRetrieval()).You.Energy);
+    }
+
+    [Fact]
+    public void EpicRetrievalGainsOnlyForItsOwnersArrows()
+    {
+        // A teammate's arrows its kill knocks loose (ImpaledPower.AfterDeath dislodges every copy's): the applier isn't its owner, so nothing for yours,
+        // and nothing for the teammate (the source isn't their card).
+        var state = WithBystander(State(hp: 5, energy: 2));
+        state.You.Cards = state.You.Cards.With(CardId.EpicRetrieval, amount: 1);
+        state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60, HandCount = 4, Energy = 3, Cards = CardSet.Empty.With(CardId.EpicRetrieval, amount: 1) });
+        ScriptBuilder.Impale(state, enemyId: 0, applier: Who.Teammate(teammateIndex: 0), arrows: 2, hitCounter: 3);
+        var after = One(state, EpicRetrieval());
+        Assert.Equal(0, after.You.Energy);
+        Assert.Equal(3, after.Teammates[0].Energy);
+        Assert.Equal(2, after.Teammates[0].Arrows);
+        // The teammate's own Epic Retrieval knocking their arrows loose gives them its Energy for each.
+        var theirs = One(state, EpicRetrieval(owner: Who.Teammate(teammateIndex: 0)));
+        Assert.Equal(7, theirs.Teammates[0].Energy);
+        Assert.Equal(2, theirs.You.Energy);
     }
 }

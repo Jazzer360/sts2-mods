@@ -10,7 +10,9 @@ namespace SpireQoL.Sim;
 /// <summary>
 /// A card's own energy (decision #117): every PlayerCmd.GainEnergy its code makes, read from its compiled code. A gain in its OnPlay is a
 /// step of its program, translated with the rest of the play (decision #193: SimAdapter.EnergyFrom, its amount, its player and its condition
-/// its own); <see cref="Rules"/> covers a gain in a hook of the card's own, and <see cref="Reviewed"/> says why a gain isn't simulated. The
+/// its own); a gain in a hook of the card's own is a step of its class read from its code where the engine runs that hook for a card (decision #529:
+/// Epic Retrieval's AfterArrowDislodged), <see cref="Rules"/> covers one the engine follows by a rule of its own, and <see cref="Reviewed"/> says why a
+/// gain isn't simulated. The
 /// catalog scan (CardEnergyTests) holds every card in the installed game that gains energy outside its OnPlay to one of the two, so a new card
 /// can't gain energy the simulator doesn't count (the Pael's Tears tab and the energy check after each play depend on it).
 /// </summary>
@@ -25,7 +27,6 @@ internal static class CardEnergy
     /// </summary>
     internal static readonly Dictionary<string, string> Rules = new()
     {
-        [nameof(EpicRetrieval)] = "per arrow of yours its play knocks loose (AfterArrowDislodged, source this card): SimCardPlay.ArrowEnergy",
         [nameof(DrumOfBattle)] = "when it's exhausted (its own AfterCardExhausted, WhenExhausted): from your hand by another play (ExhaustFromHandAction), or its own exhaust (Corruption)",
     };
 
@@ -77,12 +78,4 @@ internal static class CardEnergy
     internal static bool IsPlain(Type cardType) =>
         CallsOf(cardType) is [{ Method: "OnPlay", Certain: true, ToOwner: true, FromEnergyVar: true }];
 
-    /// <summary>
-    /// The energy the card gives from its own hooks during its play (Rules): Epic Retrieval's for each arrow of yours its play knocks loose
-    /// (SimCardPlay.ArrowEnergy). Every gain in its OnPlay is a step of its program (SimAdapter.EnergyFrom).
-    /// </summary>
-    internal static void AddHookEnergy(SimPlay play, CardModel card)
-    {
-        if (play.Card == null || !CallsOf(card.GetType()).Any(call => call.Method == "AfterArrowDislodged")) return;
-        play.Card = play.Card with { ArrowEnergy = Sts2State.Var(card, "Energy") };
-    }}
+}

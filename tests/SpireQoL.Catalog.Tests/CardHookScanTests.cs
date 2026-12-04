@@ -51,9 +51,10 @@ public class CardHookScanTests(ITestOutputHelper output)
             .Select(key => $"{key}: {statuses.GetValueOrDefault(key) ?? "no such card hook"}").ToList();
         Assert.True(stale.Count == 0, "Reviewed, but not a card hook the engine doesn't run:\n" + string.Join("\n", stale));
         // The scan sees what it looks for: Void's run, Drum of Battle's reviewed, Midnight's unknown where it acts. Enthralled's ShouldPlay is run (decision
-        // #524: true wherever an auto-play asks it).
+        // #524: true wherever an auto-play asks it), and Epic Retrieval's AfterArrowDislodged on beta (decision #529: main has no Epic Retrieval).
         Assert.Equal("run", statuses["Void.AfterCardDrawn"]);
         Assert.Equal("run", statuses["Enthralled.ShouldPlay"]);
+        if (branch == "beta") Assert.Equal("run", statuses["EpicRetrieval.AfterArrowDislodged"]);
         Assert.Equal("reviewed", statuses["DrumOfBattle.AfterCardExhausted"]);
         Assert.Equal("unknown where it acts", statuses["Midnight.AfterCardExhausted"]);
     }

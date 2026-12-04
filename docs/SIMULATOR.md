@@ -77,7 +77,9 @@ Non-goals:
   - Cards with a model: Void (its `AfterCardDrawn` loses energy after your powers' and relics' draw reactions: Automation,
     Iteration, Pagestorm; read from its code: decision #501) and Regret (its `BeforeSideTurnEnd` counts the hand before the Ethereal cards exhaust,
     onto each copy in hand; its `OnTurnEndInHand` deals that copy's count: read from its code, decision #503, each copy in hand its `TurnEndCard`
-    with its own fields, `HookFact.CopyInHand` and `OwnPileCount`, the command run by `SimEngine.CardsActInHand`). A card class is read from its code
+    with its own fields, `HookFact.CopyInHand` and `OwnPileCount`, the command run by `SimEngine.CardsActInHand`) and Epic Retrieval (its
+    `AfterArrowDislodged` gives its owner its Energy for each of their arrows its own hit or kill knocks loose: read from its code, decision #529,
+    `source == this` the play in progress's card, its Energy that copy's own: `HookFact.EventCardVar`). A card class is read from its code
     as one (decision #500: `ModelKind.Card`, `HookReader.ReadCard`) where the engine runs that hook for a card (`HookReader.CardListens`): `card == this`
     the event's card of its class and its owner's (`HookFact.EventIsThisCard`, the drawn profile's `SimDrawCard.Listens`). A card whose code overrides
     no hook (Bad Luck, Beckon, Burn, Decay, Infection, Toxic, Wither: their `OnTurnEndInHand` only, read from their code, decisions #505, #506) is
@@ -90,7 +92,7 @@ Non-goals:
     that change no hit this turn: each read as a program, its coverage ledger entry held to what its code does (`MonsterHookTests`,
     decision #195).
   - Card hooks kept elsewhere, in the game's order: Drum of Battle's energy on its exhaust (after the exhaust's listeners;
-    a play exhausting several cards runs every exhaust's listeners first, the game each card's in turn), Epic Retrieval's energy on a dislodged arrow (`SimCardPlay.ArrowEnergy`, after Yah), Howl from Beyond and
+    a play exhausting several cards runs every exhaust's listeners first, the game each card's in turn), Howl from Beyond and
     I Am Invincible at the auto-play phase (after Stampede and Simpleton), the enchantments' `AfterCardPlayed` (`PlayGrowth`,
     only their own card's later plays).
 - **A card play** (`CardModel.OnPlayWrapper`): result location; play count (`ModifyCardPlayCount`); then for each play:

@@ -45,6 +45,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Accuracy, Fasten, Strike Dummy, Fake Strike Dummy and Vitruvian Minion are read from the game's code: the damage and block they add are as before.
 - A card's own hooks can be read from the game's code, as powers' and relics' are. Bread's and Amnesia's energy loss as your turn starts is read from the game's code too (nothing shown changes: Intent Forecast doesn't follow energy).
 - Void is read from the game's code: the energy it takes as it's drawn is as before.
+- Epic Retrieval is read from the game's code: the energy it gives for each of your arrows its hit knocks loose is as before, an upgraded one's its own.
 - Regret is read from the game's code: each one in your hand counts your hand as your turn ends and costs you that much HP, as before.
 - Bad Luck and Beckon are read from the game's code: the HP each one in your hand costs you as your turn ends is as before.
 - Burn, Decay, Infection, Toxic and Wither are read from the game's code: the damage each one in your hand deals you as your turn ends is as before, a Wither Aeonglass made stronger its own.

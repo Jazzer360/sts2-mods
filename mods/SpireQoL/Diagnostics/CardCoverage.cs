@@ -156,7 +156,6 @@ internal static class CardCoverage
         // AfterAutoPrePlayPhaseEnteredEarly (in its owner's exhaust pile): CardCmd.AutoPlay(this).
         ["Bombardment.AfterAutoPrePlayPhaseEnteredEarly"] = "plays itself from its owner's exhaust pile as their next turn starts: only a projection runs that, and a projection follows no HP, card or pile (decision #304)",
         ["DrumOfBattle.AfterCardExhausted"] = "its energy as it's exhausted: the engine's own rule (CardEnergy.Rules: WhenExhausted, from your hand by another play or its own exhaust under Corruption)",
-        ["EpicRetrieval.AfterArrowDislodged"] = "its energy for each arrow of yours its own hit knocks loose: the engine's own rule (CardEnergy.Rules: SimCardPlay.ArrowEnergy)",
         ["HowlFromBeyond.AfterAutoPostPlayPhaseEntered"] = "each copy in its owner's exhaust pile plays itself as their turn ends: the engine's own rule (SimPlayer.ExhaustAutoPlays, SimEngine.AutoPostPlay)",
         ["IAmInvincible.AfterAutoPostPlayPhaseEntered"] = "plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile)",
         ["MakeItSo.AfterCardPlayedLate"] = "back to your hand on every third Skill of yours this turn: the engine's own rule (Procs.ReturnToHand: its return tab and your hand size after)",

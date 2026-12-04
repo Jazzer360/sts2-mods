@@ -6,7 +6,7 @@ namespace SpireQoL.Catalog.Tests;
 
 /// <summary>
 /// A card's own energy (decision #117): the reading of every PlayerCmd.GainEnergy in a card's code, and the scan that every card in
-/// the installed game that gains energy is read plainly, has a rule (CardEnergy.Rules) or a reviewed reason, so the simulator never
+/// the installed game that gains energy is read plainly, read from its class's code (decision #529), has a rule (CardEnergy.Rules) or a reviewed reason, so the simulator never
 /// misses energy a card gives back (the Pael's Tears tab and the energy check after each play depend on it).
 /// </summary>
 public class CardEnergyTests
@@ -58,10 +58,13 @@ public class CardEnergyTests
     {
         // A gain in OnPlay or a helper it calls (Mad Science's ExecuteRider) is a step of the card's program, translated for every card
         // (decision #193: SimAdapter.EnergyFrom; the step scan holds every command step to a translation). A gain in a hook of the card's own
-        // (After..., Before...) isn't its play: a rule or a reviewed reason.
+        // (After..., Before...) isn't its play: a step of its class read from its code (decision #529: a GainEnergyStep of a card listener, Epic
+        // Retrieval's), a rule or a reviewed reason.
+        var read = InstalledCode.Specs.Where(spec => spec.Kind == ModelKind.Card && spec.Unread == null && spec.Steps().OfType<GainEnergyStep>().Any()).Select(spec => spec.Name).ToHashSet(StringComparer.Ordinal);
+        if (InstalledCode.Specs.Any(spec => spec.Name == "EpicRetrieval")) Assert.Contains("EpicRetrieval", read);
         var missing = CardTypes()
             .Where(type => CardEnergy.CallsOf(type).Any(call => call.Method.StartsWith("After", StringComparison.Ordinal) || call.Method.StartsWith("Before", StringComparison.Ordinal)))
-            .Where(type => !CardEnergy.Rules.ContainsKey(type.Name) && !CardEnergy.Reviewed.ContainsKey(type.Name))
+            .Where(type => !CardEnergy.Rules.ContainsKey(type.Name) && !CardEnergy.Reviewed.ContainsKey(type.Name) && !read.Contains(type.Name))
             .Select(type => $"{type.Name}: {string.Join("; ", CardEnergy.CallsOf(type))}")
             .ToList();
         Assert.True(missing.Count == 0, "Cards that gain energy with no rule or reviewed reason (CardEnergy):\n" + string.Join("\n", missing));
