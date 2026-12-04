@@ -82,6 +82,79 @@ public sealed class NamedSet<TName> where TName : IEquatable<TName>
     /// <summary>The set with <paramref name="delta"/> added to the amount (added if new).</summary>
     public NamedSet<TName> Add(TName name, int delta) => delta == 0 && Has(name) ? this : With(name, this[name] + delta);
 
+    /// <summary>
+    /// The set with <paramref name="times"/> added to the amount and <paramref name="data"/> to the data, in one look (a play log's entry: decision #548);
+    /// added if new, at 0 and 0 too, as With adds it; this set itself when nothing changes.
+    /// </summary>
+    internal NamedSet<TName> Plus(TName name, int times, int data)
+    {
+        var index = IndexOf(name);
+        if (index < 0)
+        {
+            var more = new Entry[_items.Length + 1];
+            Array.Copy(_items, more, _items.Length);
+            more[^1] = new Entry(name, times, data);
+            return new NamedSet<TName>(more);
+        }
+        if (times == 0 && data == 0) return this;
+        var copy = (Entry[])_items.Clone();
+        var entry = copy[index];
+        copy[index] = new Entry(name, entry.Amount + times, entry.Data + data);
+        return new NamedSet<TName>(copy);
+    }
+
+    /// <summary>
+    /// Two play logs as one (SimState.MergeLog, decision #548), made in one array: <paramref name="every"/>, the entries in both, in this set's order, each
+    /// with the smaller amount and data; else this set's entries with the larger of each where the other has it too, then the other's own in its order.
+    /// This set itself where that changes nothing.
+    /// </summary>
+    internal NamedSet<TName> Merged(NamedSet<TName> other, bool every)
+    {
+        if (ReferenceEquals(this, other)) return this;
+        var others = other._items;
+        if (every)
+        {
+            var kept = 0;
+            var changed = false;
+            foreach (var entry in _items)
+            {
+                var at = other.IndexOf(entry.Name);
+                if (at < 0) { changed = true; continue; }
+                kept++;
+                if (others[at].Amount < entry.Amount || others[at].Data < entry.Data) changed = true;
+            }
+            if (!changed) return this;
+            var smaller = new Entry[kept];
+            var next = 0;
+            foreach (var entry in _items)
+            {
+                var at = other.IndexOf(entry.Name);
+                if (at < 0) continue;
+                smaller[next++] = new Entry(entry.Name, Math.Min(entry.Amount, others[at].Amount), Math.Min(entry.Data, others[at].Data));
+            }
+            return new NamedSet<TName>(smaller);
+        }
+        var added = 0;
+        var raised = false;
+        foreach (var entry in others)
+        {
+            var at = IndexOf(entry.Name);
+            if (at < 0) added++;
+            else if (entry.Amount > _items[at].Amount || entry.Data > _items[at].Data) raised = true;
+        }
+        if (added == 0 && !raised) return this;
+        var larger = new Entry[_items.Length + added];
+        Array.Copy(_items, larger, _items.Length);
+        var end = _items.Length;
+        foreach (var entry in others)
+        {
+            var at = IndexOf(entry.Name);
+            if (at < 0) larger[end++] = new Entry(entry.Name, Math.Max(entry.Amount, 0), Math.Max(entry.Data, 0)); // as against an absent one's 0
+            else larger[at] = new Entry(entry.Name, Math.Max(entry.Amount, larger[at].Amount), Math.Max(entry.Data, larger[at].Data));
+        }
+        return new NamedSet<TName>(larger);
+    }
+
     public NamedSet<TName> Without(TName name) => With(name, amount: 0, remove: true);
 
     /// <summary>

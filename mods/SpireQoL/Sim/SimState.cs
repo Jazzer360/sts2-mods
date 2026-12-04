@@ -2186,19 +2186,7 @@ public sealed class SimState
     }
 
     /// <summary>Two play logs as one: every (the smaller of each, gone when either lacks it) or any (the larger).</summary>
-    internal static NamedCounts MergeLog(NamedCounts counts, NamedCounts otherCounts, bool every)
-    {
-        if (ReferenceEquals(counts, otherCounts)) return counts;
-        var nextCounts = every ? NamedCounts.Empty : counts;
-        if (every)
-        {
-            foreach (var entry in counts.Items)
-                if (otherCounts.Has(entry.Name)) nextCounts = nextCounts.With(entry.Name, Math.Min(entry.Amount, otherCounts[entry.Name]), Math.Min(entry.Data, otherCounts.DataOf(entry.Name)));
-            return nextCounts;
-        }
-        foreach (var entry in otherCounts.Items) nextCounts = nextCounts.With(entry.Name, Math.Max(entry.Amount, counts[entry.Name]), Math.Max(entry.Data, counts.DataOf(entry.Name)));
-        return nextCounts;
-    }
+    internal static NamedCounts MergeLog(NamedCounts counts, NamedCounts otherCounts, bool every) => counts.Merged(otherCounts, every);
 
     /// <summary>Logs that <paramref name="source"/> fired, with the damage or block it caused.</summary>
     /// <param name="owner">Whose source it is: an enemy's is also logged as "Name@id", so two enemies' powers stay apart.</param>
@@ -2220,8 +2208,10 @@ public sealed class SimState
         void Under(string key)
         {
             if (unknown) key = SimKeys.UnknownFlash(key);
-            Flashed = Flashed.Add(key, delta: 1);
-            FlashedAny = FlashedAny.Add(key, delta: 1);
+            // The two logs are one set until a merge tells them apart (decision #548): changed once for both then.
+            var flashed = Flashed.Plus(key, times: 1, data: 0);
+            FlashedAny = ReferenceEquals(FlashedAny, Flashed) ? flashed : FlashedAny.Plus(key, times: 1, data: 0);
+            Flashed = flashed;
         }
         var kind = Who.KindOf(owner);
         if (kind != CreatureKind.Teammate) Under(source);
@@ -2249,8 +2239,11 @@ public sealed class SimState
     /// </summary>
     private void Log1(string key, int amount, int times = 1)
     {
-        Fired = Fired.With(key, Fired[key] + times, Fired.DataOf(key) + amount);
-        FiredAny = FiredAny.With(key, FiredAny[key] + times, FiredAny.DataOf(key) + amount);
+        // Fired and FiredAny are one set until a merge tells them apart (every and any: MergeResults), so most branches change one set for both
+        // (decision #548).
+        var fired = Fired.Plus(key, times, data: amount);
+        FiredAny = ReferenceEquals(FiredAny, Fired) ? fired : FiredAny.Plus(key, times, data: amount);
+        Fired = fired;
     }
 
     public SimState Clone() => Clone(SharesEnemies);

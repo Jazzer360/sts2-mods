@@ -211,7 +211,10 @@ public class SimPerformanceTests
         // (253,200 bytes) and a pick on a Dazed board (150,600) within their noise; copies, stepped and steps unchanged. Limits about 50% over.
         // Decision #547 (each enemy's key kept on it until it changes, 8 bytes an enemy): four Defects 394.2 MB to 397.3 and 530 ms to 414, branch-heavy
         // 108.1 MB to 109.0 and 30 ms to 25; the others within 0.6%. Limits unchanged (still about 49% over).
-        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 162_000_000L, 150 },               // 1,913, 5,235, 34, 109.0 MB, 25 ms (was cut off at 128 branches: 926 copies)
+        // Bytes lowered (2026-12-04, decision #548: a play log's entry logged once for a branch's two logs, two logs merged in one array): Beacon of Hope
+        // and Juggernaut 10.18 MB to 8.35, the projection 201,896 bytes to 191,352, a pick on a Dazed board 151,176 to 148,744, branch-heavy 109.0 MB to
+        // 108.5; four Defects and typical unchanged. Limits about 50% over.
+        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 162_000_000L, 150 },               // 1,913, 5,235, 34, 108.5 MB, 26 ms (was cut off at 128 branches: 926 copies)
         // four Defects' bytes: 1,170 MB from 1,140 (2026-11-24, decision #195): each SimPlayer and SimEnemy holds its models' fields (a reference more
         // in each copy), 1,144.6 MB measured, 1.3% more.
         // Bytes measured 2026-11-24 (decision #216: the branch key made by reference, nothing sorted that has no order to choose): branch-heavy
@@ -220,11 +223,11 @@ public class SimPerformanceTests
         // its copies, steps and bytes unchanged: 70,192, 35,905, 48, 858.7 MB), so the suite's run failed it about every other time; its work counts are
         // what hold it (decision #31). Its time has grown from the 294 ms below with no change in copies or branches stepped: worth a profile.
         new object[] { "four Defects", 66_000, 45_000, 55, 591_000_000L, 2_000 },            // 52,643, 35,905, 48, 397.3 MB, 414 ms (six orbs each; ten: 460,000 copies, 2 s)
-        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 15_300_000L, 60 },         // 604, 381, 29, 10.18 MB, 8 ms (two players, two enemies)
+        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 12_600_000L, 60 },         // 604, 381, 29, 8.35 MB, 8 ms (two players, two enemies)
         new object[] { "typical fight", 4, 48, 27, 379_000L, 10 },                              // 3, 34, 21, 0.25 MB, 0.1 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
-        // Since decision #498: 30 copies, 154 stepped, 0.18 MB; 48 copies and 244 stepped with each order its own. Since decision #517: 0.17 MB (169,600 bytes; 167,576 since decision #527; 163,224 since #528; 162,824 since #541; 154,208 since #542; 152,752 since #543; 149,184 since #544; 150,600 since #546).
+        // Since decision #498: 30 copies, 154 stepped, 0.18 MB; 48 copies and 244 stepped with each order its own. Since decision #517: 0.17 MB (169,600 bytes; 167,576 since decision #527; 163,224 since #528; 162,824 since #541; 154,208 since #542; 152,752 since #543; 149,184 since #544; 150,600 since #546; 148,744 since #548).
         new object[] { "a pick on a Dazed board", 38, 211, 58, 224_000L, 10 },
     };
 
@@ -287,12 +290,12 @@ public class SimPerformanceTests
     /// Bytes 412,000 (decision #527, the card play in progress one object): 280,936 to 274,776. Bytes 408,000 (decision #528, orb hits): 272,216.
     /// Bytes 395,000 (decision #541, no closure for each listener of a hook): 263,152. Bytes 383,000 (decision #542, a step's scratch): 255,216.
     /// Bytes 372,000 (decision #543, no closure for a hook's step or the run's phases): 247,944. Bytes 302,000 (decision #546, enemies shared by
-    /// copies until one changes them): 200,992.
+    /// copies until one changes them): 200,992. Bytes 287,000 (decision #548, the play logs): 191,352.
     /// </summary>
     private static class ProjectionLimits
     {
         public const int Copies = 115, Stepped = 130, Steps = 105, Held = 15;
-        public const long Bytes = 302_000L;
+        public const long Bytes = 287_000L;
         public const int Ms = 60;
     }
 
