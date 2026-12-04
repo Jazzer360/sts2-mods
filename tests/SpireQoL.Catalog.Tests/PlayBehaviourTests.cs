@@ -612,6 +612,43 @@ public class PlayBehaviourTests
     }
 
     [Fact]
+    public void BrightenUpGivesAllIsWellsBlockOnABoundCardInANearlyFullHand()
+    {
+        // 2.0.1's #393 and #394 (the board as the report has it): Brighten Up, Bound under Chains of Binding 3, played from a hand of 9 with
+        // Ennui, every power and relic of that board. Its two Sadness join the hand (10) before its Joys overflow, and All Is Well gains its 6 on
+        // each (AllIsWellPower.AfterCardGeneratedForCombat, Unpowered: no Dexterity or Frail): 12, as the game did. A player's own play is
+        // played whether it's Bound or not (Chains' ShouldPlay is asked of auto-plays).
+        var gameFight = Fight();
+        Enemy(gameFight);
+        var card = gameFight.Add<BrightenUp>();
+        Power<AllIsWellPower>(gameFight.Me.Creature, amount: 6);
+        Power<ChainsOfBindingPower>(gameFight.Me.Creature, amount: 3);
+        card.AfflictInternal(ModelDb.Affliction<MegaCrit.Sts2.Core.Models.Afflictions.Bound>().ToMutable(), amount: 3);
+        Power<EnnuiPower>(gameFight.Me.Creature, amount: 2);
+        gameFight.Add<Sadness>();
+        for (var i = 0; i < 7; i++) gameFight.Add<StrikeIronclad>();
+        Power<PlatingPower>(gameFight.Me.Creature, amount: 1);
+        Power<DexterityPower>(gameFight.Me.Creature, amount: 2);
+        Power<AimPower>(gameFight.Me.Creature, amount: 9);
+        Power<YahPower>(gameFight.Me.Creature, amount: 2);
+        Power<FrailPower>(gameFight.Me.Creature, amount: 98);
+        Power<WeakPower>(gameFight.Me.Creature, amount: 98);
+        Power<VulnerablePower>(gameFight.Me.Creature, amount: 98);
+        Power<StrengthPower>(gameFight.Me.Creature, amount: 1);
+        Power<MotifPower>(gameFight.Me.Creature, amount: 1);
+        Power<ThornsPower>(gameFight.Me.Creature, amount: 2);
+        Power<ChoBarbsPower>(gameFight.Me.Creature, amount: 2);
+        Relic<Storyteller>(gameFight); Relic<NeowsSacrifice>(gameFight); Relic<Vambrace>(gameFight); Relic<Pendulum>(gameFight);
+        Relic<WhiteStar>(gameFight); Relic<MiniatureCannon>(gameFight); Relic<TouchOfOrobas>(gameFight); Relic<Pocketwatch>(gameFight);
+        Relic<Gorget>(gameFight); Relic<SparklingRouge>(gameFight); Relic<TinyMailbox>(gameFight); Relic<RedMask>(gameFight);
+        Relic<RippleBasin>(gameFight); Relic<IronClub>(gameFight); Relic<MiniatureTent>(gameFight); Relic<PenNib>(gameFight);
+        Relic<VenerableTeaSet>(gameFight); Relic<Strawberry>(gameFight); Relic<OddlySmoothStone>(gameFight); Relic<Whetstone>(gameFight);
+        var after = Only(PlayOut(gameFight, card));
+        Assert.Equal(12, after.You.Block);
+        Assert.Equal(10, after.You.HandCount);
+    }
+
+    [Fact]
     public void ShivsAHelperMakesForEachTeammateJoinTheirHands()
     {
         // BladeSymphony.OnPlay: Shiv.CreateInHand(teammate.Player, ...) for each player of your side: each player's Shivs go to their own

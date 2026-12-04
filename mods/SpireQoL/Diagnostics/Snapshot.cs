@@ -86,14 +86,20 @@ public static class Snapshot
     }
 
     /// <summary>
-    /// What the mod expects a play of a card to do (CardPrediction), for reports: the card play it simulated, and at the target given (none: its
-    /// first aim) its simulation's counts over its outcomes, fewest-most (SimKeys.PlayEvent, PlayOrbChanneled, OrbEvokeBlock, OrbEvokeDamage).
+    /// What the mod expects a play of a card to do (CardPrediction), for reports: the card play it simulated, and at the target given (none: the
+    /// untargeted play) its simulation's counts over its outcomes, fewest-most (SimKeys.PlayEvent, PlayOrbChanneled, OrbEvokeBlock, OrbEvokeDamage).
+    /// A card aimed at a creature, with none given (a hand's line), says how many targets it was simulated at, not "no finished simulation".
     /// </summary>
     public static string PredictionLine(SpireQoL.Combat.CardPrediction prediction, Creature? target = null)
     {
         var line = $"plays {prediction.Plays}, energy {prediction.Energy}, stars {prediction.Stars}, random outcome {prediction.RandomOutcome}";
         string Range(string what, (int Least, int Most)? counted) => counted is { } range ? $", {what} {range.Least}-{range.Most}" : "";
-        if (prediction.OutcomeAt(target) == null) return line + (prediction.SimPending ? ", simulation pending" : ", no finished simulation");
+        if (prediction.OutcomeAt(target) == null)
+        {
+            if (prediction.SimPending) return line + ", simulation pending";
+            var finished = target == null ? prediction.OutcomeByAim?.Count(aimed => aimed.Key != SpireQoL.Sim.Who.None && !aimed.Value.Truncated) ?? 0 : 0;
+            return line + (finished > 0 ? $", simulated at {finished} target(s) (counts at the target played at)" : ", no finished simulation");
+        }
         return line + Range("draws", prediction.Logged(SpireQoL.Sim.SimKeys.PlayEvent(SpireQoL.Sim.CardEvent.Drawn), target))
                     + Range("exhausts", prediction.Logged(SpireQoL.Sim.SimKeys.PlayEvent(SpireQoL.Sim.CardEvent.Exhausted), target))
                     + Range("discards", prediction.Logged(SpireQoL.Sim.SimKeys.PlayEvent(SpireQoL.Sim.CardEvent.Discarded), target))
