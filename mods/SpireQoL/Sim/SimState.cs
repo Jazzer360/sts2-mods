@@ -1549,13 +1549,13 @@ public sealed class SimState
     /// caused (Data). Fired is the smallest over branches merged into this one (it happens in every one of them); FiredAny
     /// the largest (in some). Not in the branch key.
     /// </summary>
-    public NamedCounts Fired = NamedCounts.Empty, FiredAny = NamedCounts.Empty;
+    public PlayLog Fired = PlayLog.Empty, FiredAny = PlayLog.Empty;
     /// <summary>
     /// Where read models' code called its own Flash() (decision #199, FlashStep), under the play log's names: times flashed, smallest over
     /// merged branches (Flashed) and largest (FlashedAny), as Fired. The play check holds a read model to the game's flashes from this; the
     /// tabs read Fired, so a model that acts without flashing keeps its tab. Not in the branch key.
     /// </summary>
-    public NamedCounts Flashed = NamedCounts.Empty, FlashedAny = NamedCounts.Empty;
+    public PlayLog Flashed = PlayLog.Empty, FlashedAny = PlayLog.Empty;
     /// <summary>What kept you alive this turn: Fairy in a Bottle potions used, and Lizard Tail.</summary>
     [JsonIgnore] public int FairiesUsed { get => You.FairiesUsed; set => You.FairiesUsed = value; }
     [JsonIgnore] public bool LizardTailUsed { get => You.LizardTailUsed; set => You.LizardTailUsed = value; }
@@ -2199,7 +2199,7 @@ public sealed class SimState
     }
 
     /// <summary>Two play logs as one: every (the smaller of each, gone when either lacks it) or any (the larger).</summary>
-    internal static NamedCounts MergeLog(NamedCounts counts, NamedCounts otherCounts, bool every) => counts.Merged(otherCounts, every);
+    internal static PlayLog MergeLog(PlayLog log, PlayLog otherLog, bool every) => log.Merged(otherLog, every);
 
     /// <summary>Logs that <paramref name="source"/> fired, with the damage or block it caused.</summary>
     /// <param name="owner">Whose source it is: an enemy's is also logged as "Name@id", so two enemies' powers stay apart.</param>
@@ -2221,7 +2221,7 @@ public sealed class SimState
         void Under(string key)
         {
             if (unknown) key = SimKeys.UnknownFlash(key);
-            // The two logs are one set until a merge tells them apart (decision #548): changed once for both then.
+            // The two logs are one log until a merge tells them apart (decision #548): appended to once for both then.
             var flashed = Flashed.Plus(key, times: 1, data: 0);
             FlashedAny = ReferenceEquals(FlashedAny, Flashed) ? flashed : FlashedAny.Plus(key, times: 1, data: 0);
             Flashed = flashed;
@@ -2252,8 +2252,8 @@ public sealed class SimState
     /// </summary>
     private void Log1(string key, int amount, int times = 1)
     {
-        // Fired and FiredAny are one set until a merge tells them apart (every and any: MergeResults), so most branches change one set for both
-        // (decision #548).
+        // Fired and FiredAny are one log until a merge tells them apart (every and any: MergeResults), so most branches append to one log for both
+        // (decision #548), in place (decision #551).
         var fired = Fired.Plus(key, times, data: amount);
         FiredAny = ReferenceEquals(FiredAny, Fired) ? fired : FiredAny.Plus(key, times, data: amount);
         Fired = fired;

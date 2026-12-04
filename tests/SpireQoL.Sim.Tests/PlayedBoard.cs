@@ -16,7 +16,7 @@ internal static class PlayedBoard
         if (script.Actions.Count == 0) return start;
         SimEngine.RunScriptTo(start, script, out var after, out _);
         var board = Assert.Single(after);
-        board.Fired = board.FiredAny = board.Flashed = board.FlashedAny = NamedCounts.Empty;
+        board.Fired = board.FiredAny = board.Flashed = board.FlashedAny = PlayLog.Empty;
         return board;
     }
 }

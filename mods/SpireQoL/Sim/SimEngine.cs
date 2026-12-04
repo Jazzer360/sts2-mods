@@ -104,7 +104,7 @@ public sealed class SimOutcome
     /// to some (FiredAny). A model that fired stays fired, so a branch the simulation couldn't follow past that point counts it (a dev
     /// review: Neow's Fury's hit on Personal Hive showed 0%?, its pick from your discard pile not modelled after the Dazed were made).
     /// </summary>
-    public SimChance LoggedChance(Func<NamedCounts, bool> fired) =>
+    public SimChance LoggedChance(Func<PlayLog, bool> fired) =>
         new(Chance(branch => fired(branch.Fired), lasting: true).Low, Chance(branch => fired(branch.FiredAny), lasting: true).High, Seen: true);
 
     // ---- the four questions every query below asks, each over the branches
@@ -535,10 +535,10 @@ public static partial class SimEngine
             }
         // The play's log over its branches: in every branch (each merged one keeps its smallest), and in some branch.
         var everyLog = complete && states.Count > 0;
-        var firedEvery = everyLog ? states[0].Fired : NamedCounts.Empty;
-        var flashedEvery = everyLog ? states[0].Flashed : NamedCounts.Empty;
-        var firedAny = NamedCounts.Empty;
-        var flashedAny = NamedCounts.Empty;
+        var firedEvery = everyLog ? states[0].Fired : PlayLog.Empty;
+        var flashedEvery = everyLog ? states[0].Flashed : PlayLog.Empty;
+        var firedAny = PlayLog.Empty;
+        var flashedAny = PlayLog.Empty;
         for (var i = 0; i < states.Count; i++)
         {
             var branch = states[i];
@@ -573,10 +573,10 @@ public static partial class SimEngine
             PlayHpReachedMin = hpReached,
             PlayHpLossesMin = hpLosses,
             PlayHpLostMin = hpLost,
-            PlayFiredEvery = firedEvery,
-            PlayFiredAny = firedAny,
-            PlayFlashedEvery = flashedEvery,
-            PlayFlashedAny = flashedAny,
+            PlayFiredEvery = firedEvery.Counts,
+            PlayFiredAny = firedAny.Counts,
+            PlayFlashedEvery = flashedEvery.Counts,
+            PlayFlashedAny = flashedAny.Counts,
             PlayFirstHits = firstHits,
             IntentsAfterPlay = complete ? IntentsAfter(states, start) : new Dictionary<int, IntentAfterPlay>(),
         };

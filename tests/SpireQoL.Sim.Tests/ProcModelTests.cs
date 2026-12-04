@@ -106,8 +106,8 @@ public class ProcModelTests
         // simulation doesn't follow (Unmodelled). Its warning showed 0%?: the Dazed were certain, made before that point.
         var key = SimKeys.Owned("PersonalHivePower", owner: 1);
         var fired = new SimState { Unmodelled = "you choose how many cards it takes into your hand" };
-        fired.Fired = fired.Fired.With(key, 1, 2);
-        fired.FiredAny = fired.FiredAny.With(key, 1, 2);
+        fired.Fired = fired.Fired.Plus(key, times: 1, data: 2);
+        fired.FiredAny = fired.FiredAny.Plus(key, times: 1, data: 2);
         var outcome = new SimOutcome { Branches = { fired } };
         var chance = outcome.LoggedChance(log => log.Has(key));
         Assert.True(chance.Certain);

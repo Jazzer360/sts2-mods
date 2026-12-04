@@ -171,7 +171,7 @@ public class UnsettlingLampParityTests
             text.Append($"your frail {branch.You.Powers[PowerId.Frail]} share {branch.Weight.ToString("0.####", CultureInfo.InvariantCulture)}");
             // What the Lamp does after the play: a Weak 1 of yours, then of the teammate's, at the first enemy (doubled while armed).
             var after = branch.Clone();
-            after.Fired = after.FiredAny = after.Flashed = after.FlashedAny = NamedCounts.Empty;
+            after.Fired = after.FiredAny = after.Flashed = after.FlashedAny = PlayLog.Empty;
             // Artifact taken off first, so the probe's Weak lands and shows the doubling.
             foreach (var enemy in after.Enemies) enemy.Powers = enemy.Powers.Without(PowerId.Artifact);
             var probes = new List<SimPlay> { Card("Your probe", Who.You, SimCardType.Skill, target: 0, Debuff(PowerId.Weak, 1)) };

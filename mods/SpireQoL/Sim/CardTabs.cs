@@ -149,6 +149,7 @@ public sealed class CardTabs
         if ((source.LogKind ?? model?.Tab) is not { } kind) return;
         var harmful = model?.HarmfulFor(source.Owner ?? Who.You) ?? false; // by whose side it helps (decision #198)
         bool Fired(NamedCounts log) => log.Has(key) && (Indirect || log[key] > log[SimKeys.Indirect(key)]);
+        bool FiredIn(PlayLog log) => log.Has(key) && (Indirect || log[key] > log[SimKeys.Indirect(key)]);
         {
             // For the audits, direct or not (the game flashes either way), whether or not a tab shows. A read model by where its code flashes
             // (the flash log, decision #199); a hand-written one by its acting log.
@@ -186,7 +187,7 @@ public sealed class CardTabs
         // A warning only some outcomes set off (a random hit on a Thorns enemy): its chance in the corner instead of its amount (decision
         // #159), from each branch's own log: fired in every branch merged into it (Fired) up to in some (FiredAny).
         string? chance = null;
-        if ((harmful || byChance) && Chances) chance = WarningChance(outcomes.Where(at).Select(outcome => outcome.LoggedChance(Fired)));
+        if ((harmful || byChance) && Chances) chance = WarningChance(outcomes.Where(at).Select(outcome => outcome.LoggedChance(FiredIn)));
         if (chance != null) number = null;
         Tabs[tabKey] = new SourceTab(tabKey, harmful, number, kind == TabKind.Trigger ? null : kind, amount, min, max, chance, aimed);
     }
