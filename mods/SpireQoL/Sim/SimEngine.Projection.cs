@@ -239,12 +239,12 @@ public static partial class SimEngine
                 if (first is not { Count: 1 })
                 {
                     roll.Over = true;
-                    enemy.NextMoveId = null;
+                    state.MutableEnemy(enemy.Id)!.NextMoveId = null;
                     continue;
                 }
                 roll.Last = first[0].Move;
                 roll.Log.Add(first[0].Move);
-                enemy.NextMoveId = first[0].Move;
+                state.MutableEnemy(enemy.Id)!.NextMoveId = first[0].Move;
             }
         }
     }
@@ -303,7 +303,7 @@ public static partial class SimEngine
             {
                 roll.Last = next[0].Move;
                 roll.Log.Add(next[0].Move);
-                if (states != null) foreach (var state in states) if (state.Enemy(enemyId) is { } enemy) enemy.NextAfterStun = null; // its stun's named move is rolled
+                if (states != null) foreach (var state in states) if (state.Enemy(enemyId) is { NextAfterStun: not null }) state.MutableEnemy(enemyId)!.NextAfterStun = null; // its stun's named move is rolled
                 if (known) NextMoveIs(states!, enemyId, next[0].Move);
             }
             choices.Add(new ProjectedChoice(enemyId, next.Select(option =>
@@ -375,7 +375,7 @@ public static partial class SimEngine
     /// <summary>An enemy's next move in every branch (SimEnemy.NextMoveId: decision #411); null: not known.</summary>
     private static void NextMoveIs(List<SimState> states, int enemyId, string? move)
     {
-        foreach (var state in states) if (state.Enemy(enemyId) is { } enemy) enemy.NextMoveId = move;
+        foreach (var state in states) if (state.Enemy(enemyId) is { } enemy && enemy.NextMoveId != move) state.MutableEnemy(enemyId)!.NextMoveId = move;
     }
 
     /// <summary>
@@ -441,8 +441,9 @@ public static partial class SimEngine
         result.Weight = states.Sum(state => state.Weight);
         result.Unmodelled ??= states.Select(state => state.Unmodelled).FirstOrDefault(why => why != null);
         result.UnmodelledAtTheirTurnEnd ??= states.Select(state => state.UnmodelledAtTheirTurnEnd).FirstOrDefault(why => why != null);
-        foreach (var enemy in result.Enemies)
+        for (var i = 0; i < result.Enemies.Count; i++)
         {
+            var enemy = result.Enemies[i];
             var others = states.Select(state => state.Enemy(enemy.Id)).ToList();
             // A creature missing from some, or another monster in some (decision #379: Fabricator's random bot), is a roll the phase doesn't share.
             if (others.Any(other => other == null || other.Monster != enemy.Monster))
@@ -451,10 +452,16 @@ public static partial class SimEngine
                 continue;
             }
             var was = before.Enemy(enemy.Id);
-            enemy.Powers = CertainSet(was?.Powers ?? PowerSet.Empty, others.Select(other => other!.Powers));
-            enemy.Fields = CertainSet(was?.Fields ?? NamedCounts.Empty, others.Select(other => other!.Fields));
+            var powers = CertainSet(was?.Powers ?? PowerSet.Empty, others.Select(other => other!.Powers));
+            var fields = CertainSet(was?.Fields ?? NamedCounts.Empty, others.Select(other => other!.Fields));
+            var stun = (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove);
             if (others.Any(other => other!.Stunned != enemy.Stunned || other.NextAfterStun != enemy.NextAfterStun || other.StunnedMove != enemy.StunnedMove))
-                (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) = (was?.Stunned ?? false, was?.NextAfterStun, was?.StunnedMove);
+                stun = (was?.Stunned ?? false, was?.NextAfterStun, was?.StunnedMove);
+            // Changed only where something differs, so an enemy the branches share isn't copied for nothing (decision #545).
+            if (ReferenceEquals(powers, enemy.Powers) && ReferenceEquals(fields, enemy.Fields) && stun == (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove)) continue;
+            enemy = result.MutableEnemyAt(i);
+            (enemy.Powers, enemy.Fields) = (powers, fields);
+            (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) = stun;
         }
         foreach (var id in result.PlayerIds)
         {
@@ -496,8 +503,12 @@ public static partial class SimEngine
     /// </summary>
     private static void StunsSpent(SimState state)
     {
-        foreach (var enemy in state.Enemies)
-            if (enemy.Stunned) (enemy.Stunned, enemy.StunnedMove, enemy.MoveIsStunned) = (false, null, false);
+        for (var i = 0; i < state.Enemies.Count; i++)
+        {
+            if (!state.Enemies[i].Stunned) continue;
+            var enemy = state.MutableEnemyAt(i);
+            (enemy.Stunned, enemy.StunnedMove, enemy.MoveIsStunned) = (false, null, false);
+        }
     }
 
     /// <summary>
@@ -506,8 +517,11 @@ public static partial class SimEngine
     /// </summary>
     private static void TheirTurnIsOver(SimState state)
     {
-        foreach (var enemy in state.Enemies)
+        for (var i = 0; i < state.Enemies.Count; i++)
         {
+            if (state.Enemies[i] is { TurnEndBlock: -1, TurnEndBlockBroken: false, ProjectedMove: null, MoveUnknown: null, MoveNotForecast: false, LandedOnYou: null, LandedUnknown: false, KeptDead: false })
+                continue; // nothing to copy it for (decision #545)
+            var enemy = state.MutableEnemyAt(i);
             (enemy.TurnEndBlock, enemy.TurnEndBlockBroken) = (-1, false);
             (enemy.ProjectedMove, enemy.MoveUnknown, enemy.MoveNotForecast, enemy.LandedOnYou, enemy.LandedUnknown) = (null, null, false, null, false);
             // A dead one kept in the fight made its move read from the board (decision #431); it has no forecast for the later turns, so it makes none there.
@@ -531,12 +545,13 @@ public static partial class SimEngine
     {
         branches.Do(state =>
         {
-            foreach (var enemy in state.Enemies)
+            for (var i = 0; i < state.Enemies.Count; i++)
             {
+                var enemy = state.Enemies[i];
                 if (!enemy.Alive || enemy.Stunned) continue; // a stun since the roll takes its move: it makes its stunned move
                 var choice = choices.FirstOrDefault(each => each.EnemyId == enemy.Id);
-                if (choice is { Options.Count: 1 }) Give(enemy, choice.Options[0].Move);
-                else if (choice == null) enemy.MoveNotForecast = true;
+                if (choice is { Options.Count: 1 }) Give(state.MutableEnemyAt(i), choice.Options[0].Move);
+                else if (choice == null) state.MutableEnemyAt(i).MoveNotForecast = true;
             }
         });
         foreach (var choice in choices)
@@ -551,7 +566,7 @@ public static partial class SimEngine
                 {
                     // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
                     var branch = state.Branch(last: i == options.Count - 1);
-                    Give(branch.Enemy(choice.EnemyId)!, options[i].Move);
+                    Give(branch.MutableEnemy(choice.EnemyId)!, options[i].Move);
                     branch.Weight *= options[i].Chance;
                     rolled[i] = branch;
                 }
@@ -560,7 +575,10 @@ public static partial class SimEngine
         }
     }
 
-    /// <summary>An enemy makes <paramref name="move"/> this projected turn: its hits, its code's steps (unknown when they aren't read and it isn't only attacks).</summary>
+    /// <summary>
+    /// An enemy makes <paramref name="move"/> this projected turn: its hits, its code's steps (unknown when they aren't read and it isn't only attacks).
+    /// <paramref name="enemy"/> is its state's to change (SimState.MutableEnemy).
+    /// </summary>
     private static void Give(SimEnemy enemy, ProjectedMove move)
     {
         enemy.ProjectedMove = move.Id;
@@ -590,8 +608,9 @@ public static partial class SimEngine
     }
 
     /// <summary>A projected move's hit on you, as it lands (EnemyTurn's Attack, before your block): kept on the enemy, with whether the branch was known then.</summary>
-    private static void LandsOnYou(SimState state, SimEnemy enemy, int amount)
+    private static void LandsOnYou(SimState state, int enemyId, int amount)
     {
+        var enemy = state.MutableEnemy(enemyId)!;
         var landed = enemy.LandedOnYou ?? Array.Empty<int>();
         var more = new int[landed.Length + 1];
         landed.CopyTo(more, 0);

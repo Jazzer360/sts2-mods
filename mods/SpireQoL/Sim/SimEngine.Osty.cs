@@ -181,8 +181,9 @@ public static partial class SimEngine
             var amount = spec.Fixed ? Math.Max(0, (int)spec.BaseFor(target))
                 : ModifiedDamage(branch, spec.BaseFor(target), new DamageCtx(Who.You, target, spec.Props, card, branch.CurrentPlay), spec.TermsFor(target));
             if (amount > 0) Damage(branch, enemy, amount, Who.You, spec.Props, card);
-            // Its DamageResult's WasTargetKilled, as an attack's hit records it (SimTest.AttackKilled: the play's last damage killed).
-            branch.AttackKilled = enemy.Hp <= 0;
+            // Its DamageResult's WasTargetKilled, as an attack's hit records it (SimTest.AttackKilled: the play's last damage killed): as the damage left
+            // it, read from the branch (the damage may have put a copy of it in place of the one read before: decision #545).
+            branch.AttackKilled = branch.Enemy(target)!.Hp <= 0;
             hit = true;
         }
         if (!hit) return new[] { branch };
@@ -212,7 +213,7 @@ public static partial class SimEngine
                 var before = enemy.PoisonStacks;
                 return Then(model.RunCommand(method, branch, enemyId).ToList(), after =>
                 {
-                    after.Enemy(enemyId)?.FollowPoisonPreview(before);
+                    if (after.Enemy(enemyId) is { } poisoned && poisoned.PoisonStacks != before) after.MutableEnemy(enemyId)!.FollowPoisonPreview(before);
                     AllyDeaths(after);
                     return DrainPending(after);
                 });
@@ -234,7 +235,7 @@ public static partial class SimEngine
         if (branch.Enemy(branch.CurrentPlay?.Target ?? Who.None) is { Alive: true } enemy && enemy.Hp <= ex.Threshold)
         {
             var hp = enemy.Hp;
-            enemy.Hp = 0;
+            branch.MutableEnemy(enemy.Id)!.Hp = 0;
             TellHpChanged(branch, enemy.Id, -hp);
         }
         AllyDeaths(branch);

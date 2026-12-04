@@ -30,6 +30,10 @@ public class SimKeyCoverageTests
         ["SimState._spentInto"] = "the copy that took a spent state's place (SimState.Branch's test switch, the Debug build only): never a branch's",
 #endif
         ["SimPlayer._frozenKey"] = "the key itself, kept on a teammate shared inside a run (decision #498: SimPlayer.KeyOf)",
+        ["SimEnemy._shared"] = "an enemy held by more than one copy of a state inside a run (decision #545: SimEnemy.Shared), the same whichever holds it",
+#if DEBUG
+        ["SimEnemy._retired"] = "the test switch's mark of an enemy a state put a copy in place of (SimState.MutableEnemy, the Debug build only): never a branch's",
+#endif
         // Decision #313: only a potion's use changes it, on every branch at once as the use starts (RemoveBeforeUse), so no two branches differ in it.
         ["SimPlayer.PotionSlots"] = "the same in every branch: the belt's slots are read from the board and nothing in a fight changes them",
         ["SimState.CardPlaysStarted"] = "a card play's identity within the run (SimCardPlay.Serial): what a model binds is keyed by it, and every bound entry is scratch",
@@ -88,7 +92,27 @@ public class SimKeyCoverageTests
     }
 
     private static IEnumerable<FieldInfo> FieldsOf(Type type) =>
-        type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Where(field => !field.Name.Contains("k__BackingField"));
+        type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Where(field => !field.Name.Contains("k__BackingField") && !BacksAProperty(type, field));
+
+    /// <summary>
+    /// A field that holds one of its type's properties (SimEnemy's: decision #545, `_hp` for Hp), checked through its property, whose name it's listed
+    /// under, so a change goes through the property's own code.
+    /// </summary>
+    private static bool BacksAProperty(Type type, FieldInfo field) =>
+        field.Name.Length > 1 && field.Name[0] == '_' && PropertiesOf(type).Any(property => property.Name == char.ToUpperInvariant(field.Name[1]) + field.Name[2..]);
+
+    /// <summary>The properties a field of its own holds (SimEnemy's), each checked as a field is.</summary>
+    private static IEnumerable<PropertyInfo> PropertiesOf(Type type) =>
+        type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Where(property => property.CanWrite && property.GetIndexParameters().Length == 0
+                && type.GetField("_" + char.ToLowerInvariant(property.Name[0]) + property.Name[1..], BindingFlags.Instance | BindingFlags.NonPublic) != null);
+
+    /// <summary>A field, or a property over a field of its own, to read and change.</summary>
+    private sealed record Member(string Name, Type Type, Func<object, object?> Get, Action<object, object?> Set);
+
+    private static IEnumerable<Member> MembersOf(Type type) =>
+        FieldsOf(type).Select(field => new Member(field.Name, field.FieldType, field.GetValue, field.SetValue))
+            .Concat(PropertiesOf(type).Select(property => new Member(property.Name, property.PropertyType, property.GetValue, property.SetValue)));
 
     /// <summary>The value changed, or null when this test doesn't know how to change a field of that type.</summary>
     private static object? Changed(object? v, Type type)
@@ -128,17 +152,17 @@ public class SimKeyCoverageTests
     }
 
     /// <summary>Every field of the state and of what it holds, as (name, the object holding it in a copy, the field).</summary>
-    private static IEnumerable<(string Name, Func<SimState, object> Holder, FieldInfo Field)> AllFields()
+    private static IEnumerable<(string Name, Func<SimState, object> Holder, Member Field)> AllFields()
     {
-        foreach (var field in FieldsOf(typeof(SimState))) yield return ($"SimState.{field.Name}", branch => branch, field);
-        foreach (var field in FieldsOf(typeof(SimPlayer))) yield return ($"SimPlayer.{field.Name}", branch => branch.You, field);
-        foreach (var field in FieldsOf(typeof(SimPlayer))) yield return ($"SimPlayer.{field.Name} (teammate)", branch => branch.MutableTeammate(teammateIndex: 0), field);
-        foreach (var field in FieldsOf(typeof(SimEnemy))) yield return ($"SimEnemy.{field.Name}", branch => branch.Enemies[0], field);
-        foreach (var field in FieldsOf(typeof(SimOrb))) yield return ($"SimOrb.{field.Name}", branch => branch.You.OwnOrbs()[0], field);
+        foreach (var field in MembersOf(typeof(SimState))) yield return ($"SimState.{field.Name}", branch => branch, field);
+        foreach (var field in MembersOf(typeof(SimPlayer))) yield return ($"SimPlayer.{field.Name}", branch => branch.You, field);
+        foreach (var field in MembersOf(typeof(SimPlayer))) yield return ($"SimPlayer.{field.Name} (teammate)", branch => branch.MutableTeammate(teammateIndex: 0), field);
+        foreach (var field in MembersOf(typeof(SimEnemy))) yield return ($"SimEnemy.{field.Name}", branch => branch.MutableEnemyAt(index: 0), field);
+        foreach (var field in MembersOf(typeof(SimOrb))) yield return ($"SimOrb.{field.Name}", branch => branch.You.OwnOrbs()[0], field);
         // The card play in progress (decision #527): SimState's own, made or copied for the branch by its PlayToChange.
         var play = typeof(SimState).GetNestedType("PlayInProgress", BindingFlags.NonPublic)!;
         var toChange = typeof(SimState).GetMethod("PlayToChange", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        foreach (var field in FieldsOf(play)) yield return ($"PlayInProgress.{field.Name}", branch => toChange.Invoke(branch, null)!, field);
+        foreach (var field in MembersOf(play)) yield return ($"PlayInProgress.{field.Name}", branch => toChange.Invoke(branch, null)!, field);
     }
 
     /// <summary>A copy's change to the play in progress it shares reaches neither the state it was copied from nor a frame put aside (decision #527).</summary>
@@ -201,14 +225,14 @@ public class SimKeyCoverageTests
             if (NotKeyed.ContainsKey(plain)) { listedUsed.Add(plain); continue; }
             var copy = start.Clone();
             var obj = holder(copy);
-            var changed = Changed(field.GetValue(obj), field.FieldType);
+            var changed = Changed(field.Get(obj), field.Type);
             if (changed == null)
             {
-                if (field.FieldType is { } type && (type == typeof(List<SimEnemy>) || type == typeof(List<SimPlayer>) || type == typeof(SimPlayer))) continue;
-                unknown.Add($"{name} ({field.FieldType.Name})");
+                if (field.Type is { } type && (type == typeof(List<SimEnemy>) || type == typeof(List<SimPlayer>) || type == typeof(SimPlayer))) continue;
+                unknown.Add($"{name} ({field.Type.Name})");
                 continue;
             }
-            field.SetValue(obj, changed);
+            field.Set(obj, changed);
             if (copy.Key() == key) missing.Add(name);
         }
         var stale = NotKeyed.Keys.Where(otherKey => !listedUsed.Contains(otherKey)).ToList();

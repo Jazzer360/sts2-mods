@@ -1297,7 +1297,7 @@ public static partial class SimEngine
         {
             Damage(state, enemy, amount, dealer, spec.Props, card, deferred);
             // The hit killed its target (its DamageResult's WasTargetKilled, a revive after it included): SimTest.AttackKilled.
-            if (enemy.Hp <= 0) state.AttackKilled = true;
+            if (state.Enemy(target)!.Hp <= 0) state.AttackKilled = true; // as the damage left it (decision #545: not the one read before)
         }
         // Rain Shot, Omnislice: the target's damage to every other hittable enemy. Beta: a powered hit, only caps apply. Main (MainRule
         // .SplashIsUnpowered): unpowered (Unpowered | Move), through every damage modifier.
@@ -1488,12 +1488,13 @@ public static partial class SimEngine
         if (state.History.Count > 0) Record(state, new HistoryEvent(HistoryKind.PowerReceived, applier) { Power = power });
         // The game's preview of an enemy's next poison tick (PoisonPower.CalculateTotalDamageNextTurn, read by the adapter: the play check
         // compares it) follows the stacks landing; the stacks are the power's entry, landing below as any power's.
-        if (target >= 0 && power == PowerId.Poison) state.Enemy(target)?.RaisePoisonPreview(amount);
+        if (target >= 0 && power == PowerId.Poison) state.MutableEnemy(target)?.RaisePoisonPreview(amount);
         // Accelerant on any player: every enemy's poison preview ticks that many more times (PoisonPower.TriggerCount sums every living
         // player's; the tick itself reads it from the board as it runs).
         if (Who.IsPlayer(target) && power == PowerId.Accelerant)
-            foreach (var enemy in state.Enemies)
+            for (var i = 0; i < state.Enemies.Count; i++)
             {
+                var enemy = state.MutableEnemyAt(i);
                 var more = enemy.PoisonTriggers + amount;
                 enemy.Poison += PoisonTick(enemy.PoisonStacks, more) - PoisonTick(enemy.PoisonStacks, enemy.PoisonTriggers);
                 enemy.PoisonTriggers = more;
@@ -1880,16 +1881,21 @@ public static partial class SimEngine
     /// A move's store to its monster's own property that a hit's damage reads (MoveStoreAction, decision #337), in a projection: its value as the step
     /// runs (its own power's amount, more than it was, or a number), or the projection unknown from here when it couldn't be read.
     /// </summary>
-    private static void MoveStore(SimState state, SimEnemy enemy, MoveStoreAction store)
+    private static void MoveStore(SimState state, int enemyId, MoveStoreAction store)
     {
+        var enemy = state.Enemy(enemyId)!;
         if (store.Counter)
         {
             // A counter its move rules ask (decision #411): one written in a way that isn't read is forgotten on every enemy of its class (Call for
             // Backup sets every rat's); one not known stays not known.
             if (store.Unknown != null)
             {
-                foreach (var other in state.Enemies)
-                    if (other.Monster == enemy.Monster && other.Fields.Has(store.Field)) other.Fields = other.Fields.Without(store.Field);
+                for (var i = 0; i < state.Enemies.Count; i++)
+                    if (state.Enemies[i] is var other && other.Monster == enemy.Monster && other.Fields.Has(store.Field))
+                    {
+                        other = state.MutableEnemyAt(i);
+                        other.Fields = other.Fields.Without(store.Field);
+                    }
                 return;
             }
             if (store.Adds && !enemy.Fields.Has(store.Field)) return;
@@ -1902,6 +1908,7 @@ public static partial class SimEngine
         var value = store.OwnPower is { } power ? PowersOf(state, enemy.Id)[power]
             : store.Adds ? (enemy.Fields.Has(store.Field) || store.Counter ? enemy.Fields[store.Field] : store.Now) + store.Amount
             : store.Amount;
+        enemy = state.MutableEnemy(enemyId)!;
         enemy.Fields = enemy.Fields.With(store.Field, value);
     }
 
@@ -1920,9 +1927,10 @@ public static partial class SimEngine
             if (enemy.Fields.Has(each.Field)) most = Math.Max(most, enemy.Fields[each.Field] + each.MostPlus);
             else known = false;
         }
-        foreach (var enemy in state.Enemies)
+        for (var i = 0; i < state.Enemies.Count; i++)
         {
-            if (!enemy.Alive || enemy.Monster != each.Monster) continue;
+            if (state.Enemies[i] is not { Alive: true } candidate || candidate.Monster != each.Monster) continue;
+            var enemy = state.MutableEnemyAt(i);
             enemy.Fields = known && most != int.MinValue ? enemy.Fields.With(each.Field, most) : enemy.Fields.Without(each.Field);
         }
     }
@@ -1944,12 +1952,14 @@ public static partial class SimEngine
                 continue;
             }
             // Creature.SetMaxHpInternal lowers the HP to the max with nothing told; CreatureCmd.SetCurrentHp then tells the change it makes.
+            enemy = state.MutableEnemy(id)!;
             enemy.MaxHp = Math.Max(0, set.Amount);
             enemy.Hp = Math.Min(enemy.Hp, enemy.MaxHp.Value);
             var before = enemy.Hp;
             if (set.Current) enemy.Hp = Math.Min(set.Amount, enemy.MaxHp.Value);
-            TellHpChanged(state, id, enemy.Hp - before);
-            if (enemy.Hp <= 0) KillEach(state, new[] { id }, enemy.Name);
+            var change = enemy.Hp - before;
+            TellHpChanged(state, id, change);
+            if (state.Enemy(id)!.Hp <= 0) KillEach(state, new[] { id }, enemy.Name);
         }
     }
 
@@ -1974,6 +1984,7 @@ public static partial class SimEngine
         {
             if (state.Enemy(id) is not { Alive: true } enemy) continue;
             if (enemy.Powers.Has(PowerId.Impaled)) state.Unmodelled ??= $"{enemy.Name} escapes with arrows in it, which the simulator doesn't dislodge";
+            enemy = state.MutableEnemy(id)!;
             enemy.Powers = PowerSet.Empty;
             enemy.Hp = 0;
             enemy.Escaped = true;

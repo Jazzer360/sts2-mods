@@ -303,10 +303,10 @@ public static partial class SimEngine
         : Who.IsPet(id) ? state.Player(Who.PetOwnerOf(id))?.PetPowers(Who.PetKindOf(id)) ?? PowerSet.Empty
         : state.Player(id)?.Powers ?? PowerSet.Empty;
 
-    /// <summary>Sets a creature's powers (a teammate shared between branches is copied first).</summary>
+    /// <summary>Sets a creature's powers (a teammate or an enemy shared between branches is copied first, unless they're the ones it has).</summary>
     public static void SetPowers(SimState state, int id, PowerSet powers)
     {
-        if (Who.IsEnemy(id)) { if (state.Enemy(id) is { } enemy) enemy.Powers = powers; }
+        if (Who.IsEnemy(id)) { if (state.Enemy(id) is { } enemy && !ReferenceEquals(enemy.Powers, powers)) state.MutableEnemy(id)!.Powers = powers; }
         else if (Who.IsPet(id))
         {
             if (state.Player(Who.PetOwnerOf(id)) == null) return;
@@ -361,10 +361,10 @@ public static partial class SimEngine
     /// <summary>Sets one of them (a teammate shared between branches is copied first).</summary>
     public static void SetField(SimState state, int id, string key, int value) => SetFields(state, id, FieldsOf(state, id).With(key, value));
 
-    /// <summary>Sets them all (a teammate shared between branches is copied first).</summary>
+    /// <summary>Sets them all (a teammate or an enemy shared between branches is copied first, unless they're the ones it has).</summary>
     public static void SetFields(SimState state, int id, NamedCounts fields)
     {
-        if (Who.IsEnemy(id)) { if (state.Enemy(id) is { } enemy) enemy.Fields = fields; }
+        if (Who.IsEnemy(id)) { if (state.Enemy(id) is { } enemy && !ReferenceEquals(enemy.Fields, fields)) state.MutableEnemy(id)!.Fields = fields; }
         else if (state.Player(id) != null) state.MutablePlayer(id).Fields = fields;
     }
 
@@ -394,6 +394,7 @@ public static partial class SimEngine
             return;
         }
         var wasDead = !enemy.Alive;
+        enemy = state.MutableEnemy(creature)!;
         enemy.Hp = (int)Math.Min(max, (long)enemy.Hp + amount);
         if (wasDead && enemy.Alive) (enemy.KeptDead, enemy.StartedAlive, enemy.DeathHandled) = (false, true, false);
         TellHpChanged(state, creature, amount);

@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -86,95 +87,160 @@ public sealed class SimOrb
     }
 }
 
+/// <summary>
+/// An enemy in a state. Copies of a state inside a run share their enemies (decision #545: SimState.Copy), each one copied for a state only as that
+/// state changes it (SimState.MutableEnemy), so every change to an enemy goes through MutableEnemy, never through a reference read elsewhere. In the
+/// Debug build a change to a shared enemy fails as it's made (Written), and so does a read of one a state copied in its place under the test switch
+/// (SimState.GuardBranches: Retire), but of what never changes during a run (its id, name, monster, rules, spawns and the like: a stale reference
+/// reads them right).
+/// </summary>
 public sealed class SimEnemy
 {
-    public int Id;
-    public string Name = "";
+    /// <summary>
+    /// Held by more than one copy of a state (SimState.Copy inside a run: decision #545), so it's never changed again: a state that changes it puts a
+    /// copy of its own in its place first (SimState.MutableEnemy).
+    /// </summary>
+    internal bool Shared => _shared;
+    private bool _shared;
+
+#if DEBUG
+    /// <summary>
+    /// A state put a copy in its place while it was the state's own (SimState.MutableEnemy under the test switch, GuardBranches): a reference to it is
+    /// one read before the change, so reading or changing it fails.
+    /// </summary>
+    private bool _retired;
+
+    private T Read<T>(T value) => _retired ? throw new InvalidOperationException(RetiredUse) : value;
+
+    private T Written<T>(T value)
+    {
+        if (_retired) throw new InvalidOperationException(RetiredUse);
+        if (_shared) throw new InvalidOperationException("an enemy shared between copies of a state was changed: a change goes through SimState.MutableEnemy, which copies it for its state first");
+        return value;
+    }
+
+    private const string RetiredUse = "an enemy was read or changed through a reference taken before its state put a copy in its place (SimState.MutableEnemy): take it again from the state";
+
+    /// <summary>Marks it retired (the test switch's: SimState.MutableEnemy put a copy of the state's own enemy in its place).</summary>
+    internal void Retire() => _retired = true;
+#else
+    private static T Read<T>(T value) => value;
+    private static T Written<T>(T value) => value;
+#endif
+
+    /// <summary>Marks it held by more than one copy of a state (SimState.Copy): never changed from now on.</summary>
+    internal void Share() => _shared = true;
+
+    public int Id { get => _id; set => _id = Written(value); }
+    private int _id;
+    public string Name { get => _name; set => _name = Written(value); }
+    private string _name = "";
     /// <summary>
     /// Its monster's class (MonsterModel's: "BowlbugRock"), as a power's code tests it (base.Owner.Monster is BowlbugRock); "" for none read (a
     /// test's enemy), which is no class a power's code names.
     /// </summary>
-    public string Monster = "";
-    public int Hp;
-    public int Block;
+    public string Monster { get => _monster; set => _monster = Written(value); }
+    private string _monster = "";
+    public int Hp { get => Read(_hp); set => _hp = Written(value); }
+    private int _hp;
+    public int Block { get => Read(_block); set => _block = Written(value); }
+    private int _block;
     /// <summary>Can be targeted and hit (alive and hittable when the simulation starts).</summary>
-    public bool Hittable = true;
+    public bool Hittable { get => _hittable; set => _hittable = Written(value); }
+    private bool _hittable = true;
     /// <summary>
     /// Its death sets off Fatal: every power on it answers ShouldOwnerDeathTriggerFatal true (PowerModel's; Minion's says no), read by the adapter from
     /// its powers' code as the simulation starts (Book Repair Knife's count of the Doom kills). Null where one's answer couldn't be read (Reattach's:
     /// whether its other segments are dead).
     /// </summary>
-    public bool? DeathSetsOffFatal = true;
+    public bool? DeathSetsOffFatal { get => _deathSetsOffFatal; set => _deathSetsOffFatal = Written(value); }
+    private bool? _deathSetsOffFatal = true;
     /// <summary>Damage of its poison tick at the start of its turn.</summary>
-    public int Poison;
+    public int Poison { get => Read(_poison); set => _poison = Written(value); }
+    private int _poison;
     /// <summary>Barricade, its power: whether its block is kept between turns is its ShouldClearBlock's, read from its code (SimEngine.ClearsBlock).</summary>
     [JsonIgnore] public bool Barricade { get => Powers.Has(PowerId.Barricade); set => Set(PowerId.Barricade, value ? 1 : 0); }
-    public bool Stunned;
+    public bool Stunned { get => Read(_stunned); set => _stunned = Written(value); }
+    private bool _stunned;
     /// <summary>
     /// Its next move is an attack (MonsterModel.IntendsToAttack: an Attack or Death Blow intent), read from the game; a stun replaces the move
     /// (CreatureCmd.Stun sets the STUNNED move), so it doesn't attack once Stunned (Go for the Eyes' test).
     /// </summary>
-    public bool IntendsToAttack;
+    public bool IntendsToAttack { get => Read(_intendsToAttack); set => _intendsToAttack = Written(value); }
+    private bool _intendsToAttack;
     /// <summary>Its attack this turn: damage of each hit on you (the intent's numbers).</summary>
-    public List<int> Hits = new();
+    public List<int> Hits { get => Read(_hits); set => _hits = Written(value); }
+    private List<int> _hits = new();
     /// <summary>
     /// Its attack as pipeline inputs (docs/SIMULATOR.md): each hit's base and the captured terms of unmodelled sources on each
     /// player, so Weak, Strength and the rest are applied as the hit lands. Null: Hits holds the final numbers.
     /// </summary>
-    public List<IntentHit>? Intent;
+    public List<IntentHit>? Intent { get => Read(_intent); set => _intent = Written(value); }
+    private List<IntentHit>? _intent;
     /// <summary>
     /// Its move this turn as its code runs it (decision #195: the move's program, read by the adapter), in order: its attack (MoveAttackAction:
     /// the intent's hits), the powers it applies (MovePowerAction) and the block it gives (MoveBlockAction), so what it does before a later hit
     /// (Vulnerable on you, Strength to an ally) changes that hit. Null: its intent's hits alone (a move not read whole). Fixed during a run.
     /// </summary>
-    public IReadOnlyList<SimAction>? Move;
+    public IReadOnlyList<SimAction>? Move { get => Read(_move); set => _move = Written(value); }
+    private IReadOnlyList<SimAction>? _move;
     /// <summary>Block its side's moves gave it this enemy turn (MoveBlockAction), on top of what it kept from before (Barricade).</summary>
-    public int MoveBlock;
+    public int MoveBlock { get => Read(_moveBlock); set => _moveBlock = Written(value); }
+    private int _moveBlock;
     /// <summary>
     /// The creatures its death adds to the fight (Surprise: the Gremlin Merc's Sneaky and Fat Gremlin; Infested's Wrigglers; Stock's next Axebot), in
     /// the order the game adds them, each by the power that adds it: SimEngine.Spawn. Null: none read (a state written without them: a test's, an older
     /// report's), so a death adds none; the adapter lists every creature a power's code adds, or why it couldn't (SimSpawn.Unread).
     /// </summary>
-    public List<SimSpawn>? Spawns;
+    public List<SimSpawn>? Spawns { get => _spawns; set => _spawns = Written(value); }
+    private List<SimSpawn>? _spawns;
     /// <summary>
     /// The moves its powers' code can set it to (SetMoveStep: Steam Eruption's AboutToBlowState), by the monster's property holding each, read by the
     /// adapter from its monster (null for one it couldn't read: setting it is unknown). Null: none read (a state written without them), so its move
     /// stays the one its intent shows. Fixed during a run.
     /// </summary>
-    public Dictionary<string, SimMove?>? SetMoves;
+    public Dictionary<string, SimMove?>? SetMoves { get => _setMoves; set => _setMoves = Written(value); }
+    private Dictionary<string, SimMove?>? _setMoves;
     /// <summary>
     /// The enemy whose death (SimEngine.Spawn) or move (SimEngine.MoveSpawn) added it to the fight during the simulation; null for one there from the start.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? AddedBy;
+    public int? AddedBy { get => _addedBy; set => _addedBy = Written(value); }
+    private int? _addedBy;
     /// <summary>
     /// It died during the simulation and its code brought it back (Steam Eruption's TriggerAboutToBlowState: SetHpStep on its dead owner): the play
     /// killed it (its death was told), and it's in the fight again.
     /// </summary>
-    public bool Revived;
+    public bool Revived { get => Read(_revived); set => _revived = Written(value); }
+    private bool _revived;
     /// <summary>
     /// It died before the enemies' moves began (your turn, your end of turn, the enemies' turn start) and its own death's code brought it straight
     /// back (the Waterfall Giant): it died before acting all the same, as the Death Skull says (decision #295), though it's alive when it would act.
     /// </summary>
-    public bool RevivedBeforeActing;
+    public bool RevivedBeforeActing { get => Read(_revivedBeforeActing); set => _revivedBeforeActing = Written(value); }
+    private bool _revivedBeforeActing;
     /// <summary>
     /// Each hit's amount on teammate k (their own Vulnerable, Intangible, Tank...: the game's damage math per
     /// target); missing: the same as yours.
     /// </summary>
-    public List<List<int>> TeammateHits = new();
+    public List<List<int>> TeammateHits { get => Read(_teammateHits); set => _teammateHits = Written(value); }
+    private List<List<int>> _teammateHits = new();
 
     // ---- per-branch results
     /// <summary>Damage instances that got through its block during your turn (incl. end of turn).</summary>
-    public int UnblockedInstances;
+    public int UnblockedInstances { get => Read(_unblockedInstances); set => _unblockedInstances = Written(value); }
+    private int _unblockedInstances;
     /// <summary>Dead before it could act (your turn, your end of turn, or its poison tick).</summary>
-    public bool DiedBeforeActing;
+    public bool DiedBeforeActing { get => Read(_diedBeforeActing); set => _diedBeforeActing = Written(value); }
+    private bool _diedBeforeActing;
 
     /// <summary>
     /// Its Poison's stacks: the power (PoisonPower, read from its code: it ticks as the enemies' turn starts), in its place among its powers.
     /// Poison above is the game's preview of their next tick, PoisonTriggers how many times they tick as read (Accelerant), for the preview.
     /// </summary>
     [JsonIgnore] public int PoisonStacks { get => Powers[PowerId.Poison]; set => Set(PowerId.Poison, value); }
-    public int PoisonTriggers = 1;
+    public int PoisonTriggers { get => _poisonTriggers; set => _poisonTriggers = Written(value); }
+    private int _poisonTriggers = 1;
 
     // Reactions to your card plays (block it gains during your turn; decompile v0.111.0).
     /// <summary>Curl Up: block it gains after a card whose attack damaged it (once; the power goes).</summary>
@@ -205,78 +271,95 @@ public sealed class SimEnemy
     /// <summary>The Gambit: dies when a powered attack gets damage through.</summary>
     [JsonIgnore] public bool Gambit { get => Powers.Has(PowerId.TheGambit); set => Set(PowerId.TheGambit, value ? 1 : 0); }
     /// <summary>A power on it killed it during your turn (CreatureCmd.Kill of its owner: The Gambit's, as a powered attack gets HP through).</summary>
-    public bool KilledByItsPower;
+    public bool KilledByItsPower { get => Read(_killedByItsPower); set => _killedByItsPower = Written(value); }
+    private bool _killedByItsPower;
     /// <summary>Slippery: hits that lose it at most 1 HP each, left (0 = none).</summary>
     [JsonIgnore] public int Slippery { get => Powers[PowerId.Slippery]; set => Set(PowerId.Slippery, value); }
     /// <summary>Alive when the simulation starts (deaths after that set off Crab Rage and Ravenous).</summary>
-    public bool StartedAlive = true;
+    public bool StartedAlive { get => _startedAlive; set => _startedAlive = Written(value); }
+    private bool _startedAlive = true;
     /// <summary>Ravenous: an ally dying stuns it (RavenousPower.AfterDeath).</summary>
     [JsonIgnore] public bool Ravenous { get => Powers.Has(PowerId.Ravenous); set => Set(PowerId.Ravenous, value ? 1 : 0); }
 
     /// <summary>Its death has been handled (AfterDeath dispatched once).</summary>
-    public bool DeathHandled;
+    public bool DeathHandled { get => Read(_deathHandled); set => _deathHandled = Written(value); }
+    private bool _deathHandled;
     /// <summary>
     /// Where the damage that killed it stands among those running (SimState.DamagesRunning as its results' hooks run), 0 for a death no damage brought:
     /// its death waits for that damage's end (CreatureCmd.Kill after its results loop), so a damage set off inside it tells only its own kills. The
     /// engine's scratch: set by the kill, read only while that damage runs.
     /// </summary>
-    [JsonIgnore] internal int KilledInDamage;
+    [JsonIgnore] internal int KilledInDamage { get => Read(_killedInDamage); set => _killedInDamage = Written(value); }
+    private int _killedInDamage;
 
     /// <summary>Its powers the simulator reads or changes (docs/SIMULATOR.md), in the order they were applied.</summary>
-    public PowerSet Powers = PowerSet.Empty;
+    public PowerSet Powers { get => Read(_powers); set => _powers = Written(value); }
+    private PowerSet _powers = PowerSet.Empty;
 
     /// <summary>Sets a power's amount (0 removes it).</summary>
     private void Set(PowerId power, int amount) => Powers = amount == 0 ? Powers.Without(power) : Powers.With(power, amount);
 
     /// <summary>Its block was broken (taken from above 0 to 0 by damage) during your turn.</summary>
-    public bool BlockBroken;
+    public bool BlockBroken { get => Read(_blockBroken); set => _blockBroken = Written(value); }
+    private bool _blockBroken;
     /// <summary>Stunned by something during your turn (not at the start).</summary>
-    public bool StunnedThisTurn;
+    public bool StunnedThisTurn { get => Read(_stunnedThisTurn); set => _stunnedThisTurn = Written(value); }
+    private bool _stunnedThisTurn;
     /// <summary>
     /// Its move rules (decision #307: MonsterMoveStateMachine as IntentForecast reads it, the move on screen, its moves so far, which moves attack),
     /// read by the adapter for an enemy whose power's code compares its next move (a stun that names the move after it: Asleep, Slumber). Null: not
     /// read. Fixed during a run, shared by every branch.
     /// </summary>
-    [JsonIgnore] public SimMoveRules? Rules;
+    [JsonIgnore] public SimMoveRules? Rules { get => _rules; set => _rules = Written(value); }
+    private SimMoveRules? _rules;
     /// <summary>The move a stun this simulation gave it as the one after the stunned move (CreatureCmd.Stun's nextMoveId: StunStep.NextMove); null: none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? NextAfterStun;
+    public string? NextAfterStun { get => Read(_nextAfterStun); set => _nextAfterStun = Written(value); }
+    private string? _nextAfterStun;
     /// <summary>
     /// Its next move as the game has it (MonsterModel.NextMove.Id: the intent on screen), then each move a projection rolls for it (decision #411):
     /// what a teammate's move rules ask (Two-Tailed Rat's CanSummon). Null: not known (behind a hidden intent, a random roll, a creature joining).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? NextMoveId;
+    public string? NextMoveId { get => Read(_nextMoveId); set => _nextMoveId = Written(value); }
+    private string? _nextMoveId;
     /// <summary>It stands in one of the encounter's slots (Creature.SlotName among EncounterModel.Slots): what SimCounted.FreeSlots counts.</summary>
-    public bool InSlot;
+    public bool InSlot { get => Read(_inSlot); set => _inSlot = Written(value); }
+    private bool _inSlot;
     /// <summary>Its max HP (Creature.MaxHp), what a heal is capped at (decision #417); null where it isn't read (a heal of it is then unknown).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? MaxHp;
+    public int? MaxHp { get => Read(_maxHp); set => _maxHp = Written(value); }
+    private int? _maxHp;
     /// <summary>
     /// Its next move's MoveState.CanTransitionAway as the game has it (decision #427: what an unforced SetMoveImmediate asks, Queen's Enrage), then the one
     /// a hook sets it to (SimMove.CanTransitionAway); null: not known (a stun, a move not read), so an unforced switch is unknown.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? CanTransitionAway;
+    public bool? CanTransitionAway { get => Read(_canTransitionAway); set => _canTransitionAway = Written(value); }
+    private bool? _canTransitionAway;
     /// <summary>It left the fight (CreatureCmd.Escape, decision #417): gone with its powers, no death of its own (DeathHandled).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool Escaped;
+    public bool Escaped { get => Read(_escaped); set => _escaped = Written(value); }
+    private bool _escaped;
     /// <summary>The stunned move's code (StunStep.Move: Slumbering Beetle's WakeUpMove taking its Plating), run as it acts in the enemy turn; null: none.</summary>
-    [JsonIgnore] public SimStunnedMove? StunnedMove;
+    [JsonIgnore] public SimStunnedMove? StunnedMove { get => Read(_stunnedMove); set => _stunnedMove = Written(value); }
+    private SimStunnedMove? _stunnedMove;
     /// <summary>
     /// Its Move is the stunned move it makes while Stunned: stunned on the board (its next move Creature.StunInternal's STUNNED), whose code the adapter
     /// reads through CreatureCmd.Stun's wrapper as the stunned move it holds (SimAdapter.Performer: Bowlbug Rock's DizzyMove clearing its IsOffBalance).
     /// Cleared once it makes it or another move is given or set.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool MoveIsStunned;
+    public bool MoveIsStunned { get => Read(_moveIsStunned); set => _moveIsStunned = Written(value); }
+    private bool _moveIsStunned;
     /// <summary>
     /// Dead and kept in the fight (its powers' code keeps it there: Reattach's ShouldCreatureBeRemovedFromCombatAfterDeath), so it takes its turn as
     /// every enemy in the fight does (CombatManager.ExecuteEnemyTurn, decision #431): its Move is the one it makes then (Decimillipede's Reattach),
     /// and a heal brings it back (CreatureCmd.Heal of a dead creature).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool KeptDead;
+    public bool KeptDead { get => Read(_keptDead); set => _keptDead = Written(value); }
+    private bool _keptDead;
 
     /// <summary>
     /// Adds poison stacks and raises the tick damage by what they add: each tick deals the stacks left,
@@ -304,41 +387,50 @@ public sealed class SimEnemy
     }
 
     /// <summary>Its HP when your end of turn is over (before its turn), for the outcome audit.</summary>
-    public int HpAtTurnEnd;
+    public int HpAtTurnEnd { get => Read(_hpAtTurnEnd); set => _hpAtTurnEnd = Written(value); }
+    private int _hpAtTurnEnd;
 
     /// <summary>
     /// Its hits through block when your end of turn is over (before its turn), for the outcome audit, which counts the hits of your
     /// end of turn; UnblockedInstances goes on through its turn (Necro Mastery when it hits Osty), which wake rules want.
     /// </summary>
-    public int UnblockedAtTurnEnd;
+    public int UnblockedAtTurnEnd { get => Read(_unblockedAtTurnEnd); set => _unblockedAtTurnEnd = Written(value); }
+    private int _unblockedAtTurnEnd;
 
     /// <summary>
     /// Its block and whether it was broken as your turn ended, held through the enemies' turn (which clears it and gives its moves' block) and
     /// their turn's end, then put back: what the outcome reads (SimEngine.EnemyTurn, TurnEndBlockBack). -1 outside the enemies' turn.
     /// </summary>
-    [JsonIgnore] internal int TurnEndBlock = -1;
-    [JsonIgnore] internal bool TurnEndBlockBroken;
+    [JsonIgnore] internal int TurnEndBlock { get => Read(_turnEndBlock); set => _turnEndBlock = Written(value); }
+    private int _turnEndBlock = -1;
+    [JsonIgnore] internal bool TurnEndBlockBroken { get => Read(_turnEndBlockBroken); set => _turnEndBlockBroken = Written(value); }
+    private bool _turnEndBlockBroken;
 
     /// <summary>The forecast's move it makes in a projected turn (decision #304: SimEngine.Project), by id; null outside a projection.</summary>
-    [JsonIgnore] internal string? ProjectedMove;
+    [JsonIgnore] internal string? ProjectedMove { get => Read(_projectedMove); set => _projectedMove = Written(value); }
+    private string? _projectedMove;
 
     /// <summary>Why its move in a projected turn isn't known (past its rules' first random pick, or unread): the branch is unknown from its move on.</summary>
-    [JsonIgnore] internal string? MoveUnknown;
+    [JsonIgnore] internal string? MoveUnknown { get => Read(_moveUnknown); set => _moveUnknown = Written(value); }
+    private string? _moveUnknown;
 
     /// <summary>
     /// A projected turn's move the forecast doesn't give it (past its rules' first random pick, decision #308): it isn't certain, so what it would do
     /// isn't counted; its powers act as ever.
     /// </summary>
-    [JsonIgnore] internal bool MoveNotForecast;
+    [JsonIgnore] internal bool MoveNotForecast { get => Read(_moveNotForecast); set => _moveNotForecast = Written(value); }
+    private bool _moveNotForecast;
 
     /// <summary>
     /// Each hit of its move on you in a projected turn as it lands (the damage math, before your block), in order; null for none yet. Never changed in
     /// place (shared between clones).
     /// </summary>
-    [JsonIgnore] internal int[]? LandedOnYou;
+    [JsonIgnore] internal int[]? LandedOnYou { get => Read(_landedOnYou); set => _landedOnYou = Written(value); }
+    private int[]? _landedOnYou;
 
     /// <summary>Some hit in LandedOnYou landed on a branch the simulator couldn't follow by then (SimState.Unmodelled): those numbers aren't known.</summary>
-    [JsonIgnore] internal bool LandedUnknown;
+    [JsonIgnore] internal bool LandedUnknown { get => Read(_landedUnknown); set => _landedUnknown = Written(value); }
+    private bool _landedUnknown;
 
     [JsonIgnore]
     public bool Alive => Hp > 0;
@@ -351,10 +443,22 @@ public sealed class SimEnemy
     /// What its powers read from their code keep of their own (decision #195: a field or property each stores and reads, "Model.Field" → its
     /// value), seeded from the game and followed by their programs. Never changed in place (shared between clones).
     /// </summary>
-    public NamedCounts Fields = NamedCounts.Empty;
+    public NamedCounts Fields { get => Read(_fields); set => _fields = Written(value); }
+    private NamedCounts _fields = NamedCounts.Empty;
 
-    /// <summary>Copies the numbers; the attack list never changes during a run, so it's shared.</summary>
-    public SimEnemy Clone() => (SimEnemy)MemberwiseClone();
+    /// <summary>Copies the numbers; the attack list never changes during a run, so it's shared. The copy is its state's own.</summary>
+    public SimEnemy Clone()
+    {
+#if DEBUG
+        if (_retired) throw new InvalidOperationException(RetiredUse);
+#endif
+        var enemy = (SimEnemy)MemberwiseClone();
+        enemy._shared = false;
+#if DEBUG
+        enemy._retired = false;
+#endif
+        return enemy;
+    }
 
     /// <summary>For branch keys (SimState.Key): every number that can differ between branches of one run.</summary>
     internal void Hash(ref BranchKey key)
@@ -1430,6 +1534,42 @@ public sealed class SimState
         return null;
     }
 
+    /// <summary>
+    /// The enemy with this id, to change (decision #545), or null: one shared between copies of the state (SimEnemy.Shared) is copied for this state
+    /// first and the copy put in its place. Every change to an enemy goes through here or MutableEnemyAt, taken from the state being changed where the
+    /// change is made: a reference read before it (Enemy, Enemies), or before a branch, may be the shared one, or the one a copy replaced.
+    /// </summary>
+    public SimEnemy? MutableEnemy(int id)
+    {
+        var enemies = Enemies;
+        for (var i = 0; i < enemies.Count; i++) if (enemies[i].Id == id) return MutableEnemyAt(i);
+        return null;
+    }
+
+    /// <summary>
+    /// The enemy at this place in Enemies, to change (MutableEnemy). A copy is put in its place without changing the list's version, so a loop over
+    /// Enemies that changes one goes on (over the copy from there; the loop's variable is still the one it replaced). Under the test switch
+    /// (GuardBranches) every call inside a run puts a copy in its place, and one that was this state's own is retired (SimEnemy.Retire): a reference read
+    /// before the change fails as it's used, as it would be stale had a branch shared it. Outside a run nothing is shared, so nothing is stale.
+    /// </summary>
+    public SimEnemy MutableEnemyAt(int index)
+    {
+        var enemy = Enemies[index];
+#if DEBUG
+        if (GuardBranches && SharesEnemies)
+        {
+            var own = enemy.Clone();
+            CollectionsMarshal.AsSpan(Enemies)[index] = own;
+            if (!enemy.Shared) enemy.Retire();
+            return own;
+        }
+#endif
+        if (!enemy.Shared) return enemy;
+        var copy = enemy.Clone();
+        CollectionsMarshal.AsSpan(Enemies)[index] = copy;
+        return copy;
+    }
+
     [JsonIgnore]
     public IEnumerable<SimEnemy> Targetable => Enemies.Where(enemy => enemy.Hittable && enemy.Alive);
 
@@ -1934,7 +2074,7 @@ public sealed class SimState
     /// </summary>
     internal static SimState StartOfRun(SimState start, SimWork work)
     {
-        var first = start.Clone();
+        var first = start.Clone(shareEnemies: false);
         first.Work = work;
         if (first.Teammates.Count > 0) first.MutableTeammate(0);
         return first;
@@ -1947,7 +2087,7 @@ public sealed class SimState
     public SimState WithMadePicks(IReadOnlyList<IReadOnlyList<SimPickedCard>> made)
     {
         if (made.Count == 0) return this;
-        var picked = Clone();
+        var picked = Clone(shareEnemies: false);
         picked.MadePicks = made;
         picked.MadePickAt = 0;
         picked.MadePickUsed = 0;
@@ -1962,7 +2102,7 @@ public sealed class SimState
     /// </summary>
     public SimState WithoutTeammateHands()
     {
-        var shown = Clone();
+        var shown = Clone(shareEnemies: false);
         for (var teammateIndex = 0; teammateIndex < shown.Teammates.Count; teammateIndex++)
         {
             var player = shown.MutableTeammate(teammateIndex);
@@ -2062,14 +2202,34 @@ public sealed class SimState
         FiredAny = FiredAny.With(key, FiredAny[key] + times, FiredAny.DataOf(key) + amount);
     }
 
-    public SimState Clone()
+    public SimState Clone() => Clone(SharesEnemies);
+
+    /// <param name="shareEnemies">The copy holds this state's enemies (decision #545), each copied as a state changes it; false: copies of its own.</param>
+    private SimState Clone(bool shareEnemies)
     {
 #if DEBUG
         if (_spent) throw new InvalidOperationException(SpentRead);
 #endif
         if (Work != null && ++Work.Copies > Work.CopyCap) throw new SimEngine.SimCapped(); // the work cap (SimWork.MaxCopies)
-        return Copy();
+        return Copy(shareEnemies);
     }
+
+    /// <summary>
+    /// Copies of this state share its enemies (decision #545): inside a run (Work set), whose states are its own and stepped on its thread alone
+    /// (decision #107). Outside one (a test's or the adapter's state, a run's start: StartOfRun) every copy has enemies of its own, so nothing a run
+    /// changes reaches a state its caller holds, and a state a caller changes was never shared.
+    /// </summary>
+    private bool SharesEnemies => Work != null && EnemiesShared;
+
+    /// <summary>
+    /// Whether copies inside a run share their enemies at all: so far only under the test switch (GuardBranches), whose run of the whole suite holds every
+    /// change to an enemy to MutableEnemy before every build shares them.
+    /// </summary>
+#if DEBUG
+    private static bool EnemiesShared => GuardBranches;
+#else
+    private static bool EnemiesShared => false;
+#endif
 
     /// <summary>
     /// The branch of one option of a roll or a pick from this state: a copy for every option but the last, and this state itself for the last (decisions
@@ -2084,7 +2244,7 @@ public sealed class SimState
         if (_spent) throw new InvalidOperationException(SpentRead);
         if (last && GuardBranches)
         {
-            var branch = Copy();
+            var branch = Copy(SharesEnemies);
             Spend(branch);
             return branch;
         }
@@ -2161,15 +2321,24 @@ public sealed class SimState
 #endif
 
     /// <summary>A copy of this state (Clone without the work cap's count).</summary>
-    private SimState Copy()
+    private SimState Copy(bool shareEnemies)
     {
         if (_play != null) _playShared = true; // the copy shares the play in progress until either changes it
         var state = (SimState)MemberwiseClone();
         state.You = You.Clone();
         _teammatesShared = true;
         state._teammatesShared = true;
-        state.Enemies = new List<SimEnemy>(Enemies.Count);
-        foreach (var enemy in Enemies) state.Enemies.Add(enemy.Clone());
+        if (shareEnemies)
+        {
+            // Inside a run (decision #545): the copy holds the same enemies, each copied for a state only as that state changes it (MutableEnemy).
+            state.Enemies = new List<SimEnemy>(Enemies);
+            foreach (var enemy in Enemies) enemy.Share();
+        }
+        else
+        {
+            state.Enemies = new List<SimEnemy>(Enemies.Count);
+            foreach (var enemy in Enemies) state.Enemies.Add(enemy.Clone());
+        }
         if (Log)
         {
             state.EndOfTurnBlock = new(EndOfTurnBlock);

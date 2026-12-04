@@ -42,9 +42,9 @@ public static partial class SimEngine
     /// </summary>
     public static IEnumerable<SimState> EnemyBlock(SimState state, int enemy, string name, decimal baseBlock, SimProps props)
     {
-        if (state.Enemy(enemy) is not { Alive: true } gainer) return new[] { state };
+        if (state.Enemy(enemy) is not { Alive: true }) return new[] { state };
         var amount = CalcBlock(state, baseBlock, new BlockCtx(enemy, props, Card: null, Play: null));
-        gainer.Block += amount;
+        state.MutableEnemy(enemy)!.Block += amount;
         state.LogFired(name, amount: 0, enemy);
         return new[] { state };
     }
@@ -73,6 +73,7 @@ public static partial class SimEngine
     /// <summary>One proc hit on an enemy from <paramref name="dealer"/>: the damage pipeline (no card), then the damage. Returns the damage.</summary>
     private static int ProcHitOn(SimState state, int? dealer, SimEnemy enemy, decimal baseDamage, SimProps props)
     {
+        enemy = state.Enemy(enemy.Id)!; // as the hits before it left it (a list of targets taken first: decision #545)
         if (!enemy.Alive) return 0;
         var amount = ModifiedDamage(state, baseDamage, new DamageCtx(dealer, enemy.Id, props, Card: null, Play: null), captured: null);
         if (amount > 0) Damage(state, enemy, amount, dealer, props);

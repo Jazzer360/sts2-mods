@@ -2715,7 +2715,7 @@ public sealed class ReadModel : SimModel
                         return One(args.State);
                     }
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    SimEngine.Stun(enemy, next, stunnedMove);
+                    SimEngine.Stun(args.State.MutableEnemy(args.Owner)!, next, stunnedMove);
                     return One(args.State);
                 };
             }
@@ -2726,9 +2726,11 @@ public sealed class ReadModel : SimModel
                 var field = monsterState.Field;
                 return args =>
                 {
-                    if (args.State.Enemy(args.Owner) is not { Alive: true } enemy) return One(args.State);
+                    if (args.State.Enemy(args.Owner) is not { Alive: true }) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    enemy.Fields = enemy.Fields.With(field, (int)value(in args));
+                    var stored = (int)value(in args);
+                    var enemy = args.State.MutableEnemy(args.Owner)!;
+                    enemy.Fields = enemy.Fields.With(field, stored);
                     return One(args.State);
                 };
             }
@@ -2849,6 +2851,7 @@ public sealed class ReadModel : SimModel
                     }
                     var hp = (int)Math.Clamp(amount(in args), 0m, int.MaxValue);
                     if (args.State.Forecasting) return One(args.State); // a projection follows no one's HP (decision #308)
+                    enemy = args.State.MutableEnemy(args.Owner)!;
                     if (!enemy.Alive && hp > 0) enemy.Revived = true;
                     // CreatureCmd.SetCurrentHp tells the change it makes (decision #424).
                     var before = Math.Max(0, enemy.Hp);
@@ -2881,7 +2884,7 @@ public sealed class ReadModel : SimModel
                         }
                         if (!canTransition) return One(args.State);
                     }
-                    SimEngine.SetMove(enemy, set);
+                    SimEngine.SetMove(args.State.MutableEnemy(args.Owner)!, set);
                     return One(args.State);
                 };
             }
@@ -2920,6 +2923,7 @@ public sealed class ReadModel : SimModel
                     if (args.State.Enemy(args.Owner) is not { } enemy) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     if (args.State.Forecasting) return One(args.State); // a projection follows no one's death (decision #308)
+                    enemy = args.State.MutableEnemy(args.Owner)!;
                     enemy.KilledByItsPower = true;
                     // CreatureCmd.Kill: all the HP it had is lost, told (decision #424).
                     var hpLeft = Math.Max(0, enemy.Hp);
