@@ -10,7 +10,7 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimExhaustingCardTests
 {
-    private static ExhaustingCard Drum(int id, int energy = 2) => new(HandCard: id, energy, SimCardType.Skill);
+    private static ExhaustingCard Drum(int id, int energy = 2) => new(HandCard: id, energy, SimCardType.Skill, SimExhaustTimes.PlayCount);
 
     /// <summary>You, with a hand of this many cards (the one played among them) and these cards that act when exhausted.</summary>
     private static SimState Hand(int cards, params ExhaustingCard[] exhausting)
@@ -63,7 +63,7 @@ public class SimExhaustingCardTests
     [Fact]
     public void SecondWindLeavesAnAttackThatActsWhenExhausted()
     {
-        var attack = new ExhaustingCard(HandCard: 23, Energy: 4, SimCardType.Attack);
+        var attack = new ExhaustingCard(HandCard: 23, Energy: 4, SimCardType.Attack, SimExhaustTimes.PlayCount);
         var outcome = SimEngine.Run(Hand(cards: 3, Drum(id: 21), attack), Exhausting(new ExhaustFromHandAction(ExhaustPick.All) { Except = SimCardType.Attack }));
         var branch = Assert.Single(outcome.Branches);
         Assert.Equal(2, branch.You.Energy);
@@ -96,7 +96,7 @@ public class SimExhaustingCardTests
         var withDrum = SimEngine.Run(Hand(cards: 3, Drum(id: 21)), Exhausting(thrash));
         Assert.All(withDrum.Branches, branch => Assert.Null(branch.Unmodelled));
         Assert.Equal(1.0, ChanceOfEnergy(withDrum, energy: 0), precision: 9);
-        var withAttack = SimEngine.Run(Hand(cards: 3, new ExhaustingCard(HandCard: 23, Energy: 4, SimCardType.Attack)), Exhausting(thrash));
+        var withAttack = SimEngine.Run(Hand(cards: 3, new ExhaustingCard(HandCard: 23, Energy: 4, SimCardType.Attack, SimExhaustTimes.PlayCount)), Exhausting(thrash));
         Assert.All(withAttack.Branches, branch => Assert.NotNull(branch.Unmodelled));
     }
 

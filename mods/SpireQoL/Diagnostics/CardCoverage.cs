@@ -155,7 +155,8 @@ internal static class CardCoverage
         ["ThrummingHatchet.BeforeHandDraw"] = BackToHandNextTurn,
         // AfterAutoPrePlayPhaseEnteredEarly (in its owner's exhaust pile): CardCmd.AutoPlay(this).
         ["Bombardment.AfterAutoPrePlayPhaseEnteredEarly"] = "plays itself from its owner's exhaust pile as their next turn starts: only a projection runs that, and a projection follows no HP, card or pile (decision #304)",
-        ["DrumOfBattle.AfterCardExhausted"] = "its energy as it's exhausted: the engine's own rule (CardEnergy.Rules: WhenExhausted, from your hand by another play or its own exhaust under Corruption)",
+        // How many times it gains it is this hook's shape, read from its code (decision #536): the reading adds what was read (HookReader.ReadCard).
+        ["DrumOfBattle.AfterCardExhausted"] = "its energy as it's exhausted: the engine's own rule (CardEnergy.Rules: WhenExhausted, from your hand by another play or its own exhaust under Corruption; how many times, CardEnergy.ExhaustTimesOf)",
         ["HowlFromBeyond.AfterAutoPostPlayPhaseEntered"] = "each copy in its owner's exhaust pile plays itself as their turn ends: the engine's own rule (SimPlayer.ExhaustAutoPlays, SimEngine.AutoPostPlay)",
         ["IAmInvincible.AfterAutoPostPlayPhaseEntered"] = "plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile)",
         ["MakeItSo.AfterCardPlayedLate"] = "back to your hand on every third Skill of yours this turn: the engine's own rule (Procs.ReturnToHand: its return tab and your hand size after)",

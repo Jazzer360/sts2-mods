@@ -423,6 +423,10 @@ public static class HookReader
             // reads changes), or unknown where it acts, never silently nothing.
             if (Diagnostics.CardCoverage.CardHooksReviewed.TryGetValue(CardHookKey(type.Name, hook.Name), out var review))
             {
+                // A card's energy as it's exhausted, followed by the engine's rule: with the shape its rule reads from this code (decision #536), so a
+                // patch that changes it changes the reading.
+                if (hook.Name == nameof(HookName.AfterCardExhausted) && CardEnergy.Rules.ContainsKey(type.Name))
+                    review += "; read: " + CardEnergy.ExhaustTimesOf(type, read).Text;
                 readings.Add(new HookReading(hook.Name, null) { NotRun = Reviewed + review });
                 continue;
             }

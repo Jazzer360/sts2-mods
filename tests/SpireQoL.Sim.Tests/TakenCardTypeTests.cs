@@ -63,9 +63,9 @@ public class TakenCardTypeTests
     {
         // Drum of Battle (1 energy when exhausted) beside a plain card: half the rolls exhaust it and give its energy, once (the take's own way, no
         // separate pick of what acts when exhausted before it).
-        var drum = new SimDrawCard("drum") { Exhausting = new ExhaustingCard(HandCard: 0, Energy: 1, SimCardType.Skill), Type = SimCardType.Skill };
+        var drum = new SimDrawCard("drum") { Exhausting = new ExhaustingCard(HandCard: 0, Energy: 1, SimCardType.Skill, SimExhaustTimes.PlayCount), Type = SimCardType.Skill };
         var state = Board(handCount: 2, burningSticks: false);
-        state.You.ExhaustingInHand = new() { new ExhaustingCard(HandCard: 3, Energy: 1, SimCardType.Skill) };
+        state.You.ExhaustingInHand = new() { new ExhaustingCard(HandCard: 3, Energy: 1, SimCardType.Skill, SimExhaustTimes.PlayCount) };
         var outcome = SimEngine.Run(state, Taking(SimCardType.Skill, RandomExhaust(new SimDrawGroup(drum, Count: 1), new SimDrawGroup(new SimDrawCard("plain"), Count: 1))));
         Assert.Empty(outcome.UnmodelledReasons);
         var energies = outcome.Branches.GroupBy(branch => branch.You.Energy).ToDictionary(group => group.Key, group => group.Sum(branch => branch.Weight));

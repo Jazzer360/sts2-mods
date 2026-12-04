@@ -962,9 +962,10 @@ public sealed class SimPlayer
             key.Add(byType);
         }
         key.Add(ExhaustingInHand.Count);
-        if (ExhaustingInHand.Count == 1) { key.Add(ExhaustingInHand[0].Energy); key.Add((int)ExhaustingInHand[0].Type); if (ExhaustingInHand[0].Replays != 0) key.Add(ExhaustingInHand[0].Replays); }
+        if (ExhaustingInHand.Count == 1) { key.Add(ExhaustingInHand[0].Energy); key.Add((int)ExhaustingInHand[0].Type + 8 * (int)ExhaustingInHand[0].Times); if (ExhaustingInHand[0].Replays != 0) key.Add(ExhaustingInHand[0].Replays); }
         else if (ExhaustingInHand.Count > 1)
-            foreach (var exhausting in ExhaustingInHand.OrderBy(card => card.Energy).ThenBy(card => card.Type).ThenBy(card => card.Replays)) { key.Add(exhausting.Energy); key.Add((int)exhausting.Type); if (exhausting.Replays != 0) key.Add(exhausting.Replays); }
+            foreach (var exhausting in ExhaustingInHand.OrderBy(card => card.Energy).ThenBy(card => card.Type).ThenBy(card => card.Times).ThenBy(card => card.Replays))
+            { key.Add(exhausting.Energy); key.Add((int)exhausting.Type + 8 * (int)exhausting.Times); if (exhausting.Replays != 0) key.Add(exhausting.Replays); }
         PileAutoPlays?.Hash(ref key);
         key.Add(AutoHand?.Count ?? -1);
         // By what each card is, in any order: branches that picked identical copies hold the same hand, and merge.
@@ -1119,9 +1120,16 @@ public readonly record struct HandCardKey(string Name, long Digest)
 /// <summary>
 /// A card that acts when it's exhausted (SimPlayer.ExhaustingInHand): which card in the hand it is, the energy it gives (Drum of
 /// Battle's Energy, from its own AfterCardExhausted), its type (what a filtered exhaust looks at), and its enchantment's replays (GetEnchantedReplayCount: its
-/// GeneratePlayCount starts from them, decision #534).
+/// GeneratePlayCount starts from them, decision #534), and how many times its hook gains that energy, as read from its code (decision #536).
 /// </summary>
-public sealed record ExhaustingCard(int HandCard, int Energy, SimCardType Type, int Replays = 0);
+public sealed record ExhaustingCard(int HandCard, int Energy, SimCardType Type, SimExhaustTimes Times, int Replays = 0);
+
+/// <summary>
+/// How many times a card's own AfterCardExhausted gains its energy (decision #536), read from its code by the adapter (CardEnergy.ExhaustTimesOf), never
+/// assumed: once; once for each play its own GeneratePlayCount gives as it's exhausted (Drum of Battle's); or a shape not read, which makes the
+/// exhaust's energy unknown (Unread, the default: a card carrying energy without a read shape is unknown, never a guess).
+/// </summary>
+public enum SimExhaustTimes { Unread, Once, PlayCount }
 
 /// <summary>A card in your hand that Stampede or Simpleton could auto-play.</summary>
 public sealed class SimHandCard

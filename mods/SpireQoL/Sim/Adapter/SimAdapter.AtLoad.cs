@@ -12,7 +12,7 @@ public static partial class SimAdapter
 {
     /// <summary>
     /// Reads every monster's moves (MoveOf) and AfterAddedToRoom (StartingPowers), every power's AfterDeath (SpawnsOf), the questions every
-    /// card, power and relic asks of the fight's log (HistoryLedger.QueriesFor), every card's energy commands (CardEnergy), the rules told from
+    /// card, power and relic asks of the fight's log (HistoryLedger.QueriesFor), every card's energy commands (CardEnergy) and the shape of its gain as it's exhausted, the rules told from
     /// the game's code (BranchRules), the monster and power classes by name (the spawns' and the moves' powers), what each read model works out
     /// on its first ask, and the intents' code: each move's powers and block (MovePowers) and each conditional branch's test (MoveConditions).
     /// </summary>
@@ -54,6 +54,8 @@ public static partial class SimAdapter
             {
                 // The energy a card gives as it's exhausted (the profile of each card in your piles).
                 _ = CardEnergy.CallsOf(type);
+                // How many times it gives it there, read from its hook (decision #536).
+                if (CardEnergy.GainsAsExhausted(type)) _ = CardEnergy.ExhaustTimesOf(type);
                 programs++;
             }
             if (typeof(CardModel).IsAssignableFrom(type) || typeof(PowerModel).IsAssignableFrom(type) || typeof(RelicModel).IsAssignableFrom(type))

@@ -239,7 +239,7 @@ public class SimAutoPlayFromDrawTests
         var drum = new SimDrawCard("drum")
         {
             FromPile = new SimHandCard { Name = "DrumOfBattle", Plays = { new SimPlay { Name = "DrumOfBattle", AutoPlay = true, HandDelta = 0, TargetId = Who.None,
-                Card = new SimCardPlay(new SimCard("DrumOfBattle", SimCardType.Skill) { ExhaustEnergy = 1 }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true) } } },
+                Card = new SimCardPlay(new SimCard("DrumOfBattle", SimCardType.Skill) { ExhaustEnergy = 1, ExhaustTimes = SimExhaustTimes.PlayCount }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true) } } },
         };
         var state = You(new() { new SimDrawGroup(drum, 1) });
         var energy = state.You.Energy;

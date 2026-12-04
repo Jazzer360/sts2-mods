@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using SpireQoL.Procs.Programs;
 using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Sim;
@@ -27,7 +28,7 @@ internal static class CardEnergy
     /// </summary>
     internal static readonly Dictionary<string, string> Rules = new()
     {
-        [nameof(DrumOfBattle)] = "when it's exhausted (its own AfterCardExhausted, WhenExhausted): from your hand by another play (ExhaustFromHandAction), or its own exhaust (Corruption)",
+        [nameof(DrumOfBattle)] = "when it's exhausted (its own AfterCardExhausted, WhenExhausted), as many times as its hook's shape read from its code says (ExhaustTimesOf, decision #536): from your hand by another play (ExhaustFromHandAction), or its own exhaust (Corruption)",
     };
 
     /// <summary>Cards that gain energy the simulator doesn't count, and why.</summary>
@@ -39,6 +40,54 @@ internal static class CardEnergy
     /// </summary>
     internal static int WhenExhausted(CardModel card) =>
         CallsOf(card.GetType()).Any(call => call is { Method: "AfterCardExhausted", ToOwner: true, FromEnergyVar: true }) ? Sts2State.Var(card, "Energy") : 0;
+
+    /// <summary>How many times a card's AfterCardExhausted gains its energy (decision #536), as read from its code, and what was read, in words.</summary>
+    internal sealed record ExhaustShape(SimExhaustTimes Times, string Text);
+
+    /// <summary>The game's method a card asks how many times it would be played now (its enchantment's replays + 1, then Hook.ModifyCardPlayCount).</summary>
+    internal const string PlayCountMethod = "GeneratePlayCount";
+
+    /// <summary>
+    /// How many times the card's own AfterCardExhausted gains its energy (decision #536), read from its code (beta's in the game, either branch's in
+    /// the tests), never assumed:
+    /// - one PlayerCmd.GainEnergy alone in a loop, the loop going round while a counter is below what its own CardModel.GeneratePlayCount(.., null) gave
+    ///   (Drum of Battle's for (i = 0; i &lt; playCount; i++)): <see cref="SimExhaustTimes.PlayCount"/>, its energy once for each play that count gives;
+    /// - one GainEnergy outside any loop, and no GeneratePlayCount: <see cref="SimExhaustTimes.Once"/>;
+    /// - any other shape: <see cref="SimExhaustTimes.Unread"/>, with what was read (the engine's gain is unknown there).
+    /// The loop's counter is read as starting at 0 and going up by one (the reader names what it's tested against, not how it starts).
+    /// </summary>
+    internal static ExhaustShape ExhaustTimesOf(Type cardType, Func<MethodBase, List<CodeOp>> read)
+    {
+        var program = ProgramReader.Read(cardType, read, "AfterCardExhausted");
+        var asks = ProgramReader.Body(cardType, "AfterCardExhausted") is { } body
+            ? read(body).Count(instruction => instruction.IsCall && instruction.Member is { DeclaringType: nameof(CardModel), Name: PlayCountMethod })
+            : 0;
+        var gains = program.Commands.Where(command => command.Command.FullName == "PlayerCmd.GainEnergy").ToList();
+        static bool IsPlayCount(ProgramValue value) => value.Parts().Any(part => part is ResultValue { Command: "CardModel." + PlayCountMethod, Arguments: [_, NullValue] });
+        if (gains.Count == 1 && asks == 1 && program.Steps is [LoopStep { Body: [CommandStep only] } loop] && only == gains[0]
+            && loop.While?.Terms is [[{ Holds: true, Test: CompareValue { Op: Comparison.Less } below }]] && IsPlayCount(below.Right) && !IsPlayCount(below.Left))
+            return new ExhaustShape(SimExhaustTimes.PlayCount, $"its energy once for each play its own {PlayCountMethod}(CombatState, null) gives as it's exhausted");
+        if (gains.Count == 1 && asks == 0 && program.Steps.Contains(gains[0]))
+            return new ExhaustShape(SimExhaustTimes.Once, "its energy once as it's exhausted");
+        return new ExhaustShape(SimExhaustTimes.Unread, $"its energy gain read as neither once nor once for each play its own {PlayCountMethod} gives: {program}");
+    }
+
+    private static readonly Dictionary<Type, ExhaustShape> Shapes = new();
+
+    /// <summary>The installed game's <see cref="ExhaustTimesOf(Type, Func{MethodBase, List{CodeOp}})"/>, read once a launch (at the load: SimAdapter.ReadFightCode).</summary>
+    internal static ExhaustShape ExhaustTimesOf(Type cardType)
+    {
+        lock (Shapes)
+            if (Shapes.TryGetValue(cardType, out var known)) return known;
+        ExhaustShape shape;
+        try { shape = ExhaustTimesOf(cardType, RuntimeCode.Read); }
+        catch (Exception exception) { shape = new ExhaustShape(SimExhaustTimes.Unread, "its AfterCardExhausted couldn't be read: " + exception.Message); }
+        lock (Shapes) Shapes[cardType] = shape;
+        return shape;
+    }
+
+    /// <summary>Whether the card gains energy in its own AfterCardExhausted (a shape to read: <see cref="ExhaustTimesOf(Type)"/>).</summary>
+    internal static bool GainsAsExhausted(Type cardType) => CallsOf(cardType).Any(call => call.Method == "AfterCardExhausted");
 
     private static readonly Dictionary<(Type, string), List<Call>> Cache = new();
 

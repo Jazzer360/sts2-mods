@@ -808,7 +808,7 @@ public static partial class SimAdapter
                 var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } listener && (listener is not ReadModel read || read.AsksItsCard) ? card.GetType().Name : null;
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
-                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? SimReaders.TypeOf(card) : SimCardType.None)}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}";
+                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -834,7 +834,7 @@ public static partial class SimAdapter
                 {
                     FromPile = fromPile.Plain, FromPileUpgraded = fromPile.Upgraded,
                     Listens = listens,
-                    Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), SimReaders.EnchantedReplays(card)) : null,
+                    Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) : null,
                     TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Strike = strike,
                     Pickable = pickable, Auto = auto, InvincibleBlock = invincible, InvincibleCard = invincibleCard, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, CostRolledWhenDrawn = costRolled, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                 };
@@ -1277,7 +1277,7 @@ public static partial class SimAdapter
         player.UpgradableAtTurnEnd = hand.Count(card => !SafeBool(() => !card.IsUpgradable) && (IsFading(card, combat) || TurnEndOf(card) != null)
             && !(handUpgraded && UpgradeReadAtTurnEnd(card, combat)));
         player.ExhaustingInHand = hand.Where(card => CardEnergy.WhenExhausted(card) > 0)
-            .Select(card => new ExhaustingCard(HandId(card), CardEnergy.WhenExhausted(card), SimReaders.TypeOf(card), SimReaders.EnchantedReplays(card))).ToList();
+            .Select(card => new ExhaustingCard(HandId(card), CardEnergy.WhenExhausted(card), SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card))).ToList();
         // The cards Ethereal only through a keyword pass the simulator runs (decision #481: Hex's on its owner's Hexed cards), by their facts: the pass is
         // asked again as the turn ends, so their Ethereal goes with Hex as its caster dies (HexPower.AfterDeath).
         var keywordFading = hand.Where(card => IsFading(card, combat) && EtherealOnlyFromKeywordPasses(card, combat)).Select(card => SimReaders.CostedFacts(card) with { Name = "" }).ToList();

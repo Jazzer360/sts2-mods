@@ -796,7 +796,7 @@ public static partial class SimEngine
         }
         if (card.Exhausting is { } exhausting)
         {
-            var at = player.ExhaustingInHand.FindIndex(other => other.Energy == exhausting.Energy && other.Type == exhausting.Type);
+            var at = player.ExhaustingInHand.FindIndex(other => other.Energy == exhausting.Energy && other.Type == exhausting.Type && other.Times == exhausting.Times);
             if (at >= 0) player.ExhaustingInHand = player.ExhaustingInHand.Where((_, index) => index != at).ToList();
             else held = false;
         }
@@ -993,19 +993,26 @@ public static partial class SimEngine
         }
     }
 
-    /// <summary>A card that acts when exhausted, exhausted from a pile by a play (ExhaustingCard): its energy as many times as its own GeneratePlayCount gives (ExhaustedEnergy).</summary>
+    /// <summary>A card that acts when exhausted, exhausted from a pile by a play (ExhaustingCard): its energy as many times as its hook's read shape gives (ExhaustedEnergy).</summary>
     private static IEnumerable<SimState> ExhaustedEnergy(SimState state, int owner, ExhaustingCard card) =>
-        ExhaustedEnergy(state, owner, new SimCard("", card.Type), card.Energy, replays: card.Replays);
+        ExhaustedEnergy(state, owner, new SimCard("", card.Type), card.Energy, card.Times, replays: card.Replays);
 
     /// <summary>
-    /// A card's energy as it's exhausted (Drum of Battle's AfterCardExhausted, decision #534): it asks its own GeneratePlayCount(combatState, null) at
-    /// that moment, how many times it would be played now (its enchantment's replays + 1, then Hook.ModifyCardPlayCount: every listener's
+    /// A card's energy as it's exhausted (its own AfterCardExhausted), as many times as its hook's shape, read from its code (decision #536:
+    /// CardEnergy.ExhaustTimesOf), says: once; or once for each play its own GeneratePlayCount(combatState, null) gives at that moment (Drum of Battle's,
+    /// decision #534: how many times it would be played now, its enchantment's replays + 1, then Hook.ModifyCardPlayCount: every listener's
     /// ModifyCardPlayCount for this card in turn, then AfterModifyingCardPlayCount for each that changed it: Burst's or Duplication's charge used up),
-    /// and gains its energy that many times (PlayerCmd.GainEnergy each). Nothing to do with how often the card exhausting it is played: each exhaust
-    /// asks again. <paramref name="replays"/>: its enchantment's (ExhaustingCard.Replays, read live at the board for a card in a pile).
+    /// PlayerCmd.GainEnergy each time. Nothing to do with how often the card exhausting it is played: each exhaust asks again. A shape not read gives
+    /// its energy once and leaves the simulation unknown (<see cref="ExhaustTimesUnread"/>). <paramref name="replays"/>: its enchantment's
+    /// (ExhaustingCard.Replays, read live at the board for a card in a pile).
     /// </summary>
-    internal static IEnumerable<SimState> ExhaustedEnergy(SimState state, int owner, SimCard card, int energy, int replays)
+    internal static IEnumerable<SimState> ExhaustedEnergy(SimState state, int owner, SimCard card, int energy, SimExhaustTimes times, int replays)
     {
+        if (times != SimExhaustTimes.PlayCount)
+        {
+            if (times == SimExhaustTimes.Unread) state.Unmodelled ??= ExhaustTimesUnread;
+            return ProcCardEvent(state, CardEvent.EnergyGained, energy, owner, indirect: false);
+        }
         var play = new SimCardPlay(card, owner, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
         var count = 1 + replays;
         List<(SimModel Model, int Owner, int Before)>? counted = null;
@@ -1021,6 +1028,9 @@ public static partial class SimEngine
         for (var i = 0; i < count; i++) states = Then(states, branch => ProcCardEvent(branch, CardEvent.EnergyGained, energy, owner, indirect: false));
         return states;
     }
+
+    internal const string ExhaustTimesUnread =
+        "a card that gives energy as it's exhausted whose hook's shape isn't read (neither once nor once for each play its own GeneratePlayCount gives: CardEnergy.ExhaustTimesOf)";
 
     internal const string OwnExhaustReplaysUnknown = "a card that acts when exhausted (Drum of Battle) exhausted after its own play, with an enchantment that replays it, which its play may have spent";
 

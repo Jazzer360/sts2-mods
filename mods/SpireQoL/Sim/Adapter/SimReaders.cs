@@ -207,6 +207,7 @@ public static class SimReaders
             // the simulator's (decision #192).
             ExhaustsSelf = Safe(() => card.Type != CardType.Power && !card.IsDupe && (card.Keywords.Contains(CardKeyword.Exhaust) || card.ExhaustOnNextPlay)),
             ExhaustEnergy = CardEnergy.WhenExhausted(card),
+            ExhaustTimes = CardEnergy.WhenExhausted(card) > 0 ? CardEnergy.ExhaustTimesOf(card.GetType()).Times : SimExhaustTimes.Unread,
             ExhaustReplays = CardEnergy.WhenExhausted(card) > 0 ? EnchantedReplays(card) : 0,
             Targets = card.TargetType switch
             {

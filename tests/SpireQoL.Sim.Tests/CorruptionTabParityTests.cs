@@ -104,7 +104,7 @@ public class CorruptionTabParityTests
         }
         var type = random.Next(4) switch { 0 => SimCardType.Attack, 1 => SimCardType.Skill, 2 => SimCardType.Power, _ => SimCardType.Status };
         var owner = state.Teammates.Count > 0 && random.Next(4) == 0 ? Who.Teammate(0) : Who.You;
-        var card = new SimCard("Played", type) { Energy = 1, ExhaustsSelf = random.Next(5) == 0, ExhaustEnergy = random.Next(5) == 0 ? 1 : 0 };
+        var card = new SimCard("Played", type) { Energy = 1, ExhaustsSelf = random.Next(5) == 0, ExhaustEnergy = random.Next(5) == 0 ? 1 : 0, ExhaustTimes = SimExhaustTimes.PlayCount };
         var plays = random.Next(4) == 0 ? 2 : 1;
         var play = new SimPlay { Name = "Played", Plays = plays, HandDelta = -1, Card = new SimCardPlay(card, owner, Who.None, PlayIndex: 0, PlayCount: plays, AutoPlay: false) };
         // A Power that gives its owner Corruption.

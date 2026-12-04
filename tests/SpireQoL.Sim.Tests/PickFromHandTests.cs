@@ -62,9 +62,9 @@ public class PickFromHandTests
     public void ADrumOfBattleExhaustedGivesItsEnergyInItsWayOfPicking()
     {
         // Burning Pact with a plain card and Drum of Battle: exhausting the Drum gives 2 energy, the plain card none.
-        var drum = new SimDrawCard("drum") { Exhausting = new ExhaustingCard(HandCard: 0, Energy: 2, SimCardType.Skill) };
+        var drum = new SimDrawCard("drum") { Exhausting = new ExhaustingCard(HandCard: 0, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount) };
         var state = Board(handCount: 1 + 2);
-        state.You.ExhaustingInHand = new() { new ExhaustingCard(HandCard: 21, Energy: 2, SimCardType.Skill) };
+        state.You.ExhaustingInHand = new() { new ExhaustingCard(HandCard: 21, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount) };
         var outcome = SimEngine.Run(state, Picks(CardEvent.Exhausted, new SimDrawGroup(Plain, Count: 1), new SimDrawGroup(drum, Count: 1)));
         Assert.Empty(outcome.UnmodelledReasons);
         Assert.Equal(new[] { 0, 2 }, outcome.Branches.Select(branch => branch.You.Energy).Order());
@@ -101,7 +101,7 @@ public class PickFromHandTests
     public void CleansesPickFromYourDrawPileIsEachWayOfPicking()
     {
         // Cleanse over a plain card and Drum of Battle in your draw pile: exhausting the Drum gives 2 energy (before: a card, never a particular one).
-        var drum = new SimDrawCard("drum") { Exhausting = new ExhaustingCard(HandCard: 0, Energy: 2, SimCardType.Skill) };
+        var drum = new SimDrawCard("drum") { Exhausting = new ExhaustingCard(HandCard: 0, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount) };
         var state = Board(handCount: 1);
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, Count: 2), new SimDrawGroup(drum, Count: 1) } };
         var play = new SimPlay

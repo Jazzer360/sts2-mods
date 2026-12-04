@@ -7,11 +7,13 @@ namespace SpireQoL.Sim.Tests;
 /// at that moment, how many times it would be played now (its enchantment's replays + 1, then Hook.ModifyCardPlayCount for Drum itself, then
 /// AfterModifyingCardPlayCount for each listener that changed it), and gains its Energy that many times. With Burst (Drum is a Skill) or Duplication
 /// pending, exhausting it uses one up and gives its energy twice; Echo Form adds one while fewer first plays than its amount have started this turn
-/// (the card exhausting it among them); Glam and Spiral add their replays. The engine gave it once and used nothing up.
+/// (the card exhausting it among them); Glam and Spiral add their replays. The engine gave it once and used nothing up. Confirmed in game by the
+/// owner (2026-12-04): with 2 Echo Form and an upgraded True Grit as the turn's first card, exhausting Drum of Battle gave its energy twice.
+/// How many times is the hook's shape, read from its code (decision #536: SimExhaustTimes), never assumed.
 /// </summary>
 public class ExhaustedPlayCountTests
 {
-    private static ExhaustingCard Drum(int id, int replays = 0) => new(HandCard: id, Energy: 2, SimCardType.Skill, replays);
+    private static ExhaustingCard Drum(int id, int replays = 0) => new(HandCard: id, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount, replays);
 
     private static SimState Hand(params ExhaustingCard[] exhausting)
     {
@@ -126,7 +128,7 @@ public class ExhaustedPlayCountTests
     public void ItsOwnExhaustAfterItsPlayWithAReplayingEnchantmentIsUnknown()
     {
         // Played, then sent to the exhaust pile (its own Exhaust): Glam's replay may be spent by the play, so its exhaust's count isn't known.
-        var drum = new SimCard("DrumOfBattle", SimCardType.Skill) { ExhaustsSelf = true, ExhaustEnergy = 2, ExhaustReplays = 1 };
+        var drum = new SimCard("DrumOfBattle", SimCardType.Skill) { ExhaustsSelf = true, ExhaustEnergy = 2, ExhaustTimes = SimExhaustTimes.PlayCount, ExhaustReplays = 1 };
         var play = new SimPlay
         {
             Name = "DrumOfBattle", HandCard = 7, HandDelta = -1,
@@ -136,4 +138,37 @@ public class ExhaustedPlayCountTests
         var outcome = SimEngine.Run(Hand(), play);
         Assert.All(outcome.Branches, branch => Assert.Equal(SimEngine.OwnExhaustReplaysUnknown, branch.Unmodelled));
     }
+
+    [Fact]
+    public void AHookReadAsOnceGivesItOnceAndUsesNothingUp()
+    {
+        // Decision #536: how many times is its hook's shape, read from its code. A hook that gains its energy once (no GeneratePlayCount) asks no
+        // listener: Burst stays.
+        var state = Hand(Drum(id: 21) with { Times = SimExhaustTimes.Once });
+        state.You.Powers = state.You.Powers.With(PowerId.Burst, 1);
+        var branch = Assert.Single(Played(state, FiendFire()));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(2, branch.You.Energy);
+        Assert.True(branch.You.Powers.Has(PowerId.Burst));
+    }
+
+    [Fact]
+    public void AHookWhoseShapeIsntReadIsUnknown()
+    {
+        // Decision #536: neither once nor once for each play its count gives (a game patch changed it): the energy given is unknown, never a guess.
+        var branch = Assert.Single(Played(Hand(Drum(id: 21) with { Times = SimExhaustTimes.Unread }), FiendFire()));
+        Assert.Equal(SimEngine.ExhaustTimesUnread, branch.Unmodelled);
+        // Its own exhaust after its play likewise; and a hook read as once asks no play count, so a replaying enchantment leaves it known.
+        var unread = new SimCard("DrumOfBattle", SimCardType.Skill) { ExhaustsSelf = true, ExhaustEnergy = 2 };
+        Assert.All(SimEngine.Run(Hand(), OwnExhaust(unread)).Branches, after => Assert.Equal(SimEngine.ExhaustTimesUnread, after.Unmodelled));
+        var once = unread with { ExhaustTimes = SimExhaustTimes.Once, ExhaustReplays = 1 };
+        Assert.All(SimEngine.Run(Hand(), OwnExhaust(once)).Branches, after => Assert.Null(after.Unmodelled));
+    }
+
+    private static SimPlay OwnExhaust(SimCard drum) => new()
+    {
+        Name = "DrumOfBattle", HandCard = 7, HandDelta = -1,
+        Card = new SimCardPlay(drum, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+        After = { new ExhaustedEnergyAction(drum, Energy: 2, Player: Who.You) },
+    };
 }

@@ -192,7 +192,7 @@ public class FilteredTakeTests
         // Thrash with a hand not held (a card beyond the ones read) and an Attack that acts when exhausted there: which Attack goes isn't followed, so the
         // play's ExhaustFromHandAction of Attacks runs as before, and the card acting among a kind's cards is unknown.
         var state = FeelNoPainBoard(handCount: 3);
-        state.You.ExhaustingInHand = new() { new ExhaustingCard(HandCard: 3, Energy: 1, SimCardType.Attack) };
+        state.You.ExhaustingInHand = new() { new ExhaustingCard(HandCard: 3, Energy: 1, SimCardType.Attack, SimExhaustTimes.PlayCount) };
         var outcome = SimEngine.Run(state, Taking(RandomExhausted(matching: 1, new SimDrawGroup(EtherealAttack, Count: 1), new SimDrawGroup(PlainSkill, Count: 1))));
         Assert.Contains("it exhausts a random card of a kind from your hand, and a card that acts when exhausted (Drum of Battle) is one", outcome.UnmodelledReasons);
     }

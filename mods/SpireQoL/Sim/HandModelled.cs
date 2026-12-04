@@ -101,7 +101,7 @@ public static class HandModelled
         new("A drawn card's cost set at random (decision #525): Confused on the player drawing (a card not below 0) and the card's own Slither (in the hand) set it for the combat, 0 to 3 each as likely; a branch per cost where it's read (Simpleton's and Mummified Hand's picks, Scrape's test), an X cost keeping its own",
             new[] { "SimEngine.RandomDrawnCost" },
             new[] { "ConfusedPower.AfterCardDrawn", "Slither.AfterCardDrawn", "CardEnergyCost.SetThisCombat", "CardEnergyCost.GetWithModifiers" }),
-        new("A card's energy as it's exhausted (decision #534: Drum of Battle's AfterCardExhausted): its own GeneratePlayCount asked then (its enchantment's replays + 1, every listener's ModifyCardPlayCount for it, AfterModifyingCardPlayCount spending Burst's or Duplication's charge), its energy gained that many times",
+        new("A card's energy as it's exhausted (decision #534: Drum of Battle's AfterCardExhausted): how many times read from its hook's code (decision #536: once, or once for each play its own GeneratePlayCount gives); GeneratePlayCount as the game writes it (its enchantment's replays + 1, every listener's ModifyCardPlayCount for it, AfterModifyingCardPlayCount spending Burst's or Duplication's charge), held by ExhaustEnergyShapeTests",
             new[] { "SimEngine.ExhaustedEnergy" },
             new[] { "CardModel.GeneratePlayCount", "Hook.ModifyCardPlayCount", "Hook.AfterModifyingCardPlayCount", "CardModel.GetEnchantedReplayCount" }),
         new("Cards leaving and joining piles mid-play: taken, discarded, exhausted, made; the card events and their listeners",
