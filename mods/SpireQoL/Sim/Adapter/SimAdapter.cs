@@ -793,19 +793,20 @@ public static partial class SimAdapter
                 // An Ethereal card's type where a listener tests the type of a card exhausted (decision #445): it exhausts as your turn ends once drawn.
                 var type = readsType || fading && takenTypeAsked ? SimReaders.TypeOf(card) : SimCardType.None;
                 bool? free = readsCost ? !card.EnergyCost.CostsX && card.EnergyCost.GetWithModifiers(CostModifiers.All) == 0 : null;
+                // Its class where it has a model of its own (decision #500: a card read from its code), whose hooks ask whether the card drawn is theirs
+                // (Void's energy as it's drawn, Cho Limbs' own cost); in its key 0 for none, the slot the energy a Void took had.
+                var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } listener && (listener is not ReadModel read || read.AsksItsCard) ? card.GetType().Name : null;
                 // What it costs once drawn, worked out in your hand as the state stands then (decision #381): its cost before global modifiers and the
-                // facts the cost passes test (its type, Ethereal, affliction: no pass reads a card's class, so cards that cost alike stay one profile).
+                // facts the cost passes test (its type, Ethereal, affliction; its class only where it listens as it, a pass of its own asking card == this:
+                // decision #540), so cards that cost alike stay one profile.
                 var localCost = readsCost ? LocalCostOf(card) : null;
-                var costed = localCost != null ? SimReaders.CostedFacts(card) with { Name = "" } : null;
+                var costed = localCost != null ? SimReaders.CostedFacts(card) with { Name = listens ?? "" } : null;
                 // Its enchantment sets its cost at random as it's drawn (decision #525: Slither's), where its cost is read once drawn: Simpleton's pick
                 // reads its play's (Auto), Scrape its LocalCost.
                 var costRolled = (pickable && player.Simpleton > 0 || localCost != null) && card.Enchantment is { } enchantment
                                  && RandomDrawnCosts.TryGetValue(enchantment.GetType().Name, out var rolledOn) && rolledOn == DrawnCostRolledOn.ItsCard;
                 // It acts when it's exhausted (Drum of Battle): its type goes with it, for an exhaust of a kind.
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
-                // Its class where it has a model of its own (decision #500: a card read from its code), whose hooks ask whether the card drawn is theirs
-                // (Void's energy as it's drawn); in its key 0 for none, the slot the energy a Void took had.
-                var listens = SimModels.Get(card.GetType().Name) is { ListensAsACard: true } listener && (listener is not ReadModel read || read.AsksItsCard) ? card.GetType().Name : null;
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
                 var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}";

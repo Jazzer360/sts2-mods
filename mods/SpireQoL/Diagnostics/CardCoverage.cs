@@ -162,15 +162,11 @@ internal static class CardCoverage
         ["MakeItSo.AfterCardPlayedLate"] = "back to your hand on every third Skill of yours this turn: the engine's own rule (Procs.ReturnToHand: its return tab and your hand size after)",
         ["RightHandHand.AfterCardPlayedLate"] = "back to your hand from your discard pile on a card of yours whose energy value is 2 or more: the engine's own rule (Procs.ReturnToHand)",
         ["WhistlingArrows.AfterArrowShot"] = "back to your hand from your discard pile when you shoot an arrow: the engine's own rule (Procs.ReturnToHand)",
-        ["ChoLimbs.TryModifyEnergyCostInCombat"] = OwnCostPass,
-        ["Coda.TryModifyEnergyCostInCombat"] = OwnCostPass,
     };
 
     private const string OwnCostAsItJoins = "its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow";
 
     private const string BackToHandNextTurn = "back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)";
-
-    private const string OwnCostPass = "its own cost pass: a board with it in a pile has every hand card's live cost unknown (SimAdapter.CostPassesNotRun: SimState.CostsUnknown, decision #334)";
 
     /// <summary>
     /// Whether the card acts in its owner's hand as the turn ends (its HasTurnEndInHandEffect, or its upgraded copy's), and that isn't read from its code

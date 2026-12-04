@@ -3575,6 +3575,14 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) =>
                 {
                     if (args.Event == CardEvent.ArrowDislodged) return args.Play is { } play && play.Owner == args.Owner && play.Card.Name == own ? 1m : 0m;
+                    // A cost pass (decision #540: Cho Limbs' and Coda's own cost): the card costed is of its class and its owner's (SimCostedCard; a drawn
+                    // profile's carries the class it listens as). A card whose class only a roll or a pick knows is unknown.
+                    if (args.Costed is { } costed)
+                    {
+                        if (costed.Card is { RandomClass: true }) args.State.Unmodelled ??= $"{own} tests whether a card made at random it's asked the cost of is its own";
+                        if (costed.Card is { Picked: true }) args.State.Unmodelled ??= PickedClassUnread;
+                        return costed.Owner == args.Owner && costed.Card.Name == own ? 1m : 0m;
+                    }
                     if (args.Player != args.Owner) return 0m;
                     if (args.Event != CardEvent.Drawn)
                     {

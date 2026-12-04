@@ -91,7 +91,7 @@ public class HandCostTests
     public void ACostPassTheSimulatorDoesntRunMakesThePickUnknown()
     {
         // A listener whose cost pass isn't run (SimState.CostsUnknown: a class not read whole, a card's own hook): Simpleton's pick is unknown.
-        var state = new SimState { Enemies = { Enemy(id: 1, hp: 6, hits: 4) }, CostsUnknown = "ChoLimbs's TryModifyEnergyCostInCombat isn't run" };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 6, hits: 4) }, CostsUnknown = "Unread's TryModifyEnergyCostInCombat isn't run" };
         state.You.Simpleton = 1;
         state.You.AutoHand = new() { Card(id: 11, "Strike", SimCardType.Attack, cost: 1, Strike(target: 1, damage: 6, handCard: 11)) };
         Assert.All(SimEngine.Run(state).Branches, branch => Assert.Equal(state.CostsUnknown, branch.Unmodelled));

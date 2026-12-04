@@ -390,7 +390,8 @@ public static class HookReader
     /// <summary>
     /// The hooks the engine runs a read card's program on, as a listener from its owner's piles (decision #500): a card event's (AfterCardDrawn: Void's; AfterArrowDislodged:
     /// Epic Retrieval's, decision #529), the side's turn end's (BeforeSideTurnEnd: Regret's) and the damage pipeline's multiplier (ModifyDamageMultiplicative: Wah
-    /// Hammer's, decision #537), the hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
+    /// Hammer's, decision #537) and the cost passes (TryModifyEnergyCostInCombat, its Late pass and TryModifyStarCost: Cho Limbs' and Coda's, decision #540), the
+    /// hooks of the simulator's own card listeners. Any other a card overrides is reviewed (some card
     /// hooks are followed by an engine rule of their own: Drum of Battle's energy as it's exhausted, CardEnergy.Rules; Make It So's return to your hand,
     /// Procs.ReturnToHand; Howl from Beyond's auto-play as the turn ends, which a read program run beside it would count twice) or unknown where it acts
     /// (decision #515). A ShouldPlay, which the engine asks of every listener, is run where its answer reads without its copy's own facts (decision #524:
@@ -401,6 +402,8 @@ public static class HookReader
         "AfterCardDrawn", "AfterArrowDislodged", "BeforeSideTurnEnd",
         // Its term in the damage pipeline (decision #537: Wah Hammer's doubling of its own damage on an Impaled target), asked of every listener per hit.
         "ModifyDamageMultiplicative",
+        // The cost passes (decision #540: Cho Limbs' and Coda's own cost, card == this), asked of every listener for each card's live cost (SimEngine.LiveCost).
+        "TryModifyEnergyCostInCombat", "TryModifyEnergyCostInCombatLate", "TryModifyStarCost",
     };
 
     /// <summary>
@@ -3685,7 +3688,14 @@ public static class HookReader
             if (OwnVarOfProperty(name) is { } varKey) return Var(varKey);
             if (property == null || property.SetMethod != null) return new HookField(name);
             if (property.GetMethod is not { } getter || !_inlining.Add(name)) throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: the property {name}");
-            try { return Value(ProgramReader.ReadReturnedValue(_type, getter, _read) ?? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: the property {name}")); }
+            try
+            {
+                if (ProgramReader.ReadReturnedValue(_type, getter, _read) is { } returned) return Value(returned);
+                // A getter with more than one way to a return (decision #540: Cho Limbs' HasWahOrKiMelody, `if (!MelodyCmd.PlayedWahThisTurn(Owner)) return
+                // MelodyCmd.PlayedKiThisTurn(Owner); return true;`): each way's value, the first whose test holds, a true-or-false one as a test.
+                var ways = ProgramReader.ReadReturnedWays(_type, getter, _read);
+                return getter.ReturnType == typeof(bool) ? TestWays(ways) : Ways(ways);
+            }
             finally { _inlining.Remove(name); }
         }
 

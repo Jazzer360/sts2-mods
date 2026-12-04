@@ -515,8 +515,8 @@ internal static partial class CoverageLedger
         // Listed with the turn-start and cost hooks (decision #323).
         ["Bolas"] = "ignore: BeforeHandDraw returns it to its owner's hand as their turn starts when they played it last turn: the hand, which a projection leaves out",
         ["Bounce"] = "ignore: BeforeHandDraw returns it to its owner's hand as their turn starts when they played it last turn: the hand, which a projection leaves out",
-        ["ChoLimbs"] = "gap: TryModifyEnergyCostInCombat takes 2 off its own cost once a Wah or Ki melody is played this turn: cards aren't read as hook models, so a board with it in a pile has every hand card's live cost unknown (SimState.CostsUnknown, decision #334): Simpleton's and Mummified Hand's picks there are unknown",
-        ["Coda"] = "gap: TryModifyEnergyCostInCombat takes 2 off its own cost for each melody played this turn: cards aren't read as hook models, so a board with it in a pile has every hand card's live cost unknown (SimState.CostsUnknown, decision #334): Simpleton's and Mummified Hand's picks there are unknown",
+        ["ChoLimbs"] = "covered: read from its code (ReadModel, decision #540): TryModifyEnergyCostInCombat takes 2 off its own cost (card == this: the costed card of its class, its owner's; a drawn profile listens as it) above 0 once its owner played a Wah or Ki melody this turn (MelodyCmd: their plays started this turn by tag), never below 0, a card listener from its owner's piles",
+        ["Coda"] = "covered: read from its code (ReadModel, decision #540): TryModifyEnergyCostInCombat takes 2 off its own cost (card == this) above 0 for each melody its owner played this turn (MelodyCmd.MelodiesThisTurn: a Wah, a Cho and a Ki each once), never below 0, a card listener from its owner's piles",
         ["ThrummingHatchet"] = "ignore: BeforeHandDraw returns it to its owner's hand as their turn starts when they played it last turn: the hand, which a projection leaves out",
 
         // ======== monsters (each hook read as a program, decision #195: MonsterHookTests holds these entries to what its code does)

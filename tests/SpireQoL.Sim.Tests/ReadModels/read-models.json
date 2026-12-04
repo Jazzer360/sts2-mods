@@ -8855,6 +8855,555 @@
     "HelpsOwner": false
   },
   {
+    "Name": "ChoLimbs",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "TryModifyEnergyCostInCombat",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "ChoLimbs.TryModifyEnergyCostInCombat:0009",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsThisCard"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "CostSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "ChoLimbs.TryModifyEnergyCostInCombat:0018",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CostSoFar"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "CostSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "ChoLimbs.TryModifyEnergyCostInCombat:0018",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CostSoFar"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "ChoLimbs.TryModifyEnergyCostInCombat:0022",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookWays",
+                        "Ways": [
+                          {
+                            "When": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "ChoLimbs.get_HasWahOrKiMelody:000B",
+                                "Test": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Wah",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": true
+                                }
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Ki",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            }
+                          },
+                          {
+                            "When": {
+                              "$kind": "HookTest",
+                              "At": "ChoLimbs.get_HasWahOrKiMelody:000B",
+                              "Test": {
+                                "$kind": "HookHistory",
+                                "Query": {
+                                  "Kind": "CardPlayStarted",
+                                  "Scope": "ThisTurn",
+                                  "Whose": "Owner",
+                                  "Details": "None",
+                                  "CardType": "None",
+                                  "CardTag": "Wah",
+                                  "PerCardPlay": false,
+                                  "ExceptThisPlay": false
+                                },
+                                "Any": true
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookConstant",
+                              "Value": 1
+                            }
+                          }
+                        ]
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "CostSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "ChoLimbs.TryModifyEnergyCostInCombat:0018",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CostSoFar"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "ChoLimbs.TryModifyEnergyCostInCombat:0022",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookWays",
+                      "Ways": [
+                        {
+                          "When": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "ChoLimbs.get_HasWahOrKiMelody:000B",
+                              "Test": {
+                                "$kind": "HookHistory",
+                                "Query": {
+                                  "Kind": "CardPlayStarted",
+                                  "Scope": "ThisTurn",
+                                  "Whose": "Owner",
+                                  "Details": "None",
+                                  "CardType": "None",
+                                  "CardTag": "Wah",
+                                  "PerCardPlay": false,
+                                  "ExceptThisPlay": false
+                                },
+                                "Any": true
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayStarted",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "None",
+                              "CardType": "None",
+                              "CardTag": "Ki",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": true
+                          }
+                        },
+                        {
+                          "When": {
+                            "$kind": "HookTest",
+                            "At": "ChoLimbs.get_HasWahOrKiMelody:000B",
+                            "Test": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Wah",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      ]
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookMath",
+                "Operation": "Max",
+                "Left": {
+                  "$kind": "HookConstant",
+                  "Value": 0
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "Subtract",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CostSoFar"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 2
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Modifies": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "ChoLimbs.TryModifyEnergyCostInCombat:0009",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsThisCard"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "ChoLimbs.TryModifyEnergyCostInCombat:0018",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CostSoFar"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "ChoLimbs.TryModifyEnergyCostInCombat:0018",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CostSoFar"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "ChoLimbs.TryModifyEnergyCostInCombat:0022",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookWays",
+                        "Ways": [
+                          {
+                            "When": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "ChoLimbs.get_HasWahOrKiMelody:000B",
+                                "Test": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Wah",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": true
+                                }
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Ki",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            }
+                          },
+                          {
+                            "When": {
+                              "$kind": "HookTest",
+                              "At": "ChoLimbs.get_HasWahOrKiMelody:000B",
+                              "Test": {
+                                "$kind": "HookHistory",
+                                "Query": {
+                                  "Kind": "CardPlayStarted",
+                                  "Scope": "ThisTurn",
+                                  "Whose": "Owner",
+                                  "Details": "None",
+                                  "CardType": "None",
+                                  "CardTag": "Wah",
+                                  "PerCardPlay": false,
+                                  "ExceptThisPlay": false
+                                },
+                                "Any": true
+                              }
+                            },
+                            "Value": {
+                              "$kind": "HookConstant",
+                              "Value": 1
+                            }
+                          }
+                        ]
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "ChoLimbs.TryModifyEnergyCostInCombat:0018",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CostSoFar"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "ChoLimbs.TryModifyEnergyCostInCombat:0022",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookWays",
+                      "Ways": [
+                        {
+                          "When": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "ChoLimbs.get_HasWahOrKiMelody:000B",
+                              "Test": {
+                                "$kind": "HookHistory",
+                                "Query": {
+                                  "Kind": "CardPlayStarted",
+                                  "Scope": "ThisTurn",
+                                  "Whose": "Owner",
+                                  "Details": "None",
+                                  "CardType": "None",
+                                  "CardTag": "Wah",
+                                  "PerCardPlay": false,
+                                  "ExceptThisPlay": false
+                                },
+                                "Any": true
+                              }
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayStarted",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "None",
+                              "CardType": "None",
+                              "CardTag": "Ki",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": true
+                          }
+                        },
+                        {
+                          "When": {
+                            "$kind": "HookTest",
+                            "At": "ChoLimbs.get_HasWahOrKiMelody:000B",
+                            "Test": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Wah",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            }
+                          },
+                          "Value": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          }
+                        }
+                      ]
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "ChoicesParadox",
     "Kind": "Relic",
     "Hooks": [
@@ -9017,6 +9566,737 @@
         }
       }
     ]
+  },
+  {
+    "Name": "Coda",
+    "Kind": "Card",
+    "Hooks": [
+      {
+        "Hook": "TryModifyEnergyCostInCombat",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "Coda.TryModifyEnergyCostInCombat:0009",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsThisCard"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "CostSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "Coda.TryModifyEnergyCostInCombat:0018",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CostSoFar"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "CostSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "Coda.TryModifyEnergyCostInCombat:0018",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CostSoFar"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "Coda.TryModifyEnergyCostInCombat:002B",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "Multiply",
+                        "Left": {
+                          "$kind": "HookConstant",
+                          "Value": 2
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Add",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "Add",
+                              "Left": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "Greater",
+                                "Left": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Wah",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": true
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookHistory",
+                                "Query": {
+                                  "Kind": "CardPlayStarted",
+                                  "Scope": "ThisTurn",
+                                  "Whose": "Owner",
+                                  "Details": "None",
+                                  "CardType": "None",
+                                  "CardTag": "Cho",
+                                  "PerCardPlay": false,
+                                  "ExceptThisPlay": false
+                                },
+                                "Any": true
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Greater",
+                            "Left": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Ki",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "CostSoFar"
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "Coda.TryModifyEnergyCostInCombat:0018",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CostSoFar"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "Coda.TryModifyEnergyCostInCombat:002B",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "Multiply",
+                      "Left": {
+                        "$kind": "HookConstant",
+                        "Value": 2
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Add",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Add",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookHistory",
+                                "Query": {
+                                  "Kind": "CardPlayStarted",
+                                  "Scope": "ThisTurn",
+                                  "Whose": "Owner",
+                                  "Details": "None",
+                                  "CardType": "None",
+                                  "CardTag": "Wah",
+                                  "PerCardPlay": false,
+                                  "ExceptThisPlay": false
+                                },
+                                "Any": true
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Greater",
+                            "Left": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Cho",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Greater",
+                          "Left": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayStarted",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "None",
+                              "CardType": "None",
+                              "CardTag": "Ki",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": true
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookMath",
+                "Operation": "Max",
+                "Left": {
+                  "$kind": "HookConstant",
+                  "Value": 0
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "Subtract",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CostSoFar"
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "Multiply",
+                    "Left": {
+                      "$kind": "HookConstant",
+                      "Value": 2
+                    },
+                    "Right": {
+                      "$kind": "HookMath",
+                      "Operation": "Add",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "Add",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Add",
+                          "Left": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Greater",
+                            "Left": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Wah",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Greater",
+                          "Left": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayStarted",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "None",
+                              "CardType": "None",
+                              "CardTag": "Cho",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": true
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookHistory",
+                          "Query": {
+                            "Kind": "CardPlayStarted",
+                            "Scope": "ThisTurn",
+                            "Whose": "Owner",
+                            "Details": "None",
+                            "CardType": "None",
+                            "CardTag": "Ki",
+                            "PerCardPlay": false,
+                            "ExceptThisPlay": false
+                          },
+                          "Any": true
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Modifies": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "Coda.TryModifyEnergyCostInCombat:0009",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsThisCard"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "Coda.TryModifyEnergyCostInCombat:0018",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CostSoFar"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "Coda.TryModifyEnergyCostInCombat:0018",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CostSoFar"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "Coda.TryModifyEnergyCostInCombat:002B",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "Multiply",
+                        "Left": {
+                          "$kind": "HookConstant",
+                          "Value": 2
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Add",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "Add",
+                              "Left": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "Greater",
+                                "Left": {
+                                  "$kind": "HookHistory",
+                                  "Query": {
+                                    "Kind": "CardPlayStarted",
+                                    "Scope": "ThisTurn",
+                                    "Whose": "Owner",
+                                    "Details": "None",
+                                    "CardType": "None",
+                                    "CardTag": "Wah",
+                                    "PerCardPlay": false,
+                                    "ExceptThisPlay": false
+                                  },
+                                  "Any": true
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookHistory",
+                                "Query": {
+                                  "Kind": "CardPlayStarted",
+                                  "Scope": "ThisTurn",
+                                  "Whose": "Owner",
+                                  "Details": "None",
+                                  "CardType": "None",
+                                  "CardTag": "Cho",
+                                  "PerCardPlay": false,
+                                  "ExceptThisPlay": false
+                                },
+                                "Any": true
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Greater",
+                            "Left": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Ki",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "Coda.TryModifyEnergyCostInCombat:0018",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "LessOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CostSoFar"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "Coda.TryModifyEnergyCostInCombat:002B",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "Multiply",
+                      "Left": {
+                        "$kind": "HookConstant",
+                        "Value": 2
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Add",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Add",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "Add",
+                            "Left": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "Greater",
+                              "Left": {
+                                "$kind": "HookHistory",
+                                "Query": {
+                                  "Kind": "CardPlayStarted",
+                                  "Scope": "ThisTurn",
+                                  "Whose": "Owner",
+                                  "Details": "None",
+                                  "CardType": "None",
+                                  "CardTag": "Wah",
+                                  "PerCardPlay": false,
+                                  "ExceptThisPlay": false
+                                },
+                                "Any": true
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "Greater",
+                            "Left": {
+                              "$kind": "HookHistory",
+                              "Query": {
+                                "Kind": "CardPlayStarted",
+                                "Scope": "ThisTurn",
+                                "Whose": "Owner",
+                                "Details": "None",
+                                "CardType": "None",
+                                "CardTag": "Cho",
+                                "PerCardPlay": false,
+                                "ExceptThisPlay": false
+                              },
+                              "Any": true
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "Greater",
+                          "Left": {
+                            "$kind": "HookHistory",
+                            "Query": {
+                              "Kind": "CardPlayStarted",
+                              "Scope": "ThisTurn",
+                              "Whose": "Owner",
+                              "Details": "None",
+                              "CardType": "None",
+                              "CardTag": "Ki",
+                              "PerCardPlay": false,
+                              "ExceptThisPlay": false
+                            },
+                            "Any": true
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
   },
   {
     "Name": "ColossusPower",

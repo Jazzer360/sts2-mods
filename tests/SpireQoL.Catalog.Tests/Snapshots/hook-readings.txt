@@ -425,8 +425,8 @@ card BansheesCry: AfterCardEnteredCombat: not run: reviewed: its own cost as a c
 card Bolas: BeforeHandDraw: not run: reviewed: back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)
 card Bombardment: AfterAutoPrePlayPhaseEnteredEarly: not run: reviewed: plays itself from its owner's exhaust pile as their next turn starts: only a projection runs that, and a projection follows no HP, card or pile (decision #304)
 card Bounce: BeforeHandDraw: not run: reviewed: back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)
-card ChoLimbs: TryModifyEnergyCostInCombat: not run: reviewed: its own cost pass: a board with it in a pile has every hand card's live cost unknown (SimAdapter.CostPassesNotRun: SimState.CostsUnknown, decision #334)
-card Coda: TryModifyEnergyCostInCombat: not run: reviewed: its own cost pass: a board with it in a pile has every hand card's live cost unknown (SimAdapter.CostPassesNotRun: SimState.CostsUnknown, decision #334)
+card ChoLimbs: TryModifyEnergyCostInCombat: read
+card Coda: TryModifyEnergyCostInCombat: read
 card DrumOfBattle: AfterCardExhausted: not run: reviewed: its energy as it's exhausted: the engine's own rule (CardEnergy.Rules: WhenExhausted, from your hand by another play or its own exhaust under Corruption; how many times, CardEnergy.ExhaustTimesOf); read: its energy once for each play its own GeneratePlayCount(CombatState, null) gives as it's exhausted
 card Enthralled: ShouldPlay: read
 card EpicRetrieval: AfterArrowDislodged: read
