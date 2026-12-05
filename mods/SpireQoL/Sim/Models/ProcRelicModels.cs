@@ -15,20 +15,7 @@ namespace SpireQoL.Sim.Models;
 
 // ---- on play: Chemical X is read from its code (ReadModel, decision #489: an X pass that changes the X of the card played acts on that play).
 
-/// <summary>
-/// UnceasingTop.AfterHandEmptied: a draw (CardPileCmd.Draw) when a play or a potion leaves your hand empty (SimEngine.HandEmptied tells it where the
-/// game's CombatManager.CheckForEmptyHand runs: decision #436), in your turn's auto-pre-play, play and auto-post-play phases (IsValidPhase: Stampede's
-/// plays at the end of your turn count, the turn's end's own steps don't). The card it draws is drawn, with what reacts to draws. Its code reads whole
-/// (HookFact.TurnPhase) and gives the same on 300 generated fights (Cases/unceasing-top-parity.txt) but for its tab, which read from its code is a draw
-/// tab with its count (decision #132), this one's a plain one: kept for that (docs/TRACKER.md).
-/// </summary>
-public sealed class UnceasingTop : RelicProc
-{
-    public override IEnumerable<SimState> AfterHandEmptied(SimState state, int owner, int player) =>
-        player == owner && SimEngine.TurnPhaseOf(state) is SimTurnPhase.AutoPrePlay or SimTurnPhase.Play or SimTurnPhase.AutoPostPlay
-            ? Cause(Fire(state, owner), CardEvent.Drawn, count: 1, owner)
-            : One(state);
-}
+// ---- your hand emptied: Unceasing Top is read from its code (ReadModel, decision #573: its draw tab plain by its settings row, TabShows.Unnumbered).
 
 // ---- counters
 

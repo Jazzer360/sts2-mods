@@ -4,9 +4,9 @@
 ## Powers and relics
 
 beta powers: 303 classes, 272 with hooks; read from code 249, hand-written 7, neither 36 (each by its first gap: Snapshots/hook-readings.txt)
-beta relics: 316 classes, 310 with hooks; read from code 143, hand-written 1, neither 166 (each by its first gap: Snapshots/hook-readings.txt)
+beta relics: 316 classes, 310 with hooks; read from code 144, hand-written 0, neither 166 (each by its first gap: Snapshots/hook-readings.txt)
 main powers: 265 classes, 235 with hooks; read from code 214, hand-written 7, neither 33 (each by its first gap: Snapshots/hook-readings.txt)
-main relics: 299 classes, 293 with hooks; read from code 130, hand-written 1, neither 162 (each by its first gap: Snapshots/hook-readings.txt)
+main relics: 299 classes, 293 with hooks; read from code 131, hand-written 0, neither 162 (each by its first gap: Snapshots/hook-readings.txt)
 
 ## Enchantments: 23 classes (beta 23, main 23); handled: the game's own code, called live 9, read from its code 6, not modelled by name 5, a per-name rule 2, no hooks 1
 
@@ -160,6 +160,5 @@ queries: a creature's side or presence: 2 classes, 1 alone: EssenceOfDarkness (p
 commands: GainStars: 1 classes, 1 alone: StarPotion (potion)*
 commands: OstyCmd.Summon: 1 classes, 1 alone: BoneBrew (potion)*
 orbs (AfterOrbEvoked, ModifyOrbValue, EvokeLast, an orb made first): 1 classes, 1 alone: PotionOfCapacity (potion)*
-read whole: a parity proof (its hand-written model does more than its hooks: a tab, a rule): 1 classes, 1 alone: UnceasingTop*
 a model's own method (its body read where it's called): 1 classes, 0 alone: FairyInABottle (potion)
 hooks: other (AfterHandEmptied, ShouldPlay, BeforePotionUsed...): 1 classes, 0 alone: SandpitPower

@@ -38,6 +38,11 @@ public enum TabShows
     /// Red Skull's heal past its threshold. Its settings row's checkbox switches both keys (decision #453).
     /// </summary>
     CrossedOwnKey = 32,
+    /// <summary>
+    /// Its plain proc tab carries no amount, as a trigger's (decision #573, the owner's call of 2026-12-02: Unceasing Top's draw, a reminder that
+    /// your hand empties, not a count): the tab still shows where the play sets it off, and the play check still holds the play to it.
+    /// </summary>
+    Unnumbered = 64,
     /// <summary>Every row's unless it says otherwise: both directions of a payout, as decision #239 showed them.</summary>
     Default = SetsUp | GivesUp,
 }
@@ -151,7 +156,9 @@ public sealed class CardTabs
         var key = SimKeys.Logged(source.Model, source.Owner);
         // A read model's flash on a condition the reader doesn't read (an unknown flash), tab or not: the play check counts why it can't tell.
         if (model is ReadModel && outcomes.Any(outcome => outcome.PlayFlashedAny.Has(SimKeys.UnknownFlash(key)))) FlashUnknown.Add(source.Class);
-        if (model?.Tab is not { } kind) return;
+        if (model?.Tab is not { } read) return;
+        // A row that shows its tab without an amount (TabShows.Unnumbered) has a trigger's tab.
+        var kind = (source.Shows & TabShows.Unnumbered) != TabShows.None && read != TabKind.Trigger ? TabKind.Trigger : read;
         var harmful = model?.HarmfulFor(source.Owner ?? Who.You) ?? false; // by whose side it helps (decision #198)
         bool Fired(NamedCounts log) => log.Has(key) && (Indirect || log[key] > log[SimKeys.Indirect(key)]);
         bool FiredIn(PlayLog log) => log.Has(key) && (Indirect || log[key] > log[SimKeys.Indirect(key)]);

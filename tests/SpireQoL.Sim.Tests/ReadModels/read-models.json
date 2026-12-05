@@ -67491,6 +67491,163 @@
     "HelpsOwner": false
   },
   {
+    "Name": "UnceasingTop",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterHandEmptied",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterHandEmptied\u003Ed__4.MoveNext:001D",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterHandEmptied\u003Ed__4.MoveNext:0039",
+                "Test": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "UnceasingTop.IsValidPhase:0004",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "Less",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Subtract",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "TurnPhase"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 2
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Subtract",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "TurnPhase"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 2
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "DrawStep",
+            "Count": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterHandEmptied\u003Ed__4.MoveNext:001D",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterHandEmptied\u003Ed__4.MoveNext:0039",
+                "Test": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "UnceasingTop.IsValidPhase:0004",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "Less",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Subtract",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "TurnPhase"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 2
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 0
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "Greater",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Subtract",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "TurnPhase"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 2
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tab": "Draw",
+    "HelpsOwner": false
+  },
+  {
     "Name": "UnderworldPower",
     "Kind": "Power",
     "Hooks": [

@@ -3419,3 +3419,17 @@ public sealed class RegretCard : CardListener
         return One(state);
     }
 }
+
+// ---- round one hundred fourteen: your hand emptied (Sim/Models/ProcRelicModels.cs), deleted 2026-12-04 (decision #573)
+
+/// <summary>
+/// UnceasingTop.AfterHandEmptied: a draw (CardPileCmd.Draw) when a play or a potion leaves your hand empty (SimEngine.HandEmptied tells it where the
+/// game's CombatManager.CheckForEmptyHand runs: decision #436), in your turn's auto-pre-play, play and auto-post-play phases (IsValidPhase).
+/// </summary>
+public sealed class UnceasingTop : RelicProc
+{
+    public override IEnumerable<SimState> AfterHandEmptied(SimState state, int owner, int player) =>
+        player == owner && SimEngine.TurnPhaseOf(state) is SimTurnPhase.AutoPrePlay or SimTurnPhase.Play or SimTurnPhase.AutoPostPlay
+            ? Cause(Fire(state, owner), CardEvent.Drawn, count: 1, owner)
+            : One(state);
+}

@@ -85,6 +85,7 @@ public class ReadModelParityTests
     /// </summary>
     private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
     {
+        ["UnceasingTop.AfterHandEmptied"] = "Flash() and CardPileCmd.Draw(choiceContext, player) in its owner's auto-pre-play, play and auto-post-play phases: the same draw, its firing's data the cards it drew (its draw tab's tally, SimEngine.TallyFor), where the hand-written trigger kept none. Its row shows the tab with no number (TabShows.Unnumbered, decision #573), so nothing shown changes; HandEmptiedParityTests holds the two to the same tabs, hands, piles and draws on 300 generated fights",
         ["ChemicalX.BeforeCardPlayed"] = "Flash() on its owner's card that costs X energy or X stars, each play of it: its flash log, and no firing logged there (decision #489): it acts where its X pass changes the X of the card played (SimEngine.XPassesActed, its ModifyXValue's scenarios), where the hand-written model logged a firing in BeforeCardPlayed on the first play only; ChemicalXParityTests holds the two to the same tabs on 300 generated fights",
         ["ChemicalX.ModifyXValue"] = "originalValue + Increase on its owner's card (decision #489): the X a play's program uses is the game's, read live through Hook.ModifyXValue, so the pass only says whether it acts on the play (SimEngine.XPassesActed), where the hand-written model had no pass",
         ["PaelsEye.BeforeCardPlayed"] = "base.Status = RelicStatus.Normal on its owner's first card that isn't an auto-play: only what the game shows (no program reads its Status), and no firing logged: its crossed tab is its extra turn judged on the turn's outcome (decision #486), where the hand-written model logged one there (and missed a card after an auto-play: PaelsEyeParityTests)",
@@ -325,6 +326,8 @@ public class ReadModelParityTests
         var judgedOnTheOutcome = JudgedOnTheTurnsOutcome.ContainsKey(name);
         if (RemovedTabs.ContainsKey(name) || judgedOnTheOutcome) Assert.Null(read.Tab);
         else if (NewLogTabs.TryGetValue(name, out var newTab)) Assert.Equal(newTab, read.Tab);
+        // A row that shows its tab with no amount (TabShows.Unnumbered, decision #573: Unceasing Top's draw) shows a trigger's tab, as the hand-written model had.
+        else if ((TabRowsFile.ShowsOf(name) & TabShows.Unnumbered) != TabShows.None && read.Tab is { } counted && counted != TabKind.Trigger) Assert.Equal(hand.Tab, TabKind.Trigger);
         else Assert.Equal(hand.Tab, read.Tab);
         Assert.Equal(hand.Instanced, read.Instanced);
         if (judgedOnTheOutcome) Assert.True(read.JudgedOnOutcome && read.PaysWhereItsDecided, $"{name}: not judged on the turn's outcome");
@@ -411,7 +414,7 @@ public class ReadModelParityTests
         nameof(SimModel.AfterPlayerTurnStartEarly), nameof(SimModel.AfterPlayerTurnStart), nameof(SimModel.AfterPlayerTurnStartLate), nameof(SimModel.AfterAutoPrePlayPhaseEntered),
         nameof(SimModel.AfterAutoPostPlayPhaseEntered),
         nameof(SimModel.AfterDiedToDoom), nameof(SimModel.BeforePotionUsed), nameof(SimModel.AfterPotionUsed), nameof(SimModel.AfterPotionProcured), nameof(SimModel.AfterGoldGained),
-        nameof(SimModel.AfterCurrentHpChanged),
+        nameof(SimModel.AfterCurrentHpChanged), nameof(SimModel.AfterHandEmptied),
     };
 
     [Fact]
@@ -1097,6 +1100,23 @@ public class ReadModelParityTests
                                 state.MutablePlayer(user).Potions = left;
                                 var use = new SimPotionUse("Potion", user, target);
                                 return Branches(hook == nameof(SimModel.BeforePotionUsed) ? model.BeforePotionUsed(state, owner, use) : model.AfterPotionUsed(state, owner, use));
+                            });
+                break;
+            case nameof(SimModel.AfterHandEmptied):
+                // Each player's hand emptied (decision #436), in the phase of your turn a play, an auto-play as your turn ends and the enemies' turn are in
+                // (Unceasing Top's IsValidPhase), with cards left in their draw pile and with none read.
+                foreach (var player in others.Where(Who.IsPlayer))
+                    foreach (var phase in new[] { SimTurnPhase.Play, SimTurnPhase.AutoPostPlay, SimTurnPhase.None })
+                        foreach (var pile in new[] { true, false })
+                            yield return ($"{player}'s hand emptied in the {phase} phase, {(pile ? "cards" : "no pile read")} to draw", (model, state) =>
+                            {
+                                if (state.Player(player) is null) return "no such player";
+                                state.EndOfTurnNow = phase == SimTurnPhase.AutoPostPlay;
+                                state.EnemyTurnNow = phase == SimTurnPhase.None;
+                                var emptied = state.MutablePlayer(player);
+                                emptied.HandCount = 0;
+                                emptied.Draw = pile ? new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 3) } } : null;
+                                return Branches(model.AfterHandEmptied(state, owner, player));
                             });
                 break;
             case nameof(SimModel.AfterPotionProcured) or nameof(SimModel.AfterGoldGained):

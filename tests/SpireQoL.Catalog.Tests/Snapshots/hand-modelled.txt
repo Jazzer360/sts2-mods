@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 49 engine rules naming 251 game methods; 2 adapter rules; 8 hand-written models.
+# 49 engine rules naming 251 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -177,5 +177,3 @@ SandpitPower: SandpitPower.AfterApplied, SandpitPower.AfterCreatureAddedToCombat
   model: AfterAimedCopyRemoved, AfterSideTurnStartLate
 SeekingEdgePower: no hooks of its own
   model: nothing it overrides
-UnceasingTop: UnceasingTop.AfterHandEmptied
-  model: AfterHandEmptied

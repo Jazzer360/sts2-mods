@@ -168,7 +168,7 @@ public static class SettingsCatalog
         new(nameof(WhittlingKnife), SourceGroup.Relic, "Cards whose draw causes a shuffle: Aim"),
         new(nameof(Metronome), SourceGroup.Relic, "Cards whose channels reach its orb count: damage to all", "Orbs channeled, toward the hit"),
         new(nameof(BoneFlute), SourceGroup.Relic, "Cards that make Osty attack: block"),
-        new(nameof(UnceasingTop), SourceGroup.Relic, "Your last card in hand, if it draws nothing"),
+        new(nameof(UnceasingTop), SourceGroup.Relic, "Your last card in hand, if it draws nothing", Shows: Sim.TabShows.Default | Sim.TabShows.Unnumbered),
         new(nameof(HandDrill), SourceGroup.Relic, "Attacks that break an enemy's block"),
         new(nameof(ParryingShield), SourceGroup.Relic, "Cards that make it fire at end of turn (your block reaches its threshold)", Shows: Sim.TabShows.SetsUp),
         new(nameof(Orichalcum), SourceGroup.Relic, Crossed + "cards that give you block when you'd end your turn with none (gives up its end-of-turn block)", Shows: Sim.TabShows.GivesUp),

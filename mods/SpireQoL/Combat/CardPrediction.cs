@@ -142,6 +142,12 @@ public sealed class CardPrediction
         Sim?.AimFor(target) is { } aim && OutcomeByAim?.TryGetValue(aim, out var outcome) == true && !outcome.Truncated ? outcome : null;
 
     /// <summary>
+    /// Why the play's outcome at the target it was played at isn't followed to its end (a branch that met something not modelled stops there: its
+    /// first reason), the card's own play before it too (Then); null when every branch was followed.
+    /// </summary>
+    public string? UnmodelledAt(Creature? target) => OutcomeAt(target)?.UnmodelledReasons is { Count: > 0 } reasons ? reasons[0] : Before?.UnmodelledAt(target: null);
+
+    /// <summary>
     /// How many times an entry of the play log fired over the play's outcomes at the target it was played at, the fewest and the most, the
     /// card's own play before it added (Then); null when there's no finished outcome to read.
     /// </summary>

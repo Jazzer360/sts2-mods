@@ -347,9 +347,13 @@ public sealed partial class ProcAudit
         if (autoPlayed) modelLines.Skip("budget", AutoPlayReason(window, entries, "random auto-plays"));
         var prediction = autoPlayed ? null : window.Prediction;
         bool Explained(Effect effect) => sourceOf.Keys.Any(key => EffectsOf(key).Contains(effect));
+        // A branch not modelled stops where it met what it doesn't model (decision #406: how many cards Purity exhausts is your choice): what would follow
+        // (Unceasing Top's draw once your hand is empty) is in none of its counts, so more than they say can't be held to the play: not checked, counted.
+        var unmodelled = prediction?.UnmodelledAt(window.Target);
         void Budget(Effect effect, string what, int actual, int own)
         {
             if (actual > own && !Explained(effect) && randomKill) modelLines.Skip($"unexplained {what}", "after a random kill", $"{actual - own} more than the card's own {own}");
+            else if (actual > own && !Explained(effect) && unmodelled != null) modelLines.Skip($"unexplained {what}", $"not modelled: {unmodelled}", $"{actual - own} more than the card's own {own}");
             else if (actual > own && !Explained(effect)) issues.Add($"unexplained: {actual - own} more {what} than the card's own {own}");
             // Fewer than the card's own: "up to" counts you choose (exhausts, discards, created cards), or a pile ran out. Draws and
             // channels, which aren't a choice, are reported above.

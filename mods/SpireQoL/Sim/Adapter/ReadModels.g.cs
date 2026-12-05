@@ -425,6 +425,7 @@ public static partial class ReadModels
         RelicId.Twine.Name,
         RelicId.TwistedFunnel.Name,
         PowerId.Tyranny.Name,
+        RelicId.UnceasingTop.Name,
         PowerId.Underworld.Name,
         PowerId.Unmovable.Name,
         RelicId.UnsettlingLamp.Name,

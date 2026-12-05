@@ -7,8 +7,9 @@ namespace SpireQoL.Sim.Tests;
 /// Unceasing Top, the one model of Hook.AfterHandEmptied, as a card's play shows it and the turn ends with it: 300 generated fights, simulated, read into
 /// its tab by the rules the game shows them by (CardTabs: every tab's key, crossing, number, chance, and what the play check holds the play to), with
 /// every branch's hand, draw pile and draws written out. Recorded with the hand-written model (Cases/unceasing-top-parity.txt;
-/// SPIREQOL_RECORD_HAND_EMPTIED=folder writes it), before the engine told the hook where the game checks your hand (decision #436): the model answering it
-/// there gives the same; read from its code, it gives the same but for its tab (a draw tab with its count), so the delete waits on the owner (docs/TRACKER.md).
+/// SPIREQOL_RECORD_HAND_EMPTIED=folder writes it), before the engine told the hook where the game checks your hand (decision #436). Read from its code
+/// (decision #573), with its settings row's display configuration (TabShows.Unnumbered: a plain tab with no number, the owner's call), it gives the same
+/// in every scenario but the amount its tab keeps for the audits: the cards it drew, its draw's tally, where the hand-written model's trigger kept none.
 /// </summary>
 public class HandEmptiedParityTests
 {
@@ -27,8 +28,13 @@ public class HandEmptiedParityTests
             return;
         }
         var expected = System.IO.File.ReadAllLines(CasePath(File));
-        var changed = actual.Zip(expected).Where(pair => !Same(pair.Second, pair.First)).Select(pair => $"{pair.Second}\n  now: {pair.First}").ToList();
+        var differ = actual.Zip(expected).Where(pair => !Same(pair.Second, pair.First)).ToList();
+        // Reviewed (decision #573): the read model tallies the cards its draw gives (SimEngine.TallyFor), which its tab keeps as its amount for the audits
+        // and doesn't show (a trigger's tab by its row); the hand-written model's trigger kept none. The tab, its number and every branch are the recording's.
+        var reviewed = differ.Count(pair => Same(pair.Second, Untallied(pair.First)));
+        var changed = differ.Where(pair => !Same(pair.Second, Untallied(pair.First))).Select(pair => $"{pair.Second}\n  now: {pair.First}").ToList();
         Assert.True(expected.Length == actual.Count && changed.Count == 0, $"{File}: changed in {changed.Count} of {actual.Count} scenarios:\n{string.Join("\n", changed.Take(6))}");
+        Assert.True(reviewed > 0, "no scenario's tab kept its draw's tally");
     }
 
     [Fact]
@@ -61,6 +67,43 @@ public class HandEmptiedParityTests
         state.You.HandCount = 1;
         Assert.False(Assert.Single(SimEngine.Run(state, potion).Branches).Fired.Has(RelicId.UnceasingTop.Name));
     }
+
+    [Fact]
+    public void PurityWithACardLeftIsYourChoiceAndAloneEmptiesYourHand()
+    {
+        // A dev review (report 20261204-235357-caf964): Purity with Royal Gamble beside it in your hand; the owner exhausted Royal Gamble, Purity exhausted
+        // itself, the hand emptied and Unceasing Top drew. How many Purity exhausts is yours (decision #406: up to 3, none allowed): with a card it could
+        // take, what follows is unknown (the outcome carries why, and the play check counts it), never Unceasing Top's draw or its absence as certain.
+        // With no other card in your hand it takes none, certainly, and its own exhaust empties your hand: Unceasing Top draws (CheckForEmptyHand once
+        // the card has resolved).
+        var state = new SimState { TurnNumber = 3, Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 116, Hits = { 12, 12, 12 } } } };
+        state.You.Hp = 56;
+        state.You.MaxHp = 81;
+        state.You.Energy = 2;
+        state.You.HandCount = 2;
+        state.You.Relics = state.You.Relics.With(RelicId.UnceasingTop, amount: 0);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 11) } };
+        var card = new SimCard(CardId.Purity.Name, SimCardType.Skill) { ExhaustsSelf = true };
+        var purity = new SimPlay
+        {
+            Name = CardId.Purity.Name, TargetId = Who.None, HandCard = 7, HandDelta = -1,
+            Card = new SimCardPlay(card, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Exhausted, Most = 3, Leaves = true, ChoosesHowMany = true } },
+            After = { new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = card } },
+        };
+        var chosen = SimEngine.Run(state, purity);
+        Assert.All(chosen.Branches, branch => Assert.Equal("you choose how many cards it takes from your hand", branch.Unmodelled));
+        state.You.HandCount = 1;
+        var alone = Assert.Single(SimEngine.Run(state, purity).Branches);
+        Assert.Null(alone.Unmodelled);
+        Assert.True(alone.Fired.Has(RelicId.UnceasingTop.Name));
+        Assert.Equal(1, alone.You.HandCount);
+        Assert.Equal(10, alone.You.Draw!.Count);
+    }
+
+    /// <summary>A line with its Unceasing Top tab's amount as the hand-written model's trigger kept it (none).</summary>
+    private static string Untallied(string line) =>
+        System.Text.RegularExpressions.Regex.Replace(line, @"proc:UnceasingTop plain amount \d+ \d+-\d+;", "proc:UnceasingTop plain amount 0 0-0;");
 
     /// <summary>A recorded line and the line now, compared with each outcome's branches as the distinct ends they have (branches that end the same may merge or not).</summary>
     private static bool Same(string recorded, string now) => Distinct(recorded) == Distinct(now);
@@ -134,9 +177,11 @@ public class HandEmptiedParityTests
         }
         var outcomes = new[] { play == null ? SimEngine.Run(state) : SimEngine.Run(state, play) };
         var baseline = SimEngine.Run(state);
-        var sources = new List<TabSource> { new(RelicId.UnceasingTop.Name, RelicId.UnceasingTop.Name, Owner: null, OutcomePass: 1) };
+        // Its settings row's display configuration, as the game shows it (decision #573: a plain tab with no amount).
+        var shows = TabRowsFile.ShowsOf(RelicId.UnceasingTop.Name);
+        var sources = new List<TabSource> { new(RelicId.UnceasingTop.Name, RelicId.UnceasingTop.Name, Owner: null, OutcomePass: 1, shows) };
         if (state.Teammates.Count > 0 && state.Teammates[0].Relics.Has(RelicId.UnceasingTop))
-            sources.Add(new TabSource(RelicId.UnceasingTop.Name, RelicId.UnceasingTop.Name, Who.Teammate(teammateIndex: 0), OutcomePass: 1));
+            sources.Add(new TabSource(RelicId.UnceasingTop.Name, RelicId.UnceasingTop.Name, Who.Teammate(teammateIndex: 0), OutcomePass: 1, shows));
         var text = new StringBuilder();
         text.Append($"play {kind}; ");
         var tabs = new CardTabs { Indirect = index % 2 == 0, Chances = true, ProcNumbers = true };
