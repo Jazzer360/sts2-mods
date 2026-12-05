@@ -165,12 +165,23 @@ public sealed partial class ProcAudit
     }
 
     /// <summary>
-    /// The play auto-played a card of yours the simulation doesn't follow: any but the one you chose, and a Strike Hellraiser
-    /// played as the play drew it, which the simulator plays too (decision #121) when nothing in it went unmodelled.
+    /// The play auto-played a card of yours the simulation doesn't follow: any but the one you chose and the ones it follows (FollowedAutoPlay).
     /// </summary>
     private static bool UnpredictedAutoPlay(Window window, List<CombatHistoryEntry> entries, Player me)
         => entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && cardPlayStartedEntry.CardPlay.Card.Owner == me && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)
-            && !HellraiserDrew(window, entries, me, cardPlayStartedEntry.CardPlay.Card));
+            && !FollowedAutoPlay(window, entries, me, cardPlayStartedEntry.CardPlay.Card));
+
+    /// <summary>
+    /// An auto-play the simulator plays too, when nothing in the play's simulation went unmodelled: a Strike Hellraiser played as the play drew it
+    /// (decision #121), and a Sly card a discard of your whole hand took (decision #579: Calculated Gamble, Storm of Steel).
+    /// </summary>
+    private static bool FollowedAutoPlay(Window window, List<CombatHistoryEntry> entries, Player me, CardModel card)
+        => HellraiserDrew(window, entries, me, card) || SlyDiscardedWithoutPick(window, entries, card);
+
+    /// <summary>A card the play's discard of your whole hand took that played itself (Sly), with a simulation that modelled everything (decision #579).</summary>
+    private static bool SlyDiscardedWithoutPick(Window window, List<CombatHistoryEntry> entries, CardModel card)
+        => window.Prediction is { Unmodelled.Count: 0 } && Procs.Programs.CardEffects.Discards(window.Card.GetType()).Any(discard => discard.Way == Procs.Programs.CardEffects.TakeWay.Each)
+           && entries.OfType<CardDiscardedEntry>().Any(cardDiscardedEntry => ReferenceEquals(cardDiscardedEntry.Card, card));
 
     /// <summary>
     /// Why an auto-play's effects aren't checked: when every card auto-played (other than the pick you chose) is one you picked for the

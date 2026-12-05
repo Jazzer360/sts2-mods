@@ -527,7 +527,15 @@ public static partial class SimAdapter
             case ("CardCmd", "DiscardAndDraw"):
             {
                 var (taken, guard) = TakesFrom(found, play);
-                return (taken.Concat(DrawsFrom(found, play)).ToList(), guard);
+                // A discard of your whole hand that plays its Sly cards draws before they play (CardCmd.DiscardAndDraw, decision #579): its draws inside it.
+                var draws = DrawsFrom(found, play);
+                var sly = taken.FindIndex(action => action is TakeFromHandAction { SlyInHand: true });
+                if (sly >= 0)
+                {
+                    taken[sly] = (TakeFromHandAction)taken[sly] with { ThenDraws = draws };
+                    return (taken, guard);
+                }
+                return (taken.Concat(draws).ToList(), guard);
             }
             case ("CardPileCmd", "Add"):
                 return AddsFrom(found, play);
@@ -2176,12 +2184,21 @@ public static partial class SimAdapter
         if (take is { PickPile: not (null or PileType.Hand) } && command.Command.Name.StartsWith("Transform", StringComparison.Ordinal) && !take.ChoosesHowMany
             && BoardCounts.TransformsOutsideHand(play.Model) is > 0 and var transformed)
             actions.Add(new CardEventAction(CardEvent.Generated, transformed) { Indirect = true, Card = MadeSimCard(MadeCards.TransformedInto(command, play.Program)) });
-        // A Sly card it discards without a choice (the whole hand: CardCmd.Discard's AutoPlay) plays itself: not simulated yet (tracker). One
-        // you pick plays itself in its way of picking (decision #441: SimEngine.SlyPlays).
+        // A Sly card it discards without a choice (the whole hand: CardCmd.Discard's AutoPlay) plays itself, as your hand's cards by profile have it
+        // (decision #579: TakeFromHandAction.SlyInHand); unknown where they aren't read. One you pick plays itself in its way of picking (decision #441:
+        // SimEngine.SlyPlays).
         if (take is { Way: CardEffects.TakeWay.Each } && command.Command.Name is "Discard" or "DiscardAndDraw" && BoardCounts.DiscardsSlyWithoutPick(play.Model))
-            actions.Add(new NotModelledAction("a Sly card in your hand it discards plays itself"));
+        {
+            var at = actions.FindIndex(WholeHandDiscard);
+            if (at >= 0) actions[at] = (TakeFromHandAction)actions[at] with { SlyInHand = true };
+            else actions.Add(new NotModelledAction(SimEngine.SlyUnfollowed));
+        }
         return (actions, take?.PlayTest ?? found.Condition);
     }
+
+    /// <summary>A discard of your whole hand whose cards are read (TakeFromHandAction.PickedFrom), which plays the Sly cards it takes (decision #579).</summary>
+    private static bool WholeHandDiscard(SimAction action) =>
+        action is TakeFromHandAction { Way: HandTakeWay.Each, Event: CardEvent.Discarded, Filter: null, Leaves: true, PickedFrom: not null };
 
     /// <summary>
     /// The take actions of every take of the play (decision #189: each a TakeFromHandAction the simulator decides as it runs), by command,

@@ -312,14 +312,54 @@ public class PlayBehaviourTests
     }
 
     [Fact]
-    public void StormOfSteelDiscardingASlyCardWithoutAChoiceIsStillNotModelled()
+    public void StormOfSteelDiscardingASlyCardPlaysItBeforeItsShivs()
     {
-        // The whole hand goes, no pick: the Sly card certainly plays itself, which the simulator doesn't follow yet (tracker).
+        // The whole hand goes, no pick (decision #579): Reflex certainly plays itself once the hand is discarded (CardCmd.Discard's AutoPlay) and draws 2,
+        // then Storm of Steel makes a Shiv for each card it discarded. Nothing is unknown.
         var gameFight = Fight();
         Enemy(gameFight);
         var card = gameFight.Add<StormOfSteel>();
         gameFight.Add<Reflex>();
+        gameFight.Add<DefendIronclad>();
+        Cards<DefendIronclad>(gameFight, count: 5, PileType.Draw);
         Assert.True(SpireQoL.Procs.Programs.BoardCounts.DiscardsSlyWithoutPick(card));
+        var after = Only(PlayOut(gameFight, card));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(2, after.PlayEvents[CardEvent.Discarded]);
+        Assert.Equal(2 + 2, after.You.HandCount);
+    }
+
+    [Fact]
+    public void CalculatedGambleDrawsBeforeItsSlyCardPlaysItself()
+    {
+        // CardCmd.DiscardAndDraw: the hand (Reflex, a Defend) is discarded, its 2 draws empty the draw pile, and only then Reflex plays itself and draws 2:
+        // the draw pile is empty, so your discard pile (the Defend; Reflex is being played) is shuffled in and 1 is drawn (decision #579). Reflex playing
+        // first would have drawn both Defends, and the Gamble's draws 2 after a shuffle of both cards: 4 in all.
+        var gameFight = Fight();
+        Enemy(gameFight);
+        var card = gameFight.Add<CalculatedGamble>();
+        gameFight.Add<Reflex>();
+        gameFight.Add<DefendIronclad>();
+        Cards<DefendIronclad>(gameFight, count: 2, PileType.Draw);
+        var after = Only(PlayOut(gameFight, card));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(2, after.PlayEvents[CardEvent.Discarded]);
+        Assert.Equal(2, after.PlayEvents[CardEvent.Drawn]);
+        Assert.Equal(2 + 1, after.You.HandCount);
+    }
+
+    [Fact]
+    public void CalculatedGambleShufflingItsSlyCardIntoYourDrawPileIsUnknown()
+    {
+        // One card in the draw pile: the Gamble's second draw shuffles the discard pile in, Reflex with it, before Reflex plays itself. Where it is then
+        // (your draw pile or your hand) isn't followed: unknown, never a play from the discard pile.
+        var gameFight = Fight();
+        Enemy(gameFight);
+        var card = gameFight.Add<CalculatedGamble>();
+        gameFight.Add<Reflex>();
+        gameFight.Add<DefendIronclad>();
+        Cards<DefendIronclad>(gameFight, count: 1, PileType.Draw);
+        Assert.All(PlayOut(gameFight, card), branch => Assert.Contains("shuffled into your draw pile", branch.Unmodelled));
     }
 
     // ---- the cards' own hooks: they listen from your piles, after your powers and relics

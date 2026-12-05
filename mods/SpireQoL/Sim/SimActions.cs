@@ -561,6 +561,20 @@ public sealed record TakeFromHandAction(HandTakeWay Way) : SimAction
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public IReadOnlyList<TurnEndCard>? TurnEndTaken { get; init; }
+    /// <summary>
+    /// A discard of your whole hand with a Sly card in it as the play starts (Calculated Gamble, Storm of Steel: CardModel.IsSlyThisTurn): each Sly card
+    /// among the cards it takes, as your hand's cards by profile (<see cref="PickedFrom"/>) have them, plays itself once every card is discarded and
+    /// <see cref="ThenDraws"/> are done (CardCmd.DiscardAndDraw's AutoPlay, AutoPlayType.SlyDiscard: decision #579); unknown where those cards aren't
+    /// every card it takes.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SlyInHand { get; init; }
+    /// <summary>
+    /// The draws of the same CardCmd.DiscardAndDraw (Calculated Gamble's), on a discard of your whole hand that plays its Sly cards (<see cref="SlyInHand"/>):
+    /// they run after every card's discard and before the Sly cards' plays, as the game's do. Null: its draws, if any, are actions after it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public IReadOnlyList<SimAction>? ThenDraws { get; init; }
 }
 
 /// <summary>

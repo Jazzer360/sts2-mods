@@ -26,7 +26,8 @@ public sealed partial class ProcAudit
             model.Skip("preview", preview.Truncated ? SkipReason.OutcomeCapOrUnmodelled : UnmodelledOr(preview.UnmodelledReasons, SkipReason.OutcomeCapOrUnmodelled));
             return;
         }
-        if (entries.OfType<CardPlayStartedEntry>().Any(started => started.CardPlay.IsAutoPlay && !ReferenceEquals(started.CardPlay.Card, window.Chosen)))
+        if (entries.OfType<CardPlayStartedEntry>().Any(started => started.CardPlay.IsAutoPlay && !ReferenceEquals(started.CardPlay.Card, window.Chosen)
+                && !FollowedAutoPlay(window, entries, window.Card.Owner, started.CardPlay.Card)))
         {
             model.Skip("preview", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
             return;

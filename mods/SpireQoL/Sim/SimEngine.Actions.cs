@@ -448,11 +448,16 @@ public static partial class SimEngine
         // Cards discarded from the hand go to the discard pile (decision #442); a pick's ways put their own cards there (PickedGo).
         // Every card of the hand taken, where they're read (decision #445): each card's event tells its card.
         var wholeHandCards = take.Way == HandTakeWay.Each && take.Leaves && count > 0 ? WholeHandTaken(state, take, count) : Array.Empty<SimDrawCard>();
+        // The Sly cards a discard of your whole hand takes (decision #579): each is put into your discard pile by its own play, after the draws.
+        var slyCards = take.SlyInHand && cardEvent == CardEvent.Discarded && take.Way == HandTakeWay.Each && take.Filter == null && take.Leaves && count > 0
+            ? SlyDiscarded(state, wholeHandCards, count) : null;
         if (cardEvent == CardEvent.Discarded && take.Leaves && count > 0 && pickedOptions == null && rolled == null && filtered == null)
         {
-            IntoDiscardPile(state, owner, wholeHandCards, count);
+            IntoDiscardPile(state, owner, slyCards is { Count: > 0 } ? wholeHandCards.Where(card => !card.Sly).ToList() : wholeHandCards, count - (slyCards?.Count ?? 0));
             HandCopiesDiscarded(state, owner, wholeHandCards);
         }
+        if (slyCards != null)
+            return SlyDiscardsPlay(TakenEvents(new[] { state }, take, cardEvent, count, wholeHandCards.Count > 0 ? wholeHandCards : null), owner, take, slyCards);
         if (filtered is var (filteredCards, filteredCount))
             return take.Way switch
             {
@@ -689,6 +694,59 @@ public static partial class SimEngine
     }
 
     private const string SlyUnbuilt = "a Sly card you discard plays itself, and its play isn't built";
+
+    /// <summary>
+    /// The Sly cards among the cards a discard of your whole hand takes (TakeFromHandAction.SlyInHand, decision #579), as your hand's profiles have them
+    /// (SimDrawCard.Sly: CardModel.IsSlyThisTurn as the play starts). Where those cards aren't every card it takes (your hand's cards not read, or a card
+    /// joined it that isn't), which of them play themselves isn't known: none, the branch unknown.
+    /// </summary>
+    private static List<SimDrawCard> SlyDiscarded(SimState state, IReadOnlyList<SimDrawCard> taken, int count)
+    {
+        if (taken.Count != count)
+        {
+            state.Unmodelled ??= SlyUnfollowed;
+            return new List<SimDrawCard>();
+        }
+        return taken.Where(card => card.Sly).ToList();
+    }
+
+    /// <summary>The reason a whole-hand discard's Sly cards aren't followed (the adapter's too, where your hand's cards aren't read).</summary>
+    public const string SlyUnfollowed = "a Sly card in your hand it discards plays itself";
+
+    /// <summary>
+    /// After a discard of your whole hand (decision #579: CardCmd.DiscardAndDraw): its draws (TakeFromHandAction.ThenDraws), then each Sly card it took plays
+    /// itself in turn (SlyPlays: its play from your discard pile, at a random enemy where it's aimed). A draw that shuffled your discard pile into your draw
+    /// pile took the Sly cards with it, which the simulation doesn't follow: unknown.
+    /// </summary>
+    private static IEnumerable<SimState> SlyDiscardsPlay(IEnumerable<SimState> states, int owner, TakeFromHandAction take, List<SimDrawCard> slyCards) =>
+        Then(states, branch =>
+        {
+            var shuffles = branch.PlayEvents[CardEvent.Shuffled];
+            IEnumerable<SimState> drawn = new[] { branch };
+            if (take.ThenDraws is { Count: > 0 } draws)
+            {
+                var sub = new BranchSet(branch, nested: true);
+                foreach (var action in draws) Run(sub, action);
+                drawn = sub.States;
+            }
+            if (slyCards.Count == 0) return drawn;
+            var result = new List<SimState>();
+            foreach (var after in drawn)
+            {
+                if (after.PlayEvents[CardEvent.Shuffled] > shuffles)
+                {
+                    after.Unmodelled ??= SlyShuffled;
+                    result.Add(after);
+                    continue;
+                }
+                IEnumerable<SimState> played = new[] { after };
+                foreach (var card in slyCards) played = Then(played, playing => SlyPlays(playing, owner, card));
+                result.AddRange(played);
+            }
+            return result;
+        });
+
+    private const string SlyShuffled = "a Sly card it discards was shuffled into your draw pile before it played itself";
 
     /// <summary>A card picked from the hand onto the draw pile's top is gone from the hand the card play keeps (decision #440: a replay's later pick).</summary>
     private static void PutBack(SimState state, SimDrawCard card)

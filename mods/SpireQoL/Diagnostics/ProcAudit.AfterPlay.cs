@@ -31,7 +31,7 @@ public sealed partial class ProcAudit
             return;
         }
         if (entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)
-                && !HellraiserDrew(window, entries, window.Card.Owner, cardPlayStartedEntry.CardPlay.Card)))
+                && !FollowedAutoPlay(window, entries, window.Card.Owner, cardPlayStartedEntry.CardPlay.Card)))
         {
             model.Skip("lethal", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
             return;
@@ -133,7 +133,7 @@ public sealed partial class ProcAudit
             return;
         }
         if (entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)
-                && !HellraiserDrew(window, entries, window.Card.Owner, cardPlayStartedEntry.CardPlay.Card)))
+                && !FollowedAutoPlay(window, entries, window.Card.Owner, cardPlayStartedEntry.CardPlay.Card)))
         {
             model.Skip("state after the play", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
             return;
