@@ -26,7 +26,6 @@ internal static partial class CoverageLedger
             + "profile; its Bound (CardCmd.AfflictAndPreview) isn't translated, playability read live, nothing at the turn's end",
         ["HellraiserPower"] = "a reviewed draw reaction (SimAdapter.DrawReactions, held by DrawScanTests): its AfterCardDrawnEarly auto-play of a drawn Strike is the "
             + "engine's (SimEngine.HellraiserPlays, decision #121); the simulator runs no read model's AfterCardDrawnEarly",
-        ["MinionPower"] = MoveRuleShape + "Ovicopter's Lay Eggs, a Minion on each egg it lays while a slot is free, in a loop of 3 (FromCode reads no application in a loop)",
         ["StrengthPower"] = MoveRuleShape + "Queen's Burn Bright for Me, Strength to each living ally in a loop over them, its amount a local by the Dread ascension",
         ["SwipePower"] = MoveRuleShape + "Thieving Hopper's Thievery, a Swipe for each card it steals, in a loop over its targets with a roll for the card",
     };

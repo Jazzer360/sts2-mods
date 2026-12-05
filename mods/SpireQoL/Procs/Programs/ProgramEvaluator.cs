@@ -48,7 +48,7 @@ public sealed record ProgramBoard(CardModel Card, Creature? Target = null, int P
 /// <list type="bullet">
 /// <item>a property of the game's objects is read (the game's own answer: Ftl.CanDrawCard, a card's Type); a method is called only
 /// when it only asks (Is..., Has..., Can..., Get..., Contains, HappenedThisTurn, HappenedLastPlayerTurn), never anything about the RNG;</item>
-/// <item>Any, All, Count, Where, FirstOrDefault, Except, OfType, ToList over a collection, with the code's own lambda;</item>
+/// <item>Any, All, Count, Where, FirstOrDefault, LastOrDefault, Except, OfType, ToList over a collection, with the code's own lambda;</item>
 /// <item>your hand as the play sees it: the played card has left it (it's in play while its OnPlay runs);</item>
 /// <item>Osty.CheckMissingWithAnim(player) is the player's Osty missing (it only plays an animation besides);</item>
 /// <item>on a replay's later plays, the earlier plays have finished (a query over CardPlaysFinished counts them: FTL's plays this
@@ -479,7 +479,7 @@ public static class ProgramEvaluator
 
     /// <summary>The LINQ queries over a collection the evaluator follows (Linq); any other is unknown.</summary>
     private static readonly HashSet<string> LinqKnown = new(StringComparer.Ordinal)
-        { "ToList", "ToArray", "AsEnumerable", "Distinct", "DistinctBy", "Any", "All", "Count", "Where", "FirstOrDefault", "Except", "Contains", "OfType", "Take" };
+        { "ToList", "ToArray", "AsEnumerable", "Distinct", "DistinctBy", "Any", "All", "Count", "Where", "FirstOrDefault", "LastOrDefault", "Except", "Contains", "OfType", "Take" };
 
     /// <summary>
     /// The LINQ queries in <paramref name="value"/> the evaluator doesn't follow (none: it can count the collection on the board). The card scan
@@ -543,6 +543,9 @@ public static class ProgramEvaluator
                 // The first of your draw pile's cards is its hidden order (CLAUDE.md, "Only knowable information"): unknown when more
                 // than one could be first. Which one is never read; its count and contents are.
                 return Filtered() is { } first && !OrderHidden(first) ? first.FirstOrDefault() : Unknown;
+            // The last that passes (decision #595: Ovicopter's free slot, LastOrDefault(Encounter.Slots, s => ...)), on the same terms.
+            case "LastOrDefault":
+                return Filtered() is { } last && !OrderHidden(last) ? last.LastOrDefault() : Unknown;
             case "Except" when arguments.Length > 1 && arguments[1] is IEnumerable others:
             {
                 var left = others.Cast<object?>().ToList();

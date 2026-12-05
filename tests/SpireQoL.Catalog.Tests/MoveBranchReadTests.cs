@@ -82,6 +82,30 @@ public class MoveBranchReadTests
         Assert.Equal("", Read(subject, "RESPAWN_MOVE"));
     }
 
+    [Fact]
+    public void OvicoptersMinionInItsCounterLoopIsReadFromItsCodeAsItsRuleHadIt()
+    {
+        // LayEggsMove: for (i = 0; i < 3; i++) { slot = Encounter?.Slots.LastOrDefault(free); if (slot != null) { CreatureCmd.Add<ToughEgg>, PowerCmd.Apply<MinionPower>(1) } }:
+        // read from its code (decision #595: a counter loop's round runs, its condition asked for the first round), Minion where a slot is free, as the
+        // per-move rule it replaced picked it; none with every slot taken, or no encounter.
+        var fight = new GameFight();
+        var lone = Monster<Ovicopter>(fight);
+        Assert.Equal("", Read(lone, "LAY_EGGS_MOVE"));
+        var encounter = new GameFight();
+        typeof(CombatState).GetField("_encounter", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(encounter.Combat, ModelDb.Encounter<MegaCrit.Sts2.Core.Models.Encounters.OvicopterNormal>().ToMutable());
+        var ovicopter = encounter.Combat.CreateCreature(ModelDb.Monster<Ovicopter>().ToMutable(), CombatSide.Enemy, slot: "ovicopter");
+        encounter.Combat.AddCreature(ovicopter);
+        ovicopter.Monster!.SetUpForCombat();
+        Assert.Equal("MinionPower 1", Read(ovicopter, "LAY_EGGS_MOVE"));
+        foreach (var slot in new[] { "egg1", "egg2", "egg3", "egg4", "egg5" })
+        {
+            var egg = encounter.Combat.CreateCreature(ModelDb.Monster<ToughEgg>().ToMutable(), CombatSide.Enemy, slot: slot);
+            encounter.Combat.AddCreature(egg);
+        }
+        Assert.Equal("", Read(ovicopter, "LAY_EGGS_MOVE"));
+        Assert.DoesNotContain("Ovicopter.LayEggsMove", MoveBranches.Rules.Keys);
+    }
+
     private static void SetRespawns(Creature subject, int count) =>
         typeof(TestSubject).GetProperty("Respawns", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.SetValue(subject.Monster, count);
 }

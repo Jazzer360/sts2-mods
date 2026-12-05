@@ -35,9 +35,6 @@ internal static class MoveBranches
     {
         // Dampen on a target that doesn't have it yet (one that does only adds the caster): yours decides what's shown.
         ["MagiKnight.DampenMove"] = new(new[] { nameof(DampenPower) }, (monster, all) => Sts2State.Me?.Creature.HasPower<DampenPower>() == true ? Array.Empty<Applied>() : all),
-        // Minion on each egg it lays, one per free slot of the encounter (up to 3).
-        ["Ovicopter.LayEggsMove"] = new(new[] { nameof(MinionPower) }, (monster, all) =>
-            monster.Creature.CombatState is { } combat && combat.Encounter?.Slots.Any(slot => combat.Enemies.All(creature => creature.SlotName != slot)) == true ? all : Array.Empty<Applied>()),
         // Strength to every ally but herself: 1, or 2 at the Dread ascension (a local, so the code's amount can't be read).
         ["Queen.BurnBrightForMeMove"] = new(new[] { nameof(StrengthPower) }, (monster, all) =>
             monster.Creature.CombatState is { } combat && combat.Enemies.Any(creature => creature != monster.Creature && creature.IsAlive)
@@ -78,7 +75,7 @@ internal static class MoveBranches
         try
         {
             if (ReadableSteps(perform, all.Select(applied => applied.Power.Name).ToList()) is not { } read) return null;
-            var (program, applies, stores) = read;
+            var (program, applies, stores, counted) = read;
             var board = Procs.Programs.ProgramBoard.Of(monster);
             // A count of its own the move stores before it tests it (Test Subject's Respawns++, then its switch): the test reads what the store
             // leaves, its value worked out from the monster now.
@@ -92,6 +89,13 @@ internal static class MoveBranches
             for (var index = 0; index < applies.Count; index++)
             {
                 var apply = applies[index];
+                // One in a counter loop (decision #595: Ovicopter's Minion on each egg it lays): it lands where the loop runs a round, its bound worked out
+                // now, and its condition holds for the first round, asked now as it is below (a round's condition reads no counter: ReadableSteps).
+                if (counted.TryGetValue(apply, out var bound))
+                {
+                    if (Procs.Programs.ProgramEvaluator.Number(bound.Right, board, program) is not { } most) return null;
+                    if ((int)most + (bound.Op == Procs.Programs.Comparison.LessOrEqual ? 1 : 0) <= 0) continue;
+                }
                 if (apply.Condition is { } asked)
                 {
                     var condition = counts.Count == 0 ? asked : asked.Map(value => value is Procs.Programs.QueryValue { Of: Procs.Programs.NamedValue { Name: "this" } } own
@@ -115,12 +119,14 @@ internal static class MoveBranches
 
     /// <summary>
     /// A move whose branch powers FromCode reads (decision #377), known from its code alone (the scan's: MoveBranchTests): its program read whole, each
-    /// PowerCmd.Apply&lt;T&gt; outside a loop, one for each of <paramref name="powers"/> in order, a condition reading a field of its own the move stores
-    /// only where that store is the move's one store to it, made first on every way through (decision #568: Test Subject's Respawns).
+    /// PowerCmd.Apply&lt;T&gt; outside a loop, or in a counter loop at its top level (decision #595: SimAdapter.CountedBound, its condition reading no counter),
+    /// one for each of <paramref name="powers"/> in order, a condition reading a field of its own the move stores only where that store is the move's one
+    /// store to it, made first on every way through (decision #568: Test Subject's Respawns).
     /// </summary>
     internal static bool Readable(MethodInfo perform, IReadOnlyList<string> powers) => ReadableSteps(perform, powers) != null;
 
-    private static (Procs.Programs.ModelProgram Program, List<Procs.Programs.CommandStep> Applies, List<Procs.Programs.StoreStep> Stores)? ReadableSteps(MethodInfo perform, IReadOnlyList<string> powers)
+    private static (Procs.Programs.ModelProgram Program, List<Procs.Programs.CommandStep> Applies, List<Procs.Programs.StoreStep> Stores,
+        IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> Counted)? ReadableSteps(MethodInfo perform, IReadOnlyList<string> powers)
     {
         if (perform.DeclaringType is not { } owner) return null;
         var program = Procs.Programs.ModelPrograms.Of(owner, perform.Name);
@@ -134,7 +140,19 @@ internal static class MoveBranches
             && (items is Procs.Programs.ParameterValue parameter && parameter.Name == targets || items is Procs.Programs.NamedValue named && named.Name == targets);
         bool OnEachTarget(Procs.Programs.ProgramStep step) => step is Procs.Programs.LoopStep { Condition: null } loop && IsTargets(loop.Items)
             && loop.Body.All(inner => IsApply(inner) && inner is Procs.Programs.CommandStep { Condition: null, Values: [_, Procs.Programs.NamedValue { Name: "each" }, ..] });
-        var applies = program.Steps.SelectMany(step => OnEachTarget(step) ? ((Procs.Programs.LoopStep)step).Body : new[] { step })
+        // One in a counter loop at the move's top level (decision #595: for (i = 0; i < 3; i++), Ovicopter's Lay Eggs), no loop inside it: it lands where
+        // the loop runs a round and its condition holds for the first (FromCode), so long as that condition reads no counter.
+        var counted = new Dictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue>(ReferenceEqualityComparer.Instance);
+        foreach (var step in program.Steps)
+            if (step is Procs.Programs.LoopStep { Condition: null } countedLoop && SimAdapter.CountedBound(countedLoop) is { } bound
+                && countedLoop.Body.All(inner => inner is not Procs.Programs.LoopStep))
+                foreach (var inner in countedLoop.Body.Where(IsApply).Cast<Procs.Programs.CommandStep>())
+                {
+                    if (inner.Condition?.Literals.Any(literal => literal.Test.Parts().Any(part => part.Equals(bound.Left))) == true) return null;
+                    counted[inner] = bound;
+                }
+        var applies = program.Steps.SelectMany(step => OnEachTarget(step) || step is Procs.Programs.LoopStep && counted.Count > 0 && ((Procs.Programs.LoopStep)step).Body.Any(inner => inner is Procs.Programs.CommandStep command && counted.ContainsKey(command))
+                ? ((Procs.Programs.LoopStep)step).Body : new[] { step })
             .Where(IsApply).Cast<Procs.Programs.CommandStep>().ToList();
         if (program.All().Count(IsApply) != applies.Count) return null;
         if (applies.Count != powers.Count || applies.Where((apply, index) => apply.Command.GenericArguments is not [var power] || power != powers[index]).Any()) return null;
@@ -154,6 +172,6 @@ internal static class MoveBranches
             if (toField is not [var only] || only.Condition != null || !program.Steps.Contains(only) || only.Offset > firstApply) return null;
             kept.Add(only);
         }
-        return (program, applies, kept);
+        return (program, applies, kept, counted);
     }
 }
