@@ -122,6 +122,7 @@ public static partial class ReadModels
         PowerId.Doom.Name,
         PowerId.DoubleDamage.Name,
         RelicId.DragonFruit.Name,
+        PowerId.DrawCardsNextTurn.Name,
         PowerId.Duplication.Name,
         PowerId.DyingStar.Name,
         PowerId.EchoForm.Name,

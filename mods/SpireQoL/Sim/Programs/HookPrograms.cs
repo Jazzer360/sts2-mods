@@ -732,6 +732,12 @@ public enum HookFact
     CopyPile,
     /// <summary>A shot had an arrow to shoot (AfterArrowShot's arrow != null: ArrowCmd.TryShootArrow tells the hook either way, decision #549).</summary>
     ShotHadArrow,
+    /// <summary>
+    /// The power's amount as its owner's side's turn started (PowerModel.AmountOnTurnStart, decision #585: Creature.BeforeTurnStart sets it on each power
+    /// of the side's creatures before Hook.BeforeSideTurnStart; a power put on later has 0): Summon Next Turn's and God Byrd's AfterPlayerTurnStart test it.
+    /// Read where the simulator starts that turn (the players' next turn in a projection: SimState.PowersAsTurnStarted); anywhere else unknown.
+    /// </summary>
+    AmountOnTurnStart,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>

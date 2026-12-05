@@ -1882,6 +1882,26 @@ public sealed class SimState
     /// </summary>
     internal TurnSide SideStarting;
     /// <summary>
+    /// The players' side's powers as their next turn started in a projection (decision #585: Creature.BeforeTurnStart sets each power's AmountOnTurnStart
+    /// to its amount, on every creature of the side, before Hook.BeforeSideTurnStart), each player's and each living pet's set by its id: what a hook's
+    /// AmountOnTurnStart reads (HookFact.AmountOnTurnStart), 0 for a power put on since. Set as that turn starts, cleared as its start ends (nothing
+    /// after it reads one); null otherwise, where a read is unknown. The sets are shared, never changed.
+    /// </summary>
+    internal (int Owner, PowerSet Powers)[]? PowersAsTurnStarted;
+
+    /// <summary>
+    /// A creature's powers as its side's turn started (<see cref="PowersAsTurnStarted"/>): none for one of the players' side that wasn't there (a pet
+    /// summoned since); null where it isn't known (no such turn start here, or an enemy's).
+    /// </summary>
+    internal PowerSet? PowersAsTurnStartedOf(int owner)
+    {
+        if (PowersAsTurnStarted == null || Who.IsEnemy(owner)) return null;
+        foreach (var (who, powers) in PowersAsTurnStarted)
+            if (who == owner) return powers;
+        return PowerSet.Empty;
+    }
+
+    /// <summary>
     /// In a projection's later turns your hand is left out (decision #304: what you'd draw is a roll): a draw then gives nothing the simulation
     /// follows, as the turn's own hand draw (SimEngine.ProcCardEvent).
     /// </summary>
@@ -2507,6 +2527,7 @@ public sealed class SimState
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
         HashChoices(ref key, withChoices);
+        HashPowersAsTurnStarted(ref key);
         if (PlayPicked is { } picked) key.Add(-7_000_000 - picked);
         if (PlayHandChanges is { Count: > 0 } changes)
         {
@@ -2524,6 +2545,14 @@ public sealed class SimState
         // teammates, and hashing them was a third of every key.
         foreach (var player in Teammates) key.Add(player.KeyOf(frozen: _teammatesShared && Work != null));
         return key.Value;
+    }
+
+    /// <summary>The powers as the players' turn started, while that turn's start runs (decision #585): a later hook there reads them.</summary>
+    private void HashPowersAsTurnStarted(ref BranchKey key)
+    {
+        if (PowersAsTurnStarted == null) return;
+        key.Add(-95 - PowersAsTurnStarted.Length);
+        foreach (var (owner, powers) in PowersAsTurnStarted) { key.Add(owner); powers.Hash(ref key); }
     }
 
     /// <summary>The picks made (Choices: decision #437), each its point and option: branches of different options stay apart.</summary>
@@ -2550,6 +2579,7 @@ public sealed class SimState
         MoveStoppedAt?.Hash(ref key); // stopped inside a move: where it goes on
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         HashChoices(ref key, withChoices);
+        HashPowersAsTurnStarted(ref key);
         if (FollowsEnemyHp) { key.Add(-96); foreach (var enemy in Enemies) key.Add(enemy.Hp); }
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);
         You.ForecastHash(ref key);

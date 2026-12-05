@@ -4512,6 +4512,10 @@ public static class HookReader
                     return new HookFactValue(HookFact.SourceCardIs) { Of = sourceClass };
                 case QueryValue { Type: "Decimal", Name: var operatorName, Arguments: [var left, var right] } when OperatorOf(operatorName) is { } operation:
                     return new HookMath(operation, Value(left), Value(right));
+                // Its amount as its owner's side's turn started tested as true or false (Summon Next Turn's and God Byrd's base.AmountOnTurnStart != 0:
+                // decision #585).
+                case QueryValue { Name: "AmountOnTurnStart", Of: NamedValue { Name: "this" } } when _kind == ModelKind.Power:
+                    return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.AmountOnTurnStart), new HookConstant(0m));
                 // One of its own true-or-false properties (MiniRegent's UsedThisTurn): its state, 1 when set.
                 case QueryValue { Of: NamedValue { Name: "this" }, IsProperty: true, Name: var property, Type: var declaring } when declaring == _type.Name && IsOwnMember(property):
                     return new HookMath(HookOperation.NotEqual, OwnProperty(property), new HookConstant(0m));
@@ -5227,6 +5231,9 @@ public static class HookReader
                 }
                 case QueryValue { Name: "Amount", Of: NamedValue { Name: "this" }, Type: "PowerModel" }:
                     return new HookFactValue(HookFact.Amount);
+                // Its amount as its owner's side's turn started (PowerModel.AmountOnTurnStart: decision #585).
+                case QueryValue { Name: "AmountOnTurnStart", Of: NamedValue { Name: "this" } } when _kind == ModelKind.Power:
+                    return new HookFactValue(HookFact.AmountOnTurnStart);
                 // An enchantment's own amount (EnchantmentModel.Amount, its card's: the engine reads it from SimCard.Enchantment), its status (Normal 0,
                 // Disabled 1: its own state, stored by its code), and whom its card is aimed at (base.Card.TargetType).
                 case QueryValue { Name: "Amount", Of: NamedValue { Name: "this" }, Type: "EnchantmentModel" } when _kind == ModelKind.Enchantment:

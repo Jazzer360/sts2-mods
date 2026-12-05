@@ -74,7 +74,7 @@ public static partial class SimEngine
                     (model, owner, branch) => branch.TakesPart(player) ? model.AfterAutoPrePlayPhaseEntered(branch, owner, player) : new[] { branch });
                 DeathCheck(branches);
             });
-        branches.Do(state => state.SideStarting = TurnSide.None);
+        branches.Do(state => { state.SideStarting = TurnSide.None; state.PowersAsTurnStarted = null; });
     }
 
     /// <summary>
@@ -102,7 +102,24 @@ public static partial class SimEngine
             player.AutoHand = player.UnplayableHand = null;
             HandCopiesGo(player, SimCopyPile.Unknown);
         }
+        state.PowersAsTurnStarted = PowersAsTheyStand(state);
         YourTurnStartGaps(state);
+    }
+
+    /// <summary>
+    /// Every power of the players' side as their turn starts (Creature.BeforeTurnStart on each of the side's creatures: each power's AmountOnTurnStart
+    /// set to its amount, decision #585): each player's set and each living pet's, by id.
+    /// </summary>
+    private static (int Owner, PowerSet Powers)[] PowersAsTheyStand(SimState state)
+    {
+        var sets = new List<(int Owner, PowerSet Powers)>(state.PlayerIds.Length);
+        foreach (var id in state.PlayerIds)
+        {
+            sets.Add((id, PowersOf(state, id)));
+            foreach (var kind in PetKinds)
+                if (state.Player(id)!.PetHp(kind) > 0) sets.Add((Who.PetOf(id, kind), PowersOf(state, Who.PetOf(id, kind))));
+        }
+        return sets.ToArray();
     }
 
     /// <summary>

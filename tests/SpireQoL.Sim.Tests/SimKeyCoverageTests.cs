@@ -128,6 +128,7 @@ public class SimKeyCoverageTests
         if (type == typeof(string)) return (string?)v + "x";
         if (type.IsEnum) return Enum.ToObject(type, Convert.ToInt32(v) + 1);
         if (type == typeof(PowerSet)) return ((PowerSet)v!).With(new PowerId("ProbePower"), amount: 3);
+        if (type == typeof((int Owner, PowerSet Powers)[])) return ((v as (int Owner, PowerSet Powers)[]) ?? Array.Empty<(int, PowerSet)>()).Append((Who.You, PowerSet.Empty.With(new PowerId("ProbePower"), amount: 3))).ToArray();
         if (type == typeof(RelicSet)) return ((RelicSet)v!).With(new RelicId("ProbeRelic"), amount: 3);
         if (type == typeof(NamedCounts)) return ((NamedCounts)v!).Add("Probe", delta: 3);
         if (type == typeof(SimState.CardChanges)) return (SimState.CardChanges)v! with { Upgrades = ((SimState.CardChanges)v!).Upgrades + 1 };

@@ -3665,6 +3665,15 @@ public sealed class ReadModel : SimModel
                             ? removed.Amount
                         : SimEngine.PowerOn(args.State, args.Owner, ThisPower)
                     : (in HookArgs args) => SimEngine.RelicsOf(args.State, args.Owner)[ThisRelic];
+            // Its amount as its owner's side's turn started (decision #585): the players' next turn's in a projection (PowersAsTurnStarted, set as it starts),
+            // 0 for a power put on since; a copy of an instanced power, or anywhere the simulator didn't start that turn, unknown.
+            case HookFact.AmountOnTurnStart when Spec.Kind == ModelKind.Power:
+                return (in HookArgs args) =>
+                {
+                    if (args.Copy == 0 && args.State.PowersAsTurnStartedOf(args.Owner) is { } asStarted) return asStarted[ThisPower];
+                    args.State.Unmodelled ??= AmountOnTurnStartUnread;
+                    return SimEngine.PowerOn(args.State, args.Owner, ThisPower);
+                };
             case HookFact.PlayIsOwners: return (in HookArgs args) => args.Play?.Owner == args.Owner ? 1m : 0m;
             case HookFact.CardType: return (in HookArgs args) => (int)CardTypeOf(in args);
             // Ethereal: the card drawn as its profile has it, the card played, or another event's card (one exhausted, made).
@@ -4325,4 +4334,5 @@ public sealed class ReadModel : SimModel
     internal const string TakenTypeUnread = "a listener tests the type of a card exhausted or discarded, and which card it is isn't known";
     internal const string PickedClassUnread = "a listener tests which card you picked, and only what the simulation follows of it is known";
     internal const string PickedEtherealUnread = "a listener tests whether a card you picked is Ethereal, and that isn't read";
+    internal const string AmountOnTurnStartUnread = "a power's amount as its turn started, read outside the players' next turn's start";
 }
