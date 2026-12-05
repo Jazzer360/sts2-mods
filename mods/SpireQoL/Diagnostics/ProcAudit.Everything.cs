@@ -53,7 +53,7 @@ public sealed partial class ProcAudit
             : present.Select(otherModel => otherModel.GetType())
                 .Concat(window.PowersBefore?.Keys.Select(key => PowerTypeNamed(key.Item2)).OfType<Type>() ?? Enumerable.Empty<Type>())
                 .Where(type => CodeIndex.Does(type, Array.Empty<string>(), DeathHooks));
-        var explainers = present.Where(otherModel => tabbed.Contains(otherModel.GetType().Name)).Select(otherModel => otherModel.GetType())
+        var explainers = TabbedSources(present, window.PowersBefore?.Keys.Select(key => key.Item2), tabbed)
             .Concat(flashed.Select(otherModel => otherModel.GetType())).Append(window.Card.GetType())
             .Concat(autoPlayed.Select(card => card.GetType()))
             .Concat(drawn.Select(card => card.GetType())).Concat(drawn.Where(card => card.Enchantment != null).Select(card => card.Enchantment!.GetType()))
@@ -104,6 +104,16 @@ public sealed partial class ProcAudit
             }
         }
     }
+
+    /// <summary>
+    /// The classes of the sources with a tab, which ran in the play: the models present after it, and the powers present as it began, whose
+    /// creature may have died in it. Sic 'Em's summon on the hit that kills its enemy: CreatureCmd.Damage tells AfterDamageGiven before the death
+    /// takes the dead creature's powers off (Creature.RemoveAllPowersAfterDeath), so the power did its part and is gone by the play's end.
+    /// </summary>
+    internal static IEnumerable<Type> TabbedSources(IEnumerable<AbstractModel> present, IEnumerable<string>? powersBefore, IReadOnlySet<string> tabbed)
+        => present.Select(otherModel => otherModel.GetType()).Where(type => tabbed.Contains(type.Name))
+            .Concat((powersBefore ?? Enumerable.Empty<string>()).Where(tabbed.Contains).Select(PowerTypeNamed).OfType<Type>())
+            .Distinct();
 
     // ------------------------------------------------------------------ shuffles
 

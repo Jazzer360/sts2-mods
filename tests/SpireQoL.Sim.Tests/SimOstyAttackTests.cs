@@ -173,6 +173,31 @@ public class SimOstyAttackTests
     }
 
     [Fact]
+    public void SicEmSummonsOnTheHitThatKillsItsEnemy()
+    {
+        // A dev review's report (2026-12-05, e7db81): Rattle+ with Sic 'Em 3 on the Flail Knight at 24, the Spectral Knight beside it, Osty 10/12.
+        // Osty's two hits: 13, then 11 kills it, and the game summoned 3 after each (#216, #218). CreatureCmd.Damage tells AfterDamageGiven before
+        // the death's removal of the dead enemy's powers (Creature.RemoveAllPowersAfterDeath), so the killing hit's summon comes too: 6 in all.
+        var state = new SimState { Enemies = { E(id: 1, hp: 24), E(id: 2, hp: 88) } };
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.SicEm, amount: 3, data: DataCreature.Of(Who.You));
+        state.You.WithOsty(hp: 10);
+        state.You.OstyMaxHp = 12;
+        var rattle = new SimPlay { Name = "Rattle", HitTarget = SimPlay.Target.Single, TargetId = 1, Hits = 2, HitDamage = { [1] = 13 }, ByOsty = true };
+        SimEngine.ApplyPlayTo(state, rattle, out var branches, out _);
+        Assert.All(branches, branch =>
+        {
+            Assert.False(branch.Enemy(id: 1)!.Alive);
+            Assert.Equal(16, branch.You.OstyHp);
+            Assert.Equal(18, branch.You.OstyMaxHp);
+        });
+        Assert.All(SimEngine.Run(state, rattle).Branches, branch =>
+        {
+            Assert.Equal(2, branch.Fired["SicEmPower"]);
+            Assert.Equal(6, branch.Fired.DataOf("SicEmPower"));
+        });
+    }
+
+    [Fact]
     public void NecroMasterysHitsInTheEnemyTurnAreNotYourEndOfTurns()
     {
         // A dev-mode report (the Knowledge Demon): its 9 hit Osty in its turn, and Necro Mastery hit it back for 9. That hit through its

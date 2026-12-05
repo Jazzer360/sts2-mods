@@ -61,6 +61,23 @@ public class ProcAuditRuleTests
     }
 
     [Fact]
+    public void ATabbedPowerWhoseCreatureDiedInThePlayStillExplainsWhatItDid()
+    {
+        // A dev review's reports (2026-12-05, e7db81, 6f43ba, b0d3fa): Rattle+ with Sic 'Em 3 on its target, the second hit killing it; the game summoned
+        // 3 after each hit (SicEmPower.AfterDamageGiven runs before the death takes the dead enemy's powers off), and the tab said 6. The explanation
+        // check looked for the tab's source among the models left after the play, where the dead enemy's Sic 'Em was gone: "untracked HP gained: Osty
+        // 10→16". A tabbed power present as the play began explains it, whatever became of its creature.
+        var tabbed = new HashSet<string>(StringComparer.Ordinal) { nameof(SicEmPower) };
+        var explaining = ProcAudit.TabbedSources(present: Array.Empty<MegaCrit.Sts2.Core.Models.AbstractModel>(), powersBefore: new[] { nameof(SicEmPower), nameof(WeakPower) }, tabbed).ToList();
+        Assert.Equal(new[] { typeof(SicEmPower) }, explaining);
+        // And its code is what makes the change: OstyCmd.Summon raises Osty's HP and max HP.
+        Assert.True(CodeIndex.Does(typeof(SicEmPower), new[] { "OstyCmd.Summon*" }, Array.Empty<string>()));
+        // No tab, no explanation.
+        Assert.Empty(ProcAudit.TabbedSources(present: Array.Empty<MegaCrit.Sts2.Core.Models.AbstractModel>(), powersBefore: new[] { nameof(SicEmPower) },
+            new HashSet<string>(StringComparer.Ordinal)));
+    }
+
+    [Fact]
     public void TheStateAfterAPlayHoldsYourHp()
     {
         // A play's prediction of your HP is paired with the HP the play left you (the contract, decision #92): Explosive's blast on you as the

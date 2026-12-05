@@ -20,6 +20,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Fights: a hand choice inside a play (Glimmer's pick), and a potion aimed or its Drink selected, no longer make garbage on every frame.
 - Play audit: a play that ends your turn (Void Form) is no longer checked against what the turn's end does; a stun set off after the play (Shriek's at the enemy's own Poison tick) is no longer reported as the play's missing flash.
 - Play audit: a play whose outcome turns on how many cards you choose (Purity) is no longer reported for what follows your choice (Unceasing Top's draw once your hand empties).
+- Play audit: Sic 'Em's summon on the hit that kills its enemy (Rattle's second hit) is no longer reported as Osty's HP gained with nothing to explain it.
 - Dodge and Roll, Glitterstream, Prolong, Toric Toughness and Ship in a Bottle: the predictions keep the block they give for your next turn, in the amount the game does (Dodge and Roll's and Toric Toughness's what their block came to, Glitterstream's through Dexterity and Frail, Prolong's your block as it plays).
 
 ### Spire QoL 2.1.0
