@@ -1044,6 +1044,35 @@ public static partial class SimAdapter
     }
 
     /// <summary>
+    /// The move of its own a stun's STUNNED move is (decision #586): the one move state of its monster's machine that runs the code the stun holds
+    /// (Performer: Bowlbug Rock's DizzyMove, its Headbutt's stun when off balance), goes on to the same move after it (Creature.StunInternal's
+    /// follow-up, the move it last made) and shows the same intents (StunIntent). What happens is that move's in every way the forecast reads, so its
+    /// projection is held to that move. Null: no such move, or more than one.
+    /// </summary>
+    internal static string? StunnedAs(MonsterModel monster, MoveState stunned)
+    {
+        try
+        {
+            if (monster.MoveStateMachine is not { } machine || Performer(stunned) is not { Target: MonsterModel } held) return null;
+            var follows = stunned.FollowUpState?.Id ?? stunned.FollowUpStateId;
+            string? found = null;
+            foreach (var (id, state) in machine.States)
+            {
+                if (state is not MoveState own || ReferenceEquals(own, stunned) || Performer(own)?.Method != held.Method) continue;
+                if ((own.FollowUpState?.Id ?? own.FollowUpStateId) != follows) continue;
+                if (!own.Intents.Select(intent => intent.GetType()).SequenceEqual(stunned.Intents.Select(intent => intent.GetType()))) continue;
+                if (found != null) return null;
+                found = id;
+            }
+            return found;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// <paramref name="method"/>'s code (its async state machine's, for an async one) loads the field <paramref name="field"/> of its closure and calls a
     /// delegate's Invoke: it runs the delegate it holds there.
     /// </summary>

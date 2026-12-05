@@ -123,11 +123,28 @@ public class MonsterFlagTests
     }
 
     [Fact]
+    public void BowlbugRocksStunnedMoveIsItsDizzy()
+    {
+        // Its Headbutt's stun (CreatureCmd.Stun(base.Creature, DizzyMove), its follow-up the Headbutt it made) is its Dizzy in every way the forecast reads
+        // (decision #586): the same code, the same move after it, the same intent. The forecast audit holds the projection's Dizzy to it.
+        var fight = new GameFight();
+        var bowlbug = Enemy<BowlbugRock>(fight, "HEADBUTT_MOVE");
+        Stun(bowlbug, "DizzyMove", followUp: "HEADBUTT_MOVE");
+        Assert.Equal("DIZZY_MOVE", SimAdapter.StunnedAs(bowlbug.Monster!, bowlbug.Monster!.NextMove!));
+        // A stun going on to another move, or holding the code of a move with other intents, is none of its moves.
+        Stun(bowlbug, "DizzyMove", followUp: "DIZZY_MOVE");
+        Assert.Null(SimAdapter.StunnedAs(bowlbug.Monster!, bowlbug.Monster!.NextMove!));
+        Stun(bowlbug, "HeadbuttMove", followUp: "POST_HEADBUTT");
+        Assert.Null(SimAdapter.StunnedAs(bowlbug.Monster!, bowlbug.Monster!.NextMove!));
+    }
+
+    [Fact]
     public void BowlbugRocksHeadbuttTakenWholeByAPlaysBlockStunsIt()
     {
         // The play changes the flag: with no block, its Headbutt lands and the next is a Headbutt again; with block enough to take it whole, Imbalanced
         // sets IsOffBalance and its Headbutt's branch after it asks the flag set: its Dizzy, then a Headbutt (Dizzy cleared it). The game's move there is
-        // the stun's (STUNNED: its code the same DizzyMove, its follow-up the Headbutt it was making, its intent a stun), so what happens is the same.
+        // the stun's (STUNNED: its code the same DizzyMove, its follow-up the Headbutt it was making, its intent a stun), so what happens is the same
+        // (SimAdapter.StunnedAs: decision #586).
         foreach (var (block, next) in new[] { (0, "HEADBUTT_MOVE | HEADBUTT_MOVE | HEADBUTT_MOVE"), (999, "DIZZY_MOVE | HEADBUTT_MOVE | HEADBUTT_MOVE") })
         {
             var fight = new GameFight();

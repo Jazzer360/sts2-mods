@@ -193,12 +193,18 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (!creature.IsAlive || creature.Monster?.NextMove is not { } move || projected.Projection.Turns.Count == 0 || !projected.Projection.Turns[0].ContainsKey(id)) continue;
             var name = creature.Monster.GetType().Name;
             if (move.Intents.Any(intent => intent is MegaCrit.Sts2.Core.MonsterMoves.Intents.HiddenIntent or MegaCrit.Sts2.Core.MonsterMoves.Intents.UnknownIntent)) continue; // nothing shown
-            // Stunned in the enemy turn (Imbalanced on an attack you fully blocked): its move is the stun's, not a roll, and a projection follows no
-            // one's block (decision #308), so it can't say whether the stun comes.
+            // Stunned in the enemy turn: its move is the stun's (STUNNED), not a roll. Where that is a move of its own in every way the forecast reads
+            // (decision #586: Bowlbug Rock's Headbutt your block took whole stunning it into its Dizzy, its code, its follow-up and its intent), the
+            // projection is held to that move; else (a stun's code that's none of its moves) the forecast can't give it.
+            var moveId = move.Id;
             if (creature.IsStunned)
             {
-                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionMoveNotGiven, name);
-                continue;
+                if (SimAdapter.StunnedAs(creature.Monster, move) is not { } own)
+                {
+                    Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionMoveNotGiven, name);
+                    continue;
+                }
+                moveId = own;
             }
             // Its roll asked what the projection couldn't tell (decision #411): the forecast showed none, so there's nothing to hold the game's to.
             if (projected.Projection.UnknownRolls.Contains(id))
@@ -207,16 +213,17 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 continue;
             }
             // The moves it rolled from the enemy's rules on the projected state (decision #309): the game's roll must be one of them.
-            if (projected.Projection.ForecastOf(id) is { Count: > 0 } rolled && !rolled[0].Moves.Any(option => option.Move == move.Id))
+            var gameMove = moveId == move.Id ? move.Id : $"{move.Id} ({moveId})";
+            if (projected.Projection.ForecastOf(id) is { Count: > 0 } rolled && !rolled[0].Moves.Any(option => option.Move == moveId))
             {
-                var rolledDetails = $"{name}: projected {string.Join(" or ", rolled[0].Moves.Select(option => option.Move))}, the game rolled {move.Id} (turn {_frozenTurn + 1})";
+                var rolledDetails = $"{name}: projected {string.Join(" or ", rolled[0].Moves.Select(option => option.Move))}, the game rolled {gameMove} (turn {_frozenTurn + 1})";
                 ModEntry.Log.Detail($"[audit] [intent] projection: {rolledDetails}");
                 Telemetry.Audits.Done(Telemetry.Audits.Intent, false, name);
                 Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("intent", $"Intent forecast's projected move differs from the move the game rolled: {name}",
-                    new[] { "intent-projection-move", name, move.Id }, rolledDetails);
+                    new[] { "intent-projection-move", name, moveId }, rolledDetails);
                 continue;
             }
-            if (projected.Projection.Of(turn: 0, id, move.Id) is not { } hits)
+            if (projected.Projection.Of(turn: 0, id, moveId) is not { } hits)
             {
                 Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionMoveNotGiven, name);
                 continue;
@@ -236,14 +243,14 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             // A roll before it changed what it counts (decision #308: another enemy's random pick, a random target): the projection counted only
             // what's certain, so the game's intent can differ in the outcome that changed it. Named, so a report says which it was.
             var certainOnly = hits.Uncertain is { } why ? $"; only what's certain counted: {why}" : "";
-            var details = $"{name} {move.Id}: projected [{string.Join(", ", predicted)}] as your turn started, the game's intent [{string.Join(", ", shown)}] (turn {_frozenTurn + 1}){certainOnly}";
+            var details = $"{name} {gameMove}: projected [{string.Join(", ", predicted)}] as your turn started, the game's intent [{string.Join(", ", shown)}] (turn {_frozenTurn + 1}){certainOnly}";
             ModEntry.Log.Detail($"[audit] [intent] projection: {details}{(matched ? ", matched" : "")}");
             Telemetry.Audits.Done(Telemetry.Audits.Intent, matched, name);
             if (matched) continue;
             Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("intent", hits.Uncertain != null
                     ? $"Intent forecast counted only what's certain and the game's intent differs: {name}"
                     : $"Intent forecast's projected damage differs from the intent the game showed: {name}",
-                new[] { hits.Uncertain != null ? "intent-projection-roll" : "intent-projection", name, move.Id }, details);
+                new[] { hits.Uncertain != null ? "intent-projection-roll" : "intent-projection", name, moveId }, details);
         }
     }
     private int _frozenAt;
