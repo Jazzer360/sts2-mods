@@ -159,6 +159,32 @@ public class SimPerformanceTests
     }
 
     /// <summary>
+    /// The board of a dev stream (stream-20261204-203459, t≈387.8 to 389.3, turn 3): Phrog Parasite Elite at 17 HP with Infested, five Lightning orbs at 4
+    /// (Focus 1), and a Strike for 6 at it. The Strike leaves it at 11 and the third orb's hit as your turn ends kills it; Infested's four Wrigglers join
+    /// (each a HP none before it took, 17 to 21: decision #276), and the last two orbs hit them at random. Ending the turn now, the fifth orb kills it.
+    /// The stream's searches: the Strike 1,919 copies, 2,400 states held at most, 24 to 35 ms; ending the turn 119 copies, 240 held.
+    /// </summary>
+    internal static (SimState, List<SimPlay?>) PhrogParasitesWrigglers()
+    {
+        var state = new SimState { TurnNumber = 3 };
+        state.Enemies.Add(new SimEnemy
+        {
+            Id = 0, Name = "Phrog Parasite", Monster = "PhrogParasiteElite", Hp = 17, Hits = new() { 4, 4, 4, 4 },
+            Powers = PowerSet.Empty.With(PowerId.Infested, amount: 1),
+            Spawns = Enumerable.Range(0, 4).Select(_ => new SimSpawn("Wriggler", new[] { 17, 18, 19, 20, 21 })
+                { Source = PowerId.Infested, Monster = "Wriggler", UniqueFromEarlier = true, NextMoveId = "SPAWNED_MOVE" }).ToList(),
+        });
+        state.You.OrbCapacity = 5;
+        state.You.Orbs = Enumerable.Range(0, 5).Select(_ => new SimOrb { Kind = OrbKind.Lightning, Passive = 4, Evoke = 9 }).ToList();
+        var strike = new SimPlay
+        {
+            Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = 0, Hits = 1, HitDamage = { [0] = 6 },
+            Card = new SimCardPlay(new SimCard("Strike", SimCardType.Attack) { Energy = 1 }, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+        };
+        return (state, new List<SimPlay?> { null, strike });
+    }
+
+    /// <summary>
     /// Limits per scenario: the most state copies, branches stepped and steps of one simulation, and the
     /// bytes allocated for all of them, and the time per simulation. Measured on the current simulator, plus about 25% (bytes
     /// 50%: they move a little between .NET versions; time about five times: only a disaster).
@@ -239,6 +265,11 @@ public class SimPerformanceTests
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
         // Since decision #498: 30 copies, 154 stepped, 0.18 MB; 48 copies and 244 stepped with each order its own. Since decision #517: 0.17 MB (169,600 bytes; 167,576 since decision #527; 163,224 since #528; 162,824 since #541; 154,208 since #542; 152,752 since #543; 149,184 since #544; 150,600 since #546; 148,744 since #548).
         new object[] { "a pick on a Dazed board", 38, 211, 58, 224_000L, 10 },
+        // Phrog Parasite's Wrigglers (2026-12-05, decision #580): the dev stream's board, 1,919 copies, 6,616 stepped, 23 steps, 2,400 held, 5.11 MB for
+        // its two simulations and 29 ms each with every order of the four Wrigglers' starting HPs a branch (Release: 13.1 ms and 2.49 MB a simulation);
+        // with the orders of the same HPs one, 124, 291, 23, 100 held, 503,328 bytes, 8 ms (Release 1.30 ms, 0.25 MB). Copies' and stepped limits about
+        // 25% over, bytes 50%, time about five times.
+        new object[] { "Phrog Parasite's Wrigglers", 155, 365, 29, 755_000L, 40 },
     };
 
     internal static (SimState State, List<SimPlay?> Plays) Build(string name) => name switch
@@ -248,6 +279,7 @@ public class SimPerformanceTests
         "Beacon of Hope and Juggernaut" => BeaconAndJuggernaut(),
         "typical fight" => TypicalFight(),
         "a pick on a Dazed board" => PickOnADazedBoard(),
+        "Phrog Parasite's Wrigglers" => PhrogParasitesWrigglers(),
         _ => throw new ArgumentException(name),
     };
 

@@ -103,6 +103,23 @@ public class CheckSkipReasonTests
         Assert.Same(SkipReason.BranchNotModelled, ProcAudit.UnmodelledOr(Array.Empty<string>(), SkipReason.BranchNotModelled));
     }
 
+    /// <summary>
+    /// The owner's call (decision #581): whether you take the one card a pick you may skip offers (Discovery, Colorless Potion: decision #408) is
+    /// your pick as a count is, both ways the simulator stops at it.
+    /// </summary>
+    [Fact]
+    public void WhetherYouTakeAnOfferedCardIsYourPick()
+    {
+        Assert.Equal(SkipReason.PickWhetherToTakeHandSize, ProcAudit.Unmodelled(SpireQoL.Sim.SimEngine.SkippedPickUnknown));
+        Assert.Equal(SkipReason.PickWhetherToTakeActedOn, ProcAudit.Unmodelled(SpireQoL.Sim.SimEngine.SkippedPickActedOn));
+        Assert.All(new[] { SpireQoL.Sim.SimEngine.SkippedPickUnknown, SpireQoL.Sim.SimEngine.SkippedPickActedOn },
+            reason => Assert.Equal(SkipGroup.Expected, ProcAudit.Unmodelled(reason).Group));
+        Assert.Same(SkipReason.PickWhetherToTakeHandSize,
+            ProcAudit.UnmodelledOr(new[] { SpireQoL.Sim.SimEngine.SkippedPickUnknown, SpireQoL.Sim.SimEngine.ChosenCountFromHand }, SkipReason.BranchNotModelled));
+        Assert.Same(SkipReason.BranchNotModelled,
+            ProcAudit.UnmodelledOr(new[] { SpireQoL.Sim.SimEngine.SkippedPickUnknown, "a Sly card you discard plays itself, and its play isn't built" }, SkipReason.BranchNotModelled));
+    }
+
     private static string RepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

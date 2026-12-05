@@ -12,8 +12,14 @@ public static partial class SimEngine
     /// </summary>
     internal static int RoomIn(SimPlayer player) => Math.Max(0, MaxHand - (player.HandCount - player.PlayingFromHand));
 
-    /// <summary>Why an outcome is unknown when it reads a hand holding a card you may have skipped (decision #408).</summary>
+    /// <summary>
+    /// Why an outcome is unknown when it reads a hand holding a card you may have skipped (decision #408): your pick of whether to take it, nothing
+    /// past it to check (decision #581, the owner's call), as a count you choose is (decision #578).
+    /// </summary>
     internal const string SkippedPickUnknown = "you choose whether to take the card it offers, and what follows reads your hand's size";
+
+    /// <summary>Why an outcome is unknown when something acts on a card made that you may skip taking (decision #408): your pick too (decision #581).</summary>
+    internal const string SkippedPickActedOn = "you choose whether to take the card it offers, and something acts on a card made";
 
     /// <summary>Cards in the hand you may have skipped taking (SimPlayer.MaybeSkipped), never more than the hand holds.</summary>
     private static int MaybeSkippedIn(SimPlayer player) => Math.Min(player.MaybeSkipped, Math.Max(0, player.HandCount - player.PlayingFromHand));

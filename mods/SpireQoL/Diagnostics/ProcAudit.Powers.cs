@@ -200,12 +200,16 @@ public sealed partial class ProcAudit
 
     /// <summary>
     /// Why a check stops where a branch wasn't followed (decision #92): a count you choose inside the play (SimEngine.ChosenCountFromHand: Purity's
-    /// exhausts) is your pick, with nothing past it to check (decision #578, the owner's call); anything else isn't modelled, its reason after it.
+    /// exhausts) is your pick, with nothing past it to check (decision #578, the owner's call), and so is whether you take the one card a pick
+    /// offers you may skip (SimEngine.SkippedPickUnknown, SkippedPickActedOn: Discovery, Colorless Potion; decision #581, the owner's call);
+    /// anything else isn't modelled, its reason after it.
     /// </summary>
     internal static SkipReason Unmodelled(string reason) => reason switch
     {
         SimEngine.ChosenCountFromHand => SkipReason.PickHowManyFromHand,
         SimEngine.ChosenCountIntoHand => SkipReason.PickHowManyIntoHand,
+        SimEngine.SkippedPickUnknown => SkipReason.PickWhetherToTakeHandSize,
+        SimEngine.SkippedPickActedOn => SkipReason.PickWhetherToTakeActedOn,
         _ => SkipReason.NotModelled.With(reason),
     };
 

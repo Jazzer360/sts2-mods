@@ -1909,7 +1909,7 @@ public static partial class SimEngine
         CountEvent(bare, cardEventAction.Event, player);
         var fired = FireCardEvent(state, cardEventAction.Event, player, cardEventAction.Indirect, cardEventAction.Card);
         if (fired.Count != 1 || fired[0].Key() != bare.Key())
-            foreach (var branch in fired) branch.Unmodelled ??= "you choose whether to take the card it offers, and something acts on a card made";
+            foreach (var branch in fired) branch.Unmodelled ??= SkippedPickActedOn;
         return fired;
     }
 

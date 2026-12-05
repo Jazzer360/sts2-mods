@@ -494,7 +494,34 @@ public sealed class SimEnemy
     /// <summary>For branch keys (KeyOf): every number that can differ between branches of one run.</summary>
     private void Hash(ref BranchKey key)
     {
-        key.Add(Id); key.Add(Hp); key.Add(Block); key.Add(UnblockedInstances); key.Add(DiedBeforeActing ? 1 : 0);
+        key.Add(Id); key.Add(Hp);
+        HashButIdAndHp(ref key);
+    }
+
+    /// <summary>
+    /// The same creature as <paramref name="other"/> in all but its id and its HP (decision #580): two creatures one death added that joined untouched
+    /// (their HP still their max), of the same monster, with the same powers, fields, moves and spawns of their own, and everything else the branch key
+    /// holds, in the same slot and hittable alike. Which of them holds which HP then tells them apart only through their place in the enemies' order.
+    /// </summary>
+    internal bool SameButHp(SimEnemy other)
+    {
+        if (Name != other.Name || Monster != other.Monster || AddedBy != other.AddedBy || InSlot != other.InSlot || Hittable != other.Hittable
+            || Escaped != other.Escaped || DeathSetsOffFatal != other.DeathSetsOffFatal || Poison != other.Poison || CanTransitionAway != other.CanTransitionAway
+            || MaxHp != Hp || other.MaxHp != other.Hp
+            || !ReferenceEquals(Spawns, other.Spawns) || !ReferenceEquals(SetMoves, other.SetMoves) || !ReferenceEquals(Rules, other.Rules)
+            || !ReferenceEquals(Intent, other.Intent) || !ReferenceEquals(Move, other.Move)
+            || !(ReferenceEquals(TeammateHits, other.TeammateHits) || TeammateHits.Count == 0 && other.TeammateHits.Count == 0)) return false;
+        var mine = new BranchKey();
+        HashButIdAndHp(ref mine);
+        var theirs = new BranchKey();
+        other.HashButIdAndHp(ref theirs);
+        return mine.Value == theirs.Value;
+    }
+
+    /// <summary>Hash's numbers after the id and the HP.</summary>
+    private void HashButIdAndHp(ref BranchKey key)
+    {
+        key.Add(Block); key.Add(UnblockedInstances); key.Add(DiedBeforeActing ? 1 : 0);
         key.Add(Stunned ? 1 : 0); key.Add(IntendsToAttack ? 1 : 0); key.Add(BlockBroken ? 1 : 0); key.Add(KilledByItsPower ? 1 : 0);
         key.Add(MoveBlock); key.Add(Revived ? 1 : 0); key.Add(RevivedBeforeActing ? 1 : 0);
         key.Add(TurnEndBlock); key.Add(TurnEndBlockBroken ? 1 : 0);

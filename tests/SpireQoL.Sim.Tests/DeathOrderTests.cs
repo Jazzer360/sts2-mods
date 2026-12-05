@@ -49,14 +49,14 @@ public class DeathOrderTests
     {
         // InfestedPower.AfterDeath adds four Wrigglers as its owner dies (CreatureCmd.Add inside CreatureCmd.Kill), whoever kills it and whenever: your
         // Thorns killing the Phrog Parasite during its attack keeps the fight going with them (each its HP, a branch per order). Its second hit never
-        // comes (its attack stops once it's dead).
+        // comes (its attack stops once it's dead). The orders of their HPs are one (decision #580): the five sets of four of 17 to 21.
         var state = new SimState { TurnNumber = 1 };
         state.You.Hp = 50;
         state.You.MaxHp = 70;
         state.You.Thorns = 5;
         state.Enemies.Add(Parasite(hp: 3, hits: [4, 4]));
         var outcome = SimEngine.Run(state);
-        Assert.Equal(120, outcome.Branches.Count);
+        Assert.Equal(5, outcome.Branches.Count);
         Assert.All(outcome.Branches, branch =>
         {
             Assert.Null(branch.Unmodelled);
@@ -150,7 +150,7 @@ public class DeathOrderTests
         parasite.TeammateHits = new() { new List<int> { 4 } };
         state.Enemies.Add(parasite);
         var outcome = SimEngine.Run(state);
-        Assert.Equal(120, outcome.Branches.Count);
+        Assert.Equal(5, outcome.Branches.Count); // the five sets of the Wrigglers' HPs (decision #580)
         Assert.All(outcome.Branches, branch =>
         {
             Assert.Null(branch.Unmodelled);

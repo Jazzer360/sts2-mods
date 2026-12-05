@@ -240,8 +240,89 @@ public static partial class SimEngine
             });
             return copy;
         }).ToList();
-        return Then(added, branch => AddedToCombat(branch, branch.Enemies[^1].Id, spawn.JoinUnread));
+        var joined = Then(added, branch => AddedToCombat(branch, branch.Enemies[^1].Id, spawn.JoinUnread));
+        // The orders of the same starting HPs among interchangeable creatures are one (decision #580): the merge after this spawn (DrainPending's Then)
+        // makes Infested's 120 orders of four HPs the 5 sets of them.
+        for (var i = 0; i < joined.Count; i++) InterchangeableInHpOrder(joined[i], pending.Dead);
+        return joined;
     }
+
+    /// <summary>
+    /// The creatures <paramref name="dead"/>'s death added that are interchangeable (SimEnemy.SameButHp: the same monster, powers, fields, moves and
+    /// spawns, each joined untouched at the HP it started with) given their starting HPs in the enemies' order, lowest first (decision #580). Each
+    /// starting HP is a branch, its share (decision #276): Infested's four Wrigglers 5 × 4 × 3 × 2 orders of 17 to 21, which never merged, so each later
+    /// random hit (a Lightning orb) split all 120. Which of them holds which HP tells them apart only through their place in that order: a random target
+    /// is any of them alike, and an attack on every enemy hits each the same, one after another. The order matters only where one's death changes what
+    /// a later hit in the same pass does to another of them, through a power on them that listens to a death (Crab Rage: an ally's death gives it block);
+    /// a group with such a power keeps every order. What's shown per enemy is for the creatures on the board (none of these): their HP, death chances and
+    /// aims are unchanged, and the outcomes' HP lost, deaths and chances are the same over the sets as over the orders (SpawnOrderTests).
+    /// </summary>
+    private static void InterchangeableInHpOrder(SimState state, int dead)
+    {
+#if DEBUG
+        if (KeepsSpawnOrders) return;
+#endif
+        var enemies = state.Enemies;
+        var joined = enemies[^1];
+        if (joined.AddedBy != dead) return;
+        foreach (var entry in joined.Powers.Items)
+            if (SimModels.Get(entry.Name.Name) is { } model && model.Overrides(nameof(SimModel.AfterDeath))) return;
+        int count = 0, inOrder = 0, last = int.MinValue;
+        for (var i = 0; i < enemies.Count; i++)
+        {
+            if (enemies[i].AddedBy != dead || !enemies[i].SameButHp(joined)) continue;
+            count++;
+            if (enemies[i].Hp >= last) inOrder++;
+            last = enemies[i].Hp;
+        }
+        if (count < 2 || inOrder == count) return;
+        var places = new int[count];
+        var hps = new int[count];
+        count = 0;
+        for (var i = 0; i < enemies.Count; i++)
+        {
+            if (enemies[i].AddedBy != dead || !enemies[i].SameButHp(joined)) continue;
+            places[count] = i;
+            hps[count++] = enemies[i].Hp;
+        }
+        Array.Sort(hps);
+        for (var i = 0; i < count; i++)
+        {
+            if (state.Enemies[places[i]].Hp == hps[i]) continue;
+            var enemy = state.MutableEnemyAt(places[i]);
+            enemy.Hp = hps[i];
+            enemy.MaxHp = hps[i];
+        }
+    }
+
+#if DEBUG
+    /// <summary>
+    /// The test switch that keeps every order of interchangeable creatures' starting HPs apart (decision #580: SpawnOrderTests compares the outcomes with
+    /// and without it), for what runs inside the using alone (an AsyncLocal, as SimState.Guarding's). The Debug build only.
+    /// </summary>
+    internal static bool KeepsSpawnOrders => _keepingSpawnOrders > 0 && KeepSpawnOrdersHere.Value;
+
+    private static readonly AsyncLocal<bool> KeepSpawnOrdersHere = new();
+
+    private static int _keepingSpawnOrders;
+
+    /// <summary>Every order kept for what runs inside the using (a test's own runs), merged again after.</summary>
+    internal static IDisposable KeepingSpawnOrders()
+    {
+        Interlocked.Increment(ref _keepingSpawnOrders);
+        KeepSpawnOrdersHere.Value = true;
+        return new SpawnOrdersMerged();
+    }
+
+    private sealed class SpawnOrdersMerged : IDisposable
+    {
+        public void Dispose()
+        {
+            KeepSpawnOrdersHere.Value = false;
+            Interlocked.Decrement(ref _keepingSpawnOrders);
+        }
+    }
+#endif
 
     /// <summary>
     /// Hook.AfterCreatureAddedToCombat (CreatureCmd.Add, once the creature has joined and set itself up): every listener told in their order, each on

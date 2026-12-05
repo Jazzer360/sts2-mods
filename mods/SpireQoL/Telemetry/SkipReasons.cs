@@ -64,6 +64,10 @@ public sealed partial class SkipReason
     // "Yes, a pick"); the simulation stops there, so nothing past it is checked.
     public static readonly SkipReason PickHowManyFromHand = NothingToCheck("your pick inside the play: you choose how many cards it takes from your hand", YourPick);
     public static readonly SkipReason PickHowManyIntoHand = NothingToCheck("your pick inside the play: you choose how many cards it takes into your hand", YourPick);
+    // Whether you take the one card a pick you may skip offers (decision #408: SimEngine.SkippedPickUnknown, SkippedPickActedOn; Discovery, Colorless
+    // Potion, Quasar, Splash): a choice of none or one, your pick as a count is (decision #581, the owner's call: "Yes, a pick").
+    public static readonly SkipReason PickWhetherToTakeHandSize = NothingToCheck("your pick inside the play: you choose whether to take the card it offers, and what follows reads your hand's size", YourPick);
+    public static readonly SkipReason PickWhetherToTakeActedOn = NothingToCheck("your pick inside the play: you choose whether to take the card it offers, and something acts on a card made", YourPick);
 
     // ---------------------------------------------------------------- held by the enemy turn's check
 

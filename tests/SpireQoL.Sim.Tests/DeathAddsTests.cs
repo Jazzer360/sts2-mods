@@ -40,17 +40,21 @@ public class DeathAddsTests
     {
         var outcome = SimEngine.Run(Fight(Parasite()), Strike(target: 0, damage: 6));
         Assert.Null(outcome.Branches.FirstOrDefault(branch => branch.Unmodelled != null)?.Unmodelled);
-        // 5 × 4 × 3 × 2 orders of HP, each its share.
-        Assert.Equal(120, outcome.Branches.Count);
+        // 5 × 4 × 3 × 2 orders of HP, each its share; the orders of the same four HPs are one (decision #580: interchangeable, given them lowest
+        // first), so the 5 sets of four of the five, each with its 24 orders' share.
+        Assert.Equal(5, outcome.Branches.Count);
         Assert.All(outcome.Branches, branch =>
         {
             var wrigglers = branch.Enemies.Skip(1).ToList();
             Assert.Equal(new[] { 1, 2, 3, 4 }, wrigglers.Select(wriggler => wriggler.Id));
             Assert.Equal(4, wrigglers.Select(wriggler => wriggler.Hp).Distinct().Count());
+            Assert.Equal(wrigglers.Select(wriggler => wriggler.Hp).Order(), wrigglers.Select(wriggler => wriggler.Hp));
+            Assert.All(wrigglers, wriggler => Assert.Equal(wriggler.Hp, wriggler.MaxHp));
             Assert.All(wrigglers, wriggler => Assert.InRange(wriggler.Hp, 17, 21));
             Assert.All(wrigglers, wriggler => Assert.Equal(0, wriggler.AddedBy));
-            Assert.Equal(1.0 / 120, branch.Weight, precision: 9);
+            Assert.Equal(24.0 / 120, branch.Weight, precision: 9);
         });
+        Assert.Equal(5, outcome.Branches.Select(branch => string.Join(",", branch.Enemies.Skip(1).Select(wriggler => wriggler.Hp))).Distinct().Count());
         // They join doing nothing this turn: the parasite's death is the play's kill.
         Assert.Contains(0, outcome.KilledByPlayInAll);
         Assert.Equal(0, outcome.TakenMax);
