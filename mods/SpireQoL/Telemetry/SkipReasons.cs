@@ -79,7 +79,10 @@ public sealed partial class SkipReason
     // The shown-tabs check (decision #103): what the card showed in hand against the prediction as its play began.
     public static readonly SkipReason ShownNoneRecorded = Gap("tabs shown: none recorded in hand", ShownTabsItem);
     public static readonly SkipReason ShownHeld = Gap("tabs shown: held from an earlier board, or not drawn on its last frame in hand", ShownTabsItem);
-    public static readonly SkipReason ShownNotFinished = Gap("tabs shown: a simulation not finished in time, or stopped at a cap", ShownTabsItem);
+    // A simulation still running as the play began is finished in the background and compared then (decision #583): still running past the play
+    // check's wait (600 frames, or the fight's end), or its search stopped before the play began, it's this; one stopped at a cap is the cap's gap.
+    public static readonly SkipReason ShownNotFinished = Gap("tabs shown: a simulation not finished in time", ShownTabsItem);
+    public static readonly SkipReason ShownCapped = Gap("tabs shown: a simulation stopped at a cap", NotModelledItem);
     public static readonly SkipReason ShownNoHistoryPosition = Gap("tabs shown: no history position for them", ShownTabsItem);
     public static readonly SkipReason ShownBoardChanged = Gap("tabs shown: the board changed since they were drawn", ShownTabsItem);
     public static readonly SkipReason ShownNoPrediction = Gap("tabs shown: no prediction as the play began", ShownTabsItem);

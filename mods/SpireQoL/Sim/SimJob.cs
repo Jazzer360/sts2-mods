@@ -135,6 +135,39 @@ public sealed class SimJob
 
     public void Cancel() => _cts.Cancel();
 
+    /// <summary>Cancel was called: a search not over by then never will be (its Ready never completes).</summary>
+    public bool Cancelled => _cts.IsCancellationRequested;
+
+    /// <summary>
+    /// Waits for every one of <paramref name="tasks"/> for <paramref name="milliseconds"/> at most, as a Stopwatch measures it (decision #582): true once
+    /// all are complete (a failed one included: its reader rethrows it). Task.WaitAll alone (and Task.Wait) measures its timeout on the system's tick
+    /// count, about 15.6 ms a tick on Windows, and gives up at once when a tick passes during its first spin: an 8 ms wait could end after 0.03 ms
+    /// with a search that took 0.3 ms still running (a third of 8 ms waits on a never-finished task ended early in a test, the shortest after 0.05 ms).
+    /// So a wait that ends early waits again for what is left; one that ends late stays late (the tick's), as before. <paramref name="wait"/> stands
+    /// in for Task.WaitAll in tests.
+    /// </summary>
+    public static bool WaitAll(IReadOnlyList<Task> tasks, int milliseconds, Func<Task[], int, bool>? wait = null)
+    {
+        var pending = tasks.Where(task => !task.IsCompleted).ToArray();
+        if (pending.Length == 0) return true;
+        wait ??= WaitOnce;
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var left = milliseconds - (int)clock.ElapsedMilliseconds;
+            if (left <= 0) return false;
+            wait(pending, left);
+            pending = pending.Where(task => !task.IsCompleted).ToArray();
+            if (pending.Length == 0) return true;
+        }
+    }
+
+    private static bool WaitOnce(Task[] tasks, int milliseconds)
+    {
+        try { return Task.WaitAll(tasks, milliseconds); }
+        catch (AggregateException) { return true; } // a failed task is rethrown by its reader
+    }
+
     private void Work()
     {
         var clock = Stopwatch.StartNew();

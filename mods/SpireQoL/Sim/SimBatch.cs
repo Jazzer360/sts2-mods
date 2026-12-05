@@ -23,5 +23,10 @@ public sealed class SimBatch
 
     public SimOutcome[] Latest => Jobs.Select(job => job.Latest!).ToArray();
     public bool Finished => Jobs.All(job => job.Finished);
-    public void Cancel() { foreach (var job in Jobs) job.Cancel(); }
+    /// <summary>Stops its searches, but for one pinned (the shown-tabs check finishing the frame's tabs past the board's change: decision #583).</summary>
+    public void Cancel()
+    {
+        foreach (var job in Jobs)
+            if (!job.Pinned) job.Cancel();
+    }
 }

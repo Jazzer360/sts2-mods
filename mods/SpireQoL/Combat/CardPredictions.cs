@@ -153,7 +153,11 @@ public sealed class CardPredictions
         // play). Each card switches as soon as its own result is in. A card with nothing to hold shows what it has.
         var forecastPending = TurnEnd() == null;
         foreach (var card in hand)
-            if (!pending.Any(cardPrepared => ReferenceEquals(cardPrepared.Card, card))) _lastTabs.Remove(card);
+            if (!pending.Any(cardPrepared => ReferenceEquals(cardPrepared.Card, card)))
+            {
+                _lastTabs.Remove(card);
+                _lastShown.Remove(card);
+            }
         var final = !forecastPending;
         var shown = new List<(CardModel Card, List<TabSpec> Tabs)>();
         var result = new List<(CardModel Card, List<TabSpec> Tabs)>(pending.Count);
@@ -169,7 +173,12 @@ public sealed class CardPredictions
             if (otherPrepared.Sim is { IsCompleted: false }) final = false;
             var tabs = Finish(card, otherPrepared);
             _lastTabs[card] = (_ctx.Decor.Frame, tabs, combat, Sts2State.TurnNumber);
-            if (_lastTabs.Count > 300) _lastTabs.Clear();
+            _lastShown[card] = (otherPrepared, begun, TurnEnd());
+            if (_lastTabs.Count > 300)
+            {
+                _lastTabs.Clear();
+                _lastShown.Clear();
+            }
             shown.Add((card, tabs));
             result.Add((card, tabs));
         }
@@ -260,6 +269,12 @@ public sealed class CardPredictions
     public IReadOnlyDictionary<CardModel, (long Frame, List<TabSpec> Tabs, ICombatState Combat, int Turn)> LastTabs => _lastTabs;
 
     private readonly Dictionary<CardModel, (long Frame, List<TabSpec> Tabs, ICombatState Combat, int Turn)> _lastTabs = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// What each card's LastTabs were worked out from: its prepared prediction (its searches), the frame's forecast start and the forecast (null while it
+    /// had none): what the shown-tabs check finishes where a search was still running (decision #583: FinishShownLater).
+    /// </summary>
+    private readonly Dictionary<CardModel, (Prepared Prepared, TurnEndModel.ForecastStart? Start, TurnEndModel? Forecast)> _lastShown = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>A card's prediction, the proc sources this frame, and its running simulations.</summary>
     private sealed record Prepared(CardPrediction F, List<AbstractModel> Sources, SimBatch? Sim);
@@ -409,9 +424,9 @@ public sealed class CardPredictions
     /// <summary>
     /// The audit's prediction for a card as its play begins to resolve (decision #28): from the board right
     /// now, with nothing pending ahead of it, through the same code as the tabs, simulations run inline.
-    /// Null when it can't be built (outside your turn, the card's prediction failed).
+    /// Null when it can't be built (outside your turn, the card's prediction failed). With the forecast it was made on (the shown-tabs check's board).
     /// </summary>
-    public (List<TabSpec> Tabs, CardPrediction Prediction)? PredictNow(CardModel card)
+    public (List<TabSpec> Tabs, CardPrediction Prediction, TurnEndModel Forecast)? PredictNow(CardModel card)
     {
         var self = this;
         var me = Sts2State.Me;
@@ -449,7 +464,7 @@ public sealed class CardPredictions
                     {
                         prepared.F.SimPending = false;
                         prepared.F.FinishLater = null;
-                        return self.Finish(card, prepared);
+                        return WithFreeCardTabsOf(self.Finish(card, prepared), tabs);
                     }
                     finally
                     {
@@ -458,7 +473,7 @@ public sealed class CardPredictions
                     }
                 };
             }
-            return (tabs, prepared.F);
+            return (tabs, prepared.F, live.Model);
         }
         finally
         {
@@ -489,11 +504,7 @@ public sealed class CardPredictions
         {
             SimWait.All(batch.Jobs, ownBudget: true);
             var copy = prepared.F.Copy();
-            var tabs = Finish(card, prepared with { F = copy, Sim = batch });
-            // The free-card tabs read your powers as they stand (FreeCards.Uses), which the play has spent by now: the ones made as it began.
-            tabs.RemoveAll(tab => tab.Key.StartsWith(FreeCards.Prefix, StringComparison.Ordinal));
-            tabs.AddRange(asPlayed.Where(tab => tab.Key.StartsWith(FreeCards.Prefix, StringComparison.Ordinal)));
-            return (tabs, copy);
+            return (WithFreeCardTabsOf(Finish(card, prepared with { F = copy, Sim = batch }), asPlayed), copy);
         }
         finally
         {
@@ -501,6 +512,59 @@ public sealed class CardPredictions
             _noCache = false;
             (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame) = saved;
         }
+    }
+
+    /// <summary>
+    /// <paramref name="finished"/> with the free-card tabs of <paramref name="asMade"/>: they read your powers as they stand (FreeCards.Uses), which a
+    /// play has spent by the time its prediction is finished later; the ones made with the prediction are what it showed (decisions #438, #583).
+    /// </summary>
+    private static List<TabSpec> WithFreeCardTabsOf(List<TabSpec> finished, IReadOnlyList<TabSpec> asMade)
+    {
+        finished.RemoveAll(tab => tab.Key.StartsWith(FreeCards.Prefix, StringComparison.Ordinal));
+        finished.AddRange(asMade.Where(tab => tab.Key.StartsWith(FreeCards.Prefix, StringComparison.Ordinal)));
+        return finished;
+    }
+
+    /// <summary>
+    /// The shown-tabs check's other side (decision #583): the tabs <paramref name="card"/> showed on its last frame in hand (<paramref name="shownTabs"/>,
+    /// from <paramref name="shown"/>), as that frame would have shown them once its searches were over: its searches kept running past the board's
+    /// change (SimJob.Pinned) and its prediction finished into a copy, on that frame's forecast, or the play's own (<paramref name="forecastNow"/>) where
+    /// that frame had none yet and the board is the same (its key). The finisher answers null while a search runs; called with true it waits two seconds
+    /// at most. Null when that frame's prediction isn't <paramref name="shown"/>, it had no searches, a search of its was stopped before the play began,
+    /// or its board isn't the play's.
+    /// </summary>
+    internal Func<bool, (List<TabSpec> Tabs, CardPrediction Prediction)?>? FinishShownLater(CardModel card, CardPrediction shown, IReadOnlyList<TabSpec> shownTabs,
+        TurnEndModel forecastNow)
+    {
+        if (!_lastShown.TryGetValue(card, out var entry) || !ReferenceEquals(entry.Prepared.F, shown) || entry.Prepared.Sim is not { } batch
+            || entry.Start is not { } start || start.StateKey != forecastNow.StateKey || batch.Jobs.Any(job => job.Cancelled && !job.Ready.IsCompleted))
+            return null;
+        var me = Sts2State.Me;
+        var combat = Sts2State.Combat;
+        if (me == null || combat == null) return null;
+        foreach (var job in batch.Jobs) job.Pinned = true;
+        var forecast = entry.Forecast ?? forecastNow;
+        var self = this;
+        return wait =>
+        {
+            if (!batch.IsCompleted && wait) SimJob.WaitAll(batch.Jobs.Select(job => job.Ready).ToArray(), milliseconds: 2000);
+            if (!batch.IsCompleted) return null;
+            foreach (var job in batch.Jobs) job.Pinned = false;
+            var saved = (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame);
+            (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame) = (me, combat, forecast, start, self._ctx.Decor.Frame, self._ctx.Decor.Frame);
+            self._noCache = true;
+            try
+            {
+                var copy = shown.Copy();
+                copy.SimPending = false;
+                return (WithFreeCardTabsOf(self.Finish(card, entry.Prepared with { F = copy }), shownTabs), copy);
+            }
+            finally
+            {
+                self._noCache = false;
+                (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame) = saved;
+            }
+        };
     }
 
     private void SimFailed(CardModel card, Exception ex)
@@ -653,7 +717,13 @@ public sealed class CardPredictions
         lethalAimed = false;
         lethalChance = null;
         var forecast = TurnEnd();
-        if (forecast == null) return false;
+        // The forecast it compares with still on its way: its simulation tabs are as pending as with its own search running (decision #583: the
+        // shown-tabs check took tabs drawn on such a frame for finished ones).
+        if (forecast == null)
+        {
+            prediction.SimPending = true;
+            return false;
+        }
         if (!task.IsCompleted)
         {
             prediction.SimPending = true;

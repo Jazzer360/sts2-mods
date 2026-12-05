@@ -73,6 +73,8 @@ public sealed partial class ProcAudit
         public string? StaleBecause;
         public List<string>? ShownDiff;
         public SkipReason? ShownSkip;
+        /// <summary>The shown-tabs check waiting for a simulation still running as the play began (decision #583); null once it's decided.</summary>
+        public ShownTabsWait? ShownWaiting;
         /// <summary>The cards each choice inside the play took, in order (CardSelectCmd.LogChoice: decision #438).</summary>
         public readonly List<List<CardModel>> Picks = new();
         /// <summary>Your turn's end inside the play's action (Void Form: decision #569): what it does isn't the play's.</summary>
@@ -226,33 +228,28 @@ public sealed partial class ProcAudit
         while (_finished.Count > 0)
         {
             var rec = _finished.Dequeue();
-            if (rec.Prediction?.FinishLater is { } finish && _history != null)
+            if (_history != null && !ReadyToCheck(rec, last: false))
             {
-                if (finish(false) is { } finished) rec.Predicted = finished;
-                else
-                {
-                    _waiting.Add((rec, _history.Entries.ToList(), 0));
-                    continue;
-                }
+                _waiting.Add((rec, _history.Entries.ToList(), 0));
+                continue;
             }
+            if (rec.ShownWaiting != null) (rec.ShownSkip, rec.ShownWaiting) = (SkipReason.ShownNotFinished, null);
             Check(rec, me);
         }
         CheckWaiting(me, wait: false);
     }
 
     /// <summary>
-    /// The plays waiting on their prediction's simulation (decision #298): each one done is checked with its own log; one still running after 600
-    /// frames, or (<paramref name="wait"/>) as the fight's log goes, is waited for (two seconds at most), then checked: still running then, as a
-    /// pending one (its simulator checks counted as not checked).
+    /// The plays waiting on their prediction's simulation (decision #298) or the shown-tabs check's (decision #583): each one done is checked with its
+    /// own log; one still running after 600 frames, or (<paramref name="wait"/>) as the fight's log goes, is waited for (two seconds at most), then
+    /// checked: still running then, as a pending one (its simulator checks counted as not checked, the shown tabs as not finished).
     /// </summary>
     private void CheckWaiting(Player me, bool wait)
     {
         for (var i = 0; i < _waiting.Count; i++)
         {
             var (rec, entries, frames) = _waiting[i];
-            var last = wait || frames >= 600;
-            if (rec.Prediction?.FinishLater?.Invoke(last) is { } finished) rec.Predicted = finished;
-            else if (!last)
+            if (!ReadyToCheck(rec, last: wait || frames >= 600))
             {
                 _waiting[i] = (rec, entries, frames + 1);
                 continue;
@@ -260,6 +257,24 @@ public sealed partial class ProcAudit
             _waiting.RemoveAt(i--);
             Check(rec, me, entries);
         }
+    }
+
+    /// <summary>
+    /// The play's prediction finished where its simulation was still running as the play began (decision #298), then the shown-tabs check decided once
+    /// both its sides are (decision #583). False while one is still running, unless <paramref name="last"/>: then what isn't done stays pending.
+    /// </summary>
+    private static bool ReadyToCheck(PlayRecord rec, bool last)
+    {
+        if (rec.Prediction?.FinishLater is { } finish)
+        {
+            if (finish(last) is { } finished) rec.Predicted = finished;
+            else if (!last) return false;
+        }
+        if (rec.ShownWaiting is not { } shown) return true;
+        var atPlay = rec.Prediction is { SimPending: false } prediction && rec.Predicted is { } predicted ? new ShownSide(predicted, prediction.SimIncomplete) : (ShownSide?)null;
+        if (!shown.TryFinish(atPlay, last, out var differences, out var skip)) return false;
+        (rec.ShownDiff, rec.ShownSkip, rec.ShownWaiting) = (differences, skip, null);
+        return true;
     }
 
     private void DetachHistory()
@@ -301,7 +316,7 @@ public sealed partial class ProcAudit
                         rec.Predicted = now.Tabs;
                         rec.Prediction = now.Prediction;
                         rec.Lag = 0;
-                        (rec.ShownDiff, rec.ShownSkip) = ShownCheck(card, now.Tabs, now.Prediction);
+                        (rec.ShownDiff, rec.ShownSkip, rec.ShownWaiting) = ShownCheck(card, now.Tabs, now.Prediction, now.Forecast);
                     }
                     else
                     {
@@ -487,48 +502,40 @@ public sealed partial class ProcAudit
     /// checked against: with nothing between them (no history entry since the frame they were drawn, the card's own play start
     /// aside) and both simulations finished, they come from the same board through the same code and must be the same. A
     /// difference is a tab drawn stale (a cache keyed on too little, a frame that didn't refresh), which checking only the
-    /// outcome can't see. Returns the differences, or why the check was skipped.
+    /// outcome can't see. A simulation of either still running as the play begins goes on in the background (decision #583): the shown frame's
+    /// searches kept past the board's change and its prediction finished as that frame would have (CardPredictions.FinishShownLater), the play's as
+    /// the play check finishes it (decision #298), compared once both are done (the returned wait). Returns the differences, or why the check was
+    /// skipped, or the wait.
     /// </summary>
-    private (List<string>? Diff, SkipReason? Skip) ShownCheck(CardModel card, List<TabSpec> now, CardPrediction nowPrediction)
+    private (List<string>? Diff, SkipReason? Skip, ShownTabsWait? Wait) ShownCheck(CardModel card, List<TabSpec> now, CardPrediction nowPrediction,
+        TurnEndModel forecastNow)
     {
         if (!_ctx.Predictions.LastTabs.TryGetValue(card, out var last) || !_ctx.Predictions.LastPredictions.TryGetValue(card, out var shownPrediction))
-            return (null, SkipReason.ShownNoneRecorded);
+            return (null, SkipReason.ShownNoneRecorded, null);
         // Drawn on the last frame the card was in hand: not held from an earlier board while its simulation ran (decision #105), nor
         // from a frame the feature skipped.
-        if (!_ctx.Decor.LastSeenFrame.TryGetValue(card, out var seenAt) || last.Frame != seenAt) return (null, SkipReason.ShownHeld);
-        var shown = last.Tabs;
-        if (shownPrediction.SimPending || shownPrediction.SimIncomplete || nowPrediction.SimPending || nowPrediction.SimIncomplete)
-            return (null, SkipReason.ShownNotFinished);
-        if (_history == null || !_ctx.Decor.LastSeenFrame.TryGetValue(card, out var frame) || !_countAtFrame.TryGetValue(frame, out var drawnAt))
-            return (null, SkipReason.ShownNoHistoryPosition);
+        if (!_ctx.Decor.LastSeenFrame.TryGetValue(card, out var seenAt) || last.Frame != seenAt) return (null, SkipReason.ShownHeld, null);
+        if (_history == null || !_countAtFrame.TryGetValue(seenAt, out var drawnAt)) return (null, SkipReason.ShownNoHistoryPosition, null);
         var hist = _history.Entries.ToList();
         for (var entryIndex = Math.Max(0, drawnAt); entryIndex < hist.Count; entryIndex++)
         {
             if (hist[entryIndex] is CardPlayStartedEntry own && ReferenceEquals(own.CardPlay.Card, card)) continue;
-            return (null, SkipReason.ShownBoardChanged);
+            return (null, SkipReason.ShownBoardChanged, null);
         }
-        var before = shown.GroupBy(tab => tab.Key).ToDictionary(sameKey => sameKey.Key, sameKey => Look(sameKey.First()));
-        var atPlay = now.GroupBy(tab => tab.Key).ToDictionary(sameKey => sameKey.Key, sameKey => Look(sameKey.First()));
-        var diff = new List<string>();
-        foreach (var (key, was) in before)
+        Func<bool, ShownSide?> shownSide;
+        if (shownPrediction.SimPending)
         {
-            if (!atPlay.TryGetValue(key, out var then)) diff.Add($"tabs shown: {key} shown ({was}), not predicted as the play began");
-            else if (then != was) diff.Add($"tabs shown: {key} shown as {was}, predicted {then} as the play began");
+            if (_ctx.Predictions.FinishShownLater(card, shownPrediction, last.Tabs, forecastNow) is not { } later) return (null, SkipReason.ShownNotFinished, null);
+            shownSide = wait => later(wait) is { } finished ? new ShownSide(finished.Tabs, finished.Prediction.SimIncomplete) : null;
         }
-        foreach (var (key, then) in atPlay)
-            if (!before.ContainsKey(key)) diff.Add($"tabs shown: {key} not shown, predicted ({then}) as the play began");
-        return (diff.Count > 0 ? diff : null, null);
-
-        // What the player sees of a tab: crossed or plain, the aim marker, its number or text.
-        static string Look(TabSpec tab)
+        else
         {
-            var parts = new List<string> { tab.Crossed ? "crossed" : "plain" };
-            if (tab.Aimed) parts.Add("aimed");
-            if (tab.Number is { } number) parts.Add(number.ToString());
-            if (tab.NumberText != null) parts.Add(tab.NumberText);
-            if (tab.Text != null) parts.Add(tab.Text);
-            return string.Join(" ", parts);
+            var drawn = new ShownSide(last.Tabs, shownPrediction.SimIncomplete);
+            shownSide = _ => drawn;
         }
+        var waiting = new ShownTabsWait(shownSide);
+        var atPlay = nowPrediction.SimPending ? (ShownSide?)null : new ShownSide(now, nowPrediction.SimIncomplete);
+        return waiting.TryFinish(atPlay, last: false, out var differences, out var skip) ? (differences, skip, null) : (null, null, waiting);
     }
 
     // History size at each frame, to tell when a card's tabs were computed relative to other plays.

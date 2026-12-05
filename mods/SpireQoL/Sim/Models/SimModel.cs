@@ -882,8 +882,7 @@ public static class SimModels
     {
         if (_reading is not { } reading || reading.IsCompleted) return true;
         if (milliseconds <= 0) return false;
-        try { return reading.Wait(milliseconds); }
-        catch (AggregateException) { return true; } // a failed read is rethrown by the first ask
+        return SimJob.WaitAll(new[] { reading }, milliseconds); // a failed read is rethrown by the first ask; held by a Stopwatch (decision #582)
     }
 
     /// <summary>

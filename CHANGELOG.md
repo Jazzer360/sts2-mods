@@ -26,6 +26,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Session summary: how many cards you choose inside a play (Purity's exhausts) counts as your pick, like the cards you pick: still counted with its reason, it no longer marks the turn as not fully checked.
 - Session summary: whether you take the card a pick you may skip offers (Discovery, Colorless Potion) counts as your pick too, and no longer marks the turn as not fully checked.
 - Phrog Parasite: predictions on a board where it can die take a tenth of the time and memory they did (its four Wrigglers' starting HPs are worked out as sets, not every order of them), so they no longer run past the frame with Lightning orbs out.
+- Predictions: the frame's wait for them no longer gives up after a few hundredths of a millisecond (it was timed on the system's coarse timer), so tags and Incoming Damage show on the frame they belong to more often.
+- Play audit: the tags a card showed in hand are checked against the play's prediction even when a simulation of either was still running as the play began, once both are done; a search stopped at a cap is counted with its own reason.
 - Dodge and Roll, Glitterstream, Prolong, Toric Toughness and Ship in a Bottle: the predictions keep the block they give for your next turn, in the amount the game does (Dodge and Roll's and Toric Toughness's what their block came to, Glitterstream's through Dexterity and Frail, Prolong's your block as it plays).
 
 ### Spire QoL 2.1.0

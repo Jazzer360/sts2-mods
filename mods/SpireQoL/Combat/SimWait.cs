@@ -38,11 +38,8 @@ internal static class SimWait
             foreach (var job in fresh) job.Waited = true;
             var milliseconds = ownBudget ? FrameMs : Left();
             var clock = Stopwatch.StartNew();
-            if (milliseconds > 0)
-            {
-                try { Task.WaitAll(fresh.Select(job => job.Ready).ToArray(), milliseconds); }
-                catch (AggregateException) { /* a failed search is rethrown by its reader */ }
-            }
+            // Held to the budget by a Stopwatch (decision #582): Task.WaitAll alone could give up after 0.03 ms.
+            if (milliseconds > 0) SimJob.WaitAll(fresh.Select(job => job.Ready).ToArray(), milliseconds);
             var waited = clock.Elapsed.TotalMilliseconds;
             _waits++;
             _totalMs += waited;
