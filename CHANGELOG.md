@@ -8,6 +8,9 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 ### Spire QoL 2.1.1
 
+#### Changed
+- Sovereign Blade: Sword Sage's replays show as the replay tag (`2×`) alone; Sword Sage no longer puts a tag of its own on the Blade.
+
 #### Fixed
 - Intent Forecast: Sparkling Rouge no longer leaves the later turns at `?`; Block Next Turn, Self-Forming Clay, Toric Toughness, Horn Cleat, Captain's Wheel and Sparkling Rouge act as your next turn starts, as their own code says.
 - Intent Forecast: an enemy the coming enemy turn stuns on an HP threshold (a Terror Eel your poison tick takes to its Shriek) shows its later turns from the move its stun names (Terror), not the moves it would have made; the enemies' HP is followed through that enemy turn.

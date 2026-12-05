@@ -45,7 +45,10 @@ public sealed class ImitationLearningPower : ProcModel
 
 // ---- Sovereign Blade's buffs (the card text lists them, but it's easy to miss)
 
-/// <summary>A buff that changes what Sovereign Blade does (Seeking Edge: every enemy; Parry: block; Sword Sage: replays).</summary>
+/// <summary>
+/// A buff that changes what Sovereign Blade does (Seeking Edge: every enemy; Parry: block), a tab on the Blade's play (the owner's call, 2026-12-02).
+/// Sword Sage's replays are the Blade's own replay count (its code raises BaseReplayCount), shown by the replay tab alone (decision #572).
+/// </summary>
 public abstract class SovereignBladeBuff : ProcModel
 {
     public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play) =>
@@ -54,7 +57,6 @@ public abstract class SovereignBladeBuff : ProcModel
 
 public sealed class SeekingEdgePower : SovereignBladeBuff { }
 public sealed class ParryPower : SovereignBladeBuff { }
-public sealed class SwordSagePower : SovereignBladeBuff { }
 
 // ---- card events: exhausts, draws, discards, stars, energy, shuffles, created cards
 

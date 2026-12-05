@@ -353,7 +353,6 @@ public static class SettingsCatalog
         new(nameof(NecroMasteryPower), SourceGroup.YourPower, "Cards that kill Osty: damage to all (Osty's HP times its amount)"),
         new(nameof(SeekingEdgePower), SourceGroup.YourPower, "Sovereign Blade: hits all enemies"),
         new(nameof(ParryPower), SourceGroup.YourPower, "Sovereign Blade: block"),
-        new(nameof(SwordSagePower), SourceGroup.YourPower, "Sovereign Blade: replays"),
         new(nameof(TenderPower), SourceGroup.YourPower, Crossed + "every card"),
         new(nameof(SmoggyPower), SourceGroup.YourPower, Crossed + "skills"),
 
