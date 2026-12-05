@@ -15,6 +15,7 @@ using SpireQoL.Sim;
 using Sts2Mods.Core.Features;
 using Sts2Mods.Core.Game;
 using Sts2Mods.Core.Ui;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Features;
 
@@ -395,7 +396,7 @@ public sealed class RestPreviewFeature : IFeature, IFrameFeature
         if (me.RunState.CurrentRoom?.RoomType != RoomType.Boss)
         {
             // A fight that isn't the boss came first: the prediction was for the boss's start, so nothing to hold it to.
-            Telemetry.Audits.Skipped(Telemetry.Audits.Rest, "boss start: another fight came first", "rest-boss");
+            Telemetry.Audits.Skipped(Telemetry.Audits.Rest, SkipReason.BossStartAnotherFight, "rest-boss");
             _bossPredicted = null;
             return;
         }
@@ -419,7 +420,7 @@ public sealed class RestPreviewFeature : IFeature, IFrameFeature
         if (NRestSiteRoom.Instance is not { } room || !GodotObject.IsInstanceValid(room))
         {
             // Left the rest site before the Mend's heal settled on anyone: nothing seen to hold the preview to.
-            Telemetry.Audits.Skipped(Telemetry.Audits.Rest, "mend: left the rest site before the heal landed", "rest-mend");
+            Telemetry.Audits.Skipped(Telemetry.Audits.Rest, SkipReason.MendLeftEarly, "rest-mend");
             _pendingMend = null;
             return;
         }

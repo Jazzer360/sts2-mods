@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Data;
 using Sts2Mods.Core.Game;
 using MegaCrit.Sts2.Core.Models.Relics;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -93,11 +94,11 @@ public sealed partial class ProcAudit
                 var came = cameBack.GetValueOrDefault(name);
                 if (window.Prediction?.Logged(SpireQoL.Sim.SimKeys.Returned(name), window.Target) is not (var least, var most))
                 {
-                    model.Skip("returned", "its simulation has no finished outcome at the target it was played at", $"{name} came back to your hand {came} times");
+                    model.Skip("returned", SkipReason.SimulationNoOutcome, $"{name} came back to your hand {came} times");
                     continue;
                 }
                 if (came >= least && came <= most) continue;
-                if (randomPlays) model.Skip("returned", AutoPlayReason(window, entries, "random auto-plays"), $"{name} came back to your hand {came} times");
+                if (randomPlays) model.Skip("returned", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays), $"{name} came back to your hand {came} times");
                 else issues.Add(came > most
                     ? $"no tab: {name} came back to your hand {came} times, predicted at most {most}"
                     : $"didn't fire: {name} came back to your hand {came} times, predicted at least {least}");
@@ -127,7 +128,7 @@ public sealed partial class ProcAudit
         if (prediction == null) return;
         if (prediction.Sim?.AimFor(window.Target) is not { } aim || prediction.OutcomeByAim is not { } outcomes || !outcomes.TryGetValue(aim, out var outcome) || outcome.Truncated)
         {
-            model.Skip("shuffle", "its simulation has no finished outcome at the target it was played at");
+            model.Skip("shuffle", SkipReason.SimulationNoOutcome);
             return;
         }
         var shuffled = window.Shuffles > 0;
@@ -140,12 +141,12 @@ public sealed partial class ProcAudit
         if (!shuffled && window.FightEnded)
         {
             // The play's hit ended the fight (Compile Driver on the last enemy): its draws, and their shuffle, never came.
-            model.Skip("shuffle", FightEndedSkip, $"didn't happen {why}");
+            model.Skip("shuffle", SkipReason.FightEnded, $"didn't happen {why}");
             return;
         }
         if (autoPlayed || (shuffled && drawReactive))
         {
-            model.Skip("shuffle", "after random auto-plays or a draw-reactive source", $"{(shuffled ? "happened" : "didn't happen")} {why}");
+            model.Skip("shuffle", SkipReason.AfterAutoPlaysOrDrawReactive, $"{(shuffled ? "happened" : "didn't happen")} {why}");
             return;
         }
         issues.Add(shuffled

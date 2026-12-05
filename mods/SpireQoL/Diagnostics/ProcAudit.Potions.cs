@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Sim;
 using Sts2Mods.Core.Game;
 using Sts2Mods.Core.Ui;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -28,7 +29,7 @@ public sealed partial class ProcAudit
         public SimState? After { get; set; }
         public IReadOnlyDictionary<Creature, int>? AfterIds { get; set; }
         /// <summary>Why it isn't checked (counted), or null.</summary>
-        public string? Skipped { get; set; }
+        public SkipReason? Skipped { get; set; }
         /// <summary>
         /// Another action that started while the potion waited for your choice (a teammate's play, in multiplayer: Colorless Potion's pick), or null:
         /// its effects are in the state the potion left, so differences are logged, not reported, as a play's are (ProcAudit.Report).
@@ -58,8 +59,8 @@ public sealed partial class ProcAudit
         var record = new PotionRecord { Name = potion.GetType().Name };
         try
         {
-            if (!SimAdapter.Usable(potion)) record.Skipped = "a potion that acts on its own";
-            else if (!SimModels.Loaded) record.Skipped = "the models weren't read yet";
+            if (!SimAdapter.Usable(potion)) record.Skipped = SkipReason.PotionActsOnItsOwn;
+            else if (!SimModels.Loaded) record.Skipped = SkipReason.ModelsNotRead;
             else
             {
                 var target = action.TargetId is { } targetId ? combat.Creatures.FirstOrDefault(creature => creature.CombatId == targetId)
@@ -74,7 +75,7 @@ public sealed partial class ProcAudit
         catch (Exception ex)
         {
             ModEntry.Log.Warn($"[audit] couldn't read a potion's use: {ex.Message}");
-            record.Skipped = "couldn't read the potion's use";
+            record.Skipped = SkipReason.PotionUseUnread;
         }
         _potions[action] = record;
         action.AfterFinished += OnPotionFinished;
@@ -100,8 +101,8 @@ public sealed partial class ProcAudit
             if (!_potions.Remove(action, out var record)) return;
             var me = Sts2State.Me;
             var combat = Sts2State.Combat;
-            if (record.Skipped == null && (me == null || combat == null)) record.Skipped = CheckSkip.FightEnded;
-            else if (record.Skipped == null && !CombatManager.Instance.IsOverOrEnding && combat!.CurrentSide != CombatSide.Player) record.Skipped = CheckSkip.TurnEnded;
+            if (record.Skipped == null && (me == null || combat == null)) record.Skipped = SkipReason.FightEnded;
+            else if (record.Skipped == null && !CombatManager.Instance.IsOverOrEnding && combat!.CurrentSide != CombatSide.Player) record.Skipped = SkipReason.TurnEnded;
             else if (record.Skipped == null)
             {
                 record.After = SimAdapter.Build(me!, combat!, out var afterIds);
@@ -121,14 +122,14 @@ public sealed partial class ProcAudit
     {
         var issues = new List<string>();
         var skipped = record.Skipped;
-        if (skipped == null && (record.Start == null || record.Play == null || record.Ids == null || record.After == null || record.AfterIds == null)) skipped = "not captured";
+        if (skipped == null && (record.Start == null || record.Play == null || record.Ids == null || record.After == null || record.AfterIds == null)) skipped = SkipReason.NotCaptured;
         List<SimState>? branches = null;
         if (skipped == null)
         {
             // As you picked inside it (decision #438): a pick follows only the options the cards the game shows match.
             SimEngine.ApplyPlayTo(record.Start!.WithMadePicks(PickedCards(record.Picks, record.Ids)), record.Play!, out branches, out var capped);
-            if (capped || branches.Count == 0) skipped = "its search stopped at a cap";
-            else if (branches.FirstOrDefault(branch => branch.Unmodelled != null) is { } unknown) skipped = $"not modelled: {unknown.Unmodelled}";
+            if (capped || branches.Count == 0) skipped = SkipReason.SearchStoppedAtCap;
+            else if (branches.FirstOrDefault(branch => branch.Unmodelled != null) is { } unknown) skipped = Unmodelled(unknown.Unmodelled!);
         }
         if (skipped != null)
         {
@@ -145,7 +146,7 @@ public sealed partial class ProcAudit
         if (issues.Count > 0 && record.RanDuringPause != null)
         {
             ModEntry.Log.Detail($"[audit] [potion] {record.Name}: outcome not checked (another action ran during your choice: {record.RanDuringPause}: {string.Join("; ", issues)})");
-            Telemetry.Audits.Skipped(Telemetry.Audits.Potion, "another action ran during your choice", record.Name);
+            Telemetry.Audits.Skipped(Telemetry.Audits.Potion, SkipReason.AnotherActionDuringChoice, record.Name);
             return;
         }
         ModEntry.Log.Detail($"[audit] [potion] {record.Name}: outcome {(issues.Count == 0 ? "matched" : string.Join("; ", issues))}");

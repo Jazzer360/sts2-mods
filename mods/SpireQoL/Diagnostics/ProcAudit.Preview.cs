@@ -2,6 +2,7 @@ using MegaCrit.Sts2.Core.Combat.History;
 using MegaCrit.Sts2.Core.Combat.History.Entries;
 using SpireQoL.Sim;
 using Sts2Mods.Core.Game;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -17,17 +18,17 @@ public sealed partial class ProcAudit
         var sim = window.Prediction?.Sim;
         if (sim == null || window.Prediction?.OutcomeByAim is not { } outcomes || sim.AimFor(window.Target) is not { } aim || !outcomes.TryGetValue(aim, out var preview))
         {
-            model.Skip("preview", "no outcome for the target it was played at");
+            model.Skip("preview", SkipReason.NoOutcomeForTarget);
             return;
         }
         if (preview.Truncated || preview.AnyUnmodelled)
         {
-            model.Skip("preview", "its outcome stopped at a cap or met something not modelled (shown with a ?)");
+            model.Skip("preview", preview.Truncated ? SkipReason.OutcomeCapOrUnmodelled : UnmodelledOr(preview.UnmodelledReasons, SkipReason.OutcomeCapOrUnmodelled));
             return;
         }
         if (entries.OfType<CardPlayStartedEntry>().Any(started => started.CardPlay.IsAutoPlay && !ReferenceEquals(started.CardPlay.Card, window.Chosen)))
         {
-            model.Skip("preview", AutoPlayReason(window, entries, "auto-played cards"));
+            model.Skip("preview", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
             return;
         }
         if (window.FightEnded)
@@ -37,17 +38,17 @@ public sealed partial class ProcAudit
         }
         if (window.After == null || window.AfterIds == null)
         {
-            model.Skip("preview", window.AfterSkipped ?? "the board after the play wasn't captured");
+            model.Skip("preview", window.AfterSkipped ?? SkipReason.BoardAfterNotCaptured);
             return;
         }
         if (PostPlay(window, sim) is not { } post)
         {
-            model.Skip("preview", "the board after the play: its search stopped at a cap or met something not modelled");
+            model.Skip("preview", SkipReason.BoardAfterCapOrUnmodelled);
             return;
         }
         if (PickTookAFollowedCard(window) is { } picked)
         {
-            model.Skip("preview", "your pick inside the play took a card the preview leaves in your hand (decision #167: the pick is yours)", picked);
+            model.Skip("preview", SkipReason.PickTookCardPreviewKeeps, picked);
             return;
         }
         // The preview is the play's whole turn: what the play itself took from you (Thorns as you hit, a card's HP cost) is in it, and gone already
@@ -74,7 +75,7 @@ public sealed partial class ProcAudit
     {
         if (window.DeadAtFightEnd == null || Sts2State.Me?.Creature is not { IsAlive: true })
         {
-            model.Skip("preview", CheckSkip.FightEnded + (window.DeadAtFightEnd == null ? ": who it killed wasn't read" : ": it ended with you"));
+            model.Skip("preview", window.DeadAtFightEnd == null ? SkipReason.FightEndedKillsUnread : SkipReason.FightEndedWithYou);
             return;
         }
         if (preview.TakenMin > TakenInPlay(window, entries))

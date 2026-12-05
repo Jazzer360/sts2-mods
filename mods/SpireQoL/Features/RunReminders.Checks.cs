@@ -2,6 +2,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Data;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Features;
 
@@ -42,7 +43,7 @@ public sealed partial class RunReminders
                 {
                     // The rule or the card's state couldn't be read: say so, counted, rather than pass it.
                     ModEntry.Log.Warn($"[audit] [card-rule] {where}: {name} on {card.GetType().Name}: couldn't be checked ({ex.Message})");
-                    Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, "card rule: couldn't read the card or the rule", $"{name} on {card.GetType().Name}");
+                    Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.CardRuleUnread, $"{name} on {card.GetType().Name}");
                     continue;
                 }
                 var what = $"{where}: {name} on {card.GetType().Name}: rule says {(predicted ? "changes" : "doesn't change")}, card {(changed ? "changed" : "unchanged")}"
@@ -55,7 +56,7 @@ public sealed partial class RunReminders
                 }
                 ModEntry.Log.Detail($"[audit] [card-rule] {what}");
                 // The rule said no change and the card changed: logged only (something else may have changed it), and counted.
-                if (!predicted) Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, "card rule: a card changed that the rule says it doesn't", $"{name} on {card.GetType().Name}");
+                if (!predicted) Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.CardRuleCardChanged, $"{name} on {card.GetType().Name}");
                 else Telemetry.Audits.Done(Telemetry.Audits.Reminders, matched: false, "card-rule");
                 if (predicted && !changed)
                 {

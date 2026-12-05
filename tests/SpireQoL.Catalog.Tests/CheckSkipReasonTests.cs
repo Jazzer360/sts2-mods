@@ -1,3 +1,4 @@
+using System.Reflection;
 using SpireQoL.Diagnostics;
 using SpireQoL.Telemetry;
 using Xunit;
@@ -5,87 +6,76 @@ using Xunit;
 namespace SpireQoL.Catalog.Tests;
 
 /// <summary>
-/// A check skipped because the play ended the fight is an expected skip (decisions #108, #577: SkipGroups): it says so with
-/// CheckSkip.FightEnded, so it isn't held against the turn. The preview's own wording ("the play ended the fight") made every fight's
-/// winning turn count as unchecked in the session summary.
+/// Every skip reason is one of a closed set (decision #578: SkipReason), its group its own (decision #577): a check skipped because the play ended
+/// the fight is nothing to check, so it isn't held against the turn; a gap names an open TRACKER item.
 /// </summary>
 public class CheckSkipReasonTests
 {
     [Fact]
     public void TheFightEndedIsAnExpectedSkip()
     {
-        Assert.Equal(SkipGroup.Expected, new CheckSkip("preview", CheckSkip.FightEnded).Group);
-        Assert.Equal(SkipGroup.Expected, new CheckSkip("lethal", CheckSkip.FightEnded + ": who it killed wasn't read").Group);
-        Assert.Equal(SkipGroup.Expected, new CheckSkip("state after the play", CheckSkip.TurnEnded).Group);
+        Assert.Equal(SkipGroup.Expected, new CheckSkip("preview", SkipReason.FightEnded).Group);
+        Assert.Equal(SkipGroup.Expected, new CheckSkip("lethal", SkipReason.FightEndedKillsUnread).Group);
+        Assert.Equal(SkipGroup.Expected, new CheckSkip("state after the play", SkipReason.TurnEnded).Group);
     }
 
-    [Fact]
-    public void NoCheckWordsTheFightEndingItsOwnWay()
-    {
-        var diagnostics = Path.Combine(RepoRoot(), "mods", "SpireQoL", "Diagnostics");
-        var offenders = Directory.GetFiles(diagnostics, "*.cs")
-            .SelectMany(file => File.ReadLines(file).Select((line, index) => (file, line, index)))
-            .Where(entry => entry.line.Contains("Skip(", StringComparison.Ordinal) && entry.line.Contains("ended the fight\"", StringComparison.Ordinal))
-            .Select(entry => $"{Path.GetFileName(entry.file)}:{entry.index + 1}")
-            .ToList();
-        Assert.True(offenders.Count == 0, "a skip for the fight ending must use CheckSkip.FightEnded: " + string.Join(", ", offenders));
-    }
-
-    /// <summary>The checks' names a skip starts with ("block: ..."): the first argument of a play check's skip, never a reason.</summary>
-    private static readonly HashSet<string> Whats = new(StringComparer.Ordinal)
-    {
-        "state after the play", "no tab", "given up", "didn't fire", "damage to enemies", "unexplained powers", "cards made by tabs",
-        "unexplained created cards", "your cards, relics and resources after the play",
-    };
-
-    /// <summary>Pieces of a reason or a detail on a skip's line: "not projected" ends "projection: ..."; "didn't happen" is a shuffle's detail.</summary>
-    private static readonly HashSet<string> Fragments = new(StringComparer.Ordinal) { "not projected", "didn't happen" };
+    /// <summary>The mod's types: every skip goes through one of these.</summary>
+    private static Assembly Mod => typeof(CheckSkip).Assembly;
 
     /// <summary>
-    /// Decision #577: every skip reason an audit gives is sorted (SkipGroups): held by another check, nothing to check, or a gap with its
-    /// TRACKER item. Scans each skip call's plain string literals (a reason, or the start of one) in the audits and the features that check
-    /// themselves; a new reason no rule names fails here, not as an amber turn nobody can place.
+    /// Decision #578: every way an audit skips a check takes a typed reason, never a bare string, so rewording a reason can't move it to another
+    /// group: each method named Skip or Skipped in the mod, and CheckSkip's and CheckSkipped's constructors, take a SkipReason and no string but
+    /// the check's name, the audit's and the detail. A field or property that keeps a skip's reason for later (a play's AfterSkipped, ShownSkip,
+    /// PicksUnread; a potion's Skipped) is a SkipReason too.
     /// </summary>
     [Fact]
-    public void EverySkipReasonTheAuditsGiveIsSorted()
+    public void EverySkipTakesATypedReason()
     {
-        var mod = Path.Combine(RepoRoot(), "mods", "SpireQoL");
-        var files = Directory.GetFiles(Path.Combine(mod, "Diagnostics"), "*.cs")
-            .Concat(Directory.GetFiles(Path.Combine(mod, "Features"), "RunReminders*.cs"))
-            .Append(Path.Combine(mod, "Features", "RestPreviewFeature.cs"));
-        var skipCall = new System.Text.RegularExpressions.Regex(@"(\.Skip\(""|\bSkip\(""|Skipped\(|\b(ShownSkip|AfterSkipped|Skipped|picksUnread)\s*=\s*""|const string \w*(Skip|Apart|Itself)\s*=)");
-        var literal = new System.Text.RegularExpressions.Regex(@"(?<!\$)""((?:[^""\\]|\\.)*)""");
-        var unsorted = new List<string>();
+        var allowedStrings = new HashSet<string>(StringComparer.Ordinal) { "what", "What", "audit", "Audit", "detail", "Detail" };
+        const BindingFlags Everything = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var offenders = new List<string>();
         var seen = 0;
-        foreach (var file in files)
+        foreach (var type in Mod.GetTypes())
         {
-            var lines = File.ReadAllLines(file);
-            for (var i = 0; i < lines.Length; i++)
+            IEnumerable<MethodBase> skips = type.GetMethods(Everything).Where(method => method.Name is "Skip" or "Skipped");
+            if (type == typeof(CheckSkip) || type == typeof(CheckSkipped)) skips = skips.Concat(type.GetConstructors(Everything).Where(constructor => constructor.GetParameters().Length > 1));
+            foreach (var skip in skips)
             {
-                if (!skipCall.IsMatch(lines[i])) continue;
-                // The statement, to its end (a skip's arguments can run over a few lines).
-                var statement = lines[i];
-                for (var j = i + 1; j < lines.Length && !statement.TrimEnd().EndsWith(';') && !statement.Contains("continue;", StringComparison.Ordinal) && j <= i + 3; j++)
-                    statement += " " + lines[j];
-                foreach (System.Text.RegularExpressions.Match match in literal.Matches(statement))
-                {
-                    var text = match.Groups[1].Value;
-                    // A check's name, a detail's or a reason's piece (": who it killed wasn't read" after CheckSkip.FightEnded, a prefix
-                    // ending ": "), or a word: not a reason of its own.
-                    if (!text.Contains(' ', StringComparison.Ordinal) || Whats.Contains(text) || Fragments.Contains(text) || !char.IsLetter(text[0])
-                        || text.EndsWith(' ')) continue;
-                    // What the shown-tabs check says is counted after "tabs shown: " (ProcAudit.Report).
-                    if (lines[i].Contains("ShownSkip", StringComparison.Ordinal)) text = "tabs shown: " + text;
-                    seen++;
-                    if (SkipGroups.Of(text).Item == SkipGroups.Unsorted) unsorted.Add($"{Path.GetFileName(file)}:{i + 1}: \"{text}\"");
-                }
+                var parameters = skip.GetParameters();
+                // LINQ's Skip(count) isn't an audit's.
+                if (parameters.Any(parameter => parameter.ParameterType == typeof(int)) && !parameters.Any(parameter => parameter.ParameterType == typeof(SkipReason))) continue;
+                seen++;
+                if (!parameters.Any(parameter => parameter.ParameterType == typeof(SkipReason)))
+                    offenders.Add($"{type.Name}.{skip.Name}: no SkipReason parameter");
+                foreach (var parameter in parameters.Where(parameter => parameter.ParameterType == typeof(string) && !allowedStrings.Contains(parameter.Name!)))
+                    offenders.Add($"{type.Name}.{skip.Name}: a string parameter '{parameter.Name}'");
             }
+            if (type.Namespace is not ("SpireQoL.Diagnostics" or "SpireQoL.Features")) continue;
+            foreach (var field in type.GetFields(Everything).Where(field => !field.Name.Contains("k__BackingField", StringComparison.Ordinal)))
+                if (Kept(field.Name) && field.FieldType == typeof(string)) offenders.Add($"{type.Name}.{field.Name}: a string field");
+            foreach (var property in type.GetProperties(Everything))
+                if (Kept(property.Name) && property.PropertyType == typeof(string)) offenders.Add($"{type.Name}.{property.Name}: a string property");
         }
-        Assert.True(seen > 60, $"the scan found only {seen} reasons: it no longer reads the skip calls");
-        Assert.True(unsorted.Count == 0, "skip reasons no rule of SkipGroups sorts (a gap with its TRACKER item, nothing to check, or held):\n" + string.Join("\n", unsorted));
+        Assert.True(seen >= 4, $"the scan found only {seen} skip methods: it no longer finds them");
+        Assert.True(offenders.Count == 0, "a skip's reason must be a SkipReason (decision #578):\n" + string.Join("\n", offenders));
+
+        static bool Kept(string name) => name.EndsWith("Skip", StringComparison.Ordinal) || name.EndsWith("Skipped", StringComparison.Ordinal) || name == "PicksUnread";
     }
 
-    /// <summary>Decision #577: every gap's TRACKER item is an open item there (its line starts with the words SkipGroups names).</summary>
+    /// <summary>Every reason declared once: its text its own, a name and an item (a gap's TRACKER item, the audit holding a held one, why an expected one has nothing to check).</summary>
+    [Fact]
+    public void EveryReasonIsDeclaredOnceWithItsItem()
+    {
+        var all = SkipReason.All;
+        Assert.True(all.Count > 80, $"only {all.Count} reasons declared: SkipReason.All no longer reads them");
+        var repeated = all.GroupBy(reason => reason.Text).Where(group => group.Count() > 1).Select(group => group.Key).ToList();
+        Assert.True(repeated.Count == 0, "reasons declared twice: " + string.Join("; ", repeated));
+        Assert.All(all, reason => Assert.False(string.IsNullOrWhiteSpace(reason.Item), reason.Text));
+        Assert.All(all.Where(reason => reason.Group == SkipGroup.Held), reason => Assert.Equal(Audits.Forecast, reason.Item));
+        Assert.All(all, reason => Assert.Same(reason, reason.Declared));
+    }
+
+    /// <summary>Decision #577: every gap's TRACKER item is an open item there (its line starts with the words its reason names).</summary>
     [Fact]
     public void EveryGapNamesAnOpenTrackerItem()
     {
@@ -94,6 +84,23 @@ public class CheckSkipReasonTests
             .Select(line => line[6..]).ToList();
         var missing = SkipGroups.TrackerItems.Where(item => !open.Any(line => line.StartsWith(item, StringComparison.Ordinal))).ToList();
         Assert.True(missing.Count == 0, "gap items with no open TRACKER line starting with their words: " + string.Join("; ", missing));
+    }
+
+    /// <summary>
+    /// The owner's call (decision #578): a count you choose inside the play (Purity's exhausts) is your pick, nothing to check past it; any other
+    /// branch not followed is a gap with its reason after it.
+    /// </summary>
+    [Fact]
+    public void ACountYouChooseIsYourPick()
+    {
+        Assert.Equal(SkipReason.PickHowManyFromHand, ProcAudit.Unmodelled(SpireQoL.Sim.SimEngine.ChosenCountFromHand));
+        Assert.Equal(SkipReason.PickHowManyIntoHand, ProcAudit.Unmodelled(SpireQoL.Sim.SimEngine.ChosenCountIntoHand));
+        Assert.Equal(SkipGroup.Expected, ProcAudit.UnmodelledOr(new[] { SpireQoL.Sim.SimEngine.ChosenCountFromHand }, SkipReason.BranchNotModelled).Group);
+        var other = ProcAudit.Unmodelled("a Sly card you discard plays itself, and its play isn't built");
+        Assert.Equal((SkipGroup.Gap, "not modelled: a Sly card you discard plays itself, and its play isn't built"), (other.Group, other.Text));
+        Assert.Same(SkipReason.BranchNotModelled,
+            ProcAudit.UnmodelledOr(new[] { SpireQoL.Sim.SimEngine.ChosenCountFromHand, "a Sly card you discard plays itself, and its play isn't built" }, SkipReason.BranchNotModelled));
+        Assert.Same(SkipReason.BranchNotModelled, ProcAudit.UnmodelledOr(Array.Empty<string>(), SkipReason.BranchNotModelled));
     }
 
     private static string RepoRoot()

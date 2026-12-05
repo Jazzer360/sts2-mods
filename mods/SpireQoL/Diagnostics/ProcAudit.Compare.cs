@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Cards;
 using SpireQoL.Sim;
 using MegaCrit.Sts2.Core.Models.Powers;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -65,7 +66,7 @@ public sealed partial class ProcAudit
             // Its code flashes on a condition the reader doesn't read (an unknown flash the play reached): whether it should have can't be told.
             if (window.Prediction?.FlashUnknown.Contains(otherModel.GetType().Name) == true)
             {
-                modelLines.Skip("no tab", "its code flashes on a condition the reader doesn't read", otherModel.GetType().Name);
+                modelLines.Skip("no tab", SkipReason.FlashConditionUnread, otherModel.GetType().Name);
                 continue;
             }
             // A power or relic that only changes numbers (Fasten's block on Defends): the play's block, damage and HP checks cover it.
@@ -101,7 +102,7 @@ public sealed partial class ProcAudit
                 }
                 if (had == null)
                 {
-                    modelLines.Skip("no tab", "fired after a random hit or kill; no simulation to tell", otherModel.GetType().Name);
+                    modelLines.Skip("no tab", SkipReason.FiredAfterRandomHit, otherModel.GetType().Name);
                     continue;
                 }
                 issues.Add($"no tab: {otherModel.GetType().Name} fired (after a random hit or kill, but no outcome of the simulation set it off)");
@@ -125,7 +126,7 @@ public sealed partial class ProcAudit
             // plays would: which cards is a roll.
             if (UnpredictedAutoPlay(window, entries, me))
             {
-                modelLines.Skip("no tab", "fired during random auto-plays", otherModel.GetType().Name);
+                modelLines.Skip("no tab", SkipReason.FiredDuringRandomAutoPlays, otherModel.GetType().Name);
                 continue;
             }
             if (DrawReactive.Contains(otherModel.GetType().Name) && entries.OfType<CardDrawnEntry>().Any(cardDrawnEntry => !cardDrawnEntry.FromHandDraw && cardDrawnEntry.Card.Owner == me))
@@ -138,7 +139,7 @@ public sealed partial class ProcAudit
                     continue;
                 }
                 if (had == true) modelLines.Add($"{otherModel.GetType().Name} fired on a drawn card (some outcomes set it off: the draw decided it)");
-                else modelLines.Skip("no tab", "fired on a drawn card; no simulation to tell", otherModel.GetType().Name);
+                else modelLines.Skip("no tab", SkipReason.FiredOnDrawnCard, otherModel.GetType().Name);
                 sourceOf[otherModel.GetType().Name] = new TabSpec("proc:" + otherModel.GetType().Name, Icon: null);
                 continue;
             }
@@ -177,8 +178,8 @@ public sealed partial class ProcAudit
             {
                 // A play that ended the fight: no turn's end came, and its tab is only where some outcome of the play didn't win (decision #487: a roll's).
                 modelLines.Skip(otherTab.Crossed ? "given up" : "didn't fire", window.FightEnded
-                    ? FightEndedSkip + ": a payout decided as your turn ends, shown for the outcomes that didn't end it"
-                    : "a payout decided as your turn ends: the forecast check holds what it pays", name);
+                    ? SkipReason.FightEndedPayout
+                    : SkipReason.PayoutAtTurnEnd, name);
                 continue;
             }
             if (otherTab.Crossed) continue;
@@ -191,7 +192,7 @@ public sealed partial class ProcAudit
                 if (CheckedAim(window) is not { } aim || window.Prediction?.FiresEveryByAim?.TryGetValue(aim, out var everyHere) != true
                     || window.Prediction.FiresAnyByAim?.TryGetValue(aim, out var anyHere) != true)
                 {
-                    modelLines.Skip("didn't fire", "an aimed tab, with no complete simulation of the target played at", name);
+                    modelLines.Skip("didn't fire", SkipReason.AimedTabIncomplete, name);
                     continue;
                 }
                 var flashedHere = flashed.Any(otherModel => otherModel.GetType().Name == name);
@@ -246,7 +247,7 @@ public sealed partial class ProcAudit
         if (CheckedAim(window) is { } afterAim && window.Prediction?.AfterThePlayByAim?.TryGetValue(afterAim, out var afterThePlay) == true)
             foreach (var type in afterThePlay!)
                 if (!flashed.Any(otherModel => otherModel.GetType() == type))
-                    modelLines.Skip("didn't fire", "set off after the play in some outcome (the turn's end or the enemies' turn start): the forecast check holds that turn", type.Name);
+                    modelLines.Skip("didn't fire", SkipReason.SetOffAfterThePlay, type.Name);
 
         // ---- Powers a play spends without flashing, so their tabs are checked against the amount: Stretch (block cards,
         // StretchPower.AfterCardPlayed), Vigor and Gigantification (attacks, AfterAttack). Cards the play auto-played (Lost
@@ -301,13 +302,13 @@ public sealed partial class ProcAudit
         var predictedBlock = window.Predicted.Where(tab => tab.Kind == TabAmount.Block).Sum(tab => tab.Amount) + frostBlock;
         // The play ended the fight: the history stops at the killing hit, so less than predicted is expected.
         void Shortfall(string what, string predicted, int actual) =>
-            modelLines.Skip(what, FightEndedSkip + ": the game logs nothing from the killing hit on", $"predicted {predicted}, actual {actual}");
-        if (orbsUnread && procBlock != predictedBlock) modelLines.Skip("block", "its orbs' evokes are its simulation's, and it has no finished outcome at the target it was played at", $"predicted {predictedBlock}, actual {procBlock}");
+            modelLines.Skip(what, SkipReason.FightEndedKillingHitUnlogged, $"predicted {predicted}, actual {actual}");
+        if (orbsUnread && procBlock != predictedBlock) modelLines.Skip("block", SkipReason.OrbsNoOutcome, $"predicted {predictedBlock}, actual {procBlock}");
         else if (procBlock < predictedBlock && window.FightEnded) Shortfall("block", predictedBlock.ToString(), procBlock);
         else if (frostSpread > 0 && procBlock >= predictedBlock && procBlock <= predictedBlock + frostSpread)
             modelLines.Add($"block {procBlock}: Frost evokes give {frostBlock} to {frostBlock + frostSpread} by outcome");
         // Cards auto-played at random (Lost Lute, The Fool) set off block procs of their own (Song Path on a Cho it played).
-        else if (procBlock > predictedBlock && UnpredictedAutoPlay(window, entries, me)) modelLines.Skip("block", AutoPlayReason(window, entries, "random auto-plays"), $"predicted {predictedBlock}, actual {procBlock}");
+        else if (procBlock > predictedBlock && UnpredictedAutoPlay(window, entries, me)) modelLines.Skip("block", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays), $"predicted {predictedBlock}, actual {procBlock}");
         else if (procBlock != predictedBlock) issues.Add($"block: predicted {predictedBlock}, actual {procBlock}");
 
         // ---- damage from procs (no card source), against each tab's range
@@ -334,17 +335,17 @@ public sealed partial class ProcAudit
         // most 1 HP a hit; Vantom).
         static bool Caps(AbstractModel otherModel) => otherModel is PowerModel { Owner.IsEnemy: true } && CodeIndex.Does(otherModel.GetType(), Array.Empty<string>(), CapHooks);
         var capped = flashed.Any(Caps);
-        if (orbsUnread && (toEnemies < eMin || toEnemies > eMax)) modelLines.Skip("damage to enemies", "its orbs' evokes are its simulation's, and it has no finished outcome at the target it was played at", $"predicted {Range(eMin, eMax)}, actual {toEnemies}");
+        if (orbsUnread && (toEnemies < eMin || toEnemies > eMax)) modelLines.Skip("damage to enemies", SkipReason.OrbsNoOutcome, $"predicted {Range(eMin, eMax)}, actual {toEnemies}");
         else if (toEnemies < eMin && capped) modelLines.Add($"damage to enemies: predicted {Range(eMin, eMax)}, actual {toEnemies}, capped by {string.Join(", ", flashed.Where(Caps).Select(otherModel => otherModel.GetType().Name).Distinct())}");
         else if (toEnemies < eMin && window.FightEnded) Shortfall("damage to enemies", Range(eMin, eMax), toEnemies);
-        else if (toEnemies > eMax && UnpredictedAutoPlay(window, entries, me)) modelLines.Skip("damage to enemies", AutoPlayReason(window, entries, "random auto-plays"), $"predicted {Range(eMin, eMax)}, actual {toEnemies}");
+        else if (toEnemies > eMax && UnpredictedAutoPlay(window, entries, me)) modelLines.Skip("damage to enemies", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays), $"predicted {Range(eMin, eMax)}, actual {toEnemies}");
         else if (toEnemies < eMin || toEnemies > eMax) issues.Add($"damage to enemies: predicted {Range(eMin, eMax)}, actual {toEnemies}");
         if (toMe < mMin && window.FightEnded) Shortfall("damage to you", Range(mMin, mMax), toMe);
         else if (toMe < mMin || toMe > mMax) issues.Add($"damage to you: predicted {Range(mMin, mMax)}, actual {toMe}");
 
         // ---- budget: everything else the play caused
         var autoPlayed = UnpredictedAutoPlay(window, entries, me);
-        if (autoPlayed) modelLines.Skip("budget", AutoPlayReason(window, entries, "random auto-plays"));
+        if (autoPlayed) modelLines.Skip("budget", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays));
         var prediction = autoPlayed ? null : window.Prediction;
         bool Explained(Effect effect) => sourceOf.Keys.Any(key => EffectsOf(key).Contains(effect));
         // A branch not modelled stops where it met what it doesn't model (decision #406: how many cards Purity exhausts is your choice): what would follow
@@ -352,8 +353,8 @@ public sealed partial class ProcAudit
         var unmodelled = prediction?.UnmodelledAt(window.Target);
         void Budget(Effect effect, string what, int actual, int own)
         {
-            if (actual > own && !Explained(effect) && randomKill) modelLines.Skip($"unexplained {what}", "after a random kill", $"{actual - own} more than the card's own {own}");
-            else if (actual > own && !Explained(effect) && unmodelled != null) modelLines.Skip($"unexplained {what}", $"not modelled: {unmodelled}", $"{actual - own} more than the card's own {own}");
+            if (actual > own && !Explained(effect) && randomKill) modelLines.Skip($"unexplained {what}", SkipReason.AfterRandomKill, $"{actual - own} more than the card's own {own}");
+            else if (actual > own && !Explained(effect) && unmodelled != null) modelLines.Skip($"unexplained {what}", Unmodelled(unmodelled), $"{actual - own} more than the card's own {own}");
             else if (actual > own && !Explained(effect)) issues.Add($"unexplained: {actual - own} more {what} than the card's own {own}");
             // Fewer than the card's own: "up to" counts you choose (exhausts, discards, created cards), or a pile ran out. Draws and
             // channels, which aren't a choice, are reported above.
@@ -379,12 +380,12 @@ public sealed partial class ProcAudit
             if (made.Count == 0) return;
             var otherMakers = sourceOf.Where(entry => entry.Value.Kind != TabAmount.CardsMade)
                 .Where(entry => EffectsOf(entry.Key).Contains(Effect.Generate)).Select(entry => entry.Key).ToList();
-            if (otherMakers.Count > 0) { modelLines.Skip("cards made by tabs", "another source made cards", string.Join(", ", otherMakers)); return; }
+            if (otherMakers.Count > 0) { modelLines.Skip("cards made by tabs", SkipReason.OtherSourceMadeCards, string.Join(", ", otherMakers)); return; }
             var (least, most) = (made.Sum(tab => tab.AuditMin), made.Sum(tab => tab.AuditMax));
             var what = $"cards made: tabs {least}-{most} beyond the card's own {own}, created {generated}";
             if (generated > own + most || generated < least)
             {
-                if (randomKill) modelLines.Skip("cards made by tabs", "after a random kill", what);
+                if (randomKill) modelLines.Skip("cards made by tabs", SkipReason.AfterRandomKill, what);
                 // The play ended the fight: the game logs nothing from the killing hit on (Personal Hive's Dazed on the hit that kills it).
                 else if (generated < least && window.FightEnded) Shortfall("cards made by tabs", $"{least}-{most}", generated);
                 else issues.Add(what);
@@ -418,12 +419,12 @@ public sealed partial class ProcAudit
                 // Debris after its killing hit). The simulation logs them so too (decision #473), but for a make under a condition of the card's code or
                 // on its first play only, which it doesn't run once the fight is ending (TRACKER): not checked where the play has one.
                 if (window.FightEnded && generated > made && (SimulatedPlay(window) is not { } simulatedPlay || SimEngine.MakesUnloggedAsTheFightEnds(simulatedPlay)))
-                    modelLines.Skip("unexplained created cards", FightEndedSkip + ": the game logs a card made before its add fails", $"{generated - made} more than the card's own {made}");
+                    modelLines.Skip("unexplained created cards", SkipReason.FightEndedMadeBeforeAddFails, $"{generated - made} more than the card's own {made}");
                 else if (!sourceOf.Values.Any(tab => tab.Kind == TabAmount.CardsMade)) Budget(Effect.Generate, "created cards", generated, made);
                 MadeByTabs(made);
                 Budget(Effect.Orb, "orbs channeled", orbs, predictedOrbs.Most);
             }
-            else modelLines.Skip("budget", "the card's counts are its simulation's, and it has no finished outcome at the target it was played at");
+            else modelLines.Skip("budget", SkipReason.CountsNoOutcome);
             // The summons its simulated play makes, each of its plays (its SummonActions, those under a condition too: Dirge summons once for each
             // energy it spends); one a play for a card with a Summon value when its play isn't at hand.
             var ownSummons = prediction.Sim?.AimFor(window.Target) is { } aim && prediction.Sim.PlayByTarget.TryGetValue(aim, out var summonPlay)
@@ -454,10 +455,10 @@ public sealed partial class ProcAudit
             .ToList();
         if (foreign.Count > 0 && !Explained(Effect.Power))
         {
-            if (randomKill) modelLines.Skip("unexplained powers", "after a random kill", string.Join(", ", foreign));
-            else if (autoPlayed) modelLines.Skip("unexplained powers", AutoPlayReason(window, entries, "random auto-plays"), string.Join(", ", foreign));
-            else if (window.Chosen != null) modelLines.Skip("unexplained powers", PickApart, string.Join(", ", foreign));
-            else if (simulated == null) modelLines.Skip("unexplained powers", NoOutcomeSkip, string.Join(", ", foreign));
+            if (randomKill) modelLines.Skip("unexplained powers", SkipReason.AfterRandomKill, string.Join(", ", foreign));
+            else if (autoPlayed) modelLines.Skip("unexplained powers", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays), string.Join(", ", foreign));
+            else if (window.Chosen != null) modelLines.Skip("unexplained powers", SkipReason.PickApart, string.Join(", ", foreign));
+            else if (simulated == null) modelLines.Skip("unexplained powers", SkipReason.PowersNoOutcome, string.Join(", ", foreign));
             else issues.Add($"unexplained: powers applied ({string.Join(", ", foreign)})");
         }
 

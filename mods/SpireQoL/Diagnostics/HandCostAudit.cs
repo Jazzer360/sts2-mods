@@ -24,7 +24,7 @@ internal static class HandCostAudit
         {
             // The fight is ending: the game's cost hooks reach no one then (IterateCombatHookListeners: Spiked Gauntlets' +1 on Powers gone), while
             // the start state was read for a fight that goes on.
-            var why = MegaCrit.Sts2.Core.Combat.CombatManager.Instance.IsOverOrEnding ? CheckSkip.FightEnded : start.CostsUnknown;
+            var why = MegaCrit.Sts2.Core.Combat.CombatManager.Instance.IsOverOrEnding ? Telemetry.SkipReason.FightEnded.Text : start.CostsUnknown;
             if (why != null)
             {
                 lock (Skipped)

@@ -6,6 +6,8 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Sim;
 using MegaCrit.Sts2.Core.Models.Powers;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
+using SkipGroup = SpireQoL.Telemetry.SkipGroup;
 
 namespace SpireQoL.Diagnostics;
 
@@ -32,7 +34,7 @@ public sealed partial class ProcAudit
     {
         if (window.PowersBefore == null || window.PowersAfter == null)
         {
-            model.Skip("unexplained powers", window.AfterSkipped ?? "the powers before or after the play weren't captured");
+            model.Skip("unexplained powers", window.AfterSkipped ?? SkipReason.PowersNotCaptured);
             return;
         }
         // The card's own powers, and those of cards it auto-played.
@@ -85,7 +87,7 @@ public sealed partial class ProcAudit
             // A death in the play: powers that react to it (Dampen comes off you when its caster dies).
             if (died && PowerTypeNamed(type) is { } otherType && CodeIndex.Does(otherType, Array.Empty<string>(), DeathHooks)) continue;
             var who = creature == me.Creature ? "you" : creature.Monster?.GetType().Name ?? "creature";
-            if (simulated == null) model.Skip("unexplained powers", NoOutcomeSkip, $"{type} on {who} {before}→{after}");
+            if (simulated == null) model.Skip("unexplained powers", SkipReason.PowersNoOutcome, $"{type} on {who} {before}→{after}");
             else issues.Add($"power went down: {type} on {who} {before}→{after}, with nothing in the play to explain it");
         }
     }
@@ -124,12 +126,12 @@ public sealed partial class ProcAudit
         if (SimAdapter.DrawnCardReaderOf(window.Card.GetType()) is not { } reader) return; // a card that doesn't act on what it draws
         if (window.Prediction?.Drawn is not { } distribution)
         {
-            model.Skip("drawn", "no chances worked out for what it draws (its simulation didn't finish, or a pick of yours decides it)", name);
+            model.Skip("drawn", SkipReason.NoDrawnChances, name);
             return;
         }
-        if (window.FightEnded) { model.Skip("drawn", FightEndedSkip, name); return; }
-        if (UnpredictedAutoPlay(window, entries, me)) { model.Skip("drawn", AutoPlayReason(window, entries, "random auto-plays"), name); return; }
-        if (window.Prediction.SimIncomplete || window.Prediction.Unmodelled.Count > 0) { model.Skip("drawn", "its simulation stopped at a cap or met something not modelled", name); return; }
+        if (window.FightEnded) { model.Skip("drawn", SkipReason.FightEnded, name); return; }
+        if (UnpredictedAutoPlay(window, entries, me)) { model.Skip("drawn", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays), name); return; }
+        if (window.Prediction.SimIncomplete || window.Prediction.Unmodelled.Count > 0) { model.Skip("drawn", window.Prediction.SimIncomplete ? SkipReason.SimulationCapOrUnmodelled : UnmodelledOr(window.Prediction.Unmodelled, SkipReason.SimulationCapOrUnmodelled), name); return; }
         var drawn = entries.OfType<CardDrawnEntry>().Where(cardDrawnEntry => !cardDrawnEntry.FromHandDraw && cardDrawnEntry.Card.Owner == me).Select(cardDrawnEntry => cardDrawnEntry.Card).ToList();
         static bool Free(CardModel card)
         {
@@ -176,14 +178,32 @@ public sealed partial class ProcAudit
     /// what only that card does isn't predicted, so it's excused like a roll and counted under its own reason. Otherwise
     /// <paramref name="otherwise"/>.
     /// </summary>
-    private static string AutoPlayReason(Window window, List<CombatHistoryEntry> entries, string otherwise)
+    private static SkipReason AutoPlayReason(Window window, List<CombatHistoryEntry> entries, SkipReason otherwise)
     {
         if (!Procs.Programs.CardEffects.DiscardsOnlyPicks(window.Card.GetType())) return otherwise;
         var discarded = entries.OfType<CardDiscardedEntry>().Select(cardDiscardedEntry => cardDiscardedEntry.Card).ToHashSet(ReferenceEqualityComparer.Instance);
         var autoPlayed = entries.OfType<CardPlayStartedEntry>()
             .Where(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)).ToList();
-        return autoPlayed.Count > 0 && autoPlayed.All(cardPlayStartedEntry => discarded.Contains(cardPlayStartedEntry.CardPlay.Card)) ? PickPlayedItself : otherwise;
+        return autoPlayed.Count > 0 && autoPlayed.All(cardPlayStartedEntry => discarded.Contains(cardPlayStartedEntry.CardPlay.Card)) ? SkipReason.PickPlayedItself : otherwise;
     }
+
+    /// <summary>
+    /// Why a check stops where a branch wasn't followed (decision #92): a count you choose inside the play (SimEngine.ChosenCountFromHand: Purity's
+    /// exhausts) is your pick, with nothing past it to check (decision #578, the owner's call); anything else isn't modelled, its reason after it.
+    /// </summary>
+    internal static SkipReason Unmodelled(string reason) => reason switch
+    {
+        SimEngine.ChosenCountFromHand => SkipReason.PickHowManyFromHand,
+        SimEngine.ChosenCountIntoHand => SkipReason.PickHowManyIntoHand,
+        _ => SkipReason.NotModelled.With(reason),
+    };
+
+    /// <summary>
+    /// Why a check over a play's outcomes stops where some branch wasn't followed: your pick when every reason is a count you choose
+    /// (<see cref="Unmodelled"/>), else <paramref name="otherwise"/>.
+    /// </summary>
+    internal static SkipReason UnmodelledOr(IReadOnlyList<string> reasons, SkipReason otherwise)
+        => reasons.Count > 0 && reasons.All(reason => Unmodelled(reason).Group == SkipGroup.Expected) ? Unmodelled(reasons[0]) : otherwise;
 
     /// <summary>
     /// An attack was played in the play: the card, or a card it auto-played (Hidden Daggers discarding a Sly Ricochet you picked, which plays
@@ -191,9 +211,6 @@ public sealed partial class ProcAudit
     /// </summary>
     internal static bool AnAttackPlayed(CardModel card, IEnumerable<CardModel> autoPlayed)
         => card.Type == CardType.Attack || autoPlayed.Any(played => played.Type == CardType.Attack);
-
-    /// <summary>The skip reason for what a card you picked did itself (a Sly card you discarded playing itself).</summary>
-    internal const string PickPlayedItself = "the card you picked played itself (Sly)";
 
     /// <summary>A Strike drawn in the play while you have Hellraiser, with a simulation that modelled everything (decision #121).</summary>
     private static bool HellraiserDrew(Window window, List<CombatHistoryEntry> entries, Player me, CardModel card)

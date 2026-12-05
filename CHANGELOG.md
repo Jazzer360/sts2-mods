@@ -22,6 +22,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: a play whose outcome turns on how many cards you choose (Purity) is no longer reported for what follows your choice (Unceasing Top's draw once your hand empties).
 - Play audit: Sic 'Em's summon on the hit that kills its enemy (Rattle's second hit) is no longer reported as Osty's HP gained with nothing to explain it.
 - Session summary: a turn counts as not fully checked only for a real gap (something not modelled, or a check that couldn't run). A skip with nothing to check (the fight or your turn ended first, your pick inside the play) or one the enemy turn's check holds (what your turn's end pays: Cloak Clasp's crossed tag on nearly every play) is still counted with its reason, but no longer marks the turn; the latter counts by the enemy turn's check. Next turn's bonus is counted in the turn whose forecast it was, not the turn it's paid in.
+- Session summary: how many cards you choose inside a play (Purity's exhausts) counts as your pick, like the cards you pick: still counted with its reason, it no longer marks the turn as not fully checked.
 - Dodge and Roll, Glitterstream, Prolong, Toric Toughness and Ship in a Bottle: the predictions keep the block they give for your next turn, in the amount the game does (Dodge and Roll's and Toric Toughness's what their block came to, Glitterstream's through Dexterity and Frail, Prolong's your block as it plays).
 
 ### Spire QoL 2.1.0

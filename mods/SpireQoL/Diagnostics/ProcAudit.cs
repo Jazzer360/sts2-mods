@@ -14,6 +14,7 @@ using Sts2Mods.Core.Features;
 using Sts2Mods.Core.Ui;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -98,7 +99,7 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         /// <summary>The proc tabs the card showed in hand that the prediction as the play began disagrees with (decision #103).</summary>
         public List<string>? ShownDiff;
         /// <summary>Why the tabs shown weren't held to that prediction; null when they were.</summary>
-        public string? ShownSkip;
+        public SkipReason? ShownSkip;
         /// <summary>Game state when the play started (before its effects), for reports.</summary>
         public IReadOnlyDictionary<string, string>? Before;
         /// <summary>Frames between the card's last frame in hand and its play starting.</summary>
@@ -111,7 +112,7 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         public SimOutcome? PostPlay;
         public Dictionary<Creature, int>? AfterIds;
         /// <summary>Why the after-play state wasn't captured.</summary>
-        public string? AfterSkipped;
+        public SkipReason? AfterSkipped;
         /// <summary>
         /// The play ended the fight. The game stops logging history once it's ending (CreatureCmd.Damage
         /// skips History.DamageReceived when CombatManager.IsEnding), so the killing hit and anything after
@@ -132,7 +133,7 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         /// Why the play's prediction, with a pick of yours among its branches, couldn't be made again as you picked (decision #438); null when it was, or
         /// had none. Its simulation's checks aren't reported then (counted).
         /// </summary>
-        public string? PicksUnread;
+        public SkipReason? PicksUnread;
     }
 
     internal enum Effect { Draw, Exhaust, Discard, Generate, Orb, Summon, Power }

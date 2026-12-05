@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using SpireQoL.Sim;
 using Sts2Mods.Core.Game;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL;
 
@@ -36,7 +37,7 @@ internal static class IntentForecastAudit
             if (IntentReader.Graph(machine) is not { } graph)
             {
                 // Intent Forecast can't read this enemy's move rules, so it showed nothing to check: a gap, counted.
-                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "the enemy's move rules couldn't be read", __instance.GetType().Name);
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.MoveRulesUnread, __instance.GetType().Name);
                 return;
             }
             CheckConditions(__instance, machine);
@@ -48,7 +49,7 @@ internal static class IntentForecastAudit
         catch (Exception ex)
         {
             ModEntry.Log.Warn($"[audit] [intent] forecast before the roll failed: {ex.Message}");
-            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "the forecast before the roll failed", __instance.GetType().Name);
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ForecastBeforeRollFailed, __instance.GetType().Name);
         }
     }
 
@@ -104,7 +105,7 @@ internal static class IntentForecastAudit
                 var simulated = IntentForecast.WeightAsked(new RandomBranch(stateWeight.stateId, MoveRepeat.CanRepeatForever, 0, 0, float.NaN) { Ways = ways }, state, id);
                 if (double.IsNaN(simulated))
                 {
-                    Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "a random branch's weight the simulator can't tell on the board", name);
+                    Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.RandomBranchWeight, name);
                     continue;
                 }
                 if (Math.Abs(simulated - game) < 1e-5) continue;

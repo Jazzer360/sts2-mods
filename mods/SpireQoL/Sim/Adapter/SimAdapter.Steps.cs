@@ -2333,7 +2333,7 @@ public static partial class SimAdapter
         {
             if (intoHand.ChoosesHowMany)
             {
-                if (BoardCounts.HandTakeChosenOf(play.Model, Sts2State.Hand(play.Me).Count)) actions.Add(new NotModelledAction("you choose how many cards it takes into your hand"));
+                if (BoardCounts.HandTakeChosenOf(play.Model, Sts2State.Hand(play.Me).Count)) actions.Add(new NotModelledAction(SimEngine.ChosenCountIntoHand));
                 return (actions, intoHand.PlayTest);
             }
             if (ReferenceEquals(CardEffects.TakesIntoHandOf(play.Type)[0].Command, command)) actions.AddRange(TakesToHand(play.Model, play.Me, play.Ids));

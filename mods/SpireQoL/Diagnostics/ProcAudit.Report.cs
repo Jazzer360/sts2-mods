@@ -2,6 +2,7 @@ using MegaCrit.Sts2.Core.Combat.History;
 using MegaCrit.Sts2.Core.Entities.Players;
 using SpireQoL.Sim;
 using Sts2Mods.Core.Game;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -29,20 +30,20 @@ public sealed partial class ProcAudit
                 // Another action ran inside this play (during your choice): its effects are in the snapshots too.
                 // The history checks above still ran; these are logged, and counted in the combat summary.
                 _interleaved++;
-                foreach (var issue in snapshot) model.Skip("", "another action ran during your choice", $"{window.RanDuringPause}: {issue}");
+                foreach (var issue in snapshot) model.Skip("", SkipReason.AnotherActionDuringChoice, $"{window.RanDuringPause}: {issue}");
             }
             else issues.AddRange(snapshot);
             if (issues.Count > 0 && window.Target is { IsPlayer: true } ally && ally != me.Creature
                 && CardCoverage.TeammateTargetUnmodelled(window.Chosen ?? window.Card))
             {
                 // Aimed at a teammate (Ignition's Plasma goes to their orbs): the simulator applies the card to you.
-                model.Skip("", "aimed at a teammate; the simulator applies it to you", string.Join("; ", issues));
+                model.Skip("", SkipReason.AimedAtTeammate, string.Join("; ", issues));
                 issues.Clear();
             }
             if (window.StaleBecause != null && issues.Count > 0)
             {
                 // Played before the previous card finished: its tabs didn't see that card's effects.
-                model.Skip("", "its tabs were computed before another play finished", $"{window.StaleBecause} finished first ({string.Join("; ", issues)})");
+                model.Skip("", SkipReason.StaleTabs, $"{window.StaleBecause} finished first ({string.Join("; ", issues)})");
                 issues.Clear();
             }
             if (window.Prediction?.SimPending == true)
@@ -51,7 +52,7 @@ public sealed partial class ProcAudit
                 // proc tab can come from a model's log, its block and damage too: SimDependent, as for a capped search below), so none
                 // of those checks can be held to it. Counted as not checked (decision #92).
                 var simOnly = issues.Where(SimDependent).ToList();
-                foreach (var issue in simOnly) model.Skip("", "simulation pending", issue);
+                foreach (var issue in simOnly) model.Skip("", SkipReason.SimulationPending, issue);
                 issues.RemoveAll(simOnly.Contains);
             }
             if (window.PicksUnread != null)
@@ -68,7 +69,7 @@ public sealed partial class ProcAudit
                 // The card's simulation couldn't be built (it threw: reported as a crash on its own): every tab the simulator gives
                 // is missing, so those checks would only repeat that crash. Counted, not reported (decision #92).
                 var fromSim = issues.Where(SimDependent).ToList();
-                foreach (var issue in fromSim) model.Skip("", "no simulation for this card", issue);
+                foreach (var issue in fromSim) model.Skip("", SkipReason.NoSimulation, issue);
                 issues.RemoveAll(fromSim.Contains);
             }
             if (window.Prediction is { } prediction && (prediction.SimIncomplete || prediction.Unmodelled.Count > 0))
@@ -76,7 +77,7 @@ public sealed partial class ProcAudit
                 // Its tabs came from simulations stopped at the memory cap, or not modelled (decisions #107, #92): what's shown
                 // carries the ?, and what happened may be one of those. Every proc tab can come from the simulator (each model's log),
                 // so their checks aren't reported; the snapshot checks run their own simulation and stay.
-                var why = prediction.Unmodelled.Count > 0 ? "a branch of its simulation not modelled" : "its simulation stopped at the memory cap";
+                var why = prediction.SimIncomplete ? SkipReason.StoppedAtMemoryCap : UnmodelledOr(prediction.Unmodelled, SkipReason.BranchNotModelled);
                 var fromSim = issues.Where(SimDependent).ToList();
                 foreach (var issue in fromSim) model.Skip("", why, issue);
                 issues.RemoveAll(fromSim.Contains);
@@ -88,7 +89,7 @@ public sealed partial class ProcAudit
                 // Count teammates' hands is off and their hand changes the play: its tabs were worked out without what decides it
                 // (decision #25), so they can't be held to what happened. The state after the play is checked with it.
                 var fromSim = issues.Where(SimDependent).ToList();
-                foreach (var issue in fromSim) model.Skip("", "a teammate's hand changes it; Count teammates' hands is off", issue);
+                foreach (var issue in fromSim) model.Skip("", SkipReason.TeammateHandChangesIt, issue);
                 issues.RemoveAll(fromSim.Contains);
             }
             // What the card showed in hand against the same prediction (decision #103): after the filters above, which are about
@@ -97,16 +98,16 @@ public sealed partial class ProcAudit
             var turn = Sts2State.TurnNumber;
             if (window.ShownSkip != null)
             {
-                var shownSkip = "tabs shown: " + window.ShownSkip;
+                var shownSkip = window.ShownSkip.Text;
                 _skipCounts[shownSkip] = (_skipCounts.TryGetValue(shownSkip, out var skn) ? skn : 0) + 1;
-                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, shownSkip, window.CardName));
+                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, window.ShownSkip, window.CardName));
             }
             foreach (var skip in model.Skips)
             {
                 var reason = skip.Reason;
                 _skipCounts[reason] = (_skipCounts.TryGetValue(reason, out var skipCount) ? skipCount : 0) + 1;
-                // Its group (a gap, nothing to check, or held by the enemy turn's check) is its reason's (decision #577: Telemetry.SkipGroups).
-                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, reason, window.CardName));
+                // Its group (a gap, nothing to check, or held by the enemy turn's check) is its reason's own (decisions #577, #578).
+                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, skip.Counted, window.CardName));
             }
             foreach (var reason in window.Prediction?.Unmodelled ?? Array.Empty<string>())
                 _gapCounts[reason] = (_gapCounts.TryGetValue(reason, out var gapCount) ? gapCount : 0) + 1;

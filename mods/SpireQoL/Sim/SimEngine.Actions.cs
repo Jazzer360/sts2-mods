@@ -843,6 +843,12 @@ public static partial class SimEngine
     private const string UnheldHandPick = "you pick a card of your hand, and what the simulation follows of it there isn't held";
 
     /// <summary>
+    /// Where a simulation stops at a count you choose (decision #406: Purity's exhausts; Neow's Fury's take into your hand): your pick inside the play,
+    /// a decision of its own (decision #578, the owner's call), so the audits have nothing to check past it.
+    /// </summary>
+    public const string ChosenCountFromHand = "you choose how many cards it takes from your hand", ChosenCountIntoHand = "you choose how many cards it takes into your hand";
+
+    /// <summary>
     /// A take whose count you choose (TakeFromHandAction.ChoosesHowMany: decision #406) with a card it could take: how many is your later decision, so
     /// what follows is unknown (the simulation carries why), as Neow's Fury's take into your hand is. None to take: it takes none, certainly. The play's
     /// log counts the most it could take, its "up to" count (Purity's exhausts: the play audit holds the cards it took to that).
@@ -850,7 +856,7 @@ public static partial class SimEngine
     private static bool ChosenCount(SimState state, TakeFromHandAction take, int pool)
     {
         if (!take.ChoosesHowMany || pool <= 0 || take.Most <= 0) return false;
-        state.Unmodelled ??= "you choose how many cards it takes from your hand";
+        state.Unmodelled ??= ChosenCountFromHand;
         if (take.Event is { } cardEvent)
             for (var i = 0; i < Math.Min(take.Most, pool); i++) state.LogFired(SimKeys.PlayEvent(cardEvent));
         return true;

@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Combat.History;
 using MegaCrit.Sts2.Core.Combat.History.Entries;
 using SpireQoL.Sim;
 using MegaCrit.Sts2.Core.Models.Cards;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -26,18 +27,18 @@ public sealed partial class ProcAudit
         var deaths = window.Prediction?.DeathByAim;
         if (sim == null || deaths == null)
         {
-            model.Skip("lethal", sim == null ? "no simulation for this card" : "no death chances for this play (its simulations didn't finish)");
+            model.Skip("lethal", sim == null ? SkipReason.NoSimulation : SkipReason.NoDeathChances);
             return;
         }
         if (entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)
                 && !HellraiserDrew(window, entries, window.Card.Owner, cardPlayStartedEntry.CardPlay.Card)))
         {
-            model.Skip("lethal", AutoPlayReason(window, entries, "auto-played cards"));
+            model.Skip("lethal", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
             return;
         }
         if (sim.AimFor(window.Target) is not { } lethalAim || !deaths.TryGetValue(lethalAim, out var card))
         {
-            model.Skip("lethal", "no death chances for the target it was played at");
+            model.Skip("lethal", SkipReason.NoDeathChancesForTarget);
             return;
         }
         if (window.FightEnded)
@@ -47,20 +48,20 @@ public sealed partial class ProcAudit
         }
         if (window.After == null || window.AfterIds == null)
         {
-            model.Skip("lethal", window.AfterSkipped ?? "the board after the play wasn't captured");
+            model.Skip("lethal", window.AfterSkipped ?? SkipReason.BoardAfterNotCaptured);
             return;
         }
         // What's shown leaves teammates' hands out when the setting is off (decisions #25, #94): the same here (PostPlay).
         if (PostPlay(window, sim) is not { } post)
         {
-            model.Skip("lethal", "the board after the play: its search stopped at a cap or met something not modelled");
+            model.Skip("lethal", SkipReason.BoardAfterCapOrUnmodelled);
             return;
         }
         // Your pick inside the play took a card the simulation follows (decision #167: the pick is yours): the board it left isn't the play's to
         // hold the chances to (True Grit+ exhausting Howl from Beyond, which kills as your turn ends).
         if (PickTookAFollowedCard(window) is { } picked)
         {
-            model.Skip("lethal", "your pick inside the play took a card the simulation follows (decision #167: the pick is yours)", picked);
+            model.Skip("lethal", SkipReason.PickTookFollowedCard, picked);
             return;
         }
         foreach (var (creature, id) in sim.Ids)
@@ -70,7 +71,7 @@ public sealed partial class ProcAudit
             // to kill or spare (its 999999999 HP lives through any play). Not checked when the play's start wasn't seen.
             if (window.BlowingBefore == null ? IsBlowing(creature) : window.BlowingBefore.Contains(creature))
             {
-                model.Skip("lethal", "an enemy about to blow before the play", start.Name);
+                model.Skip("lethal", SkipReason.AboutToBlow, start.Name);
                 continue;
             }
             // Gone from the board after the play: dead. A Waterfall Giant the play brought to 0 is on the board, brought back at 999999999 HP about
@@ -94,7 +95,7 @@ public sealed partial class ProcAudit
     {
         if (window.DeadAtFightEnd == null)
         {
-            model.Skip("lethal", FightEndedSkip + ": who it killed wasn't read");
+            model.Skip("lethal", SkipReason.FightEndedKillsUnread);
             return;
         }
         foreach (var (creature, id) in sim.Ids)
@@ -102,7 +103,7 @@ public sealed partial class ProcAudit
             if (!card.TryGetValue(id, out var chance) || sim.Start.Enemy(id) is not { Hp: > 0 } start) continue;
             if (window.BlowingBefore?.Contains(creature) == true)
             {
-                model.Skip("lethal", "an enemy about to blow before the play", start.Name);
+                model.Skip("lethal", SkipReason.AboutToBlow, start.Name);
                 continue;
             }
             if (window.DeadAtFightEnd.Contains(creature))
@@ -110,17 +111,9 @@ public sealed partial class ProcAudit
                 if (!chance.Possible) issues.Add($"lethal: {start.Name} predicted to live in every outcome of this play, but the play killed it (it ended the fight)");
             }
             else if (chance.Possible)
-                model.Skip("lethal", FightEndedSkip + ": alive as it ended (fled, or the fight ended with you)", start.Name);
+                model.Skip("lethal", SkipReason.FightEndedAlive, start.Name);
         }
     }
-
-    /// <summary>
-    /// Why a play with a pick from your hand auto-played (Decisions, Decisions) isn't held to its state or powers after it: the pick's
-    /// plays are simulated from the board as you chose, apart from what the card itself does around them (its draws before the choice;
-    /// as it finishes, what spending its stars sets off, Black Hole, and its count toward Pale Blue Dot). A gap (docs/TRACKER.md): one
-    /// simulation of the whole play would close it. A dev review: three reports of Decisions, Decisions.
-    /// </summary>
-    internal const string PickApart = "your pick's auto-plays are simulated apart from the card's own effects around them";
 
     /// <summary>
     /// The state the play left against the simulator's prediction of it (see the class summary).
@@ -131,46 +124,46 @@ public sealed partial class ProcAudit
         var sim = window.Prediction?.Sim;
         if (sim == null)
         {
-            model.Skip("state after the play", "no simulation for this card");
+            model.Skip("state after the play", SkipReason.NoSimulation);
             return;
         }
         if (window.After == null || window.AfterIds == null)
         {
-            model.Skip("state after the play", window.AfterSkipped ?? "not captured");
+            model.Skip("state after the play", window.AfterSkipped ?? SkipReason.NotCaptured);
             return;
         }
         if (entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)
                 && !HellraiserDrew(window, entries, window.Card.Owner, cardPlayStartedEntry.CardPlay.Card)))
         {
-            model.Skip("state after the play", AutoPlayReason(window, entries, "auto-played cards"));
+            model.Skip("state after the play", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
             return;
         }
         if (window.Chosen != null && window.Chosen.TargetType == TargetType.AnyEnemy && window.Target == null)
         {
-            model.Skip("state after the play", "the pick's auto-plays hit different random enemies");
+            model.Skip("state after the play", SkipReason.PickAutoPlaysHitOtherEnemies);
             return;
         }
         if (window.Chosen != null)
         {
-            model.Skip("state after the play", PickApart);
+            model.Skip("state after the play", SkipReason.PickApart);
             return;
         }
         if (sim.AimFor(window.Target) is not { } aim || !sim.PlayByTarget.TryGetValue(aim, out var play))
         {
-            model.Skip("state after the play", "no simulated play for its target");
+            model.Skip("state after the play", SkipReason.NoSimulatedPlayForTarget);
             return;
         }
         // Teammates' hands included (decision #25: the check uses everything that isn't a roll), and the play as you picked inside it (decision #438).
         SimEngine.ApplyPlayTo((sim.FullStart ?? sim.Start).WithMadePicks(window.MadePicks), play, out var branches, out var truncated);
         if (truncated || branches.Count == 0)
         {
-            model.Skip("state after the play", "its search stopped at a cap");
+            model.Skip("state after the play", SkipReason.SearchStoppedAtCap);
             return;
         }
         // A branch it didn't follow (decision #92) is unknown both ways: what happened may be that branch, as the play showed `?`.
         if (branches.FirstOrDefault(branch => branch.Unmodelled != null) is { } unknown)
         {
-            model.Skip("state after the play", $"not modelled: {unknown.Unmodelled}");
+            model.Skip("state after the play", Unmodelled(unknown.Unmodelled!));
             return;
         }
         // A choice inside the play is yours (decision #167): where the prediction didn't follow each way of picking (decision #441: your hand's cards not
@@ -181,7 +174,7 @@ public sealed partial class ProcAudit
             && entries.OfType<CardExhaustedEntry>().Any(exhausted => !ReferenceEquals(exhausted.Card, window.Card)
                 && (CardEnergy.WhenExhausted(exhausted.Card) > 0 && !waysFollowed || SimAdapter.PlaysItself(exhausted.Card))))
         {
-            model.Skip("state after the play", "your pick inside the play exhausted a card that acts when exhausted");
+            model.Skip("state after the play", SkipReason.PickExhaustedActingCard);
             return;
         }
         var after = window.After;

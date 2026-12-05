@@ -41,25 +41,26 @@ public sealed record CheckDone(string Audit, int Turn, bool Matched, string? Det
 
 /// <summary>
 /// An audit left a check (or part of one) undone, with why (decision #92: a skipped check is a gap, not a pass). A whole forecast
-/// skipped posts only this; a partial skip (a teammate's part) posts this and the CheckDone that follows. Its group comes from its
-/// reason (decision #577, <see cref="SkipGroups"/>): a gap makes its turn not fully checked; an expected one (nothing to check: the
+/// skipped posts only this; a partial skip (a teammate's part) posts this and the CheckDone that follows. Its group is its reason's
+/// (decisions #577, #578: a <see cref="SkipReason"/>): a gap makes its turn not fully checked; an expected one (nothing to check: the
 /// fight ended) and a held one (the enemy turn's check holds it) don't. Every skip is counted with its reason either way.
 /// </summary>
-public sealed record CheckSkipped(string Audit, int Turn, string Reason, string? Detail) : DevEvent
+public sealed record CheckSkipped(string Audit, int Turn, [property: System.Text.Json.Serialization.JsonIgnore] SkipReason Why, string? Detail) : DevEvent
 {
-    private readonly SkipGroups.Sorted _sorted = SkipGroups.Of(Reason);
+    /// <summary>What it's counted under (the stream's "reason", as before decision #578).</summary>
+    public string Reason => Why.Text;
 
     /// <summary>"gap", "expected" or "held" (the dashboard reads it).</summary>
-    public string Group => SkipGroups.Name(_sorted.Group);
+    public string Group => SkipGroups.Name(Why.Group);
 
     /// <summary>For a gap, its TRACKER item; for a held skip, the audit that holds it; for an expected one, why there's nothing to check.</summary>
-    public string Item => _sorted.Item;
+    public string Item => Why.Item;
 
     /// <summary>Nothing to check (kept in the stream for files and pages from before decision #577).</summary>
-    public bool Expected => _sorted.Group == SkipGroup.Expected;
+    public bool Expected => Why.Group == SkipGroup.Expected;
 
     /// <summary>The reason's group.</summary>
-    internal SkipGroup Sorted => _sorted.Group;
+    internal SkipGroup Sorted => Why.Group;
 }
 
 /// <summary>
@@ -120,7 +121,7 @@ public static class Audits
     public static void Done(string audit, bool matched, string? detail) => DevEvents.Post(new CheckDone(audit, Turn: 0, matched, detail));
 
     /// <summary>A check outside the turns' audits was left undone: say why (no names or amounts in the reason, so it adds up).</summary>
-    public static void Skipped(string audit, string reason, string? detail = null) => DevEvents.Post(new CheckSkipped(audit, Turn: 0, reason, detail));
+    public static void Skipped(string audit, SkipReason why, string? detail = null) => DevEvents.Post(new CheckSkipped(audit, Turn: 0, why, detail));
 }
 
 /// <summary>

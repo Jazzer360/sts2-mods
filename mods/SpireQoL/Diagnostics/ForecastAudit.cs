@@ -8,6 +8,7 @@ using SpireQoL.Sim;
 using Sts2Mods.Core.Features;
 using Sts2Mods.Core.Game;
 using Sts2Mods.Core.Ui;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -122,7 +123,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (frozen is { } forecast) Compare(forecast, history, _frozenAt, me, youDied);
         else
         {
-            Skip("the forecast had no result by the enemy turn");
+            Skip(SkipReason.ForecastNoResult);
             _frozenPending?.Job.Cancel();
         }
         // The projection is held to the moves the game rolls for your new turn, which it does only once its side's BeforeSideTurnStart is over
@@ -163,19 +164,19 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // Its search had the whole enemy turn; one still on its way now gets the audit's own wait (SimWait), then counts as not checked.
         if (!SimWait.Ready(job, ownBudget: true))
         {
-            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: its search was still on its way as your next turn started");
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionStillOnItsWay);
             return;
         }
         if (job.Ready.IsFaulted || job.Projected is not { } projection)
         {
-            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: its search failed");
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionFailed);
             ModEntry.Log.Warn($"[audit] [intent] the projection's search failed: {job.Ready.Exception?.GetBaseException().Message}");
             return;
         }
         var projected = (Projection: projection, Ids: ids);
         if (history.Entries.Skip(_frozenAt).Any(entry => entry is CardPlayStartedEntry))
         {
-            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: a card was played after your turn ended");
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionCardPlayedAfter);
             return;
         }
         // An enemy died since (your Thorns, its poison): a projection works out no one's death (decision #308), so what a death sets off isn't in it.
@@ -183,7 +184,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (projected.Ids.Keys.Count(creature => creature.IsAlive) < _aliveAtFreeze
             || history.Entries.Skip(_frozenAt).OfType<DamageReceivedEntry>().Any(hit => hit.Result.WasTargetKilled && projected.Ids.ContainsKey(hit.Receiver)))
         {
-            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: an enemy died, which a projection doesn't work out");
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionEnemyDied);
             return;
         }
         var targets = combat.PlayerCreatures.ToList();
@@ -196,13 +197,13 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             // one's block (decision #308), so it can't say whether the stun comes.
             if (creature.IsStunned)
             {
-                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: the move rolled isn't one the forecast gave (a stun, a move set)", name);
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionMoveNotGiven, name);
                 continue;
             }
             // Its roll asked what the projection couldn't tell (decision #411): the forecast showed none, so there's nothing to hold the game's to.
             if (projected.Projection.UnknownRolls.Contains(id))
             {
-                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: the roll asks what the projection doesn't follow", name);
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionRollUnfollowed, name);
                 continue;
             }
             // The moves it rolled from the enemy's rules on the projected state (decision #309): the game's roll must be one of them.
@@ -217,12 +218,12 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             }
             if (projected.Projection.Of(turn: 0, id, move.Id) is not { } hits)
             {
-                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: the move rolled isn't one the forecast gave (a stun, a move set)", name);
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionMoveNotGiven, name);
                 continue;
             }
             if (hits.AtYourTurnStart is not { } predicted)
             {
-                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: " + (hits.Unknown ?? "not projected"), name);
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, hits.Unknown is { } unknown ? SkipReason.ProjectionUnknown.With(unknown) : SkipReason.ProjectionNotProjected, name);
                 continue;
             }
             var shown = new List<int>();
@@ -354,7 +355,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private readonly HashSet<MegaCrit.Sts2.Core.Models.RelicModel> _bonusFlashed = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>What the frozen forecast said of each watched relic's bonus (paid in every branch, in some), or why it can't say; held as your next turn's play starts.</summary>
-    private List<(MegaCrit.Sts2.Core.Models.RelicModel Relic, bool Every, bool Some, string? NotChecked)>? _bonusDue;
+    private List<(MegaCrit.Sts2.Core.Models.RelicModel Relic, bool Every, bool Some, SkipReason? NotChecked)>? _bonusDue;
 
     private void OnBonusFlashed(MegaCrit.Sts2.Core.Models.RelicModel relic, IEnumerable<MegaCrit.Sts2.Core.Entities.Creatures.Creature> _) => _bonusFlashed.Add(relic);
 
@@ -386,9 +387,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         foreach (var relic in _bonusRelics)
         {
             var name = relic.GetType().Name;
-            string? notChecked = forecast == null ? "the forecast had no result by the enemy turn"
-                : forecast.Outcome.Truncated ? "the forecast's search stopped at a cap"
-                : forecast.Outcome.AnyUnmodelled ? "the forecast met something not modelled"
+            SkipReason? notChecked = forecast == null ? SkipReason.ForecastNoResult
+                : forecast.Outcome.Truncated ? SkipReason.ForecastStoppedAtCap
+                : forecast.Outcome.AnyUnmodelled ? SkipReason.ForecastMetUnmodelled
                 : null;
             _bonusDue.Add((relic, forecast?.Outcome.PaidInEvery(name, owner: null) == true, forecast?.Outcome.PaidInSome(name, owner: null) == true, notChecked));
         }
@@ -400,12 +401,13 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// </summary>
     private void CheckBonuses()
     {
+        const string BonusCheck = "next turn's bonus";
         foreach (var (relic, every, some, notChecked) in _bonusDue ?? new())
         {
             var name = relic.GetType().Name;
-            if (notChecked != null) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, "next turn's bonus: " + notChecked, name)); continue; }
+            if (notChecked != null) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, notChecked.Under(BonusCheck), name)); continue; }
             var flashed = _bonusFlashed.Contains(relic);
-            if (some && !every) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, "next turn's bonus: paid in some outcomes only", name)); continue; }
+            if (some && !every) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, SkipReason.PaidInSomeOutcomes.Under(BonusCheck), name)); continue; }
             var matched = every == flashed;
             var details = $"{name}: the forecast at your turn {_frozenTurn}'s end had it {(every ? "paid" : "not paid")} as your next turn starts; it {(flashed ? "flashed" : "didn't flash")}";
             ModEntry.Log.Detail($"[audit] [bonus] {details}{(matched ? ", matched" : "")}");
@@ -418,9 +420,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     }
 
     /// <summary>A turn (or part of one) not checked: counted for the combat summary, and in the session's counts (decision #108).</summary>
-    private void Skip(string reason, int? turn = null)
+    private void Skip(SkipReason reason, int? turn = null)
     {
-        CountIn(Skips, reason);
+        CountIn(Skips, reason.Text);
         Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, turn ?? _frozenTurn, reason, Detail: null));
     }
 
@@ -469,7 +471,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         else if (_wasPlayerTurn && _last == null)
         {
             // The board changed on your turn's last frame and its forecast had no result yet (decision #104): nothing to hold.
-            Skip("the forecast was still on its way as the turn ended", _lastTurn);
+            Skip(SkipReason.ForecastOnItsWay, _lastTurn);
         }
         else if (_wasPlayerTurn && _last != null)
         {
@@ -494,7 +496,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             WatchBonuses(me);
             // The Intent Forecast's projection from the same board (decision #304), checked as your next turn starts.
             // Its start is read here, on the game's thread; the search runs on a worker through the enemy turn (decision #107).
-            if (_projectionDue) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, "projection: the game never rolled the moves for the turn it was checked on");
+            if (_projectionDue) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionNeverRolled);
             DropProjection();
             if (Sts2State.Combat is { } combat && SimAdapter.ProjectionStart(me, combat, _last.FullState, _last.Ids) is { } input)
             {
@@ -549,7 +551,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (endOfTurn.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && cardPlayStartedEntry.CardPlay.Card.Owner == mate))
             {
                 line += " (auto-played a card: not checked)";
-                Skip("a teammate auto-played a card at end of turn");
+                Skip(SkipReason.TeammateAutoPlayed);
                 continue;
             }
             if (actual > max || actual < min) issues.Add($"teammate {name} HP lost: forecast {(min == max ? $"{max}" : $"{min}-{max}")}, actual {actual}");
@@ -606,7 +608,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (mates.Count > 0 && endOfTurn.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && mates.Contains(cardPlayStartedEntry.CardPlay.Card.Owner)))
         {
             ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (a teammate's Stampede or Simpleton played a card at end of turn from a hand the forecast couldn't read)");
-            Skip("a teammate's end-of-turn pick from a hand not read");
+            Skip(SkipReason.TeammatePickUnread);
             return;
         }
 
@@ -621,7 +623,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 return;
             }
             ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (no enemy turn followed: an extra turn)");
-            Skip("an extra turn (no enemy turn to compare)");
+            Skip(SkipReason.ExtraTurn);
             return;
         }
         // The enemies acted, where every branch had an extra turn coming: what was shown said they wouldn't (Incoming Damage showed only +1 turn).
@@ -633,7 +635,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 return;
             }
             ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (an extra turn forecast where something wasn't modelled, and the enemies acted)");
-            Skip("an extra turn forecast, and the enemies acted (not modelled)");
+            Skip(SkipReason.ExtraTurnEnemiesActed);
             return;
         }
         // Some branches had one: the enemies acted, so only the others are what happened.
@@ -675,7 +677,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             else if (narrowed == null)
             {
                 ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (you auto-played {auto.CardPlay.Card.GetType().Name} at end of turn, which no branch did); {Predicted()}");
-                Skip("an end-of-turn auto-play no branch made (another source)");
+                Skip(SkipReason.TurnEndAutoPlayNoBranch);
                 return;
             }
             else if (narrowed.Outcome.Branches.Any(branch => branch.AutoPlaysUnknown))
@@ -684,7 +686,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 var last = narrowed.Outcome.Branches.First(branch => branch.AutoPlaysUnknown).AutoPicks.LastOrDefault();
                 var changer = autoPlays.FirstOrDefault(cardPlayStartedEntry => last != null && hand != null && hand.TryGetValue(SimAdapter.HandId(cardPlayStartedEntry.CardPlay.Card), out var picked) && picked == last.Card)?.CardPlay.Card ?? auto.CardPlay.Card;
                 ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (you auto-played {changer.GetType().Name} at end of turn, which changed your hand); {Predicted()}");
-                Skip("an end-of-turn auto-play that changed your hand");
+                Skip(SkipReason.TurnEndAutoPlayChangedHand);
                 return;
             }
             else
@@ -698,7 +700,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (forecast.Outcome.AnyUnmodelled)
         {
             ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (a branch the forecast didn't model: {string.Join("; ", forecast.Outcome.UnmodelledReasons)}); HP lost {actualTaken} (predicted {(forecast.TakenMin == forecast.Taken ? $"{forecast.Taken}" : $"{forecast.TakenMin}-{forecast.Taken}")})");
-            Skip("a branch the forecast didn't model");
+            Skip(SkipReason.ForecastBranchNotModelled);
             return;
         }
         // The search stopped at its memory cap (decision #107): it showed ? for your damage and promised nothing past what was
@@ -706,7 +708,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (forecast.Outcome.Truncated)
         {
             ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (the forecast's search stopped at its memory cap); HP lost {actualTaken}");
-            Skip("the forecast's search stopped at its memory cap");
+            Skip(SkipReason.ForecastMemoryCap);
             return;
         }
 

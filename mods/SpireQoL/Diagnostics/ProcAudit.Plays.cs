@@ -13,6 +13,7 @@ using MegaCrit.Sts2.Core.GameActions;
 using Sts2Mods.Core.Game;
 using Sts2Mods.Core.Ui;
 using MegaCrit.Sts2.Core.Models.Cards;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
@@ -37,7 +38,7 @@ public sealed partial class ProcAudit
         public int Shuffles;
         public SimState? After;
         public Dictionary<Creature, int>? AfterIds;
-        public string? AfterSkipped;
+        public SkipReason? AfterSkipped;
         public bool FightEnded;
         /// <summary>Waiting for your choice (Burning Pact's pick): other players' actions can run meanwhile.</summary>
         public bool Paused;
@@ -71,7 +72,7 @@ public sealed partial class ProcAudit
         public long Lag = -1;
         public string? StaleBecause;
         public List<string>? ShownDiff;
-        public string? ShownSkip;
+        public SkipReason? ShownSkip;
         /// <summary>The cards each choice inside the play took, in order (CardSelectCmd.LogChoice: decision #438).</summary>
         public readonly List<List<CardModel>> Picks = new();
         /// <summary>Your turn's end inside the play's action (Void Form: decision #569): what it does isn't the play's.</summary>
@@ -306,7 +307,7 @@ public sealed partial class ProcAudit
                     {
                         // Couldn't be rebuilt: the tabs it last showed in hand, unless a play finished since.
                         _fromHand++;
-                        rec.ShownSkip = "no prediction as the play began";
+                        rec.ShownSkip = SkipReason.ShownNoPrediction;
                         rec.Predicted = _ctx.Decor.LastInHand.TryGetValue(card, out var tabs) ? tabs.ToList() : null;
                         rec.Prediction = _ctx.Predictions.LastPredictions.TryGetValue(card, out var prediction) ? prediction : null;
                         rec.Lag = _ctx.Decor.LastSeenFrame.TryGetValue(card, out var seen) ? _ctx.Decor.Frame - seen : -1;
@@ -366,14 +367,6 @@ public sealed partial class ProcAudit
         action.BeforePausedForPlayerChoice -= OnActionPaused;
     }
 
-    // Why the state after a play wasn't captured: the play ended the fight, or your turn (Void Form: PlayerCmd.EndTurn lets the end
-    // of the turn run, Chains of Binding clearing Bound, before its state is read). Nothing to check (decisions #108, #577: Telemetry.SkipGroups).
-    private const string FightEndedSkip = CheckSkip.FightEnded;
-    private const string TurnEndedSkip = CheckSkip.TurnEnded;
-
-    // A power change nothing but the play's simulation could explain, with no finished outcome at the target it was played at (decision #479).
-    private const string NoOutcomeSkip = "the play has no finished outcome at its target to explain it";
-
     private void OnActionFinished(GameAction action)
     {
         using var timing = OverlayHost.TimeHook("proc-audit");
@@ -402,7 +395,7 @@ public sealed partial class ProcAudit
             {
                 // The play ended your turn (decision #126: the enemies' side already; #569: the turn's end ran inside the play's action, Void Form's
                 // PlayerCmd.EndTurn): what the end of the turn did is in the state, not the play's.
-                rec.AfterSkipped = TurnEndedSkip;
+                rec.AfterSkipped = SkipReason.TurnEnded;
             }
             else if (me != null && combat != null)
             {
@@ -417,10 +410,10 @@ public sealed partial class ProcAudit
                 {
                     // The reason stays the same whatever the exception, so it adds up; the message goes to the log.
                     ModEntry.Log.Warn($"[audit] couldn't read the state after a play: {ex.Message}");
-                    rec.AfterSkipped = "couldn't read the state";
+                    rec.AfterSkipped = SkipReason.StateUnread;
                 }
             }
-            else if (ending) rec.AfterSkipped = FightEndedSkip;
+            else if (ending) rec.AfterSkipped = SkipReason.FightEnded;
             _finished.Enqueue(rec);
         }
         catch (Exception ex)
@@ -496,23 +489,23 @@ public sealed partial class ProcAudit
     /// difference is a tab drawn stale (a cache keyed on too little, a frame that didn't refresh), which checking only the
     /// outcome can't see. Returns the differences, or why the check was skipped.
     /// </summary>
-    private (List<string>? Diff, string? Skip) ShownCheck(CardModel card, List<TabSpec> now, CardPrediction nowPrediction)
+    private (List<string>? Diff, SkipReason? Skip) ShownCheck(CardModel card, List<TabSpec> now, CardPrediction nowPrediction)
     {
         if (!_ctx.Predictions.LastTabs.TryGetValue(card, out var last) || !_ctx.Predictions.LastPredictions.TryGetValue(card, out var shownPrediction))
-            return (null, "none recorded in hand");
+            return (null, SkipReason.ShownNoneRecorded);
         // Drawn on the last frame the card was in hand: not held from an earlier board while its simulation ran (decision #105), nor
         // from a frame the feature skipped.
-        if (!_ctx.Decor.LastSeenFrame.TryGetValue(card, out var seenAt) || last.Frame != seenAt) return (null, "held from an earlier board, or not drawn on its last frame in hand");
+        if (!_ctx.Decor.LastSeenFrame.TryGetValue(card, out var seenAt) || last.Frame != seenAt) return (null, SkipReason.ShownHeld);
         var shown = last.Tabs;
         if (shownPrediction.SimPending || shownPrediction.SimIncomplete || nowPrediction.SimPending || nowPrediction.SimIncomplete)
-            return (null, "a simulation not finished in time, or stopped at a cap");
+            return (null, SkipReason.ShownNotFinished);
         if (_history == null || !_ctx.Decor.LastSeenFrame.TryGetValue(card, out var frame) || !_countAtFrame.TryGetValue(frame, out var drawnAt))
-            return (null, "no history position for them");
+            return (null, SkipReason.ShownNoHistoryPosition);
         var hist = _history.Entries.ToList();
         for (var entryIndex = Math.Max(0, drawnAt); entryIndex < hist.Count; entryIndex++)
         {
             if (hist[entryIndex] is CardPlayStartedEntry own && ReferenceEquals(own.CardPlay.Card, card)) continue;
-            return (null, "the board changed since they were drawn");
+            return (null, SkipReason.ShownBoardChanged);
         }
         var before = shown.GroupBy(tab => tab.Key).ToDictionary(sameKey => sameKey.Key, sameKey => Look(sameKey.First()));
         var atPlay = now.GroupBy(tab => tab.Key).ToDictionary(sameKey => sameKey.Key, sameKey => Look(sameKey.First()));
@@ -684,11 +677,11 @@ public sealed partial class ProcAudit
         // A pick of yours among the prediction's branches (decision #437): held to the play as you picked (decision #438), its prediction made again with
         // the cards the game shows each choice took, so a proc only some way of picking sets off is held to whether yours did.
         var madePicks = PickedCards(rec.Picks, prediction?.Sim?.Ids);
-        string? picksUnread = null;
+        SkipReason? picksUnread = null;
         if (prediction is { HasPicks: true })
         {
-            if (madePicks.Count == 0) picksUnread = "a pick of yours among its branches, and the game showed no card picked";
-            else if (!captured || prediction.AsPicked?.Invoke(madePicks) is not { } asPicked) picksUnread = "a pick of yours among its branches, and its prediction couldn't be made again as you picked";
+            if (madePicks.Count == 0) picksUnread = SkipReason.PicksNoCardShown;
+            else if (!captured || prediction.AsPicked?.Invoke(madePicks) is not { } asPicked) picksUnread = SkipReason.PicksNotMadeAgain;
             else (predicted, prediction) = (asPicked.Tabs, asPicked.Prediction);
         }
         var window = new Window
@@ -703,7 +696,7 @@ public sealed partial class ProcAudit
             PowersBefore = rec.PowersBefore, PowersAfter = rec.PowersAfter,
             FullBefore = rec.FullBefore, FullAfter = rec.FullAfter, BlowingBefore = rec.BlowingBefore, DeadAtFightEnd = rec.DeadAtFightEnd,
             StaleBecause = captured ? rec.StaleBecause : StaleBecause(hist, card, start, me),
-            ShownDiff = captured ? rec.ShownDiff : null, ShownSkip = captured ? rec.ShownSkip : "the play's start wasn't seen",
+            ShownDiff = captured ? rec.ShownDiff : null, ShownSkip = captured ? rec.ShownSkip : SkipReason.ShownStartUnseen,
             MadePicks = madePicks, PicksUnread = picksUnread,
         };
         Report(window, me, hist);

@@ -14,7 +14,7 @@ namespace SpireQoL.Telemetry;
 /// <list type="bullet">
 /// <item>mismatched: some check of the turn (its plays, or the enemy turn after it) didn't match;</item>
 /// <item>capped: some search for the turn's boards stopped at a cap;</item>
-/// <item>unchecked: some check was skipped for a gap (decision #92: SkipGroups), or the forecast was never checked though the fight went
+/// <item>unchecked: some check was skipped for a gap (decisions #92, #578: SkipReason), or the forecast was never checked though the fight went
 /// on. A skip with nothing to check (the fight ended) or one another check holds (what your turn's end pays, held by the enemy turn's
 /// check, which decides the turn) is counted with its reason but doesn't make the turn unchecked;</item>
 /// <item>clean: everything checked and matched (the fight's last turn has no enemy turn: its plays decide).</item>
@@ -37,9 +37,6 @@ public sealed class SessionStats
 
     /// <summary>A turn's why keeps this many of each (the first seen): a hover's worth.</summary>
     public const int MaxWhy = 8;
-
-    /// <summary>The reason a turn whose enemy turn came gets when no check of it said anything.</summary>
-    public const string NoCheckCameReason = "no check came for this turn's enemy turn";
 
     private sealed class TurnRecord
     {
@@ -289,7 +286,7 @@ public sealed class SessionStats
     {
         "mismatched" => turnRecord.Mismatches,
         "capped" => turnRecord.Caps,
-        "unchecked" => NoCheckCame(turnRecord, last) ? turnRecord.Gaps.Append(NoCheckCameReason).ToList() : turnRecord.Gaps,
+        "unchecked" => NoCheckCame(turnRecord, last) ? turnRecord.Gaps.Append(SkipReason.NoCheckCame.Text).ToList() : turnRecord.Gaps,
         _ => new List<string>(),
     };
 
@@ -332,7 +329,7 @@ public sealed class SessionStats
             if (NoCheckCame(rec, turn == last))
             {
                 _forecast.Skipped++;
-                Count(_forecast.SkipReasons, NoCheckCameReason);
+                Count(_forecast.SkipReasons, SkipReason.NoCheckCame.Text);
             }
             Tally(Classify(rec, turn == last));
         }
@@ -359,7 +356,7 @@ public sealed class SessionStats
                     if (NoCheckCame(rec, turn == last))
                     {
                         forecastSkipped++;
-                        Count(forecastSkipReasons, NoCheckCameReason);
+                        Count(forecastSkipReasons, SkipReason.NoCheckCame.Text);
                     }
                     switch (Classify(rec, turn == last))
                     {

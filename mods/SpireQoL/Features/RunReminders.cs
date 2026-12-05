@@ -17,6 +17,7 @@ using SpireQoL.Cards;
 using SpireQoL.Data;
 using Sts2Mods.Core.Game;
 using Sts2Mods.Core.Ui;
+using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Features;
 
@@ -207,7 +208,7 @@ public sealed partial class RunReminders
         if (window.Me.Creature.IsDead)
         {
             ModEntry.Log.Detail($"[audit] [reminders] {window.Option.TextKey}: the run ended, not checked ({state})");
-            Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, "event option: the run ended", window.Option.TextKey);
+            Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.EventRunEnded, window.Option.TextKey);
             return;
         }
         // Chosen before a worker had read it (decision #352: nothing was shown for it yet); the check waits for nothing on the game's thread.
@@ -215,7 +216,7 @@ public sealed partial class RunReminders
         if (window.Reading == null)
         {
             ModEntry.Log.Detail($"[audit] [reminders] {window.Option.TextKey}: chosen before its reading was ready, not checked ({state})");
-            Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, "event option: chosen before its reading was ready", window.Option.TextKey);
+            Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.EventOptionTooEarly, window.Option.TextKey);
             return;
         }
         var rule = (RelicModel relic) => ChoiceReminders.For(relic.GetType().Name)!;
