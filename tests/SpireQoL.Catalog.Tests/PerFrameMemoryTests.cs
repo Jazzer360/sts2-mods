@@ -99,4 +99,31 @@ public class PerFrameMemoryTests
         var perCall = BytesPerCall(() => settings.TabEnabled("proc:ThornsPower"));
         Assert.True(perCall == 0, $"{perCall} bytes a tab");
     }
+
+    [Fact]
+    public void APotionsAimIsReadWithoutGarbage()
+    {
+        // A dev review: while a potion was aimed (or its Drink selected) the preview read its aim every frame, and a lambda capturing the target made its
+        // closure on each read: 24 bytes a frame for Incoming Damage, the Death Skull and Play Preview each. Each aim, enemy, you and teammate, reads the
+        // same as the teammates' own order.
+        var gameFight = new GameFight(teammates: 2);
+        var enemy = gameFight.Combat.CreateCreature(MegaCrit.Sts2.Core.Models.ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Toadpole>().ToMutable(),
+            MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(enemy);
+        var ids = new Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> { [enemy] = 1 };
+        var teammates = SpireQoL.Sim.SimAdapter.Teammates(gameFight.Me, gameFight.Combat);
+        Assert.Equal(2, teammates.Count);
+        Assert.Equal(1, SpireQoL.Sim.SimAdapter.AimOf(enemy, gameFight.Me, gameFight.Combat, ids));
+        Assert.Equal(SpireQoL.Sim.Who.You, SpireQoL.Sim.SimAdapter.AimOf(gameFight.Me.Creature, gameFight.Me, gameFight.Combat, ids));
+        for (var i = 0; i < teammates.Count; i++)
+            Assert.Equal(SpireQoL.Sim.Who.Teammate(i), SpireQoL.Sim.SimAdapter.AimOf(teammates[i].Creature, gameFight.Me, gameFight.Combat, ids));
+        Assert.Equal(SpireQoL.Sim.Who.None, SpireQoL.Sim.SimAdapter.AimOf(target: null, gameFight.Me, gameFight.Combat, ids));
+        var last = teammates[^1].Creature;
+        var perCall = BytesPerCall(() =>
+        {
+            SpireQoL.Sim.SimAdapter.AimOf(enemy, gameFight.Me, gameFight.Combat, ids);
+            SpireQoL.Sim.SimAdapter.AimOf(last, gameFight.Me, gameFight.Combat, ids);
+        });
+        Assert.True(perCall == 0, $"{perCall} bytes a read");
+    }
 }

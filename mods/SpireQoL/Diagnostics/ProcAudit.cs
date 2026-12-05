@@ -159,7 +159,7 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         issue.StartsWith("no tab:", StringComparison.Ordinal) || issue.StartsWith("didn't fire:", StringComparison.Ordinal)
         || issue.StartsWith("block:", StringComparison.Ordinal) || issue.StartsWith("damage to enemies:", StringComparison.Ordinal)
         || issue.StartsWith("damage to you:", StringComparison.Ordinal) || issue.StartsWith("lethal:", StringComparison.Ordinal)
-        || SimTabSources.Any(issue.Contains);
+        || SimTabSources.Value.Any(issue.Contains);
 
     /// <summary>The aim the play took (its simulation key), when its simulations were complete and fully modelled; null otherwise.</summary>
     private static int? CheckedAim(Window window)
@@ -179,9 +179,13 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         return any!.Contains(model.GetType());
     }
 
-    /// <summary>Sources whose tabs come from the outcome simulator (missing while its run was pending).</summary>
-    private static readonly HashSet<string> SimTabSources =
-        SimModels.Names.Where(name => SimModels.Get(name) is { } model && (model.Tab != null || model.JudgedOnOutcome)).ToHashSet();
+    /// <summary>
+    /// Sources whose tabs come from the outcome simulator (missing while its run was pending): asked the first time a play is checked, never as
+    /// the class starts. A static initializer runs on the play check's first frame, on the main menu as the game starts, and asking the models
+    /// there waits for their read on the game's thread (a dev review: 1.4 s on one frame at launch).
+    /// </summary>
+    private static readonly Lazy<HashSet<string>> SimTabSources = new(() =>
+        SimModels.Names.Where(name => SimModels.Get(name) is { } model && (model.Tab != null || model.JudgedOnOutcome)).ToHashSet());
 
 
     /// <summary>Your relics and powers that react to an enemy dying or being hit.</summary>

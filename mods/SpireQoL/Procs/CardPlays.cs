@@ -91,15 +91,18 @@ public static class CardPlays
     /// <summary>
     /// While Decisions, Decisions asks you to pick a Skill from your hand (CardSelectCmd.FromHand: the hand in select mode, the card
     /// in your play pile), the pick is auto-played Repeat times for free (CardCmd.AutoPlay, each with its own replays). 0 when no such
-    /// choice is open.
+    /// choice is open. Asked every frame while any hand choice is open (the play check, each card's prediction): it looks through the play
+    /// pile by index, with no garbage (a dev review: LINQ there made 88 bytes on every frame of a choice).
     /// </summary>
     public static int ChoiceAutoPlays(Player me)
     {
         try
         {
-            if (NPlayerHand.Instance is not { IsInCardSelection: true }) return 0;
-            var source = me.PlayerCombatState?.PlayPile.Cards.OfType<DecisionsDecisions>().FirstOrDefault();
-            return source == null ? 0 : Math.Max(1, Sts2State.Var(source, "Repeat", fallback: 3));
+            if (NPlayerHand.Instance is not { IsInCardSelection: true } || me.PlayerCombatState is not { } combatState) return 0;
+            var played = combatState.PlayPile.Cards;
+            for (var i = 0; i < played.Count; i++)
+                if (played[i] is DecisionsDecisions source) return Math.Max(1, Sts2State.Var(source, "Repeat", fallback: 3));
+            return 0;
         }
         catch
         {

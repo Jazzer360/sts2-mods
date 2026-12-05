@@ -76,6 +76,14 @@ public class FrameCodeScanTests
             Method(typeof(Sts2State), nameof(Sts2State.Hand)),
             Method(typeof(Sts2State), nameof(Sts2State.HandNodes)),
             Method(typeof(MovableWidget), "Placement"),
+            // Every frame of a fight: whether a hand choice will auto-play its pick (the play check, each card's prediction), and the held card's or the
+            // selected potion's preview (Incoming Damage, the Death Skull and Play Preview each ask it).
+            Method(typeof(SpireQoL.Procs.CardPlays), nameof(SpireQoL.Procs.CardPlays.ChoiceAutoPlays)),
+            Method(typeof(PlayPreview), nameof(PlayPreview.Current)),
+            Method(typeof(PotionPreview), nameof(PotionPreview.Current)),
+            Method(typeof(PotionPreview), nameof(PotionPreview.Selected)),
+            Method(typeof(SpireQoL.Sim.SimAdapter), nameof(SpireQoL.Sim.SimAdapter.AimOf)),
+            Method(typeof(SpireQoL.Sim.SimAdapter), nameof(SpireQoL.Sim.SimAdapter.TeammateIndex)),
         };
     }
 
@@ -169,6 +177,98 @@ public class FrameCodeScanTests
                     && space.StartsWith("MegaCrit", StringComparison.Ordinal) && MakesGarbage(getter))
                     found.Add($"{NameOf(method)} ({getter.DeclaringType!.Name}.{getter.Name[4..]})");
         Assert.True(found.Count == 0, "A game getter that makes garbage, asked on every frame (ask it when what it reads changes, in a method of its own): " + string.Join(", ", found.Distinct()));
+    }
+
+    /// <summary>A method's identity across the ways reflection hands it out (a call's operand and GetMethods can be different objects).</summary>
+    private static (Module, int) Identity(MethodBase method) => (method.Module, method.MetadataToken);
+
+    /// <summary>
+    /// SimModels' members that ask the models (wait for their read while it's on its worker): read from its code, those that load its models (the
+    /// Models field) or call one that does.
+    /// </summary>
+    private static HashSet<(Module, int)> ModelAsks()
+    {
+        var simModels = typeof(SpireQoL.Sim.SimModels);
+        var models = simModels.GetField("Models", All) ?? throw new InvalidOperationException("SimModels.Models is gone: update the scan");
+        var methods = simModels.GetMethods(All).Cast<MethodBase>().ToList();
+        var asks = new HashSet<(Module, int)>();
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var method in methods)
+                if (!asks.Contains(Identity(method)) && (Code(method) ?? new()).Any(instruction =>
+                        instruction.operand is FieldInfo field && field.MetadataToken == models.MetadataToken && field.Module == models.Module
+                        || instruction.operand is MethodBase called && asks.Contains(Identity(called))))
+                    grew = asks.Add(Identity(method)) || grew;
+        }
+        return asks;
+    }
+
+    [Fact]
+    public void NoStaticInitializerWaitsForTheModels()
+    {
+        // A dev review: the play check's static initializer asked the models, so its first frame (the main menu, as the game starts) waited 1.4 s for
+        // their read on its worker. A class's static initializer runs where the class is first touched, often a frame: it asks the models lazily
+        // instead (a Lazy, a method), once a prediction has them. Followed through the mod's own code it calls and the static initializers of the
+        // classes whose statics it touches; a lambda it only makes isn't run (a Lazy's, a delegate kept for later), one passed to a method is.
+        var asks = ModelAsks();
+        Assert.NotEmpty(asks);
+        var reaches = new Dictionary<(Module, int), string?>();
+        string? Reach(MethodBase method, int depth)
+        {
+            var identity = Identity(method);
+            if (asks.Contains(identity)) return $"SimModels.{method.Name}";
+            if (method.Module != Mod.ManifestModule || depth > 12) return null;
+            if (reaches.TryGetValue(identity, out var known)) return known;
+            reaches[identity] = null; // a cycle reads as reaching nothing
+            var code = Code(method) ?? new();
+            string? found = null;
+            for (var position = 0; position < code.Count && found == null; position++)
+            {
+                var instruction = code[position];
+                var next = instruction.operand switch
+                {
+                    // A lambda made here and handed to a Lazy (or kept in a field) runs later; one handed to a method may run now.
+                    MethodBase lambda when instruction.opcode == OpCodes.Ldftn && !RunsLater(code, position) => lambda,
+                    MethodBase called when instruction.opcode != OpCodes.Ldftn && instruction.opcode != OpCodes.Ldvirtftn => called,
+                    FieldInfo { IsStatic: true, DeclaringType: { } owner } when owner != method.DeclaringType && owner.TypeInitializer is { } initializer => initializer,
+                    _ => null,
+                };
+                if (next != null && Reach(next, depth + 1) is { } path) found = $"{next.DeclaringType?.Name}.{next.Name} → {path}";
+            }
+            return reaches[identity] = found;
+        }
+        var found = new List<string>();
+        foreach (var type in Mod.GetTypes())
+            if (type.TypeInitializer is { } initializer && Reach(initializer, depth: 0) is { } path)
+                found.Add($"{type.FullName}: {path}");
+        Assert.True(found.Count == 0, "Static initializers that ask the models, so the frame that first touches their class waits for the models' read (ask them in a Lazy or a method instead): " + string.Join("; ", found));
+    }
+
+    /// <summary>
+    /// The delegate the lambda at <paramref name="at"/> makes is kept for later: handed to a Lazy's constructor, or stored in a field, before any call
+    /// takes it (the delegate's own constructor aside).
+    /// </summary>
+    private static bool RunsLater(List<HarmonyLib.CodeInstruction> code, int at)
+    {
+        for (var i = at + 1; i < code.Count && i <= at + 6; i++)
+        {
+            switch (code[i].operand)
+            {
+                case ConstructorInfo { DeclaringType: { } made } when typeof(Delegate).IsAssignableFrom(made):
+                    continue;
+                case ConstructorInfo { DeclaringType: { IsGenericType: true } made } when made.GetGenericTypeDefinition() == typeof(Lazy<>):
+                    return true;
+                // The compiler's cache of a lambda that captures nothing (<>9__...): the delegate goes on to what follows.
+                case FieldInfo { Name: var cache } when cache.StartsWith("<>", StringComparison.Ordinal):
+                    continue;
+                case FieldInfo when code[i].opcode == OpCodes.Stsfld || code[i].opcode == OpCodes.Stfld:
+                    return true;
+                case MethodBase:
+                    return false;
+            }
+        }
+        return false;
     }
 
     [Fact]

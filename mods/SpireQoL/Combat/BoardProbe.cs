@@ -124,9 +124,13 @@ internal static class BoardProbe
             hashCode.Add(Sts2State.TurnNumber);
             hashCode.Add(QolSettings.Revision);
             hashCode.Add(CombatManager.Instance?.History.Entries is ICollection<MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry> log ? log.Count : -1);
+            // What the read models keep is read only once they are: asking one before then waits for their read on the game's thread (a fight
+            // entered as the game starts). Until then every prediction is pending (SimWait.Models), and the probe changes as the read ends.
+            var modelsRead = Sim.SimModels.Loaded;
+            hashCode.Add(modelsRead);
             // Allies, then enemies: Creatures makes a list of both each read.
-            AddCreatures(ref hashCode, combat.Allies);
-            AddCreatures(ref hashCode, combat.Enemies);
+            AddCreatures(ref hashCode, combat.Allies, modelsRead);
+            AddCreatures(ref hashCode, combat.Enemies, modelsRead);
         }
         catch (Exception ex)
         {
@@ -144,7 +148,7 @@ internal static class BoardProbe
     /// <summary>A creature in the hash: a stand-in for its id in what a power read names (any value that's the same for the same creature).</summary>
     private static readonly Func<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int?> ProbeId = creature => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(creature);
 
-    private static void AddCreatures(ref HashCode hashCode, IReadOnlyList<MegaCrit.Sts2.Core.Entities.Creatures.Creature> creatures)
+    private static void AddCreatures(ref HashCode hashCode, IReadOnlyList<MegaCrit.Sts2.Core.Entities.Creatures.Creature> creatures, bool modelsRead)
     {
         for (var i = 0; i < creatures.Count; i++)
         {
@@ -162,6 +166,7 @@ internal static class BoardProbe
                 hashCode.Add(powers[j].GetType());
                 hashCode.Add(powers[j].Amount);
                 hashCode.Add(powers[j].DisplayAmount);
+                if (!modelsRead) continue;
                 var (name, amount, data) = Sim.SimReaders.Read(powers[j], powers[j].GetType().Name, ProbeId);
                 hashCode.Add(amount);
                 hashCode.Add(data);

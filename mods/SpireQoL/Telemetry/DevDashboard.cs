@@ -43,8 +43,8 @@ public static class DevDashboard
 
     /// <summary>
     /// The frame's key: what the mod reads. The board probe (it moves when anything a prediction reads does), a fight or not, the settings,
-    /// anything held, searches running, the game's screen and the control under the mouse (a hover changes what's shown; the mouse moving
-    /// over nothing doesn't). In the background (another window in front) the game runs at 30 fps and nobody is watching: never steady.
+    /// anything held, searches running, the game's screen, the control under the mouse and the enemy whose intent is under it (a hover changes
+    /// what's shown; the mouse moving over nothing doesn't). In the background (another window in front) the game runs at 30 fps and nobody is watching: never steady.
     /// </summary>
     private static int FrameKey()
     {
@@ -61,6 +61,10 @@ public static class DevDashboard
             hash.Add(screen == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(screen));
             var hovered = (Godot.Engine.GetMainLoop() as Godot.SceneTree)?.Root.GuiGetHoveredControl();
             hash.Add(hovered == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(hovered));
+            // The enemy whose intent is under the mouse (Intent Forecast's hover, by the intents' rect: no control of the game's changes as it
+            // starts, so a dev review counted reading the forecast for it as garbage on a steady frame).
+            var intentHovered = Sts2State.InCombat ? Features.IntentForecastFeature.HoveredIntentEnemy() : null;
+            hash.Add(intentHovered == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(intentHovered));
         }
         catch
         {

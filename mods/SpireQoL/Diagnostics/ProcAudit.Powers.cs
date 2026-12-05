@@ -97,7 +97,7 @@ public sealed partial class ProcAudit
     /// </summary>
     private static bool BaselineHasIt(Window window, string power, Creature enemy)
     {
-        if (!SimTabSources.Contains(power) || SimModels.Get(power) is not { JudgedOnOutcome: true } model || window.Prediction?.Sim is not { } sim
+        if (!SimTabSources.Value.Contains(power) || SimModels.Get(power) is not { JudgedOnOutcome: true } model || window.Prediction?.Sim is not { } sim
             || !sim.Ids.TryGetValue(enemy, out var id)) return false;
         try
         {

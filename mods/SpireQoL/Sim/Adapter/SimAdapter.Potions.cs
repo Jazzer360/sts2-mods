@@ -64,14 +64,17 @@ public static partial class SimAdapter
         potion.GetType().GetMethod("OnUse", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public) is { } onUse
         && onUse.DeclaringType != typeof(PotionModel);
 
-    /// <summary>The aim a creature is (an enemy's id, you, a teammate; Who.None for none or one the simulator doesn't name): a potion's target as the simulator keys it.</summary>
+    /// <summary>
+    /// The aim a creature is (an enemy's id, you, a teammate; Who.None for none or one the simulator doesn't name): a potion's target as the simulator keys it.
+    /// Asked every frame while a potion is aimed or its Drink selected (Play Preview): it makes nothing (a dev review: a lambda capturing the target made its
+    /// closure on every call, 24 bytes a frame for each feature showing the preview).
+    /// </summary>
     public static int AimOf(Creature? target, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids)
     {
         if (target == null) return Who.None;
         if (ReferenceEquals(target, me.Creature)) return Who.You;
         if (ids.TryGetValue(target, out var enemyId)) return enemyId;
-        var index = Teammates(me, combat).FindIndex(mate => ReferenceEquals(mate.Creature, target));
-        return index >= 0 ? Who.Teammate(index) : Who.None;
+        return TeammateIndex(target, me, combat) is var index and >= 0 ? Who.Teammate(index) : Who.None;
     }
 
     /// <summary>The creature an aim names (an enemy by its id, you, a teammate), or null.</summary>

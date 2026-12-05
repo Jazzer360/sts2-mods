@@ -16,6 +16,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Intent Forecast: Rolling Boulder no longer leaves the turns after your next turn's start at `?`; its hits on every enemy and its growth are followed, as its own code does them.
 - Intent Forecast: an enemy the coming enemy turn stuns on an HP threshold (a Terror Eel your poison tick takes to its Shriek) shows its later turns from the move its stun names (Terror), not the moves it would have made; the enemies' HP is followed through that enemy turn.
 - Update Notice: no longer placed on every frame while a run loads or plays (the main menu stays loaded under it), which made garbage on steady frames.
+- Launch: the main menu's first frames no longer wait for the mod to finish reading the game's code (a pause of more than a second as the game starts), and a fight entered before that reading ends doesn't wait for it either.
+- Fights: a hand choice inside a play (Glimmer's pick), and a potion aimed or its Drink selected, no longer make garbage on every frame.
 - Play audit: a play that ends your turn (Void Form) is no longer checked against what the turn's end does; a stun set off after the play (Shriek's at the enemy's own Poison tick) is no longer reported as the play's missing flash.
 - Play audit: a play whose outcome turns on how many cards you choose (Purity) is no longer reported for what follows your choice (Unceasing Top's draw once your hand empties).
 - Dodge and Roll, Glitterstream, Prolong, Toric Toughness and Ship in a Bottle: the predictions keep the block they give for your next turn, in the amount the game does (Dodge and Roll's and Toric Toughness's what their block came to, Glitterstream's through Dexterity and Frail, Prolong's your block as it plays).

@@ -1322,6 +1322,23 @@ public static partial class SimAdapter
     public static List<Player> Teammates(Player me, ICombatState combat) => combat.Players.Where(player => IsTeammate(player, me)).ToList();
 
     /// <summary>
+    /// The creature's place among <see cref="Teammates"/>, or -1: none of them. Read from the fight's allies by index, in the same order (the game's
+    /// Players is its player creatures, which are its allies that are players, each read making two lists), so asking makes nothing.
+    /// </summary>
+    internal static int TeammateIndex(Creature creature, Player me, ICombatState combat)
+    {
+        var allies = combat.Allies;
+        var index = 0;
+        for (var i = 0; i < allies.Count; i++)
+        {
+            if (allies[i].Player is not { } player || !IsTeammate(player, me)) continue;
+            if (ReferenceEquals(player.Creature, creature)) return index;
+            index++;
+        }
+        return -1;
+    }
+
+    /// <summary>
     /// A player's state for the simulator: block, powers, relics, hand, orbs, Osty. The same for you and
     /// for each teammate (multiplayer), so a teammate is modelled exactly like you.
     /// </summary>

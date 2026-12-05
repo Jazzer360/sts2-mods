@@ -385,8 +385,8 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
         return first != null ? Sts2State.Private(first, "_timeOffset", fallback: 0f) : 0f;
     }
 
-    /// <summary>The living enemy whose intent is under the mouse.</summary>
-    private static Creature? HoveredIntentEnemy()
+    /// <summary>The living enemy whose intent is under the mouse (dev mode's steady watch keys its frames by it too: DevDashboard.FrameKey).</summary>
+    internal static Creature? HoveredIntentEnemy()
     {
         if (NCombatRoom.Instance is not { } room) return null;
         var mouse = room.GetViewport().GetMousePosition();
