@@ -92,6 +92,11 @@ public sealed class CardPrediction
     public IReadOnlyDictionary<int, IReadOnlyCollection<Type>>? FiresEveryByAim { get; set; }
     public IReadOnlyDictionary<int, IReadOnlyCollection<Type>>? FiresAnyByAim { get; set; }
     /// <summary>
+    /// Per aim: the sources judged on how the turn ends that every outcome sets off, but not by the time the play ends in every one (decision #570:
+    /// a stun at the enemy's own turn start): the play check doesn't hold the play to their flash, and counts why.
+    /// </summary>
+    public IReadOnlyDictionary<int, IReadOnlyCollection<Type>>? AfterThePlayByAim { get; set; }
+    /// <summary>
     /// The sources whose code flashes on a condition the reader doesn't read, which some outcome of the play reached (an unknown flash: may or may
     /// not): the play check doesn't hold them to a flash or its absence, and counts why.
     /// </summary>
@@ -166,7 +171,7 @@ public sealed class CardPrediction
         Card = Card, Plays = Plays, Energy = Energy, Stars = Stars, AutoPlayed = AutoPlayed,
         ChosenTransformsAtMost = ChosenTransformsAtMost + next.ChosenTransformsAtMost,
         Sim = next.Sim, Drawn = next.Drawn, OutcomeByAim = next.OutcomeByAim, DeathByAim = next.DeathByAim,
-        FiresEveryByAim = next.FiresEveryByAim, FiresAnyByAim = next.FiresAnyByAim, FlashUnknown = next.FlashUnknown.Count == 0 ? FlashUnknown : FlashUnknown.Count == 0 ? next.FlashUnknown : FlashUnknown.Union(next.FlashUnknown).ToList(),
+        FiresEveryByAim = next.FiresEveryByAim, FiresAnyByAim = next.FiresAnyByAim, AfterThePlayByAim = next.AfterThePlayByAim, FlashUnknown = next.FlashUnknown.Count == 0 ? FlashUnknown : FlashUnknown.Count == 0 ? next.FlashUnknown : FlashUnknown.Union(next.FlashUnknown).ToList(),
         RandomOutcome = RandomOutcome || next.RandomOutcome, SimPending = SimPending || next.SimPending, SimIncomplete = SimIncomplete || next.SimIncomplete,
         Unmodelled = Unmodelled.Concat(next.Unmodelled).Distinct().ToList(),
         Before = this,

@@ -14,6 +14,8 @@
     <Compile Include="..\..\mods\SpireQoL\Telemetry\**\*.cs" Exclude="..\..\mods\SpireQoL\Telemetry\SessionWatch.cs;..\..\mods\SpireQoL\Telemetry\DevDashboard.cs" LinkBase="Telemetry" />
     <!-- When the forecast audit checks a turn (decision #565): pure C#, so a fight's frames can be played through it. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\ForecastCheckTiming.cs" LinkBase="Diagnostics" />
+    <!-- Your turn's end inside a play's action (decision #569): pure C#, so a play's history can be played through it. -->
+    <Compile Include="..\..\mods\SpireQoL\Diagnostics\TurnEndInPlay.cs" LinkBase="Diagnostics" />
     <InternalsVisibleTo Include="SpireQoL.Sim.Tests" />
     <!-- The profiling tool (tools/SimProfile) runs the simulator as the tests do. -->
     <InternalsVisibleTo Include="SimProfile" />

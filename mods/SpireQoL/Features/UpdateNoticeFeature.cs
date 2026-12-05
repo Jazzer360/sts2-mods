@@ -25,6 +25,7 @@ public sealed class UpdateNoticeFeature : IFeature, IFrameFeature
     private static readonly Color UpToDate = new(0.75f, 0.75f, 0.72f, 0.8f);
     private static readonly Color TestBuild = new(0.95f, 0.7f, 0.45f);
     private static readonly Color Checking = new(0.75f, 0.75f, 0.72f, 0.55f);
+    private static readonly Color GearDimmed = new(0.85f, 0.85f, 0.85f, 0.85f);
 
     private bool _onMenu;
     private Task<GitHubReleases.Status?>? _check;
@@ -56,7 +57,10 @@ public sealed class UpdateNoticeFeature : IFeature, IFrameFeature
     public void OnFrame(OverlayHost host)
     {
         var menu = NGame.Instance?.MainMenu;
-        var onMenu = menu != null && GodotObject.IsInstanceValid(menu) && menu.IsVisibleInTree();
+        // Not once a run has begun: the menu stays in the tree while the run loads (the character select's Embark), and the notice placed
+        // there on every frame of it made garbage on frames where nothing changed (decision #177; a dev review's steady lines, 2026-12-04).
+        var onMenu = menu != null && GodotObject.IsInstanceValid(menu) && menu.IsVisibleInTree()
+                     && MegaCrit.Sts2.Core.Runs.RunManager.Instance is not { IsInProgress: true };
         if (onMenu && !_onMenu)
         {
             // Arrived at the main menu: ask once for this visit.
@@ -97,7 +101,9 @@ public sealed class UpdateNoticeFeature : IFeature, IFrameFeature
         var warning = _warning!;
 
         // While GitHub hasn't answered (the first visit to the menu), say so, so the notice doesn't seem to be missing.
-        label.Visible = _status != null || _check != null;
+        // Each property is set only when it changes: a node given a new size or place tells the game's listeners, which can allocate.
+        var labelVisible = _status != null || _check != null;
+        if (label.Visible != labelVisible) label.Visible = labelVisible;
         var (text, color) = _status is { } status ? (_statusText, IsTestBuild(status) ? TestBuild : status.Newer > 0 ? Behind : UpToDate)
             : _check != null ? (CheckingText, Checking) : ((string?)null, default(Color));
         if (text != null && !ReferenceEquals(text, _shownText))
@@ -110,15 +116,17 @@ public sealed class UpdateNoticeFeature : IFeature, IFrameFeature
             label.AddThemeColorOverride(GodotNames.Name("font_color"), color);
             _shownColor = color;
         }
-        gear.Visible = OpenSettings != null && Cards.GameIcons.Valid(gear.Texture);
-        gear.Modulate = gear.GetGlobalRect().HasPoint(gear.GetGlobalMousePosition()) ? Colors.White : new Color(0.85f, 0.85f, 0.85f, 0.85f);
+        var gearVisible = OpenSettings != null && Cards.GameIcons.Valid(gear.Texture);
+        if (gear.Visible != gearVisible) gear.Visible = gearVisible;
+        var modulate = gear.GetGlobalRect().HasPoint(gear.GetGlobalMousePosition()) ? Colors.White : GearDimmed;
+        if (gear.Modulate != modulate) gear.Modulate = modulate;
 
         // Just above the game's label, on the same side of the screen (it sits in a corner; beside it could run off the
         // edge), with the gear to the right of the notice (or alone while GitHub hasn't answered).
         var min = label.Visible ? label.GetMinimumSize() : Vector2.Zero;
-        label.Size = min;
+        if (label.Size != min) label.Size = min;
         var gearSize = gear.Visible ? Math.Max(24f, _fontSize * 1.6f) : 0f;
-        gear.Size = new Vector2(gearSize, gearSize);
+        if (gear.Size != new Vector2(gearSize, gearSize)) gear.Size = new Vector2(gearSize, gearSize);
         const float gap = 8;
         var height = Math.Max(min.Y, gearSize);
         var width = min.X + (label.Visible && gear.Visible ? gap : 0) + gearSize;
@@ -127,8 +135,10 @@ public sealed class UpdateNoticeFeature : IFeature, IFrameFeature
         var rightSide = rect.GetCenter().X > screen.X / 2;
         var left = rightSide ? warning.Size.X - width : 0;
         var top = -height - 2;
-        label.Position = new Vector2(left, top + (height - min.Y) / 2);
-        gear.Position = new Vector2(left + width - gearSize, top + (height - gearSize) / 2);
+        var labelPosition = new Vector2(left, top + (height - min.Y) / 2);
+        if (label.Position != labelPosition) label.Position = labelPosition;
+        var gearPosition = new Vector2(left + width - gearSize, top + (height - gearSize) / 2);
+        if (gear.Position != gearPosition) gear.Position = gearPosition;
         if (!_logged)
         {
             _logged = true;

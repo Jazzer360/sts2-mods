@@ -208,6 +208,11 @@ public sealed class SimOutcome
     public HashSet<int> KilledByPlayInAll = new();
     /// <summary>The play breaks some enemy's block in every branch (Hand Drill).</summary>
     public bool PlayBreaksBlockInAll;
+    /// <summary>
+    /// Enemies stunned this turn as the play ends, in every branch (the play's own stun or an earlier one; decision #570): a stun judged on how the
+    /// turn ends (StunnedInAll) that isn't here in every branch comes after the play in some (Shriek at its own poison tick).
+    /// </summary>
+    public HashSet<int> PlayStunnedInAll = new();
     /// <summary>Block gains during the play (each sets off Juggernaut): the most over branches.</summary>
     public int PlayBlockGainsMax;
 
@@ -508,6 +513,16 @@ public static partial class SimEngine
         if (complete && states.Count > 0)
             foreach (var id in aliveAtStart)
                 if (KilledInEvery(states, id)) killedInAll.Add(id);
+        // Enemies stunned as the play ends, in every branch.
+        var stunnedInAll = new HashSet<int>();
+        if (complete && states.Count > 0)
+            foreach (var enemy in states[0].Enemies)
+            {
+                var stunned = true;
+                foreach (var branch in states)
+                    if (branch.Enemy(enemy.Id) is not { StunnedThisTurn: true }) { stunned = false; break; }
+                if (stunned) stunnedInAll.Add(enemy.Id);
+            }
         // Some enemy's block broken by the play, in every branch (Hand Drill).
         var breaksBlock = complete;
         if (complete)
@@ -565,6 +580,7 @@ public static partial class SimEngine
             KilledByPlayInAll = killedInAll,
             PlayKillsInAll = killsInEvery,
             PlayBreaksBlockInAll = breaksBlock,
+            PlayStunnedInAll = stunnedInAll,
             PlayBlockGainsMax = gainsMax,
             PlayHpReachedMin = hpReached,
             PlayHpLossesMin = hpLosses,

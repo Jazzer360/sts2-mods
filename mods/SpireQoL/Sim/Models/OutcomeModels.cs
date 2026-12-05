@@ -19,8 +19,13 @@ internal static class OutcomeRules
     /// Stunned during your turn and alive when its turn comes, in every branch of an aim, when it isn't already without the play: a
     /// bonus. Null for anything but an enemy.
     /// </summary>
+    /// The play check holds the play to its source only where every outcome has the enemy stunned as the play ends (SimOutcome.PlayStunnedInAll,
+    /// decision #570): a stun the turn's end or the enemies' turn start sets off (Shriek at its own poison tick, the play's hit having taken it near
+    /// its threshold) comes after the play, where the play check can't see it.
     public static OutcomeRule? Stuns(SimOutcome now, int enemy) =>
-        Who.IsEnemy(enemy) && !now.StunnedInAll(enemy) ? new(Harmful: false, outcome => outcome.StunnedInAll(enemy)) : null;
+        Who.IsEnemy(enemy) && !now.StunnedInAll(enemy)
+            ? new(Harmful: false, outcome => outcome.StunnedInAll(enemy), HeldEvery: outcome => outcome.PlayStunnedInAll.Contains(enemy))
+            : null;
 }
 
 // Infested, Stock and Steam Eruption are read from their code (ReadModel, decision #276); Surprise too (decision #458: the Heist its Fat Gremlin

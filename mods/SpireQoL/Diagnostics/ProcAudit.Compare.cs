@@ -241,6 +241,12 @@ public sealed partial class ProcAudit
                 issues.Add($"didn't fire: {type.Name} (every outcome of this play sets it off)");
             }
         }
+        // ---- Tabbed sources every outcome sets off, but in some only after the play (decision #570: Shriek's stun at the enemy's own poison tick,
+        // its turn's start): what comes after the play isn't in its window. The forecast check holds the enemy turn the stun changes.
+        if (CheckedAim(window) is { } afterAim && window.Prediction?.AfterThePlayByAim?.TryGetValue(afterAim, out var afterThePlay) == true)
+            foreach (var type in afterThePlay!)
+                if (!flashed.Any(otherModel => otherModel.GetType() == type))
+                    modelLines.Skip("didn't fire", "set off after the play in some outcome (the turn's end or the enemies' turn start): the forecast check holds that turn", type.Name);
 
         // ---- Powers a play spends without flashing, so their tabs are checked against the amount: Stretch (block cards,
         // StretchPower.AfterCardPlayed), Vigor and Gigantification (attacks, AfterAttack). Cards the play auto-played (Lost

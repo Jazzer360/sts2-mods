@@ -74,7 +74,14 @@ public sealed partial class ProcAudit
         public string? ShownSkip;
         /// <summary>The cards each choice inside the play took, in order (CardSelectCmd.LogChoice: decision #438).</summary>
         public readonly List<List<CardModel>> Picks = new();
+        /// <summary>Your turn's end inside the play's action (Void Form: decision #569): what it does isn't the play's.</summary>
+        public required TurnEndInPlay TurnEnd;
     }
+
+    /// <summary>The game's turn end is running (TurnEndInPlay.Running), as the combat stands now.</summary>
+    private static bool TurnEndRunning() =>
+        TurnEndInPlay.Running(Sts2State.Combat is not { } combat || combat.CurrentSide == MegaCrit.Sts2.Core.Combat.CombatSide.Player,
+            CombatManager.Instance.EndingPlayerTurnPhaseOne, CombatManager.Instance.EndingPlayerTurnPhaseTwo);
 
     /// <summary>
     /// Harmony postfix on CardSelectCmd.LogChoice (observes only), which the game calls with the cards each choice took as it returns them: kept on the
@@ -280,7 +287,7 @@ public sealed partial class ProcAudit
             if (!_running.TryGetValue(action, out var rec))
             {
                 rec = new PlayRecord { Action = action, Target = play.Target, Before = CaptureBefore(), PowersBefore = PowerSnapshot(), FullBefore = PlaySnapshot.Take(play.Player),
-                    BlowingBefore = Blowing() };
+                    BlowingBefore = Blowing(), TurnEnd = new TurnEndInPlay(TurnEndRunning()) };
                 var card = play.NetCombatCard.ToCardModelOrNull();
                 if (card != null)
                 {
@@ -390,9 +397,11 @@ public sealed partial class ProcAudit
                 // Who it killed (the lethal and preview checks read it): the creatures are there, dead or not.
                 rec.DeadAtFightEnd = rec.Prediction?.Sim?.Ids.Keys.Where(creature => creature.IsDead).ToHashSet();
             }
-            if (!ending && me != null && combat != null && combat.CurrentSide != MegaCrit.Sts2.Core.Combat.CombatSide.Player)
+            if (!ending && me != null && combat != null
+                && rec.TurnEnd.StateIsTheTurnEnds(combat.CurrentSide == MegaCrit.Sts2.Core.Combat.CombatSide.Player, TurnEndRunning()))
             {
-                // The play ended your turn (decision #126): what the end of the turn did is in the state, not the play's.
+                // The play ended your turn (decision #126: the enemies' side already; #569: the turn's end ran inside the play's action, Void Form's
+                // PlayerCmd.EndTurn): what the end of the turn did is in the state, not the play's.
                 rec.AfterSkipped = TurnEndedSkip;
             }
             else if (me != null && combat != null)
@@ -435,7 +444,8 @@ public sealed partial class ProcAudit
         if (_history == null) return;
         var count = _history.Entries.Count();
         if (count < _attributed) _attributed = count; // cleared
-        if (_current != null)
+        // Not what your turn's end does inside the play's action (decision #569).
+        if (_current != null && count > _attributed && _current.TurnEnd.IsThePlays(TurnEndRunning()))
             for (var i = _attributed; i < count; i++) _current.Indices.Add(i);
         _attributed = count;
     }
@@ -452,7 +462,7 @@ public sealed partial class ProcAudit
         {
             if (_history == null || _current == null) return;
             HistoryChanged();
-            _current.Flashes.Add((_history.Entries.Count(), model));
+            if (_current.TurnEnd.IsThePlays(TurnEndRunning())) _current.Flashes.Add((_history.Entries.Count(), model));
         }
         catch (Exception ex)
         {

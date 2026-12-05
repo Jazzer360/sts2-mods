@@ -719,6 +719,9 @@ public sealed class CardPredictions
                     .Where(fired => at(fired.Value)[aimed.index]).Select(fired => _tabSourceModels[fired.Key].GetType()).Distinct().ToList());
             prediction.FiresEveryByAim = By(fired => fired.Every);
             prediction.FiresAnyByAim = By(fired => fired.Any);
+            prediction.AfterThePlayByAim = _cardTabs.AfterThePlay.Count == 0 ? null
+                : aims.Select((aim, index) => (aim, index)).ToDictionary(aimed => aimed.aim, aimed => (IReadOnlyCollection<Type>)_cardTabs.AfterThePlay
+                    .Where(after => after.Value[aimed.index]).Select(after => _tabSourceModels[after.Key].GetType()).Distinct().ToList());
             prediction.FlashUnknown = _cardTabs.FlashUnknown.Count == 0 ? Array.Empty<string>() : _cardTabs.FlashUnknown.ToList();
             var enemies = forecast.Ids.Values.Distinct().ToList();
             prediction.DeathByAim = aims.Select((aim, index) => (aim, index)).ToDictionary(aimed => aimed.aim,

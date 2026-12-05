@@ -1179,6 +1179,7 @@ public sealed class ReadModel : SimModel
         // Yours; or any player's whose death code gives each player on its side (Compost's energy for each living player): yours too.
         HookOutcome.KillsOne => owner == Who.You || Who.IsPlayer(owner) && RewardsItsSide ? Models.OutcomeRules.KillsOne : null,
         HookOutcome.ReactsToHpLoss => ReactsToHpLoss(now, owner),
+        // Held to its flash in the play only where every outcome's stun is the play's own (decision #570).
         HookOutcome.Stuns => NextMoveRule(start, now, owner) ?? Models.OutcomeRules.Stuns(now, owner),
         // Its own hit's: stunned when the turn's over, set off after the play (in its turn), so the play check isn't held to it.
         HookOutcome.StunsOnItsOwnHit => Models.OutcomeRules.Stuns(now, owner) is { } stuns ? stuns with { InPlay = false } : null,

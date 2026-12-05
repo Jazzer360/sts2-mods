@@ -69,6 +69,13 @@ public sealed class CardTabs
     /// <summary>The source classes the play reaches an unknown flash of (decision #202).</summary>
     public HashSet<string> FlashUnknown { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Per source class judged on how the turn ends (a stun): the aims at which every outcome sets it off, but not by the time the play ends in every
+    /// one (decision #570: Shriek's stun at the enemy's own poison tick, after the play). The play check counts it as not held to the play, with why
+    /// (CardPrediction.AfterThePlayByAim).
+    /// </summary>
+    public Dictionary<string, bool[]> AfterThePlay { get; } = new(StringComparer.Ordinal);
+
     /// <summary>For each tab, which of its aims give it (the aim marker), across every source sharing it.</summary>
     private readonly Dictionary<string, bool[]> _firesAt = new(StringComparer.Ordinal);
 
@@ -111,6 +118,7 @@ public sealed class CardTabs
         Tabs.Clear();
         FiresBy.Clear();
         FlashUnknown.Clear();
+        AfterThePlay.Clear();
         _firesAt.Clear();
     }
 
@@ -204,12 +212,20 @@ public sealed class CardTabs
         var firesAt = outcomes.Select(rule.SetOff).ToArray();
         // For the audits, per aim, as the play-log tabs are: a bonus in every outcome where it's set off, in some where some outcome sets it
         // off; a warning (set off in some outcome) in some only. Set off after the play (OutcomeRule.InPlay false): nothing for the play check
-        // to see flash. A bonus by chance is held to every outcome only where every one sets it up.
-        var every = rule.Harmful ? (rule.HeldEvery is { } held ? outcomes.Select(held).ToArray() : new bool[firesAt.Length])
+        // to see flash. A bonus by chance is held to every outcome only where every one sets it up. A bonus held to its source's own flash in the
+        // play (OutcomeRule.HeldEvery: a stun) is held where every outcome sets it off by the time the play ends; one set off after the play in
+        // some outcome (decision #570) isn't.
+        var every = rule.Harmful ? (rule.HeldEvery is { } heldHarm ? outcomes.Select(heldHarm).ToArray() : new bool[firesAt.Length])
+            : rule.HeldEvery is { } held ? outcomes.Select((outcome, index) => firesAt[index] && held(outcome)).ToArray()
             : byChance && rule.InBranch is { } setUp ? outcomes.Select(outcome => outcome.InEvery(setUp)).ToArray()
             : firesAt.ToArray();
         var any = outcomes.Select((outcome, index) => firesAt[index] || rule.InSome?.Invoke(outcome) == true).ToArray();
-        if (rule.InPlay) Merge(sourceClass, every, any);
+        if (rule.InPlay)
+        {
+            Merge(sourceClass, every, any);
+            if (!rule.Harmful && rule.HeldEvery != null)
+                AfterThePlayAt(sourceClass, firesAt.Select((fires, index) => fires && !every[index]).ToArray());
+        }
         if (!firesAt.Any(fires => fires)) return false;
         firesAt = FiresAt(key, firesAt);
         // A warning only some outcomes set off: its chance (decision #159), the likeliest aim's; a bonus some outcomes set up, where its row
@@ -282,6 +298,15 @@ public sealed class CardTabs
         if (FiresBy.TryGetValue(sourceClass, out var had) && had.Every.Length == every.Length)
             for (var i = 0; i < every.Length; i++) { every[i] |= had.Every[i]; any[i] |= had.Any[i]; }
         FiresBy[sourceClass] = (every, any);
+    }
+
+    /// <summary>The aims a source is set off after the play at (AfterThePlay), merged with an earlier source of the same class's (several enemies).</summary>
+    private void AfterThePlayAt(string sourceClass, bool[] after)
+    {
+        if (!after.Any(at => at)) return;
+        if (AfterThePlay.TryGetValue(sourceClass, out var had) && had.Length == after.Length)
+            for (var i = 0; i < after.Length; i++) after[i] |= had[i];
+        AfterThePlay[sourceClass] = after;
     }
 
     /// <summary>Which aims give a tab, merged with what earlier sources of the same tab gave.</summary>

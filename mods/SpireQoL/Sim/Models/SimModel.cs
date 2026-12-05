@@ -166,6 +166,8 @@ public sealed record SimEnchantment(string Name, int Amount)
 /// <param name="HeldEvery">
 /// For a warning the game shows as its source's own flash during the play (Red Skull's code flashes as it takes its Strength back): whether every
 /// outcome sets it off, so the play check holds the play to that flash. Null: a warning is held to no flash (it gives up what the game shows otherwise).
+/// For a bonus (decision #570): whether the outcome has it set off by the time the play ends (a stun the play's hit makes), where the rule's
+/// <see cref="SetOff"/> also counts what comes after it (a stun at the enemies' turn start); held where both are. Null: held where it's set off.
 /// </param>
 /// <param name="EndingNow">
 /// For a warning that tells each branch's change (<see cref="Change"/>) where ending the turn now doesn't keep the bonus in every outcome (decision
