@@ -302,6 +302,28 @@ public class DeathAddsTests
         Assert.Contains(0, outcome.KilledByPlayInAll);
     }
 
+    [Theory]
+    [InlineData(92, true)]
+    [InlineData(6, false)]
+    public void AGiantKilledInATwoPlayerFightByOstyOrYouComesBack(int hp, bool byOsty)
+    {
+        // Two 2.0.2 dev reports (20261128-040804-242898, -040826-48e8b3): a NullReferenceException in the simulations of Unleash (the Giant at 92) and
+        // Strike (at 6), each the play that would kill it, in a fight with a Regent, while the teammate's attack resolved. Their stack was lost (the
+        // rethrow replaced the worker's, kept since). Their board, as below, simulates without failing on that build and this one: the Giant comes back.
+        var state = Fight(Giant(hp));
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.SteamEruption, amount: 30).With(PowerId.Weak, amount: 1).With(PowerId.Vulnerable, amount: 1);
+        state.You.WithOsty(hp: 33);
+        state.You.OstyMaxHp = 65;
+        state.You.Powers = PowerSet.Empty.With(PowerId.Lethality, amount: 75).With(PowerId.Strength, amount: -2).With(PowerId.Friendship, amount: 1)
+            .With(PowerId.NecroMastery, amount: 1);
+        state.Teammates.Add(new SimPlayer { Hp = 50, MaxHp = 70 }.WithOsty(hp: 7));
+        var play = Strike(target: 0, damage: byOsty ? 102 : 10);
+        play.ByOsty = byOsty;
+        var branch = Assert.Single(SimEngine.Run(state, play).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.True(branch.Enemy(id: 0)!.Revived);
+    }
+
     [Fact]
     public void ARevivedGiantsPoisonIsGoneWithItsPower()
     {
