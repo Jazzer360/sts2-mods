@@ -104,14 +104,17 @@ public class EnemyMoveTests
     public void FabricatorsRandomBotsAreReadAsPicks()
     {
         // Fabricator's bots: RunRng.MonsterAi.NextItem of its defence set, then its aggro set, less _lastSpawned (decision #379), each with the Minion
-        // it then applies. Read as picks of the sets' monsters; after a play they add nothing (their HP is a roll: a reviewed gap), as before.
+        // it then applies. Read as picks of the sets' monsters; after a play a branch per pair of picks, a quarter each (decision #593: their HP a roll).
         var fight = new GameFight();
         var fabricator = Enemy<Fabricator>(fight, "FABRICATE_MOVE");
         var state = Read(fight, out var ids);
         var picks = state.Enemy(ids[fabricator])!.Move!.OfType<MovePickSpawnAction>().ToList();
         Assert.Equal(new[] { "Guardbot,Noisebot", "Stabbot,Zapbot" }, picks.Select(pick => string.Join(",", pick.Options.Select(option => option.Monster).Order(StringComparer.Ordinal))));
         Assert.All(picks, pick => Assert.Equal(("_lastSpawned", 1), (pick.Field, pick.AfterJoin[PowerId.Minion])));
-        Assert.Single(Assert.Single(SimEngine.Run(state).Branches).Enemies);
+        var branches = SimEngine.Run(state).Branches;
+        Assert.Equal(4, branches.Count);
+        Assert.All(branches, branch => Assert.Equal((0.25, 3, null), (branch.Weight, branch.Enemies.Count, branch.Unmodelled)));
+        Assert.Equal(4, branches.Select(branch => string.Join(",", branch.Enemies.Select(enemy => enemy.Monster))).Distinct().Count());
     }
 
     [Fact]
@@ -279,10 +282,6 @@ public class EnemyMoveTests
     /// <summary>Each move step the enemy turn can't build, and why it can't change a later hit this turn.</summary>
     private static readonly Dictionary<string, string> ReviewedGaps = new()
     {
-        ["Fabricator.FabricateMove: CreatureCmd.Add (a monster picked: the projection's only)"] = "its two bots, each a random one of a set (RunRng.MonsterAi.NextItem) other than the last it made: a branch per bot in the projection (decision #379); after a play its HP among several is a roll the enemy turn's one state doesn't branch on (TRACKER: summons in a move), and they make no move this turn",
-        ["Fabricator.FabricatingStrikeMove: CreatureCmd.Add (a monster picked: the projection's only)"] = "its bot after its attack, a random one of a set other than the last it made: a branch per bot in the projection (decision #379); after a play its HP is a roll (TRACKER: summons in a move), and it makes no move this turn",
-        ["Ovicopter.LayEggsMove: CreatureCmd.Add<ToughEgg> (an HP among several: the projection's only)"] = "three Tough Eggs, each while a slot is free (decision #592: a round of its counter loop each, the free slots asked as each runs), with the Minion it then applies and the Hatch its AfterAddedToRoom gives as the enemies' side's turn: they join in the projection; after a play each one's HP among several is a roll the enemy turn's one state doesn't branch on (TRACKER: summons in a move), and they make no move this turn",
-        ["TwoTailedRat.CallForBackup: CreatureCmd.Add<TwoTailedRat> (an HP among several: the projection's only)"] = "a rat while a slot is free, asked of the state as the step runs (decision #416): it joins in the projection, in the encounter's last free slot with a new rat's counters; after a play its HP among several is a roll the enemy turn's one state doesn't branch on (TRACKER: summons in a move), and it makes no move this turn",
         ["DecimillipedeSegment.ReattachMove: CreatureCmd.Heal (on a condition)"] = "its Reattach's DoReattach, read as the move's steps (decision #420): the dead segment healed by Reattach's amount while another segment lives (GetOtherSegments, which a play's kills change) as its turn ends, a move with no attack; its revival isn't followed (TRACKER: Adaptable and Reattach, a dead enemy kept)",
         ["MagiKnight.DampenMove: PowerCmd.Apply (on a condition)"] = "Dampen on a target without it: no damage hook (DampenPower only reacts to its applier's death)",
         ["TestSubject.RespawnMove: PowerCmd.Apply<NemesisPower> (on a condition)"] = "its own power on its second respawn: a move with no attack (Nemesis acts at the turn's end)",

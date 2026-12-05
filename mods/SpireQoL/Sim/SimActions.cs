@@ -317,7 +317,8 @@ public sealed record MoveStunAction : SimAction;
 /// A creature an enemy's move adds to the fight (CreatureCmd.Add&lt;T&gt;: Fogmog's Eye with Teeth, The Obscura's Parafright), read from its code
 /// as a death's are (SimSpawn: every HP it can start with, the powers its AfterAddedToRoom gives it). It joins as the step runs, after the
 /// enemies' turn has listed who acts (CombatManager.ExecuteEnemyTurn's Enemies.ToList()), so it makes no move this turn; it's in the fight for
-/// the rest of it (the later moves, the turn's end) and the forecast's later turns.
+/// the rest of it (the later moves, the turn's end) and the forecast's later turns. One with an HP among several (Two-Tailed Rat's rat, Ovicopter's
+/// eggs) joins with its HP a roll (SimEnemy.HpRolled, decision #593), after a play and in the projection alike.
 /// </summary>
 public sealed record MoveSpawnAction(SimSpawn Spawn) : SimAction
 {
@@ -326,13 +327,6 @@ public sealed record MoveSpawnAction(SimSpawn Spawn) : SimAction
     /// #379), its applier the summoner, once it has joined.
     /// </summary>
     public PowerSet AfterJoin { get; init; } = PowerSet.Empty;
-
-    /// <summary>
-    /// Followed in the projection only (Two-Tailed Rat's rat: an HP among several, a roll the enemy turn after a play doesn't branch on, and it makes no
-    /// move this turn): there it joins; after a play nothing joins, as before it was read.
-    /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    public bool ProjectionOnly { get; init; }
 }
 
 /// <summary>
@@ -350,8 +344,8 @@ public sealed record MoveSetHpAction(int Amount, IReadOnlyList<int> To, bool Cur
 {
     /// <summary>
     /// Every HP a roll sets, each as likely (decision #592: Tough Egg's hatch, RunRng.Niche.NextInt between its hatchling's least and most HP, the bounds read
-    /// from its code, never the roll), Amount the least; null when the amount is read. Followed in the projection only, which follows no one's HP: after a
-    /// play the HP isn't set (the enemy turn there doesn't branch on the roll; the move that sets it attacks no one).
+    /// from its code, never the roll), Amount the least; null when the amount is read. The creature's HP is a roll from there (SimEnemy.HpRolled, decision
+    /// #593): never branched on, what later reads or changes it unknown.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? Rolled { get; init; }

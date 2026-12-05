@@ -223,6 +223,11 @@ public static partial class SimEngine
             state.Unmodelled ??= $"a creature {state.Enemy(pending.Dead)!.Name}'s death adds was read with its {pending.Source.Name} at {readAt}, now {state.Enemy(pending.Dead)!.Powers[pending.Source]}";
             return new[] { state };
         }
+        // Creature.SetUniqueMonsterHpValue leaves out the max HP of every creature on its side: another of its class whose HP is a roll (decision #593)
+        // leaves which values are free unknown.
+        if (spawn.Hp.Count > 1 && spawn.Monster != null)
+            foreach (var enemy in state.Enemies)
+                if (enemy.Monster == spawn.Monster && HpRollRead(state, enemy, $"a {spawn.Name} joining takes an HP none on its side has")) return new[] { state };
         var raw = spawn.RawHp ?? spawn.Hp;
         var taken = spawn.UniqueFromEarlier ? state.Enemies.Where(enemy => enemy.AddedBy == pending.Dead).Select(enemy => enemy.Hp).ToHashSet() : null;
         var free = Enumerable.Range(0, spawn.Hp.Count).Where(index => taken?.Contains(raw[index]) != true).ToList();

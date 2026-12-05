@@ -151,7 +151,7 @@ public class ProjectedWeightTests
         var caller = Rat(id: 0);
         caller.Fields = caller.Fields.With(Calls, 0);
         var joining = new SimSpawn("Rat", new[] { 20, 21 }) { Monster = "Rat", Fields = NamedCounts.Empty.With(Calls, 0), NextMoveId = "A" };
-        caller.Move = new SimAction[] { new MoveSpawnAction(joining) { ProjectionOnly = true }, new MoveCounterOfEachAction("Rat", Calls, MostPlus: 1) };
+        caller.Move = new SimAction[] { new MoveSpawnAction(joining),new MoveCounterOfEachAction("Rat", Calls, MostPlus: 1) };
         var other = Rat(id: 1);
         other.Fields = other.Fields.With(Calls, 0);
         var rules = Rules(OnceItCalled);

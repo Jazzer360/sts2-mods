@@ -1218,6 +1218,8 @@ public static partial class SimEngine
         var hpBefore = enemy.Hp;
         if (toHp > 0)
         {
+            // An HP that's a roll (decision #593) isn't followed: what the damage leaves isn't known, where HP is followed.
+            if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it");
             if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp; // a projection follows no one's HP (decision #308) past its first enemy turn (#571)
             enemy.UnblockedInstances++; // UnblockedDamage is 0 when Hardened Shell stops it
         }
@@ -1285,6 +1287,7 @@ public static partial class SimEngine
         var toHp = amount - absorbed;
         if (toHp > 0)
         {
+            if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it"); // decision #593
             if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp;
             enemy.UnblockedInstances++;
         }
@@ -3327,8 +3330,8 @@ public static partial class SimEngine
                         // CreatureCmd.Stun of itself (Creature.StunInternal: nothing once it's dead): its next move is the stunned move.
                         case MoveStunAction when state.Enemy(id)!.Alive: Stun(state.MutableEnemy(id)!); break;
                         // CreatureCmd.Add of a creature its code names (decision #376): it joins now, after the turn's list of who acts.
-                        // One followed in the projection only (an HP among several, and no move this turn: Two-Tailed Rat's rat) joins nothing after a play.
-                        case MoveSpawnAction moveSpawnAction when !moveSpawnAction.ProjectionOnly || state.Forecasting: MoveSpawn(state, enemy, moveSpawnAction.Spawn, moveSpawnAction.AfterJoin); break;
+                        // One with an HP among several (Two-Tailed Rat's rat, Ovicopter's eggs) joins with its HP a roll (decision #593).
+                        case MoveSpawnAction moveSpawnAction: MoveSpawn(state, enemy, moveSpawnAction.Spawn, moveSpawnAction.AfterJoin); break;
                         // HP, deaths, escapes and powers taken away, read from its code (decision #417).
                         case MoveHealAction moveHealAction: foreach (var healed in moveHealAction.To) Heal(state, healed, moveHealAction.Amount); break;
                         case MoveSetHpAction moveSetHpAction: MoveSetHp(state, moveSetHpAction); break;
@@ -3339,16 +3342,13 @@ public static partial class SimEngine
                         case MoveRemovePowersAction moveRemovePowersAction: RemoveEveryPowerBut(state, moveRemovePowersAction); break;
                         // A number of their own set on every enemy of a class (decision #416: Call for Backup's count), for the projection's later rolls.
                         case MoveCounterOfEachAction moveCounterOfEachAction when state.Forecasting: MoveCounterOfEach(state, moveCounterOfEachAction); break;
-                        // A random pick of the creature it adds (decision #379) is a branch each before the turn (PickSpawns); one left here wasn't.
-                        // Outside a projection it adds nothing, as before it was read (a reviewed gap: the bot's HP is a roll the enemy turn's
-                        // one state doesn't branch on, and it makes no move this turn).
-                        case MovePickSpawnAction when state.Forecasting:
+                        // A random pick of the creature it adds (decision #379) is a branch each before the turn (PickSpawns), after a play too (decision
+                        // #593: its HP a roll as it joins); one left here wasn't.
+                        case MovePickSpawnAction:
                             state.Unmodelled ??= $"{enemy.Name}'s move adds a creature it picks at random on a test of its own, which the enemy turn doesn't branch on";
                             break;
                         // A property of its own its attack's damage reads (decision #337): only a projection has a later turn to read it.
                         case MoveStoreAction moveStoreAction when state.Forecasting: MoveStore(state, id, moveStoreAction); break;
-                        // A test guarding only what the projection follows (Call for Backup's free slot, decision #416) isn't asked after a play.
-                        case WhenAction projected when !state.Forecasting && projected.Then.All(then => then is MoveSpawnAction { ProjectionOnly: true }): break;
                         // A step on its own state (Bowlbug Rock's IsOffBalance: decision #271), asked of it as the step runs.
                         case WhenAction whenAction:
                             var holds = whenAction.AskedAtMoveStart && askedAtStart != null && askedAtStart.TryGetValue(whenAction, out var asked) ? asked
@@ -3402,15 +3402,14 @@ public static partial class SimEngine
     /// <summary>
     /// A creature an enemy's move adds (CreatureCmd.Add, decision #376): the next id, its HP, the powers its AfterAddedToRoom gives it (scaled for the
     /// players as PowerCmd.Apply scales a new one on an enemy), then Hook.AfterCreatureAddedToCombat's listeners, on the one state the enemy turn runs
-    /// on. An HP it could start with among several (a roll), or a listener that branches there, leaves the turn unknown from here: never a pick.
+    /// on. An HP it could start with among several (a roll) isn't branched on (decision #593): it joins with its HP a roll (SimEnemy.HpRolled), and what
+    /// later reads or changes that HP is unknown. A listener that branches there leaves the turn unknown from here: never a pick.
     /// </summary>
     private static void MoveSpawn(SimState state, SimEnemy summoner, SimSpawn spawn, PowerSet afterJoin)
     {
-        // A projection follows no one's HP (decision #379): a creature joining there with an HP among several joins with any of them.
-        if (spawn.Unread != null || spawn.Hp.Count == 0 || spawn.Hp.Count > 1 && !state.Forecasting)
+        if (spawn.Unread != null || spawn.Hp.Count == 0)
         {
-            state.Unmodelled ??= spawn.Hp.Count > 1 ? $"the HP of the {spawn.Name} {summoner.Name}'s move adds is a roll, which the enemy turn doesn't branch on"
-                : $"the creature {summoner.Name}'s move adds isn't read ({spawn.Unread ?? "no HP"})";
+            state.Unmodelled ??= $"the creature {summoner.Name}'s move adds isn't read ({spawn.Unread ?? "no HP"})";
             return;
         }
         var id = 0;
@@ -3419,7 +3418,7 @@ public static partial class SimEngine
         state.Enemies.Add(new SimEnemy
         {
             Id = id, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = spawn.Hp[0], Powers = SpawnPowers(state, spawn.Powers), AddedBy = summoner.Id,
-            InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = spawn.Hp[0], Spawns = spawn.Spawns,
+            InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = spawn.Hp[0], Spawns = spawn.Spawns, HpRolled = spawn.Hp.Count > 1,
         });
         foreach (var branch in AddedToCombat(state, id, spawn.JoinUnread))
             if (!ReferenceEquals(branch, state)) state.Unmodelled ??= $"a creature joining the fight in the enemy turn ({spawn.Name}) branches, which the enemy turn doesn't follow";
@@ -3447,7 +3446,7 @@ public static partial class SimEngine
             foreach (var branch in branches)
             {
                 // Each branch's way through this enemy's picks: its move with each pick made, its field after them, and the share of the chance.
-                var ways = new List<(List<SimAction> Move, NamedCounts Fields, double Chance)> { (new List<SimAction>(), branch.Enemies[index].Fields, 1.0) };
+                var ways = new List<(List<SimAction> Move, NamedCounts Fields, double Chance, int Picked)> { (new List<SimAction>(), branch.Enemies[index].Fields, 1.0, 0) };
                 foreach (var action in move)
                 {
                     if (action is not MovePickSpawnAction pick)
@@ -3455,8 +3454,8 @@ public static partial class SimEngine
                         foreach (var way in ways) way.Move.Add(action);
                         continue;
                     }
-                    var picked = new List<(List<SimAction>, NamedCounts, double)>();
-                    foreach (var (actions, fields, chance) in ways)
+                    var picked = new List<(List<SimAction>, NamedCounts, double, int)>();
+                    foreach (var (actions, fields, chance, code) in ways)
                     {
                         var last = pick.Field != null && fields.Has(pick.Field) ? fields[pick.Field] : pick.LastNow != null ? MovePickSpawnAction.MonsterCode(pick.LastNow) : (int?)null;
                         var options = pick.Options.Where(option => option.Monster == null || MovePickSpawnAction.MonsterCode(option.Monster) != last).ToList();
@@ -3465,17 +3464,20 @@ public static partial class SimEngine
                         {
                             var chosen = new List<SimAction>(actions) { new MoveSpawnAction(option) { AfterJoin = pick.AfterJoin } };
                             var stored = pick.Field != null && option.Monster != null ? fields.With(pick.Field, MovePickSpawnAction.MonsterCode(option.Monster)) : fields;
-                            picked.Add((chosen, stored, chance / options.Count));
+                            // Every pick in order, for the branch key (SimEnemy.Picked): the field keeps the last alone.
+                            var pickedCode = unchecked(code * 31 + MovePickSpawnAction.MonsterCode(option.Monster ?? option.Name));
+                            picked.Add((chosen, stored, chance / options.Count, pickedCode));
                         }
                     }
                     ways = picked;
                 }
-                foreach (var (actions, fields, chance) in ways)
+                foreach (var (actions, fields, chance, code) in ways)
                 {
                     var copy = ways.Count == 1 ? branch : branch.Clone();
                     var picker = copy.MutableEnemyAt(index);
                     picker.Move = actions;
                     picker.Fields = fields;
+                    picker.Picked = code;
                     copy.Weight *= chance;
                     next.Add(copy);
                 }
@@ -3493,12 +3495,11 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The enemy turn's picks (PickSpawns), as a step only when an enemy's move has one (no step, and nothing made, otherwise), in a projection only:
-    /// the enemy turn after a play runs on one state, which an HP among several the picked creature can join with would leave unknown (decision #379).
+    /// The enemy turn's picks (PickSpawns), as a step only when an enemy's move has one (no step, and nothing made, otherwise): in a projection (decision
+    /// #379) and after a play (decision #593), the picked creature joining with its HP a roll where it's among several (SimEnemy.HpRolled).
     /// </summary>
     private static void PickTheirSpawns(BranchSet branches)
     {
-        if (branches.States.Count == 0 || !branches.States[0].Forecasting) return;
         foreach (var state in branches.States)
             foreach (var enemy in state.Enemies)
                 if (enemy.Alive && !enemy.Stunned && enemy.Move is { } move && HasPick(move)) { branches.Each(PickSpawns); return; }

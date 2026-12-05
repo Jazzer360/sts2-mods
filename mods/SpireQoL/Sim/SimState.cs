@@ -377,6 +377,26 @@ public sealed class SimEnemy
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool KeptDead { get => Read(_keptDead); set => _keptDead = Written(value); }
     private bool _keptDead;
+    /// <summary>
+    /// Its HP is a roll (decision #593): it joined the fight in the simulation with an HP among several (Creature.SetUniqueMonsterHpValue: the Two-Tailed
+    /// Rat's rat, Ovicopter's eggs, Fabricator's bots), or a move set it by a roll (Tough Egg's hatch: MoveSetHpAction.Rolled), each value between bounds
+    /// read from the code, never the roll. Hp and MaxHp hold one of them and stand for none: anything that reads or changes its HP while it lives
+    /// (damage to it, a heal, an HP test, a pick of the weakest, a hook told how much its HP changed) makes what follows unknown, with why
+    /// (SimEngine.HpRollRead), its max HP too. A move setting both to a number makes them known again (MoveSetHpAction with Current); its HP alone set to
+    /// a number (Fur Coat's 1) leaves its max HP a roll, so it stays one.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HpRolled { get => Read(_hpRolled); set => _hpRolled = Written(value); }
+    private bool _hpRolled;
+
+    /// <summary>
+    /// The creatures this enemy's move picked at random to add this turn (SimEngine.PickSpawns, decision #379), as a code of every pick in order (0: none),
+    /// for the branch key alone: its field keeps only the last pick (Fabricator's _lastSpawned), so two branches that differ by an earlier pick (its
+    /// defence bot) would otherwise merge before their moves run, one bot taking the other's chance (decision #593).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Picked { get => Read(_picked); set => _picked = Written(value); }
+    private int _picked;
 
     /// <summary>Adds poison stacks (a board built for a test or a generated fight).</summary>
     public void AddPoison(int stacks)
@@ -535,6 +555,8 @@ public sealed class SimEnemy
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
         if (MoveIsStunned) key.Add(-94);
         if (KeptDead) key.Add(-95);
+        if (HpRolled) key.Add(-98);
+        if (Picked != 0) { key.Add(-99); key.Add(Picked); }
         Powers.Hash(ref key); // Hardened Shell, Curl Up, Skittish, Burrowed, Asleep, Slumber, Flutter, Plow, The Gambit, Slippery...
         Fields.Hash(ref key);
         key.Add(Hits.Count); foreach (var hit in Hits) key.Add(hit);
@@ -553,6 +575,8 @@ public sealed class SimEnemy
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
         if (MoveIsStunned) key.Add(-94);
         if (KeptDead) key.Add(-95);
+        if (HpRolled) key.Add(-98);
+        if (Picked != 0) { key.Add(-99); key.Add(Picked); }
         Powers.Hash(ref key);
         Fields.Hash(ref key);
         key.Add(Hits.Count); foreach (var hit in Hits) key.Add(hit);

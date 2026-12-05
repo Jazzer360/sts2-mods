@@ -56,12 +56,41 @@ public class MoveAddsTests
     }
 
     [Fact]
-    public void AnHpItCouldStartWithAmongSeveralLeavesTheTurnUnknown()
+    public void AnHpItCouldStartWithAmongSeveralJoinsAsARoll()
     {
-        // The enemy turn runs on one state: a roll of its HP isn't branched on there, so what follows is unknown, never a pick.
-        var outcome = SimEngine.Run(Fight(Fogmog(Eye(5, 6))));
-        Assert.True(outcome.AnyUnmodelled);
-        Assert.Single(Assert.Single(outcome.Branches).Enemies);
+        // The enemy turn runs on one state: a roll of its HP isn't branched on there (decision #593). It joins with its HP a roll, and the turn stays known
+        // while nothing reads or changes that HP: the enemy after it still hits you as it would.
+        var biter = new SimEnemy { Id = 1, Name = "Biter", Hp = 30, Hits = new() { 5 } };
+        var outcome = SimEngine.Run(Fight(Fogmog(Eye(5, 6)), biter));
+        var branch = Assert.Single(outcome.Branches);
+        Assert.Null(branch.Unmodelled);
+        var eye = branch.Enemy(id: 2)!;
+        Assert.True(eye.HpRolled);
+        Assert.Equal(1, eye.Powers[PowerId.Minion]);
+        Assert.Equal(5, outcome.TakenMax);
+    }
+
+    [Fact]
+    public void DamageToACreatureWhoseHpIsARollIsUnknown()
+    {
+        // A hit on it (here a play's, on a creature that joined with its HP a roll): what it leaves isn't known (decision #593). A hit on another enemy, or
+        // the enemies' hits on you, stay exact.
+        var rolled = new SimEnemy { Id = 0, Name = "Rat", Hp = 20, MaxHp = 20, HpRolled = true };
+        var other = new SimEnemy { Id = 1, Name = "Biter", Hp = 30, Hits = new() { 5 } };
+        SimPlay Strike(int target)
+        {
+            var play = new SimPlay { Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = target, Hits = 1,
+                Card = new SimCardPlay(new SimCard("Strike", SimCardType.Attack) { Energy = 1 }, Who.You, Target: target, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
+            play.HitDamage[target] = 6;
+            return play;
+        }
+        var onIt = Assert.Single(SimEngine.Run(Fight(rolled, other), Strike(target: 0)).Branches);
+        Assert.Contains("is a roll, and damage reaches it", onIt.Unmodelled);
+        var beside = SimEngine.Run(Fight(rolled, other), Strike(target: 1));
+        var branch = Assert.Single(beside.Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(24, branch.Enemy(id: 1)!.Hp);
+        Assert.Equal(5, beside.TakenMax);
     }
 
     /// <summary>The rules of a monster that joins (decision #378): BITE (4 damage) first, then REST, then BITE again, read as ProjectedRules.Joining.</summary>
@@ -147,12 +176,37 @@ public class MoveAddsTests
     }
 
     [Fact]
-    public void AfterAPlayTheRandomBotAddsNothing()
+    public void AfterAPlayTheRandomBotIsABranchEachJoiningWithItsHpARoll()
     {
-        // The enemy turn after a play runs on one state: the pick isn't branched there (its HP is a roll), so it adds nothing, as before it was read.
-        var branch = Assert.Single(SimEngine.Run(Fight(Fabricator(lastNow: "Zapbot"))).Branches);
-        Assert.Null(branch.Unmodelled);
-        Assert.Single(branch.Enemies);
+        // Decision #593: after a play too, a branch per bot before the enemy turn (each its share of the chance, never rolled), the bot joining with its
+        // Minion and its HP a roll (an HP among several, never a branch each).
+        var known = Assert.Single(SimEngine.Run(Fight(Fabricator(lastNow: "Zapbot"))).Branches);
+        Assert.Null(known.Unmodelled);
+        Assert.Equal(("Stabbot", true, 1), (known.Enemy(id: 1)!.Monster, known.Enemy(id: 1)!.HpRolled, known.Enemy(id: 1)!.Powers[PowerId.Minion]));
+        var branches = SimEngine.Run(Fight(Fabricator(lastNow: null))).Branches;
+        Assert.Equal(2, branches.Count);
+        Assert.All(branches, branch => Assert.Equal((0.5, true), (branch.Weight, branch.Enemy(id: 1)!.HpRolled)));
+        Assert.Equal(new[] { "Stabbot", "Zapbot" }, branches.Select(branch => branch.Enemy(id: 1)!.Monster).OrderBy(monster => monster, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TwoPicksInAMoveStayFourBranchesWhenTheBotsLookAlike()
+    {
+        // Fabricate's two picks (a defence bot, then an aggro bot): the field holds only the second, so the branches that differ by the first are told apart
+        // by its monster alone (the branch key, decision #593), never merged as one bot with the other's chance.
+        var fabricator = new SimEnemy
+        {
+            Id = 0, Name = "Fabricator", Monster = "Fabricator", Hp = 150,
+            Move = new SimAction[]
+            {
+                new MovePickSpawnAction(new[] { Bot("Guardbot"), Bot("Noisebot") }, Field: "_lastSpawned", LastNow: null),
+                new MovePickSpawnAction(new[] { Bot("Zapbot"), Bot("Stabbot") }, Field: "_lastSpawned", LastNow: null),
+            },
+        };
+        var branches = SimEngine.Run(Fight(fabricator)).Branches;
+        Assert.Equal(4, branches.Count);
+        Assert.All(branches, branch => Assert.Equal(0.25, branch.Weight));
+        Assert.Equal(4, branches.Select(branch => branch.Enemy(id: 1)!.Monster + "," + branch.Enemy(id: 2)!.Monster).Distinct().Count());
     }
 
     /// <summary>Stabbot's rules as it joins: STAB (6 damage) every turn.</summary>
@@ -177,10 +231,10 @@ public class MoveAddsTests
     }
 
     /// <summary>A Fogmog adding its eye in <paramref name="slot"/>, among two enemies standing in slots, of an encounter of <paramref name="slots"/>.</summary>
-    private static SimState SlottedFight(SimSpawnSlot slot, int slots, SimCondition? when = null, bool projectionOnly = false)
+    private static SimState SlottedFight(SimSpawnSlot slot, int slots, SimCondition? when = null, int[]? hp = null)
     {
         var fogmog = Fogmog(Eye(6) with { Slot = slot });
-        var joins = new MoveSpawnAction(Eye(6) with { Slot = slot }) { ProjectionOnly = projectionOnly };
+        var joins = new MoveSpawnAction(Eye(hp ?? new[] { 6 }) with { Slot = slot });
         fogmog.Move = new SimAction[] { when == null ? joins : new WhenAction(when, new SimAction[] { joins }) };
         fogmog.InSlot = true;
         var state = Fight(fogmog, new SimEnemy { Id = 1, Name = "Other", Hp = 30, InSlot = true });
@@ -237,12 +291,15 @@ public class MoveAddsTests
     }
 
     [Fact]
-    public void ACreatureFollowedInTheProjectionOnlyJoinsNothingAfterAPlay()
+    public void ACreatureWithAnHpAmongSeveralJoinsAfterAPlayOnItsFreeSlotTest()
     {
-        // An HP among several (Two-Tailed Rat's rat): the enemy turn after a play runs on one state, and the creature makes no move this turn.
-        var branch = Assert.Single(SimEngine.Run(SlottedFight(SimSpawnSlot.Free, slots: 3, projectionOnly: true)).Branches);
+        // Two-Tailed Rat's rat (decision #416), after a play (decision #593): its free-slot test asked as the step runs, then it joins in its slot with its
+        // HP a roll; with every slot taken, nothing joins.
+        var branch = Assert.Single(SimEngine.Run(SlottedFight(SimSpawnSlot.Free, slots: 3, ASlotIsFree, hp: new[] { 5, 6, 7 })).Branches);
         Assert.Null(branch.Unmodelled);
-        Assert.Equal(2, branch.Enemies.Count);
+        Assert.Equal(3, branch.Enemies.Count);
+        Assert.True(branch.Enemy(id: 2)!.HpRolled && branch.Enemy(id: 2)!.InSlot);
+        Assert.Equal(2, Assert.Single(SimEngine.Run(SlottedFight(SimSpawnSlot.Free, slots: 2, ASlotIsFree, hp: new[] { 5, 6, 7 })).Branches).Enemies.Count);
     }
 
     [Fact]

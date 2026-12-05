@@ -151,11 +151,12 @@ public static partial class SimEngine
             case SimCounted.TargetHp:
             {
                 var hpOf = state.CurrentPlay?.Target ?? Who.None;
-                if (state.Enemy(hpOf) is { } enemy) return enemy.Alive ? Math.Max(0, enemy.Hp) : 0;
+                // An HP that's a roll (decision #593) can't be told.
+                if (state.Enemy(hpOf) is { } enemy) return HpRollRead(state, enemy, "a test reads it") ? null : enemy.Alive ? Math.Max(0, enemy.Hp) : 0;
                 return state.Player(hpOf) is { } aimedPlayer ? Math.Max(0, aimedPlayer.Hp) : 0;
             }
             case SimCounted.MonsterHp:
-                return state.Enemy(monster) is { Alive: true } asking ? asking.Hp : 0;
+                return state.Enemy(monster) is not { Alive: true } asking ? 0 : HpRollRead(state, asking, "its move tests it") ? null : asking.Hp;
             case SimCounted.MonsterPower:
                 return counted.Power is { } its && state.Enemy(monster) is { Alive: true } holder ? holder.Powers[its] : 0;
             case SimCounted.MonsterState:

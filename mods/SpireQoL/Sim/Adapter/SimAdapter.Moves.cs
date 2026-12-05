@@ -63,7 +63,6 @@ public static partial class SimAdapter
         ["a power made first"] = "PowerCmd.Apply of a power the move makes and sets up first (Sandpit, Dampen, Swipe, Thievery): its own amounts and targets aren't read",
         ["a power not named"] = "PowerCmd.Remove of a power it isn't told the class of (a loop over a creature's powers whose filter tests more than their classes): which one leaves isn't read",
         ["another creature stunned"] = "CreatureCmd.Stun of a creature other than its own, or in a loop: only a monster stunning itself is followed (MoveStunAction)",
-        ["an HP among several"] = "CreatureCmd.Add of a monster whose HP is among several (decision #416): a roll the enemy turn after a play doesn't branch on; followed in the projection only",
         ["unread value"] = "a target or an amount the evaluator can't work out on the board",
         ["a monster picked"] = "CreatureCmd.Add of a monster the move picks or makes first (Fabricator's random bot: a model given, not a type argument): which one isn't read",
         ["in a loop"] = "CreatureCmd.Add in a loop whose rounds aren't read as the move is (a foreach, a bound that isn't a constant or a number of its own: a counter loop's are, decision #592): how many join isn't read",
@@ -234,12 +233,9 @@ public static partial class SimAdapter
                 }
                 if (step is CommandStep { Command.FullName: "CreatureCmd.Add" } spawn)
                 {
+                    // A random pick (decision #379: a branch per pick) and an HP among several (decision #416: Two-Tailed Rat's rat) are followed after a play
+                    // too, the creature joining with its HP a roll (decision #593).
                     var gap = inLoop ? "in a loop" : conditional ? "a test a play can change" : MoveSpawnGap(spawn, program);
-                    // A random pick (decision #379) is followed in the projection only: the enemy turn after a play runs on one state.
-                    if (gap == null && spawn.Command.GenericArguments.Count == 0) gap = "a monster picked: the projection's only";
-                    // An HP among several (decision #416: Two-Tailed Rat's rat) the same: the enemy turn after a play doesn't branch on the roll.
-                    if (gap == null && spawn.Command.GenericArguments is [var joining] && MonsterType(joining) is { } joiningType && SafeCanonical(joiningType) is { } canonical
-                        && canonical.MinInitialHp != canonical.MaxInitialHp) gap = "an HP among several: the projection's only";
                     if (gap != null) yield return (spawn, gap);
                     continue;
                 }
@@ -961,9 +957,8 @@ public static partial class SimAdapter
             context.Gaps.Add(gap ?? "unread value");
             return Array.Empty<SimAction>();
         }
-        // An HP among several (a roll) is followed in the projection only: the enemy turn after a play runs on one state, and the creature makes no move
-        // this turn (decision #416: Two-Tailed Rat's rat).
-        var joins = new MoveSpawnAction(spawn) { AfterJoin = afterJoin, ProjectionOnly = spawn.Hp.Count > 1 };
+        // An HP among several (a roll: Two-Tailed Rat's rat, decision #416) joins as one (SimEnemy.HpRolled, decision #593), never branched on.
+        var joins = new MoveSpawnAction(spawn) { AfterJoin = afterJoin };
         return new SimAction[] { when == null ? joins : new WhenAction(when, new SimAction[] { joins }) };
     }
 

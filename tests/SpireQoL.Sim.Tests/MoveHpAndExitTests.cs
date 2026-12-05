@@ -68,15 +68,50 @@ public class MoveHpAndExitTests
     }
 
     [Fact]
-    public void AnHpARollSetsIsTheProjectionsOnly()
+    public void AnHpARollSetsIsARollFromThere()
     {
-        // Tough Egg's hatch (decision #592): its hatchling's HP a roll between bounds read from its code. The enemy turn after a play doesn't branch on it:
-        // the HP isn't set there (the hatching move attacks no one), and the turn stays known; the projection follows no one's HP.
+        // Tough Egg's hatch (decision #592): its hatchling's HP a roll between bounds read from its code. The enemy turn after a play doesn't branch on it
+        // (decision #593): the HP is set as a roll (the least stands for none), and the turn stays known while nothing reads or changes it.
         var rolled = new MoveSetHpAction(Amount: 19, To: new[] { 0 }, Current: true) { Rolled = new[] { 19, 20, 21, 22 } };
         var branch = Assert.Single(SimEngine.Run(Fight(Mover(id: 0, hp: 15, maxHp: 15, rolled), Biter(id: 1, hit: 5))).Branches);
         Assert.Null(branch.Unmodelled);
-        Assert.Equal((15, 15), (branch.Enemy(id: 0)!.MaxHp!.Value, branch.Enemy(id: 0)!.Hp));
+        Assert.True(branch.Enemy(id: 0)!.HpRolled);
+        Assert.Equal((19, 19), (branch.Enemy(id: 0)!.MaxHp!.Value, branch.Enemy(id: 0)!.Hp));
         Assert.Equal(5, branch.Taken);
+    }
+
+    [Fact]
+    public void AnHpSetToANumberIsKnownAgain()
+    {
+        // SetMaxAndCurrentHp to a number on a creature whose HP was a roll: both known from there (decision #593).
+        var mover = Mover(id: 0, hp: 19, maxHp: 19, new MoveSetHpAction(Amount: 30, To: new[] { 0 }, Current: true));
+        mover.HpRolled = true;
+        var branch = Assert.Single(SimEngine.Run(Fight(mover)).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.False(branch.Enemy(id: 0)!.HpRolled);
+        Assert.Equal(30, branch.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void AHealOrAMaxHpSetOfAnHpThatsARollIsUnknown()
+    {
+        // What a heal or a max HP set leaves of an HP that's a roll depends on the roll (decision #593).
+        foreach (var change in new SimAction[] { new MoveHealAction(Amount: 5, To: new[] { 0 }), new MoveSetHpAction(Amount: 20, To: new[] { 0 }, Current: false) })
+        {
+            var mover = Mover(id: 0, hp: 19, maxHp: 19, change);
+            mover.HpRolled = true;
+            Assert.Contains("is a roll", Assert.Single(SimEngine.Run(Fight(mover)).Branches).Unmodelled);
+        }
+    }
+
+    [Fact]
+    public void AnHpTestOfAnHpThatsARollIsUnknown()
+    {
+        // A move that tests its own HP (a conditional move's CurrentHp: SimCounted.MonsterHp) can't tell it when it's a roll (decision #593).
+        var test = new WhenAction(new CountCondition(SimCounted.MonsterHp, SimCompare.Equal, Than: 0), new SimAction[] { new MoveHealAction(Amount: 1, To: new[] { 1 }) });
+        var mover = Mover(id: 0, hp: 19, maxHp: 19, test);
+        mover.HpRolled = true;
+        Assert.Contains("is a roll", Assert.Single(SimEngine.Run(Fight(mover, Biter(id: 1, hit: 5))).Branches).Unmodelled);
     }
 
     [Fact]

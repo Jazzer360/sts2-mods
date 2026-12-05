@@ -1326,13 +1326,18 @@ public static partial class SimEngine
 
     /// <summary>
     /// The hittable enemy with the least HP (Enumerable.MinBy over CombatState.HittableEnemies, by CurrentHp): the first in the fight's order among
-    /// equals, as MinBy keeps the first it meets (the order is the board's, nothing hidden); null with none to hit.
+    /// equals, as MinBy keeps the first it meets (the order is the board's, nothing hidden); null with none to hit. One whose HP is a roll among them
+    /// (decision #593) leaves which it is unknown.
     /// </summary>
     private static int? LeastHp(SimState state)
     {
         SimEnemy? least = null;
         foreach (var enemy in state.Enemies)
-            if (enemy.Hittable && enemy.Alive && (least == null || enemy.Hp < least.Hp)) least = enemy;
+        {
+            if (!enemy.Hittable || !enemy.Alive) continue;
+            HpRollRead(state, enemy, "a pick of the enemy with the least HP reads it");
+            if (least == null || enemy.Hp < least.Hp) least = enemy;
+        }
         return least?.Id;
     }
 
@@ -2023,11 +2028,20 @@ public static partial class SimEngine
     /// CreatureCmd.SetMaxHp / SetMaxAndCurrentHp of a move (MoveSetHpAction, decision #417): each living enemy's max HP set (Creature.SetMaxHpInternal: none
     /// below 0, its HP no more than it), then with Current its HP (SetCurrentHp: AfterCurrentHpChanged told its change, TellHpChanged); at 0 it dies (KillEach).
     /// One whose max HP isn't read, or a dead one brought back, isn't followed. A projection follows no one's HP (decision #308).
+    /// An HP a roll sets (MoveSetHpAction.Rolled, Tough Egg's hatch) is set to the least of its values, the creature's HP a roll from there (SimEnemy.HpRolled,
+    /// decision #593): what reads or changes it later is unknown, and so is a listener told the change; the projection marks it so too. A number set as its
+    /// HP makes one that was a roll known again; a max HP set on one isn't followed.
     /// </summary>
     private static void MoveSetHp(SimState state, MoveSetHpAction set)
     {
-        // An HP a roll sets (decision #592: Tough Egg's hatch) is the projection's only, as the projection follows no one's HP.
-        if (state.Forecasting || set.Rolled != null) return;
+        if (state.Forecasting)
+        {
+            // The projection follows no one's HP (decision #308), but what tests it reads a roll as one.
+            if (set.Rolled != null)
+                foreach (var id in set.To)
+                    if (state.Enemy(id) is { Alive: true }) state.MutableEnemy(id)!.HpRolled = true;
+            return;
+        }
         foreach (var id in set.To)
         {
             if (state.Enemy(id) is not { } enemy) continue;
@@ -2036,14 +2050,19 @@ public static partial class SimEngine
                 state.Unmodelled ??= enemy.Alive ? $"{enemy.Name}'s max HP isn't read, and a move sets it" : $"a move sets the HP of {enemy.Name}, which is dead";
                 continue;
             }
+            if (!set.Current && HpRollRead(state, enemy, "a move sets its max HP")) continue;
             // Creature.SetMaxHpInternal lowers the HP to the max with nothing told; CreatureCmd.SetCurrentHp then tells the change it makes.
             enemy = state.MutableEnemy(id)!;
             enemy.MaxHp = Math.Max(0, set.Amount);
             enemy.Hp = Math.Min(enemy.Hp, enemy.MaxHp.Value);
             var before = enemy.Hp;
             if (set.Current) enemy.Hp = Math.Min(set.Amount, enemy.MaxHp.Value);
+            // A roll's HP from here; held while the change is told, which is a roll's too where either side of it was.
+            var rolled = set.Rolled != null && (set.Current || before > set.Amount);
+            if (rolled) enemy.HpRolled = true;
             var change = enemy.Hp - before;
             TellHpChanged(state, id, change);
+            if (!rolled && state.Enemy(id)!.HpRolled) state.MutableEnemy(id)!.HpRolled = false;
             if (state.Enemy(id)!.Hp <= 0) KillEach(state, new[] { id }, enemy.Name);
         }
     }

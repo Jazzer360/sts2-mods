@@ -483,6 +483,18 @@ public static partial class SimEngine
         (!state.Forecasting || state.FollowsEnemyHp) && state.Enemies.Count(enemy => enemy.Alive) > 1;
 
     /// <summary>
+    /// An enemy whose HP is a roll (SimEnemy.HpRolled, decision #593: a creature that joined with an HP among several, a hatch's roll) has that HP read or
+    /// changed while it lives: what follows is unknown, with <paramref name="what"/> as why (decision #92: never a value the game doesn't keep). True when
+    /// it was; nothing for one whose HP is known, or a dead one (its HP 0, known).
+    /// </summary>
+    internal static bool HpRollRead(SimState state, SimEnemy enemy, string what)
+    {
+        if (!enemy.HpRolled || enemy.Hp <= 0) return false;
+        state.Unmodelled ??= $"the HP of {enemy.Name} is a roll, and {what}";
+        return true;
+    }
+
+    /// <summary>
     /// CreatureCmd.Heal: a player heals up to their max HP (no hook changes a heal; one who died, or whose HP isn't known, doesn't), then
     /// Hook.AfterCurrentHpChanged is told the amount asked, however much it healed (decision #342: Red Skull takes its Strength back above its
     /// threshold). An enemy heals up to its max HP the same (decision #417: SimEnemy.MaxHp, read on the board); one whose max HP isn't read makes the
@@ -507,6 +519,7 @@ public static partial class SimEngine
             state.Unmodelled ??= "an enemy's heal (its max HP isn't read)";
             return;
         }
+        if (HpRollRead(state, enemy, "a heal changes it")) return;
         var wasDead = !enemy.Alive;
         enemy = state.MutableEnemy(creature)!;
         enemy.Hp = (int)Math.Min(max, (long)enemy.Hp + amount);

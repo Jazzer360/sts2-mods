@@ -259,7 +259,7 @@ public static partial class SimEngine
     private static void RunExecute(BranchSet branches, ExecuteAction ex) => branches.Do(branch =>
     {
         // CreatureCmd.SetCurrentHp of it to 0 (Judgement's): its HP lost told (decision #424), then its death.
-        if (branch.Enemy(branch.CurrentPlay?.Target ?? Who.None) is { Alive: true } enemy && enemy.Hp <= ex.Threshold)
+        if (branch.Enemy(branch.CurrentPlay?.Target ?? Who.None) is { Alive: true } enemy && !HpRollRead(branch, enemy, "an execute tests it") && enemy.Hp <= ex.Threshold)
         {
             var hp = enemy.Hp;
             branch.MutableEnemy(enemy.Id)!.Hp = 0;

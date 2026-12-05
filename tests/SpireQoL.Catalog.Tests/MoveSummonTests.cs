@@ -16,8 +16,8 @@ namespace SpireQoL.Catalog.Tests;
 /// (for (i = 0; i &lt; n; i++)) on its own test of the encounter's next free slot. Each round is read (n on the board as the move is), each add on its
 /// free-slot test as it runs, the Minion the move then applies to what it added on the same test as it joins, and the creature's AfterAddedToRoom powers
 /// as the enemies' side's turn has them (Tough Egg's Hatch 2). A Gas Bomb (one HP) joins in the enemy turn after a play and in the projection, where it
-/// explodes on its next turn; an egg (an HP among several) in the projection only, where it hatches (its hatchling's HP a roll the projection doesn't
-/// follow), then nibbles.
+/// explodes on its next turn; an egg (an HP among several) joins with its HP a roll (decision #593) after a play and in the projection, where it hatches
+/// (its hatchling's HP a roll too), then nibbles.
 /// </summary>
 [Collection(GameFightCollection.Name)]
 public class MoveSummonTests
@@ -112,7 +112,7 @@ public class MoveSummonTests
         var eggs = Adds(state.Enemy(ids[ovicopter])!.Move!);
         Assert.Equal(3, eggs.Count);
         Assert.All(eggs, egg => Assert.Equal((2, 1, SimSpawnSlot.Free), (egg.Spawn.Powers[PowerId.Hatch], egg.AfterJoin[PowerId.Minion], egg.Spawn.Slot)));
-        Assert.All(eggs, egg => Assert.True(egg.ProjectionOnly));
+        Assert.All(eggs, egg => Assert.True(egg.Spawn.Hp.Count > 1));
         var projection = Project(fight, out var projectedIds);
         var first = projectedIds.Values.Max() + 1;
         for (var egg = first; egg < first + 3; egg++)
@@ -140,23 +140,59 @@ public class MoveSummonTests
     }
 
     [Fact]
-    public void AfterAPlayTheEggsJoinNot()
+    public void AfterAPlayTheEggsJoinWithTheirHpARoll()
     {
-        // Their HP among several is a roll the enemy turn after a play doesn't branch on, and they make no move that turn: nothing joins there, as before
-        // (a reviewed gap), and the turn stays known.
+        // Their HP among several is a roll the enemy turn after a play doesn't branch on (decision #593): each joins with its HP a roll, in its slot, with
+        // Hatch 2 and its Minion, and the turn stays known (they make no move that turn). Before: nothing joined after a play, silently.
         var fight = Encounter<OvicopterNormal>();
-        Enemy<Ovicopter>(fight, "ovicopter", "LAY_EGGS_MOVE");
-        var state = SimAdapter.Build(fight.Me, fight.Combat, out _);
+        var ovicopter = Enemy<Ovicopter>(fight, "ovicopter", "LAY_EGGS_MOVE");
+        var state = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
         var outcome = SimEngine.Run(state);
         Assert.Empty(outcome.UnmodelledReasons);
-        Assert.Single(Assert.Single(outcome.Branches).Enemies);
+        var eggs = Assert.Single(outcome.Branches).Enemies.Where(enemy => enemy.AddedBy == ids[ovicopter]).ToList();
+        Assert.Equal(3, eggs.Count);
+        // Hatch 2 as they join, 1 once the enemies' side's turn ends (HatchPower.AfterSideTurnEnd).
+        Assert.All(eggs, egg => Assert.Equal((true, true, 1, 1), (egg.HpRolled, egg.InSlot, egg.Powers[PowerId.Hatch], egg.Powers[PowerId.Minion])));
+    }
+
+    [Fact]
+    public void AfterAPlayTheTwoTailedRatsRatJoinsWithItsHpARoll()
+    {
+        // Call for Backup: a rat in the encounter's last free slot (decision #416), after a play too, its HP a roll (decision #593). Before: nothing joined.
+        var fight = Encounter<TwoTailedRatsNormal>();
+        var rat = Enemy<TwoTailedRat>(fight, "third", "CALL_FOR_BACKUP_MOVE");
+        var state = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var outcome = SimEngine.Run(state);
+        Assert.Empty(outcome.UnmodelledReasons);
+        var joined = Assert.Single(Assert.Single(outcome.Branches).Enemies, enemy => enemy.AddedBy == ids[rat]);
+        Assert.True(joined.HpRolled && joined.InSlot);
+    }
+
+    [Fact]
+    public void AfterAPlayFabricatorsBotsAreABranchEachJoiningWithTheirHpARoll()
+    {
+        // Fabricate: two bots, each a random one of a set other than the last it made (decision #379), a branch per pick before the enemy turn after a play
+        // too (decision #593), each bot with its Minion and its HP a roll. Before: no bot joined after a play, silently.
+        var fight = Encounter<FabricatorNormal>();
+        var fabricator = Enemy<Fabricator>(fight, "fabricator", "FABRICATE_MOVE");
+        var state = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var outcome = SimEngine.Run(state);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.True(outcome.Branches.Count > 1);
+        Assert.Equal(1.0, outcome.Branches.Sum(branch => branch.Weight), precision: 9);
+        foreach (var branch in outcome.Branches)
+        {
+            var bots = branch.Enemies.Where(enemy => enemy.AddedBy == ids[fabricator]).ToList();
+            Assert.Equal(2, bots.Count);
+            Assert.All(bots, bot => Assert.True(bot.HpRolled && bot.Powers[PowerId.Minion] == 1));
+        }
     }
 
     [Fact]
     public void ToughEggsHatchSetsItsHpByARollItsBoundsRead()
     {
         // Hatch(): CreatureCmd.SetMaxAndCurrentHp(ScaleHpForMultiplayer(RunRng.Niche.NextInt(HatchlingMinHp, HatchlingMaxHp + 1), ...)): every value between
-        // its bounds, read from its code (never the roll), the projection's only (it follows no one's HP); after a play its HP isn't set.
+        // its bounds, read from its code (never the roll). After a play its HP is a roll from there (decision #593), the turn known while nothing reads it.
         var fight = new GameFight();
         var egg = Enemy<ToughEgg>(fight, slot: null, moveId: "HATCH_MOVE");
         var state = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
@@ -164,8 +200,9 @@ public class MoveSummonTests
         var hatchling = (ToughEgg)egg.Monster!;
         Assert.Equal(Enumerable.Range(hatchling.HatchlingMinHp, hatchling.HatchlingMaxHp - hatchling.HatchlingMinHp + 1), set.Rolled!);
         Assert.True(set.Current);
-        var before = state.Enemy(ids[egg])!.Hp;
-        Assert.Equal(before, Assert.Single(SimEngine.Run(state).Branches).Enemy(ids[egg])!.Hp);
+        var outcome = SimEngine.Run(state);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.True(Assert.Single(outcome.Branches).Enemy(ids[egg])!.HpRolled);
     }
 
     [Fact]

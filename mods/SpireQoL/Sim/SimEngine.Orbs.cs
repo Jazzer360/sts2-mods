@@ -174,7 +174,11 @@ public static partial class SimEngine
                 // The one with the least HP, the first of them on a tie (OrderBy's stable order).
                 SimEnemy? weakest = null;
                 for (var i = 0; i < count; i++)
-                    if (state.Enemy(targetable[i]) is { } enemy && (weakest == null || enemy.Hp < weakest.Hp)) weakest = enemy;
+                {
+                    if (state.Enemy(targetable[i]) is not { } enemy) continue;
+                    HpRollRead(state, enemy, "an orb's pick of the enemy with the least HP reads it"); // decision #593
+                    if (weakest == null || enemy.Hp < weakest.Hp) weakest = enemy;
+                }
                 if (listed && weakest != null) state.EndOfTurnDamage.Add((label, amount));
                 if (weakest != null) Damage(state, weakest, amount, player, props);
                 OrbDealt(state, inPlay, dealtBefore);

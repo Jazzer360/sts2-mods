@@ -4049,14 +4049,21 @@ public sealed class ReadModel : SimModel
                 {
                     var id = CreatureOf(in args, creature);
                     if (Who.IsPet(id)) return Math.Max(0, SimEngine.PetHp(args.State, id));
-                    if (!Who.IsPlayer(id)) return args.State.Enemy(id) is { Alive: true } enemy ? enemy.Hp : 0m;
+                    // An enemy's HP that's a roll (decision #593) isn't known.
+                    if (!Who.IsPlayer(id)) return args.State.Enemy(id) is { Alive: true } enemy ? SimEngine.HpRollRead(args.State, enemy, $"{Name} asks it") ? 0m : enemy.Hp : 0m;
                     if (args.State.Player(id) is not { } player || player.Died) return 0m;
                     if (player.Hp == int.MaxValue) args.State.Unmodelled ??= $"{Name} asks a player's HP, which isn't known";
                     return Math.Max(0, player.Hp);
                 };
             }
             case HookFact.HitTotal: return (in HookArgs args) => args.Hit?.Total ?? 0;
-            case HookFact.HpChange: return (in HookArgs args) => args.HpChange;
+            // The change of an enemy's HP that's a roll (decision #593: a hatch's, a kill's, a number set over it) is a roll's too, the kill's included.
+            case HookFact.HpChange: return (in HookArgs args) =>
+            {
+                if (args.State.Enemy(args.Target) is not { HpRolled: true } rolled) return args.HpChange;
+                args.State.Unmodelled ??= $"the HP of {rolled.Name} is a roll, and {Name} is told how much it changed";
+                return 0m;
+            };
             case HookFact.TurnPhase: return (in HookArgs args) => (int)SimEngine.TurnPhaseOf(args.State);
             case HookFact.CreatureMaxHp:
             {
@@ -4070,7 +4077,7 @@ public sealed class ReadModel : SimModel
                         args.State.Unmodelled ??= $"{Name} asks a player's max HP, which isn't known";
                         return 0m;
                     }
-                    if (Who.IsEnemy(id) && args.State.Enemy(id) is { MaxHp: { } maxHp }) return maxHp;
+                    if (Who.IsEnemy(id) && args.State.Enemy(id) is { MaxHp: { } maxHp } enemy) return SimEngine.HpRollRead(args.State, enemy, $"{Name} asks its max HP") ? 0m : maxHp;
                     args.State.Unmodelled ??= $"{Name} asks a creature's max HP, which isn't known";
                     return 0m;
                 };
