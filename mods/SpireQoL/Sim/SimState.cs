@@ -383,7 +383,7 @@ public sealed class SimEnemy
     /// read from the code, never the roll. Hp and MaxHp hold one of them and stand for none: anything that reads or changes its HP while it lives
     /// (damage to it, a heal, an HP test, a pick of the weakest, a hook told how much its HP changed) makes what follows unknown, with why
     /// (SimEngine.HpRollRead), its max HP too. A move setting both to a number makes them known again (MoveSetHpAction with Current); its HP alone set to
-    /// a number (Fur Coat's 1) leaves its max HP a roll, so it stays one.
+    /// a number no more than the least it could hold (Fur Coat's 1: decision #594) makes its HP known and its max HP not (null), so it's no longer one.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HpRolled { get => Read(_hpRolled); set => _hpRolled = Written(value); }
@@ -690,7 +690,7 @@ public sealed record SimSpawn(string Name, IReadOnlyList<int> Hp)
 
     /// <summary>
     /// Why what follows its joining isn't simulated: a listener of Hook.AfterCreatureAddedToCombat on the board that the simulator runs no model for
-    /// (Fur Coat's 1 HP in a marked room), read by the adapter; null: every listener there is run (SimEngine.AddedToCombat).
+    /// (none since Fur Coat's was read: decision #594), read by the adapter; null: every listener there is run (SimEngine.AddedToCombat).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? JoinUnread { get; init; }

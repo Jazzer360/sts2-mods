@@ -170,6 +170,7 @@ public static partial class ReadModels
         PowerId.FreeSkill.Name,
         nameof(MegaCrit.Sts2.Core.Models.Orbs.FrostOrb),
         RelicId.FuneraryMask.Name,
+        RelicId.FurCoat.Name,
         RelicId.GalacticDust.Name,
         PowerId.Galvanic.Name,
         nameof(MegaCrit.Sts2.Core.Models.Afflictions.Galvanized),

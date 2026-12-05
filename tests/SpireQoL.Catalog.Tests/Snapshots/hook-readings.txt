@@ -311,7 +311,7 @@ relic FestivePopper: AfterPlayerTurnStart: read
 relic Fiddle: AfterPreventingDraw: gap: the simulator runs no read model's AfterPreventingDraw | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483) | ShouldDraw: gap: the simulator runs no read model's ShouldDraw
 relic ForgottenSoul: AfterCardExhausted: read
 relic FuneraryMask: BeforeHandDraw: unknown where it runs: gap: makes combatState.CreateCard(Card<Soul>(), this.Owner)
-relic FurCoat: AfterCreatureAddedToCombat: gap: CreatureCmd.SetCurrentHp isn't translated | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyGeneratedMapLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
+relic FurCoat: AfterCreatureAddedToCombat: read | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyGeneratedMapLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic GalacticDust: AfterStarsSpent: read
 relic GamblingChip: AfterPlayerTurnStart: unknown where it runs: gap: a pick
 relic GamePiece: AfterCardPlayed: read

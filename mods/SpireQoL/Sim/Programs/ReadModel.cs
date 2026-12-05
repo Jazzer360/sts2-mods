@@ -3138,6 +3138,7 @@ public sealed class ReadModel : SimModel
             case SetHpStep setHp:
             {
                 var amount = Compile(setHp.Amount);
+                if (setHp.CurrentOnly) return args => SetCurrentHp(in args, setHp.On == HookTarget.Added ? args.Target : args.Owner, (int)Math.Clamp(amount(in args), 0m, int.MaxValue));
                 return args =>
                 {
                     // CreatureCmd.SetMaxAndCurrentHp of its owner: its HP set; a dead one is alive again (its death told: a revive, SimEngine.Revive as
@@ -3327,6 +3328,48 @@ public sealed class ReadModel : SimModel
 
     /// <summary>Its name in Incoming Damage's breakdown with the cards its amount counts ("Cloak Clasp ×4").</summary>
     private string PerCardLabel(in HookArgs args) => $"{SimEngine.Title(args.State, args.Owner, Name)} ×{args.State.Player(args.Owner)?.HandCount ?? 0}";
+
+    /// <summary>
+    /// CreatureCmd.SetCurrentHp of an enemy (decision #594: Fur Coat's 1 on a creature joining the fight): Creature.SetCurrentHpInternal sets it to no more
+    /// than its max HP, which stays, and AfterCurrentHpChanged is told the new HP less the old where they differ. One whose HP is a roll (decision #593) has a
+    /// known HP from here where the HP set is no more than the least it could hold, and its max HP still a roll: not known (null), so it's no longer marked
+    /// a roll; the change told is a roll's. A projection follows no one's HP past its first enemy turn (decisions #308, #571).
+    /// </summary>
+    private IEnumerable<SimState> SetCurrentHp(in HookArgs args, int id, int hp)
+    {
+        var state = args.State;
+        if (state.Forecasting && !state.FollowsEnemyHp) return One(state);
+        if (state.Enemy(id) is not { } enemy)
+        {
+            state.Unmodelled ??= $"{Name} sets the HP of a creature that isn't an enemy";
+            return One(state);
+        }
+        if (!enemy.Alive || hp <= 0)
+        {
+            state.Unmodelled ??= $"{Name} sets the HP of {enemy.Name} to {hp}{(enemy.Alive ? "" : ", which is dead")}";
+            return One(state);
+        }
+        if (enemy.MaxHp is not { } maxHp)
+        {
+            state.Unmodelled ??= $"{Name} sets the HP of {enemy.Name}, whose max HP isn't read";
+            return One(state);
+        }
+        // An HP set above the least its rolled max HP could be is a roll too.
+        if (enemy.HpRolled && hp > maxHp && SimEngine.HpRollRead(state, enemy, $"{Name} sets it to no more than its max HP")) return One(state);
+        var before = Math.Max(0, enemy.Hp);
+        var set = Math.Min(hp, maxHp);
+        enemy = state.MutableEnemy(id)!;
+        enemy.Hp = set;
+        // CreatureCmd.SetCurrentHp tells amount - num where they differ: what was asked, less what it had.
+        if (hp != before) SimEngine.TellHpChanged(state, id, hp - before);
+        if (state.Enemy(id) is { HpRolled: true })
+        {
+            enemy = state.MutableEnemy(id)!;
+            enemy.HpRolled = false;
+            enemy.MaxHp = null;
+        }
+        return One(state);
+    }
 
     /// <summary>Its name in Incoming Damage's breakdown: an enemy's power by its enemy and its title ("Exploding Slime Explosive"), a player's by its title.</summary>
     private string OwnerLabel(in HookArgs args) =>
@@ -3576,6 +3619,19 @@ public sealed class ReadModel : SimModel
                 var name = cardField.Field;
                 var canonical = cardField.Canonical;
                 return (in HookArgs args) => HandCopy(in args) is { Fields: { } fields } && fields.Has(name) ? fields[name] : canonical;
+            }
+            case HookField boardTest when boardTest.Field.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal):
+            {
+                // A test of the run and its own state decided on the board (decision #594): as read there; not read, or not told, it's unknown.
+                var key = FieldKey(boardTest.Field);
+                var test = boardTest.Field[HookField.BoardPrefix.Length..];
+                return (in HookArgs args) =>
+                {
+                    var fields = SimEngine.FieldsOf(args.State, args.Owner);
+                    if (fields.Has(key) && fields[key] != HookField.Undecided) return fields[key];
+                    args.State.Unmodelled ??= $"{Name}'s test {test} wasn't told on the board";
+                    return 0m;
+                };
             }
             case HookField field:
             {

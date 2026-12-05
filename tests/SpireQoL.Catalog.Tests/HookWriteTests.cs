@@ -78,7 +78,7 @@ public class HookWriteTests
                 // of a step's, not a step.
                 var removals = steps.Any(step => step.Condition?.Literals.Any(literal => ProgramReader.HoldsARemoval(literal.Test)) == true
                     || step is CommandStep command && command.Values.Any(ProgramReader.HoldsARemoval));
-                foreach (var write in Writes(type, ProgramReader.BodyOf(hook), code.Read))
+                foreach (var write in Writes(type, ProgramReader.BodyOf(hook), code.Read, asked: BoardQuestions(spec)))
                     if (!Maps(write, steps) && !(takes && write is { Kind: "data", Name: "Remove" }) && !(removals && write is { Kind: "data", Name: "RemoveAll" }) && !OfItsReturn(write) && !OfItsKeywords(write))
                         dropped.Add($"{type.Name}.{hook.Name}: {write} has no step");
                 // A Modify hook is its returns: nothing it runs is a step, so it may change nothing.
@@ -164,6 +164,31 @@ public class HookWriteTests
         var unreviewed = drops.Where(drop => !MonsterDrops.ContainsKey(drop) && !HandWrittenDrops.ContainsKey(drop)).ToList();
         Assert.True(checkedMethods > 400, $"only {checkedMethods} moves and hooks checked ({branch})");
         Assert.True(unreviewed.Count == 0, $"{branch}: what monsters' code and hand-written models' hooks change that their programs drop:\n" + string.Join("\n", unreviewed));
+    }
+
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void AModelWithATestDecidedOnTheBoardChangesNoStateOfItsOwnInAFight(string branch)
+    {
+        // A test of the run and its own state is decided where the board is read (decision #594): one its own hooks could change mid-fight would go stale
+        // in a simulation. So a model with one stores nothing of its own in any hook the simulator runs, and no such hook calls its questions' setters.
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return;
+        var code = BranchCode.Of(path);
+        var types = code.Assembly.GetTypes();
+        var decided = code.Specs().Where(spec => spec.Unread == null && BoardQuestions(spec).Count > 0).ToList();
+        Assert.Contains(decided, spec => spec.Name == "FurCoat");
+        var changing = new List<string>();
+        foreach (var spec in decided)
+        {
+            if (spec.Steps().OfType<StoreFieldStep>().Any()) changing.Add($"{spec.Name}: stores its own field");
+            var type = HookReader.Relics(types).Single(relic => relic.Name == spec.Name);
+            foreach (var hook in HookReader.Hooks(type))
+                if (code.HookReading(type).Hooks.FirstOrDefault(reading => reading.Hook == hook.Name) is { Translated: true })
+                    foreach (var write in Writes(type, ProgramReader.BodyOf(hook), code.Read, asked: BoardQuestions(spec)).Where(write => write.Kind == "store"))
+                        changing.Add($"{spec.Name}.{hook.Name}: {write}");
+        }
+        Assert.True(changing.Count == 0, $"{branch}: models with a test decided on the board that change their own state in a fight:\n" + string.Join("\n", changing));
     }
 
     [Fact]
@@ -311,7 +336,9 @@ public class HookWriteTests
     /// </summary>
     /// <param name="stepCalls">The calls the program has as steps (StepCalls): each is a write of its own, its body not followed (a monster's SetMoveImmediate
     /// is its step; the store to NextMove inside it is the game's).</param>
-    private static IEnumerable<Write> Writes(Type type, MethodBase body, Func<MethodBase, List<CodeOp>> read, IReadOnlySet<string>? stepCalls = null)
+    /// <param name="asked">Its own questions it asks only as a test decided on the board (decision #594: HookField.BoardPrefix, Fur Coat's GetMarkedCoords): each
+    /// evaluated on the game's object there, its body not followed (what it writes is what it makes to answer: a list of its marks).</param>
+    private static IEnumerable<Write> Writes(Type type, MethodBase body, Func<MethodBase, List<CodeOp>> read, IReadOnlySet<string>? stepCalls = null, IReadOnlySet<string>? asked = null)
     {
         var own = new[] { type }.Concat(CardCode.NestedTypes(type)).ToList();
         var seen = new HashSet<MethodBase> { body };
@@ -350,11 +377,16 @@ public class HookWriteTests
                     && Called(type, own, pointed) is { } handler && seen.Add(handler))
                     queue.Enqueue((handler, depth + 1));
                 if (depth >= 3 || !instruction.IsCall || instruction.Member is not { Kind: CodeMemberKind.Method } member || member.Name.StartsWith("get_", StringComparison.Ordinal)
-                    || member.Name.StartsWith("set_", StringComparison.Ordinal) || ProgramReader.IsCommand(member)) continue;
+                    || member.Name.StartsWith("set_", StringComparison.Ordinal) || ProgramReader.IsCommand(member) || asked?.Contains(member.Name) == true) continue;
                 if (Called(type, own, member) is { } called && seen.Add(called)) queue.Enqueue((called, depth + 1));
             }
         }
     }
+
+    /// <summary>The own methods a model asks in its tests decided on the board (decision #594: "Board.this.GetMarkedCoords()..."), by name.</summary>
+    private static IReadOnlySet<string> BoardQuestions(ModelSpec spec) =>
+        spec.Fields().Where(field => field.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal))
+            .SelectMany(field => System.Text.RegularExpressions.Regex.Matches(field, @"this\.(\w+)\(").Select(match => match.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The class whose code a method is (an async method's state machine, a lambda's closure: the class around them).</summary>
     private static string Writer(MethodBase method)

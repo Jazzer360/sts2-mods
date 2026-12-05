@@ -410,7 +410,7 @@ public static class SimReaders
                 fields = fields.With(read.Name + "@" + copy.ToString(System.Globalization.CultureInfo.InvariantCulture), power.Amount, DataCreature.Of(applier));
             }
             foreach (var (field, fieldKey) in read.OwnFields)
-                fields = fields.With(copy > 0 ? read.CopyFieldKey(copy, field) : fieldKey, FieldOf(model, field) switch
+                fields = fields.With(copy > 0 ? read.CopyFieldKey(copy, field) : fieldKey, field.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal) ? BoardTestOf(model, read.Name, field) : FieldOf(model, field) switch
                 {
                     int number => number,
                     bool flag => flag ? 1 : 0,
@@ -525,6 +525,29 @@ public static class SimReaders
     });
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Model, string Field), Func<AbstractModel, int>?> FieldHashers = new();
+
+    /// <summary>
+    /// A read model's test of the run and its own state (decision #594: HookField.BoardPrefix, Fur Coat's marked room), decided on the game's object as the
+    /// board is read: 1 when it holds (true, or a value that's there), 0 when it doesn't (null), HookField.Undecided where the evaluator can't tell it.
+    /// </summary>
+    private static int BoardTestOf(AbstractModel model, string modelName, string field)
+    {
+        if (HookReader.BoardTest(modelName, field) is not { } test) return HookField.Undecided;
+        try
+        {
+            var asked = Procs.Programs.ProgramCondition.Of(new Procs.Programs.ConditionLiteral("board", test, Holds: true));
+            return Procs.Programs.ProgramEvaluator.Holds(asked, Procs.Programs.ProgramBoard.Of(model), Procs.Programs.ModelProgram.Empty) switch
+            {
+                true => 1,
+                false => 0,
+                null => HookField.Undecided,
+            };
+        }
+        catch
+        {
+            return HookField.Undecided;
+        }
+    }
 
     /// <summary>
     /// A read model's field on the game's object: its own, a plain field of its own data ("Data.etherealCount": its _internalData's), or one of

@@ -56,6 +56,18 @@ public class MoveAddsTests
     }
 
     [Fact]
+    public void FurCoatsOneHpOnACreatureWhoseHpIsARollIsKnownItsMaxHpNot()
+    {
+        // Decision #594: Fur Coat's CreatureCmd.SetCurrentHp(creature, 1) on an eye joining with its HP a roll (decision #593): 1 is no more than any max
+        // HP it could have, so its HP is known from there; its max HP is still a roll (not known), so damage to it is followed and a heal isn't.
+        var state = DeathAddsTests.WithFurCoat(Fight(Fogmog(Eye(6, 7, 8))), marked: 1);
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Null(branch.Unmodelled);
+        var eye = branch.Enemy(id: 1)!;
+        Assert.Equal((1, null, false), (eye.Hp, eye.MaxHp, eye.HpRolled));
+    }
+
+    [Fact]
     public void AnHpItCouldStartWithAmongSeveralJoinsAsARoll()
     {
         // The enemy turn runs on one state: a roll of its HP isn't branched on there (decision #593). It joins with its HP a roll, and the turn stays known

@@ -1036,6 +1036,9 @@ public static class ProgramReader
                 // A list it makes and fills (Soul.Create's Souls, a CreateCard each round of a loop): the call itself, which says what's in it
                 // (MadeCards reads Soul.Create(owner, amount)'s count), where the list it returns would say only that it was made.
                 if (returned is StoredValue { Value: QueryValue { Name: ".ctor" } list } && list.Type.StartsWith("List", StringComparison.Ordinal)) return null;
+                // The same on one of its ways (decision #594: Fur Coat's GetMarkedCoords, null until its marks are set, else a list of them it fills).
+                if (returned is WaysValue { Ways: var returnedWays } && returnedWays.Any(way => (way.Value is StoredValue { Value: var made } ? made : way.Value) is QueryValue { Name: ".ctor" } madeList
+                    && madeList.Type.StartsWith("List", StringComparison.Ordinal))) return null;
                 var names = found.GetParameters();
                 // A parameter, or a lambda's capture of it (a closure's field named after it: Spite's creature in its Any).
                 return returned.Map(value => value is ParameterValue or NamedValue && Array.FindIndex(names, name => name.Name == (value as ParameterValue)?.Name || name.Name == (value as NamedValue)?.Name) is var index and >= 0 && index < passed.Count

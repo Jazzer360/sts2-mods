@@ -840,6 +840,15 @@ public sealed record HookField(string Field) : HookValue
     public const string VarPrefix = "Var.";
 
     /// <summary>
+    /// The prefix of a test its code makes of the run and its own state alone, fixed for the fight (decision #594: Fur Coat's marked room,
+    /// "Board.this.GetMarkedCoords().Contains(...)"): decided where the adapter reads the board, 1 when it holds and 0 when it doesn't, kept as its own field.
+    /// </summary>
+    public const string BoardPrefix = "Board.";
+
+    /// <summary>What a board test (<see cref="BoardPrefix"/>) holds where the board couldn't tell it: what reads it is unknown.</summary>
+    public const int Undecided = int.MinValue;
+
+    /// <summary>
     /// What it is before anything stores it (a new instance's: one of its own values its code stores, "Var.CardsLeft", starts at the canonical
     /// value its CanonicalVars give it; any other field at 0).
     /// </summary>
@@ -1270,7 +1279,20 @@ public sealed record SpawnStep(int At) : HookStep;
 /// CreatureCmd.SetMaxAndCurrentHp of its owner (in its monster's method its power calls as it dies: Steam Eruption's TriggerAboutToBlowState): its
 /// HP set to <paramref name="Amount"/>; on its dead owner, a revive (CreatureCmd.SetCurrentHp: alive again, still in the fight when a listener keeps it).
 /// </summary>
-public sealed record SetHpStep(HookValue Amount) : HookStep;
+public sealed record SetHpStep(HookValue Amount) : HookStep
+{
+    /// <summary>
+    /// Whose HP: its owner, or the creature added to the fight (decision #594: Fur Coat's CreatureCmd.SetCurrentHp(creature, 1) in AfterCreatureAddedToCombat).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public HookTarget On { get; init; }
+
+    /// <summary>
+    /// CreatureCmd.SetCurrentHp alone (decision #594): its HP set to no more than its max HP (Creature.SetCurrentHpInternal), its max HP as it was.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CurrentOnly { get; init; }
+}
 
 /// <summary>
 /// CreatureCmd.LoseMaxHp of a player its code names (Paper Cuts' the hit's target): HP above the new max is lost first as damage (Unblockable,

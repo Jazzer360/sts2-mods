@@ -168,6 +168,36 @@ public class MoveSummonTests
         Assert.True(joined.HpRolled && joined.InSlot);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FurCoatsMarkedRoomIsDecidedOnTheBoardAndItsRatJoinsAtOneHp(bool marked)
+    {
+        // FurCoat.AfterCreatureAddedToCombat (decision #594): GetMarkedCoords() is there and holds the room the run is in (RunState.CurrentMapPoint.coord),
+        // each decided on the board from the game's objects; in a marked room the rat Call for Backup adds joins at 1 HP, its max HP a roll (not known).
+        var fight = Encounter<TwoTailedRatsNormal>();
+        var rat = Enemy<TwoTailedRat>(fight, "third", "CALL_FOR_BACKUP_MOVE");
+        var map = new MegaCrit.Sts2.Core.Map.MockCraftedActMap(width: 3, height: 3, new MegaCrit.Sts2.Core.Map.MapPoint(0, 0), new MegaCrit.Sts2.Core.Map.MapPoint(0, 2));
+        map.Put(col: 1, row: 1);
+        fight.Run.Map = map;
+        fight.Run.AddVisitedMapCoord(new MegaCrit.Sts2.Core.Map.MapCoord { col = 1, row = 1 });
+        var furCoat = (MegaCrit.Sts2.Core.Models.Relics.FurCoat)ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.FurCoat>().ToMutable();
+        void Saved(string property, object value) => typeof(MegaCrit.Sts2.Core.Models.Relics.FurCoat).GetProperty(property, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(furCoat, value);
+        Saved("FurCoatCoordCols", new[] { 1 });
+        Saved("FurCoatCoordRows", new[] { marked ? 1 : 2 });
+        Saved("FurCoatCoordsSet", true);
+        fight.Me.AddRelicInternal(furCoat);
+        var state = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var read = Assert.IsType<ReadModel>(SimModels.Get(nameof(MegaCrit.Sts2.Core.Models.Relics.FurCoat)));
+        var told = read.OwnFields.Where(field => field.Field.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal)).Select(field => state.You.Fields[field.Key]).ToList();
+        Assert.Equal(new[] { 1, marked ? 1 : 0 }, told);
+        var outcome = SimEngine.Run(state);
+        Assert.Empty(outcome.UnmodelledReasons);
+        var joined = Assert.Single(Assert.Single(outcome.Branches).Enemies, enemy => enemy.AddedBy == ids[rat]);
+        if (marked) Assert.Equal((1, null, false), (joined.Hp, joined.MaxHp, joined.HpRolled));
+        else Assert.True(joined.HpRolled);
+    }
+
     [Fact]
     public void AfterAPlayFabricatorsBotsAreABranchEachJoiningWithTheirHpARoll()
     {

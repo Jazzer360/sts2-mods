@@ -783,6 +783,15 @@ public static class HookReader
     /// <summary>The prefix of one of a model's own values kept as its state ("Var.CardsLeft"), where its code stores it.</summary>
     public const string VarFieldPrefix = HookField.VarPrefix;
 
+    /// <summary>
+    /// The tests of the run and a model's own state its hooks make, decided on the board (decision #594: HookField.BoardPrefix), by its class's name and
+    /// the field each is kept as: what the adapter evaluates on the game's object (SimReaders.Fields).
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Model, string Field), ProgramValue> BoardTests = new();
+
+    /// <summary>The test a board field of <paramref name="model"/> stands for (decision #594); null for one not read.</summary>
+    internal static ProgramValue? BoardTest(string model, string field) => BoardTests.TryGetValue((model, field), out var test) ? test : null;
+
     /// <summary>A program with each read of a value its model stores (HookVar) read as that state (HookField "Var.key", from its canonical value).</summary>
     private static HookProgram VarsAsState(HookProgram program, IReadOnlySet<string> stored) =>
         Mapped(program, value => value is HookVar variable && stored.Contains(VarFieldPrefix + variable.Key) ? new HookField(VarFieldPrefix + variable.Key) { Canonical = variable.Canonical } : null);
@@ -3597,6 +3606,12 @@ public static class HookReader
                 case "CreatureCmd.SetMaxAndCurrentHp":
                     if (values.Count < 2 || !IsOwner(Unstored(values[0]))) throw new Gap(Other(values.Count > 0 ? values[0] : NullValue.Instance), $"gap: sets the HP of {(values.Count > 0 ? values[0] : "nothing")}");
                     return new SetHpStep(Value(values[1]));
+                // The current HP alone of the creature added to the fight (decision #594: Fur Coat's CreatureCmd.SetCurrentHp(creature, 1) in
+                // AfterCreatureAddedToCombat): no more than its max HP, which stays. Any other creature's is a gap.
+                case "CreatureCmd.SetCurrentHp":
+                    if (values.Count < 2 || Targets(values[0]) is not HookTarget.Added)
+                        throw new Gap(Other(values.Count > 0 ? values[0] : NullValue.Instance), $"gap: sets the current HP of {(values.Count > 0 ? values[0] : "nothing")}");
+                    return new SetHpStep(Value(values[1])) { On = HookTarget.Added, CurrentOnly = true };
                 // Its owner's monster's next move set to one of that monster's own (SetMoveImmediate(AboutToBlowState, forceTransition: true): Steam
                 // Eruption's), forced: the move the adapter reads from that monster (SimEnemy.SetMoves). Not forced, the monster's current move decides
                 // whether it changes (MoveState.CanTransitionAway): a gap.
@@ -4236,6 +4251,45 @@ public static class HookReader
             return IsNextMove(left) ? OwnMove(right) : IsNextMove(right) ? OwnMove(left) : null;
         }
 
+        /// <summary>
+        /// A test of the run and the model's own state alone (decision #594), fixed for the fight: built of constants, its own questions (a method of its
+        /// class that only asks, Get/Is/Has/Can, with such arguments: Fur Coat's GetMarkedCoords(), whose marks only its hooks outside fights set) and the
+        /// room its owner's run is in (base.Owner.RunState.CurrentMapPoint: the one thing of the run the adapter's evaluator reads), and what they're asked
+        /// (Contains, a property, a field). Never a hook's parameter, the fight, a creature, anything else of the run, or its own plain state (a field its
+        /// fight hooks may store).
+        /// </summary>
+        private bool FixedForTheFight(ProgramValue test)
+        {
+            var reaches = false;
+            bool Fixed(ProgramValue value)
+            {
+                switch (Unstored(value))
+                {
+                    case ConstantValue or NullValue:
+                        return true;
+                    case CompareValue compare:
+                        return Fixed(compare.Left) && Fixed(compare.Right);
+                    // The room the run is in, the one thing of the run the evaluator reads.
+                    case QueryValue { Name: "CurrentMapPoint", IsProperty: true, Of: QueryValue { Name: "RunState", IsProperty: true, Of: QueryValue { Name: "Owner", IsProperty: true, Of: NamedValue { Name: "this" } } } }:
+                        reaches = true;
+                        return true;
+                    case QueryValue { Of: NamedValue { Name: "this" }, IsProperty: false, Name: var asked } own when own.Type == _type.Name && AsksOnly(asked):
+                        reaches = true;
+                        return own.Arguments.All(Fixed);
+                    case QueryValue { Of: { } of and not NamedValue, Name: not ".ctor" } query:
+                        return Fixed(of) && query.Arguments.All(Fixed);
+                    default:
+                        return false;
+                }
+            }
+            return Fixed(test) && reaches;
+        }
+
+        /// <summary>A method that only asks by its name (Get, Is, Has, Can), as the adapter's evaluator calls one.</summary>
+        private static bool AsksOnly(string name) =>
+            name.StartsWith("Get", StringComparison.Ordinal) || name.StartsWith("Is", StringComparison.Ordinal) || name.StartsWith("Has", StringComparison.Ordinal)
+            || name.StartsWith("Can", StringComparison.Ordinal);
+
         /// <summary>One test the code makes, as a value that's 1 when it holds.</summary>
         private HookValue Test(ProgramValue test)
         {
@@ -4250,6 +4304,14 @@ public static class HookReader
                 // The run on the Dread ascension, tested (Ceremonial Beast's RitualAmount: IsDread() ? 2 : 0): decision #275.
                 case QueryValue { Type: "AscensionHelper", Name: "IsDread", Arguments.Count: 0 }:
                     return new HookFactValue(HookFact.Dread);
+                // A test of the run and its own state alone (decision #594: Fur Coat's GetMarkedCoords() and its Contains of the run's current room),
+                // fixed for the fight: decided where the adapter reads the board, kept as its own field.
+                case QueryValue or CompareValue when _kind == ModelKind.Relic && FixedForTheFight(test):
+                {
+                    var field = HookField.BoardPrefix + test;
+                    BoardTests[(_type.Name, field)] = test;
+                    return new HookMath(HookOperation.NotEqual, new HookField(field), new HookConstant(0m));
+                }
                 // A nullable tested for a value (switch (card.Pile?.Type) tests HasValue first): none where a way is null, one where it's made, way
                 // by way.
                 case QueryValue { Name: "HasValue", Of: { } nullable } when HasValueOf(Unstored(nullable)) is { } hasValue:

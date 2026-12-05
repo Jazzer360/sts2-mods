@@ -227,7 +227,16 @@ public static partial class SimEngine
         // leaves which values are free unknown.
         if (spawn.Hp.Count > 1 && spawn.Monster != null)
             foreach (var enemy in state.Enemies)
-                if (enemy.Monster == spawn.Monster && HpRollRead(state, enemy, $"a {spawn.Name} joining takes an HP none on its side has")) return new[] { state };
+            {
+                if (enemy.Monster != spawn.Monster) continue;
+                if (HpRollRead(state, enemy, $"a {spawn.Name} joining takes an HP none on its side has")) return new[] { state };
+                // One whose max HP was a roll when its HP was set (Fur Coat's 1: decision #594) keeps it one.
+                if (enemy.AddedBy != null && enemy.MaxHp == null)
+                {
+                    state.Unmodelled ??= $"the max HP of {enemy.Name} is a roll, and a {spawn.Name} joining takes an HP none on its side has";
+                    return new[] { state };
+                }
+            }
         var raw = spawn.RawHp ?? spawn.Hp;
         var taken = spawn.UniqueFromEarlier ? state.Enemies.Where(enemy => enemy.AddedBy == pending.Dead).Select(enemy => enemy.Hp).ToHashSet() : null;
         var free = Enumerable.Range(0, spawn.Hp.Count).Where(index => taken?.Contains(raw[index]) != true).ToList();
@@ -332,7 +341,7 @@ public static partial class SimEngine
     /// <summary>
     /// Hook.AfterCreatureAddedToCombat (CreatureCmd.Add, once the creature has joined and set itself up): every listener told in their order, each on
     /// the states the ones before it left (Philosopher's Stone's Strength on the enemy, read from its code). A listener the simulator doesn't run
-    /// there (<paramref name="unread"/>: the adapter's SimSpawn.JoinUnread, Fur Coat's) makes what follows unknown.
+    /// there (<paramref name="unread"/>: the adapter's SimSpawn.JoinUnread) makes what follows unknown; Fur Coat's 1 HP is read (decision #594).
     /// </summary>
     internal static IEnumerable<SimState> AddedToCombat(SimState state, int creature, string? unread = null)
     {

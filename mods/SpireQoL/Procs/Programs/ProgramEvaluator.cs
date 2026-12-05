@@ -340,6 +340,10 @@ public static class ProgramEvaluator
         if (query is { Name: "IsOverOrEnding", IsProperty: true }) return false;
         // The fight in progress (CombatManager.IsInProgress: Ambergris's Extra Turn only in one): a play or a use is only predicted in a fight.
         if (query is { Name: "IsInProgress", IsProperty: true, Type: "CombatManager" }) return true;
+        // The room the run is in (decision #594: Fur Coat's base.Owner.RunState.CurrentMapPoint), where the map shows you: read through the player's run
+        // without the run becoming a value (Forbidden), so nothing else of it is in reach.
+        if (query is { Name: nameof(MegaCrit.Sts2.Core.Runs.IRunState.CurrentMapPoint), IsProperty: true, Of: QueryValue { Name: nameof(Player.RunState), IsProperty: true, Of: { } runOf } })
+            return Evaluate(runOf, context) is Player { RunState.CurrentMapPoint: { } room } ? room : Unknown;
         var asked = query.Of == null ? null : Evaluate(query.Of, context);
         if (asked == Unknown || asked != null && Forbidden(asked.GetType())) return Unknown;
         var board = context.Board;

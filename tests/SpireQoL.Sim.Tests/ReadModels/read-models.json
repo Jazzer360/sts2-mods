@@ -23754,6 +23754,140 @@
     "HelpsOwner": false
   },
   {
+    "Name": "FurCoat",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterCreatureAddedToCombat",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCreatureAddedToCombat\u003Ed__27.MoveNext:0020",
+                  "Test": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureOnPlayersSide",
+                      "Creature": {
+                        "Who": "Asked",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCreatureAddedToCombat\u003Ed__27.MoveNext:002F",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Board.this.GetMarkedCoords()"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCreatureAddedToCombat\u003Ed__27.MoveNext:004C",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "Board.this.GetMarkedCoords().Contains(this.Owner.RunState.CurrentMapPoint.coord())"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "SetHpStep",
+            "Amount": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "On": "Added",
+            "CurrentOnly": true,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCreatureAddedToCombat\u003Ed__27.MoveNext:0020",
+                  "Test": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureOnPlayersSide",
+                      "Creature": {
+                        "Who": "Asked",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCreatureAddedToCombat\u003Ed__27.MoveNext:002F",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Board.this.GetMarkedCoords()"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCreatureAddedToCombat\u003Ed__27.MoveNext:004C",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "Board.this.GetMarkedCoords().Contains(this.Owner.RunState.CurrentMapPoint.coord())"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "GalacticDust",
     "Kind": "Relic",
     "Hooks": [

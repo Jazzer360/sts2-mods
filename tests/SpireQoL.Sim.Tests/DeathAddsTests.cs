@@ -427,12 +427,54 @@ public class DeathAddsTests
     [Fact]
     public void ACreatureJoiningWhereAListenerIsntSimulatedIsUnknown()
     {
-        // Fur Coat's AfterCreatureAddedToCombat (1 HP in a marked room) isn't read: the adapter names it on each spawn (SimSpawn.JoinUnread), and
-        // what follows the joining is unknown, never the creature as it joined.
+        // A listener of AfterCreatureAddedToCombat with no model (Fur Coat's, until decision #594 read it): the adapter names it on each spawn
+        // (SimSpawn.JoinUnread), and what follows the joining is unknown, never the creature as it joined.
         var axebot = AxebotReadAt(stock: 2);
-        axebot.Spawns = axebot.Spawns!.Select(spawn => spawn with { JoinUnread = "FurCoat's AfterCreatureAddedToCombat isn't simulated" }).ToList();
+        axebot.Spawns = axebot.Spawns!.Select(spawn => spawn with { JoinUnread = "a listener's AfterCreatureAddedToCombat isn't simulated" }).ToList();
         var branch = Assert.Single(SimEngine.Run(Fight(axebot), Strike(target: 0, damage: 6)).Branches);
-        Assert.Equal("FurCoat's AfterCreatureAddedToCombat isn't simulated", branch.Unmodelled);
+        Assert.Equal("a listener's AfterCreatureAddedToCombat isn't simulated", branch.Unmodelled);
+    }
+
+    /// <summary>
+    /// You with Fur Coat (read from its code, decision #594), its two tests of the board (its marks are there; the room the run is in is among them) each
+    /// decided as the adapter decides them: 1 or 0, or not told (null).
+    /// </summary>
+    internal static SimState WithFurCoat(SimState state, int? marked)
+    {
+        var furCoat = Assert.IsType<ReadModel>(SimModels.Get(RelicId.FurCoat.Name));
+        state.You.Relics = state.You.Relics.With(RelicId.FurCoat, 0);
+        var boardTests = furCoat.OwnFields.Where(field => field.Field.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, boardTests.Count);
+        if (marked is { } holds)
+            foreach (var (_, key) in boardTests) state.You.Fields = state.You.Fields.With(key, holds);
+        return state;
+    }
+
+    [Fact]
+    public void FurCoatSetsACreatureJoiningInAMarkedRoomToOneHp()
+    {
+        // FurCoat.AfterCreatureAddedToCombat: an enemy joining a marked room's fight, CreatureCmd.SetCurrentHp(creature, 1): the next Axebot at 1 HP of
+        // its 90, its Stock as it joined.
+        var branch = Assert.Single(SimEngine.Run(WithFurCoat(Fight(AxebotReadAt(stock: 2)), marked: 1), Strike(target: 0, damage: 6)).Branches);
+        Assert.Null(branch.Unmodelled);
+        var axebot = branch.Enemy(id: 1)!;
+        Assert.Equal((1, 90, 1), (axebot.Hp, axebot.MaxHp!.Value, axebot.Powers[PowerId.Stock]));
+    }
+
+    [Fact]
+    public void FurCoatOutsideAMarkedRoomLeavesAJoiningCreaturesHp()
+    {
+        var branch = Assert.Single(SimEngine.Run(WithFurCoat(Fight(AxebotReadAt(stock: 2)), marked: 0), Strike(target: 0, damage: 6)).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(90, branch.Enemy(id: 1)!.Hp);
+    }
+
+    [Fact]
+    public void FurCoatsRoomNotToldOnTheBoardIsUnknown()
+    {
+        // Its tests not decided (a state written without them, or the evaluator couldn't tell): what follows the joining is unknown, never a guess.
+        var branch = Assert.Single(SimEngine.Run(WithFurCoat(Fight(AxebotReadAt(stock: 2)), marked: null), Strike(target: 0, damage: 6)).Branches);
+        Assert.Contains("wasn't told on the board", branch.Unmodelled);
     }
 
     [Fact]
