@@ -520,6 +520,8 @@ public sealed partial class ProcAudit
         for (var entryIndex = Math.Max(0, drawnAt); entryIndex < hist.Count; entryIndex++)
         {
             if (hist[entryIndex] is CardPlayStartedEntry own && ReferenceEquals(own.CardPlay.Card, card)) continue;
+            // What changed it, and how many frames back the tabs were drawn: what a fix for the skip needs to know (round 120's tracker note).
+            ModEntry.Log.Detail($"[audit] [play] tabs shown: {SafeTitle(card)}'s were drawn {_ctx.Decor.Frame - seenAt} frame(s) back, before {hist[entryIndex].GetType().Name} ({hist.Count - entryIndex} entries since)");
             return (null, SkipReason.ShownBoardChanged, null);
         }
         Func<bool, ShownSide?> shownSide;

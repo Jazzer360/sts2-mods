@@ -13,6 +13,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 #### Changed
 - Sovereign Blade: Sword Sage's replays show as the replay tag (`2×`) alone; Sword Sage no longer puts a tag of its own on the Blade.
+- Play audit: a check of the tags shown in hand skipped because the board changed since they were drawn logs what changed it and how many frames back they were drawn.
 
 #### Fixed
 - Intent Forecast: Sparkling Rouge no longer leaves the later turns at `?`; Block Next Turn, Self-Forming Clay, Toric Toughness, Horn Cleat, Captain's Wheel and Sparkling Rouge act as your next turn starts, as their own code says.
