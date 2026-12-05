@@ -6,7 +6,10 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 ## [Unreleased]
 
-### Spire QoL 2.1.1
+### Spire QoL 2.2.0
+
+#### Added
+- Potion Tags: a crossed discard pile tag under a potion that gives you cards (Colorless, Attack, Skill and Power Potion, Bottled Song, Pot of Ghouls, Liquid Memories...) when your hand is too full for some of them, which the game sends to your discard pile instead; with how many you don't get (`-2`) when some fit, the cross alone when none do. Its own switch, Hand full, under Potion Tags. The Potion audit checks the count against the cards that went to your discard pile.
 
 #### Changed
 - Sovereign Blade: Sword Sage's replays show as the replay tag (`2×`) alone; Sword Sage no longer puts a tag of its own on the Blade.

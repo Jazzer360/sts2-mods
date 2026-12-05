@@ -158,6 +158,10 @@ public sealed partial class SettingsMenu
             + "(Reptile Trinket, Belt Buckle, White Beast Statue), or crossed when drinking it gives a relic's bonus up "
             + "(Red Skull: a heal past half your max HP takes its Strength back, as a card that heals you past it shows on the card). "
             + "Each relic's potion tag, and All potion tags, is on the Tags by source page (Relics).");
+        GuideRow(TagIcon(Tab(Features.PotionTabsFeature.HandFullKey, GameIcons.DiscardPile(), crossed: true, number: -2)), "Hand full",
+            "Crossed, with the discard pile: drinking this potion now gives you cards your hand can't hold (Colorless, Attack, Skill or Power Potion, Pot of Ghouls, "
+            + "Bottled Song...), and those go to your discard pile instead. The number is how many you don't get, where some fit (here 2); the cross alone where "
+            + "none do. Where the outcomes differ, the most likely count. Its switch is under Potion Tags (In fights, Beside you).");
     }
 
     // ------------------------------------------------------------------ relic counters

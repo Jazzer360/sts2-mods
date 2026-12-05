@@ -174,6 +174,7 @@ public static partial class SimEngine
                 break;
         }
         player.Draw = pile;
+        GivenToHand(state, owner, joined: room ? 1 : 0, turnedAway: room ? 0 : 1);
         if (!room) return;
         player.HandCount++;
         player.TakenToHand++;

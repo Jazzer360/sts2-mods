@@ -278,6 +278,7 @@ public static partial class SimEngine
         var simPlayer = state.MutablePlayer(player);
         var added = Math.Min(count, RoomFor(state, simPlayer, count));
         simPlayer.HandCount += added;
+        GivenToHand(state, player, joined: added, turnedAway: count - added);
         // A card of a class the board read the profile of (SimPlayer.MadeCards, decision #364: Withering Presence's Wither, the cards your hand's cards
         // make): what it does in your hand as the turn ends, and its own Ethereal (it exhausts then), its type where the profile carries it.
         var profile = made != null ? simPlayer.MadeCards?.GetValueOrDefault(made) : null;
@@ -301,6 +302,18 @@ public static partial class SimEngine
         if (added > 0 && simPlayer.AutoHand != null) state.AutoPlaysUnknown = true;
         // Made cards: what each would be taken by (TakenBy), when known.
         for (var i = 0; i < added; i++) JoinsTakes(state, takenBy, known, intoHand: true, made: true);
+    }
+
+    /// <summary>
+    /// Cards given to <paramref name="player"/>'s hand (made into it, or moved there from a pile; never a draw, which leaves a card where it is): the
+    /// ones a full hand turned away to their discard pile logged one by one (SimKeys.TurnedAwayFromHand: CardPileCmd.Add's isFullHandAdd), and that
+    /// some joined, once (SimKeys.JoinedHand), under the hand's owner (decision #584). Read by the crossed potion tag (PotionTabs.HandFull). The flag
+    /// is logged only where the log doesn't hold it yet, so a hand filled card by card appends once.
+    /// </summary>
+    internal static void GivenToHand(SimState state, int player, int joined, int turnedAway)
+    {
+        if (joined > 0 && !state.Fired.Has(SimKeys.Logged(SimKeys.JoinedHand, player))) state.LogFired(SimKeys.JoinedHand, owner: player);
+        for (var i = 0; i < turnedAway; i++) state.LogFired(SimKeys.TurnedAwayFromHand, owner: player);
     }
 
     /// <summary>
@@ -465,9 +478,11 @@ public static partial class SimEngine
             if (RoomFor(state, simPlayer, wanted: 1) == 0)
             {
                 simPlayer.Draw = simPlayer.Draw.WithDiscarded(card);
+                GivenToHand(state, player, joined: 0, turnedAway: 1);
                 return;
             }
             simPlayer.HandCount++;
+            GivenToHand(state, player, joined: 1, turnedAway: 0);
         }
         simPlayer.TakenToHand++;
         JoinHand(state, simPlayer, card, TakenId(simPlayer.TakenToHand));

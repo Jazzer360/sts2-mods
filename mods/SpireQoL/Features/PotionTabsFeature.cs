@@ -25,8 +25,13 @@ namespace SpireQoL.Features;
 ///    #432): crossed where some outcome of the same use gives it up.
 ///  - White Beast Statue: every potion while your slots are full (a potion reward comes after every fight:
 ///    ShouldForcePotionReward; with no room it's lost): outside the fight, so not the use's.
+///  - Hand full (decision #584, the owner's request): crossed, the discard pile's icon, on a potion whose code gives cards to a hand
+///    (SimAdapter.GivesCardsToAHand) where some outcome of its use turns one away to your discard pile (CardPileCmd.Add into a full hand:
+///    PotionTabs.HandFull), with how many you don't get as a negative number where some fit (the most likely count), the cross alone where none do.
 /// The tabs are copies of a hand card's enchantment tab (the same art as the card tabs). Check: after you drink a potion, which of those
-/// relics flashed (the game showing it acted) against the tabs it had; a relic judged on the use against the flashes its simulated use makes.
+/// relics flashed (the game showing it acted) against the tabs it had; a relic judged on the use against the flashes its simulated use makes; the
+/// cards that went to your discard pile from a full hand during its use (CardPile.CardAdded while the hand holds CardPile.MaxCardsInHand) against
+/// the counts its outcomes give.
 /// </summary>
 public sealed class PotionTabsFeature : IFeature, IFrameFeature
 {
@@ -47,9 +52,35 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     private int _historySeen = -1;
     private Pending? _pending;
 
-    /// <summary>A potion's tags as a pending check holds them: the tabs it had, each potion-listening relic's flashes as of last frame.</summary>
+    /// <summary>
+    /// A potion's tags as a pending check holds them: the tabs it had, each potion-listening relic's flashes as of last frame; the cards a full hand
+    /// turned away during its use (null where its start wasn't seen), what its outcomes give (null where it had no finished use), and why the hand's
+    /// count isn't compared (null where it is).
+    /// </summary>
     private sealed record Pending(PotionModel Potion, List<string> Tabs, Dictionary<RelicModel, int> Flashes, int Frames,
-        Dictionary<string, (bool Every, bool Any)>? Expected = null);
+        Dictionary<string, (bool Every, bool Any)>? Expected = null, int? TurnedAway = null, HandFullOutcome? HandFull = null, string? HandFullUnchecked = null);
+
+    /// <summary>The crossed tag's key (decision #584): cards its use gives that a full hand turns away to your discard pile.</summary>
+    internal const string HandFullKey = "potion:HandFull";
+
+    /// <summary>A tag under a potion: its key, its icon, crossed or not, and its number (null: none).</summary>
+    private readonly record struct PotionTab(string Key, Godot.Texture2D? Icon, bool Crossed, int? Number = null);
+
+    /// <summary>
+    /// Each potion's hand-full outcome on the last frame it was on the belt (PotionTabs.HandFull, its finished use's), for the check once it's drunk.
+    /// Cleared out of combat.
+    /// </summary>
+    private readonly Dictionary<PotionModel, HandFullOutcome> _lastHandFull = new(ReferenceEqualityComparer.Instance);
+
+    // The check's count of cards a full hand turned away (decision #584): each card that entered your discard pile while your hand held its most
+    // (CardPile.MaxCardsInHand: CardPileCmd.Add's isFullHandAdd), but for one leaving your play pile (a played card going to its pile). The count
+    // as each potion of yours left the belt to be used (Player.UsedPotionRemoved: PotionModel.RemoveBeforeUse), and the game's log's length then.
+    private int _turnedAway;
+    private MegaCrit.Sts2.Core.Models.CardModel? _fromPlay;
+    private readonly Dictionary<PotionModel, (int TurnedAway, int History)> _useStarts = new(ReferenceEqualityComparer.Instance);
+    private MegaCrit.Sts2.Core.Entities.Players.Player? _watched;
+    private MegaCrit.Sts2.Core.Entities.Players.PlayerCombatState? _watchedFight;
+    private MegaCrit.Sts2.Core.Entities.Cards.CardPile? _handPile, _discardPile, _playPile;
 
     /// <summary>
     /// Each potion's simulated use's flashes of the relics judged on it, on the last frame it was on the belt (PotionTabs.Flashes): what the check holds
@@ -158,28 +189,43 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
                         relic.Flashed += OnRelicFlashed;
                     }
                 }
-            var start = listening.Count > 0 ? TurnEndModel.Begin() : null;
-            board = start?.StateKey;
+            // The board the uses are searched from, read once, by the first potion whose use is searched (a relic listening, or its cards for your hand).
+            TurnEndModel.ForecastStart? start = null;
+            var begun = false;
             foreach (var holder in holders)
             {
                 if (!GodotObject.IsInstanceValid(holder) || holder.Potion is not { } node || !GodotObject.IsInstanceValid(node)) continue;
                 PotionModel? potion;
                 try { potion = node.Model; } catch { continue; }
                 onBelt.Add(potion);
-                var setOff = start != null ? SetOffBy(potion, me, combat, start, listening) : null;
-                var specs = new List<(string Key, RelicModel Relic, bool Crossed)>();
+                var givesCards = SimAdapter.GivesCardsToAHand(potion);
+                if ((listening.Count > 0 || givesCards) && !begun)
+                {
+                    begun = true;
+                    start = TurnEndModel.Begin();
+                }
+                var used = start != null && (listening.Count > 0 || givesCards) ? UseOf(potion, me, combat, start) : null;
+                var setOff = used is { } relicsUse && listening.Count > 0 ? PotionTabs.SetOff(relicsUse.Start, relicsUse.Outcome, listening) : null;
+                var specs = new List<PotionTab>();
                 foreach (var relic in me.Relics)
                 {
                     if (relic is WhiteBeastStatue)
                     {
-                        if (full) specs.Add(("potion:" + relic.GetType().Name, relic, false));
+                        if (full) specs.Add(new PotionTab("potion:" + relic.GetType().Name, IconOf(relic), Crossed: false));
                         continue;
                     }
                     if (setOff == null) continue;
                     var name = SimReaders.ModelName(relic);
                     foreach (var (model, crossed) in setOff)
-                        if (model == name) specs.Add(("potion:" + relic.GetType().Name, relic, crossed));
+                        if (model == name) specs.Add(new PotionTab("potion:" + relic.GetType().Name, IconOf(relic), crossed));
                 }
+                // Its cards a full hand turns away (decision #584): the hand its use gives them to (the player it's aimed at: you, unaimed).
+                if (givesCards && used is { } handUse && PotionTabs.HandFull(handUse.Outcome, Who.IsPlayer(handUse.Aim) ? handUse.Aim : Who.You) is var handFull)
+                {
+                    _lastHandFull[potion] = handFull;
+                    if (handFull.Shown != null) specs.Add(new PotionTab(HandFullKey, GameIcons.DiscardPile(), Crossed: true, handFull.Number));
+                }
+                else _lastHandFull.Remove(potion);
                 _last[potion] = specs.Select(spec => spec.Key).ToList();
                 if (_uses.TryGetValue(potion, out var searched) && searched.Job.Latest is { } use)
                     _lastExpected[potion] = listening.Where(name => SimModels.Get(name) is { } judged && PotionTabs.JudgedOnTheUse(judged))
@@ -188,6 +234,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
                 seen.Add(holder.GetInstanceId());
                 Show(holder, shown);
             }
+            board = start?.StateKey;
         }
         // Holders no longer showing a potion (or out of combat): hide their tabs.
         foreach (var (id, tabs) in _tabs)
@@ -204,12 +251,11 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     }
 
     /// <summary>
-    /// The relics of <paramref name="listening"/> the potion's use sets off (decision #318), from its use alone searched on a worker (SimJob): started
-    /// once for the potion, its aim and the board (a board change, never a frame), waited for out of the frame's shared budget on the first frame
-    /// only; null until it's done.
+    /// The potion's use alone searched on a worker (SimJob, decisions #318, #584): started once for the potion, its aim and the board (a board change,
+    /// never a frame), waited for out of the frame's shared budget on the first frame only; its start, its outcome and its aim, null until it's done.
     /// </summary>
-    private List<(string Model, bool Crossed)>? SetOffBy(PotionModel potion, MegaCrit.Sts2.Core.Entities.Players.Player me, ICombatState combat,
-        TurnEndModel.ForecastStart start, List<string> listening)
+    private (SimState Start, SimOutcome Outcome, int Aim)? UseOf(PotionModel potion, MegaCrit.Sts2.Core.Entities.Players.Player me, ICombatState combat,
+        TurnEndModel.ForecastStart start)
     {
         // Its aim as the game would take it unaimed: an enemy you can hit for one aimed at an enemy (what sets these relics off doesn't depend on
         // which), else you when you're a valid target, else none.
@@ -225,7 +271,13 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             _uses[potion] = use = new Use(start.StateKey, aim, SimJob.Start(SimSearch.PlayOnly(own.State, play), $"{potion.GetType().Name} (potion tags)"), own.State);
         }
         if (!use.Job.Waited) SimWait.Ready(use.Job);
-        return use.Job.Latest is { } outcome ? PotionTabs.SetOff(use.Start, outcome, listening) : null;
+        return use.Job.Latest is { } outcome ? (use.Start, outcome, use.Aim) : null;
+    }
+
+    /// <summary>A relic's icon (null where its art is missing).</summary>
+    private static Godot.Texture2D? IconOf(RelicModel relic)
+    {
+        try { return relic.Icon; } catch { return null; }
     }
 
     private void OnRelicFlashed(RelicModel relic, IEnumerable<MegaCrit.Sts2.Core.Entities.Creatures.Creature> _)
@@ -249,7 +301,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
         }
     }
 
-    private void Show(NPotionHolder holder, List<(string Key, RelicModel Relic, bool Crossed)> specs)
+    private void Show(NPotionHolder holder, List<PotionTab> specs)
     {
         var id = holder.GetInstanceId();
         if (!_tabs.TryGetValue(id, out var tabs)) _tabs[id] = tabs = new List<Control>();
@@ -281,7 +333,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             var tab = tabs[i];
             tab.Visible = i < specs.Count;
             if (!tab.Visible) continue;
-            var (_, relic, crossed) = specs[i];
+            var (_, tex, crossed, number) = specs[i];
             // Turning -90° about the top-left puts the visual box at y ∈ [-length, 0]: shift down by the length.
             tab.PivotOffset = Vector2.Zero;
             tab.Rotation = -Mathf.Pi / 2f;
@@ -289,7 +341,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             tab.Position = new Vector2(left + i * step, top + tagH);
             tab.Modulate = Colors.White;
             tab.SelfModulate = Colors.White;
-            if (tab.GetNodeOrNull<Label>(GodotNames.Path("Label")) is { } label) label.Visible = false;
+            var label = tab.GetNodeOrNull<Label>(GodotNames.Path("Label"));
+            if (label != null) label.Visible = false;
             if (tab.GetNodeOrNull<TextureRect>(GodotNames.Path("Icon")) is { } icon)
             {
                 // Upright and centered in the part that hangs below the potion (x ∈ [0, length × (1 − overlap)]).
@@ -298,9 +351,20 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
                 icon.Rotation = Mathf.Pi / 2f;
                 icon.Scale = new Vector2(IconScale, IconScale);
                 icon.Position = center - icon.Size / 2f;
-                Texture2D? tex = null;
-                try { tex = relic.Icon; } catch { /* missing art */ }
                 icon.Texture = GameIcons.Valid(tex) ? tex : null;
+                // A number (the hand-full tag's: decision #584) on the icon's lower-right corner, upright, as the card tags place theirs.
+                if (label != null && number is { } shownNumber)
+                {
+                    label.Visible = true;
+                    label.Text = shownNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    label.HorizontalAlignment = HorizontalAlignment.Center;
+                    label.VerticalAlignment = VerticalAlignment.Center;
+                    label.PivotOffset = label.Size / 2f;
+                    label.Rotation = Mathf.Pi / 2f;
+                    // In the tab's unrotated coordinates (turned -90°), screen-down is -x and screen-right is +y.
+                    var half = icon.Size * IconScale / 2f;
+                    label.Position = center + new Vector2(-half.Y * 0.8f, half.X * 0.8f) - label.Size / 2f;
+                }
                 icon.UseParentMaterial = false;
                 icon.Modulate = crossed ? new Color(1, 1, 1, 0.8f) : Colors.White;
                 if (icon.GetNodeOrNull<ColorRect>(GodotNames.Path("SpireQoL_Slash")) is { } slash)
@@ -364,13 +428,17 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             _historySeen = -1;
             _last.Clear();
             _lastExpected.Clear();
+            _lastHandFull.Clear();
+            _useStarts.Clear();
             if (_flashes.Count > 0)
             {
                 foreach (var relic in _flashes.Keys) relic.Flashed -= OnRelicFlashed;
                 _flashes.Clear();
             }
+            Watch(null);
             return;
         }
+        if (!ReferenceEquals(me, _watched) || !ReferenceEquals(me.PlayerCombatState, _watchedFight)) Watch(me);
         // The game's own list when it is one (it is): copying the whole fight's history every frame was garbage that grew all fight.
         var list = entries as IReadOnlyList<MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry> ?? entries.ToList();
         if (_historySeen < 0 || _historySeen > list.Count) _historySeen = list.Count;
@@ -381,11 +449,74 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             var expected = _lastExpected.Remove(used.Potion, out var simulated) ? simulated : null;
             var flashes = new Dictionary<RelicModel, int>(ReferenceEqualityComparer.Instance);
             foreach (var (relic, count) in _flashes) flashes[relic] = count.LastFrame;
-            _pending = new Pending(used.Potion, tabs, flashes, Frames: 0, expected);
+            var handFull = _lastHandFull.Remove(used.Potion, out var predicted) ? predicted : null;
+            int? turnedAway = null;
+            string? handUnchecked = null;
+            if (_useStarts.Remove(used.Potion, out var began))
+            {
+                turnedAway = _turnedAway - began.TurnedAway;
+                if (used.Target is { IsPlayer: true } target && target != me.Creature) handUnchecked = "thrown at a teammate (its tag is your own hand's)";
+                else if (SkippedItsCard(used.Potion, me, list, began.History, i)) handUnchecked = "you skipped the card it offered (your pick)";
+            }
+            else handUnchecked = "its use's start wasn't seen";
+            _pending = new Pending(used.Potion, tabs, flashes, Frames: 0, expected, turnedAway, handFull, handUnchecked);
         }
         _historySeen = list.Count;
         foreach (var count in _flashes.Values) count.LastFrame = count.Now;
     }
+
+    /// <summary>
+    /// A potion whose card you pick from cards offered and may skip (MadeCards.YouMaySkip, decision #408: Colorless, Attack, Skill, Power Potion) made no
+    /// card during its use (no CardGeneratedEntry between the game's log as it left the belt and its PotionUsedEntry): you skipped it, your pick.
+    /// </summary>
+    private static bool SkippedItsCard(PotionModel potion, MegaCrit.Sts2.Core.Entities.Players.Player me,
+        IReadOnlyList<MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry> list, int from, int to)
+    {
+        if (!SpireQoL.Procs.Programs.MadeCards.Of(potion.GetType()).Any(SpireQoL.Procs.Programs.MadeCards.YouMaySkip)) return false;
+        for (var i = Math.Max(0, from); i < to && i < list.Count; i++)
+            if (list[i] is CardGeneratedEntry generated && (generated.Creator == me || generated.Card.Owner == me)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Watches <paramref name="me"/>'s piles in this fight for the check's count of cards a full hand turns away, and their potions leaving the belt to be used;
+    /// none for null (out of a fight). Again when the fight's piles change (a new PlayerCombatState each fight).
+    /// </summary>
+    private void Watch(MegaCrit.Sts2.Core.Entities.Players.Player? me)
+    {
+        if (_watched != null) _watched.UsedPotionRemoved -= OnPotionLeavesTheBelt;
+        if (_discardPile != null) _discardPile.CardAdded -= OnDiscardAdded;
+        if (_playPile != null) _playPile.CardRemoved -= OnPlayRemoved;
+        _watched = null;
+        _watchedFight = null;
+        _handPile = _discardPile = _playPile = null;
+        _fromPlay = null;
+        if (me?.PlayerCombatState is not { } fight) return;
+        _watched = me;
+        _watchedFight = fight;
+        _handPile = fight.Hand;
+        _discardPile = fight.DiscardPile;
+        _playPile = fight.PlayPile;
+        me.UsedPotionRemoved += OnPotionLeavesTheBelt;
+        _discardPile.CardAdded += OnDiscardAdded;
+        _playPile.CardRemoved += OnPlayRemoved;
+    }
+
+    private void OnPotionLeavesTheBelt(PotionModel potion) =>
+        _useStarts[potion] = (_turnedAway, CombatManager.Instance?.History?.Entries is IReadOnlyCollection<MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry> entries ? entries.Count : 0);
+
+    /// <summary>A card into your discard pile while your hand holds its most: CardPileCmd.Add turned it away from your hand (not a played card going to its pile).</summary>
+    private void OnDiscardAdded(MegaCrit.Sts2.Core.Models.CardModel card)
+    {
+        if (ReferenceEquals(card, _fromPlay))
+        {
+            _fromPlay = null;
+            return;
+        }
+        if (_handPile != null && _handPile.Cards.Count >= MegaCrit.Sts2.Core.Entities.Cards.CardPile.MaxCardsInHand) _turnedAway++;
+    }
+
+    private void OnPlayRemoved(MegaCrit.Sts2.Core.Models.CardModel card) => _fromPlay = card;
 
     private void Compare(Pending pending)
     {
@@ -407,7 +538,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             var predicted = pending.Tabs.Contains("potion:" + name);
             if (flashed != predicted) problems.Add((name, $"{name}: {(flashed ? "flashed" : "didn't flash")}, tab {(predicted ? "shown" : "not shown")}"));
         }
-        var what = $"potion {pending.Potion.GetType().Name}: tabs [{string.Join(", ", pending.Tabs)}]";
+        var handNote = HandFullProblem(pending, problems);
+        var what = $"potion {pending.Potion.GetType().Name}: tabs [{string.Join(", ", pending.Tabs)}]{handNote}";
         ModEntry.Log.Detail($"[audit] [potion] {what}{(problems.Count == 0 ? ", matched" : "; " + string.Join("; ", problems.Select(problem => problem.Text)))}");
         Telemetry.Audits.Done(Telemetry.Audits.Potion, problems.Count == 0, problems.Count == 0 ? pending.Potion.GetType().Name : problems[0].Key);
         if (problems.Count > 0)
@@ -415,5 +547,31 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("potion", $"Potion tabs were wrong: {string.Join(", ", problems.Select(problem => problem.Key))}",
                 new[] { "potion-tabs" }.Concat(problems.Select(problem => problem.Key)), what + "\n" + string.Join("\n", problems.Select(problem => problem.Text)));
         }
+    }
+
+    /// <summary>
+    /// The hand-full tag's check (decision #584): the cards a full hand turned away to your discard pile during the use against the counts its outcomes give
+    /// (HandFullOutcome.Allows), a difference added to <paramref name="problems"/>; for a potion whose code gives no cards to a hand, any card turned away
+    /// (a tag it couldn't have). What the log line adds about it.
+    /// </summary>
+    private static string HandFullProblem(Pending pending, List<(string Key, string Text)> problems)
+    {
+        const string key = "HandFull";
+        var gives = SimAdapter.GivesCardsToAHand(pending.Potion);
+        if (pending.HandFullUnchecked is { } why) return gives ? $", hand full not checked: {why}" : "";
+        if (pending.TurnedAway is not { } turnedAway) return "";
+        var shown = pending.Tabs.Contains(HandFullKey) ? "shown" : "not shown";
+        if (pending.HandFull is { } predicted)
+        {
+            if (!predicted.Allows(turnedAway))
+                problems.Add((key, $"hand full: {turnedAway} of its cards went to your discard pile, its outcomes give {predicted.Least}-{predicted.Most}{(predicted.Unknown ? " or more" : "")} (tab {shown})"));
+            return $", hand full: {turnedAway} turned away";
+        }
+        if (!gives)
+        {
+            if (turnedAway > 0) problems.Add((key, $"hand full: {turnedAway} card(s) went to your discard pile from a full hand, and its code gives none to a hand (no tab)"));
+            return "";
+        }
+        return $", hand full not checked: drunk before its use was worked out ({turnedAway} turned away)";
     }
 }

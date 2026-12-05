@@ -120,6 +120,19 @@ public static class SimKeys
     /// <summary>Orbs channeled during a play (OrbChanneledEntry, every player's), for the play audit's channel count.</summary>
     public const string PlayOrbChanneled = "OrbChanneled";
 
+    /// <summary>
+    /// A card given to a hand (made into it, or moved there from a pile: not drawn) that a full hand turned away to its owner's discard pile instead
+    /// (CardPileCmd.Add's isFullHandAdd, CardPile.MaxCardsInHand: decision #584), once per card, under the hand's owner (SimKeys.Logged): the crossed
+    /// potion tag's count (PotionTabs.HandFull).
+    /// </summary>
+    public const string TurnedAwayFromHand = "hand:turned-away";
+
+    /// <summary>
+    /// Some card given to a hand joined it (made into it, or moved there from a pile: not drawn), once in a log whatever the number (a flag: decision #584),
+    /// under the hand's owner: with TurnedAwayFromHand, whether some of the cards fit and some didn't.
+    /// </summary>
+    public const string JoinedHand = "hand:joined";
+
     /// <summary>Each event's key by its number (CardEvent's numbers have gaps: a number no event has is null).</summary>
     private static readonly string?[] EventNames = Enumerable.Range(0, CardEventCounts.Size)
         .Select(number => Enum.IsDefined(typeof(CardEvent), number) ? "event:" + (CardEvent)number : null).ToArray();

@@ -126,6 +126,9 @@ public class ReturnToHandTests
         Assert.Equal(10, after.You.HandCount);
         Assert.Equal(1, Discarded(after, CardId.RightHandHand));
         Assert.Null(after.Unmodelled);
+        // The one left out is logged as turned away from your hand, the one that came back as joining it (decision #584).
+        Assert.Equal(1, after.Fired[SimKeys.TurnedAwayFromHand]);
+        Assert.True(after.Fired.Has(SimKeys.JoinedHand));
         // A Make It So from your draw pile into a hand the play filled (its draw of the known top card) goes to your discard pile (CardPileCmd.Add).
         var filled = Board(hand: 10, skills: 2, draw: new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1) });
         filled.You.Draw!.Top.Add(Plain);
@@ -133,6 +136,8 @@ public class ReturnToHandTests
         Assert.False(Returned(full, CardId.MakeItSo));
         Assert.Equal(0, full.You.Draw!.Count);
         Assert.Equal(1, Discarded(full, CardId.MakeItSo));
+        Assert.Equal(1, full.Fired[SimKeys.TurnedAwayFromHand]);
+        Assert.False(full.Fired.Has(SimKeys.JoinedHand)); // the draw joined it, which isn't a card given to it
     }
 
     /// <summary>A copy of Make It So upgraded: another profile of the same class.</summary>

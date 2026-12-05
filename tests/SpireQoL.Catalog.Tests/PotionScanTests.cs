@@ -207,6 +207,64 @@ public class PotionScanTests
         Assert.NotNull(start);
     }
 
+    /// <summary>
+    /// Which potions get the hand-full tag (decision #584), read from their code (SimAdapter.GivesCardsToAHand), held to what each one's use does on the
+    /// installed game: drunk into a full hand (ten cards), every potion whose use turns a card away from it is one the code read finds, and the potions
+    /// that give you cards (made into your hand, or taken from a pile) are among them.
+    /// </summary>
+    [Fact]
+    public void EveryPotionWhoseCardsAFullHandTurnsAwayIsReadFromItsCode()
+    {
+        GameModels.EnsureLoaded();
+        var gated = new List<string>();
+        var turnedAway = new List<string>();
+        foreach (var type in Potions(typeof(PotionModel).Assembly))
+        {
+            if (typeof(ModelDb).GetMethod(nameof(ModelDb.Potion))!.MakeGenericMethod(type).Invoke(null, null) is not PotionModel canonical || !SimAdapter.Usable(canonical)) continue;
+            var fight = new GameFight();
+            var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+            fight.Combat.AddCreature(enemy);
+            for (var i = 0; i < 10; i++) fight.Add<MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad>();
+            for (var i = 0; i < 3; i++) fight.Add<MegaCrit.Sts2.Core.Models.Cards.DefendIronclad>(PileType.Draw);
+            for (var i = 0; i < 3; i++) fight.Add<MegaCrit.Sts2.Core.Models.Cards.DefendIronclad>(PileType.Discard);
+            var potion = canonical.ToMutable();
+            fight.Me.AddPotionInternal(potion);
+            if (SimAdapter.GivesCardsToAHand(potion)) gated.Add(type.Name);
+            var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+            var aim = canonical.TargetType switch { TargetType.AnyEnemy => ids[enemy], TargetType.AnyPlayer or TargetType.Self => Who.You, _ => Who.None };
+            var outcome = SimSearch.PlayOnly(start, SimAdapter.Potion(potion, fight.Me, fight.Combat, ids, aim)).SearchAll();
+            if (PotionTabs.HandFull(outcome, Who.You).Most > 0) turnedAway.Add(type.Name);
+        }
+        Assert.True(turnedAway.Except(gated).ToList() is var missed && missed.Count == 0, "potions whose use turns cards away from a full hand that the code read misses: " + string.Join(", ", missed));
+        string[] givers = ["AttackPotion", "ColorlessPotion", "PowerPotion", "SkillPotion", "PotOfGhouls", "BottledSong", "CosmicConcoction", "CrystallineEuphoria", "OrobicAcid", "LiquidMemories", "DropletOfPrecognition"];
+        Assert.True(givers.Except(turnedAway).ToList() is var quiet && quiet.Count == 0, "potions that give you cards whose use into a full hand turned none away: " + string.Join(", ", quiet));
+    }
+
+    /// <summary>
+    /// The tag's count on a fight of the game's own objects (decision #584): Pot of Ghouls' two Souls into a hand of nine, one fits and one is turned
+    /// away (-1); into a hand of ten, none fit (the cross alone); into a hand of eight, both fit (no tag).
+    /// </summary>
+    [Theory]
+    [InlineData(9, 1, false)]
+    [InlineData(10, 2, true)]
+    [InlineData(8, 0, false)]
+    public void PotOfGhoulsIntoAFullHandShowsTheSoulsYouDontGet(int hand, int notGot, bool noneFit)
+    {
+        GameModels.EnsureLoaded();
+        var fight = new GameFight();
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        for (var i = 0; i < hand; i++) fight.Add<MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad>();
+        var potion = ModelDb.Potion<MegaCrit.Sts2.Core.Models.Potions.PotOfGhouls>().ToMutable();
+        fight.Me.AddPotionInternal(potion);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var outcome = SimSearch.PlayOnly(start, SimAdapter.Potion(potion, fight.Me, fight.Combat, ids, Who.You)).SearchAll();
+        var handFull = PotionTabs.HandFull(outcome, Who.You);
+        Assert.Equal(notGot == 0 ? null : notGot, handFull.Shown);
+        Assert.Equal(noneFit, handFull.NoneFit);
+        Assert.Equal(notGot == 0 || noneFit ? null : -notGot, handFull.Number);
+    }
+
     private static string AimName(int aim) => aim switch
     {
         Who.You => "you",

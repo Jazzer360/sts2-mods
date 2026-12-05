@@ -59,6 +59,17 @@ public static partial class SimAdapter
     /// </summary>
     public static bool PlaysFromDrawPile(PotionModel potion, int aim) => aim == Who.You && CardEffects.AutoPlaysFromDrawPile(potion.GetType());
 
+    /// <summary>
+    /// The potion's code gives cards to a hand (decision #584): a make into a hand (MadeCards: CardPileCmd.AddGeneratedCardToCombat, AddGeneratedCardsToCombat,
+    /// a helper such as Soul.CreateInHand), or a move into it from a pile (CardEffects.TakesIntoHandOf: CardPileCmd.Add to the hand, Liquid Memories' and Droplet
+    /// of Precognition's pick). Read once per class from its code, never a list: the potions whose use a full hand can turn cards away from, and so the ones
+    /// whose use Potion Tags searches with no relic listening (its crossed tag, PotionTabs.HandFull).
+    /// </summary>
+    public static bool GivesCardsToAHand(PotionModel potion) => GivesToAHand.GetOrAdd(potion.GetType(), type =>
+        MadeCards.Of(type).Any(make => make.By != MadeCards.Way.AfterPlay && MadeCards.IntoHand(make, type)) || CardEffects.TakesIntoHandOf(type).Count > 0);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> GivesToAHand = new();
+
     /// <summary>The potion's class overrides OnUse (a potion with none, the game's deprecated one, does nothing).</summary>
     private static bool PotionRuns(PotionModel potion) =>
         potion.GetType().GetMethod("OnUse", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public) is { } onUse

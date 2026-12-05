@@ -1,6 +1,21 @@
 namespace SpireQoL.Sim;
 
 /// <summary>
+/// What a potion's use does with the cards it gives to a hand that can't hold them all (decision #584, PotionTabs.HandFull): the cards a full hand turns away
+/// to the discard pile, the least and the most over its outcomes, and the crossed tag's: the most likely count where some outcome turns one away (null where
+/// none does: no tag), and whether none of its cards fit there (the cross alone) or some did (the count shown as a negative number, the owner's call).
+/// <paramref name="Unknown"/>: some outcome met something not modelled, or the search stopped at a cap; past that a count isn't known.
+/// </summary>
+public sealed record HandFullOutcome(int Least, int Most, int? Shown, bool NoneFit, bool Unknown)
+{
+    /// <summary>The tag's number: how many you don't get, negative, where some of the cards fit; null for the cross alone or no tag.</summary>
+    public int? Number => Shown is { } count && !NoneFit ? -count : null;
+
+    /// <summary>The game turning <paramref name="turnedAway"/> cards away is one of the outcomes' counts (or past what's modelled).</summary>
+    public bool Allows(int turnedAway) => turnedAway >= Least && turnedAway <= Most || Unknown && turnedAway >= Least;
+}
+
+/// <summary>
 /// Potion Tags (decision #41) from a potion's simulated use (decision #318), as a card's proc tabs come from its play's log (CardTabs): the use alone
 /// (SimSearch.PlayOnly: it leaves the belt, Hook.BeforePotionUsed, its body, Hook.AfterPotionUsed), and of the relics of yours that listen to a
 /// potion's hooks (read from their code: Reptile Trinket's and Belt Buckle's AfterPotionUsed), the ones its log shows acting. A read model by where
@@ -57,6 +72,42 @@ public static class PotionTabs
             if (log.Has(key)) tabs.Add((name, crossed));
         }
         return tabs;
+    }
+
+    /// <summary>
+    /// The cards a use gives to <paramref name="hand"/>'s hand that a full hand turns away to their discard pile (decision #584: the owner's crossed potion tag,
+    /// CardPileCmd.Add's isFullHandAdd), from the use's log (SimKeys.TurnedAwayFromHand, SimKeys.JoinedHand under the hand's owner): the least and the most
+    /// over its outcomes (each merged branch from what every lineage turned away to what some did), and where some outcome turns one away, the most likely
+    /// count of those that do (a tie to the higher count, as decision #124's), and whether none of its cards joined the hand there. A branch's count holds
+    /// what was turned away before anything it doesn't model (its Unknown), never after.
+    /// </summary>
+    public static HandFullOutcome HandFull(SimOutcome use, int hand)
+    {
+        var turnedAwayKey = SimKeys.Logged(SimKeys.TurnedAwayFromHand, hand);
+        var joinedKey = SimKeys.Logged(SimKeys.JoinedHand, hand);
+        int least = int.MaxValue, most = 0;
+        // Each (count, none fit) some outcome gives, with its weight.
+        var weights = new Dictionary<(int Count, bool NoneFit), double>();
+        for (var i = 0; i < use.Branches.Count; i++)
+        {
+            var branch = use.Branches[i];
+            least = Math.Min(least, branch.Fired[turnedAwayKey]);
+            var count = branch.FiredAny[turnedAwayKey];
+            most = Math.Max(most, count);
+            if (count <= 0) continue;
+            var key = (count, !branch.FiredAny.Has(joinedKey));
+            weights[key] = weights.GetValueOrDefault(key) + branch.Weight;
+        }
+        if (use.Branches.Count == 0) least = 0;
+        (int Count, bool NoneFit)? likeliest = null;
+        var best = double.MinValue;
+        foreach (var (key, weight) in weights)
+            if (weight > best || weight == best && key.Count > likeliest!.Value.Count)
+            {
+                best = weight;
+                likeliest = key;
+            }
+        return new HandFullOutcome(least, most, likeliest?.Count, likeliest?.NoneFit ?? false, Unknown: use.Truncated || use.AnyUnmodelled);
     }
 
     /// <summary>

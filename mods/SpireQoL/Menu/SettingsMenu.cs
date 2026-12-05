@@ -1105,6 +1105,7 @@ public sealed partial class SettingsMenu
                 "retain" => new Cards.TabSpec(key, Cards.GameIcons.Enchantment<MegaCrit.Sts2.Core.Models.Enchantments.Steady>()),
                 "sly" => new Cards.TabSpec(key, Cards.GameIcons.Power<MegaCrit.Sts2.Core.Models.Powers.MasterPlannerPower>()),
                 "shuffle" => new Cards.TabSpec(key, Cards.GameIcons.DiscardPile()),
+                Features.PotionTabsFeature.HandFullKey => new Cards.TabSpec(key, Cards.GameIcons.DiscardPile(), Crossed: true, Number: -2),
                 "lethal" => new Cards.TabSpec(key, Cards.GameIcons.Skull()),
                 "drawn" => new Cards.TabSpec(key, Icon: null, Text: "40%"),
                 "replay" => new Cards.TabSpec(key, Icon: null, Text: "2×"),
