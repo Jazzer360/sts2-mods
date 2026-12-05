@@ -73,6 +73,7 @@ public static class HookReader
         ["PowerCmd.Apply"] = "ApplyPowerStep: the power on the owner, every hittable enemy or the creature a power landed on, applied by the owner",
         ["PowerCmd.Remove"] = "RemovePowerStep: the power itself goes (PowerCmd.Remove(this))",
         ["ArrowCmd.DislodgeArrow"] = "DislodgeArrowStep: an arrow of the power itself pulled out, back to its applier's player, each an arrow-dislodged event (ArrowCmd.DislodgeArrow(combatState, this, ...))",
+        ["PowerModel.SetAmount"] = "SetAmountStep: the power itself set to an amount outside a command (this.SetAmount(...)), no hook told",
         ["PowerCmd.Decrement"] = "DecrementPowerStep: the power itself goes down by one (PowerCmd.Decrement(this))",
         ["PowerCmd.TickDownDuration"] = "DecrementPowerStep: the power itself goes down by one, unless its SkipNextDurationTick spends the tick (PowerCmd.TickDownDuration(this))",
         ["OrbCmd.Channel"] = "ChannelStep: an orb of the kind named channeled for the owner",
@@ -1791,7 +1792,9 @@ public static class HookReader
             var stepsAt = program.All().Where(step => step is DataStep or StoreStep or CardActionStep
                     || _kind == ModelKind.Monster && step is CommandStep { Command: var action } && ProgramReader.IsModelAction(action)
                     // Another power's own method, its steps read as changes to that power's state (decision #451: OtherPowerSteps), or a gap there.
-                    || step is CommandStep { Called.Count: > 0 })
+                    || step is CommandStep { Called.Count: > 0 }
+                    // A power's own amount set outside a command (decision #574): a step, translated or a gap.
+                    || step is CommandStep { Command.FullName: "PowerModel.SetAmount" })
                 .Select(step => step.Offset).ToHashSet();
             // A model action its code makes itself, at its own place (a power's base.Owner.Monster.SetMoveImmediate: Reattach's, decision #431): the step
             // there, translated or a gap.
@@ -3253,7 +3256,7 @@ public static class HookReader
                     var damaged = Targets(values[targetAt]);
                     if (damaged is not (HookTarget.AllEnemies or HookTarget.RandomEnemy or HookTarget.GivenElseRandom or HookTarget.PowerOwner or HookTarget.Owner or HookTarget.WeakestEnemy or HookTarget.EvokeTargets or HookTarget.Each or HookTarget.LivingPlayers or HookTarget.PlayOwner or HookTarget.Dealer))
                         throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: damage to {values[targetAt]}");
-                    return new DamageStep(damaged, amount, props) { NoDealer = noDealer };
+                    return new DamageStep(damaged, amount, props) { NoDealer = noDealer, InScreenOrder = command.FromTestMode && damaged == HookTarget.AllEnemies };
                 }
                 // A card's own copy moving itself into its owner's hand (decision #549: CardPileCmd.Add(this, PileType.Hand), Make It So's, Right Hand Hand's,
                 // Whistling Arrows'): the copy the hook runs for (ReturnToHandStep). Another card, another pile or a position given is a gap.
@@ -3457,6 +3460,10 @@ public static class HookReader
                         ? new ChannelStep(kind) : throw new Gap(ReaderCapability.Orbs, $"gap: channels a {orb}");
                 }
                 // OrbCmd.EvokeLast(choiceContext, player, dequeue): its owner's last orb evoked and dequeued (Consuming Shadow's); one kept in its slot is a gap.
+                // this.SetAmount(amount) of a power (decision #574): its amount set, no hook told.
+                case "PowerModel.SetAmount":
+                    if (_kind != ModelKind.Power || values.Count == 0) throw new Gap(ReaderCapability.PowerAmountChanged, "gap: SetAmount of no power");
+                    return new SetAmountStep(Value(values[0]));
                 case "OrbCmd.EvokeLast":
                 {
                     var playerAt = IndexOf(types, "Player");

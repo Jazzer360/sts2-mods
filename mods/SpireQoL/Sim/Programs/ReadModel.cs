@@ -1965,6 +1965,19 @@ public sealed class ReadModel : SimModel
         if (left <= 0) SimEngine.TellRemoved(state, owner, ThisPower, delta == null ? amount : left, data);
     }
 
+    /// <summary>A copy's amount set (PowerModel.SetAmount on it: decision #574); the power's entry holds their total.</summary>
+    private void SetCopy(SimState state, int owner, int copy, int amount)
+    {
+        ListCopies(state, owner);
+        var fields = SimEngine.FieldsOf(state, owner);
+        var key = CopyKey(copy);
+        if (!fields.Has(key)) return;
+        var was = fields[key];
+        SimEngine.SetFields(state, owner, fields.With(key, amount, fields.DataOf(key)));
+        var powers = SimEngine.PowersOf(state, owner);
+        SimEngine.SetPowers(state, owner, powers.With(ThisPower, powers[ThisPower] + amount - was, powers.DataOf(ThisPower)));
+    }
+
     private NamedCounts WithoutCopy(NamedCounts fields, int copy)
     {
         var key = CopyKey(copy);
@@ -2392,8 +2405,17 @@ public sealed class ReadModel : SimModel
                 var props = Compile(damage.Props);
                 var noDealer = damage.NoDealer;
                 var perCard = PerHandCard(damage.Amount);
+                var inScreenOrder = damage.InScreenOrder;
                 return damage.Target switch
                 {
+                    // Hits in the screen's order (decision #574): where a hit's outcome could change a later one's (the enemies' HP followed, two or more hit), unknown.
+                    HookTarget.AllEnemies when inScreenOrder => args =>
+                    {
+                        if (!SimEngine.HitsInScreenOrderMatter(args.State))
+                            return SimEngine.ProcDamageAll(args.State, args.Owner, Name, amount(in args), (SimProps)(int)props(in args), noDealer: noDealer, label: perCard ? PerCardLabel(in args) : null);
+                        args.State.Unmodelled ??= $"{Name} hits every enemy in the order the screen shows them";
+                        return One(args.State);
+                    },
                     HookTarget.AllEnemies => args => SimEngine.ProcDamageAll(args.State, args.Owner, Name, amount(in args), (SimProps)(int)props(in args), noDealer: noDealer, label: perCard ? PerCardLabel(in args) : null),
                     HookTarget.RandomEnemy => args => SimEngine.ProcDamageRandom(args.State, args.Owner, Name, amount(in args), (SimProps)(int)props(in args), noDealer: noDealer, label: perCard ? PerCardLabel(in args) : null),
                     HookTarget.PowerOwner => args => SimEngine.ProcDamageOn(args.State, args.Owner, Name, args.Target, amount(in args), (SimProps)(int)props(in args), noDealer: noDealer),
@@ -2826,6 +2848,22 @@ public sealed class ReadModel : SimModel
                     }
                     return One(args.State);
                 };
+            // PowerModel.SetAmount on itself (decision #574): its amount (a copy's, where it's kept in copies) set, no hook told; one set to none or less
+            // (which the game keeps as a power at that amount) isn't followed.
+            case SetAmountStep set:
+            {
+                var amount = Compile(set.Amount);
+                return args =>
+                {
+                    var to = (int)amount(in args);
+                    if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    if (to <= 0) args.State.Unmodelled ??= $"{Name}'s amount set to {to}";
+                    else if (args.Copy > 0) SetCopy(args.State, args.Owner, args.Copy, to);
+                    else if (SimEngine.PowersOf(args.State, args.Owner) is var powers && powers.Has(ThisPower))
+                        SimEngine.SetPowers(args.State, args.Owner, powers.With(ThisPower, to, powers.DataOf(ThisPower)));
+                    return One(args.State);
+                };
+            }
             case DecrementPowerStep decrement:
                 return args =>
                 {

@@ -432,6 +432,21 @@ public sealed class ProgramCondition
         return Simplified(_terms.Select(term => (IReadOnlyList<ConditionLiteral>)term.Where(literal => !known.Contains(literal)).ToList()).ToList());
     }
 
+    /// <summary>
+    /// This condition where some tests have a known answer (<paramref name="answer"/>: true or false, null where it isn't known): a test that holds
+    /// as its literal wants it is left out of its way, and a way with one that doesn't is dropped.
+    /// </summary>
+    public ProgramCondition Answered(Func<ProgramValue, bool?> answer)
+    {
+        var terms = new List<IReadOnlyList<ConditionLiteral>>();
+        foreach (var term in _terms)
+        {
+            if (term.Any(literal => answer(literal.Test) is { } known && known != literal.Holds)) continue;
+            terms.Add(term.Where(literal => answer(literal.Test) == null).ToList());
+        }
+        return Simplified(terms);
+    }
+
     private static ProgramCondition Simplified(List<IReadOnlyList<ConditionLiteral>> terms)
     {
         var sets = terms.Select(term => new List<ConditionLiteral>(term.Distinct())).ToList();

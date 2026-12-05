@@ -475,6 +475,14 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// Whether hits on every enemy in the order a fight shows them (DamageStep.InScreenOrder, decision #574) could land differently in another order: two
+    /// or more enemies alive where their HP is followed (a play's turn; a projection's first enemy turn), as a hit's death or reaction could change a later
+    /// hit. A projection past that follows no one's HP (decisions #308, #571): there the order changes nothing it follows.
+    /// </summary>
+    internal static bool HitsInScreenOrderMatter(SimState state) =>
+        (!state.Forecasting || state.FollowsEnemyHp) && state.Enemies.Count(enemy => enemy.Alive) > 1;
+
+    /// <summary>
     /// CreatureCmd.Heal: a player heals up to their max HP (no hook changes a heal; one who died, or whose HP isn't known, doesn't), then
     /// Hook.AfterCurrentHpChanged is told the amount asked, however much it healed (decision #342: Red Skull takes its Strength back above its
     /// threshold). An enemy heals up to its max HP the same (decision #417: SimEnemy.MaxHp, read on the board); one whose max HP isn't read makes the

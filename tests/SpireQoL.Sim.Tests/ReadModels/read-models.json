@@ -53448,8 +53448,61 @@
         "Hook": "AfterPlayerTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "RollingBoulderPower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: the reader can\u0027t follow it: commands in a callback)"
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterPlayerTurnStart\u003Ed__8.MoveNext:005E",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          },
+          {
+            "$kind": "DamageStep",
+            "Target": "AllEnemies",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 4
+            },
+            "NoDealer": false,
+            "InScreenOrder": true,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterPlayerTurnStart\u003Ed__8.MoveNext:005E",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          },
+          {
+            "$kind": "SetAmountStep",
+            "Amount": {
+              "$kind": "HookMath",
+              "Operation": "Add",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              },
+              "Right": {
+                "$kind": "HookVar",
+                "Key": "Damage",
+                "Canonical": 5
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterPlayerTurnStart\u003Ed__8.MoveNext:005E",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }

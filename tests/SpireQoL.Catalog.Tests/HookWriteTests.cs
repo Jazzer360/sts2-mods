@@ -292,6 +292,8 @@ public class HookWriteTests
             || step.Field == ProgramReader.OwnCreaturePrefix + write.Name
             // A power's own method a monster's code calls, read as its steps (decision #420): a store to that power's state ("Power.ReattachPower.Data.isReviving").
             || step.Field.StartsWith(ProgramReader.OwnPowerPrefix, StringComparison.Ordinal) && step.Field.EndsWith("." + write.Name, StringComparison.Ordinal))
+            // The amount a power's own SetAmount stores (decision #574: Rolling Boulder's): its SetAmount step.
+            || write.Name == "_amount" && steps.OfType<CommandStep>().Any(step => step.Command.FullName == "PowerModel.SetAmount")
             // A store on another of the game's objects: an unknown step naming it (decision #429: Test Subject's run count read where Adaptable calls it).
             || steps.OfType<SpireQoL.Procs.Programs.UnknownStep>().Any(step => step.Reason.StartsWith(ProgramReader.OtherStoreReason, StringComparison.Ordinal) && step.Reason.EndsWith("." + write.Name, StringComparison.Ordinal)),
         // A list's ForEach with a lambda the code makes is a loop over it, its body the lambda's steps (decision #416: Call for Backup's).

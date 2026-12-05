@@ -984,6 +984,13 @@ public sealed record DamageStep(HookTarget Target, HookValue Amount, HookValue P
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool FromThisCard { get; init; }
+
+    /// <summary>
+    /// Every hittable enemy hit in the order a fight shows them (decision #574: Rolling Boulder's, read from its code's test way, one hit per creature as
+    /// its boulder passes it on screen), which the simulator doesn't have: where the enemies' HP is followed and more than one is hit, unknown.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool InScreenOrder { get; init; }
 }
 
 /// <summary>
@@ -1412,6 +1419,12 @@ public sealed record RemoveAppliedStep(string Power, HookItems Over, HookCreatur
 /// told Hook.AfterArrowDislodged and given the arrow back to shoot (ArrowCmd.RetrieveArrow): SimEngine.DislodgeArrow.
 /// </summary>
 public sealed record DislodgeArrowStep(string Arrows) : HookStep;
+
+/// <summary>
+/// PowerModel.SetAmount(amount) on the power itself (decision #574: Rolling Boulder's growth as its owner's turn starts): its amount set outside a command,
+/// no hook told (the game only raises its creature's PowerIncreased or PowerDecreased event, which the screen hears); a copy's own amount where it's kept in copies.
+/// </summary>
+public sealed record SetAmountStep(HookValue Amount) : HookStep;
 
 /// <summary>PowerCmd.Decrement(this), PowerCmd.TickDownDuration(this): the power itself goes down by one, gone at 0.</summary>
 public sealed record DecrementPowerStep : HookStep

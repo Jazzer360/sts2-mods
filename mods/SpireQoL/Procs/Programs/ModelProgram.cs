@@ -15,6 +15,12 @@ public abstract record ProgramStep(int Offset)
     /// </summary>
     public ProgramCondition? Condition { get; init; }
 
+    /// <summary>
+    /// Read from the test way of a test-mode branch whose way in a fight does the same but for how it's shown (decision #574: TestModeBranches): the
+    /// fight's order of what it does to several creatures is the screen's, which the code read doesn't give.
+    /// </summary>
+    public bool FromTestMode { get; init; }
+
     /// <summary>" if ..." when it has a condition.</summary>
     protected string When => Condition != null ? " if " + Condition : "";
 }
@@ -210,6 +216,15 @@ public sealed record OtherCallStep(int Offset, CodeMember Method, ProgramValue O
 /// <summary>Something the reader couldn't follow: the steps it holds or stands for aren't known.</summary>
 public sealed record UnknownStep(int Offset, string Reason) : ProgramStep(Offset)
 {
+    /// <summary>
+    /// A delegate whose code calls commands, left over for something outside the game's commands to run ("commands in a callback": a scene node's signal):
+    /// its steps, the condition it was made on, and the values the code on that way handed the scene's nodes (what the node was made for: Rolling
+    /// Boulder's HittableEnemies). Read only to hold a test-mode branch to it (ProgramReader.TestModeVerdict, decision #574).
+    /// </summary>
+    public IReadOnlyList<ProgramStep>? Callback { get; init; }
+    public ProgramCondition? CallbackCondition { get; init; }
+    public IReadOnlyList<ProgramValue> Shown { get; init; } = Array.Empty<ProgramValue>();
+
     public override string ToString() => "unknown: " + Reason + When;
 }
 
@@ -375,6 +390,13 @@ public static class ProgramReader
         var steps = new Reader(cardType, read).Steps(body, depth: 0);
         return new ModelProgram(cardType.Name, steps);
     }
+
+    /// <summary>
+    /// What reading a method's test-mode branch gives (decision #574): "same: ..." where its two ways do the same and the test way is read, "differ: ..." where
+    /// they don't (read as the code has them), null where nothing it does tests test mode.
+    /// </summary>
+    public static string? TestModeVerdict(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
+        TestModeBranches.Read(new Reader(owner, read) { BothTestModeWays = true }.Steps(BodyOf(method), depth: 0)).Verdict;
 
     /// <summary>
     /// One method as its code runs it, read with <paramref name="owner"/> as the model whose code it is (an event option's handler, a lambda or a
@@ -916,6 +938,9 @@ public static class ProgramReader
         /// <summary>A card's changes to itself are steps too (ReadWithOwnChanges, decision #524): a call on itself or a part of it, a property set on one.</summary>
         public bool OwnChanges { get; init; }
 
+        /// <summary>Both ways of a test-mode branch kept as the code has them (TestModeVerdict's reading).</summary>
+        public bool BothTestModeWays { get; init; }
+
         public List<ProgramStep> Steps(MethodBase method, int depth)
         {
             List<CodeOp> ops;
@@ -924,7 +949,8 @@ public static class ProgramReader
             var flow = Flow.Of(ops, method, depth < MaxDepth ? LambdaOf : null, depth < MaxDepth ? HelperValue : null, VarKeyOf);
             var steps = new List<ProgramStep>();
             Parse(flow, 0, flow.Ops.Count, steps, outer: null, depth);
-            return steps;
+            // A test-mode branch whose two ways do the same: the test way read (decision #574).
+            return depth == 0 && !BothTestModeWays ? TestModeBranches.Read(steps).Steps : steps;
         }
 
         /// <summary>What a method returns, as a condition (a getter's value).</summary>
@@ -1071,6 +1097,9 @@ public static class ProgramReader
             var ops = flow.Ops;
             List<ProgramStep>? callback = null;
             MethodBase? callbackFrom = null;
+            ProgramCondition? callbackCondition = null;
+            // The values the code hands the scene's nodes, each with the condition it does on (a leftover callback's Shown).
+            var shown = new List<(ProgramCondition? Condition, ProgramValue Value)>();
             for (var i = start; i < end; i++)
             {
                 var instruction = ops[i];
@@ -1116,6 +1145,17 @@ public static class ProgramReader
                     continue;
                 }
                 if (!instruction.IsCall || instruction.Member is not { } member) continue;
+                if (member.Namespace.Contains(".Nodes", StringComparison.Ordinal) && member.ParameterCount > 0)
+                    try { shown.AddRange(flow.ArgumentValues(i, member).Select(value => (condition, value))); }
+                    catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException) { }
+                // A power's own amount set outside a command (Rolling Boulder's SetAmount(base.Amount + base.DynamicVars.Damage.IntValue), decision #574):
+                // a step, its value read, which the hook's translation reads or makes unknown.
+                if (IsPowerOrRelic && member is { Kind: CodeMemberKind.Method, HasThis: true, Name: "SetAmount", DeclaringType: "PowerModel" }
+                    && flow.ReceiverValue(i, member.ParameterCount) is NamedValue { Name: "this" })
+                {
+                    into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
+                    continue;
+                }
                 // list.ForEach(each => ...) with a lambda the code makes (Call for Backup's ForEach setting every rat's CallForBackupCount): a loop over the list,
                 // its body the lambda's steps, a value it captures (a closure's field) as the code stored it before.
                 if (member is { Kind: CodeMemberKind.Method, HasThis: true, Name: "ForEach", ParameterCount: 1 } && member.Namespace.StartsWith("System.Collections", StringComparison.Ordinal)
@@ -1465,11 +1505,16 @@ public static class ProgramReader
                     if (Acts(inner))
                     {
                         if (callback != null) into.Add(new UnknownStep(instruction.Offset, "commands in a callback") { Condition = condition });
-                        (callback, callbackFrom) = (inner, lambdaBody);
+                        (callback, callbackFrom, callbackCondition) = (inner, lambdaBody, condition);
                     }
                 }
             }
-            if (callback != null) into.Add(new UnknownStep(ops.Count > 0 ? ops[^1].Offset : 0, "commands in a callback"));
+            if (callback != null)
+                into.Add(new UnknownStep(ops.Count > 0 ? ops[^1].Offset : 0, "commands in a callback")
+                {
+                    Callback = callback, CallbackCondition = callbackCondition,
+                    Shown = shown.Where(given => given.Condition?.ToString() == callbackCondition?.ToString()).Select(given => given.Value).ToList(),
+                });
         }
 
         /// <summary>
