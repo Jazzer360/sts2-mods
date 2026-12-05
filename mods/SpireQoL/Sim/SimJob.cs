@@ -69,7 +69,7 @@ public sealed class SimJob
     /// in place of a search.
     /// </summary>
     private readonly (SimState Start, IReadOnlyList<IReadOnlyList<ProjectedChoice>> Turns, IReadOnlyDictionary<int, ProjectedRules>? Rules,
-        IReadOnlyDictionary<string, ProjectedRules>? Joining)? _projection;
+        IReadOnlyDictionary<string, ProjectedRules>? Joining, AutoPlaysHeld? Held)? _projection;
     private readonly CancellationTokenSource _cts = new();
     private readonly TaskCompletionSource<bool> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly string _label;
@@ -84,7 +84,7 @@ public sealed class SimJob
     /// </summary>
     internal static long Context;
 
-    private SimJob(SimSearch? ex, (SimState, IReadOnlyList<IReadOnlyList<ProjectedChoice>>, IReadOnlyDictionary<int, ProjectedRules>?, IReadOnlyDictionary<string, ProjectedRules>?)? projection,
+    private SimJob(SimSearch? ex, (SimState, IReadOnlyList<IReadOnlyList<ProjectedChoice>>, IReadOnlyDictionary<int, ProjectedRules>?, IReadOnlyDictionary<string, ProjectedRules>?, AutoPlaysHeld?)? projection,
         string label, long firstBudget)
     {
         _ex = ex;
@@ -102,11 +102,11 @@ public sealed class SimJob
     /// <summary>
     /// Starts projecting the Intent Forecast's later turns from <paramref name="start"/> on a worker thread (decision #304: SimEngine.Project), as a
     /// search does: the frame waits for it as for any job (SimWait), it waits for a background turn past FirstBudget copies, and its result is
-    /// <see cref="Projected"/> once it's over.
+    /// <see cref="Projected"/> once it's over. Held to the auto-plays that happened as the turn ended where <paramref name="held"/> names them (decision #588).
     /// </summary>
     public static SimJob StartProjection(SimState start, IReadOnlyList<IReadOnlyList<ProjectedChoice>> turns, string label, long firstBudget = FirstBudget,
-        IReadOnlyDictionary<int, ProjectedRules>? rules = null, IReadOnlyDictionary<string, ProjectedRules>? joining = null) =>
-        Begin(new SimJob(ex: null, (start, turns, rules, joining), label, firstBudget));
+        IReadOnlyDictionary<int, ProjectedRules>? rules = null, IReadOnlyDictionary<string, ProjectedRules>? joining = null, AutoPlaysHeld? held = null) =>
+        Begin(new SimJob(ex: null, (start, turns, rules, joining, held), label, firstBudget));
 
     private static SimJob Begin(SimJob job)
     {
@@ -191,7 +191,7 @@ public sealed class SimJob
             }
             else
             {
-                var projected = SimEngine.Project(_projection!.Value.Start, _projection.Value.Turns, _projection.Value.Rules, work, _projection.Value.Joining);
+                var projected = SimEngine.Project(_projection!.Value.Start, _projection.Value.Turns, _projection.Value.Rules, work, _projection.Value.Joining, _projection.Value.Held);
                 _projected = projected;
                 (steps, copies, peakHeld, capHit, results) = (projected.Steps, projected.Copies, projected.PeakHeld, projected.CapHit, $"{projected.Turns.Count} turns");
             }

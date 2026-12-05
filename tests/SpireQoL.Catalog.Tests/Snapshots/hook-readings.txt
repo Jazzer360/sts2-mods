@@ -123,7 +123,7 @@ power KiVersePower: AfterModifyingCardPlayCount: read | AfterSideTurnEnd: read |
 power KnockdownPower: AfterApplied: read | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power LagavulinMatriarchDominionPower: AfterSideTurnEnd: read
 power LightningRodPower: AfterEnergyReset: read
-power LoopPower: AfterPlayerTurnStart: unknown where it runs: gap: OrbCmd.Passive isn't translated
+power LoopPower: AfterPlayerTurnStart: read
 power LostLutePower: AfterCardPlayed: read
 power LullabyPower: AfterApplied: read | AfterCardPlayed: read | BeforeSideTurnStart: read
 power MachineLearningPower: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)

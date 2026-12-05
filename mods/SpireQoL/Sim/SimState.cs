@@ -1921,6 +1921,13 @@ public sealed class SimState
     /// </summary>
     internal bool FollowsEnemyHp;
 
+    /// <summary>
+    /// A projection held to the auto-plays that happened as the turn ended (decision #588: SimEngine.Project's <see cref="AutoPlaysHeld"/>), up to
+    /// that turn's auto-play phase: branches that auto-played other cards stay apart there (their picks are part of a branch's key), so the ones that
+    /// made the plays that happened can be kept.
+    /// </summary>
+    internal bool KeepsAutoPlaysApart;
+
     /// <summary>Whether an enemy at <paramref name="hp"/> loses <paramref name="loss"/>: anywhere but a projection, and in one where it's followed.</summary>
     internal bool EnemyLoses(int hp, int loss) => !Forecasting || FollowsEnemyHp && hp > loss;
 
@@ -2581,6 +2588,11 @@ public sealed class SimState
         HashChoices(ref key, withChoices);
         HashPowersAsTurnStarted(ref key);
         if (FollowsEnemyHp) { key.Add(-96); foreach (var enemy in Enemies) key.Add(enemy.Hp); }
+        if (KeepsAutoPlaysApart)
+        {
+            key.Add(-97); key.Add(AutoPlaysUnknown ? 1 : 0); key.Add(AutoPlayed);
+            foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); }
+        }
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);
         You.ForecastHash(ref key);
         foreach (var player in Teammates) player.ForecastHash(ref key);

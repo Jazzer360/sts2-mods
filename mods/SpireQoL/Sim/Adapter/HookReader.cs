@@ -78,6 +78,7 @@ public static class HookReader
         ["PowerCmd.TickDownDuration"] = "DecrementPowerStep: the power itself goes down by one, unless its SkipNextDurationTick spends the tick (PowerCmd.TickDownDuration(this))",
         ["OrbCmd.Channel"] = "ChannelStep: an orb of the kind named channeled for the owner",
         ["OrbCmd.EvokeLast"] = "EvokeLastStep: the owner's last orb evoked and dequeued",
+        ["OrbCmd.Passive"] = "OrbPassiveStep: the owner's front orb's passive with no target, the trigger-count hooks left out (Loop's, decision #587)",
         ["CardCmd.Upgrade"] = "UpgradeCardStep: the card played upgraded, its later plays its upgraded copy's",
         ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile)",
         ["CardCmd.ApplyKeyword"] = "ApplyKeywordStep: a keyword added to the card played, for its later plays",
@@ -1325,6 +1326,12 @@ public static class HookReader
 
         /// <summary>An orb's body is being read: its values (this.PassiveVal) are the values as shown (HookOrbProperty), not their getters' code.</summary>
         private bool _shownValues;
+
+        /// <summary>The tests being read are one way to a step that holds only where the hook's player is its owner (TestsHookPlayerIsOwner).</summary>
+        private bool _wayTestsHookPlayerIsOwner;
+
+        /// <summary>The condition of the counter loop whose body is being read (its steps run only where it holds); null outside one.</summary>
+        private ProgramCondition? _loopCondition;
 
         /// <summary>OrbModel's own values (its abstract decimal properties: PassiveVal, EvokeVal), read from the base class.</summary>
         private IReadOnlySet<string> OrbValueProperties()
@@ -2814,7 +2821,12 @@ public static class HookReader
                     if (bounded == null) throw new Gap(ReaderCapability.LoopOverItems, "gap: a loop");
                     var times = Value(bounded);
                     if (inclusive) times = new HookMath(HookOperation.Add, times, new HookConstant(1m));
-                    var body = loop.Body.SelectMany(Step).ToList();
+                    // Its body's steps run only where the loop's own condition holds (Loop's player == base.Owner.Player around its passives: decision #587).
+                    var outer = _loopCondition;
+                    _loopCondition = step.Condition;
+                    List<HookStep> body;
+                    try { body = loop.Body.SelectMany(Step).ToList(); }
+                    finally { _loopCondition = outer; }
                     return body.Count == 0 ? Array.Empty<HookStep>() : new[] { new RepeatStep(times, body) { When = Condition(step.Condition) } };
                 }
                 // A card in the owner's hand made free this turn (Mummified Hand's SetToFreeThisTurn on its pick from the hand): on the card played's
@@ -3458,6 +3470,20 @@ public static class HookReader
                     var orb = member.GenericArguments[0];
                     return Enum.TryParse<OrbKind>(orb.EndsWith("Orb", StringComparison.Ordinal) ? orb[..^3] : orb, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random)
                         ? new ChannelStep(kind) : throw new Gap(ReaderCapability.Orbs, $"gap: channels a {orb}");
+                }
+                // OrbCmd.Passive(choiceContext, orb, target, countAffectedByHooks) of its owner's front orb with no target, the trigger-count hooks left out
+                // (Loop's: player.PlayerCombatState.OrbQueue.Orbs[0], the hook's player tested as its owner on every way to it: decision #587): that orb's
+                // Passive, as its code reads (OrbPassiveStep). Another orb, a target, or the hooks' count (Emotion Chip's TriggerPassive) is a gap.
+                case "OrbCmd.Passive":
+                {
+                    var orbAt = IndexOf(types, "OrbModel");
+                    var targetAt = IndexOf(types, "Creature");
+                    var hooksAt = IndexOf(types, "Boolean");
+                    if (orbAt < 0 || orbAt >= values.Count || !IsOwnersFrontOrb(values[orbAt]) && !IsEventPlayersFrontOrb(values[orbAt], command.Condition))
+                        throw new Gap(ReaderCapability.Orbs, $"gap: the passive of {(orbAt >= 0 && orbAt < values.Count ? values[orbAt] : "no orb")}, not its owner's front orb");
+                    if (targetAt >= 0 && targetAt < values.Count && values[targetAt] is not NullValue) throw new Gap(ReaderCapability.Orbs, $"gap: an orb's passive at {values[targetAt]}");
+                    if (hooksAt >= 0 && hooksAt < values.Count && values[hooksAt] is not ConstantValue { Value: 0 }) throw new Gap(ReaderCapability.Orbs, "gap: an orb's passive counted by the trigger-count hooks");
+                    return new OrbPassiveStep();
                 }
                 // OrbCmd.EvokeLast(choiceContext, player, dequeue): its owner's last orb evoked and dequeued (Consuming Shadow's); one kept in its slot is a gap.
                 // this.SetAmount(amount) of a power (decision #574): its amount set, no hook told.
@@ -4147,14 +4173,20 @@ public static class HookReader
             foreach (var term in condition.Terms)
             {
                 HookValue? all = null;
-                foreach (var literal in term)
+                // A way that holds only where the hook's player is its owner reads that player's orbs as its owner's (decision #587: Loop's).
+                _wayTestsHookPlayerIsOwner = TestsHookPlayerIsOwner(term);
+                try
                 {
-                    var test = Test(literal.Test);
-                    // Asked once a hook run, at its place (a constant needs no asking).
-                    if (test is not HookConstant) test = new HookTest(literal.At, test);
-                    var holds = literal.Holds ? test : Not(test);
-                    all = all == null ? holds : new HookMath(HookOperation.And, all, holds);
+                    foreach (var literal in term)
+                    {
+                        var test = Test(literal.Test);
+                        // Asked once a hook run, at its place (a constant needs no asking).
+                        if (test is not HookConstant) test = new HookTest(literal.At, test);
+                        var holds = literal.Holds ? test : Not(test);
+                        all = all == null ? holds : new HookMath(HookOperation.And, all, holds);
+                    }
                 }
+                finally { _wayTestsHookPlayerIsOwner = false; }
                 all ??= new HookConstant(1m);
                 any = any == null ? all : new HookMath(HookOperation.Or, any, all);
             }
@@ -4551,7 +4583,8 @@ public static class HookReader
                 case QueryValue { Name: "Count", Of: { } hittable } when IsHittableEnemies(hittable):
                     return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.HittableEnemyCount), new HookConstant(0m));
                 // The owner has orbs (OrbQueue.Orbs.Count tested as a true-or-false: Consuming Shadow's).
-                case QueryValue { Name: "Count", Of: { } ownersOrbs } when IsOwnersOrbs(ownersOrbs):
+                // The hook's player's, on a way that holds only where that player is its owner (Loop's: decision #587).
+                case QueryValue { Name: "Count", Of: { } ownersOrbs } when IsOwnersOrbs(ownersOrbs) || _wayTestsHookPlayerIsOwner && IsEventPlayersOrbs(ownersOrbs):
                     return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.OwnerOrbCount), new HookConstant(0m));
                 // The orb a hook is given is of a class (orb is LightningOrb).
                 case QueryValue { Name: "is", Of: { } orbOf, Type: var orbClass } when IsHookOrb(orbOf):
@@ -5359,7 +5392,8 @@ public static class HookReader
                 case QueryValue { Type: "Enumerable", Name: "Count", Arguments: [var orbs, LambdaValue lambda] } when IsOwnersOrbs(orbs) && OrbKindTested(lambda) is { } orbKind:
                     return new HookFactValue(HookFact.OwnerOrbCount) { Of = orbKind.ToString() };
                 // All the owner's orbs (OrbQueue.Orbs.Count: Consuming Shadow's).
-                case QueryValue { Name: "Count", Of: { } allOrbs } when IsOwnersOrbs(allOrbs):
+                // The hook's player's, in a test on a way that holds only where that player is its owner (Loop's Orbs.Count != 0: decision #587).
+                case QueryValue { Name: "Count", Of: { } allOrbs } when IsOwnersOrbs(allOrbs) || _wayTestsHookPlayerIsOwner && IsEventPlayersOrbs(allOrbs):
                     return new HookFactValue(HookFact.OwnerOrbCount);
                 // What its own data's Remove(cardPlay.Card, out value) took: the amount bound to the play.
                 case OutValue { Call: var take, Parameter: 1 } when IsTakeBound(take):
@@ -5927,14 +5961,37 @@ public static class HookReader
         /// The player a hook is told of (AfterHandEmptied's player: decision #436), where every way to the step has tested it's the model's owner
         /// (player == base.Owner, HookFact.EventIsOwners): the owner there.
         /// </summary>
-        private bool IsOwnersEventPlayer(ProgramValue value, ProgramCondition? condition)
-        {
-            static bool IsPlayer(ProgramValue? tested) => StepValues.Unstored(tested) is ParameterValue { Name: "player" } or NamedValue { Name: "player" };
-            if (_hook != nameof(HookName.AfterHandEmptied) || !IsPlayer(value) || condition is not { Terms.Count: > 0 } ways) return false;
-            return ways.Terms.All(term => term.Any(literal => literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
-                && (compare.Op == Comparison.Equal) == literal.Holds
-                && (IsPlayer(compare.Left) && IsOwner(compare.Right) || IsOwner(compare.Left) && IsPlayer(compare.Right))));
-        }
+        private bool IsOwnersEventPlayer(ProgramValue value, ProgramCondition? condition) =>
+            _hook == nameof(HookName.AfterHandEmptied) && IsHookPlayer(value) && TestsHookPlayerIsOwnerOnEveryWay(condition);
+
+        /// <summary>The hook's player parameter (player), kept in a local or not.</summary>
+        private static bool IsHookPlayer(ProgramValue? value) => StepValues.Unstored(value) is ParameterValue { Name: "player" } or NamedValue { Name: "player" };
+
+        /// <summary>One way to a step (a term of its condition) holds only where the hook's player is its owner (player == base.Owner, or != on the way it fails).</summary>
+        private static bool TestsHookPlayerIsOwner(IReadOnlyList<ConditionLiteral> term) => term.Any(literal => literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
+            && (compare.Op == Comparison.Equal) == literal.Holds
+            && (IsHookPlayer(compare.Left) && IsOwner(compare.Right) || IsOwner(compare.Left) && IsHookPlayer(compare.Right)));
+
+        /// <summary>
+        /// A hook whose player parameter is the player its event happened to, so the owner compared with it is HookFact.EventIsOwners (OwnerFact): a
+        /// player's turn starting (AfterPlayerTurnStart's player), an orb channeled, a shuffle, gold, an emptied hand, the hand draw, the auto-post-play phase, an extra turn.
+        /// </summary>
+        private bool PlayerIsTheEvents => _hook is "AfterOrbChanneled" or "AfterShuffle" or "AfterGoldGained" or "AfterHandEmptied" or "ModifyHandDraw"
+            or nameof(HookName.AfterAutoPostPlayPhaseEntered) or nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn) || PlayersTurnStartHooks.Contains(_hook);
+
+        /// <summary>
+        /// The hook's player's front orb (player.PlayerCombatState.OrbQueue.Orbs[0]: Loop's, decision #587) where every way to the step has tested the
+        /// hook's player is its owner (its own condition, or the counter loop's it's in): the owner's front orb there.
+        /// </summary>
+        private bool IsEventPlayersFrontOrb(ProgramValue value, ProgramCondition? condition) =>
+            Unstored(value) is QueryValue { Name: "Item" or "get_Item", Of: { } orbs, Arguments: [ConstantValue { Value: 0 }] } && IsEventPlayersOrbs(orbs)
+            && (TestsHookPlayerIsOwnerOnEveryWay(condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition));
+
+        private static bool TestsHookPlayerIsOwnerOnEveryWay(ProgramCondition? condition) => condition is { Terms.Count: > 0 } ways && ways.Terms.All(TestsHookPlayerIsOwner);
+
+        /// <summary>The hook's player's orbs (player.PlayerCombatState.OrbQueue.Orbs), in a hook whose player is its event's.</summary>
+        private bool IsEventPlayersOrbs(ProgramValue value) => PlayerIsTheEvents
+            && Unstored(value) is QueryValue { Name: "Orbs", Of: QueryValue { Name: "OrbQueue", Of: QueryValue { Name: "PlayerCombatState", Of: { } player } } } && IsHookPlayer(player);
 
         /// <summary>
         /// The model's owner: base.Owner (a power's creature, a relic's, a potion's or an orb's player), an enchantment's or affliction's card's

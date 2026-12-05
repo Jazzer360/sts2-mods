@@ -75,8 +75,12 @@ public static partial class SimAdapter
         }
     }
 
-    /// <summary>The projection of <paramref name="input"/> on a worker (SimJob, decision #107): the frame waits for it as for any search (SimWait).</summary>
-    internal static SimJob StartProjection(ProjectionInput input, string label) => SimJob.StartProjection(input.State, input.Turns, label, rules: input.Rules, joining: input.Joining);
+    /// <summary>
+    /// The projection of <paramref name="input"/> on a worker (SimJob, decision #107): the frame waits for it as for any search (SimWait). Held to the
+    /// auto-plays that happened as the turn ended where <paramref name="held"/> names them (decision #588: the forecast audit's).
+    /// </summary>
+    internal static SimJob StartProjection(ProjectionInput input, string label, AutoPlaysHeld? held = null) =>
+        SimJob.StartProjection(input.State, input.Turns, label, rules: input.Rules, joining: input.Joining, held: held);
 
     /// <summary>How many monsters' rules a projection reads for the creatures that can join (each one's own adds included): a bound on the closure.</summary>
     private const int MaxJoiningMonsters = 8;

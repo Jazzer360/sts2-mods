@@ -1012,6 +1012,12 @@ public sealed record LoseBlockStep(HookValue Amount) : HookStep
 public sealed record EvokeLastStep : HookStep;
 
 /// <summary>
+/// OrbCmd.Passive of the owner's front orb with no target, the trigger-count hooks left out (Loop's: decision #587): that orb's Passive, read from
+/// its code, as its turn-end trigger runs it (SimEngine.FrontOrbPassive); nothing with no orb.
+/// </summary>
+public sealed record OrbPassiveStep : HookStep;
+
+/// <summary>
 /// A hook body the reader doesn't read, run where its hook runs as an unknown (SimState.Unmodelled, with why: decision #92): a power's AfterRemoved,
 /// which runs only as it goes.
 /// </summary>

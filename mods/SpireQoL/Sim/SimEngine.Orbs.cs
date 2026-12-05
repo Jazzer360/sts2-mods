@@ -367,6 +367,20 @@ public static partial class SimEngine
         }
     }
 
+    /// <summary>
+    /// OrbCmd.Passive of a player's front orb with no target, the trigger-count hooks left out (Loop's AfterPlayerTurnStart: decision #587): the orb's own
+    /// Passive, read from its code, as its turn-end trigger runs it (OrbPassives); nothing with no orb. An orb whose code isn't read makes it unknown.
+    /// The read step's guard (ReadModel.StoppedOnceTheFightEnds) leaves it out once the fight is ending, as OrbCmd.Passive's IsOverOrEnding does.
+    /// </summary>
+    public static IEnumerable<SimState> FrontOrbPassive(SimState state, int player)
+    {
+        if (state.Player(player) is not { Orbs.Count: > 0 } simPlayer) return new[] { state };
+        var kind = simPlayer.Orbs[0].Kind;
+        if (SimModels.Orb(kind) is { } model) return model.RunOrb(HookName.Passive, state, player, index: 0, evoked: null);
+        state.Unmodelled ??= kind == OrbKind.Unknown ? "an orb the simulator doesn't know acts as your turn starts" : SimModels.OrbUnreadReason(kind);
+        return new[] { state };
+    }
+
     private static void RunOrb(BranchSet branches, OrbAction orbAction)
     {
         switch (orbAction.Kind)

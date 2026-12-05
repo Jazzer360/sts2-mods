@@ -91,7 +91,10 @@ public sealed partial class SkipReason
     // The intent check (outside the turns: never a turn's colour).
     public static readonly SkipReason ProjectionStillOnItsWay = Gap("projection: its search was still on its way as your next turn started", IntentItem);
     public static readonly SkipReason ProjectionFailed = Gap("projection: its search failed", IntentItem);
-    public static readonly SkipReason ProjectionCardPlayedAfter = Gap("projection: a card was played after your turn ended", IntentItem);
+    // Your auto-plays as the turn ended are the projection's own, held to the ones that happened (decision #588); what's left is a card played once
+    // the enemy turn began, and a teammate's card as the turn ended (their auto-plays the forecast check doesn't hold either: TeammateAutoPlayed).
+    public static readonly SkipReason ProjectionCardPlayedAfter = Gap("projection: a card was played once the enemy turn began", IntentItem);
+    public static readonly SkipReason ProjectionTeammatePlayed = Gap("projection: a teammate's card was played as the turn ended", MultiplayerItem);
     public static readonly SkipReason ProjectionEnemyDied = Gap("projection: an enemy died, which a projection doesn't work out", IntentItem);
     public static readonly SkipReason ProjectionMoveNotGiven = Gap("projection: the move rolled isn't one the forecast gave (a stun, a move set)", IntentItem);
     public static readonly SkipReason ProjectionRollUnfollowed = Gap("projection: the roll asks what the projection doesn't follow", IntentItem);

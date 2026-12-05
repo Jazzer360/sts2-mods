@@ -111,6 +111,72 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     {
         _projectedJob?.Cancel();
         (_projectedJob, _projectedIds, _projectionDue) = (null, null, false);
+        StartHolding(null);
+    }
+
+    /// <summary>What the projection was started from as your turn ended, kept to start it again held to the auto-plays that happened (decision #588).</summary>
+    private SimAdapter.ProjectionInput? _projectionInput;
+
+    /// <summary>The history after the freeze read so far (an index into it), whether the enemy turn has begun there, and your auto-plays before it.</summary>
+    private int _heldScanAt;
+    private bool _turnEndOver;
+    private readonly List<CardPlayStartedEntry> _turnEndAutoPlays = new();
+
+    /// <summary>The projection was held to the turn's end's auto-plays (started again, or left as it was: none came, or one it can't hold).</summary>
+    private bool _heldDecided;
+
+    /// <summary>Why the projection can't be held to what came after the freeze (a teammate's card, a card once the enemy turn began); null: it can.</summary>
+    private SkipReason? _projectionUnheld;
+
+    private void StartHolding(SimAdapter.ProjectionInput? input)
+    {
+        _projectionInput = input;
+        _heldScanAt = _frozenAt;
+        _turnEndOver = _heldDecided = false;
+        _turnEndAutoPlays.Clear();
+        _projectionUnheld = null;
+    }
+
+    /// <summary>
+    /// The projection held to what came after the freeze (decision #588). Your auto-plays as the turn ended (Stampede's, Simpleton's, I Am Invincible, Howl
+    /// from Beyond: SimEngine.AutoPostPlay) are the projection's own first part, a branch per pick, as the forecast's: once that part is over (the enemy turn
+    /// has begun, or <paramref name="final"/>: the check is due), the projection is started again from the same board held to the plays that happened
+    /// (AutoPlaysHeld, the forecast check's own test: decision #86), with the whole enemy turn to finish where the enemy turn's frames see it. A teammate's
+    /// card as the turn ended, or any card once the enemy turn began, isn't one the projection follows: the check is skipped with why. Read a frame's new
+    /// entries at a time, nothing allocated once it's decided.
+    /// </summary>
+    private void HoldProjection(CombatHistory history, Player me, bool final)
+    {
+        if (_projectedJob == null || _projectionInput is not { } input) return;
+        var entries = history.Entries as IReadOnlyList<CombatHistoryEntry> ?? history.Entries.ToList();
+        for (; _heldScanAt < entries.Count; _heldScanAt++)
+        {
+            var entry = entries[_heldScanAt];
+            if (!_turnEndOver && SideOf(entry) == CombatSide.Enemy) _turnEndOver = true;
+            if (entry is not CardPlayStartedEntry started) continue;
+            if (_turnEndOver) _projectionUnheld ??= SkipReason.ProjectionCardPlayedAfter;
+            else if (!started.CardPlay.IsAutoPlay || started.CardPlay.Card.Owner != me) _projectionUnheld ??= SkipReason.ProjectionTeammatePlayed;
+            else if (started.CardPlay.IsFirstInSeries) _turnEndAutoPlays.Add(started);
+        }
+        if (_heldDecided || !_turnEndOver && !final) return;
+        _heldDecided = true;
+        if (_projectionUnheld != null || _turnEndAutoPlays.Count == 0) return;
+        _projectedJob.Pinned = false;
+        _projectedJob.Cancel();
+        _projectedJob = SimAdapter.StartProjection(input, "the forecast audit's projection, held to your turn's end's auto-plays", AutoPlaysHeldBy(input.State, _turnEndAutoPlays, input.Ids));
+        _projectedJob.Pinned = true;
+    }
+
+    /// <summary>
+    /// Your auto-plays as the turn ended (each the first of its series), as the forecast's branches record them (decision #86): how many, and each pick
+    /// from the hand the forecast started from (by its identity there: SimAdapter.HandId), at the creature it was aimed at.
+    /// </summary>
+    private static AutoPlaysHeld AutoPlaysHeldBy(SimState start, IReadOnlyList<CardPlayStartedEntry> autoPlays, IReadOnlyDictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> ids)
+    {
+        var hand = start.You.AutoHand?.ToDictionary(handCard => handCard.Id, handCard => handCard.Key);
+        var picks = hand == null ? new List<SimPick>() : autoPlays.Where(started => hand.ContainsKey(SimAdapter.HandId(started.CardPlay.Card)))
+            .Select(started => new SimPick(hand[SimAdapter.HandId(started.CardPlay.Card)], started.CardPlay.Target is { } creature && ids.TryGetValue(creature, out var id) ? id : Who.None)).ToList();
+        return new AutoPlaysHeld(autoPlays.Count, picks);
     }
 
     /// <summary>Checks the frozen turn, or counts it as not checked when its forecast never had a result.</summary>
@@ -158,8 +224,10 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// played after your turn ended (a teammate's), an enemy's death (a projection works out none: decision #308), a move the forecast didn't give.
     /// Where a roll before it changed what it counts, the projection counted only what's certain, and a mismatch says so (intent-projection-roll).
     /// </summary>
-    private void CheckProjection(CombatHistory history)
+    private void CheckProjection(CombatHistory history, Player me)
     {
+        // What came after the freeze, read to its end now if the enemy turn's frames didn't (an extra turn has none).
+        HoldProjection(history, me, final: true);
         if (_projectedJob is not { } job || _projectedIds is not { } ids || Sts2State.Combat is not { } combat) return;
         // Its search had the whole enemy turn; one still on its way now gets the audit's own wait (SimWait), then counts as not checked.
         if (!SimWait.Ready(job, ownBudget: true))
@@ -174,9 +242,11 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             return;
         }
         var projected = (Projection: projection, Ids: ids);
-        if (history.Entries.Skip(_frozenAt).Any(entry => entry is CardPlayStartedEntry))
+        // Your auto-plays as the turn ended are the projection's own (decision #588: held to the ones that happened); a teammate's card, or one played
+        // once the enemy turn began, isn't one it followed.
+        if (_projectionUnheld is { } unheld)
         {
-            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionCardPlayedAfter);
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, unheld);
             return;
         }
         // An enemy died since (your Thorns, its poison): a projection works out no one's death (decision #308), so what a death sets off isn't in it.
@@ -466,7 +536,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         {
             if (_projectionDue && MovesRolled(me))
             {
-                CheckProjection(history);
+                CheckProjection(history, me);
                 DropProjection();
             }
             // Your next turn's start is over once its play phase starts (CombatManager.RunAutoPrePlayPhase, after AfterSideTurnStart): its bonuses paid.
@@ -511,8 +581,11 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 _projectedJob.Pinned = true;
                 _projectedIds = input.Ids;
                 _aliveAtFreeze = input.Ids.Keys.Count(creature => creature.IsAlive);
+                StartHolding(input);
             }
         }
+        // The enemy turn: once your turn's end is over, the projection is held to the auto-plays it made (decision #588), with the turn to finish.
+        else if (!_heldDecided && _projectedJob != null) HoldProjection(history, me, final: false);
         _wasPlayerTurn = playerTurn;
     }
 
@@ -660,19 +733,17 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // Cards of yours auto-played at end of turn: the simulator plays Stampede's, Simpleton's, Howl from Beyond and
         // I Am Invincible (SimEngine.AutoPostPlay), Stampede's and Simpleton's picks a branch each. The history shows which
         // cards were picked and what they hit, so only the branches that picked the same are checked (decision #86). The turn
-        // isn't checked when the pick that happened changed your hand (it drew or made cards: what came after isn't
-        // simulated), or when the count matches no branch (another source).
+        // isn't checked when a pick that happened changed your hand before the last of them (it drew or made cards: what came
+        // after isn't simulated; decision #589), or when the count matches no branch (another source).
         var issues = new List<string>();
         var autoPlays = endOfTurn.OfType<CardPlayStartedEntry>().Where(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && cardPlayStartedEntry.CardPlay.IsFirstInSeries && cardPlayStartedEntry.CardPlay.Card.Owner == me).ToList();
         if (autoPlays.Count > 0 && autoPlays[0] is var auto)
         {
-            // Your hand as the forecast saw it: each card by its identity, and what it is (picks are by what it is: SimPick).
+            // Your hand as the forecast saw it: each card by its identity, and what it is (picks are by what it is: SimPick); the projection is held the same way (decision #588).
             var hand = forecast.State.You.AutoHand?.ToDictionary(handCard => handCard.Id, handCard => handCard.Key);
-            var picks = hand == null ? new List<SimPick>() : autoPlays.Where(cardPlayStartedEntry => hand.ContainsKey(SimAdapter.HandId(cardPlayStartedEntry.CardPlay.Card)))
-                .Select(cardPlayStartedEntry => new SimPick(hand[SimAdapter.HandId(cardPlayStartedEntry.CardPlay.Card)], cardPlayStartedEntry.CardPlay.Target is { } creature && forecast.Ids.TryGetValue(creature, out var tid) ? tid : Who.None)).ToList();
-            bool Picked(SimState state) => state.AutoPlaysUnknown
-                ? state.AutoPlayed <= autoPlays.Count && picks.Count >= state.AutoPicks.Count && picks.Take(state.AutoPicks.Count).SequenceEqual(state.AutoPicks)
-                : state.AutoPlayed == autoPlays.Count && picks.SequenceEqual(state.AutoPicks);
+            var held = AutoPlaysHeldBy(forecast.State, autoPlays, forecast.Ids);
+            var picks = held.Picks;
+            bool Picked(SimState state) => held.Holds(state);
             string Predicted() => $"HP lost {actualTaken} (predicted {(forecast.TakenMin == forecast.Taken ? $"{forecast.Taken}" : $"{forecast.TakenMin}-{forecast.Taken}")})";
             var narrowed = forecast.Narrowed(Picked);
             if (narrowed == null && hand != null && picks.Count == autoPlays.Count && forecast.State.You.Stampede + forecast.State.You.Simpleton > 0)
@@ -687,10 +758,11 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 Skip(SkipReason.TurnEndAutoPlayNoBranch);
                 return;
             }
-            else if (narrowed.Outcome.Branches.Any(branch => branch.AutoPlaysUnknown))
+            else if (narrowed.Outcome.Branches.FirstOrDefault(held.LostTrack) is { } lostTrack)
             {
-                // The pick it stopped at (the last one in that branch).
-                var last = narrowed.Outcome.Branches.First(branch => branch.AutoPlaysUnknown).AutoPicks.LastOrDefault();
+                // The pick it stopped at (the last one in that branch). A branch that made every auto-play that happened is checked, whatever it lost
+                // track of in your hand after them (decision #589: a card made into it on the enemy's turn changes no auto-play of this one).
+                var last = lostTrack.AutoPicks.LastOrDefault();
                 var changer = autoPlays.FirstOrDefault(cardPlayStartedEntry => last != null && hand != null && hand.TryGetValue(SimAdapter.HandId(cardPlayStartedEntry.CardPlay.Card), out var picked) && picked == last.Card)?.CardPlay.Card ?? auto.CardPlay.Card;
                 ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (you auto-played {changer.GetType().Name} at end of turn, which changed your hand); {Predicted()}");
                 Skip(SkipReason.TurnEndAutoPlayChangedHand);

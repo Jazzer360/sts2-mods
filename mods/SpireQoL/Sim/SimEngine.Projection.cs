@@ -60,6 +60,33 @@ public sealed record ProjectedHits(IReadOnlyList<int>? Lands, IReadOnlyList<int>
     public string? Uncertain { get; init; }
 }
 
+/// <summary>
+/// The auto-plays of yours that happened as your turn ended (decision #588), as the forecast check holds them (decision #86): how many cards were
+/// auto-played, and each pick from your hand among them (Stampede's, Simpleton's: SimState.AutoPicks), in order.
+/// </summary>
+public sealed record AutoPlaysHeld(int Played, IReadOnlyList<SimPick> Picks)
+{
+    /// <summary>
+    /// A branch made these plays: as many, the same picks. One whose picks went unknown part-way (a pick changed your hand: AutoPlaysUnknown) made them
+    /// as far as it followed them.
+    /// </summary>
+    public bool Holds(SimState state) => state.AutoPlaysUnknown
+        ? state.AutoPlayed <= Played && Picks.Count >= state.AutoPicks.Count && Picks.Take(state.AutoPicks.Count).SequenceEqual(state.AutoPicks)
+        : state.AutoPlayed == Played && Picks.SequenceEqual(state.AutoPicks);
+
+    /// <summary>
+    /// A branch that made every one of these plays, the same picks in order. What it lost track of after them (AutoPlaysUnknown set by a card made into
+    /// your hand on the enemy's turn, or by the last pick's own cards) is no auto-play that happened: decision #589.
+    /// </summary>
+    public bool FollowedEvery(SimState state) => state.AutoPlayed == Played && Picks.SequenceEqual(state.AutoPicks);
+
+    /// <summary>
+    /// A branch that made these plays only as far as it followed them: your hand changed in a way it doesn't follow before the last of them (a pick that
+    /// drew or made cards it can't name), so what came after isn't the simulator's (decision #589: the forecast check's skip).
+    /// </summary>
+    public bool LostTrack(SimState state) => Holds(state) && !FollowedEvery(state);
+}
+
 /// <summary>Each projected turn's moves' hits (decision #304): by turn (0: the one after the intent on screen), enemy id and move id.</summary>
 public sealed class Projection
 {
@@ -113,13 +140,15 @@ public static partial class SimEngine
     /// (IntentForecast.NextInProjection), in place of its moves in <paramref name="turns"/>.</param>
     /// <param name="joining">The move rules of each monster a move or a death can add (decision #378), by its class (SimEnemy.Monster): a creature
     /// that joins in the projection rolls its moves from them as one on the board does (JoinedRolls).</param>
+    /// <param name="held">The auto-plays of yours that happened as this turn ended (decision #588: the forecast audit's projection, once the turn's end
+    /// is over): only the branches that made them go on past it. None made them: the projection is unknown from there, with why.</param>
     public static Projection Project(SimState start, IReadOnlyList<IReadOnlyList<ProjectedChoice>> turns, IReadOnlyDictionary<int, ProjectedRules>? rules = null,
-        IReadOnlyDictionary<string, ProjectedRules>? joining = null) =>
-        Project(start, turns, rules, new SimWork(), joining);
+        IReadOnlyDictionary<string, ProjectedRules>? joining = null, AutoPlaysHeld? held = null) =>
+        Project(start, turns, rules, new SimWork(), joining, held);
 
     /// <summary>The projection with <paramref name="work"/>: SimJob's on a worker (its cancellation and background gate, decision #107).</summary>
     internal static Projection Project(SimState start, IReadOnlyList<IReadOnlyList<ProjectedChoice>> turns, IReadOnlyDictionary<int, ProjectedRules>? rules, SimWork work,
-        IReadOnlyDictionary<string, ProjectedRules>? joining = null)
+        IReadOnlyDictionary<string, ProjectedRules>? joining = null, AutoPlaysHeld? held = null)
     {
         var projection = new Projection();
         var rolling = rules?.ToDictionary(entry => entry.Key, entry => new MoveRoll(entry.Value)) ?? new Dictionary<int, MoveRoll>();
@@ -133,13 +162,18 @@ public static partial class SimEngine
         first.Log = false; // no breakdown: only the hits are read
         first.Forecasting = true;
         first.FollowsEnemyHp = true;
+        first.KeepsAutoPlaysApart = held != null;
         MarkUnread(first);
         var branches = new BranchSet(first);
         var uncertain = new Dictionary<int, string>();
         try
         {
-            // This turn, with no more plays: as Run without a play.
-            Certainly(branches, uncertain, () => Fighting(branches, () => AutoPostPlay(branches)));
+            // This turn, with no more plays: as Run without a play; held to the auto-plays that happened, where they're known (decision #588).
+            Certainly(branches, uncertain, () =>
+            {
+                Fighting(branches, () => AutoPostPlay(branches));
+                if (held != null) HoldTo(branches, held);
+            });
             Certainly(branches, uncertain, () => EndOfTurn(branches));
             JoinedRolls(branches.States, joining, onBoard, rolling, projection, rolledAtAdd: true);
             Certainly(branches, uncertain, () => Fighting(branches, () => EnemyTurnStart(branches)));
@@ -414,6 +448,40 @@ public static partial class SimEngine
             if (RollChangesItsHits(branches.States, enemy.Id)) uncertain[enemy.Id] = $"a roll changes what {enemy.Name}'s hits count: only what's certain counts";
         }
         branches.States = new List<SimState> { Certain(before, branches.States) };
+    }
+
+    /// <summary>
+    /// The branches that made the auto-plays that happened as the turn ended (decision #588), their weights scaled back to the whole; their picks no
+    /// longer kept apart after it. None made them (another source, a pick the simulator gave no branch): every branch goes on unknown, with why; a
+    /// pick that changed your hand before the last of them (AutoPlaysHeld.LostTrack, the forecast check's own skip) leaves what came after it unknown too.
+    /// </summary>
+    private static void HoldTo(BranchSet branches, AutoPlaysHeld held)
+    {
+        var kept = new List<SimState>();
+        var total = 0.0;
+        var keptWeight = 0.0;
+        foreach (var branch in branches.States)
+        {
+            total += branch.Weight;
+            if (!held.Holds(branch)) continue;
+            kept.Add(branch);
+            keptWeight += branch.Weight;
+        }
+        if (kept.Count == 0)
+        {
+            foreach (var branch in branches.States) branch.Unmodelled ??= "an auto-play as your turn ended that no branch made";
+            kept = branches.States;
+        }
+        else
+        {
+            foreach (var branch in kept)
+            {
+                branch.Weight *= total / keptWeight;
+                if (held.LostTrack(branch)) branch.Unmodelled ??= "an auto-play as your turn ended that changed your hand";
+            }
+        }
+        foreach (var branch in kept) branch.KeepsAutoPlaysApart = false;
+        branches.States = kept;
     }
 
     /// <summary>The branches don't agree on an enemy's damage math on you (a probe of its hits) or its stun: a roll changed its hits.</summary>
