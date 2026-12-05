@@ -2026,7 +2026,8 @@ public static partial class SimEngine
     /// </summary>
     private static void MoveSetHp(SimState state, MoveSetHpAction set)
     {
-        if (state.Forecasting) return;
+        // An HP a roll sets (decision #592: Tough Egg's hatch) is the projection's only, as the projection follows no one's HP.
+        if (state.Forecasting || set.Rolled != null) return;
         foreach (var id in set.To)
         {
             if (state.Enemy(id) is not { } enemy) continue;

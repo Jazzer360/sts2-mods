@@ -68,6 +68,18 @@ public class MoveHpAndExitTests
     }
 
     [Fact]
+    public void AnHpARollSetsIsTheProjectionsOnly()
+    {
+        // Tough Egg's hatch (decision #592): its hatchling's HP a roll between bounds read from its code. The enemy turn after a play doesn't branch on it:
+        // the HP isn't set there (the hatching move attacks no one), and the turn stays known; the projection follows no one's HP.
+        var rolled = new MoveSetHpAction(Amount: 19, To: new[] { 0 }, Current: true) { Rolled = new[] { 19, 20, 21, 22 } };
+        var branch = Assert.Single(SimEngine.Run(Fight(Mover(id: 0, hp: 15, maxHp: 15, rolled), Biter(id: 1, hit: 5))).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal((15, 15), (branch.Enemy(id: 0)!.MaxHp!.Value, branch.Enemy(id: 0)!.Hp));
+        Assert.Equal(5, branch.Taken);
+    }
+
+    [Fact]
     public void AMonsterThatKillsItselfIsDeadForTheRestOfTheTurn()
     {
         // Gas Bomb explodes and dies: the enemy after it still attacks, and the bomb is dead with its death handled.

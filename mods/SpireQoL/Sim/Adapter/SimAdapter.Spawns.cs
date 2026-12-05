@@ -393,7 +393,7 @@ public static partial class SimAdapter
     /// scaled for the players (ScaleMonsterHpForMultiplayer), each value before the scaling kept (SimSpawn.RawHp); and the powers its AfterAddedToRoom
     /// gives itself.
     /// </summary>
-    private static SimSpawn Spawn(Type type, MonsterModel monster, ICombatState combat, IReadOnlySet<int> taken)
+    private static SimSpawn Spawn(Type type, MonsterModel monster, ICombatState combat, IReadOnlySet<int> taken, CombatSide? side = null)
     {
         var players = combat.Players.Count;
         var act = combat.RunState.CurrentActIndex;
@@ -401,19 +401,20 @@ public static partial class SimAdapter
         var free = range.Where(hp => !taken.Contains(hp)).ToList();
         if (free.Count == 0) free = range;
         var hps = free.Select(hp => players == 1 ? hp : (int)Creature.ScaleHpForMultiplayer(hp, combat.Encounter, players, act)).ToList();
-        return new SimSpawn(Combat.TurnEndModel.SafeTitle(monster), hps) { Powers = StartingPowers(type, monster), RawHp = players == 1 ? null : free };
+        return new SimSpawn(Combat.TurnEndModel.SafeTitle(monster), hps) { Powers = StartingPowers(type, monster, side: side), RawHp = players == 1 ? null : free };
     }
 
     /// <summary>
     /// The powers a monster's AfterAddedToRoom gives itself (PowerCmd.Apply&lt;T&gt;(base.Creature, amount)), amounts read on the monster as it's set
     /// up, each on its condition read there (Axebot's Stock while its StockAmount is above 0); a power on a condition or of an amount it can't read
-    /// isn't given (a gap the spawn scan lists).
+    /// isn't given (a gap the spawn scan lists). With <paramref name="side"/>, the side whose turn it is as it joins (decision #592: an enemy's move adds it in
+    /// the enemies' turn, Tough Egg's Hatch 2); with none, a test of the side whose turn it is can't be read (a death's spawn joins on either side's turn).
     /// </summary>
-    internal static PowerSet StartingPowers(Type type, MonsterModel monster, List<string>? gaps = null)
+    internal static PowerSet StartingPowers(Type type, MonsterModel monster, List<string>? gaps = null, CombatSide? side = null)
     {
         var powers = PowerSet.Empty;
         var program = ModelPrograms.Of(type, "AfterAddedToRoom");
-        var board = ProgramBoard.Of(monster);
+        var board = ProgramBoard.Of(monster) with { Side = side };
         foreach (var apply in program.All().OfType<CommandStep>().Where(command => command.Command.FullName == "PowerCmd.Apply"))
         {
             var holds = apply.Condition == null ? true : ProgramEvaluator.Holds(apply.Condition, board, program);

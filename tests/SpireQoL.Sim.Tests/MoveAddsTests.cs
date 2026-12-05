@@ -223,6 +223,20 @@ public class MoveAddsTests
     }
 
     [Fact]
+    public void EachRoundOfACounterLoopAddsWhileASlotIsFree()
+    {
+        // Ovicopter's three eggs, Living Fog's bombs (decision #592): each round's add on its own free-slot test as it runs. Two enemies in an encounter of
+        // four slots: the first two rounds add, the third finds every slot taken.
+        var state = SlottedFight(SimSpawnSlot.Free, slots: 4);
+        var add = new WhenAction(ASlotIsFree, new SimAction[] { new MoveSpawnAction(Eye(6) with { Slot = SimSpawnSlot.Free }) });
+        state.Enemies[0].Move = new SimAction[] { add, add, add };
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(4, branch.Enemies.Count);
+        Assert.All(branch.Enemies, enemy => Assert.True(enemy.InSlot));
+    }
+
+    [Fact]
     public void ACreatureFollowedInTheProjectionOnlyJoinsNothingAfterAPlay()
     {
         // An HP among several (Two-Tailed Rat's rat): the enemy turn after a play runs on one state, and the creature makes no move this turn.

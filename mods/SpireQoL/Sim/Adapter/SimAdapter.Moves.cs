@@ -66,7 +66,7 @@ public static partial class SimAdapter
         ["an HP among several"] = "CreatureCmd.Add of a monster whose HP is among several (decision #416): a roll the enemy turn after a play doesn't branch on; followed in the projection only",
         ["unread value"] = "a target or an amount the evaluator can't work out on the board",
         ["a monster picked"] = "CreatureCmd.Add of a monster the move picks or makes first (Fabricator's random bot: a model given, not a type argument): which one isn't read",
-        ["in a loop"] = "CreatureCmd.Add in a loop (Ovicopter's eggs, Living Fog's Gas Bombs): how many join isn't read",
+        ["in a loop"] = "CreatureCmd.Add in a loop whose rounds aren't read as the move is (a foreach, a bound that isn't a constant or a number of its own: a counter loop's are, decision #592): how many join isn't read",
         ["a test a play can change"] = "CreatureCmd.Add on a test a play can change before the move (a free slot: a kill frees one): it isn't decided on the board",
         ["used once joined"] = "CreatureCmd.Add whose creature the move goes on to use (a power applied to it: Fabricator's and Ovicopter's Minion): what it does to it isn't read",
     };
@@ -227,7 +227,9 @@ public static partial class SimAdapter
                 {
                     // Every power of a creature its filter of their classes lets through, taken off (decision #423: Tough Egg's hatch): built.
                     if (!conditional && loop.Condition == null && PowersRemovedEach(loop) is { Kept: not null }) continue;
-                    foreach (var found in Of(loop.Body, conditional || loop.Condition != null, inLoop: true)) yield return found;
+                    // A counter loop whose rounds are read as the move is (decision #592: Living Fog's BloatAmount, Ovicopter's 3): its body is each round's.
+                    var counted = loop.Condition == null && CountedBound(loop) != null;
+                    foreach (var found in Of(loop.Body, conditional || loop.Condition != null, inLoop: inLoop || !counted)) yield return found;
                     continue;
                 }
                 if (step is CommandStep { Command.FullName: "CreatureCmd.Add" } spawn)
@@ -243,7 +245,7 @@ public static partial class SimAdapter
                 }
                 if (step is not CommandStep command || !StepCommands.Contains(command.Command.FullName)) continue;
                 // A power on the creature an add just made, with that add followed (decision #379: Fabricator's Minion on its bot): it lands as it joins.
-                if (!inLoop && AddedBy(command, program) is { } made && MoveSpawnGap(made, program) == null && AfterJoinGap(command) == null) continue;
+                if (!inLoop && AddedBy(command, program) is { } made && MoveSpawnGap(made, program) == null && AfterJoinGap(command, made) == null) continue;
                 // A stun of its own creature, outside a loop, on a condition of its own state the simulator asks (decision #271); a stun of anything else is a gap.
                 if (command.Command.FullName == "CreatureCmd.Stun")
                 {
@@ -315,10 +317,10 @@ public static partial class SimAdapter
     {
         if (add.Command.GenericArguments.Count != 1 && (add.Values.Count == 0 || PickOf(add.Values[0]) == null)) return "a monster picked";
         // A test of the encounter's free slots (decision #416: Call for Backup's room for a rat) is asked of the state as the step runs.
-        if (add.Condition != null && add.Condition.Literals.Any(literal => !FixedForTheFight(literal.Test) && !MoveConditions.IsFreeSlotTest(literal.Test))) return "a test a play can change";
+        if (add.Condition != null && add.Condition.Literals.Any(literal => !FixedForTheFight(literal.Test) && !MoveConditions.IsAFreeSlotTest(literal.Test))) return "a test a play can change";
         // Its creature used later in the move: only a power applied to it (decision #379: Fabricator's Minion) is followed, as it joins.
         if (program.All().Any(step => step != add && StepParts(step).Any(part => part is ResultValue { Command: "CreatureCmd.Add" })
-            && (step is not CommandStep apply || AddedBy(apply, program) is not { } made || ReferenceEquals(made, add) && AfterJoinGap(apply) != null))) return "used once joined";
+            && (step is not CommandStep apply || AddedBy(apply, program) is not { } made || ReferenceEquals(made, add) && AfterJoinGap(apply, add) != null))) return "used once joined";
         return null;
     }
 
@@ -342,16 +344,31 @@ public static partial class SimAdapter
 
     /// <summary>
     /// Why a power on an added creature (AddedBy) can't be followed as it joins, or null: a power its type argument names, a constant amount, the
-    /// summoner applying it, its condition the same as its add's (or none).
+    /// summoner applying it, its condition fixed for the fight or the same as its <paramref name="add"/>'s (Ovicopter's Minion on the egg it lays on the
+    /// same free-slot test, decision #592: it lands where the egg joined).
     /// </summary>
-    private static string? AfterJoinGap(CommandStep apply)
+    private static string? AfterJoinGap(CommandStep apply, CommandStep add)
     {
         if (apply.Command.GenericArguments is not [var power] || PowerType(power) == null) return "a power made first";
         if (apply.Values.Count < 4 || apply.Values[2] is not (ConstantValue or NamedValue { Name: "Decimal.One" or "Decimal.Zero" or "Decimal.MinusOne" })) return "an amount not read";
         if (apply.Values[3] is not QueryValue { Name: nameof(MonsterModel.Creature), Of: NamedValue { Name: "this" } }) return "another applier";
-        if (apply.Condition != null && apply.Condition.Literals.Any(literal => !FixedForTheFight(literal.Test))) return "a test a play can change";
+        if (apply.Condition != null && apply.Condition.Literals.Any(literal => !FixedForTheFight(literal.Test))
+            && !string.Equals(apply.Condition.ToString(), add.Condition?.ToString(), StringComparison.Ordinal)) return "a test a play can change";
         return null;
     }
+
+    /// <summary>The most rounds a move's counter loop is built for (CountedBound): past it, a gap.</summary>
+    private const int MaxCountedRounds = 10;
+
+    /// <summary>
+    /// A counter loop's bound (decision #592: for (i = 0; i &lt; n; i++), its counter from 0 by one, n a constant or a number of its own monster's, this.BloatAmount),
+    /// compared by &lt; or &lt;=: the rounds are n (or n + 1) as the move is read. Null for any other loop.
+    /// </summary>
+    internal static CompareValue? CountedBound(LoopStep loop) =>
+        loop.Items == null && loop.Counter is { CountsFromZeroByOne: true }
+        && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] }
+        && bound.Right is ConstantValue or QueryValue { IsProperty: true, Of: NamedValue { Name: "this" }, Arguments.Count: 0 }
+            ? bound : null;
 
     /// <summary>
     /// A creature a move picks at random to add (decision #379), read from CreatureCmd.Add's monster: <c>rng.NextItem(ToList(Where(Set, m =&gt; m !=
@@ -453,7 +470,7 @@ public static partial class SimAdapter
         if (step is CommandStep { Command.FullName: "CreatureCmd.Add" } add && each == null) return MoveSpawn(add, context);
         // A power on the creature an add just made (decision #379): the add's own action applies it as it joins (MoveSpawnAction.AfterJoin).
         if (step is CommandStep { Command.FullName: "PowerCmd.Apply" } onAdded && each == null && AddedBy(onAdded, context.Program) is { } made
-            && MoveSpawnGap(made, context.Program) == null && AfterJoinGap(onAdded) == null) return Array.Empty<SimAction>();
+            && MoveSpawnGap(made, context.Program) == null && AfterJoinGap(onAdded, made) == null) return Array.Empty<SimAction>();
         // A ForEach over the side's monsters of a class setting a number of their own on each (decision #416: Call for Backup's every rat's count), on a
         // condition fixed for the fight that holds (IsLiveCombat) or none.
         if (step is LoopStep { Body: [StoreStep { Field: var itemField } itemStore] } eachLoop && each == null && itemField.StartsWith(ProgramReader.ItemPrefix, StringComparison.Ordinal)
@@ -483,6 +500,18 @@ public static partial class SimAdapter
             }
             if (step is CommandStep { Command.FullName: var skipped } && StepCommands.Contains(skipped) || step is LoopStep) context.Gaps.Add("on a condition");
             return Array.Empty<SimAction>();
+        }
+        // A counter loop (for (i = 0; i < n; i++), decision #592: Living Fog's Gas Bombs, Ovicopter's eggs): its body once a round, n read on the board as
+        // the move is (a constant, or a number of its own no code of the game writes: EnemyMoveTests), each round's steps on their own tests as they run.
+        if (step is LoopStep { Condition: null } countedLoop && CountedBound(countedLoop) is { } bound)
+        {
+            if (Number(ProgramEvaluator.Value(bound.Right, context.Board, context.Program)) is not { } most) return Gap("unread value", context);
+            var rounds = (int)most + (bound.Op == Comparison.LessOrEqual ? 1 : 0);
+            if (rounds > MaxCountedRounds) return Gap("unread value", context);
+            var actions = new List<SimAction>();
+            for (var round = 0; round < rounds; round++)
+                foreach (var inner in countedLoop.Body) actions.AddRange(MoveStep(inner, context, each));
+            return actions;
         }
         // A loop taking off a creature every power its filter lets through (decision #423: Tough Egg's hatch): as the step runs, so a power a play put
         // on it goes too; a filter testing more than a power's class is a gap.
@@ -544,12 +573,35 @@ public static partial class SimAdapter
     /// <summary>CreatureCmd.SetMaxHp(creature, amount) and SetMaxAndCurrentHp: MoveSetHpAction, the amount worked out on the board.</summary>
     private static IEnumerable<SimAction> MoveSetHp(CommandStep command, MoveContext context, Creature? each)
     {
+        if (TargetIds(command, context, each) is { } rolledFor && command.Values.Count >= 2 && RolledHp(command.Values[1], context, each) is { } rolled)
+            return rolledFor.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new MoveSetHpAction(rolled.Min(), rolledFor, Current: command.Command.Name == "SetMaxAndCurrentHp") { Rolled = rolled } };
         if (TargetIds(command, context, each) is not { } ids || command.Values.Count < 2 || Number(Value(command.Values[1], context, each)) is not { } amount)
         {
             context.Gaps.Add("unread value");
             return Array.Empty<SimAction>();
         }
         return ids.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new MoveSetHpAction((int)Math.Min(amount, 999999999m), ids, Current: command.Command.Name == "SetMaxAndCurrentHp") };
+    }
+
+    /// <summary>
+    /// An HP a roll gives (decision #592: Tough Egg's hatch, Creature.ScaleHpForMultiplayer(RunRng.Niche.NextInt(HatchlingMinHp, HatchlingMaxHp + 1), encounter,
+    /// players, act)): every value between its bounds, read on the board, each scaled for the fight's players as a creature's starting HP is (Spawn); never
+    /// the roll. Null for any other value, or bounds it can't read.
+    /// </summary>
+    private static List<int>? RolledHp(ProgramValue hp, MoveContext context, Creature? each)
+    {
+        var value = StepValues.Unstored(hp);
+        var scaled = false;
+        if (value is QueryValue { Name: "ScaleHpForMultiplayer", Arguments: [var unscaled, ..] })
+        {
+            value = StepValues.Unstored(unscaled);
+            scaled = true;
+        }
+        if (value is not QueryValue { Name: "NextInt", Arguments: [var least, var pastMost], Of: not null }
+            || Number(Value(least, context, each)) is not { } low || Number(Value(pastMost, context, each)) is not { } high || high <= low || high - low > 100) return null;
+        var players = context.Combat.Players.Count;
+        var act = context.Combat.RunState.CurrentActIndex;
+        return Enumerable.Range((int)low, (int)(high - low)).Select(roll => !scaled || players == 1 ? roll : (int)Creature.ScaleHpForMultiplayer(roll, context.Combat.Encounter, players, act)).ToList();
     }
 
     /// <summary>CreatureCmd.Kill(creature or creatures): MoveKillAction.</summary>
@@ -876,7 +928,7 @@ public static partial class SimAdapter
     {
         var gap = MoveSpawnGap(add, context.Program);
         SimCondition? when = null;
-        if (gap == null && add.Condition != null && add.Condition.Literals.Any(literal => MoveConditions.IsFreeSlotTest(literal.Test)))
+        if (gap == null && add.Condition != null && add.Condition.Literals.Any(literal => MoveConditions.IsAFreeSlotTest(literal.Test)))
         {
             // On a free slot (decision #416), the rest of its test fixed for the fight: asked of the state as the step runs.
             when = context.Board.Self is MonsterModel adder ? MoveConditions.OfStep(adder, add.Condition) : null;
@@ -924,7 +976,7 @@ public static partial class SimAdapter
     {
         if (CanonicalMonster(type) is not { } monster) return null;
         var taken = context.Combat.Enemies.Select(enemy => enemy.MaxHp).ToHashSet();
-        var spawn = Spawn(type, monster, context.Combat, taken);
+        var spawn = Spawn(type, monster, context.Combat, taken, CombatSide.Enemy);
         var joinsWith = spawn.Powers;
         foreach (var entry in afterJoin.Items) joinsWith = joinsWith.Add(entry.Name, delta: entry.Amount);
         return spawn with
@@ -962,7 +1014,7 @@ public static partial class SimAdapter
         var powers = PowerSet.Empty;
         foreach (var apply in context.Program.All().OfType<CommandStep>())
         {
-            if (!ReferenceEquals(AddedBy(apply, context.Program), add) || AfterJoinGap(apply) != null || PowerType(apply.Command.GenericArguments[0]) is not { } power
+            if (!ReferenceEquals(AddedBy(apply, context.Program), add) || AfterJoinGap(apply, add) != null || PowerType(apply.Command.GenericArguments[0]) is not { } power
                 || Number(ProgramEvaluator.Value(apply.Values[2], context.Board, context.Program)) is not { } amount) continue;
             powers = powers.Add(PowerId.Of(power.Name), delta: (int)amount);
         }

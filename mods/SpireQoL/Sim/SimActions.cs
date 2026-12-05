@@ -346,7 +346,16 @@ public sealed record MoveHealAction(int Amount, IReadOnlyList<int> To) : SimActi
 /// hatch): each enemy of <paramref name="To"/> gets <paramref name="Amount"/> as its max HP, its HP no more than that; with Current, its HP that too
 /// (AfterCurrentHpChanged told the change). At 0 it dies. A projection follows no one's HP.
 /// </summary>
-public sealed record MoveSetHpAction(int Amount, IReadOnlyList<int> To, bool Current) : SimAction;
+public sealed record MoveSetHpAction(int Amount, IReadOnlyList<int> To, bool Current) : SimAction
+{
+    /// <summary>
+    /// Every HP a roll sets, each as likely (decision #592: Tough Egg's hatch, RunRng.Niche.NextInt between its hatchling's least and most HP, the bounds read
+    /// from its code, never the roll), Amount the least; null when the amount is read. Followed in the projection only, which follows no one's HP: after a
+    /// play the HP isn't set (the enemy turn there doesn't branch on the roll; the move that sets it attacks no one).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int>? Rolled { get; init; }
+}
 
 /// <summary>
 /// CreatureCmd.Kill of a monster's move (decision #417: Gas Bomb and Waterfall Giant after their attack): each creature of <paramref name="To"/> not dead

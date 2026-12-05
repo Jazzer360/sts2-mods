@@ -18,6 +18,12 @@ public sealed record ProgramBoard(CardModel Card, Creature? Target = null, int P
     public object? Self { get; init; }
 
     /// <summary>
+    /// The side whose turn it is as the code runs (CombatState.CurrentSide), where it's known apart from the fight read (decision #592: a creature an
+    /// enemy's move adds joins in the enemies' turn, Tough Egg's Hatch 2); null: as the fight has it.
+    /// </summary>
+    public MegaCrit.Sts2.Core.Combat.CombatSide? Side { get; init; }
+
+    /// <summary>
     /// The board of a model that isn't a card (a monster's move: decision #195): "this" is <paramref name="model"/>, and there's no card, no
     /// card value and no play (what asks one of them is unknown).
     /// </summary>
@@ -231,6 +237,8 @@ public static class ProgramEvaluator
                 LambdaValue lambda => new Closure(lambda, context),
                 // An array's length (ldlen), its items as read.
                 QueryValue { Type: "Array", Name: "Length", Of: { } array } => Evaluate(array, context) is IList items ? (decimal)items.Count : Unknown,
+                // The side whose turn it is, where the board gives it (a creature a move adds joins in the enemies' turn: decision #592).
+                QueryValue { Name: "CurrentSide", Of: QueryValue { Name: "CombatState" } } when context.Board.Side is { } side => side,
                 QueryValue query => Query(query, context),
                 ResultValue result when IsShot(result) => Shot(context.Board),
                 _ => Unknown,
