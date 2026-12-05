@@ -25,6 +25,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Intent Forecast: Emotion Chip no longer leaves the turns after your next turn's start at `?`; after a hit your block didn't take whole in your last turn (or the enemy turn after it), it sets off every orb's passive there, as its own code does.
 - Intent check: a turn where you auto-played cards as it ended (Stampede, Simpleton, I Am Invincible) is checked against the projection held to the cards that were picked, instead of being skipped as a card played after your turn ended.
 - Forecast audit: a turn whose end-of-turn auto-plays were all followed is checked even when your hand changed in a way the simulator doesn't follow after them, instead of being skipped as an auto-play that changed your hand.
+- Stampede and Simpleton: a card made into your hand during the turn (by a card in your hand, a power or a relic whose card the board reads) is among the cards they can pick as your turn ends, instead of leaving their picks at `?`.
 - Update Notice: no longer placed on every frame while a run loads or plays (the main menu stays loaded under it), which made garbage on steady frames.
 - Launch: the main menu's first frames no longer wait for the mod to finish reading the game's code (a pause of more than a second as the game starts), and a fight entered before that reading ends doesn't wait for it either.
 - Fights: a hand choice inside a play (Glimmer's pick), and a potion aimed or its Drink selected, no longer make garbage on every frame.

@@ -299,9 +299,29 @@ public static partial class SimEngine
         if (added > 0 && profile != null && (!ethereal || profile.Fading) && !mayBeSkipped && state.PlayHandChanges is { } changes
             && ReferenceEquals(simPlayer, state.Player(state.CurrentPlay?.Owner ?? Who.You)))
             state.PlayHandChanges = new List<SimDrawGroup>(changes) { new(profile, Count: added) };
-        if (added > 0 && simPlayer.AutoHand != null) state.AutoPlaysUnknown = true;
+        if (added > 0 && simPlayer.AutoHand != null) MadeJoinsAutoHand(state, simPlayer, profile, added, followed: profile != null && (!ethereal || profile.Fading) && !mayBeSkipped);
         // Made cards: what each would be taken by (TakenBy), when known.
         for (var i = 0; i < added; i++) JoinsTakes(state, takenBy, known, intoHand: true, made: true);
+    }
+
+    /// <summary>
+    /// Cards made into a hand an end-of-turn pick takes from (Stampede, Simpleton: SimPlayer.AutoHand), as the card their read profile is (decision #591):
+    /// one a pick can take joins it as that card, each with an id of its own, its plays as the adapter built them for a card in your hand; one no pick
+    /// takes (Stampede's non-Attacks) changes nothing the picks choose from. One whose profile isn't read, isn't the card it makes (made Ethereal where
+    /// its profile isn't), may not join (a card you may skip taking), can't be read, or a pick could take with no play built, leaves the later picks
+    /// unknown, as before.
+    /// </summary>
+    private static void MadeJoinsAutoHand(SimState state, SimPlayer simPlayer, SimDrawCard? profile, int added, bool followed)
+    {
+        if (!followed || profile == null || profile.Unread != null || profile.Pickable && profile.Auto == null)
+        {
+            state.AutoPlaysUnknown = true;
+            return;
+        }
+        if (!profile.Pickable) return;
+        var hand = new List<SimHandCard>(simPlayer.AutoHand!);
+        for (var i = 0; i < added; i++) hand.Add(profile.Auto!.CopyWithId(TakenId(++simPlayer.TakenToHand)));
+        simPlayer.AutoHand = hand;
     }
 
     /// <summary>

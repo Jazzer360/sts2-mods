@@ -870,6 +870,8 @@ public static partial class SimAdapter
                     // An upgraded copy plays as the card it stands for (its id in your hand).
                     if (original != null) foreach (var play in plays) if (play.HandCard == HandId(card)) play.HandCard = id;
                     if (card.Pile?.Type == PileType.Draw) foreach (var play in plays) { play.HandDelta -= 1; play.HandCard = id; }
+                    // A card made into your hand (in no pile yet: decision #591) plays from there as itself, as a drawn one does (its hand delta already one).
+                    else if (card.Pile == null && original?.Pile == null) foreach (var play in plays) play.HandCard = id;
                     auto = new SimHandCard { Id = id, Name = card.GetType().Name, IsAttack = card.Type == CardType.Attack, Cost = cost, LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostsBeforeModifiers = CostsBeforeModifiersOf(card),
                         Card = SimReaders.CostedFacts(card), Plays = plays, AutoPlayedBy = autoPlayedBy };
                     autoByKey[key] = auto;
