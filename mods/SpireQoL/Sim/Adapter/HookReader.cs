@@ -78,7 +78,7 @@ public static class HookReader
         ["PowerCmd.TickDownDuration"] = "DecrementPowerStep: the power itself goes down by one, unless its SkipNextDurationTick spends the tick (PowerCmd.TickDownDuration(this))",
         ["OrbCmd.Channel"] = "ChannelStep: an orb of the kind named channeled for the owner",
         ["OrbCmd.EvokeLast"] = "EvokeLastStep: the owner's last orb evoked and dequeued",
-        ["OrbCmd.Passive"] = "OrbPassiveStep: the owner's front orb's passive with no target, the trigger-count hooks left out (Loop's, decision #587)",
+        ["OrbCmd.Passive"] = "OrbPassiveStep: the owner's front orb's passive with no target, the trigger-count hooks left out (Loop's, decision #587); in a loop over the owner's orbs, each one's in turn, its count the hooks' where it asks them (Emotion Chip's, decision #590)",
         ["CardCmd.Upgrade"] = "UpgradeCardStep: the card played upgraded, its later plays its upgraded copy's",
         ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile)",
         ["CardCmd.ApplyKeyword"] = "ApplyKeywordStep: a keyword added to the card played, for its later plays",
@@ -2786,6 +2786,10 @@ public static class HookReader
                         // Its other arguments (causedByEthereal, skipVisuals) false: an exhaust of its own, not an Ethereal card's.
                         && exhaustEach.Values.Skip(2).All(argument => argument is ConstantValue { Value: 0 }))
                         return new HookStep[] { new ExhaustHandStep { When = Condition(step.Condition) } };
+                    // A loop over its owner's orbs setting off each one's passive and nothing else (foreach over base.Owner.PlayerCombatState.OrbQueue.Orbs:
+                    // OrbCmd.Passive(choiceContext, item, null, countAffectedByHooks), beside a wait: Emotion Chip's, decision #590): every orb's in turn.
+                    if (loop.Items is { } orbItems && IsOwnersOrbs(orbItems) && EachOrbsPassive(loop.Body) is { } countedByHooks)
+                        return new HookStep[] { new OrbPassiveStep { EveryOrb = true, CountedByHooks = countedByHooks, When = Condition(step.Condition) } };
                     // A loop over the fight's players or its hittable enemies (foreach): its body once for each, the item Each inside it.
                     if (loop.Items is { } items && ItemsOf(items) is { } over)
                     {
@@ -3473,7 +3477,7 @@ public static class HookReader
                 }
                 // OrbCmd.Passive(choiceContext, orb, target, countAffectedByHooks) of its owner's front orb with no target, the trigger-count hooks left out
                 // (Loop's: player.PlayerCombatState.OrbQueue.Orbs[0], the hook's player tested as its owner on every way to it: decision #587): that orb's
-                // Passive, as its code reads (OrbPassiveStep). Another orb, a target, or the hooks' count (Emotion Chip's TriggerPassive) is a gap.
+                // Passive, as its code reads (OrbPassiveStep). Another orb, a target, or the hooks' count is a gap here (a loop over every orb: the LoopStep case).
                 case "OrbCmd.Passive":
                 {
                     var orbAt = IndexOf(types, "OrbModel");
@@ -6080,6 +6084,24 @@ public static class HookReader
         private static bool IsPotionOwner(ProgramValue value) =>
             (value is StoredValue stored ? stored.Value : value) is QueryValue { Name: "Owner", Of: ParameterValue { Name: "potion" } or NamedValue { Name: "potion" } }
             || value is QueryValue { Type: "Player", Name: "Creature", Of: { } player } && IsPotionOwner(player);
+
+        /// <summary>
+        /// A loop body that is one OrbCmd.Passive of the loop's item with no target, on no test of its own (decision #590): whether its count is the
+        /// trigger-count hooks' (countAffectedByHooks); null for any other body.
+        /// </summary>
+        private static bool? EachOrbsPassive(IReadOnlyList<ProgramStep> body)
+        {
+            if (body is not [CommandStep { Command.FullName: "OrbCmd.Passive" } passive] || passive.Condition is not (null or { IsAlways: true })) return null;
+            var types = passive.Command.ParameterTypes;
+            var values = passive.Values;
+            var orbAt = IndexOf(types, "OrbModel");
+            var targetAt = IndexOf(types, "Creature");
+            var hooksAt = IndexOf(types, "Boolean");
+            if (orbAt < 0 || orbAt >= values.Count || !StepValues.IsEach(Unstored(values[orbAt]))) return null;
+            if (targetAt >= 0 && targetAt < values.Count && values[targetAt] is not NullValue) return null;
+            if (hooksAt < 0 || hooksAt >= values.Count) return false;
+            return values[hooksAt] is ConstantValue { Value: var counted } ? counted != 0 : null;
+        }
 
         /// <summary>The owner's orbs: base.Owner.Player.PlayerCombatState.OrbQueue.Orbs.</summary>
         private static bool IsOwnersOrbs(ProgramValue value) =>

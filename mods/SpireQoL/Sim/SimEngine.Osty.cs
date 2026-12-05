@@ -56,8 +56,8 @@ public static partial class SimEngine
         if (state.Player(player) is { OstyHp: <= 0 } owner && (owner.OstyPowers.Count > 0 || owner.OstyShields)) PetDied(state, Who.OstyOf(player));
     }
 
-    /// <summary>A player's Osty's DamageReceivedEntry (CombatHistory.DamageReceived of his result: its receiver Osty, the HP he lost).</summary>
-    private static void RecordOstyHit(SimState state, int player, SimProps props, int lost) => RecordDamageReceived(state, Who.OstyOf(player), props, lost);
+    /// <summary>A player's Osty's DamageReceivedEntry (CombatHistory.DamageReceived of his result: its receiver Osty, the HP he lost, whether block took it all).</summary>
+    private static void RecordOstyHit(SimState state, int player, SimProps props, int lost, bool fullyBlocked) => RecordDamageReceived(state, Who.OstyOf(player), props, lost, fullyBlocked);
 
     /// <summary>
     /// OstyCmd.Summon of <paramref name="amount"/> for <paramref name="player"/>, as the game runs it: the amount through Hook.ModifySummonAmount (every

@@ -17536,8 +17536,86 @@
         "Hook": "AfterPlayerTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "EmotionChip\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a loop)"
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__5.MoveNext:001E",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__5.MoveNext:0032",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookHistory",
+                    "Query": {
+                      "Kind": "DamageReceived",
+                      "Scope": "LastPlayerTurn",
+                      "Whose": "Owner",
+                      "Details": "NotFullyBlocked",
+                      "CardType": "None",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
+                    },
+                    "Any": true
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "OrbPassiveStep",
+            "EveryOrb": true,
+            "CountedByHooks": true,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__5.MoveNext:001E",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__5.MoveNext:0032",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookHistory",
+                    "Query": {
+                      "Kind": "DamageReceived",
+                      "Scope": "LastPlayerTurn",
+                      "Whose": "Owner",
+                      "Details": "NotFullyBlocked",
+                      "CardType": "None",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
+                    },
+                    "Any": true
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -31679,7 +31757,9 @@
             },
             "Steps": [
               {
-                "$kind": "OrbPassiveStep"
+                "$kind": "OrbPassiveStep",
+                "EveryOrb": false,
+                "CountedByHooks": false
               }
             ],
             "When": {

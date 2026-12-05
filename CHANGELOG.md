@@ -22,6 +22,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Intent Forecast: an enemy the coming enemy turn stuns on an HP threshold (a Terror Eel your poison tick takes to its Shriek) shows its later turns from the move its stun names (Terror), not the moves it would have made; the enemies' HP is followed through that enemy turn.
 - Intent check: Bowlbug Rock stunned by its own Headbutt (one your block took whole) is checked against the forecast's Dizzy, the move its stun makes, instead of being skipped.
 - Intent Forecast: Loop no longer leaves the turns after your next turn's start at `?`; it sets off your front orb's passive its amount of times there, as its own code does.
+- Intent Forecast: Emotion Chip no longer leaves the turns after your next turn's start at `?`; after a hit your block didn't take whole in your last turn (or the enemy turn after it), it sets off every orb's passive there, as its own code does.
 - Intent check: a turn where you auto-played cards as it ended (Stampede, Simpleton, I Am Invincible) is checked against the projection held to the cards that were picked, instead of being skipped as a card played after your turn ended.
 - Forecast audit: a turn whose end-of-turn auto-plays were all followed is checked even when your hand changed in a way the simulator doesn't follow after them, instead of being skipped as an auto-play that changed your hand.
 - Update Notice: no longer placed on every frame while a run loads or plays (the main menu stays loaded under it), which made garbage on steady frames.

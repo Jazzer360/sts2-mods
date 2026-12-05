@@ -220,4 +220,45 @@ public class HistoryLedgerTests
             entries.Clear();
         }
     }
+
+    [Fact]
+    public void ALastPlayerTurnQuestionIsSeededWithTheTurnBeforeAndTheTurnSoFar()
+    {
+        // Emotion Chip's question (decision #590): its owner's hits not fully blocked in their last player turn (e.HappenedLastPlayerTurn(base.Owner), the
+        // entry's turn number for them one before theirs now). The seed is the game's own answer to its code's question, and the player turn going on is
+        // seeded too (the simulator counts it forward and it becomes the answer as their next turn starts).
+        var gameFight = new GameFight();
+        var me = gameFight.Me;
+        var combat = gameFight.Combat;
+        var enemy = combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+        combat.AddCreature(enemy);
+        var (round, side, players, history, entries) = (combat.RoundNumber, combat.CurrentSide, combat.Players, CombatManager.Instance.History, GameFight.Log);
+        entries.Clear();
+        try
+        {
+            DamageReceivedEntry Hit(int lost, bool fullyBlocked) =>
+                new(new DamageResult(me.Creature, ValueProp.Move) { UnblockedDamage = lost, BlockedDamage = 3, WasFullyBlocked = fullyBlocked }, me.Creature, enemy, null, round, side, history, players);
+            // A hit through the block, one with no HP lost that the block didn't take whole (Buffer's), one the block took whole: then the turn moves on.
+            entries.Add(Hit(lost: 4, fullyBlocked: false));
+            entries.Add(Hit(lost: 0, fullyBlocked: false));
+            entries.Add(Hit(lost: 0, fullyBlocked: true));
+            me.PlayerCombatState!.IncrementTurnNumber();
+            entries.Add(Hit(lost: 2, fullyBlocked: false));
+            var question = Assert.Single(ProgramReader.HistoryQueries(typeof(MegaCrit.Sts2.Core.Models.Relics.EmotionChip), RuntimeCode.Read)).Query;
+            var query = HistoryQueryReader.Read((QueryValue)question).Query;
+            Assert.Equal(new HistoryQuery(HistoryKind.DamageReceived, HistoryScope.LastPlayerTurn, HistoryWhose.Owner) { Details = HistoryDetail.NotFullyBlocked }, query);
+            // The code's own question on this fight, "this" a model owned by you (as the seed test asks every question).
+            var strike = gameFight.Add<StrikeIronclad>();
+            var answer = ProgramEvaluator.Value(question, new ProgramBoard(strike) { Self = strike }, ModelProgram.Empty, new Dictionary<string, object?> { ["card"] = strike, ["cardPlay"] = null });
+            Assert.Equal(true, answer);
+            var turn = NamedSet<string>.Empty;
+            var fight = HistoryLedger.Seed(new[] { query! }, me, combat, ref turn);
+            Assert.Equal(2, fight[query!.Key]);
+            Assert.Equal(1, fight[query.ThisPlayerTurnKey]);
+        }
+        finally
+        {
+            entries.Clear();
+        }
+    }
 }

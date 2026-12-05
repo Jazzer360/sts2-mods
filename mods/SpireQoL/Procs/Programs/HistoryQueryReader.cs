@@ -41,8 +41,7 @@ public static class HistoryQueryReader
     /// <summary>The kinds of question the ledger doesn't count, and what reads them instead (reviewed).</summary>
     public static readonly IReadOnlyDictionary<string, string> GapKinds = new Dictionary<string, string>
     {
-        ["the last turn"] = "HappenedLastPlayerTurn: asked as the player's next turn starts (Bolas, Bounce, Thrumming Hatchet, Emotion Chip, History Course), outside the simulated turn; each hook is reviewed in the CoverageLedger",
-        ["this card's plays"] = "a test of the card itself (e.CardPlay.Card == this): Fetch's is SimCounted.CardPlaysFinished (this card's plays before the card play, then each play of a replay); Helix Drill's energy is read before the play",
+        ["this card's plays"] = "a test of the card itself (e.CardPlay.Card == this): Fetch's is SimCounted.CardPlaysFinished (this card's plays before the card play, then each play of a replay); Helix Drill's energy is read before the play; Bolas's, Bounce's and Thrumming Hatchet's plays last turn are asked as their owner's next turn starts, each hook reviewed in the CoverageLedger",
         ["one card play"] = "a test of one card play (e.CardPlay == cardPlay or !=) other than a block gain's leaving the hook's play out (Unmovable's, read: HistoryQuery.ExceptThisPlay): Helix Drill's energy is read before the play",
         ["the target's"] = "the damage the card's target took (e.Receiver == target: Gang Up, Beat Into Shape): a calculated value on the target, worked out by the adapter for each target before the play",
         ["an affliction"] = "cards afflicted (CardAfflictedEntry: Chains of Binding): the simulator doesn't afflict cards; the power's hook is reviewed in the CoverageLedger",
@@ -82,7 +81,7 @@ public static class HistoryQueryReader
         if (lambda != null)
         {
             if (lambda.Body.Terms.Count != 1) return Gap("more than one way", lambda.ToString()); // no question asks this today (GapKinds: the scan fails a new one)
-            // Every test read; a reviewed kind of gap is named before an unknown test (Emotion Chip: the last turn, whatever else it tests).
+            // Every test read; a reviewed kind of gap is named before an unknown test (Bolas: this card's plays, whatever else it tests).
             string? unknown = null;
             foreach (var literal in Flattened(lambda.Body.Terms[0]))
             {
@@ -185,7 +184,9 @@ public static class HistoryQueryReader
         var path = test is QueryValue tested ? PathOf(tested, entry) : null;
         // When it happened.
         if (path is ["HappenedThisTurn"] && literal.Holds) return With(query with { Scope = HistoryScope.ThisTurn });
-        if (path is ["HappenedLastPlayerTurn"]) return (query, "the last turn", literal.ToString());
+        // Its owner's last player turn (e.HappenedLastPlayerTurn(base.Owner): Emotion Chip's), the turn before the one they're on (decision #590).
+        if (path is ["HappenedLastPlayerTurn"] && literal.Holds && test is QueryValue { Arguments: [var turnOf] } && OwnerOf(turnOf) == HistoryWhose.Owner && query.Scope == HistoryScope.ThisFight)
+            return With(query with { Scope = HistoryScope.LastPlayerTurn });
         // A test that part of the entry is there (e.CardPlay, e.Dealer: not null): it holds when a later test of it does.
         if (path is { Count: > 0 } && literal.Holds && test is QueryValue { ValueType: not ("Boolean" or "Int32" or "Int64" or "Decimal" or "Single" or "Double") }) return With(query);
         // A true-or-false of the entry: the detail flags.
@@ -193,6 +194,7 @@ public static class HistoryQueryReader
         if (path is ["WasEthereal"] && literal.Holds) return With(query with { Details = query.Details | HistoryDetail.Ethereal });
         if (path is ["CardPlay", "IsAutoPlay"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.NotAutoPlay });
         if (path is ["FromHandDraw"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.NotHandDraw });
+        if (path is ["Result", "WasFullyBlocked"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.NotFullyBlocked });
         if (path is ["CardPlay", "Resources", "EnergyValue"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.ZeroEnergy });
         if (test is QueryValue { Name: "IsPoweredAttack", Arguments: [QueryValue props] } && PathOf(props, entry) is ["Result", "Props"] && literal.Holds)
             return With(query with { Details = query.Details | HistoryDetail.PoweredAttack });

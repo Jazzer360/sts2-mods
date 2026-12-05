@@ -41,7 +41,7 @@ public sealed record ProgramBoard(CardModel Card, Creature? Target = null, int P
 /// would: each query is translated once, for every card that asks it, never per card (decision #182, docs/CARD_PROGRAMS.md):
 /// <list type="bullet">
 /// <item>a property of the game's objects is read (the game's own answer: Ftl.CanDrawCard, a card's Type); a method is called only
-/// when it only asks (Is..., Has..., Can..., Get..., Contains, HappenedThisTurn), never anything about the RNG;</item>
+/// when it only asks (Is..., Has..., Can..., Get..., Contains, HappenedThisTurn, HappenedLastPlayerTurn), never anything about the RNG;</item>
 /// <item>Any, All, Count, Where, FirstOrDefault, Except, OfType, ToList over a collection, with the code's own lambda;</item>
 /// <item>your hand as the play sees it: the played card has left it (it's in play while its OnPlay runs);</item>
 /// <item>Osty.CheckMissingWithAnim(player) is the player's Osty missing (it only plays an animation besides);</item>
@@ -580,7 +580,7 @@ public static class ProgramEvaluator
 
     /// <summary>A method that only asks (no change, no roll): what the evaluator may call.</summary>
     private static bool OnlyAsks(string name) =>
-        name is "Contains" or "HappenedThisTurn" or "Equals"
+        name is "Contains" or "HappenedThisTurn" or "HappenedLastPlayerTurn" or "Equals"
         || (name.StartsWith("Is", StringComparison.Ordinal) || name.StartsWith("Has", StringComparison.Ordinal) || name.StartsWith("Can", StringComparison.Ordinal)
             || name.StartsWith("CreatureIs", StringComparison.Ordinal) || name.StartsWith("PlayerHas", StringComparison.Ordinal)
             || name.StartsWith("Get", StringComparison.Ordinal) && name is not ("GetEnumerator" or "GetAwaiter" or "GetResult"));

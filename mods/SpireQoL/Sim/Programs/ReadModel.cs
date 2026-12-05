@@ -2212,7 +2212,12 @@ public sealed class ReadModel : SimModel
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     return SimEngine.EvokeLast(args.State, args.Owner);
                 };
-            // OrbCmd.Passive of its owner's front orb (Loop's: decision #587), nothing with none.
+            // OrbCmd.Passive of each of its owner's orbs in turn (Emotion Chip's: decision #590), or of its front orb (Loop's: decision #587); nothing with none.
+            case OrbPassiveStep { EveryOrb: true } every:
+            {
+                var counted = every.CountedByHooks;
+                return args => SimEngine.EveryOrbPassive(args.State, args.Owner, counted);
+            }
             case OrbPassiveStep:
                 return args => SimEngine.FrontOrbPassive(args.State, args.Owner);
             case RepeatStep repeat:

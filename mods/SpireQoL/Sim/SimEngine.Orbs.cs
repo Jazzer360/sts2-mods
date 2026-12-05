@@ -381,6 +381,52 @@ public static partial class SimEngine
         return new[] { state };
     }
 
+    /// <summary>
+    /// OrbCmd.Passive of each of a player's orbs in turn, front first, with no target (Emotion Chip's AfterPlayerTurnStart: decision #590): each orb's
+    /// own Passive, read from its code, once, or (<paramref name="countedByHooks"/>: OrbModel.TriggerPassive) Hook.ModifyOrbPassiveTriggerCount's count
+    /// of times, the listeners whose term changed it told (AfterModifyingOrbPassiveTriggerCount), as the turn's end's trigger runs it (OrbPassives).
+    /// Each OrbCmd.Passive does nothing once the fight is ending (IsOverOrEnding). An orb whose code isn't read makes it unknown.
+    /// </summary>
+    public static IEnumerable<SimState> EveryOrbPassive(SimState state, int player, bool countedByHooks)
+    {
+        var orbs = state.Player(player)?.Orbs.Count ?? 0;
+        IEnumerable<SimState> states = new[] { state };
+        for (var i = 0; i < orbs; i++)
+        {
+            var index = i;
+            states = Then(states, branch => OrbPassiveOf(branch, player, index, countedByHooks));
+        }
+        return states;
+    }
+
+    /// <summary>OrbCmd.Passive of one orb of a player's (EveryOrbPassive): its count of passives, then each.</summary>
+    private static IEnumerable<SimState> OrbPassiveOf(SimState state, int player, int index, bool countedByHooks)
+    {
+        if (FightOver(state) || state.Player(player) is not { } simPlayer || index >= simPlayer.Orbs.Count) return new[] { state };
+        var kind = simPlayer.Orbs[index].Kind;
+        if (SimModels.Orb(kind) is not { } model)
+        {
+            state.Unmodelled ??= kind == OrbKind.Unknown ? "an orb the simulator doesn't know acts" : SimModels.OrbUnreadReason(kind);
+            return new[] { state };
+        }
+        var count = 1;
+        if (countedByHooks)
+        {
+            var ctx = new OrbCtx(player, index, kind);
+            foreach (var (listener, owner) in Listeners(state))
+            {
+                if (!listener.Overrides(nameof(SimModel.ModifyOrbPassiveTriggerCounts))) continue;
+                var before = count;
+                count = listener.ModifyOrbPassiveTriggerCounts(state, owner, ctx, count);
+                if (count != before) listener.AfterModifyingOrbPassiveTriggerCount(state, owner, ctx);
+            }
+        }
+        IEnumerable<SimState> states = new[] { state };
+        for (var time = 0; time < count; time++)
+            states = Then(states, branch => model.RunOrb(HookName.Passive, branch, player, index, evoked: null));
+        return states;
+    }
+
     private static void RunOrb(BranchSet branches, OrbAction orbAction)
     {
         switch (orbAction.Kind)

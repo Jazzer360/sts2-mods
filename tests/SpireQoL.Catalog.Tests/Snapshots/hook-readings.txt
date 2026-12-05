@@ -299,7 +299,7 @@ relic DiamondDiadem: AfterSideTurnStart: read
 relic DivineDestiny: AfterSideTurnStart: read
 relic DragonFruit: AfterGoldGained: read
 relic Ectoplasm: AfterModifyingGoldGained: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyGoldGained: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
-relic EmotionChip: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterDamageReceived: read | AfterPlayerTurnStart: unknown where it runs: gap: a loop
+relic EmotionChip: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterDamageReceived: read | AfterPlayerTurnStart: read
 relic ExerciseMat: AfterSideTurnStart: read
 relic FakeBloodVial: AfterPlayerTurnStartLate: read
 relic FakeHappyFlower: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterPlayerTurnStartEarly: read | BeforeSideTurnStart: read

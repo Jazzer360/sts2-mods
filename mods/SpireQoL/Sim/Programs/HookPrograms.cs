@@ -1013,9 +1013,20 @@ public sealed record EvokeLastStep : HookStep;
 
 /// <summary>
 /// OrbCmd.Passive of the owner's front orb with no target, the trigger-count hooks left out (Loop's: decision #587): that orb's Passive, read from
-/// its code, as its turn-end trigger runs it (SimEngine.FrontOrbPassive); nothing with no orb.
+/// its code, as its turn-end trigger runs it (SimEngine.FrontOrbPassive); nothing with no orb. With <see cref="EveryOrb"/>, a loop over every orb of
+/// the owner's, front first (Emotion Chip's: decision #590), each OrbCmd.Passive in turn (SimEngine.EveryOrbPassive).
 /// </summary>
-public sealed record OrbPassiveStep : HookStep;
+public sealed record OrbPassiveStep : HookStep
+{
+    /// <summary>Every orb of the owner's in turn (foreach over OrbQueue.Orbs), not the front one alone.</summary>
+    public bool EveryOrb { get; init; }
+
+    /// <summary>
+    /// countAffectedByHooks: each passive's count is Hook.ModifyOrbPassiveTriggerCount's (OrbModel.TriggerPassive: Gold-Plated Cables), its listeners
+    /// told (AfterModifyingOrbPassiveTriggerCount); else once.
+    /// </summary>
+    public bool CountedByHooks { get; init; }
+}
 
 /// <summary>
 /// A hook body the reader doesn't read, run where its hook runs as an unknown (SimState.Unmodelled, with why: decision #92): a power's AfterRemoved,

@@ -13,8 +13,12 @@ public enum HistoryKind
     PotionUsed,
 }
 
-/// <summary>Which entries a query counts by when they happened: this side's turn (CombatHistoryEntry.HappenedThisTurn), or the whole fight.</summary>
-public enum HistoryScope { ThisTurn, ThisFight }
+/// <summary>
+/// Which entries a query counts by when they happened: this side's turn (CombatHistoryEntry.HappenedThisTurn), the whole fight, or the owner's last
+/// player turn (HappenedLastPlayerTurn(owner): the entry's turn number for that player is one before theirs now, their turn and the enemies' turn after
+/// it, as PlayerCombatState.TurnNumber goes up only as the side switches to the players).
+/// </summary>
+public enum HistoryScope { ThisTurn, ThisFight, LastPlayerTurn }
 
 /// <summary>
 /// Whose entries a query counts, by the entry's own creature or player (the play's player, who drew or exhausted the card, who made it,
@@ -45,6 +49,8 @@ public enum HistoryDetail
     PoweredAttack = 64,
     /// <summary>BlockGainedEntry: its props are a card's or a monster's move (Props.IsCardOrMonsterMove(): Unmovable).</summary>
     CardOrMove = 128,
+    /// <summary>DamageReceivedEntry: !Result.WasFullyBlocked (Emotion Chip): not every point of it taken by block (an Unblockable hit, or one with no block to take it, included).</summary>
+    NotFullyBlocked = 256,
 }
 
 /// <summary>
@@ -89,6 +95,15 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<HistoryQuery, string> Keys = new();
 
     /// <summary>
+    /// A last-player-turn query's count of the player turn going on now (its entries so far), under a name of its own in the fight's counts: the
+    /// ledger counts it forward, and it becomes the query's own count (<see cref="Key"/>: the last player turn's) as their next turn starts.
+    /// </summary>
+    [JsonIgnore]
+    public string ThisPlayerTurnKey => ThisPlayerTurnKeys.GetOrAdd(this, query => query.Key + "/so far");
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<HistoryQuery, string> ThisPlayerTurnKeys = new();
+
+    /// <summary>
     /// The plays of the turn a player started or finished, all, of a type or of one tag (SimKeys.Plays): counted by SimKeys.CountPlay as each
     /// play starts and finishes, never by SimEngine.Record.
     /// </summary>
@@ -104,7 +119,7 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
             var stage = Kind == HistoryKind.CardPlayStarted ? PlayStage.Started : PlayStage.Finished;
             return CardTag is { } tag ? SimKeys.Plays(stage, tag) : CardType != SimCardType.None ? SimKeys.Plays(stage, CardType) : SimKeys.Plays(stage);
         }
-        var parts = new List<string> { "history:" + Kind, Scope == HistoryScope.ThisTurn ? "turn" : "fight", Whose.ToString() };
+        var parts = new List<string> { "history:" + Kind, Scope switch { HistoryScope.ThisTurn => "turn", HistoryScope.LastPlayerTurn => "last player turn", _ => "fight" }, Whose.ToString() };
         if (Details != HistoryDetail.None) parts.Add(Details.ToString().Replace(", ", "+", StringComparison.Ordinal));
         if (CardType != SimCardType.None) parts.Add("type " + CardType);
         if (CardTag is { } cardTag) parts.Add("tag " + cardTag);

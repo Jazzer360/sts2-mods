@@ -123,9 +123,27 @@ internal static class HistoryLedger
                 if (Counts(query, entry, player, combat) && (plays == null || PlayOf(entry) is { } play && plays.Add(play))) count++;
             if (query.Scope == HistoryScope.ThisTurn) turn = turn.With(query.Key, count);
             else fight = fight.With(query.Key, count);
+            // A last-player-turn query also counts the player turn going on (the entries of the player's turn number now), which the simulator
+            // counts forward and which becomes the query's count as their next turn starts (SimEngine.PlayerTurnCountsMoveOn).
+            if (query.Scope == HistoryScope.LastPlayerTurn)
+            {
+                var soFar = 0;
+                HashSet<CardPlay>? playsSoFar = query.PerCardPlay ? new() : null;
+                var whole = query with { Scope = HistoryScope.ThisFight };
+                foreach (var entry in history.Entries)
+                    if (Counts(whole, entry, player, combat) && OfPlayerTurn(entry, player, player.PlayerCombatState?.TurnNumber) && (playsSoFar == null || PlayOf(entry) is { } play && playsSoFar.Add(play))) soFar++;
+                fight = fight.With(query.ThisPlayerTurnKey, soFar);
+            }
         }
         return fight;
     }
+
+    /// <summary>The player's turn number when the entry was logged (CombatHistoryEntry._playerTurnNumbers, which HappenedLastPlayerTurn reads) is this one.</summary>
+    private static bool OfPlayerTurn(CombatHistoryEntry entry, Player player, int? turnNumber) =>
+        turnNumber is { } number && PlayerTurnNumbers?.GetValue(entry) is Dictionary<ulong, int> numbers && numbers.TryGetValue(player.NetId, out var logged) && logged == number;
+
+    private static readonly System.Reflection.FieldInfo? PlayerTurnNumbers =
+        typeof(CombatHistoryEntry).GetField("_playerTurnNumbers", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 
     /// <summary>
     /// Whether <paramref name="query"/> counts the entry for <paramref name="player"/>: the game's own test of each entry, written once per
@@ -135,6 +153,7 @@ internal static class HistoryLedger
     {
         if (KindOf(entry) != query.Kind) return false;
         if (query.Scope == HistoryScope.ThisTurn && !entry.HappenedThisTurn(combat)) return false;
+        if (query.Scope == HistoryScope.LastPlayerTurn && !entry.HappenedLastPlayerTurn(player)) return false;
         switch (query.Whose)
         {
             case HistoryWhose.Owner when !OwnersEntry(entry, player):
@@ -151,6 +170,7 @@ internal static class HistoryLedger
         if (details.HasFlag(HistoryDetail.Ethereal) && entry is not CardPlayFinishedEntry { WasEthereal: true }) return false;
         if (details.HasFlag(HistoryDetail.NotHandDraw) && entry is not CardDrawnEntry { FromHandDraw: false }) return false;
         if (details.HasFlag(HistoryDetail.Unblocked) && entry is not DamageReceivedEntry { Result.UnblockedDamage: > 0 }) return false;
+        if (details.HasFlag(HistoryDetail.NotFullyBlocked) && entry is not DamageReceivedEntry { Result.WasFullyBlocked: false }) return false;
         if (details.HasFlag(HistoryDetail.PoweredAttack) && !(entry is DamageReceivedEntry damage && damage.Result.Props.IsPoweredAttack())) return false;
         var card = play?.Card ?? entry switch
         {

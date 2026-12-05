@@ -30,7 +30,9 @@ public static partial class SimEngine
                 if (!unknown && !entry.CountsFor(query, id)) continue;
                 var player = state.MutablePlayer(id);
                 var counts = query.Scope == HistoryScope.ThisTurn ? player.Turn : player.Fight;
-                counts = unknown ? counts.With(query.Key, counts[query.Key], data: 1) : counts.Add(query.Key, delta: 1);
+                // A last-player-turn query counts the player turn going on under a name of its own (its count is the last one's until their next turn starts).
+                var key = query.Scope == HistoryScope.LastPlayerTurn ? query.ThisPlayerTurnKey : query.Key;
+                counts = unknown ? counts.With(key, counts[key], data: 1) : counts.Add(key, delta: 1);
                 if (query.Scope == HistoryScope.ThisTurn) player.Turn = counts;
                 else player.Fight = counts;
                 if (byPlay && !unknown) state.PlayLogged = state.PlayLogged.Add(query.Key, delta: 1);
@@ -99,15 +101,37 @@ public static partial class SimEngine
     private static SimCardType DrawnType(SimState state) => state.DrawnCard is { Status: true } ? SimCardType.Status : state.DrawnCard?.Type ?? SimCardType.None;
 
     /// <summary>
-    /// DamageReceivedEntry for a player: the HP they lost (Result.UnblockedDamage) and the damage's props. CreatureCmd.Damage logs it only while the
-    /// fight is in progress and not ending (decision #469), asked as the damage's results are applied.
+    /// DamageReceivedEntry for a player: the HP they lost (Result.UnblockedDamage), whether block took all of it (Result.WasFullyBlocked) and the
+    /// damage's props. CreatureCmd.Damage logs it only while the fight is in progress and not ending (decision #469), asked as the damage's results
+    /// are applied.
     /// </summary>
-    private static void RecordDamageReceived(SimState state, int player, SimProps props, int lost)
+    private static void RecordDamageReceived(SimState state, int player, SimProps props, int lost, bool fullyBlocked)
     {
         if (state.History.Count == 0 || FightOver(state)) return;
         var details = lost > 0 ? HistoryDetail.Unblocked : HistoryDetail.None;
+        if (!fullyBlocked) details |= HistoryDetail.NotFullyBlocked;
         if (props.IsPoweredAttack()) details |= HistoryDetail.PoweredAttack;
         Record(state, new HistoryEvent(HistoryKind.DamageReceived, player) { Details = details });
+    }
+
+    /// <summary>
+    /// The players' next turn starts (PlayerCombatState.IncrementTurnNumber as the side switches to them): each last-player-turn query's count is the
+    /// turn that just ended's (their turn and the enemies' turn after it), and the new player turn's starts at none.
+    /// </summary>
+    internal static void PlayerTurnCountsMoveOn(SimState state)
+    {
+        foreach (var query in state.History)
+        {
+            if (query.Scope != HistoryScope.LastPlayerTurn) continue;
+            var key = query.ThisPlayerTurnKey;
+            foreach (var id in state.PlayerIds)
+            {
+                if (state.Player(id) is not { } simPlayer) continue;
+                var fight = simPlayer.Fight;
+                var moved = fight.With(query.Key, fight[key], data: fight.DataOf(key)).With(key, 0, data: 0);
+                if (!ReferenceEquals(moved, fight)) state.MutablePlayer(id).Fight = moved;
+            }
+        }
     }
 
     /// <summary>The enemies' turn starts: the counts of the players' turn start over (nothing of theirs happened this turn yet).</summary>

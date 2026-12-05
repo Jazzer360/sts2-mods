@@ -78,7 +78,8 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The players' next turn starts (CombatManager.StartTurn's start for their side): it's their side's turn, a new turn's counts, each player's hand
+    /// The players' next turn starts (CombatManager.StartTurn's start for their side): it's their side's turn, a new turn's counts (the player turn that
+    /// ended the last one: PlayerTurnCountsMoveOn), each player's hand
     /// left out (decision #304), and a listener the simulator doesn't follow there makes the state unknown (YourTurnStartGaps).
     /// </summary>
     private static void YourNextTurnStarts(SimState state)
@@ -89,6 +90,7 @@ public static partial class SimEngine
         state.TurnNumber++;
         state.RoundNumber++;
         TurnCountsStartOver(state);
+        PlayerTurnCountsMoveOn(state);
         foreach (var id in state.PlayerIds)
         {
             var player = state.MutablePlayer(id);

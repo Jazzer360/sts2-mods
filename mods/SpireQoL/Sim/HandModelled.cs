@@ -121,7 +121,7 @@ public static class HandModelled
         new("Orbs: the slots, a channel into them (the front one evoked when they're full), an evoke out of them, the passives' order at the turn's end, " +
             "TriggerPassive's count and its loop, a random orb, and the orb hooks' pipelines; an orb's damage and block as its code's commands run them " +
             "(each orb's own Passive, Evoke and values are read from its code, and Focus, Infused Core, Thunder and Gold-Plated Cables from theirs: decision #214)",
-            new[] { "SimEngine.FreshOrb", "SimEngine.ChannelOrb", "SimEngine.ChannelKind", "SimEngine.RunOrb", "SimEngine.Evoke", "SimEngine.EvokeLast", "SimEngine.OrbPassives", "SimEngine.RunOrbPassive", "SimEngine.FrontOrbPassive", "SimEngine.ChangeFocus",
+            new[] { "SimEngine.FreshOrb", "SimEngine.ChannelOrb", "SimEngine.ChannelKind", "SimEngine.RunOrb", "SimEngine.Evoke", "SimEngine.EvokeLast", "SimEngine.OrbPassives", "SimEngine.RunOrbPassive", "SimEngine.FrontOrbPassive", "SimEngine.EveryOrbPassive", "SimEngine.OrbPassiveOf", "SimEngine.ChangeFocus",
                 "SimEngine.OrbValue", "SimEngine.OrbValuesAgain", "SimEngine.OrbDamage", "SimEngine.OrbHits", "SimEngine.OrbDealt", "SimEngine.OrbDamageAt", "SimEngine.DeathsOfTheHit", "SimEngine.DeathWaits", "SimEngine.OrbBlock" },
             new[] { "OrbCmd.Channel", "OrbCmd.Evoke", "OrbCmd.EvokeLast", "OrbCmd.EvokeNext", "OrbCmd.Passive", "OrbCmd.AddSlots", "OrbCmd.RemoveSlots", "OrbQueue.BeforeTurnEnd", "OrbModel.GetRandomOrb",
                 "OrbModel.TriggerPassive", "OrbModel.ModifyOrbValue", "Hook.ModifyOrbValue", "Hook.AfterOrbChanneled", "Hook.AfterOrbEvoked", "Hook.ModifyOrbPassiveTriggerCount",
@@ -186,7 +186,7 @@ public static class HandModelled
             new[] { "SimEngine.TellHpChanged" },
             new[] { "Hook.AfterCurrentHpChanged", "CreatureCmd.Damage", "CreatureCmd.KillWithoutCheckingWinCondition", "CreatureCmd.Heal", "CreatureCmd.SetCurrentHp" }),
         new("The fight's log: what each event adds, the counts the questions to it read",
-            new[] { "SimEngine.Record", "SimEngine.HistoryCount", "SimEngine.RecordCardEvent", "SimEngine.RecordPlay", "SimEngine.DrawnType", "SimEngine.RecordDamageReceived", "SimEngine.TurnCountsStartOver" },
+            new[] { "SimEngine.Record", "SimEngine.HistoryCount", "SimEngine.RecordCardEvent", "SimEngine.RecordPlay", "SimEngine.DrawnType", "SimEngine.RecordDamageReceived", "SimEngine.TurnCountsStartOver", "SimEngine.PlayerTurnCountsMoveOn" },
             new[] { "CombatHistory.Add" }),
         new("The listeners: who hears a hook, in the game's order, a dead enemy's powers left out",
             new[] { "SimEngine.Listeners", "SimEngine.ListenersWith", "SimEngine.BuildListeners", "SimEngine.ListenerOrder", "SimEngine.DeadMask", "SimEngine.Listening", "SimEngine.CurrentSets", "SimEngine.SameSets", "SimEngine.AnyModelled", "SimEngine.Hook", "SimEngine.OnEachBranch", "SimEngine.HookStep", "SimEngine.HookOnEach", "SimEngine.Listens" },

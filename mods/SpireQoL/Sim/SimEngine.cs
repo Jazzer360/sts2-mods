@@ -1729,13 +1729,15 @@ public static partial class SimEngine
         // (Wuppy's), then Osty's (DamageResults.AllResults: the original, the pre-block redirect, the unblocked redirect); main's Osty's, then the
         // player's (main has no pre-block redirect).
         var ostyFirst = receivedFirst && redirect;
-        if (ostyFirst) RecordOstyHit(state, player, props, toOsty);
-        RecordDamageReceived(state, player, props, lost);
-        if (preBlock != Who.None) RecordDamageReceived(state, preBlock, props, toPreBlock);
-        if (redirect && !ostyFirst) RecordOstyHit(state, player, props, toOsty);
-        if (ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
         // DamageResult.WasFullyBlocked: not Unblockable, block before it or block that took some, no HP lost past the pipeline (Osty's when he takes it).
-        PlayerDamaged(state, player, dealer, props, blocked, lost, card, fullyBlocked: !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0, hpLost, killed);
+        // The redirects' own results (Osty's unblocked one, Wuppy's before the block) never have it set.
+        var fullyBlocked = !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0;
+        if (ostyFirst) RecordOstyHit(state, player, props, toOsty, fullyBlocked: false);
+        RecordDamageReceived(state, player, props, lost, fullyBlocked);
+        if (preBlock != Who.None) RecordDamageReceived(state, preBlock, props, toPreBlock, fullyBlocked: false);
+        if (redirect && !ostyFirst) RecordOstyHit(state, player, props, toOsty, fullyBlocked: false);
+        if (ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
+        PlayerDamaged(state, player, dealer, props, blocked, lost, card, fullyBlocked, hpLost, killed);
         if (preBlock != Who.None) PetDamaged(state, preBlock, dealer, props, card, toPreBlock, preBlockKilled);
         if (redirect && !ostyFirst) TellOstyHit(state, player, dealer, props, card, toOsty, hpLoss.OstyKilled);
         // The death the damage brought (one Fairy in a Bottle or Lizard Tail holds back too): told as the damage ends (CreatureCmd.Kill after its

@@ -245,8 +245,9 @@ public static partial class SimEngine
         TellHpLoss(state, notes);
         var hpBefore = state.Player(player)!.OstyHp;
         var ostyLost = OstyDrops(state, player, lost);
-        RecordOstyHit(state, player, props, ostyLost);
-        if (!receivedFirst && blocked > 0) RecordDamageReceived(state, player, props, lost: 0);
+        // His result's WasFullyBlocked: not Unblockable, his player's block took some, no HP lost past the pipeline; the block redirect's the same.
+        RecordOstyHit(state, player, props, ostyLost, fullyBlocked: !props.Has(SimProps.Unblockable) && blocked > 0 && lost == 0);
+        if (!receivedFirst && blocked > 0) RecordDamageReceived(state, player, props, lost: 0, fullyBlocked: lost == 0);
         TellOstyHit(state, player, dealer, props, card: null, ostyLost, killed: hpBefore > 0 && lost >= hpBefore);
         // The block redirect's result (WasFullyBlocked: its player's block took some and Osty lost no HP).
         if (!receivedFirst && blocked > 0) PlayerDamaged(state, player, dealer, props, blocked, lost: 0, card: null, fullyBlocked: lost == 0, hpLost: 0);
