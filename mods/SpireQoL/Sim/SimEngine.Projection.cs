@@ -132,6 +132,7 @@ public static partial class SimEngine
         first.Work = work;
         first.Log = false; // no breakdown: only the hits are read
         first.Forecasting = true;
+        first.FollowsEnemyHp = true;
         MarkUnread(first);
         var branches = new BranchSet(first);
         var uncertain = new Dictionary<int, string>();
@@ -143,6 +144,8 @@ public static partial class SimEngine
             JoinedRolls(branches.States, joining, onBoard, rolling, projection, rolledAtAdd: true);
             Certainly(branches, uncertain, () => Fighting(branches, () => EnemyTurnStart(branches)));
             Certainly(branches, uncertain, () => TheirTurn(branches, choices: null, row: null));
+            // Past the enemy turn ending yours now, what you'd play changes the enemies' HP: no one's is followed (decisions #308, #571).
+            foreach (var state in branches.States) state.FollowsEnemyHp = false;
             for (var turn = 0; turn < turnCount; turn++)
             {
                 // Your next turn starts (CombatManager.StartTurn for the players, its listeners' code: decision #306): what its intents read then.
@@ -432,8 +435,8 @@ public static partial class SimEngine
 
     /// <summary>
     /// What every branch shares (decision #308: the projection counts only what's certain): one state, its weight theirs together, each creature's
-    /// powers, relics and what they keep, and each enemy's stun, entry by entry as every branch has it, or as it was before (<paramref name="before"/>)
-    /// where they differ. What isn't followed is the first branch's. An unknown in any branch stays.
+    /// powers, relics and what they keep, and each enemy's stun and HP (followed in the first enemy turn only: decision #571), entry by entry as every
+    /// branch has it, or as it was before (<paramref name="before"/>) where they differ. What isn't followed is the first branch's. An unknown in any branch stays.
     /// </summary>
     private static SimState Certain(SimState before, List<SimState> states)
     {
@@ -457,9 +460,12 @@ public static partial class SimEngine
             var stun = (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove);
             if (others.Any(other => other!.Stunned != enemy.Stunned || other.NextAfterStun != enemy.NextAfterStun || other.StunnedMove != enemy.StunnedMove))
                 stun = (was?.Stunned ?? false, was?.NextAfterStun, was?.StunnedMove);
+            // Its HP where it's followed (decision #571) as every branch has it, or as it was.
+            var hp = others.All(other => other!.Hp == enemy.Hp) ? enemy.Hp : was?.Hp ?? enemy.Hp;
             // Changed only where something differs, so an enemy the branches share isn't copied for nothing (decision #545).
-            if (ReferenceEquals(powers, enemy.Powers) && ReferenceEquals(fields, enemy.Fields) && stun == (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove)) continue;
+            if (ReferenceEquals(powers, enemy.Powers) && ReferenceEquals(fields, enemy.Fields) && stun == (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) && hp == enemy.Hp) continue;
             enemy = result.MutableEnemyAt(i);
+            enemy.Hp = hp;
             (enemy.Powers, enemy.Fields) = (powers, fields);
             (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) = stun;
         }

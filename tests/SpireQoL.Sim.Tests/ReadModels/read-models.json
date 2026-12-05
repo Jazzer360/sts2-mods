@@ -55291,6 +55291,7 @@
           },
           {
             "$kind": "StunStep",
+            "NextMoveOf": "TerrorState",
             "When": {
               "$kind": "HookMath",
               "Operation": "And",

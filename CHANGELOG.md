@@ -10,6 +10,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 #### Fixed
 - Intent Forecast: Sparkling Rouge no longer leaves the later turns at `?`; Block Next Turn, Self-Forming Clay, Toric Toughness, Horn Cleat, Captain's Wheel and Sparkling Rouge act as your next turn starts, as their own code says.
+- Intent Forecast: an enemy the coming enemy turn stuns on an HP threshold (a Terror Eel your poison tick takes to its Shriek) shows its later turns from the move its stun names (Terror), not the moves it would have made; the enemies' HP is followed through that enemy turn.
 - Update Notice: no longer placed on every frame while a run loads or plays (the main menu stays loaded under it), which made garbage on steady frames.
 - Play audit: a play that ends your turn (Void Form) is no longer checked against what the turn's end does; a stun set off after the play (Shriek's at the enemy's own Poison tick) is no longer reported as the play's missing flash.
 - Dodge and Roll, Glitterstream, Prolong, Toric Toughness and Ship in a Bottle: the predictions keep the block they give for your next turn, in the amount the game does (Dodge and Roll's and Toric Toughness's what their block came to, Glitterstream's through Dexterity and Frail, Prolong's your block as it plays).

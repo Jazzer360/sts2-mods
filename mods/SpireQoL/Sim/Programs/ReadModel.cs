@@ -2949,6 +2949,7 @@ public sealed class ReadModel : SimModel
                     stunnedMove = new SimStunnedMove(Name, (state, owner) => RunSteps(compiledMove, new HookArgs { State = state, Owner = owner }));
                 }
                 var next = stun.NextMove;
+                var nextOf = stun.NextMoveOf;
                 return args =>
                 {
                     // Creature.StunInternal: nothing on a dead creature; the game throws on a player (no player is ever given one: an enemy's power).
@@ -2958,7 +2959,8 @@ public sealed class ReadModel : SimModel
                         return One(args.State);
                     }
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    SimEngine.Stun(args.State.MutableEnemy(args.Owner)!, next, stunnedMove);
+                    // A move state its monster keeps, by its id as the creature was read (decision #571).
+                    SimEngine.Stun(args.State.MutableEnemy(args.Owner)!, next ?? (nextOf != null ? enemy.Rules?.States?.GetValueOrDefault(nextOf) : null), stunnedMove);
                     return One(args.State);
                 };
             }

@@ -300,12 +300,14 @@ public class SimPerformanceTests
     /// Bytes 412,000 (decision #527, the card play in progress one object): 280,936 to 274,776. Bytes 408,000 (decision #528, orb hits): 272,216.
     /// Bytes 395,000 (decision #541, no closure for each listener of a hook): 263,152. Bytes 383,000 (decision #542, a step's scratch): 255,216.
     /// Bytes 372,000 (decision #543, no closure for a hook's step or the run's phases): 247,944. Bytes 302,000 (decision #546, enemies shared by
-    /// copies until one changes them): 200,992. Bytes 287,000 (decision #548, the play logs): 191,352.
+    /// copies until one changes them): 200,992. Bytes 287,000 (decision #548, the play logs): 191,352. Raised 2026-12-04 (decision #571: the enemies'
+    /// HP is followed through the enemy turn ending yours now, so this turn's end's random Lightning and Juggernaut hits, which leave the four enemies'
+    /// HP apart, are branches there until the phase ends on what they share): 162 copies, 311 stepped, 88 steps, 70 held, 376,848 bytes, 2.5 ms.
     /// </summary>
     private static class ProjectionLimits
     {
-        public const int Copies = 115, Stepped = 130, Steps = 105, Held = 15;
-        public const long Bytes = 287_000L;
+        public const int Copies = 200, Stepped = 390, Steps = 110, Held = 88;
+        public const long Bytes = 565_000L;
         public const int Ms = 60;
     }
 

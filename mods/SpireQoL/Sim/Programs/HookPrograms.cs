@@ -1201,6 +1201,13 @@ public sealed record StunStep : HookStep
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextMove { get; init; }
 
+    /// <summary>
+    /// Where <see cref="NextMove"/> isn't a constant: the property of its owner's monster holding the move state it names (Shriek's TerrorState,
+    /// decision #571), its id read with the creature (SimMoveRules.States).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextMoveOf { get; init; }
+
     /// <summary>The stunned move's commands on its owner, run as it acts in the enemy turn; null: none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<HookStep>? Move { get; init; }

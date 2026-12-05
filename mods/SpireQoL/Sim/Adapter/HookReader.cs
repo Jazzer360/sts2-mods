@@ -2107,7 +2107,16 @@ public static class HookReader
             ? Procs.CardCode.NestedTypes(_type).Any(nested => nested.GetField(member[ProgramReader.OwnDataPrefix.Length..], Declared)?.FieldType.Name == "CardPlay")
             : (_type.GetProperty(member, Declared)?.PropertyType ?? _type.GetField(member, Declared)?.FieldType) is { Name: "CardPlay" };
 
+        /// <summary>
+        /// The property of its owner's monster a move state's id is read from (((TerrorEel)base.Owner.Monster).TerrorState.StateId: "TerrorState"); null
+        /// for anything else.
+        /// </summary>
+        private static string? MonsterStateId(ProgramValue value) =>
+            Unstored(value) is QueryValue { Name: "StateId" or "Id", Of: { } state } && Unstored(state) is QueryValue { IsProperty: true, Name: var property, Of: { } monster }
+            && Unstored(monster) is QueryValue { Name: "Monster", Of: { } owner } && IsOwner(owner) ? property : null;
+
         /// <summary>The card play the hook is given (its cardPlay: a play hook's, a Modify or AfterModifying hook's block's or damage's).</summary>
+
         private static bool IsHookPlay(ProgramValue value) => Unstored(value) is ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" };
 
         /// <summary>The hooks given a card play of their own beside the play hooks (a block's or damage's: cardPlay).</summary>
@@ -3366,6 +3375,9 @@ public static class HookReader
                         throw new Gap(ReaderCapability.MonsterStateSet, $"gap: a stunned move the reader doesn't read ({(moveAt < values.Count ? values[moveAt] : "none")})");
                     var nextAt = IndexOf(types, "String");
                     var next = nextAt >= 0 && nextAt < values.Count && Unstored(values[nextAt]) is NamedValue { Name: ['"', .., '"'] named } ? named.Trim('"') : null;
+                    // A move state its owner's monster keeps (Shriek's ((TerrorEel)base.Owner.Monster).TerrorState.StateId, decision #571): its id is read
+                    // with the creature (SimMoveRules.States).
+                    var nextOf = next == null && nextAt >= 0 && nextAt < values.Count ? MonsterStateId(values[nextAt]) : null;
                     List<HookStep>? move = null;
                     if (command.Inner.Count > 0)
                     {
@@ -3375,7 +3387,7 @@ public static class HookReader
                         if (move.Any(step => step is not (RemovePowerStep or ApplyPowerStep or GainBlockStep or MonsterStateStep)))
                             throw new Gap(ReaderCapability.StunOrKill, "gap: a stunned move that does more than change its own powers, block or state");
                     }
-                    return new StunStep { NextMove = next, Move = move is { Count: > 0 } ? move : null };
+                    return new StunStep { NextMove = next, NextMoveOf = nextOf, Move = move is { Count: > 0 } ? move : null };
                 }
                 // Its owner killed (CreatureCmd.Kill(base.Owner, force): The Gambit's). Force a constant (false: a death prevention may hold it back).
                 case "CreatureCmd.Kill":

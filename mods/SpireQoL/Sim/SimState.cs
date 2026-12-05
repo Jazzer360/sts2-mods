@@ -536,7 +536,14 @@ public sealed class SimEnemy
 /// An enemy's move rules, for comparing its next move (decision #307): its MoveGraph, the move on screen, the moves it was given this fight (that one
 /// last) and which moves show an attack (an Attack or Death Blow intent: MonsterModel.IntendsToAttack). Pure data, shared.
 /// </summary>
-public sealed record SimMoveRules(MoveGraph Graph, string Current, IReadOnlyList<string> Log, IReadOnlySet<string> Attacks);
+public sealed record SimMoveRules(MoveGraph Graph, string Current, IReadOnlyList<string> Log, IReadOnlySet<string> Attacks)
+{
+    /// <summary>
+    /// The move states its monster keeps in properties of its own, by property (TerrorEel's TerrorState: "TERROR_MOVE"), for a stun whose code names
+    /// one (StunStep.NextMoveOf, decision #571); null: none.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? States { get; init; }
+}
 
 /// <summary>A stunned move's code, compiled from its stun's read model (StunStep.Move): run on its owner as it acts. Shared, never changed.</summary>
 public sealed record SimStunnedMove(string Name, Func<SimState, int, IEnumerable<SimState>> Run);
@@ -1859,6 +1866,16 @@ public sealed class SimState
     /// (SimState.Key).
     /// </summary>
     internal bool Forecasting;
+    /// <summary>
+    /// A projection's first part, up to the enemy turn that follows ending yours now (decision #571): the enemies' HP is followed there, as Run does,
+    /// so a stun on an HP threshold the turn's end or their turn's start crosses (Shriek at the enemy's own poison tick) comes, and their next moves
+    /// are rolled on the HP it leaves. A loss that would kill isn't followed (a projection works out no death: decision #308), nor is your HP or a
+    /// teammate's. Its HP is part of a branch's key while followed.
+    /// </summary>
+    internal bool FollowsEnemyHp;
+
+    /// <summary>Whether an enemy at <paramref name="hp"/> loses <paramref name="loss"/>: anywhere but a projection, and in one where it's followed.</summary>
+    internal bool EnemyLoses(int hp, int loss) => !Forecasting || FollowsEnemyHp && hp > loss;
 
     /// <summary>
     /// The side the game's CombatState.CurrentSide is on is the enemies': the side ending while a turn's end runs (SideEnding), the side starting
@@ -2506,6 +2523,7 @@ public sealed class SimState
         MoveStoppedAt?.Hash(ref key); // stopped inside a move: where it goes on
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         HashChoices(ref key, withChoices);
+        if (FollowsEnemyHp) { key.Add(-96); foreach (var enemy in Enemies) key.Add(enemy.Hp); }
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);
         You.ForecastHash(ref key);
         foreach (var player in Teammates) player.ForecastHash(ref key);

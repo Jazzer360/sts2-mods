@@ -170,13 +170,15 @@ public class ProjectionTests
     [Fact]
     public void RandomHitsOnTheEnemiesDontSplitTheProjection()
     {
-        // The orbs' Lightning and Juggernaut hit a random enemy at each of your turns' ends: which one changes only HP and block, which a projection
-        // doesn't follow, so every target is one branch. The last turn's picks (three moves, then two: six branches, and the step making them) are
-        // all it holds at once.
+        // The orbs' Lightning and Juggernaut hit a random enemy at each of your turns' ends: which one changes only HP and block. A projection follows
+        // the enemies' HP only through the enemy turn ending yours now (decision #571), so this turn's end's targets are branches until that phase
+        // ends on what they share (the four enemies' HP: 70 held at most); at the later turns' ends every target is one branch.
         var (state, turns) = BigBoard();
         var projection = SimEngine.Project(state, turns);
-        Assert.True(projection.PeakHeld <= 12, $"{projection.PeakHeld} states held at once");
+        Assert.True(projection.PeakHeld <= 75, $"{projection.PeakHeld} states held at once");
         Assert.True(projection.Copies < 200, $"{projection.Copies} state copies");
+        var later = SimEngine.Project(state, turns);
+        Assert.Equal(projection.Copies, later.Copies); // the same work every time
     }
 
     [Fact]

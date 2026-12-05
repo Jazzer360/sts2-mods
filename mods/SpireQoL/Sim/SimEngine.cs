@@ -1218,7 +1218,7 @@ public static partial class SimEngine
         var hpBefore = enemy.Hp;
         if (toHp > 0)
         {
-            if (!state.Forecasting) enemy.Hp -= toHp; // a projection follows no one's HP (decision #308)
+            if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp; // a projection follows no one's HP (decision #308) past its first enemy turn (#571)
             enemy.UnblockedInstances++; // UnblockedDamage is 0 when Hardened Shell stops it
         }
         state.AttackDealt += absorbed + toHp;
@@ -1285,7 +1285,7 @@ public static partial class SimEngine
         var toHp = amount - absorbed;
         if (toHp > 0)
         {
-            if (!state.Forecasting) enemy.Hp -= toHp;
+            if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp;
             enemy.UnblockedInstances++;
         }
         else toHp = 0;

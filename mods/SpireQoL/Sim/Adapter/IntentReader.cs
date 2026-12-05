@@ -77,8 +77,28 @@ internal static class IntentReader
         if (Graph(machine, monster) is not { } graph) return null;
         var attacks = machine.States.Values.OfType<MoveState>()
             .Where(move => move.Intents.Any(intent => intent.IntentType is IntentType.Attack or IntentType.DeathBlow)).Select(move => move.Id).ToHashSet(StringComparer.Ordinal);
-        return new SimMoveRules(graph, current.Id, machine.StateLog.Select(monsterState => monsterState.Id).ToList(), attacks);
+        return new SimMoveRules(graph, current.Id, machine.StateLog.Select(monsterState => monsterState.Id).ToList(), attacks) { States = StatesKept(monster) };
     }
+
+    /// <summary>
+    /// The move states a monster keeps in properties of its own (TerrorEel's TerrorState), by property: what a stun's code names as the move after it
+    /// (StunStep.NextMoveOf, decision #571). Null for a monster with none (most).
+    /// </summary>
+    private static Dictionary<string, string>? StatesKept(MonsterModel monster)
+    {
+        Dictionary<string, string>? states = null;
+        foreach (var property in StateProperties(monster.GetType()))
+            if (property.GetValue(monster) is MonsterState state) (states ??= new Dictionary<string, string>(StringComparer.Ordinal))[property.Name] = state.Id;
+        return states;
+    }
+
+    /// <summary>A monster class's properties that hold a move state (its own, public or not), found once per class.</summary>
+    private static PropertyInfo[] StateProperties(Type monster) => StatePropertiesOf.GetOrAdd(monster, type => type
+        .GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+        .Where(property => typeof(MonsterState).IsAssignableFrom(property.PropertyType) && property.GetIndexParameters().Length == 0 && property.DeclaringType != typeof(MonsterModel))
+        .ToArray());
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> StatePropertiesOf = new();
 
     private static MoveNodeMove Node(MoveState moveState) => new(moveState.Id, moveState.FollowUpState?.Id ?? moveState.FollowUpStateId);
 
