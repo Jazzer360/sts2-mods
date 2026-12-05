@@ -15,11 +15,11 @@ internal sealed record CheckSkip(string What, string Why, string? Detail = null)
     public string Line => (What.Length > 0 ? $"{What}: not checked ({Why})" : $"not checked ({Why})") + (Detail == null ? "" : $": {Detail}");
 
     /// <summary>
-    /// A skip no model could ever close (decision #108): the play ended the fight, so the game stopped logging (its history skips the
-    /// killing hit on) or cleaned up before the check could look; or it ended your turn (Void Form), so the end of the turn ran
-    /// before the check could look. Counted, but not held against the turn.
+    /// What the skip means for its turn: a gap, nothing to check, or held by another check (decision #577: Telemetry.SkipGroups, by its
+    /// reason). Nothing to check when the play ended the fight, so the game stopped logging (its history skips the killing hit on) or
+    /// cleaned up before the check could look, or ended your turn (Void Form), so the end of the turn ran before the check could look.
     /// </summary>
-    public bool Expected => Why.StartsWith(FightEnded, StringComparison.Ordinal) || Why.StartsWith(TurnEnded, StringComparison.Ordinal);
+    public Telemetry.SkipGroup Group => Telemetry.SkipGroups.Of(Reason).Group;
 
     /// <summary>The reason a check is skipped when the play ended the fight.</summary>
     public const string FightEnded = "the fight ended";

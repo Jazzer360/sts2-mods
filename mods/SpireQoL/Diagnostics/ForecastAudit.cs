@@ -403,13 +403,14 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         foreach (var (relic, every, some, notChecked) in _bonusDue ?? new())
         {
             var name = relic.GetType().Name;
-            if (notChecked != null) { Telemetry.Audits.Skipped(Telemetry.Audits.Forecast, "next turn's bonus: " + notChecked, name); continue; }
+            if (notChecked != null) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, "next turn's bonus: " + notChecked, name)); continue; }
             var flashed = _bonusFlashed.Contains(relic);
-            if (some && !every) { Telemetry.Audits.Skipped(Telemetry.Audits.Forecast, "next turn's bonus: paid in some outcomes only", name); continue; }
+            if (some && !every) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, "next turn's bonus: paid in some outcomes only", name)); continue; }
             var matched = every == flashed;
             var details = $"{name}: the forecast at your turn {_frozenTurn}'s end had it {(every ? "paid" : "not paid")} as your next turn starts; it {(flashed ? "flashed" : "didn't flash")}";
             ModEntry.Log.Detail($"[audit] [bonus] {details}{(matched ? ", matched" : "")}");
-            Telemetry.Audits.Done(Telemetry.Audits.Forecast, matched, name);
+            // The turn whose forecast it was (_frozenTurn), not the turn just begun.
+            Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, matched, name));
             if (!matched) Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("forecast", $"Forecast audit: next turn's bonus: {name} {(every ? "not paid" : "paid")}",
                 new[] { "next turn's bonus", name }, details);
         }

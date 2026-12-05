@@ -367,7 +367,7 @@ public sealed partial class ProcAudit
     }
 
     // Why the state after a play wasn't captured: the play ended the fight, or your turn (Void Form: PlayerCmd.EndTurn lets the end
-    // of the turn run, Chains of Binding clearing Bound, before its state is read). Expected skips (CheckSkip.Expected: decision #108).
+    // of the turn run, Chains of Binding clearing Bound, before its state is read). Nothing to check (decisions #108, #577: Telemetry.SkipGroups).
     private const string FightEndedSkip = CheckSkip.FightEnded;
     private const string TurnEndedSkip = CheckSkip.TurnEnded;
 

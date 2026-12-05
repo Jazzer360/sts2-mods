@@ -9,12 +9,14 @@ namespace SpireQoL.Telemetry;
 /// so how often a cap or a mismatch comes up can be weighed against how often it could have.
 ///
 /// A turn is classified when the next fight starts (or when the summary is taken: a check can come a frame or two after its fight
-/// ended, for the killing play), worst first:
+/// ended, for the killing play), worst first (decision #577: the one rule, which the dev dashboard's squares show through
+/// <see cref="TurnCounted"/>):
 /// <list type="bullet">
 /// <item>mismatched: some check of the turn (its plays, or the enemy turn after it) didn't match;</item>
 /// <item>capped: some search for the turn's boards stopped at a cap;</item>
-/// <item>unchecked: some check was skipped (a gap, decision #92), or the forecast was never checked though the fight went on (an
-/// expected skip, CheckSkipped.Expected, is counted with its reason but doesn't make the turn unchecked);</item>
+/// <item>unchecked: some check was skipped for a gap (decision #92: SkipGroups), or the forecast was never checked though the fight went
+/// on. A skip with nothing to check (the fight ended) or one another check holds (what your turn's end pays, held by the enemy turn's
+/// check, which decides the turn) is counted with its reason but doesn't make the turn unchecked;</item>
 /// <item>clean: everything checked and matched (the fight's last turn has no enemy turn: its plays decide).</item>
 /// </list>
 /// Thread-safe: searches post from worker threads.
@@ -33,9 +35,20 @@ public sealed class SessionStats
     /// </summary>
     public const double BudgetModFrameMs = 6;
 
+    /// <summary>A turn's why keeps this many of each (the first seen): a hover's worth.</summary>
+    public const int MaxWhy = 8;
+
+    /// <summary>The reason a turn whose enemy turn came gets when no check of it said anything.</summary>
+    public const string NoCheckCameReason = "no check came for this turn's enemy turn";
+
     private sealed class TurnRecord
     {
-        public bool ForecastSeen, Mismatch, Skipped, Capped;
+        public bool ForecastSeen;
+        /// <summary>What decides the turn, in words: the mismatches, the caps, the gaps' skip reasons.</summary>
+        public readonly List<string> Mismatches = new(), Caps = new(), Gaps = new();
+        /// <summary>What was last posted for it (TurnCounted), so a change posts again.</summary>
+        public string? PostedKind;
+        public string PostedWhy = "";
     }
 
     private sealed class AuditCounts
@@ -68,8 +81,12 @@ public sealed class SessionStats
     private string _longestRunBy = "";
     private readonly Dictionary<string, int> _overBudgetBy = new(), _runBy = new();
 
-    public SessionStats(DateTime? startedUtc = null)
+    /// <summary>Where a turn's count goes when it changes (TurnCounted): the event stream in the game, a list in the tests.</summary>
+    private readonly Action<DevEvent>? _post;
+
+    public SessionStats(DateTime? startedUtc = null, Action<DevEvent>? post = null)
     {
+        _post = post;
         _startedUtc = startedUtc ?? DateTime.UtcNow;
         _gcAtStart = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes(), GC.GetTotalPauseDuration());
     }
@@ -82,87 +99,102 @@ public sealed class SessionStats
 
     public void Post(DevEvent devEvent)
     {
+        List<TurnCounted>? counted = null;
         lock (_lock)
         {
-            switch (devEvent)
+            Take(devEvent);
+            if (_post != null && devEvent is TurnStarted or CheckDone or CheckSkipped or SearchDone { Cap: not null }) counted = Recount();
+        }
+        // Outside the lock: the stream's subscribers (this class among them) run on this thread.
+        foreach (var turnCounted in counted ?? Enumerable.Empty<TurnCounted>()) _post!(turnCounted);
+    }
+
+    private void Take(DevEvent devEvent)
+    {
+        switch (devEvent)
+        {
+            case CombatStarted combatStarted:
+                CloseTurns();
+                _combat++;
+                _combats++;
+                _inFight = true;
+                EndRun();
+                _players = Math.Max(_players, combatStarted.Players);
+                if (_characters.Length == 0) _characters = combatStarted.Characters;
+                break;
+            case CombatEnded:
+                _inFight = false;
+                EndRun();
+                break; // its turns close when the next fight starts: the last play's check may still come
+            case TurnStarted turnStarted:
+                Turn(turnStarted.Turn);
+                break;
+            case CheckDone checkDone:
             {
-                case CombatStarted combatStarted:
-                    CloseTurns();
-                    _combat++;
-                    _combats++;
-                    _inFight = true;
-                    EndRun();
-                    _players = Math.Max(_players, combatStarted.Players);
-                    if (_characters.Length == 0) _characters = combatStarted.Characters;
-                    break;
-                case CombatEnded:
-                    _inFight = false;
-                    EndRun();
-                    break; // its turns close when the next fight starts: the last play's check may still come
-                case TurnStarted turnStarted:
-                    Turn(turnStarted.Turn);
-                    break;
-                case CheckDone checkDone:
+                var auditCounts = Audit(checkDone.Audit);
+                auditCounts.Checked++;
+                if (!Audits.PerTurn(checkDone.Audit))
                 {
-                    var auditCounts = Audit(checkDone.Audit);
-                    auditCounts.Checked++;
-                    if (!Audits.PerTurn(checkDone.Audit))
-                    {
-                        if (checkDone.Matched) auditCounts.Matched++;
-                        else Count(auditCounts.Mismatches, checkDone.Detail ?? "?");
-                        break;
-                    }
-                    var rec = Turn(checkDone.Turn);
-                    if (checkDone.Audit == Audits.Forecast) rec.ForecastSeen = true;
                     if (checkDone.Matched) auditCounts.Matched++;
-                    else
-                    {
-                        rec.Mismatch = true;
-                        Count(auditCounts.Mismatches, checkDone.Detail ?? "?");
-                    }
+                    else Count(auditCounts.Mismatches, checkDone.Detail ?? "?");
                     break;
                 }
-                case CheckSkipped checkSkipped:
+                var rec = Turn(checkDone.Turn);
+                if (checkDone.Audit == Audits.Forecast) rec.ForecastSeen = true;
+                if (checkDone.Matched) auditCounts.Matched++;
+                else
                 {
-                    var auditCounts = Audit(checkSkipped.Audit);
-                    auditCounts.Skipped++;
-                    Count(auditCounts.SkipReasons, checkSkipped.Expected ? checkSkipped.Reason + " (expected)" : checkSkipped.Reason);
-                    if (!Audits.PerTurn(checkSkipped.Audit)) break;
-                    var rec = Turn(checkSkipped.Turn);
-                    if (!checkSkipped.Expected) rec.Skipped = true;
-                    if (checkSkipped.Audit == Audits.Forecast) rec.ForecastSeen = true;
+                    Keep(rec.Mismatches, $"{(checkDone.Audit == Audits.Forecast ? "enemy turn" : checkDone.Audit)}: {checkDone.Detail ?? "?"}");
+                    Count(auditCounts.Mismatches, checkDone.Detail ?? "?");
+                }
+                break;
+            }
+            case CheckSkipped checkSkipped:
+            {
+                var auditCounts = Audit(checkSkipped.Audit);
+                auditCounts.Skipped++;
+                // Every skip counted with its reason; one with nothing to check or held by another check says so.
+                Count(auditCounts.SkipReasons, checkSkipped.Sorted switch
+                {
+                    SkipGroup.Expected => checkSkipped.Reason + " (expected)",
+                    SkipGroup.Held => checkSkipped.Reason + " (held)",
+                    _ => checkSkipped.Reason,
+                });
+                if (!Audits.PerTurn(checkSkipped.Audit)) break;
+                var rec = Turn(checkSkipped.Turn);
+                if (checkSkipped.Sorted == SkipGroup.Gap) Keep(rec.Gaps, checkSkipped.Reason);
+                if (checkSkipped.Audit == Audits.Forecast) rec.ForecastSeen = true;
+                break;
+            }
+            case SearchDone searchDone:
+                _searches++;
+                _copies += searchDone.Copies;
+                if (searchDone.Cancelled)
+                {
+                    _cancelled++;
+                    _cancelledCopies += searchDone.Copies;
                     break;
                 }
-                case SearchDone searchDone:
-                    _searches++;
-                    _copies += searchDone.Copies;
-                    if (searchDone.Cancelled)
-                    {
-                        _cancelled++;
-                        _cancelledCopies += searchDone.Copies;
-                        break;
-                    }
-                    if (searchDone.Background) _background++;
-                    _maxHeld = Math.Max(_maxHeld, searchDone.PeakHeld);
-                    if (searchDone.Ms > _searchMs.Max) _slowestSearch = searchDone.Label;
-                    _searchMs.Add(searchDone.Ms);
-                    if (searchDone.Cap != null)
-                    {
-                        Count(_caps, searchDone.Cap);
-                        if (searchDone.Turn > 0 && searchDone.Combat == _combat) Turn(searchDone.Turn).Capped = true;
-                    }
-                    break;
-                case FrameWait frameWait:
-                    _waitMs.Add(frameWait.Ms);
-                    if (frameWait.Missed) _waitsMissed++;
-                    break;
-                case Unsettled unsettled:
-                    _unsettledMs.Add(unsettled.Ms);
-                    break;
-                case ReportSent reportSent:
-                    Count(_reports, reportSent.What);
-                    break;
-            }
+                if (searchDone.Background) _background++;
+                _maxHeld = Math.Max(_maxHeld, searchDone.PeakHeld);
+                if (searchDone.Ms > _searchMs.Max) _slowestSearch = searchDone.Label;
+                _searchMs.Add(searchDone.Ms);
+                if (searchDone.Cap != null)
+                {
+                    Count(_caps, searchDone.Cap);
+                    if (searchDone.Turn > 0 && searchDone.Combat == _combat) Keep(Turn(searchDone.Turn).Caps, $"{searchDone.Label}: {searchDone.Cap}");
+                }
+                break;
+            case FrameWait frameWait:
+                _waitMs.Add(frameWait.Ms);
+                if (frameWait.Missed) _waitsMissed++;
+                break;
+            case Unsettled unsettled:
+                _unsettledMs.Add(unsettled.Ms);
+                break;
+            case ReportSent reportSent:
+                Count(_reports, reportSent.What);
+                break;
         }
     }
 
@@ -233,12 +265,51 @@ public sealed class SessionStats
 
     private static void Count(Dictionary<string, int> counts, string key) => counts[key] = (counts.TryGetValue(key, out var count) ? count : 0) + 1;
 
+    /// <summary>A list of a turn's whys: each once, the first few.</summary>
+    private static void Keep(List<string> whys, string why)
+    {
+        if (whys.Count < MaxWhy && !whys.Contains(why)) whys.Add(why);
+    }
+
+    /// <summary>
+    /// A turn whose enemy turn came (a later turn started) with no check of it: nothing said why (an audit switched off, a gap in the
+    /// audit itself). A gap, counted so it shows.
+    /// </summary>
+    private static bool NoCheckCame(TurnRecord turnRecord, bool last) => !turnRecord.ForecastSeen && !last;
+
     /// <summary>What a turn counts as (see the class summary). <paramref name="last"/>: the fight's last turn so far.</summary>
     private static string Classify(TurnRecord turnRecord, bool last)
-        => turnRecord.Mismatch ? "mismatched"
-            : turnRecord.Capped ? "capped"
-            : turnRecord.Skipped || (!turnRecord.ForecastSeen && !last) ? "unchecked"
+        => turnRecord.Mismatches.Count > 0 ? "mismatched"
+            : turnRecord.Caps.Count > 0 ? "capped"
+            : turnRecord.Gaps.Count > 0 || NoCheckCame(turnRecord, last) ? "unchecked"
             : "clean";
+
+    /// <summary>What made a turn what it counts as, in words: its mismatches, its caps, or its gaps (none for a clean turn).</summary>
+    private static List<string> Why(TurnRecord turnRecord, string kind, bool last) => kind switch
+    {
+        "mismatched" => turnRecord.Mismatches,
+        "capped" => turnRecord.Caps,
+        "unchecked" => NoCheckCame(turnRecord, last) ? turnRecord.Gaps.Append(NoCheckCameReason).ToList() : turnRecord.Gaps,
+        _ => new List<string>(),
+    };
+
+    /// <summary>The current fight's turns whose count changed since it was last posted (TurnCounted), each marked posted.</summary>
+    private List<TurnCounted>? Recount()
+    {
+        if (_turns.Count == 0) return null;
+        List<TurnCounted>? changed = null;
+        var last = _turns.Keys.Max();
+        foreach (var (turn, rec) in _turns)
+        {
+            var kind = Classify(rec, turn == last);
+            var why = Why(rec, kind, turn == last);
+            var whyText = string.Join("\n", why);
+            if (kind == rec.PostedKind && whyText == rec.PostedWhy) continue;
+            (rec.PostedKind, rec.PostedWhy) = (kind, whyText);
+            (changed ??= new()).Add(new TurnCounted(turn, kind, why.ToArray()));
+        }
+        return changed;
+    }
 
     private void Tally(string kind)
     {
@@ -258,15 +329,12 @@ public sealed class SessionStats
         var last = _turns.Keys.Max();
         foreach (var (turn, rec) in _turns)
         {
-            var kind = Classify(rec, turn == last);
-            // A turn never checked though the fight went on: the reason is that nothing said why (an audit switched off, a gap in
-            // the audit itself). Counted so it shows.
-            if (kind == "unchecked" && !rec.Skipped)
+            if (NoCheckCame(rec, turn == last))
             {
                 _forecast.Skipped++;
-                Count(_forecast.SkipReasons, "no check came for this turn's enemy turn");
+                Count(_forecast.SkipReasons, NoCheckCameReason);
             }
-            Tally(kind);
+            Tally(Classify(rec, turn == last));
         }
         _turns.Clear();
     }
@@ -288,18 +356,16 @@ public sealed class SessionStats
                 foreach (var (turn, rec) in _turns)
                 {
                     turns++;
+                    if (NoCheckCame(rec, turn == last))
+                    {
+                        forecastSkipped++;
+                        Count(forecastSkipReasons, NoCheckCameReason);
+                    }
                     switch (Classify(rec, turn == last))
                     {
                         case "mismatched": mismatched++; break;
                         case "capped": capped++; break;
-                        case "unchecked":
-                            unchecked_++;
-                            if (!rec.Skipped)
-                            {
-                                forecastSkipped++;
-                                Count(forecastSkipReasons, "no check came for this turn's enemy turn");
-                            }
-                            break;
+                        case "unchecked": unchecked_++; break;
                         default: clean++; break;
                     }
                 }

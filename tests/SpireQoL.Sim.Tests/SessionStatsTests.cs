@@ -102,20 +102,97 @@ public class SessionStatsTests
     [Fact]
     public void AnExpectedSkipIsCountedButLeavesTheTurnClean()
     {
-        // The play that won the fight: its state after it can never be checked (CheckSkipped.Expected).
+        // The play that won the fight: its state after it can never be checked (decision #577: nothing to check, by its reason).
         var sessionStats = Fight(new TurnStarted(Turn: 1), new CheckDone("forecast", Turn: 1, Matched: true, Detail: null), new TurnStarted(Turn: 2),
-            new CheckSkipped("play", Turn: 2, "state after the play: the fight ended", "Strike", Expected: true), new CheckDone("play", Turn: 2, Matched: true, "Strike"),
+            new CheckSkipped("play", Turn: 2, "state after the play: the fight ended", "Strike"), new CheckDone("play", Turn: 2, Matched: true, "Strike"),
             new CombatEnded());
         var sessionSummary = sessionStats.Summary("won", Info);
         Assert.Equal(2, sessionSummary.Clean);
         Assert.Equal(0, sessionSummary.Unchecked);
         Assert.Equal(1, sessionSummary.Plays.Skipped);
         Assert.Equal(1, sessionSummary.Plays.SkipReasons["state after the play: the fight ended (expected)"]);
-        // Any other skip still makes the turn unchecked.
+        // A gap still makes the turn unchecked.
         sessionStats.Post(new CombatStarted("Cultist", Players: 1, "Ironclad"));
         sessionStats.Post(new TurnStarted(Turn: 1));
-        sessionStats.Post(new CheckSkipped("play", Turn: 1, "state after the play: the fight ended", "Strike"));
+        sessionStats.Post(new CheckSkipped("play", Turn: 1, "state after the play: not captured", "Strike"));
         Assert.Equal(1, sessionStats.Summary("menu", Info).Unchecked);
+    }
+
+    /// <summary>
+    /// Decision #577: a skip another check holds (Cloak Clasp's block, paid as your turn ends: the enemy turn's check holds what it pays)
+    /// counts by that check's result, never as a gap of its own: clean when it matched, mismatched when it didn't, unchecked for its own gap
+    /// or when none came though the fight went on; on the fight's last turn, with no enemy turn, the plays decide.
+    /// </summary>
+    [Fact]
+    public void ASkipHeldByTheEnemyTurnsCheckCountsByThatChecksResult()
+    {
+        const string Held = "given up: a payout decided as your turn ends: the forecast check holds what it pays";
+        var sessionStats = Fight(
+            new TurnStarted(Turn: 1), new CheckSkipped(Audits.Play, Turn: 1, Held, "Strike"), new CheckDone(Audits.Forecast, Turn: 1, Matched: true, Detail: null),
+            new TurnStarted(Turn: 2), new CheckSkipped(Audits.Play, Turn: 2, Held, "Strike"), new CheckDone(Audits.Forecast, Turn: 2, Matched: false, "HP lost"),
+            new TurnStarted(Turn: 3), new CheckSkipped(Audits.Play, Turn: 3, Held, "Strike"), new CheckSkipped(Audits.Forecast, Turn: 3, "a branch the forecast didn't model", Detail: null),
+            new TurnStarted(Turn: 4), new CheckSkipped(Audits.Play, Turn: 4, Held, "Strike"),
+            new TurnStarted(Turn: 5), new CheckSkipped(Audits.Play, Turn: 5, Held, "Strike"));
+        var sessionSummary = sessionStats.Summary("menu", Info);
+        Assert.Equal((2, 1, 2), (sessionSummary.Clean, sessionSummary.Mismatched, sessionSummary.Unchecked)); // clean: 1 and 5; unchecked: 3 and 4
+        Assert.Equal(5, sessionSummary.Plays.SkipReasons[Held + " (held)"]);
+        Assert.Equal(1, sessionSummary.Forecast.SkipReasons[SessionStats.NoCheckCameReason]); // turn 4
+    }
+
+    /// <summary>
+    /// Decision #577: what each turn counts as is posted as it changes (TurnCounted), with what made it so in words: the dev dashboard's
+    /// squares show these, so the squares, the headline and the session's counts are one rule.
+    /// </summary>
+    [Fact]
+    public void EachTurnsCountIsPostedAsItChangesWithWhatMadeItSo()
+    {
+        var posted = new List<TurnCounted>();
+        var sessionStats = new SessionStats(post: devEvent => posted.Add(Assert.IsType<TurnCounted>(devEvent)));
+        sessionStats.Post(new CombatStarted("Jaw Worm", Players: 1, "Ironclad"));
+        sessionStats.Post(new TurnStarted(Turn: 1));
+        sessionStats.Post(new CheckDone(Audits.Play, Turn: 1, Matched: true, "Strike"));
+        sessionStats.Post(new CheckSkipped(Audits.Play, Turn: 1, "state after the play: the fight ended", "Strike")); // nothing to check: no change
+        sessionStats.Post(new CheckSkipped(Audits.Play, Turn: 1, "preview: its outcome stopped at a cap or met something not modelled (shown with a ?)", "Purity"));
+        sessionStats.Post(new CheckSkipped(Audits.Play, Turn: 1, "preview: its outcome stopped at a cap or met something not modelled (shown with a ?)", "Purity")); // the same why: no change
+        sessionStats.Post(new TurnStarted(Turn: 2)); // turn 1's enemy turn came, with no check of it
+        sessionStats.Post(new CheckDone(Audits.Forecast, Turn: 1, Matched: false, "HP lost"));
+        Assert.Equal(new[]
+        {
+            "1 clean: ",
+            "1 unchecked: preview: its outcome stopped at a cap or met something not modelled (shown with a ?)",
+            "1 unchecked: preview: its outcome stopped at a cap or met something not modelled (shown with a ?) | " + SessionStats.NoCheckCameReason,
+            "2 clean: ",
+            "1 mismatched: enemy turn: HP lost",
+        }, posted.Select(turnCounted => $"{turnCounted.Turn} {turnCounted.CountsAs}: {string.Join(" | ", turnCounted.Why)}"));
+        // The summary counts the same turns the same way.
+        var sessionSummary = sessionStats.Summary("menu", Info);
+        Assert.Equal((1, 1), (sessionSummary.Mismatched, sessionSummary.Clean));
+    }
+
+    /// <summary>
+    /// Decision #577: every skip reason sorted by a phrase of it. What your turn's end pays is held by the enemy turn's check; the fight's end, your
+    /// turn's end and your pick inside a play leave nothing to check; everything else is a gap naming its TRACKER item, and a reason no rule names
+    /// is a gap until it's sorted.
+    /// </summary>
+    [Theory]
+    [InlineData("given up: a payout decided as your turn ends: the forecast check holds what it pays", SkipGroup.Held, Audits.Forecast)]
+    [InlineData("didn't fire: set off after the play in some outcome (the turn's end or the enemies' turn start): the forecast check holds that turn", SkipGroup.Held, Audits.Forecast)]
+    [InlineData("given up: the fight ended: a payout decided as your turn ends, shown for the outcomes that didn't end it", SkipGroup.Expected, null)]
+    [InlineData("state after the play: the play ended your turn", SkipGroup.Expected, null)]
+    [InlineData("lethal: your pick inside the play took a card the simulation follows (decision #167: the pick is yours)", SkipGroup.Expected, null)]
+    [InlineData("budget: the card you picked played itself (Sly)", SkipGroup.Expected, null)]
+    [InlineData("simulation pending", SkipGroup.Gap, "Skip reasons the play and forecast audits still count")]
+    [InlineData("state after the play: not modelled: you choose how many cards it takes from your hand", SkipGroup.Gap, "Not modelled, or stopped at a cap")]
+    [InlineData("budget: random auto-plays", SkipGroup.Gap, "Auto-plays inside a play (")]
+    [InlineData("tabs shown: a simulation not finished in time, or stopped at a cap", SkipGroup.Gap, "The shown-tabs check (tabs in hand against the play's start)")]
+    [InlineData("the forecast was still on its way as the turn ended", SkipGroup.Gap, "The forecast audit skips")]
+    [InlineData("something no audit says yet", SkipGroup.Gap, SkipGroups.Unsorted)]
+    public void EverySkipReasonIsSortedIntoItsGroup(string reason, SkipGroup group, string? item)
+    {
+        var sorted = SkipGroups.Of(reason);
+        Assert.Equal(group, sorted.Group);
+        if (item != null) Assert.Equal(item, sorted.Item);
+        Assert.Equal(group == SkipGroup.Expected, new CheckSkipped(Audits.Play, Turn: 1, reason, Detail: null).Expected);
     }
 
     [Fact]

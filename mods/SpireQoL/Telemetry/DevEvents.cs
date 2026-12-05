@@ -41,11 +41,33 @@ public sealed record CheckDone(string Audit, int Turn, bool Matched, string? Det
 
 /// <summary>
 /// An audit left a check (or part of one) undone, with why (decision #92: a skipped check is a gap, not a pass). A whole forecast
-/// skipped posts only this; a partial skip (a teammate's part) posts this and the CheckDone that follows.
-/// <paramref name="Expected"/>: a skip no model could close, which the session counts don't hold against the turn (still counted, as
-/// "(expected)"): the play that ends the fight, whose state after it is gone by the time it finishes (the fight's cleanup runs first).
+/// skipped posts only this; a partial skip (a teammate's part) posts this and the CheckDone that follows. Its group comes from its
+/// reason (decision #577, <see cref="SkipGroups"/>): a gap makes its turn not fully checked; an expected one (nothing to check: the
+/// fight ended) and a held one (the enemy turn's check holds it) don't. Every skip is counted with its reason either way.
 /// </summary>
-public sealed record CheckSkipped(string Audit, int Turn, string Reason, string? Detail, bool Expected = false) : DevEvent;
+public sealed record CheckSkipped(string Audit, int Turn, string Reason, string? Detail) : DevEvent
+{
+    private readonly SkipGroups.Sorted _sorted = SkipGroups.Of(Reason);
+
+    /// <summary>"gap", "expected" or "held" (the dashboard reads it).</summary>
+    public string Group => SkipGroups.Name(_sorted.Group);
+
+    /// <summary>For a gap, its TRACKER item; for a held skip, the audit that holds it; for an expected one, why there's nothing to check.</summary>
+    public string Item => _sorted.Item;
+
+    /// <summary>Nothing to check (kept in the stream for files and pages from before decision #577).</summary>
+    public bool Expected => _sorted.Group == SkipGroup.Expected;
+
+    /// <summary>The reason's group.</summary>
+    internal SkipGroup Sorted => _sorted.Group;
+}
+
+/// <summary>
+/// What a turn of the current fight counts as now (decision #577: SessionStats' one rule, which the dev dashboard's squares show), posted
+/// whenever it changes: <paramref name="CountsAs"/> "clean", "unchecked", "capped" or "mismatched"; <paramref name="Why"/> what made it so
+/// in words (the gaps' reasons, the caps, the mismatches), empty for a clean turn.
+/// </summary>
+public sealed record TurnCounted(int Turn, string CountsAs, IReadOnlyList<string> Why) : DevEvent;
 
 /// <summary>
 /// A simulator search ended (decision #107): finished, stopped at a cap, or cancelled (the board changed). <paramref name="Context"/>

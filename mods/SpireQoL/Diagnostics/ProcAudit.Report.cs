@@ -105,9 +105,8 @@ public sealed partial class ProcAudit
             {
                 var reason = skip.Reason;
                 _skipCounts[reason] = (_skipCounts.TryGetValue(reason, out var skipCount) ? skipCount : 0) + 1;
-                // The play that ended the fight: what the game never logged or cleaned up first, which no model can close (Expected).
-                var expected = window.FightEnded && skip.Expected;
-                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, reason, window.CardName, expected));
+                // Its group (a gap, nothing to check, or held by the enemy turn's check) is its reason's (decision #577: Telemetry.SkipGroups).
+                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, reason, window.CardName));
             }
             foreach (var reason in window.Prediction?.Unmodelled ?? Array.Empty<string>())
                 _gapCounts[reason] = (_gapCounts.TryGetValue(reason, out var gapCount) ? gapCount : 0) + 1;

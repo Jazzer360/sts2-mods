@@ -69,7 +69,7 @@ main { padding: 16px; max-width: 2200px; margin: 0 auto; }
 .card h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; display: flex; justify-content: space-between; gap: 8px; }
 .tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .tile .s { color: var(--dim); font-size: 12px; }
-.good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); } .dim { color: var(--dim); } .faint { color: var(--faint); }
+.good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); } .dim { color: var(--dim); } .faint { color: var(--faint); } .violet { color: var(--violet); }
 .section { margin: 20px 0 8px; font-size: 13px; font-weight: 600; color: var(--dim); }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -223,7 +223,7 @@ dialog#noteDialog h3 { margin: 0 0 4px; font-size: 14px; }
   <section class="page" id="p-overview">
     <div class="ov">
       <div class="card check" id="chk-pred"><h3>Are the predictions right?</h3>
-        <p class="hint">Every play and every enemy turn is checked against what the game did. Each row is a fight of this launch, each square a turn: green, everything checked matched; red, something didn't; amber, a check was skipped (a gap to close); violet, a search stopped at a cap. Hover a square for the turn. Below: the most common reasons a check was skipped.</p>
+        <p class="hint">Every play and every enemy turn is checked against what the game did. Each row is a fight of this launch, each square a turn: green, everything checked matched; red, something didn't; amber, a check couldn't be made (a gap to close: something not modelled, or a check that couldn't run); violet, a search stopped at a cap. A check with nothing to do (the fight ended) or one another check holds (what your turn's end pays, held by the enemy turn's check, whose result decides the turn) isn't amber. Hover a square for the turn and what made it its colour. Below: the gaps that came most.</p>
         <div class="verdict"></div><div class="stats"></div>
         <div class="body"><div class="fill" id="fightStrips"></div></div>
         <div class="causes"></div><div class="links"><a href="#" data-go="turn">Turns →</a></div></div>
@@ -273,7 +273,7 @@ dialog#noteDialog h3 { margin: 0 0 4px; font-size: 14px; }
         <p class="hint">Each bar is an amount of HP you could lose this enemy turn, its height the share of the random rolls that lead to it (all the bars add up to 100%). One tall bar means the outcome is certain; a spread means random targets decide it. Red bars include outcomes where you die.</p>
         <canvas id="spread" height="150"></canvas><div class="legend"><span><i style="background:var(--accent)"></i>share of the rolls</span><span><i style="background:var(--bad)"></i>you die in some of them</span></div></div>
     </div>
-    <div class="section">Was each turn predicted right? <span class="info" data-tip="Each turn of this launch, newest first. The stripe: green, everything checked matched; red, something didn't match (a card's play or the enemy turn); amber, a check was skipped (the reason is listed: a gap to close); violet, a search stopped at a cap. Under it: each card played (✓ matched), the enemy turn's check, how many searches the turn's boards needed, and the audit's own log lines for that turn.">i</span></div>
+    <div class="section">Was each turn predicted right? <span class="info" data-tip="Each turn of this launch, newest first. The stripe: green, everything checked matched; red, something didn't match (a card's play or the enemy turn); amber, a check couldn't be made (a gap to close, said in words at the top); violet, a search stopped at a cap. A skip with nothing to check (the fight ended) or held by the enemy turn's check (what your turn's end pays) is listed dim and never turns a turn amber. Under it: each card played (✓ matched), the enemy turn's check, how many searches the turn's boards needed, and the audit's own log lines for that turn.">i</span></div>
     <div id="turns"></div>
   </section>
 
@@ -626,6 +626,8 @@ function ingest(e) {
     case "combat-started": M.combat++; M.combats.push({ ...e, n: M.combat }); break;
     case "combat-ended": if (M.combats.length) M.combats.at(-1).ended = e.t; break;
     case "turn-started": turnRec(e.turn); break;
+    // What the turn counts as now (decision #577): the game's one rule (SessionStats), which the squares show; the latest is kept.
+    case "turn-counted": turnRec(e.turn).counted = e; break;
     case "check-done": case "check-skipped": {
       // The audits outside the turns (intent rolls, potions, reminders, rest: Audits in the mod) are counted apart, never a turn's.
       if (e.audit !== "forecast" && e.audit !== "play") { M.others.push(e); break; }
@@ -1402,14 +1404,35 @@ function setCheck(id, cls, verdict, stats, causes) {
   if (st) setHTML(st, (stats || []).map(([v, label, c]) => `<div><b class="${c || ""}">${v}</b><span>${label}</span></div>`).join(""));
   if (ca) setHTML(ca, causes || "");
 }
-/** A turn's colour, as on the Turn page: red a mismatch, violet a cap, amber a skipped check, green all matched. */
+/**
+ * A skip's group (decision #577): "gap" (amber: not modelled, or a check that couldn't run), "expected" (nothing to check: the fight ended) or
+ * "held" (another check holds it: what your turn's end pays, the enemy turn's check). A stream from before it has no group: a skip not
+ * marked expected was a gap then.
+ */
+const skipGroup = (c) => c.group ?? (c.expected ? "expected" : "gap");
+/**
+ * A turn's colour, everywhere (the squares, the Turn page, the headline): what the game counted it as (turn-counted: SessionStats' rule,
+ * decision #577): red a mismatch, violet a cap, amber a gap, green all checked. A stream from before it: the same rule from its checks.
+ */
 function turnClass(r) {
   const all = [...r.plays, ...r.forecast];
+  if (r.counted) return { mismatched: "bad", capped: "capped", unchecked: "warn" }[r.counted.countsAs] ?? (all.length ? "good" : "none");
   if (all.some((c) => c.kind === "check-done" && !c.matched)) return "bad";
   if (r.caps.length) return "capped";
-  if (all.some((c) => c.kind === "check-skipped" && !c.expected)) return "warn";
+  if (all.some((c) => c.kind === "check-skipped" && skipGroup(c) === "gap")) return "warn";
   return all.length ? "good" : "none";
 }
+/** What made a turn its colour, in words (the gaps' reasons, the caps, the mismatches): the game's own, or worked out the same way for an older stream. */
+function turnWhy(r) {
+  if (r.counted) return r.counted.why || [];
+  const all = [...r.plays, ...r.forecast], cls = turnClass(r);
+  if (cls === "bad") return all.filter((c) => c.kind === "check-done" && !c.matched).map((c) => `${c.audit === "forecast" ? "enemy turn" : c.audit}: ${c.detail ?? "?"}`);
+  if (cls === "capped") return [...new Set(r.caps)];
+  if (cls === "warn") return [...new Set(all.filter((c) => c.kind === "check-skipped" && skipGroup(c) === "gap").map((c) => c.reason))];
+  return [];
+}
+/** What each colour but green means, before its why. */
+const WHAT = { bad: "didn't match", capped: "a search stopped at a cap", warn: "not fully checked" };
 const top3 = (entries, show) => entries.length ? entries.slice(0, 3).map(show).join(" · ") : "";
 const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
 
@@ -1440,7 +1463,7 @@ function renderOverview() {
     const oth = {};
     for (const c of M.others) {
       const o = oth[c.audit] ||= { done: 0, matched: 0, skipped: 0 };
-      if (c.kind === "check-done") { o.done++; if (c.matched) o.matched++; } else o.skipped++;
+      if (c.kind === "check-done") { o.done++; if (c.matched) o.matched++; } else if (skipGroup(c) === "gap") o.skipped++;
     }
     const othMism = M.others.filter((c) => c.kind === "check-done" && !c.matched).length;
     mism += othMism;
@@ -1448,7 +1471,7 @@ function renderOverview() {
     const stats = [[s ? pct(s.clean, turns) : "–", "turns clean", s && s.clean < turns ? "warn" : "good"], [fmt(mism, 0), "didn't match", mism ? "bad" : "good"],
       [fmt(unchecked, 0), "not fully checked"], [fmt(s?.capped ?? 0, 0), "capped"]];
     const reasons = {};
-    for (const c of M.checks) if (c.kind === "check-skipped" && !c.expected) reasons[c.reason] = (reasons[c.reason] || 0) + 1;
+    for (const c of M.checks) if (c.kind === "check-skipped" && skipGroup(c) === "gap") reasons[c.reason] = (reasons[c.reason] || 0) + 1;
     const causes = top3(Object.entries(reasons).sort((a, b) => b[1] - a[1]), ([k, v]) => `${esc(k)} <b>×${v}</b>`);
     const othLine = Object.keys(oth).length ? "Outside the turns: " + Object.entries(oth).sort().map(([k, o]) =>
       `${esc(k)} <b class="${o.matched < o.done ? "bad" : "good"}">${o.matched}/${o.done}</b>${o.skipped ? ` <span class="warn">(${o.skipped} not checked)</span>` : ""}`).join(" · ") : "";
@@ -1461,7 +1484,7 @@ function renderOverview() {
     for (const r of M.turns.values()) { if (!fights.has(r.combat)) fights.set(r.combat, { name: r.encounter, turns: [] }); fights.get(r.combat).turns.push(r); }
     const rows = [...fights.entries()].reverse();
     setHTML($("fightStrips"), rows.length ? rows.map(([n, f]) => `<div class="fight"><span class="name" title="${esc(f.name)}">${esc(f.name)} <span class="faint">#${n}</span></span><div class="strip">`
-      + f.turns.map((r) => `<i class="t-${turnClass(r)}" data-turn="${esc(`${f.name} · fight ${n} · turn ${r.turn}`)}"></i>`).join("") + `</div></div>`).join("") : `<div class="empty">No turns yet</div>`);
+      + f.turns.map((r) => { const cls = turnClass(r), why = turnWhy(r); return `<i class="t-${cls}" data-turn="${esc(`${f.name} · fight ${n} · turn ${r.turn}`)}" data-why="${esc(why.length && WHAT[cls] ? `${WHAT[cls]}: ${why.join("; ")}` : "")}"></i>`; }).join("") + `</div></div>`).join("") : `<div class="empty">No turns yet</div>`);
   }
   // ---- calculations (Searches)
   {
@@ -1565,7 +1588,7 @@ function renderOverview() {
 $("p-overview").addEventListener("click", (e) => { const a = e.target.closest("[data-go]"); if (!a) return; e.preventDefault(); page = a.dataset.go; try { localStorage.setItem("page", page); } catch {} render(true); });
 $("fightStrips").addEventListener("mouseover", (e) => {
   const sq = e.target.closest("[data-turn]"); if (!sq) return;
-  tip.innerHTML = `<div>${esc(sq.dataset.turn)}</div>`; tip.style.display = "block";
+  tip.innerHTML = `<div>${esc(sq.dataset.turn)}</div>${sq.dataset.why ? `<div class="dim">${esc(sq.dataset.why)}</div>` : ""}`; tip.style.display = "block";
   const r = sq.getBoundingClientRect(); tip.style.left = Math.min(r.left, window.innerWidth - tip.offsetWidth - 4) + "px"; tip.style.top = (r.top - tip.offsetHeight - 6) + "px";
 });
 $("fightStrips").addEventListener("mouseout", () => { tip.style.display = "none"; });
@@ -1656,16 +1679,18 @@ function renderTurn() {
   bars("spread", (f?.spread || []).map((s) => ({ label: String(s.taken), v: s.weight, bad: s.died })));
   const turns = [...M.turns.values()].reverse().slice(0, 60);
   setHTML($("turns"), turns.length ? turns.map((r) => {
-    const mism = [...r.plays, ...r.forecast].some((c) => c.kind === "check-done" && !c.matched), skip = [...r.plays, ...r.forecast].some((c) => c.kind === "check-skipped" && !c.expected);
-    const cls = mism ? "bad" : r.caps.length ? "capped" : skip ? "warn" : r.forecast.length ? "clean" : "";
-    const fc = r.forecast.map((c) => c.kind === "check-done" ? `<span class="pill ${c.matched ? "good" : "bad"}">enemy turn ${c.matched ? "matched" : "✗ " + esc(c.detail)}</span>` : `<span class="pill warn" title="${esc(c.reason)}">enemy turn not checked</span>`).join(" ");
+    const turnCls = turnClass(r), cls = { good: "clean", none: "" }[turnCls] ?? turnCls, why = turnWhy(r);
+    const fc = r.forecast.map((c) => c.kind === "check-done" ? `<span class="pill ${c.matched ? "good" : "bad"}">enemy turn ${c.matched ? "matched" : "✗ " + esc(c.detail)}</span>`
+      : skipGroup(c) === "gap" ? `<span class="pill warn" title="${esc(c.reason)}">enemy turn not checked</span>` : `<span class="pill" title="${esc(c.reason)}">enemy turn: nothing to check</span>`).join(" ");
+    const whyLine = why.length && WHAT[turnCls] ? `<li class="${turnCls === "capped" ? "violet" : turnCls}">${WHAT[turnCls]}: ${esc(why.join("; "))}</li>` : "";
     const plays = r.plays.filter((c) => c.kind === "check-done").map((c) => `<li>${esc(c.matched ? c.detail : "")}${c.matched ? ' <span class="good">✓</span>' : `<span class="bad">✗ ${esc(c.detail)}</span>`}</li>`).join("");
-    const skips = [...new Set(r.plays.filter((c) => c.kind === "check-skipped").map((c) => `${c.expected ? "~" : ""}${c.detail ? c.detail + ": " : ""}${c.reason}`))]
-      .map((s) => s.startsWith("~") ? `<li class="dim">not checked (expected): ${esc(s.slice(1))}</li>` : `<li class="warn">not checked: ${esc(s)}</li>`).join("");
-    const fskips = r.forecast.filter((c) => c.kind === "check-skipped").map((c) => `<li class="warn">enemy turn not checked: ${esc(c.reason)}</li>`).join("");
+    const SKIP = { gap: ["warn", "not checked"], expected: ["dim", "nothing to check"], held: ["dim", "held by the enemy turn's check"] };
+    const skips = [...new Set(r.plays.filter((c) => c.kind === "check-skipped").map((c) => `${skipGroup(c)}|${c.detail ? c.detail + ": " : ""}${c.reason}`))]
+      .map((line) => { const bar = line.indexOf("|"), [css, label] = SKIP[line.slice(0, bar)] ?? SKIP.gap; return `<li class="${css}">${label}: ${esc(line.slice(bar + 1))}</li>`; }).join("");
+    const fskips = r.forecast.filter((c) => c.kind === "check-skipped").map((c) => { const [css, label] = SKIP[skipGroup(c)] ?? SKIP.gap; return `<li class="${css}">enemy turn ${label}: ${esc(c.reason)}</li>`; }).join("");
     const key = `${r.combat}:${r.turn}`;
     return `<div class="turn t-${cls}"><h4>${esc(r.encounter)} · fight ${r.combat} · turn ${r.turn} <span class="dim" style="font-weight:400">· ${r.searches} searches${r.caps.length ? ` · <span class="bad">${r.caps.length} capped</span>` : ""}</span> ${fc}</h4>
-      <ul>${plays}${skips}${fskips}</ul>${r.lines.length ? `<details data-key="${key}" ${openTurns.has(key) ? "open" : ""}><summary class="dim">audit lines (${r.lines.length})</summary><div class="log">${r.lines.map((l) => `<div class="${l.level}">${esc(l.text)}</div>`).join("")}</div></details>` : ""}</div>`;
+      <ul>${whyLine}${plays}${skips}${fskips}</ul>${r.lines.length ? `<details data-key="${key}" ${openTurns.has(key) ? "open" : ""}><summary class="dim">audit lines (${r.lines.length})</summary><div class="log">${r.lines.map((l) => `<div class="${l.level}">${esc(l.text)}</div>`).join("")}</div></details>` : ""}</div>`;
   }).join("") : `<div class="empty">No turns yet: start a fight.</div>`);
 }
 
@@ -2044,12 +2069,8 @@ async function refreshFeedback() {
  * the run (state.json's session is null), the stream's stays.
  */
 function streamSession() {
-  const turns = [...M.turns.values()], count = (test) => turns.filter(test).length;
-  const bad = (turn) => [...turn.plays, ...turn.forecast].some((check) => check.kind === "check-done" && !check.matched);
-  return {
-    turns: turns.length, clean: count((turn) => !bad(turn) && !turn.caps.length), unchecked: count((turn) => turn.forecast.some((check) => check.kind === "check-skipped")),
-    capped: count((turn) => turn.caps.length && !bad(turn)), mismatched: count(bad),
-  };
+  const turns = [...M.turns.values()], count = (cls) => turns.filter((turn) => turnClass(turn) === cls).length;
+  return { turns: turns.length, clean: count("good") + count("none"), unchecked: count("warn"), capped: count("capped"), mismatched: count("bad") };
 }
 function context() {
   const w = M.state?.where || {};
@@ -2429,7 +2450,7 @@ function demoTick(fast) {
     if (DEMO.turn === 0 || DEMO.turn > 4 + rand() * 4) { if (DEMO.combat) demoEmit({ kind: "combat-ended" }); DEMO.combat++; DEMO.turn = 0; demoEmit({ kind: "combat-started", encounter: ["Jaw Worm", "Byrdonis", "Fuzzy Wurm Crawler", "The Kin"][DEMO.combat % 4], players: 1, characters: "Defect" }); }
     if (DEMO.turn) {
       const ok = rand() > 0.06, skipped = rand() < 0.1;
-      if (skipped) demoEmit({ kind: "check-skipped", audit: "forecast", turn: DEMO.turn, reason: "a branch the forecast didn't model" });
+      if (skipped) demoEmit({ kind: "check-skipped", audit: "forecast", turn: DEMO.turn, reason: "a branch the forecast didn't model", group: "gap" });
       else demoEmit({ kind: "check-done", audit: "forecast", turn: DEMO.turn, matched: ok, detail: ok ? null : "HP lost" });
       demoEmit({ kind: "log-line", level: "INFO", text: `[audit] [outcome] turn ${DEMO.turn}: HP lost ${Math.floor(rand() * 12)} (predicted 0-12); Jaw Worm HP 30 (predicted 28-31)` });
     }
@@ -2443,7 +2464,8 @@ function demoTick(fast) {
   if (rand() < 0.3) demoEmit({ kind: "frame-wait", ms: rand() * 8, missed: rand() < 0.15 });
   if (busy && rand() < 0.3) demoEmit({ kind: "unsettled", ms: 30 + rand() * 300 });
   if (rand() < 0.25) demoEmit({ kind: "check-done", audit: "play", turn: DEMO.turn, matched: rand() > 0.03, detail: ["Zap", "Strike", "Defend", "Coolheaded"][Math.floor(rand() * 4)] });
-  if (rand() < 0.05) demoEmit({ kind: "check-skipped", audit: "play", turn: DEMO.turn, reason: "simulation pending", detail: "Ball Lightning" });
+  if (rand() < 0.05) demoEmit({ kind: "check-skipped", audit: "play", turn: DEMO.turn, reason: "simulation pending", detail: "Ball Lightning", group: "gap" });
+  if (rand() < 0.1) demoEmit({ kind: "check-skipped", audit: "play", turn: DEMO.turn, reason: "given up: a payout decided as your turn ends: the forecast check holds what it pays", detail: "Defend", group: "held" });
   if (rand() < 0.08) demoEmit({ kind: "check-done", audit: "intent", turn: 0, matched: true, detail: "JawWorm" });
   if (rand() < 0.1) demoEmit({ kind: "log-line", level: rand() < 0.1 ? "WARN" : "INFO", text: rand() < 0.5 ? `[sim] searched Ball Lightning (target 1) in the background: 41 steps, ${Math.floor(rand() * 90000)} copies` : "[audit] played Zap: tabs Lightning → matched" });
   if (rand() < (fast ? 0.004 : 0.01)) demoReport();

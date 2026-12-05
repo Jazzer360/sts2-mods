@@ -1,4 +1,5 @@
 using SpireQoL.Diagnostics;
+using SpireQoL.Telemetry;
 using Xunit;
 
 namespace SpireQoL.Catalog.Tests;
@@ -42,7 +43,7 @@ public class SkipReasonTests
 
     /// <summary>
     /// Decision #108: only a skip no model could close is expected (the play ended the fight: the game stopped logging or cleaned up
-    /// first; or it ended your turn). Everything else counts against the turn.
+    /// first; or it ended your turn; decision #577 sorts the rest: SkipGroups). The others here count against the turn.
     /// </summary>
     [Theory]
     [InlineData("state after the play", CheckSkip.FightEnded, true)]
@@ -50,7 +51,7 @@ public class SkipReasonTests
     [InlineData("state after the play", CheckSkip.TurnEnded, true)]
     [InlineData("block", "random auto-plays", false)]
     [InlineData("lethal", "the board after the play: its search stopped at a cap or met something not modelled", false)]
-    public void OnlyTheFightOrTurnEndingIsExpected(string what, string why, bool expected) => Assert.Equal(expected, new CheckSkip(what, why).Expected);
+    public void OnlyTheFightOrTurnEndingIsExpected(string what, string why, bool expected) => Assert.Equal(expected, new CheckSkip(what, why).Group == SkipGroup.Expected);
 
     /// <summary>Decisions #92, #107: when a card's search stopped at a cap, the issues about the simulator's tabs aren't reported; the others are.</summary>
     [Theory]

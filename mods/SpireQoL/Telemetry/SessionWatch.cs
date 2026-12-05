@@ -141,7 +141,7 @@ public sealed class SessionWatch : IFeature, IFrameFeature
 
     private void Begin()
     {
-        _current = new SessionStats();
+        _current = new SessionStats(post: DevEvents.Post);
         _combat = null;
         _turn = 0;
         _unsettledSince = 0;
