@@ -228,6 +228,32 @@ public class RoomReadingsTests
         Assert.Equal(new[] { "Dowsing", "EternalFeather", "MealTicket", "Planisphere" }, numbered.Distinct().Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// An own method whose task a hook hands TaskHelper.RunSafely is read where it's called (decision #636), on both branches: Lord's Parasol buys each
+    /// item (main's MerchantEntry.OnTryPurchaseWrapper, beta's OnTryPurchaseUnsynchronized: a change to another object, its step) in a shop only (main's
+    /// `room is MerchantRoom merchantRoom`, the test kept in a local), with nothing left unread; Kunai's DoActivateVisuals, handed it the same way, sets
+    /// only its own look (IsActivating) and flashes: no step on another object.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void AnOwnMethodHandedToRunSafelyIsReadWhereItsCalled(string branch)
+    {
+        var assembly = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(assembly)) return; // no decompile of this branch here
+        var code = BranchCode.Of(assembly);
+        var types = code.Assembly.GetTypes();
+        var parasol = types.First(type => type.Name == "LordsParasol" && type.Namespace == "MegaCrit.Sts2.Core.Models.Relics");
+        var reading = RoomReadings.Read(parasol, code.Read, _ => null);
+        Assert.Equal(PathRoom.Shop, reading.Rooms);
+        Assert.Equal(new[] { "AfterRoomEntered: Shop" }, reading.Notes);
+        var program = SpireQoL.Procs.Programs.ProgramReader.ReadMethod(parasol, parasol.GetMethod("AfterRoomEntered")!, code.Read);
+        Assert.True(program.All().Any(step => step is SpireQoL.Procs.Programs.UnknownStep { Reason: var reason }
+            && reason.StartsWith(SpireQoL.Procs.Programs.ProgramReader.OtherCallReason + "MerchantEntry.OnTryPurchase", StringComparison.Ordinal)), string.Join("\n", program.All()));
+        var kunai = types.First(type => type.Name == "Kunai" && type.Namespace == "MegaCrit.Sts2.Core.Models.Relics");
+        var visuals = SpireQoL.Procs.Programs.ProgramReader.ReadMethod(kunai, kunai.GetMethod("DoActivateVisuals", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!, code.Read);
+        Assert.DoesNotContain(visuals.All(), step => step is SpireQoL.Procs.Programs.UnknownStep);
+    }
+
     /// <summary>Nothing a room hook does is left unread: a hook the program reader can't read is a gap to close.</summary>
     [Fact]
     public void NoRoomReadingHasAGap()

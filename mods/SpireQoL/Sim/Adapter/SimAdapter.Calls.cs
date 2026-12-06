@@ -57,7 +57,7 @@ public static partial class SimAdapter
             _ => true,
         });
 
-    private const string OtherCallReason = "a call on another object: ";
+    private const string OtherCallReason = ProgramReader.OtherCallReason;
 
     /// <summary>The actions of a method a play calls on another object (OtherCallStep), or unknown where it runs.</summary>
     private static List<SimAction> OtherCallFrom(OtherCallStep call, StepPlay play)

@@ -2636,7 +2636,10 @@ public static class HookReader
         /// </summary>
         private ReaderCapability UnknownsCapability(string unknown) =>
             unknown.StartsWith(ProgramReader.OtherStoreReason, StringComparison.Ordinal) && unknown[ProgramReader.OtherStoreReason.Length..] is var stored && stored.LastIndexOf('.') is > 0 and var dot
-                ? SetOn(stored[..dot], call: false) : ReaderCapability.ValueNotFollowed;
+                ? SetOn(stored[..dot], call: false)
+                // A call that changes another object (ProgramReader.OtherCallReason): what a call on that class needs, as the code scan names it.
+                : unknown.StartsWith(ProgramReader.OtherCallReason, StringComparison.Ordinal) && unknown[ProgramReader.OtherCallReason.Length..] is var called && called.LastIndexOf('.') is > 0 and var callDot
+                    ? SetOn(called[..callDot], call: true) : ReaderCapability.ValueNotFollowed;
 
         /// <summary>
         /// What setting a value on a game object of this class would need: a monster's own state (its flag, its next move), a card changed, or
@@ -2668,45 +2671,8 @@ public static class HookReader
             && !member.Namespace.Contains(".Bindings", StringComparison.Ordinal) && member.Name is not ("Flash" or "InvokeDisplayAmountChanged" or "AssertMutable" or "SetResult" or "Start" or "AwaitUnsafeOnCompleted" or "SetStateMachine" or "SetException")
             && !ShowsOnly(member, depth: 0);
 
-        /// <summary>
-        /// A method of the model's own base class, or of a creature (Creature.SetNodeVisible: Infested's Wrigglers hidden until its death's animation
-        /// ends), whose code only shows something (OrbModel.ActivatePassive: an event the orb's node hears; PlayEvokeSfx: a sound): it stores nothing,
-        /// and every call in it asks (a getter), shows (a show-only command, a node, a sound) or invokes a delegate, or is such a method itself.
-        /// </summary>
-        private bool ShowsOnly(CodeMember member, int depth)
-        {
-            if (depth > 2) return false;
-            MethodInfo? method = null;
-            if (Derives(_type, member.DeclaringType))
-            {
-                for (var type = _type.BaseType; type != null && method == null; type = type.BaseType)
-                    if (type.Name == member.DeclaringType) method = type.GetMethods(Declared).FirstOrDefault(candidate => candidate.Name == member.Name && !candidate.IsAbstract);
-            }
-            // A creature's, or a monster class's (Vantom.ScaleTo, its sprite shrunk on screen as Shrink lands or goes: decision #566).
-            else if (member.Namespace == "MegaCrit.Sts2.Core.Entities.Creatures" && member.DeclaringType == nameof(MegaCrit.Sts2.Core.Entities.Creatures.Creature)
-                     || member.Namespace == "MegaCrit.Sts2.Core.Models.Monsters")
-                method = _type.Assembly.GetType(member.Namespace + "." + member.DeclaringType)?.GetMethods(Declared)
-                    .FirstOrDefault(candidate => candidate.Name == member.Name && candidate.GetParameters().Length == member.ParameterCount && !candidate.IsAbstract);
-            if (method == null) return false;
-            List<CodeOp> ops;
-            try { ops = _read(ProgramReader.BodyOf(method)); }
-            catch { return false; }
-            foreach (var instruction in ops)
-            {
-                if (instruction.OpCode == System.Reflection.Emit.OpCodes.Stfld || instruction.OpCode == System.Reflection.Emit.OpCodes.Stsfld) return false;
-                if (!instruction.IsCall || instruction.Member is not { } called) continue;
-                if (called.Name.StartsWith("get_", StringComparison.Ordinal) || called.Name == nameof(Action.Invoke) || called.Namespace.StartsWith("System", StringComparison.Ordinal)
-                    || called.Namespace.Contains(".Nodes", StringComparison.Ordinal) || called.Namespace.Contains(".Audio", StringComparison.Ordinal)
-                    || called.Namespace.StartsWith("Godot", StringComparison.Ordinal) || called.DeclaringType is "SfxCmd" or "VfxCmd") continue;
-                // A creature's node on screen asked for (Creature.GetCreatureNode), or one of the engine's objects its class keeps for the show
-                // (Vantom.ScaleTween: the tween it shrinks its sprite with).
-                if (called.ReturnsValue && called.ParameterCount == 0 && ProgramReader.IsNodeType(_type.Assembly, called.ValueType)) continue;
-                if (called.Name.StartsWith("set_", StringComparison.Ordinal) && called.DeclaringType == member.DeclaringType && method.DeclaringType is { } declaring
-                    && ProgramReader.KeepsAShowObject(declaring, called.Name[4..])) continue;
-                if (called.DeclaringType != member.DeclaringType || !ShowsOnly(called, depth + 1)) return false;
-            }
-            return true;
-        }
+        /// <summary>A method whose code only shows something (ProgramReader.ShowsOnlyCall), read on this model's code.</summary>
+        private bool ShowsOnly(CodeMember member, int depth) => ProgramReader.ShowsOnlyCall(_type, member, _read, depth);
 
         /// <summary>
         /// A side's turn-start body of a relic whose every step waits on its owner, a player, taking part: it acts only as the players' next turn

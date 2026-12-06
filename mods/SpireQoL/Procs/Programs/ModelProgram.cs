@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Reflection.Emit;
 
 namespace SpireQoL.Procs.Programs;
@@ -383,6 +383,50 @@ public static class ProgramReader
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Assembly Assembly, string Name), bool> NodeTypes = new();
 
+    /// <summary>
+    /// A method of the model's own base class, or of a creature (Creature.SetNodeVisible: Infested's Wrigglers hidden until its death's animation
+    /// ends), whose code only shows something (OrbModel.ActivatePassive: an event the orb's node hears; PlayEvokeSfx: a sound; PowerModel.StartPulsing):
+    /// it stores nothing, and every call in it asks (a getter), shows (a show-only command, a node, a sound) or invokes a delegate, or is such a method
+    /// itself. Read on <paramref name="model"/>'s code (the hook reader's scan, and the program reader's calls on another object).
+    /// </summary>
+    internal static bool ShowsOnlyCall(Type model, CodeMember member, Func<MethodBase, List<CodeOp>> read, int depth = 0)
+    {
+        if (depth > 2) return false;
+        const BindingFlags declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        MethodInfo? method = null;
+        var derives = false;
+        for (var type = model.BaseType; type != null && !derives; type = type.BaseType) derives = type.Name == member.DeclaringType;
+        if (derives)
+        {
+            for (var type = model.BaseType; type != null && method == null; type = type.BaseType)
+                if (type.Name == member.DeclaringType) method = type.GetMethods(declared).FirstOrDefault(candidate => candidate.Name == member.Name && !candidate.IsAbstract);
+        }
+        // A creature's, or a monster class's (Vantom.ScaleTo, its sprite shrunk on screen as Shrink lands or goes: decision #566).
+        else if (member.Namespace == "MegaCrit.Sts2.Core.Entities.Creatures" && member.DeclaringType == nameof(MegaCrit.Sts2.Core.Entities.Creatures.Creature)
+                 || member.Namespace == "MegaCrit.Sts2.Core.Models.Monsters")
+            method = model.Assembly.GetType(member.Namespace + "." + member.DeclaringType)?.GetMethods(declared)
+                .FirstOrDefault(candidate => candidate.Name == member.Name && candidate.GetParameters().Length == member.ParameterCount && !candidate.IsAbstract);
+        if (method == null) return false;
+        List<CodeOp> ops;
+        try { ops = read(BodyOf(method)); }
+        catch { return false; }
+        foreach (var instruction in ops)
+        {
+            if (instruction.OpCode == OpCodes.Stfld || instruction.OpCode == OpCodes.Stsfld) return false;
+            if (!instruction.IsCall || instruction.Member is not { } called) continue;
+            if (called.Name.StartsWith("get_", StringComparison.Ordinal) || called.Name == nameof(Action.Invoke) || called.Namespace.StartsWith("System", StringComparison.Ordinal)
+                || called.Namespace.Contains(".Nodes", StringComparison.Ordinal) || called.Namespace.Contains(".Audio", StringComparison.Ordinal)
+                || called.Namespace.StartsWith("Godot", StringComparison.Ordinal) || called.DeclaringType is "SfxCmd" or "VfxCmd") continue;
+            // A creature's node on screen asked for (Creature.GetCreatureNode), or one of the engine's objects its class keeps for the show
+            // (Vantom.ScaleTween: the tween it shrinks its sprite with).
+            if (called.ReturnsValue && called.ParameterCount == 0 && IsNodeType(model.Assembly, called.ValueType)) continue;
+            if (called.Name.StartsWith("set_", StringComparison.Ordinal) && called.DeclaringType == member.DeclaringType && method.DeclaringType is { } declaring
+                && KeepsAShowObject(declaring, called.Name[4..])) continue;
+            if (called.DeclaringType != member.DeclaringType || !ShowsOnlyCall(model, called, read, depth + 1)) return false;
+        }
+        return true;
+    }
+
     public static ModelProgram Read(Type cardType, Func<MethodBase, List<CodeOp>> read, string method = "OnPlay")
     {
         var body = Body(cardType, method);
@@ -658,6 +702,12 @@ public static class ProgramReader
     /// <summary>The reason an unknown step gives for a store on another of the game's objects ("a store on another object: ExtraRunFields.TestSubjectKills").</summary>
     public const string OtherStoreReason = "a store on another object: ";
 
+    /// <summary>
+    /// The reason an unknown step gives for a call that changes another of the game's objects in a power's or a relic's code, that no reading names
+    /// ("a call on another object: MerchantCardEntry.OnTryPurchaseWrapper").
+    /// </summary>
+    public const string OtherCallReason = "a call on another object: ";
+
     /// <summary>A store on another object's key among the reviewed ones: the class whose code makes it, and the property's class and name.</summary>
     public static string OtherStoreKey(string writer, CodeMember setter) => writer + ": " + setter.DeclaringType + "." + setter.Name[4..];
 
@@ -711,6 +761,7 @@ public static class ProgramReader
     public static readonly IReadOnlyDictionary<string, string> OtherCallsOutsideTheFight = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["SurprisePower: GremlinMercNormal.MarkGoldStolen"] = "the encounter's note that its gold was stolen (GoldWasStolen = true), read by its CalculateGoldProportion: the gold reward's share after the fight",
+        ["Claws: EnchantmentModel.ModifyCard"] = "only on its preview's way (CreateMaulFromOriginal's forPreview): the enchantment's copy on the Maul the pick screen shows, made for it; the Maul you get is enchanted by CardCmd.Enchant",
     };
 
     /// <summary>A call of another object's method's key among the reviewed ones: the class whose code makes it, and the method's class and name.</summary>
@@ -1487,6 +1538,19 @@ public static class ProgramReader
                 if ((IsMonsterModel || ForMonster) && instruction.OpCode != OpCodes.Newobj && IsGameChange(member))
                 {
                     into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
+                    continue;
+                }
+                // A change a power's or a relic's code makes to one of the game's objects that no reading above names (decision #636: main's Lord's
+                // Parasol's entry.OnTryPurchaseWrapper, each of the shop's items bought, in the own method whose task it hands TaskHelper.RunSafely,
+                // followed above as any own method is; an awaited task with an answer, Task<bool>, is a change as a Task is): an unknown step naming it,
+                // never nothing, as a store on another object is (decision #429), unless it's reviewed as changing nothing a fight reads
+                // (OtherCallsOutsideTheFight, decision #458) or its code only shows something (ShowsOnlyCall: its own InvokeDisplayAmountChanged,
+                // PowerModel.StartPulsing, Creature.SetNodeVisible), as the hook reader's scan of its code passes those.
+                if (IsPowerOrRelic && instruction.OpCode != OpCodes.Newobj && IsGameChange(member.ValueType.StartsWith("Task`", StringComparison.Ordinal) ? member with { ValueType = nameof(Task) } : member) && member.DeclaringType != _card.Name
+                    && member.Name is not ("InvokeDisplayAmountChanged" or "SetResult" or "Start" or "AwaitUnsafeOnCompleted" or "AwaitOnCompleted" or "SetStateMachine" or "SetException")
+                    && !OtherCallsOutsideTheFight.ContainsKey(OtherCallKey(_card.Name, member)) && !ShowsOnlyCall(_card, member, _read))
+                {
+                    into.Add(new UnknownStep(instruction.Offset, OtherCallReason + member.DeclaringType + "." + member.Name) { Condition = condition });
                     continue;
                 }
                 // A delegate the code keeps and calls (CreatureCmd.Stun's wrapper: await stunMove(c), the move the stun holds; an Action or a Func that

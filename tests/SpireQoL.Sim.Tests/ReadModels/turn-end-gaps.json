@@ -35,7 +35,7 @@
   },
   {
     "Name": "ShowOffPower",
-    "Why": "ShowOffPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterDeath: gap: changes a game object outside a command (ShowOff.IncreaseAim))",
+    "Why": "ShowOffPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterDeath: gap: the reader can\u0027t follow it: a call on another object: ShowOff.IncreaseAim)",
     "ActsForAnEnemy": true,
     "ForecastIgnores": true
   }

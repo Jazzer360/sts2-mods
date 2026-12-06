@@ -23,7 +23,7 @@ JuzuBracelet: rooms Unknown | while it changes a ? || ModifyUnknownMapPointRoomT
 LanternKey: rooms Unknown | while it changes a ? || ModifyNextEvent: Unknown | ModifyUnknownMapPointRoomTypes: Unknown
 LavaLamp: no row || AfterDamageReceived: every fight | TryModifyCardRewardOptionsLate: every fight
 LavaRock: no row || TryModifyRewards: the boss (every path ends there)
-LordsParasol: rooms Shop || AfterRoomEntered: ? runs PurchaseEverything through a call the program doesn't follow (Shop)
+LordsParasol: rooms Shop || AfterRoomEntered: Shop
 MawBank: rooms Shop | crossed Shop | until HasItemBeenBought || AfterItemPurchased: Shop crossed
 MealTicket: rooms Shop | numbers AfterRoomEntered: Heal Heal on Shop || AfterRoomEntered: Shop
 MeatCleaver: rooms RestSite || TryModifyRestSiteOptions: RestSite

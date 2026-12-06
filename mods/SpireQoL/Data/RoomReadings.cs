@@ -241,7 +241,8 @@ public static class RoomReadings
         var (rows, what) = Classify(where);
         if (testsRooms && where == Where.None && UnreadOwnCall(model, method, read) is { } unread)
         {
-            // What it runs isn't read (main's Lord's Parasol: TaskHelper.RunSafely(PurchaseEverything(...))): a gap, shown on the rooms its code tests.
+            // What it runs isn't read (an own method whose code gave the program no step): a gap, shown on the rooms its code tests. Main's Lord's
+            // Parasol's purchase through TaskHelper.RunSafely(PurchaseEverything(...)) is read since decision #636.
             rows = RowsOf(ClassesTested(model, method, read));
             what = $"? runs {unread} through a call the program doesn't follow ({rows})";
         }
@@ -500,6 +501,9 @@ public static class RoomReadings
     {
         switch (test)
         {
+            // A test kept in a local first (main's Lord's Parasol: `room is MerchantRoom merchantRoom`, the local tested).
+            case StoredValue kept:
+                return Tested(kept.Value, model, read);
             case QueryValue { Name: "is", Type: var roomClass } when RoomClass(model.Assembly, roomClass, read) is { } ofClass:
                 return (ofClass, ofClass);
             case QueryValue { Name: "IsCombatRoom" }:

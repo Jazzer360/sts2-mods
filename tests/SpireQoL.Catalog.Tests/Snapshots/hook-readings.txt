@@ -31,7 +31,7 @@ power ColossusPower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power CompostPower: AfterDeath: read
 power ConcoctPower: AfterDamageGiven: read | AfterSideTurnEnd: read
 power ConductorsBatonPower: AfterSideTurnStart: read | ModifyDamageMultiplicative: read
-power ConfusedPower: AfterCardDrawn: gap: changes a game object outside a command (CardEnergyCost.SetThisCombat)
+power ConfusedPower: AfterCardDrawn: gap: the reader can't follow it: a call on another object: CardEnergyCost.SetThisCombat
 power ConquerorPower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power ConstrictPower: AfterDeath: read | AfterSideTurnEnd: read
 power ConsumingShadowPower: AfterSideTurnEnd: read
@@ -184,7 +184,7 @@ power SentryModePower: BeforeHandDraw: unknown where it runs: gap: a SweepingGaz
 power SerpentFormPower: AfterApplied: read | AfterCardPlayed: read | AfterRemoved: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power ShadowStepPower: AfterSideTurnStart: read
 power ShadowmeldPower: AfterSideTurnEnd: read | ModifyBlockMultiplicative: read
-power ShowOffPower: AfterDeath: gap: changes a game object outside a command (ShowOff.IncreaseAim) | AfterSideTurnEnd: read
+power ShowOffPower: AfterDeath: gap: the reader can't follow it: a call on another object: ShowOff.IncreaseAim | AfterSideTurnEnd: read
 power ShriekPower: AfterDamageReceived: read
 power ShrinkPower: AfterApplied: read | AfterDeath: read | AfterRemoved: read | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power ShroudPower: AfterPowerAmountChanged: read

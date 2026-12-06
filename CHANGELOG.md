@@ -27,6 +27,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Predictions take less work with Orichalcum or Fake Orichalcum: the enemies' turn end no longer runs their end-of-turn block check for you, which can't act there (about a tenth fewer outcomes stepped on a branching board; nothing shown changes). A fight with Aeonglass no longer reads the game's code on its first frame to work out the Wither it makes: that's read as the mod loads.
 
 #### Fixed
+- Map Reminders: Lord's Parasol's shop row on the game's main branch is read from its purchases, where it was a gap; a change a relic's or a power's code makes to another of the game's objects outside a command is no longer passed over in Run Reminders' readings.
 - Predictions: a power going down by one (a tick-down, a use) goes through the game's amount checks and is heard by what listens to power changes, as the game's amount change runs: Artifact takes a Shrink's tick-down on its own creature, and a power that can go below 0 keeps going down instead of going.
 - Predictions: a doomed Osty or Wuppy that Doom's kill takes as your side's turn ends (a teammate's Doom) dies as the game kills a pet, where it was `?`; a pet's death (a kill's or a damage's) is told to what reacts to any death (Melancholy's cost).
 - Intent Forecast and predictions: the Battleworn Dummy's time limit is followed past the enemies' turn end (it ticks down, and once it runs out the dummy escapes), where the turns after it were `?`.
