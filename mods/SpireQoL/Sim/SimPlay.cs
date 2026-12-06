@@ -129,7 +129,7 @@ public sealed class SimPlay
     public bool PoisonAll;
     /// <summary>Poison applied to a random enemy, RandomPoisonTimes times (Bouncing Flask).</summary>
     public int RandomPoison, RandomPoisonTimes;
-    /// <summary>Your Focus changes by this much after its hits.</summary>
+    /// <summary>Focus applied to you (PowerCmd.Apply of FocusPower), this much, after its hits.</summary>
     public int FocusDelta;
     /// <summary>Judgement: the target dies if it's alive at or below this HP. 0: none.</summary>
     public int ExecuteAtOrBelow;
@@ -286,7 +286,8 @@ public sealed class SimScript
         You(PowerId.FlameBarrier, play.AddFlameBarrier);
         if (play.Poison > 0 && (play.PoisonAll || play.TargetId >= 0))
             actions.Add(new ApplyPowerAction(PowerId.Poison, play.Poison) { To = play.PoisonAll ? ApplyPowerAction.Where.AllEnemies : ApplyPowerAction.Where.Target, Debuff = true });
-        if (play.FocusDelta != 0) actions.Add(new FocusAction(play.FocusDelta));
+        // Focus is a power like the others (decision #631): through the amount's passes, told to AfterPowerAmountChanged's listeners.
+        You(PowerId.Focus, play.FocusDelta);
         return actions;
     }
 

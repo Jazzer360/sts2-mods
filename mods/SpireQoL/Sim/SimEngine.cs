@@ -2190,7 +2190,6 @@ public static partial class SimEngine
                 HookStep(branches, nameof(SimModel.AfterPlayResolved), (model, owner, branch) => model.AfterPlayResolved(branch, owner, cardResolvedAction.Owner));
                 break;
             case OrbAction orbAction: RunOrb(branches, orbAction); break;
-            case FocusAction focusAction: branches.Do(branch => ChangeFocus(branch, focusAction.Delta)); break;
             case ShootAction: RunShoot(branches); break;
             case ImpaleAction: RunImpale(branches); break;
             case DislodgeAllAction: RunDislodgeAll(branches); break;

@@ -49,7 +49,7 @@ FairyInABottle: not drunk (Automatic)
 FirePotion [enemy]: damage 20 Unpowered to enemy
 FlexPotion [you]: StrengthPower 5 on You
 FlexPotion [teammate]: StrengthPower 5 on teammate
-FocusPotion [you]: FocusAction { Delta = 2 }
+FocusPotion [you]: FocusPower 2 on You
 FocusPotion [teammate]: FocusPower 2 on teammate
 Fortifier [you]: block 0 Unpowered to you
 Fortifier [teammate]: block 0 Unpowered to teammate

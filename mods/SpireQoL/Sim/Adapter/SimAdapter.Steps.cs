@@ -43,7 +43,7 @@ public static partial class SimAdapter
         ["CreatureCmd.SetCurrentHp"] = "ExecuteAction (the target, on its condition)",
         ["CreatureCmd.Stun"] = "StunTargetAction (the target: its next move the stunned move)",
         ["CreatureCmd.LoseBlock"] = "StripBlockAction (the target's block)",
-        ["PowerCmd.Apply"] = "ApplyPowerAction (or FocusAction) to whom its second argument names, its amount its third; a new copy aimed at a player as the code sets its aim on what it gave (decision #322)",
+        ["PowerCmd.Apply"] = "ApplyPowerAction to whom its second argument names, its amount its third; a new copy aimed at a player as the code sets its aim on what it gave (decision #322)",
         ["PowerCmd.ModifyAmount"] = "ModifyAimedPowerAction: the holder's copy of a power aimed at a player, found as its code finds it (decision #322), by its offset; any other instance unknown where it runs",
         ["PowerCmd.Remove"] = "a power of the card's target taken off it (RemoveTargetPowerAction: Expose's Artifact), or of the card's owner (RemoveOwnPowerAction)",
         ["CardPileCmd.Draw"] = "CardEventAction(Drawn), or a teammate's draws, its count its own argument",
@@ -1748,7 +1748,7 @@ public static partial class SimAdapter
 
     /// <summary>
     /// The step's power to one creature (PowersFrom): a temporary stat power on anyone as its stat (decision #620), Strength on enemies as Strength (a
-    /// debuff's sign: issue #371, one Artifact charge takes all of it), Focus on you as Focus, any other power the simulator reads (modelled ones,
+    /// debuff's sign: issue #371, one Artifact charge takes all of it), any other power the simulator reads (Focus among them: decision #631) (modelled ones,
     /// the ones it keeps as numbers, poison, Artifact, a debuff on enemies). Null for one it doesn't read.
     /// </summary>
     private static SimAction? PowerTo(CardEffects.Found found, StepPlay play, Type type, string powerName, int? read, ApplyPowerAction.Where to, int creature, int times)
@@ -1775,8 +1775,6 @@ public static partial class SimAdapter
             if (read == null) return unread;
             return new ApplyPowerAction(PowerId.Strength, amount) { To = to, Creature = creature, Debuff = amount < 0 };
         }
-        if (to == ApplyPowerAction.Where.You && type == typeof(FocusPower))
-            return read == null ? unread : amount != 0 ? new FocusAction(amount) : null;
         var simulated = Simulated(simPowerName);
         var debuff = SimReaders.IsDebuffType(type);
         if (debuff ? !toEnemies && !simulated : !simulated) return null;

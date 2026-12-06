@@ -239,7 +239,7 @@ public class TemporaryPowerTests
     [Fact]
     public void ArtifactTakesHyperbeamsFocusLossWhole()
     {
-        // Hyperbeam's power is a debuff (IsPositive false): Artifact takes it whole, so no Focus is lost and no power is kept. As FocusAction (before),
+        // Hyperbeam's power is a debuff (IsPositive false): Artifact takes it whole, so no Focus is lost and no power is kept. Landed as plain Focus (before decision #620),
         // the Focus was lost whatever you had.
         var state = Defect();
         state.You.Powers = PowerSet.Empty.With(PowerId.Artifact, amount: 1);

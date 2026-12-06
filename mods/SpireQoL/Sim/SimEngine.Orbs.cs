@@ -2,7 +2,7 @@ namespace SpireQoL.Sim;
 
 /// <summary>
 /// Orbs as actions (OrbCmd): channel (into full slots the front orb is evoked first), evoke the front orb, evoke every orb twice,
-/// gain or lose slots, and Focus changes. A channelled orb's values come from its owner's state when it's channelled (its Focus,
+/// gain or lose slots (Focus is a power: SimEngine.ApplyPower moves the orbs' values with it). A channelled orb's values come from its owner's state when it's channelled (its Focus,
 /// Infused Core), and every channel goes through AfterOrbChanneled (Metronome). Models channel through <see cref="SimEngine.ChannelOrb"/>
 /// (Storm, Trash to Treasure).
 /// </summary>
@@ -38,9 +38,6 @@ public sealed record OrbPassiveAction(OrbKind Kind, int Times) : SimAction
     /// <summary>At the play's target (OrbCmd.Passive given cardPlay.Target: Tesla Coil's Lightning, decision #365), not with none.</summary>
     public bool AtTarget { get; init; }
 }
-
-/// <summary>Your Focus changes by this much (FocusPower or a temporary Focus power): your orbs' values move with it.</summary>
-public sealed record FocusAction(int Delta) : SimAction;
 
 /// <summary>An orb a hook is told of, or whose own program runs: whose it is, its slot (-1: out of the slots, as it's evoked or channelled) and its kind.</summary>
 public readonly record struct OrbCtx(int Player, int Index, OrbKind Kind);
@@ -80,6 +77,16 @@ public static partial class SimEngine
         if (state.Player(player) is not { Orbs.Count: > 0 }) return;
         var orbs = state.MutablePlayer(player).OwnOrbs();
         for (var index = 0; index < orbs.Count; index++) SimModels.Orb(orbs[index].Kind)?.ValuesAgain(state, player, index, orbs[index]);
+    }
+
+    /// <summary>
+    /// A power changed on a creature (landed, more or less of it, gone): one in the orbs' value pipeline (Focus: its ModifyOrbValue, read from its code)
+    /// on a player has that player's orbs worked out again, as the game's orb values read it live (OrbModel.PassiveVal through Hook.ModifyOrbValue).
+    /// Whatever changed it: PowerCmd.Apply (decision #620), a decrement or a removal (PowerCmd.Decrement, PowerCmd.Remove). Nothing for any other power.
+    /// </summary>
+    internal static void OrbValuesFollow(SimState state, int creature, SimModel? powerModel)
+    {
+        if (powerModel?.Overrides(nameof(SimModel.ModifyOrbValue)) == true) OrbValuesAgain(state, creature);
     }
 
     /// <summary>An orb's name in Incoming Damage's breakdown: its kind, "(evoked)" for an evoke's, "all" for damage to every enemy (Glass (evoked, all)).</summary>
@@ -315,16 +322,6 @@ public static partial class SimEngine
                     ? model.RunOrb(HookName.Passive, branch, player, index, evoked: null) : new[] { branch });
             }
         }
-    }
-
-    /// <summary>
-    /// Your Focus changes (FocusAction: a card's FocusPower or temporary Focus): FocusPower's amount, and every value of your orbs worked out again
-    /// through the pipeline that reads it (FocusPower.ModifyOrbValue, read from its code).
-    /// </summary>
-    private static void ChangeFocus(SimState state, int delta)
-    {
-        state.You.Focus += delta;
-        OrbValuesAgain(state, Who.You);
     }
 
     /// <summary>The orbs a random orb can be (OrbModel._validOrbs), each equally likely (Rng.NextItem).</summary>

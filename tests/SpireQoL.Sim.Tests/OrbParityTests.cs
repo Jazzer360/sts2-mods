@@ -73,7 +73,7 @@ public class OrbParityTests
                 1 => new OrbAction(OrbAction.Op.EvokeFront) { Times = random.Next(1, 3) },
                 2 => new OrbAction(OrbAction.Op.EvokeFront) { Times = 2, Keeps = true },
                 3 => new OrbAction(OrbAction.Op.EvokeAllTwice),
-                4 => new FocusAction(random.Next(-2, 3)),
+                4 => new ApplyPowerAction(PowerId.Focus, random.Next(-2, 3)) { To = ApplyPowerAction.Where.You },
                 _ => new OrbAction(OrbAction.Op.Slots) { Slots = random.Next(-1, 2) },
             });
         var outcome = body.Count == 0 ? SimEngine.Run(state) : SimEngine.Run(state, ScriptBuilder.Play(ScriptBuilder.Card("Orbs", SimCardType.Skill), target: Who.None, plays: 1, body.ToArray()));

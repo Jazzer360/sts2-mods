@@ -1673,8 +1673,8 @@ public static partial class SimEngine
         if (temporary is { } kept) KeepTemporary(state, target, kept, landed);
         // A power in the orbs' value pipeline (Focus: its ModifyOrbValue, read from its code) changed on a player: the game's orb values read it live
         // (OrbModel.PassiveVal through Hook.ModifyOrbValue), so that player's orbs are worked out again (decision #620: a temporary Focus landed, or
-        // given back as its turn ends).
-        if (powerModel?.Overrides(nameof(SimModel.ModifyOrbValue)) == true) OrbValuesAgain(state, target);
+        // given back as its turn ends; decision #631: plain Focus too).
+        OrbValuesFollow(state, target, powerModel);
         if (!had) NewInstanceTickSkip(state, target, power);
         // Gone, it's PowerCmd.Remove's: its AfterRemoved, told as it goes (the game tells Hook.AfterPowerAmountChanged's listeners first; no read
         // power's AfterRemoved changes what one of them reads: TRACKER, the power removals' order).

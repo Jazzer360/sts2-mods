@@ -562,19 +562,27 @@ public static partial class SimEngine
             if (model.Overrides(nameof(SimModel.AfterCurrentHpChanged))) model.AfterCurrentHpChanged(state, owner, creature, delta);
     }
 
-    /// <summary>A power's amount down by one, gone at 0 (PowerCmd.Decrement: PowerCmd.ModifyAmount, then PowerCmd.Remove once ShouldRemoveDueToAmount).</summary>
+    /// <summary>
+    /// A power's amount down by one, gone at 0 (PowerCmd.Decrement: PowerCmd.ModifyAmount, then PowerCmd.Remove once ShouldRemoveDueToAmount). One in
+    /// the orbs' value pipeline (Focus) moves its player's orbs' values with it (decision #631).
+    /// </summary>
     public static void DecrementPower(SimState state, int id, PowerId power)
     {
         var powers = PowersOf(state, id);
         if (!powers.Has(power)) return;
-        if (powers[power] > 1) SetPowers(state, id, powers.With(power, powers[power] - 1, powers.DataOf(power)));
+        if (powers[power] > 1)
+        {
+            SetPowers(state, id, powers.With(power, powers[power] - 1, powers.DataOf(power)));
+            OrbValuesFollow(state, id, SimModels.Get(power.Name));
+        }
         else RemovePower(state, id, power, amount: powers[power] - 1);
     }
 
     /// <summary>
     /// PowerCmd.Remove: the power off the creature (RemoveInternal), then its AfterRemoved told to it alone, its old owner the creature and
     /// <paramref name="amount"/> the amount it had as it went (its entry's, unless given: one PowerCmd.ModifyAmount left at 0 or below). Nothing for
-    /// one it doesn't have.
+    /// one it doesn't have. One in the orbs' value pipeline (Focus) gone moves its player's orbs' values back as it goes (decision #631: the game's
+    /// read it live), before its AfterRemoved.
     /// </summary>
     public static void RemovePower(SimState state, int id, PowerId power, int? amount = null)
     {
@@ -583,7 +591,9 @@ public static partial class SimEngine
         var had = amount ?? powers[power];
         var data = powers.DataOf(power);
         SetPowers(state, id, powers.Without(power));
-        TellRemoved(state, id, power, had, data);
+        var model = SimModels.Get(power.Name);
+        OrbValuesFollow(state, id, model);
+        if (model != null && model.Overrides(nameof(SimModel.AfterRemoved))) model.AfterRemoved(state, id, had, data);
     }
 
     /// <summary>

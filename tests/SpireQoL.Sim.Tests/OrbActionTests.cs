@@ -19,7 +19,7 @@ public class OrbActionTests
     {
         var after = Assert.Single(After(Defect(focus: 2), Play(Card("Zap", SimCardType.Skill), target: Who.None, plays: 1,
             new OrbAction(OrbAction.Op.Channel) { Orb = OrbKind.Lightning },
-            new FocusAction(Delta: 1),
+            new ApplyPowerAction(PowerId.Focus, Amount: 1) { To = ApplyPowerAction.Where.You },
             new OrbAction(OrbAction.Op.Channel) { Orb = OrbKind.Frost })));
         Assert.Equal(new[] { (6, 11), (5, 8) }, after.You.Orbs.Select(orb => (orb.Passive, orb.Evoke)));
         Assert.Equal(3, after.You.Focus);
