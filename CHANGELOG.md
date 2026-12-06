@@ -21,6 +21,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 #### Fixed
 - Intent Forecast: The Insatiable's Liquify is followed into the later turns, its Sandpit aimed at each player counting down there; a move step the forecast can't read whose power its later turns would follow leaves the turns after it at `?`, where they were shown without it.
+- Intent Forecast check: the damage it shows for an enemy's move as it lands is checked against what that attack dealt a turn later, where your turn didn't change it.
 - Intent Forecast check: a power only some outcomes of a roll give an enemy that changes its hits on a later turn (a Ritual), Vulnerable on you that only some outcomes add to, or a number of the enemy's own its later hits read that only some outcomes set, marks its later hits as counting only what's certain, so a difference from the game's intent there is reported as the roll's, not as a wrong forecast.
 - Predictions: an enemy your Thorns kills during its own attack still hears that attack end on the beta branch, as the game keeps its powers until its move ends (a Fossil Stalker's Suck gives it Strength for each hit that got through).
 - Predictions: the Test Subject's Respawn is followed in the enemies' turn from its own code: its new max HP, healed to it, Painful Stabs on its first return, Nemesis (and its Intangible) on its second with Adaptable and Painful Stabs gone; the Intent Forecast's later turns go on past it.

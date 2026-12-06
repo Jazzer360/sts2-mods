@@ -192,6 +192,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             Skip(SkipReason.ForecastNoResult);
             _frozenPending?.Job.Cancel();
         }
+        // The projection made a turn earlier, held to what its moves dealt in this window (decision #610).
+        CheckLandings(history, me, youDied);
         // The projection is held to the moves the game rolls for your new turn, which it does only once its side's BeforeSideTurnStart is over
         // (CombatManager.StartTurn: the players' phase Start, then each enemy's PrepareForNextTurn); that hook can take frames, so it's checked
         // on the first frame of your turn past it (MovesRolled), never against the moves the enemies just made.
@@ -226,6 +228,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// </summary>
     private void CheckProjection(CombatHistory history, Player me)
     {
+        _landingsHeld = null;
         // What came after the freeze, read to its end now if the enemy turn's frames didn't (an extra turn has none).
         HoldProjection(history, me, final: true);
         if (_projectedJob is not { } job || _projectedIds is not { } ids || Sts2State.Combat is not { } combat) return;
@@ -258,6 +261,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             return;
         }
         var targets = combat.PlayerCreatures.ToList();
+        _landingsHeld = new List<Landing>();
+        _landingsRead = false;
+        _aliveAtLanding = projected.Ids.Keys.Where(creature => creature.IsAlive).ToList();
         foreach (var (creature, id) in projected.Ids)
         {
             if (!creature.IsAlive || creature.Monster?.NextMove is not { } move || projected.Projection.Turns.Count == 0 || !projected.Projection.Turns[0].ContainsKey(id)) continue;
@@ -303,12 +309,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 Telemetry.Audits.Skipped(Telemetry.Audits.Intent, hits.Unknown is { } unknown ? SkipReason.ProjectionUnknown.With(unknown) : SkipReason.ProjectionNotProjected, name);
                 continue;
             }
-            var shown = new List<int>();
-            foreach (var attack in move.Intents.OfType<MegaCrit.Sts2.Core.MonsterMoves.Intents.AttackIntent>())
-            {
-                var single = attack.GetSingleDamage(targets, creature);
-                for (var hit = 0; hit < Math.Max(1, attack.Repeats); hit++) shown.Add(single);
-            }
+            var shown = IntentReading(creature, move, targets);
+            HoldLanding(creature, name, move.Id, moveId, gameMove, hits, shown);
             var matched = shown.SequenceEqual(predicted);
             // A roll before it changed what it counts (decision #308: another enemy's random pick, a random target): the projection counted only
             // what's certain, so the game's intent can differ in the outcome that changed it. Named, so a report says which it was.
@@ -323,6 +325,179 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 new[] { hits.Uncertain != null ? "intent-projection-roll" : "intent-projection", name, moveId }, details);
         }
     }
+
+    /// <summary>What an enemy's intent reads now: each hit's GetSingleDamage (the game's own damage math on the board now), as many as it repeats.</summary>
+    private static List<int> IntentReading(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature, MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine.MoveState move,
+        List<MegaCrit.Sts2.Core.Entities.Creatures.Creature> targets)
+    {
+        var shown = new List<int>();
+        foreach (var attack in move.Intents.OfType<MegaCrit.Sts2.Core.MonsterMoves.Intents.AttackIntent>())
+        {
+            var single = attack.GetSingleDamage(targets, creature);
+            for (var hit = 0; hit < Math.Max(1, attack.Repeats); hit++) shown.Add(single);
+        }
+        return shown;
+    }
+
+    /// <summary>
+    /// A projected move the game rolled, held to what it deals a turn later (decision #610): the hits the Intent Forecast showed as they land, its
+    /// intent as your turn's play began (null: not read yet) and the move it was then, and whether a roll before it left only what's certain counted.
+    /// </summary>
+    private sealed class Landing
+    {
+        public required MegaCrit.Sts2.Core.Entities.Creatures.Creature Creature { get; init; }
+        public required string Name { get; init; }
+        public required string GameMoveId { get; init; }
+        public required string MoveId { get; init; }
+        public required string GameMove { get; init; }
+        public required IReadOnlyList<int> Lands { get; init; }
+        public string? Uncertain { get; init; }
+        public List<int>? AtPlay { get; set; }
+        public int Turn { get; init; }
+    }
+
+    /// <summary>The projection's moves the game rolled as your turn started, until your turn ends (then read against their intents then).</summary>
+    private List<Landing>? _landingsHeld;
+    /// <summary>Their intents were read as your turn's play began (after your turn's start, which the projection follows).</summary>
+    private bool _landingsRead;
+    /// <summary>The projection's enemies alive as they were held: one that died on your turn changes what the others do, which a projection doesn't work out.</summary>
+    private List<MegaCrit.Sts2.Core.Entities.Creatures.Creature> _aliveAtLanding = new();
+    /// <summary>The ones your turn didn't change, checked in its window (that turn's forecast check's own).</summary>
+    private List<Landing>? _landingsDue;
+    /// <summary>Main only (no IntendedHpLoss): something could change the HP a hit takes as your turn ended, so a hit's damage before block can't be read back.</summary>
+    private bool _hpLossChanged;
+
+    private void HoldLanding(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature, string name, string gameMoveId, string moveId, string gameMove, ProjectedHits hits, List<int> shown)
+    {
+        if (hits.Lands is not { } lands)
+        {
+            if (shown.Count > 0) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedUnknown.With(hits.Unknown ?? "not projected"), name);
+            return;
+        }
+        // A move that deals you nothing, shown as nothing, holds nothing to check.
+        if (lands.Count == 0 && shown.Count == 0) return;
+        _landingsHeld?.Add(new Landing { Creature = creature, Name = name, GameMoveId = gameMoveId, MoveId = moveId, GameMove = gameMove, Lands = lands, Uncertain = hits.Uncertain, Turn = _frozenTurn + 1 });
+    }
+
+    /// <summary>The held moves' intents as your turn's play begins: your turn's start is the projection's own, your plays aren't.</summary>
+    private void ReadLandings()
+    {
+        if (_landingsRead || _landingsHeld is not { } held || Sts2State.Combat is not { } combat) return;
+        _landingsRead = true;
+        var targets = combat.PlayerCreatures.ToList();
+        foreach (var landing in held)
+            if (landing.Creature.IsAlive && landing.Creature.Monster?.NextMove is { } move && move.Id == landing.GameMoveId)
+                landing.AtPlay = IntentReading(landing.Creature, move, targets);
+    }
+
+    /// <summary>
+    /// Your turn ended (<paramref name="frozen"/>: its forecast frozen, so its window will be checked): the held moves whose intents read as they did as
+    /// your turn's play began are due in that window; one your turn changed is left out (a projection follows none of your plays), and every one when
+    /// an enemy died on your turn.
+    /// </summary>
+    private void LandingsAtTurnEnd(Player me, bool frozen)
+    {
+        var held = _landingsHeld;
+        (_landingsHeld, _landingsDue) = (null, null);
+        if (held is not { Count: > 0 }) return;
+        if (!frozen || Sts2State.Combat is not { } combat)
+        {
+            foreach (var landing in held) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedNoWindow, landing.Name);
+            return;
+        }
+        if (_aliveAtLanding.Any(creature => !creature.IsAlive))
+        {
+            foreach (var landing in held) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionEnemyDied, landing.Name);
+            return;
+        }
+        var targets = combat.PlayerCreatures.ToList();
+        var due = new List<Landing>();
+        foreach (var landing in held)
+        {
+            if (landing.AtPlay is { } atPlay && landing.Creature.Monster?.NextMove is { } move && move.Id == landing.GameMoveId
+                && IntentReading(landing.Creature, move, targets).SequenceEqual(atPlay)) due.Add(landing);
+            else Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedIntentChanged, landing.Name);
+        }
+        _landingsDue = due;
+        _hpLossChanged = BeforeBlockOf == null && HpLossChanged(me, combat);
+    }
+
+    /// <summary>
+    /// Each held move's hits on you in its turn's window (the forecast check's own: your turn's end and the enemy turn), each before your block, against
+    /// the hits the Intent Forecast showed as they land (decision #610). A mismatch is reported like the projection's others (intent-projection-landed,
+    /// or -roll where only what's certain was counted); what can't be held is counted by reason.
+    /// </summary>
+    private void CheckLandings(CombatHistory history, Player me, bool youDied)
+    {
+        var due = _landingsDue;
+        _landingsDue = null;
+        if (due is not { Count: > 0 }) return;
+        var (window, _, sawEnemy) = WindowFrom(history, _frozenAt);
+        SkipReason? all = youDied ? SkipReason.ProjectionLandedYouDied
+            : !sawEnemy ? SkipReason.ProjectionLandedExtraTurn
+            // Your turn's end's auto-plays (Stampede's, Simpleton's) aren't the projection's: it's past the turn its own picks were held to (decision #588).
+            : window.OfType<CardPlayStartedEntry>().Any() ? SkipReason.ProjectionLandedCardPlayed
+            : window.OfType<DamageReceivedEntry>().Any(hit => hit.Result.WasTargetKilled && hit.Receiver.Side == CombatSide.Enemy) ? SkipReason.ProjectionEnemyDied
+            : null;
+        if (all is { } reason)
+        {
+            foreach (var landing in due) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, reason, landing.Name);
+            return;
+        }
+        foreach (var landing in due)
+        {
+            var hits = window.OfType<DamageReceivedEntry>()
+                .Where(hit => hit.Dealer == landing.Creature && hit.Result.Props.HasFlag(MegaCrit.Sts2.Core.ValueProps.ValueProp.Move) && SideOf(hit) == CombatSide.Enemy).ToList();
+            if (hits.Any(hit => !hit.Receiver.IsPlayer))
+            {
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedRedirected, landing.Name);
+                continue;
+            }
+            var dealt = hits.Where(hit => hit.Receiver == me.Creature)
+                .Select(hit => LandedCheck.BeforeBlock(hit.Result.BlockedDamage, BeforeBlockOf?.Invoke(hit.Result), hit.Result.UnblockedDamage, hit.Result.OverkillDamage, _hpLossChanged)).ToList();
+            if (dealt.Any(amount => amount == null))
+            {
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedHpLossUnread, landing.Name);
+                continue;
+            }
+            var landed = dealt.Select(amount => amount!.Value).ToList();
+            var differs = LandedCheck.Differs(landing.Lands, landed);
+            var certainOnly = landing.Uncertain is { } why ? $"; only what's certain counted: {why}" : "";
+            var details = $"{landing.Name} {landing.GameMove}: shown as it lands [{string.Join(", ", landing.Lands)}] as turn {landing.Turn} started, " +
+                          $"it dealt [{string.Join(", ", landed)}] before your block{(differs != null ? $" ({differs})" : "")}{certainOnly}";
+            ModEntry.Log.Detail($"[audit] [intent] projection as it lands: {details}{(differs == null ? ", matched" : "")}");
+            Telemetry.Audits.Done(Telemetry.Audits.Intent, differs == null, landing.Name);
+            if (differs == null) continue;
+            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("intent", landing.Uncertain != null
+                    ? $"Intent forecast counted only what's certain and its attack dealt otherwise: {landing.Name}"
+                    : $"Intent forecast's damage as it lands differs from what its attack dealt: {landing.Name}",
+                new[] { landing.Uncertain != null ? "intent-projection-landed-roll" : "intent-projection-landed", landing.Name, landing.MoveId }, details);
+        }
+    }
+
+    /// <summary>A hit's damage before block on beta: what the block took and the HP it meant to take after it (IntendedHpLoss: before ModifyHpLost).</summary>
+    [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int IntendedHpLossOf(MegaCrit.Sts2.Core.Entities.Creatures.DamageResult result) => result.IntendedHpLoss;
+
+    private static readonly Func<MegaCrit.Sts2.Core.Entities.Creatures.DamageResult, int>? BeforeBlockOf =
+        BetaOnly.Gate<Func<MegaCrit.Sts2.Core.Entities.Creatures.DamageResult, int>>(IntendedHpLossOf);
+
+    private static readonly Dictionary<Type, bool> ChangesHpLost = new();
+
+    /// <summary>Something in the fight could change the HP a hit takes (a ModifyHpLost hook of its own: Tungsten Rod, Intangible, Buffer, an enemy's Hardened Shell).</summary>
+    private static bool HpLossChanged(Player me, CombatState combat)
+    {
+        foreach (var listener in me.RunState.IterateHookListeners(combat))
+        {
+            var type = listener.GetType();
+            if (!ChangesHpLost.TryGetValue(type, out var changes))
+                ChangesHpLost[type] = changes = type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                    .Any(method => method.Name.StartsWith("ModifyHpLost", StringComparison.Ordinal) && method.DeclaringType != typeof(MegaCrit.Sts2.Core.Models.AbstractModel));
+            if (changes) return true;
+        }
+        return false;
+    }
+
     private int _frozenAt;
     private int _frozenTurn;
     /// <summary>How many of the projection's enemies were alive as it was frozen.</summary>
@@ -596,6 +771,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         {
             Summarize();
             Unfreeze(cancel: true);
+            (_landingsHeld, _landingsDue) = (null, null);
             StopWatchingBonuses();
             _wasPlayerTurn = false;
             _history = null;
@@ -608,6 +784,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             Summarize();
             _history = history;
             Unfreeze(cancel: true);
+            (_landingsHeld, _landingsDue) = (null, null);
         }
 
         var playerTurn = Sts2State.IsPlayerTurn;
@@ -624,6 +801,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 CheckProjection(history, me);
                 DropProjection();
             }
+            // The projection's moves the game rolled, as your turn's play begins: your plays from here on aren't the projection's (decision #610).
+            if (me.PlayerCombatState is { Phase: PlayerTurnPhase.Play }) ReadLandings();
             // Your next turn's start is over once its play phase starts (CombatManager.RunAutoPrePlayPhase, after AfterSideTurnStart): its bonuses paid.
             if (_bonusDue != null && me.PlayerCombatState is { Phase: PlayerTurnPhase.Play }) CheckBonuses();
             _last = TurnEndModel.Compute();
@@ -634,6 +813,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         {
             // The board changed on your turn's last frame and its forecast had no result yet (decision #104): nothing to hold.
             Skip(SkipReason.ForecastOnItsWay, _lastTurn);
+            LandingsAtTurnEnd(me, frozen: false);
         }
         else if (_wasPlayerTurn && _last != null)
         {
@@ -658,6 +838,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (_frozen?.Job is { } frozenJob) frozenJob.Pinned = true;
             _frozenAt = _lastHistoryCount;
             _frozenTurn = _lastTurn;
+            // The projection made a turn earlier, held to this turn's window where your turn didn't change it (decision #610).
+            LandingsAtTurnEnd(me, frozen: HasFrozen);
             WatchBonuses(me);
             // The Intent Forecast's projection from the same board (decision #304), checked as your next turn starts.
             // Its start is read here, on the game's thread; the search runs on a worker through the enemy turn (decision #107).
@@ -695,6 +877,26 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
 
     /// <summary>The side whose turn an entry happened on (CombatHistoryEntry.CurrentSide is private).</summary>
     private static CombatSide SideOf(CombatHistoryEntry entry) => Sts2State.Private(entry, "CurrentSide", CombatSide.Player);
+
+    /// <summary>
+    /// The frozen turn's window: your end of turn (player side), then the enemy turn, stopping at your next turn; its end of turn on its own, and
+    /// whether an enemy turn came at all.
+    /// </summary>
+    private static (List<CombatHistoryEntry> Window, List<CombatHistoryEntry> EndOfTurn, bool SawEnemy) WindowFrom(CombatHistory history, int from)
+    {
+        var window = new List<CombatHistoryEntry>();
+        var endOfTurn = new List<CombatHistoryEntry>();
+        var sawEnemy = false;
+        foreach (var entry in history.Entries.Skip(from))
+        {
+            var side = SideOf(entry);
+            if (side == CombatSide.Enemy) sawEnemy = true;
+            else if (sawEnemy) break;
+            window.Add(entry);
+            if (!sawEnemy) endOfTurn.Add(entry);
+        }
+        return (window, endOfTurn, sawEnemy);
+    }
 
     /// <summary>
     /// Each simulated teammate's HP lost this round against the forecast's range (worst branch to best),
@@ -757,18 +959,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             job.Pinned = false;
             job.Cancel();
         }
-        // Your end of turn (player side), then the enemy turn; stop at your next turn.
-        var window = new List<CombatHistoryEntry>();
-        var endOfTurn = new List<CombatHistoryEntry>();
-        var sawEnemy = false;
-        foreach (var entry in history.Entries.Skip(from))
-        {
-            var side = SideOf(entry);
-            if (side == CombatSide.Enemy) sawEnemy = true;
-            else if (sawEnemy) break;
-            window.Add(entry);
-            if (!sawEnemy) endOfTurn.Add(entry);
-        }
+        var (window, endOfTurn, sawEnemy) = WindowFrom(history, from);
 
         // A teammate's end-of-turn pick from their hand (Stampede, Simpleton) is predicted from their hand (decision #25: the check uses
         // it), a branch per card it can be; one whose hand couldn't be read into the forecast (no auto-play hand built) isn't, so what it
