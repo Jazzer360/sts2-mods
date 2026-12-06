@@ -411,6 +411,11 @@ public static partial class SimEngine
         var rollable = take.Way == HandTakeWay.Random && take.PickedFrom != null && take.EventIfNot == null && take.Leaves && count >= 1
             && cardEvent is CardEvent.Discarded or CardEvent.Exhausted;
         var rolled = rollable && take.Filter == null ? WithChanges(take.PickedFrom!, state.PlayHandChanges) : null;
+        // The play's read of the hand no longer holds it (a card made or drawn into it outside this card play): the cards an end-of-turn pick takes from,
+        // where they're every card in it (decision #616). An exhaust only: a card discarded joins your discard pile as its profile, which these don't make whole.
+        if (rolled != null && cardEvent == CardEvent.Exhausted && !HandHeld(state, owner, rolled, Math.Max(0, player.HandCount - player.PlayingFromHand))
+            && ListedHand(state, owner, Math.Max(0, player.HandCount - player.PlayingFromHand)) is { } listed)
+            rolled = listed;
         if (rollable && (rolled != null ? !HandHeld(state, owner, rolled, Math.Max(0, player.HandCount - player.PlayingFromHand)) : filtered == null))
         {
             var unrolled = take with { PickedFrom = null };
@@ -508,6 +513,36 @@ public static partial class SimEngine
     /// </summary>
     private static bool HandHeld(SimState state, int owner, IReadOnlyList<SimDrawGroup> groups, int inHand) =>
         groups.Count > 0 && DrawsFromPile(state, owner) && inHand == groups.Sum(group => group.Count) && state.Player(owner)!.UnplayableHand is not { Count: > 0 };
+
+    /// <summary>
+    /// The hand by profile from the cards an end-of-turn pick takes from (decision #616), where the play's read of the hand (TakeFromHandAction.PickedFrom
+    /// with its changes) no longer holds it: a card made or drawn into it earlier in the simulation, outside this card play. Each card of SimPlayer.AutoHand
+    /// as a profile of its own (its type and Ethereal, its act when exhausted by its id in your hand, the card itself for the lists: SimDrawCard.Auto), the
+    /// copies alike one group. Null unless those cards are every card in <paramref name="owner"/>'s hand (<paramref name="inHand"/> of them, no Unplayable
+    /// card listed, none it may have lost: SimPlayer.HandListsStale, no pick left unknown) and nothing else the hand follows card by card needs a card they
+    /// can't name (a card acting as the turn ends, one Ethereal only through a keyword pass, a copy whose own hooks act there).
+    /// </summary>
+    private static IReadOnlyList<SimDrawGroup>? ListedHand(SimState state, int owner, int inHand)
+    {
+        if (state.AutoPlaysUnknown || state.Player(owner) is not { AutoHand: { } hand, HandListsStale: false } player || hand.Count != inHand || inHand == 0) return null;
+        if (player.UnplayableHand is { Count: > 0 } || player.TurnEndCards.Count > 0 || player.KeywordFading.Count > 0 || player.Copies?.Any(copy => copy.Pile == SimCopyPile.Hand) == true) return null;
+        if (player.ExhaustingInHand.Any(exhausting => hand.TrueForAll(card => card.Id != exhausting.HandCard))) return null;
+        if (hand.Count(card => card.Card?.Ethereal == true) != player.Fading) return null;
+        var groups = new List<SimDrawGroup>();
+        foreach (var card in hand)
+        {
+            if (card.Card is not { Type: not SimCardType.None } facts) return null;
+            var exhausting = player.ExhaustingInHand.Find(entry => entry.HandCard == card.Id);
+            var profile = new SimDrawCard($"listed:{card.Key}{(exhausting == null ? "" : $"/{exhausting.Energy}/{exhausting.Times}")}")
+            {
+                Type = facts.Type, Fading = facts.Ethereal, Pickable = true, Auto = card, Exhausting = exhausting,
+            };
+            var at = groups.FindIndex(group => group.Card.Key == profile.Key);
+            if (at >= 0) groups[at] = groups[at] with { Count = groups[at].Count + 1 };
+            else groups.Add(new SimDrawGroup(profile, Count: 1));
+        }
+        return groups;
+    }
 
     /// <summary>
     /// <paramref name="left"/> random cards of the hand to discard or exhaust (a roll: True Grit's CombatCardSelection.NextItem of your hand, decision #445),
