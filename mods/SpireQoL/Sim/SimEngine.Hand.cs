@@ -22,6 +22,7 @@ public static partial class SimEngine
         emptied.TurnEndCards = new();
         if (emptied.AutoHand is { Count: > 0 }) emptied.AutoHand = new();
         if (emptied.UnplayableHand is { Count: > 0 }) emptied.UnplayableHand = new();
+        emptied.HandListsStale = false;
         HandCopiesGo(emptied, SimCopyPile.Exhaust);
         IEnumerable<SimState> exhausted = new[] { state };
         for (var i = 0; i < cards; i++)
@@ -40,12 +41,12 @@ public static partial class SimEngine
     /// <summary>
     /// Every card in a player's hand as an exhaust's card (decision #614), where the hands an end-of-turn pick takes from hold them all (SimPlayer.AutoHand and
     /// UnplayableHand: the cards read at the board, and the drawn and made cards a read profile names, decisions #591 and #606; <paramref name="cards"/> of them,
-    /// none in play, nothing joining that they don't follow): each card as what the simulation follows of it (SimCard.Picked: its type and Ethereal, its class
-    /// and anything else a test asks unknown). Null where a card can't be named.
+    /// none in play, nothing joining that they don't follow, no card gone that they may still hold: SimPlayer.HandListsStale, decision #615): each card as what
+    /// the simulation follows of it (SimCard.Picked: its type and Ethereal, its class and anything else a test asks unknown). Null where a card can't be named.
     /// </summary>
     private static IReadOnlyList<SimCard>? KnownHand(SimState state, SimPlayer simPlayer, int cards)
     {
-        if (state.AutoPlaysUnknown || simPlayer.AutoHand is not { } playable || simPlayer.PlayingFromHand > 0) return null;
+        if (state.AutoPlaysUnknown || simPlayer.AutoHand is not { } playable || simPlayer.PlayingFromHand > 0 || simPlayer.HandListsStale) return null;
         var unplayable = simPlayer.UnplayableHand ?? (IReadOnlyList<SimHandCard>)Array.Empty<SimHandCard>();
         if (playable.Count + unplayable.Count != cards) return null;
         var known = new List<SimCard>(cards);
@@ -65,9 +66,16 @@ public static partial class SimEngine
     /// turn ends (Howl from Beyond: a copy there whose own hook plays it, SimDrawCard.PlaysItself, decision #553) that can be upgraded. I Am Invincible's block on top of the draw pile is read at the
     /// board, so an upgrade of that pile with it there is unknown.
     /// </summary>
-    internal static void UpgradeCards(SimState state, int player, UpgradedPiles piles, string source, bool random = false)
+    internal static void UpgradeCards(SimState state, int player, UpgradedPiles piles, string source, bool random = false, bool picked = false)
     {
         if (state.Player(player) is not { } simPlayer) return;
+        // A card of your hand you pick (decision #615): an end-of-turn pick among the hand's lists one of whose cards could be it isn't known.
+        if (picked)
+        {
+            if (simPlayer.AutoHand?.Any(card => card.Card?.Upgradable != false) == true || simPlayer.UnplayableHand?.Any(card => card.Card?.Upgradable != false) == true)
+                state.AutoPlaysUnknown = true;
+            return;
+        }
         if (piles.HasFlag(UpgradedPiles.Hand)) UpgradeInHand(state, player, source, every: !random);
         if ((piles & (UpgradedPiles.Draw | UpgradedPiles.Discard)) != 0)
         {
@@ -243,6 +251,12 @@ public static partial class SimEngine
         return cost;
     }
 
+    /// <summary>Why Mummified Hand's pick is unknown where the Unplayable cards it picks among may hold one that left your hand (SimPlayer.HandListsStale).</summary>
+    internal const string StaleHandPick = "Mummified Hand picks among your Unplayable cards, and one may have left your hand by a pick of yours";
+
+    /// <summary>Why Mummified Hand's pick is unknown where your hand holds a card the cards it picks among don't (an Unplayable card joined it with Simpleton).</summary>
+    internal const string UnlistedHandPick = "Mummified Hand picks among your whole hand, and a card joined it whose cost isn't followed";
+
     /// <summary>
     /// CardModel.SetToFreeThisTurn on the game's random pick among the cards in <paramref name="player"/>'s hand that cost energy or stars
     /// (CostsEnergyOrStars: an X cost doesn't), each at its live cost (HandCost) and live star cost (HandStarCost), as Mummified Hand picks
@@ -263,6 +277,19 @@ public static partial class SimEngine
         // The game picks among your whole hand (PileType.Hand's cards): its Unplayable cards too (UnplayableHand), whose being free changes nothing a
         // simulation reads, but takes the pick from the others.
         var unplayable = state.Player(player)!.UnplayableHand;
+        // The Unplayable cards it picks among may hold one that has left your hand (decision #615: a take of yours not followed card by card).
+        if (unplayable is { Count: > 0 } && state.Player(player)!.HandListsStale)
+        {
+            state.Unmodelled ??= StaleHandPick;
+            return new[] { state };
+        }
+        // A card in your hand neither list holds (an Unplayable card drawn or made with Simpleton: its profile keeps no costs) could be the pick (decision #615).
+        var holder = state.Player(player)!;
+        if (hand.Count(card => card.Id != played) + (unplayable?.Count(card => card.Id != played) ?? 0) < holder.HandCount - holder.PlayingFromHand)
+        {
+            state.Unmodelled ??= UnlistedHandPick;
+            return new[] { state };
+        }
         List<SimHandCard>? split = null;
         foreach (var card in unplayable == null ? hand : hand.Concat(unplayable))
         {

@@ -1160,6 +1160,13 @@ public sealed class SimPlayer
     /// </summary>
     public List<SimHandCard>? UnplayableHand;
     /// <summary>
+    /// The hand's lists (AutoHand, UnplayableHand) may hold a card that has left your hand (decision #615): a take of yours the simulation doesn't follow card
+    /// by card (SimEngine.RunLeaveHand) or a card that left as what its profile follows of it (SimEngine.LeaveHandAs) could have been a card they hold that
+    /// no pick takes (Stampede's non-Attacks, an Unplayable card). The picks still take from them as before; what reads them as every card in your hand
+    /// (SimEngine.KnownHand, Mummified Hand's pick among your Unplayable cards) doesn't. False again once the lists are set anew (the whole hand gone).
+    /// </summary>
+    public bool HandListsStale;
+    /// <summary>
     /// What the board read for its cards' auto-plays of cards in their piles (decision #360: The Fool, Cho Chorus, Uproar, Beat Down, Eidolon, Knife Trap),
     /// and where such an auto-play under way is; null with none (one reference, so a copy of every other player's state stays its size).
     /// </summary>
@@ -1252,6 +1259,8 @@ public sealed class SimPlayer
             key.Add(UnplayableHand.Count);
             foreach (var cardKey in UnplayableHand.Select(handCard => handCard.Key).OrderBy(cardKey => cardKey.Digest)) key.Add(cardKey.GetHashCode());
         }
+        // Only where set, so a key without it is as it was.
+        if (HandListsStale) key.Add(-615);
         Powers.Hash(ref key); Relics.Hash(ref key); Turn.Hash(ref key); Fight.Hash(ref key); Fields.Hash(ref key); OstyPowers.Hash(ref key); WuppyPowers.Hash(ref key);
         key.Add(Orbs.Count);
         foreach (var orb in Orbs) orb.Hash(ref key);
@@ -2357,6 +2366,7 @@ public sealed class SimState
             player.Cards = CardSet.Empty;
             player.Stampede = player.Simpleton = 0;
             player.AutoHand = player.UnplayableHand = null;
+            player.HandListsStale = false;
             player.PileAutoPlays = null;
         }
         return shown;

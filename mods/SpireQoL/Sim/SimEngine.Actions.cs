@@ -468,6 +468,9 @@ public static partial class SimEngine
                 }
             if (wholeHand) state.TakeMatching = ZeroedMatching(state.TakeMatching);
         }
+        // Cards transformed where they are (Compact's): the hand's lists (AutoHand, UnplayableHand) don't follow what they become, so a pick among them
+        // isn't known (decision #615).
+        if (!take.Leaves && count > 0 && ListedCount(player) > 0) state.AutoPlaysUnknown = true;
         state.PlayTaken = count;
         // Cards discarded from the hand go to the discard pile (decision #442); a pick's ways put their own cards there (PickedGo).
         // Every card of the hand taken, where they're read (decision #445): each card's event tells its card.
@@ -919,6 +922,9 @@ public static partial class SimEngine
             else held = false;
         }
         else if (card.Pickable && player.AutoHand != null) held = false;
+        // A card no pick takes, known by its profile alone (no Auto: Stampede's non-Attacks): the lists may hold it as a card read at the board, which this
+        // one may be (decision #615), so they no longer hold just the cards in your hand.
+        else if (ListedCount(player) > PickFollowed(player)) player.HandListsStale = true;
         if (!held) state.Unmodelled ??= UnheldHandPick;
     }
 
@@ -1007,6 +1013,13 @@ public static partial class SimEngine
         }
     }
 
+    /// <summary>The cards of a player's hand lists (AutoHand, UnplayableHand) an end-of-turn pick takes: every playable one with Simpleton or a hand auto-play, else its Attacks (Stampede's).</summary>
+    private static int PickFollowed(SimPlayer player) =>
+        player.AutoHand == null ? 0 : player.Simpleton > 0 || player.PileAutoPlays?.FromHand == true ? player.AutoHand.Count : player.AutoHand.Count(handCard => handCard.IsAttack);
+
+    /// <summary>The cards a player's hand lists hold (AutoHand and UnplayableHand).</summary>
+    private static int ListedCount(SimPlayer player) => (player.AutoHand?.Count ?? 0) + (player.UnplayableHand?.Count ?? 0);
+
     /// <summary>
     /// Cards leaving the playing player's hand mid-play (what it discards and exhausts from there): the hand is that much smaller from
     /// now, so a draw after it has their room and what reads the hand at the end of the turn counts what's left (Cloak Clasp, Regret).
@@ -1025,13 +1038,18 @@ public static partial class SimEngine
             // The cards it takes are the ones that change nothing the simulation follows (decision #167: a choice inside the play is
             // your later decision): there are enough of them unless the cards it follows in your hand (acting at the end of your turn,
             // acting when exhausted, Ethereal, what Stampede or Simpleton could pick) may be all that's left to take.
-            var picks = player.AutoHand == null ? 0 : player.Simpleton > 0 || player.PileAutoPlays?.FromHand == true ? player.AutoHand.Count : player.AutoHand.Count(handCard => handCard.IsAttack);
+            var picks = PickFollowed(player);
             var followed = player.TurnEndCards.Count + player.ExhaustingInHand.Count + player.Fading + picks + HandCopies(player);
             // A pick followed card by card (decision #437: OntoTopOptions) takes what it takes itself.
-            if (!picked && inHand - followed < Math.Min(leave.Count, inHand))
+            if (picked) return;
+            if (inHand - followed < Math.Min(leave.Count, inHand))
                 state.Unmodelled ??= "it takes cards from your hand, and the cards the simulation follows there may be all it can take";
+            // The cards it took may be ones the hand's lists hold that no pick takes (Stampede's non-Attacks, an Unplayable card: decision #615): which isn't
+            // known, so the lists no longer hold just the cards in your hand.
+            if (Math.Min(leave.Count, inHand) > 0 && ListedCount(player) > picks) player.HandListsStale = true;
             return;
         }
+        player.HandListsStale = false;
         player.TurnEndCards = new();
         player.Fading = 0;
         player.KeywordFading = Array.Empty<SimCard>();

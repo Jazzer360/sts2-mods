@@ -168,6 +168,8 @@ public class RolledHandCostTests
         var state = Board();
         state.You.Relics = state.You.Relics.With(RelicId.MummifiedHand, amount: 0, data: 0);
         state.You.AutoHand = Enumerable.Range(0, count).Select(index => Strike(id: 11 + index, cost: 2, damage: 1 << index)).ToList();
+        // The hand is the cards listed (Mummified Hand picks among your whole hand: decision #615).
+        state.You.HandCount = count;
         var outcome = SimEngine.Run(state, Snecko(SimCardType.Power));
         Assert.False(outcome.AnyUnmodelled);
         var expected = BruteForceMummifiedThenCheapest(count);
@@ -182,7 +184,7 @@ public class RolledHandCostTests
     public void MoreRolledCardsThanMummifiedHandsSplitFollowsAreUnknown()
     {
         var state = Board();
-        state.You.HandCount = 8;
+        state.You.HandCount = 7;
         state.You.Relics = state.You.Relics.With(RelicId.MummifiedHand, amount: 0, data: 0);
         state.You.AutoHand = Enumerable.Range(0, 7).Select(index => Strike(id: 11 + index, cost: 2, damage: index + 1)).ToList();
         var outcome = SimEngine.Run(state, Snecko(SimCardType.Power));

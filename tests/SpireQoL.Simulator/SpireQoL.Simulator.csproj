@@ -20,6 +20,8 @@
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\JoinedCheck.cs" LinkBase="Diagnostics" />
     <!-- The intent check's projection held to what its move dealt (decision #610): pure C#, so its rule can be tested outside the game. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\LandedCheck.cs" LinkBase="Diagnostics" />
+    <!-- The hand check (decision #615): the simulation's hand lists held to the game's hand, pure C#, so its rule can be tested outside the game. -->
+    <Compile Include="..\..\mods\SpireQoL\Diagnostics\HandCheck.cs" LinkBase="Diagnostics" />
     <InternalsVisibleTo Include="SpireQoL.Sim.Tests" />
     <!-- The profiling tool (tools/SimProfile) runs the simulator as the tests do. -->
     <InternalsVisibleTo Include="SimProfile" />

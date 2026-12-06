@@ -61,7 +61,7 @@ public static partial class SimAdapter
         ["ForgeCmd.Forge"] = "the Sovereign Blade it makes when you have none (the first play's)",
         ["CardCmd.Exhaust"] = "TakeFromHandAction(Exhausted), after ExhaustFromHandAction",
         ["CardCmd.Discard"] = "TakeFromHandAction(Discarded), or the cards it looked at on your draw pile",
-        ["CardCmd.Upgrade"] = "UpgradeCardsAction of your cards in the piles it goes over (an upgrade of a card the play makes, of a pick, or in an auto-play's callback: no action, UpgradeTargetOf)",
+        ["CardCmd.Upgrade"] = "UpgradeCardsAction of your cards in the piles it goes over, or of a pick from your hand (decision #615: Picked); an upgrade of a card the play makes, of another pick, or in an auto-play's callback: no action (UpgradeTargetOf)",
         ["CardCmd.ApplyKeyword"] = "EtherealInHandAction for a picked card made Ethereal; Retain, Sly, Exhaust or Innate given to a pick or a drawn card: no action (KeywordGivenOf)",
         ["CardCmd.ApplySingleTurnSly"] = "no action: Sly for the turn on a picked card (KeywordGivenOf)",
         ["CardCmd.ApplySingleTurnRetain"] = "no action: Retain for the turn on a picked or drawn card (KeywordGivenOf)",
@@ -572,6 +572,10 @@ public static partial class SimAdapter
                 return command.Command.GenericArguments is [var enchantment] && EnchantmentActsOnlyOnItsPlay(enchantment)
                     ? none : (Unknown(play, $"an enchantment given to a card it makes that acts outside its card's play ({string.Join(", ", command.Command.GenericArguments)}): not followed"), null);
             case ("CardCmd", "Upgrade"):
+                // A card of your hand you pick (decision #615): the hand's lists one of whose cards it could be. Its test that the pick found a card is the action's own.
+                if (UpgradeTargetOf(command, play.Program) is { Target: UpgradeTarget.Picked, Piles: UpgradedPiles.Hand })
+                    return (new List<SimAction> { new UpgradeCardsAction(UpgradedPiles.Hand, play.Name) { Picked = true } },
+                        Without(found.Condition, literal => literal.Test.Parts().Any(part => part is ResultValue { Command: var picked } && picked.StartsWith("CardSelectCmd.", StringComparison.Ordinal))));
                 if (UpgradeTargetOf(command, play.Program) is not { Target: UpgradeTarget.Piles, Piles: var piles }) return none;
                 // A card's upgrade of the piles of the teammate it's aimed at: their piles aren't simulated.
                 if (play.Card != null && UpgradesTargetsPiles(command, play.Program)) return (Unknown(play, "CardCmd.Upgrade of a teammate's cards: not followed"), null);
@@ -734,7 +738,8 @@ public static partial class SimAdapter
         /// made card by its class, type and tags (CardEventAction.Card), none of which an upgrade changes; its numbers are read when it's played.
         /// </summary>
         MadeCard,
-        /// <summary>A card you pick (CardSelectCmd's result): a card, never a particular one (decision #188), so nothing that depends on which.</summary>
+        /// <summary>A card you pick (CardSelectCmd's result): a card, never a particular one (decision #188), so nothing that depends on which; one from your hand
+        /// (UpgradedPiles.Hand) leaves an end-of-turn pick among the hand's lists unknown (decision #615: UpgradeCardsAction.Picked).</summary>
         Picked,
         /// <summary>The card an auto-play from your draw pile plays, upgraded first in its callback (The Devil+): AutoPlayFromDrawAction.Upgrade.</summary>
         AutoPlayed,
@@ -783,7 +788,9 @@ public static partial class SimAdapter
         if (UpgradedByAutoPlay(command, program) != null) return (UpgradeTarget.AutoPlayed, UpgradedPiles.None);
         if (UpgradedValue(command, program) is not { } upgraded) return null;
         var parts = upgraded.Parts().ToList();
-        if (parts.Any(part => part is ResultValue { Command: var picked } && picked.StartsWith("CardSelectCmd.", StringComparison.Ordinal))) return (UpgradeTarget.Picked, UpgradedPiles.None);
+        // A pick from your hand (CardSelectCmd.FromHand*: Armaments'): its pile, for what the hand's lists hold (decision #615).
+        if (parts.Any(part => part is ResultValue { Command: var picked } && picked.StartsWith("CardSelectCmd.", StringComparison.Ordinal)))
+            return (UpgradeTarget.Picked, parts.Any(part => part is ResultValue { Command: var fromHand } && fromHand.StartsWith("CardSelectCmd.FromHand", StringComparison.Ordinal)) ? UpgradedPiles.Hand : UpgradedPiles.None);
         // A card the play makes, before the piles: a count its maker is given can read one (Stoke's cards for the hand it exhausted).
         if (MakesCards(parts)) return (UpgradeTarget.MadeCard, UpgradedPiles.None);
         var piles = UpgradedPiles.None;

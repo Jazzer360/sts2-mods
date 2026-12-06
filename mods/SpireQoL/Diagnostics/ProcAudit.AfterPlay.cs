@@ -277,7 +277,7 @@ public sealed partial class ProcAudit
 
     /// <summary>
     /// What differs between a predicted state and the one the game left ('<paramref name="what"/>': "after play", "after potion"), each a line: the enemies' HP,
-    /// block, poison, Flutter, stun and intent, your block, HP and max HP, hand, draws, energy, the powers the simulator keeps as numbers, Osty, your orbs, and each
+    /// block, poison, Flutter, stun and intent, your block, HP and max HP, hand (its size, and the cards its end-of-turn picks are among: HandCheck), draws, energy, the powers the simulator keeps as numbers, Osty, your orbs, and each
     /// living teammate's block, HP, energy and orbs.
     /// </summary>
     internal static List<string> StateDifferences(SimState pred, SimState after, IReadOnlyDictionary<Creature, int> ids, IReadOnlyDictionary<Creature, int> afterIds,
@@ -330,6 +330,8 @@ public sealed partial class ProcAudit
         // A card you may have skipped taking (decision #408: Colorless Potion's pick) is counted in: the hand holds up to that many fewer.
         if (simPlayer.HandCount < player.HandCount && simPlayer.HandCount >= player.HandCount - player.MaybeSkipped) { }
         else Cmp("cards in hand", player.HandCount, simPlayer.HandCount);
+        // The cards the simulation holds for your hand's end-of-turn picks against the game's hand (decision #615: HandCheck).
+        differences.AddRange(HandCheck.Differences(pred, after, what));
         if (drawn is { } drawnCount) Cmp("cards drawn", player.Drawn - startP.Drawn, drawnCount);
         // Energy (decision #117): what the play spends and gives back, the card's own included (Pael's Tears reads it).
         Cmp("your energy", player.Energy, simPlayer.Energy);

@@ -239,15 +239,21 @@ public static class SimReaders
 
     /// <summary>
     /// What the cost passes test of a card (SimCostedCard, decision #334): its class name, type, tags (decision #491: Phantom Blades' keyword pass on
-    /// Shivs), Ethereal and affliction; nothing else, so copies that cost alike stay one hand card.
+    /// Shivs), Ethereal and affliction; and whether it's upgraded and can be (decision #615: what an upgrade in hand picks among, and the hand check's
+    /// upgrade); nothing else, so copies that cost alike stay one hand card.
     /// </summary>
     public static SimCard CostedFacts(CardModel card) => new(card.GetType().Name, TypeOf(card))
     {
+        Upgraded = ReadOrFalse(() => card.IsUpgraded),
+        Upgradable = ReadOrFalse(() => card.IsUpgradable),
         Tags = TagsOf(card).ToHashSet(),
         Ethereal = card.Keywords.Contains(CardKeyword.Ethereal),
         Affliction = card.Affliction == null ? SimAffliction.None
             : Enum.TryParse<SimAffliction>(card.Affliction.GetType().Name, out var simAffliction) ? simAffliction : SimAffliction.Other,
     };
+
+    /// <summary>A flag of a card read, false where the read throws.</summary>
+    private static bool ReadOrFalse(Func<bool> read) { try { return read(); } catch { return false; } }
 
     /// <summary>The card as models see it: its class name, type, tags, values, and flags.</summary>
     public static SimCard Card(CardModel card, int energy)

@@ -843,6 +843,11 @@ public sealed record UpgradeCardsAction(UpgradedPiles Piles, string Source) : Si
 {
     /// <summary>Random cards of those piles (a roll: Drain Power's), not every one: which ones isn't known, so an upgrade read at the board for every card isn't followed (decision #363).</summary>
     public bool Random { get; init; }
+    /// <summary>
+    /// A card of the hand you pick (CardSelectCmd.FromHand's result: Armaments'): which one is yours to choose (decision #188), so a pick among the hand's
+    /// lists (AutoHand, UnplayableHand) that one of them could be isn't known (decision #615). Nothing else of the hand changes.
+    /// </summary>
+    public bool Picked { get; init; }
 }
 
 /// <summary>
