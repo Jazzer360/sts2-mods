@@ -323,4 +323,50 @@ public class MoveAddsTests
         Assert.Equal(2, eye.Fields["Monster.EyeWithTeeth.Wait"]);
         Assert.Equal("UNSET_MOVE", eye.NextMoveId);
     }
+
+    /// <summary>An eye of a range of 5 to 7 (SimSpawn.RangeHp, decision #597), the board leaving <paramref name="free"/> free.</summary>
+    private static SimSpawn EyeOfRange(params int[] free) => Eye(free) with { RangeHp = new[] { 5, 6, 7 } };
+
+    private static SimEnemy BoardEye(int id, int maxHp) => new() { Id = id, Name = "Eye with Teeth", Monster = "EyeWithTeeth", Hp = maxHp, MaxHp = maxHp };
+
+    private static SimEnemy FogmogAdding(SimSpawn spawn, int adds) =>
+        new() { Id = 0, Name = "Fogmog", Monster = "Fogmog", Hp = 70, MaxHp = 70, Move = Enumerable.Range(0, adds).Select(_ => (SimAction)new MoveSpawnAction(spawn)).ToArray() };
+
+    [Fact]
+    public void ASecondOfAMonsterInATurnWhereOneHpWasFreeJoinsWithItsHpARoll()
+    {
+        // Decision #597: the board's eyes have 5 and 7, so 6 is the one value free. The first eye takes it, exactly; the second finds none free and rolls
+        // over the whole range (Creature.SetUniqueMonsterHpValue: Rng.NextInt), so its HP is a roll, where it was 6 again.
+        var branch = Assert.Single(SimEngine.Run(Fight(FogmogAdding(EyeOfRange(6), adds: 2), BoardEye(id: 1, maxHp: 5), BoardEye(id: 2, maxHp: 7))).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal((6, 6, false), (branch.Enemy(id: 3)!.Hp, branch.Enemy(id: 3)!.MaxHp, branch.Enemy(id: 3)!.HpRolled));
+        Assert.True(branch.Enemy(id: 4)!.HpRolled);
+        // A third: the second's max HP a roll, which values are free isn't known: a roll too.
+        var third = Assert.Single(SimEngine.Run(Fight(FogmogAdding(EyeOfRange(6), adds: 3), BoardEye(id: 1, maxHp: 5), BoardEye(id: 2, maxHp: 7))).Branches);
+        Assert.True(third.Enemy(id: 5)!.HpRolled);
+    }
+
+    [Fact]
+    public void AMonsterOfASingleHpJoinsWithItEveryTime()
+    {
+        // Living Fog's Gas Bombs (7 HP, one value): the second finds 7 taken and rolls over the whole range, which is 7 again: exact each time.
+        var bomb = new SimSpawn("Gas Bomb", new[] { 7 }) { Monster = "GasBomb", UniqueFromEarlier = true, RangeHp = new[] { 7 } };
+        var branch = Assert.Single(SimEngine.Run(Fight(FogmogAdding(bomb, adds: 2))).Branches);
+        Assert.All(branch.Enemies.Skip(1), joined => Assert.Equal((7, false), (joined.Hp, joined.HpRolled)));
+    }
+
+    [Fact]
+    public void AnEnemysDeathBeforeTheAddFreesItsHp()
+    {
+        // The eye at 5 killed by a play is out of the fight (CombatManager removes the dead), so 5 is free again as the move adds: 5 or 6, a roll.
+        var play = new SimPlay { Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = 1, Hits = 1,
+            Card = new SimCardPlay(new SimCard("Strike", SimCardType.Attack) { Energy = 1 }, Who.You, Target: 1, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
+        play.HitDamage[1] = 6;
+        SimState Board() => Fight(FogmogAdding(EyeOfRange(6), adds: 1), BoardEye(id: 1, maxHp: 5), BoardEye(id: 2, maxHp: 7));
+        var killed = Assert.Single(SimEngine.Run(Board(), play).Branches);
+        Assert.False(killed.Enemy(id: 1)!.Alive);
+        Assert.True(killed.Enemy(id: 3)!.HpRolled);
+        var untouched = Assert.Single(SimEngine.Run(Board()).Branches);
+        Assert.Equal((6, false), (untouched.Enemy(id: 3)!.Hp, untouched.Enemy(id: 3)!.HpRolled));
+    }
 }

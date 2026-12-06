@@ -203,6 +203,40 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// The HPs a creature joining now can start with (decision #597: Creature.SetUniqueMonsterHpValue, as CombatState.CreateCreature makes it), as indexes
+    /// into <paramref name="hps"/>: a value of its monster's range no enemy in the fight has as its max HP (each compared before the multiplayer scaling,
+    /// with the max HP after it, as the game compares them), or the whole range when none is left (Rng.NextInt over it). In the fight: the living (not
+    /// escaped), the dead their powers keep there, and <paramref name="dying"/>, whose death adds it (removed only after its AfterDeath); one its death
+    /// added before it doesn't count where it was made before them (SimSpawn.UniqueFromEarlier false: Surprise's Fat Gremlin). With the range read
+    /// (SimSpawn.RangeHp) every enemy counts, so a death in the turn frees its value; without it (a state written before it), the values the board left
+    /// free stand in for it (SimSpawn.Hp), and only the creatures that joined in the simulation count. <paramref name="rolled"/>: an enemy in the fight
+    /// whose max HP is a roll (decision #593), so which values are free isn't known, where the range has more than one.
+    /// </summary>
+    internal static List<int> JoiningHps(SimState state, SimSpawn spawn, int? dying, out IReadOnlyList<int> hps, out SimEnemy? rolled)
+    {
+        var whole = spawn.RangeHp != null;
+        hps = spawn.RangeHp ?? spawn.Hp;
+        var raw = whole ? spawn.RangeRawHp ?? hps : spawn.RawHp ?? hps;
+        rolled = null;
+        var taken = new HashSet<int>();
+        foreach (var enemy in state.Enemies)
+        {
+            if (!(enemy.Alive && !enemy.Escaped || enemy.KeptDead || enemy.Id == dying)) continue;
+            // The board's, left out by the adapter already (a state written without the range).
+            if (!whole && enemy.AddedBy == null) continue;
+            if (!spawn.UniqueFromEarlier && dying != null && enemy.AddedBy == dying) continue;
+            // One whose max HP was a roll when its HP was set (Fur Coat's 1: decision #594) keeps it one.
+            if (enemy.HpRolled || enemy.AddedBy != null && enemy.MaxHp == null) rolled ??= enemy;
+            else if (enemy.MaxHp is { } maxHp) taken.Add(maxHp);
+        }
+        if (hps.Count <= 1) rolled = null;
+        var free = new List<int>(hps.Count);
+        for (var i = 0; i < hps.Count; i++) if (!taken.Contains(raw[i])) free.Add(i);
+        if (free.Count == 0) for (var i = 0; i < hps.Count; i++) free.Add(i);
+        return free;
+    }
+
+    /// <summary>
     /// A creature an enemy's death adds (SimEnemy.Spawns, the next of its source's: Infested's Wrigglers, Stock's next Axebot, Surprise's gremlins),
     /// with the next id (the adapter numbers enemies in the game's order, so a creature added last is next), a branch per HP it can start with, each
     /// its share (Creature.SetUniqueMonsterHpValue: one made as it's added has none the creatures its death added before it joined with, unless
@@ -223,24 +257,16 @@ public static partial class SimEngine
             state.Unmodelled ??= $"a creature {state.Enemy(pending.Dead)!.Name}'s death adds was read with its {pending.Source.Name} at {readAt}, now {state.Enemy(pending.Dead)!.Powers[pending.Source]}";
             return new[] { state };
         }
-        // Creature.SetUniqueMonsterHpValue leaves out the max HP of every creature on its side: another of its class whose HP is a roll (decision #593)
-        // leaves which values are free unknown.
-        if (spawn.Hp.Count > 1 && spawn.Monster != null)
-            foreach (var enemy in state.Enemies)
-            {
-                if (enemy.Monster != spawn.Monster) continue;
-                if (HpRollRead(state, enemy, $"a {spawn.Name} joining takes an HP none on its side has")) return new[] { state };
-                // One whose max HP was a roll when its HP was set (Fur Coat's 1: decision #594) keeps it one.
-                if (enemy.AddedBy != null && enemy.MaxHp == null)
-                {
-                    state.Unmodelled ??= $"the max HP of {enemy.Name} is a roll, and a {spawn.Name} joining takes an HP none on its side has";
-                    return new[] { state };
-                }
-            }
-        var raw = spawn.RawHp ?? spawn.Hp;
-        var taken = spawn.UniqueFromEarlier ? state.Enemies.Where(enemy => enemy.AddedBy == pending.Dead).Select(enemy => enemy.Hp).ToHashSet() : null;
-        var free = Enumerable.Range(0, spawn.Hp.Count).Where(index => taken?.Contains(raw[index]) != true).ToList();
-        if (free.Count == 0) free = Enumerable.Range(0, spawn.Hp.Count).ToList();
+        // Creature.SetUniqueMonsterHpValue leaves out the max HP of every creature on its side: one whose HP is a roll (decision #593) leaves which
+        // values are free unknown.
+        var free = JoiningHps(state, spawn, pending.Dead, out var hps, out var rolled);
+        if (rolled != null)
+        {
+            // One whose max HP was a roll when its HP was set (Fur Coat's 1: decision #594) keeps it one.
+            if (!HpRollRead(state, rolled, $"a {spawn.Name} joining takes an HP none on its side has"))
+                state.Unmodelled ??= $"the max HP of {rolled.Name} is a roll, and a {spawn.Name} joining takes an HP none on its side has";
+            return new[] { state };
+        }
         var weight = state.Weight / free.Count;
         var added = free.Select((index, place) =>
         {
@@ -249,8 +275,8 @@ public static partial class SimEngine
             var inSlot = JoinsSlot(copy, spawn.Slot);
             copy.Enemies.Add(new SimEnemy
             {
-                Id = copy.Enemies.Max(enemy => enemy.Id) + 1, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = spawn.Hp[index], Powers = SpawnPowers(copy, spawn.Powers),
-                AddedBy = pending.Dead, InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = spawn.Hp[index], Spawns = spawn.Spawns,
+                Id = copy.Enemies.Max(enemy => enemy.Id) + 1, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = hps[index], Powers = SpawnPowers(copy, spawn.Powers),
+                AddedBy = pending.Dead, InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = hps[index], Spawns = spawn.Spawns,
             });
             return copy;
         }).ToList();

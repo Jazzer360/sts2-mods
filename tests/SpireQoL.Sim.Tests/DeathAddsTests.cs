@@ -61,6 +61,25 @@ public class DeathAddsTests
     }
 
     [Fact]
+    public void TheSpawnsAfterTheOneFreeHpTakeAnyOfTheWholeRange()
+    {
+        // Decision #597: a Wriggler of a range of 17 and 18, the board's at 17, so 18 is the one value free. The first of the four the death adds takes
+        // it; each after it finds none free and rolls over the whole range (Creature.SetUniqueMonsterHpValue: Rng.NextInt), a branch each, where each
+        // was 18 again.
+        var parasite = new SimEnemy
+        {
+            Id = 0, Name = "Phrog Parasite", Hp = 5, MaxHp = 60, Powers = PowerSet.Empty.With(PowerId.Infested, amount: 1),
+            Spawns = Enumerable.Range(0, 4).Select(_ => new SimSpawn("Wriggler", new[] { 18 }) { Source = PowerId.Infested, Monster = "Wriggler", UniqueFromEarlier = true, RangeHp = new[] { 17, 18 } }).ToList(),
+        };
+        var outcome = SimEngine.Run(Fight(parasite, new SimEnemy { Id = 1, Name = "Wriggler", Monster = "Wriggler", Hp = 17, MaxHp = 17 }), Strike(target: 0, damage: 6));
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        // The four that joined, lowest first (decision #580): 18, and the other three 17 or 18 each, half and half.
+        var joined = outcome.Branches.ToDictionary(branch => string.Join(",", branch.Enemies.Where(enemy => enemy.AddedBy == 0).Select(enemy => enemy.Hp)), branch => branch.Weight);
+        Assert.Equal(new[] { "17,17,17,18", "17,17,18,18", "17,18,18,18", "18,18,18,18" }, joined.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { 0.125, 0.375, 0.375, 0.125 }, joined.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => Math.Round(entry.Value, 9)));
+    }
+
+    [Fact]
     public void AnAttackOnEveryEnemyAfterTheKillHitsTheWrigglers()
     {
         // The first hit kills the parasite; the second, on every enemy (AttackCommand.TargetingAllOpponents: its targets found again for each hit, "new

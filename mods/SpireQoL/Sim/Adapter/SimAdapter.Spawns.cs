@@ -400,8 +400,13 @@ public static partial class SimAdapter
         var range = Enumerable.Range(monster.MinInitialHp, monster.MaxInitialHp - monster.MinInitialHp + 1).ToList();
         var free = range.Where(hp => !taken.Contains(hp)).ToList();
         if (free.Count == 0) free = range;
-        var hps = free.Select(hp => players == 1 ? hp : (int)Creature.ScaleHpForMultiplayer(hp, combat.Encounter, players, act)).ToList();
-        return new SimSpawn(Combat.TurnEndModel.SafeTitle(monster), hps) { Powers = StartingPowers(type, monster, side: side), RawHp = players == 1 ? null : free };
+        int Scaled(int hp) => players == 1 ? hp : (int)Creature.ScaleHpForMultiplayer(hp, combat.Encounter, players, act);
+        var hps = free.Select(Scaled).ToList();
+        // The whole range too (decision #597): what the engine picks from as it joins, less what the enemies in the fight then have.
+        return new SimSpawn(Combat.TurnEndModel.SafeTitle(monster), hps)
+        {
+            Powers = StartingPowers(type, monster, side: side), RawHp = players == 1 ? null : free, RangeHp = range.Select(Scaled).ToList(), RangeRawHp = players == 1 ? null : range,
+        };
     }
 
     /// <summary>

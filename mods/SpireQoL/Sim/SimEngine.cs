@@ -3415,10 +3415,14 @@ public static partial class SimEngine
         var id = 0;
         foreach (var enemy in state.Enemies) id = Math.Max(id, enemy.Id + 1);
         var inSlot = JoinsSlot(state, spawn.Slot);
+        // Its HP none in the fight has as it joins (decision #597): a second of its monster in the turn where one value was free rolls over the whole
+        // range. A roll where more than one is free, or where an enemy's max HP that's a roll leaves which are free unknown; its least value stands in.
+        var free = JoiningHps(state, spawn, dying: null, out var hps, out var rolled);
+        var hp = hps[free[0]];
         state.Enemies.Add(new SimEnemy
         {
-            Id = id, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = spawn.Hp[0], Powers = SpawnPowers(state, spawn.Powers), AddedBy = summoner.Id,
-            InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = spawn.Hp[0], Spawns = spawn.Spawns, HpRolled = spawn.Hp.Count > 1,
+            Id = id, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = hp, Powers = SpawnPowers(state, spawn.Powers), AddedBy = summoner.Id,
+            InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = hp, Spawns = spawn.Spawns, HpRolled = free.Count > 1 || rolled != null,
         });
         foreach (var branch in AddedToCombat(state, id, spawn.JoinUnread))
             if (!ReferenceEquals(branch, state)) state.Unmodelled ??= $"a creature joining the fight in the enemy turn ({spawn.Name}) branches, which the enemy turn doesn't follow";

@@ -703,6 +703,18 @@ public sealed record SimSpawn(string Name, IReadOnlyList<int> Hp)
     public IReadOnlyList<int>? RawHp { get; init; }
 
     /// <summary>
+    /// Every HP of its monster's range (MinInitialHp to MaxInitialHp), scaled as <see cref="Hp"/> is, in order (decision #597): what
+    /// Creature.SetUniqueMonsterHpValue picks from as it joins, less the max HP of every enemy in the fight then, the whole of it when none is left
+    /// (SimEngine.JoiningHps). Null: not read (a state written before it), and <see cref="Hp"/>, the values the board left free, stands in for it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int>? RangeHp { get; init; }
+
+    /// <summary>Each value of <see cref="RangeHp"/> before the multiplayer scaling, in the same order; null: the same as RangeHp (one player).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int>? RangeRawHp { get; init; }
+
+    /// <summary>
     /// It's made as it's added (CreatureCmd.Add&lt;T&gt;, CreatureCmd.Add(monster, ...): CombatState.CreateCreature there), so its HP is none that the
     /// creatures the same death added before it joined with (Infested's Wrigglers: 5, then 4, then 3, then 2 values left). False: made before any of
     /// them joined (Surprise's Fat Gremlin, made first).
