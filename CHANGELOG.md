@@ -24,6 +24,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 #### Fixed
 - Predictions: a doomed Osty or Wuppy that Doom's kill takes as your side's turn ends (a teammate's Doom) dies as the game kills a pet, where it was `?`; a pet's death (a kill's or a damage's) is told to what reacts to any death (Melancholy's cost).
+- Intent Forecast and predictions: the Battleworn Dummy's time limit is followed past the enemies' turn end (it ticks down, and once it runs out the dummy escapes), where the turns after it were `?`.
 - Predictions: Book Repair Knife's heal for a Decimillipede segment Doom kills, and The Hunt's, Feed's and Hand of Greed's reward for killing one, ask Reattach's own code whether every other segment is dead, where they were `?`.
 - Intent Forecast: The Insatiable's Liquify is followed into the later turns, its Sandpit aimed at each player counting down there; a move step the forecast can't read whose power its later turns would follow leaves the turns after it at `?`, where they were shown without it.
 - Intent Forecast check: the damage it shows for an enemy's move as it lands is checked against what that attack dealt a turn later, where your turn didn't change it.

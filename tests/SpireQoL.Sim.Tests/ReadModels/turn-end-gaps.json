@@ -1,11 +1,5 @@
 [
   {
-    "Name": "BattlewornDummyTimeLimitPower",
-    "Why": "BattlewornDummyTimeLimitPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd (gap: sets BattlewornDummyEventEncounter.RanOutOfTime where the reader reads no store)",
-    "ActsForAnEnemy": true,
-    "ActsForAPlayer": true
-  },
-  {
     "Name": "ChainsOfBindingPower",
     "Why": "ChainsOfBindingPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: BeforeSideTurnEnd (gap: changes a collection (IEnumerator\u00601.get_Current) where the reader reads no step)",
     "ActsForAnEnemy": true,

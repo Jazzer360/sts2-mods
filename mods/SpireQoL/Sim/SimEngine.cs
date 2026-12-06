@@ -3584,8 +3584,8 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// A listener on the board with no model whose code acts as the enemies' side's turn ends (SimModels.TheirTurnEndGap, decision #303: Doom's kill of
-    /// the doomed, Battleworn Dummy's time limit): the simulator doesn't follow it there, so the state after that turn's end is unknown, with why.
+    /// A listener on the board with no model whose code acts as the enemies' side's turn ends (SimModels.TheirTurnEndGap, decision #303: Chains of
+    /// Binding's clearing of its Bound cards on an enemy): the simulator doesn't follow it there, so the state after that turn's end is unknown, with why.
     /// The players' powers, relics and pets' powers, and each living enemy's powers (the participants' and the listeners' as that turn ends).
     /// </summary>
     private static void TheirTurnEndGaps(SimState state)

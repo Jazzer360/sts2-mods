@@ -601,7 +601,7 @@ public sealed class ReadModel : SimModel
         {
             // A power an attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play too (decision #228).
             // A play that changes the state its damage term reads (Slow's SlowAmount++ on every card) acts on that play too (decision #229).
-            var acts = step is DrawStep or AutoPlayFromDrawStep or PickToHandStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep
+            var acts = step is DrawStep or AutoPlayFromDrawStep or PickToHandStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep or EscapeStep
                 || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep
                 // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
@@ -2372,7 +2372,7 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
-            case FlashStep or GainStarsStep or HealStep or GainMaxHpStep or LoseBlockStep or UnknownStep or SummonStep or ChannelStep or EvokeLastStep or RepeatStep or ForEachStep or LetStep or BindStep or BindAddStep or UnbindStep or RemovePowerStep or DecrementPowerStep or UpgradeCardStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep or SpawnStep or SetHpStep or SetMoveStep
+            case FlashStep or GainStarsStep or HealStep or GainMaxHpStep or LoseBlockStep or UnknownStep or SummonStep or ChannelStep or EvokeLastStep or RepeatStep or ForEachStep or LetStep or BindStep or BindAddStep or UnbindStep or RemovePowerStep or DecrementPowerStep or UpgradeCardStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep or EscapeStep or SpawnStep or SetHpStep or SetMoveStep
                 when Spec.Kind == ModelKind.Enchantment:
                 throw new InvalidOperationException($"{Name}: no enchantment command for {step.GetType().Name}");
             case GainBlockStep gain when gain.To == HookTarget.Each:
@@ -3228,6 +3228,15 @@ public sealed class ReadModel : SimModel
                     var hpLeft = Math.Max(0, enemy.Hp);
                     enemy.Hp = 0;
                     SimEngine.TellHpChanged(args.State, enemy.Id, -hpLeft);
+                    return One(args.State);
+                };
+            case EscapeStep:
+                return args =>
+                {
+                    // CreatureCmd.Escape of an enemy alive (its powers gone, no death's hooks); a projection's later turns lose it too.
+                    if (args.State.Enemy(args.Owner) is not { Alive: true }) return One(args.State);
+                    if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    SimEngine.Escape(args.State, new[] { args.Owner });
                     return One(args.State);
                 };
             case FreeInHandStep:

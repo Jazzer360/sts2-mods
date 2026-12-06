@@ -2181,10 +2181,10 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// CreatureCmd.Escape of a move (MoveEscapeAction, decision #417): each living enemy leaves the fight with all its powers (RemoveAllPowersInternalExcept),
+    /// CreatureCmd.Escape of a move (MoveEscapeAction, decision #417) or of a power's owner (EscapeStep, decision #623): each living enemy leaves the fight with all its powers (RemoveAllPowersInternalExcept),
     /// no death's hooks; gone from the projection's later turns too. One with Impaled (its arrows dislodged as it leaves) isn't followed.
     /// </summary>
-    private static void Escape(SimState state, IReadOnlyList<int> creatures)
+    internal static void Escape(SimState state, IReadOnlyList<int> creatures)
     {
         foreach (var id in creatures)
         {

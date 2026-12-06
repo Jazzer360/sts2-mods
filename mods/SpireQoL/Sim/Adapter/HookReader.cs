@@ -64,6 +64,7 @@ public static class HookReader
         ["CreatureCmd.Stun"] = "StunStep: the owner (an enemy) stunned, when the stunned move it's given calls no command",
         ["CreatureCmd.Kill"] = "KillStep: the owner killed: an enemy marked killed by its power, a player losing all their HP unless a death prevention holds it back; KillEachStep: each of a list the code works out (a foreach killing its item: DoomPower.DoomKill)",
         ["Hook.AfterDiedToDoom"] = "KillEachStep.Tells: the listeners told the list a kill went over (DoomPower.DoomKill, after its foreach)",
+        ["CreatureCmd.Escape"] = "EscapeStep: the owner (an enemy alive) leaves the fight with its powers, no death's hooks (SimEngine.Escape: Battleworn Dummy's time limit, decision #623)",
         ["CardPileCmd.Draw"] = "DrawStep: cards drawn by the owner, each a card event",
         ["CardPileCmd.AutoPlayFromDrawPile"] = "AutoPlayFromDrawStep: cards played from the top of the owner's draw pile, free, as the engine auto-plays them",
         ["CardPileCmd.Add"] = "PickToHandStep: each card the owner picked from their draw pile put into their hand (a loop over the pick), the rest to the discard pile once it's full; ReturnToHandStep: a card's own copy moving itself into its owner's hand (decision #549)",
@@ -128,6 +129,9 @@ public static class HookReader
         // WakeUpMove reads IsAwake only to set it (if (!_isAwake) IsAwake = true). What it does in a fight is its Asleep power's and its move rules'.
         "LagavulinMatriarch.set_IsAwake",
         "LagavulinMatriarch.set_SleepingVfx",
+        // Whether the Battleworn Dummy ran out of time (its time limit's last turn's end, before it escapes: decision #623): only the event reads it, as it
+        // resumes once the fight is over (BattlewornDummy.Resume: its defeat page, no reward), and the save keeps it.
+        "BattlewornDummyEventEncounter.set_RanOutOfTime",
     };
 
     /// <summary>
@@ -3438,6 +3442,10 @@ public static class HookReader
                     if (IndexOf(types, "CardModel") >= 0) throw new Gap(ReaderCapability.StunOrKill, "gap: a kill by a card");
                     return new KillStep(Forced: forceAt >= 0 && values[forceAt] is ConstantValue { Value: not 0 });
                 }
+                // Its owner leaving the fight (CreatureCmd.Escape(base.Owner): Battleworn Dummy's time limit run out, decision #623).
+                case "CreatureCmd.Escape":
+                    if (values.Count == 0 || !IsOwner(values[0])) throw new Gap(Other(values.Count > 0 ? values[0] : NullValue.Instance), $"gap: escapes {(values.Count > 0 ? values[0] : "nothing")}");
+                    return new EscapeStep();
                 case "PlayerCmd.GainEnergy":
                     // Energy for a loop's player (item.Player over the owner's living players: Compost's), each in turn.
                     if (CreatureOf(values[1]) is { Who: HookWho.Each, PetOwner: false }) return new GainEnergyStep(Value(values[0])) { To = HookTarget.Each };

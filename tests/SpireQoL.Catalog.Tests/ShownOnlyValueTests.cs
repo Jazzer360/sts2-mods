@@ -37,6 +37,10 @@ public class ShownOnlyValueTests
         ["LagavulinMatriarch.DisembowelMove"] = "SleepingVfx?.Stop(), then null, before its attack: its sleeping effect stopped",
         ["LagavulinMatriarch.SoulSiphonMove"] = "SleepingVfx?.Stop(), then null, before its debuffs: its sleeping effect stopped",
         ["LagavulinMatriarch.Sleep"] = "its sleeping effect made and placed on its node: how it's drawn",
+        ["BattlewornDummyEventEncounter.get_RanOutOfTime"] = "the getter itself (its field)",
+        ["BattlewornDummyEventEncounter.set_RanOutOfTime"] = "the setter itself",
+        ["BattlewornDummyEventEncounter.SaveCustomState"] = "the save's copy of it: kept for the event, never read in the fight",
+        ["BattlewornDummy.Resume"] = "the event resuming once the fight is over (its defeat page and no reward when it ran out of time): after the fight, never in it",
         ["HellraiserPower.<AfterCardDrawnEarly>b__7_0"] = "its cap on endless auto-plays (9 a turn once every enemy you could hit shows infinite HP): the adapter reads it from the board for each Strike it may play (SimAdapter's hellraised), and no simulation plays 9 Strikes from Hellraiser after an enemy's HP turns infinite in it (Steam Eruption's revive)",
     };
 

@@ -27,6 +27,26 @@ public class EnemyTurnEndTests
     private static SimState AfterTheTurn(SimState state, SimScript? play = null) => Assert.Single(play == null ? SimEngine.Run(state).Branches : SimEngine.Run(state, play).Branches);
 
     [Fact]
+    public void TheBattlewornDummysTimeLimitTicksThenItEscapes()
+    {
+        // BattlewornDummyTimeLimitPower.AfterSideTurnEnd, read from its code (decision #623): its owner taking part, a Decrement while above 1; at 1
+        // its encounter's RanOutOfTime (only the event reads it, after the fight) and CreatureCmd.Escape of its owner: it leaves the fight with its
+        // powers, no death of its own, and the fight is over. Before, the state after the enemies' turn end was unknown.
+        var state = Fight(Attacker(id: 0, hp: 40, hit: 6));
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.BattlewornDummyTimeLimit, amount: 3);
+        var ticked = AfterTheTurn(state);
+        Assert.Equal(2, ticked.Enemy(id: 0)!.Powers[PowerId.BattlewornDummyTimeLimit]);
+        Assert.Null(ticked.UnmodelledAtTheirTurnEnd);
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.BattlewornDummyTimeLimit, amount: 1);
+        var escaped = AfterTheTurn(state);
+        Assert.Equal(6, escaped.Taken);
+        Assert.True(escaped.Enemy(id: 0)!.Escaped);
+        Assert.False(escaped.Enemy(id: 0)!.Alive);
+        Assert.True(SimEngine.FightOver(escaped));
+        Assert.Null(escaped.UnmodelledAtTheirTurnEnd);
+    }
+
+    [Fact]
     public void AnEnemysWeakTicksDownAsItsTurnEndsAfterWeakeningItsAttack()
     {
         // WeakPower.AfterSideTurnEnd: side == CombatSide.Enemy. Its attack this turn is still weakened (10 × 0.75 = 7), then Weak 2 becomes 1, and Weak 1 goes.

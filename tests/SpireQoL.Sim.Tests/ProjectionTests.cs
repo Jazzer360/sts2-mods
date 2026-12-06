@@ -416,17 +416,20 @@ public class ProjectionTests
     }
 
     [Fact]
-    public void WhatTheEnemiesTurnEndCantFollowLeavesTheLaterTurnsUnknown()
+    public void TheBattlewornDummysTimeLimitIsFollowedIntoTheLaterTurns()
     {
-        // The Battleworn Dummy's time limit on it (BattlewornDummyTimeLimitPower.AfterSideTurnEnd acts there and isn't read: turn-end-gaps.json,
-        // decision #303): the state after this turn is unknown, so the next turn is.
+        // BattlewornDummyTimeLimitPower.AfterSideTurnEnd, read from its code (decision #623; before, a turn's-end gap that left the later turns
+        // unknown, decision #303): as its owner's side ends, a Decrement while it's above 1, else CreatureCmd.Escape of its owner (its encounter's
+        // RanOutOfTime only the event reads). At 2 it ticks to 1 as this turn ends, so the next turn's attack lands, and it escapes as that turn ends.
         var state = Fight(Attacker(id: 0, hp: 60, hit: 5));
-        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.BattlewornDummyTimeLimit, amount: 3);
-        var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }));
-        var hits = projection.Of(turn: 0, enemyId: 0, move: "JAB")!;
-        Assert.Null(hits.Lands);
-        Assert.Null(hits.AtYourTurnStart);
-        Assert.Contains(PowerId.BattlewornDummyTimeLimit.Name, hits.Unknown, StringComparison.Ordinal);
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.BattlewornDummyTimeLimit, amount: 2);
+        var jab = Attack("JAB", damage: 5);
+        var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, jab) }, new[] { Certain(enemyId: 0, jab) }));
+        var next = projection.Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.True(next.Unknown == null, next.Unknown);
+        Assert.Equal(new[] { 5 }, next.Lands);
+        var gone = projection.Of(turn: 1, enemyId: 0, move: "JAB");
+        Assert.True(gone == null || gone.Lands is not { Count: > 0 }, "the dummy escaped as the turn before ended");
     }
 
     [Theory]

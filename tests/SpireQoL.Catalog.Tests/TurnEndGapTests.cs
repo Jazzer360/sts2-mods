@@ -45,18 +45,18 @@ public class TurnEndGapTests
     }
 
     /// <summary>
-    /// Battleworn Dummy's time limit (AfterSideTurnEnd: its encounter's RanOutOfTime) acts as the enemies' side's turn ends, on an enemy it's on; No
-    /// Draw's AfterSideTurnEnd waits on its owner taking part (participants.Contains(base.Owner)), which no player does then. Doom's kill of the
-    /// doomed (DoomPower.BeforeSideTurnEnd) is read from its code (decision #310), so it's no gap.
+    /// No Draw's AfterSideTurnEnd waits on its owner taking part (participants.Contains(base.Owner)), which no player does then. Doom's kill of the
+    /// doomed (DoomPower.BeforeSideTurnEnd) is read from its code (decision #310), and so is Battleworn Dummy's time limit (AfterSideTurnEnd: a Decrement,
+    /// or its escape, its encounter's RanOutOfTime only the event reads: decision #623), so neither is a gap.
     /// </summary>
     [Fact]
     public void WhoActsThereIsReadFromTheHooks()
     {
         var gaps = ReadModels.TurnEndGaps(CoverageLedger.ModelTypes(), RuntimeCode.Read).ToDictionary(gap => gap.Name, StringComparer.Ordinal);
         Assert.DoesNotContain(PowerId.Doom.Name, gaps.Keys);
-        Assert.Contains("AfterSideTurnEnd", gaps[PowerId.BattlewornDummyTimeLimit.Name].Why, StringComparison.Ordinal);
+        Assert.DoesNotContain(PowerId.BattlewornDummyTimeLimit.Name, gaps.Keys);
         Assert.False(gaps[PowerId.NoDraw.Name].ActsForAPlayer);
-        Assert.True(gaps[PowerId.BattlewornDummyTimeLimit.Name].ActsForAnEnemy);
+        Assert.True(gaps[PowerId.NoDraw.Name].ActsForAnEnemy);
     }
 
     [Fact]

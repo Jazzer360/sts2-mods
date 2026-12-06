@@ -1268,6 +1268,12 @@ public sealed record MonsterStateStep(string Field, HookValue Value) : HookStep;
 public sealed record KillStep(bool Forced = false) : HookStep;
 
 /// <summary>
+/// CreatureCmd.Escape of its owner (Battleworn Dummy's time limit running out: decision #623): an enemy alive leaves the fight with its powers, no death's
+/// hooks (SimEngine.Escape, as a move's escape: decision #417), gone from a projection's later turns too. Nothing on anyone else.
+/// </summary>
+public sealed record EscapeStep : HookStep;
+
+/// <summary>
 /// CreatureCmd.Add of a creature as its owner (an enemy) dies (Infested's four Wrigglers, Stock's next Axebot, each set up before it joins): the next
 /// of the creatures its class's death adds, as the adapter read them from this same code with every HP each can start with (SimEnemy.Spawns, by
 /// its class), joining once the hit is over (SimEngine.Spawn: a branch per HP). Run on another creature's death, or with nothing read to add, the

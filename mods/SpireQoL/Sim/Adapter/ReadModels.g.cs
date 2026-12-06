@@ -34,6 +34,7 @@ public static partial class ReadModels
         CardId.BansheesCry.Name,
         PowerId.Barricade.Name,
         RelicId.BathTowel.Name,
+        PowerId.BattlewornDummyTimeLimit.Name,
         PowerId.BeaconOfHope.Name,
         RelicId.BeatingRemnant.Name,
         CardId.Beckon.Name,

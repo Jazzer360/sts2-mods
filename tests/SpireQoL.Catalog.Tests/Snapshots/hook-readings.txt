@@ -11,7 +11,7 @@ power ArtifactPower: AfterModifyingPowerAmountReceived: read | GetScaledAmountFo
 power AsleepPower: AfterDamageReceived: read | AfterSideTurnEnd: read | BeforeSideTurnEndVeryEarly: read
 power AutomationPower: AfterCardDrawn: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power BarricadePower: AfterApplied: read | ShouldClearBlock: read
-power BattlewornDummyTimeLimitPower: AfterSideTurnEnd: gap: sets BattlewornDummyEventEncounter.RanOutOfTime where the reader reads no store
+power BattlewornDummyTimeLimitPower: AfterSideTurnEnd: read
 power BeaconOfHopePower: AfterBlockGained: read
 power BiasedCognitionPower: AfterSideTurnStart: read
 power BlackHolePower: AfterCardPlayed: read | AfterStarsGained: read
