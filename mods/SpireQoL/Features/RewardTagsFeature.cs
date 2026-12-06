@@ -21,10 +21,8 @@ public sealed class RewardTagsFeature : IFeature, IFrameFeature
     public string DisplayName => "Reward Tags";
     public bool EnabledByDefault => true;
 
-    public void Apply(Harmony harmony)
-    {
-        // Frame-driven; no patches.
-    }
+    /// <summary>The card reward check's observe-only postfix: which models changed each card as it joined your deck (CardAddModifiers).</summary>
+    public void Apply(Harmony harmony) => CardAddModifiers.Patch(harmony);
 
     public void Attach(OverlayHost host)
     {

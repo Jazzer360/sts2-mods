@@ -180,6 +180,43 @@ public class HookProgramTests
         Assert.Equal(ReadOn(code).Count - 1, specs.Count(spec => spec.Unread == null));
     }
 
+    /// <summary>
+    /// No model's own Flash() sits on a condition the reader can't translate (decision #602): such a flash is logged as unknown (FlashStep.Unknown), and the
+    /// play check can't hold the model's tab to the game's flashes ("no tab: its code flashes on a condition the reader doesn't read"). None does on
+    /// either reviewed build; a new one is a condition to teach the reader, caught here before a release rather than as a skip in a player's game.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void NoModelFlashesOnAConditionTheReaderDoesntRead(string branch)
+    {
+        if (!File.Exists(PathOf(branch))) return;
+        var unread = new List<string>();
+        var flashes = 0;
+        foreach (var spec in BranchCode.Of(PathOf(branch)).Specs())
+        {
+            void Walk(System.Text.Json.Nodes.JsonNode? node)
+            {
+                switch (node)
+                {
+                    case System.Text.Json.Nodes.JsonArray array:
+                        foreach (var item in array) Walk(item);
+                        break;
+                    case System.Text.Json.Nodes.JsonObject entry:
+                        if (entry["$kind"]?.GetValue<string>() == nameof(FlashStep))
+                        {
+                            if (entry["Unknown"] is { } why) unread.Add($"{spec.Name}: {why}");
+                            else flashes++;
+                        }
+                        foreach (var (_, value) in entry) Walk(value);
+                        break;
+                }
+            }
+            Walk(System.Text.Json.Nodes.JsonNode.Parse(HookProgramJson.Write(new[] { spec })));
+        }
+        Assert.True(flashes > 0, $"{branch}: no model's Flash() was found: the scan reads nothing");
+        Assert.True(unread.Count == 0, $"{branch}: a model's Flash() on a condition the reader doesn't read (teach the reader the condition): " + string.Join("; ", unread));
+    }
+
     [Fact]
     public void AClassIsReadOrHandWrittenNeverBoth()
     {

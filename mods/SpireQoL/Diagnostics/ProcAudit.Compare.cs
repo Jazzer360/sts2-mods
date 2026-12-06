@@ -18,6 +18,42 @@ public sealed partial class ProcAudit
     private static SimPlay? SimulatedPlay(Window window) =>
         window.Prediction?.Sim is { } sim && sim.AimFor(window.Target) is { } aim && sim.PlayByTarget.TryGetValue(aim, out var play) ? play : null;
 
+    /// <summary>
+    /// The classes of the cards the sources' models make (decision #602: ReadModel.CardsMadeIntoDraw, SimModel.CardsMadeIntoHand), so a made card's
+    /// class says it's theirs; null when a source's model names none.
+    /// </summary>
+    internal static IReadOnlySet<string>? MadeClasses(IEnumerable<string> sources)
+    {
+        var classes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var source in sources)
+        {
+            if (SimModels.Get(source) is not { } model) return null;
+            var makes = model is ReadModel read ? read.CardsMadeIntoDraw.Concat(model.CardsMadeIntoHand).ToList() : model.CardsMadeIntoHand.ToList();
+            if (makes.Count == 0) return null;
+            classes.UnionWith(makes);
+        }
+        return classes;
+    }
+
+    /// <summary>
+    /// The cards of these classes (any, with none) made for you outside any other card's play in the window (decision #602): a card made between another card's
+    /// CardPlayStartedEntry and its CardPlayFinishedEntry (an auto-play inside the play: Lost Lute's top card, Imitation Learning's clone) is
+    /// that play's, which no tab of the played card counts.
+    /// </summary>
+    private static int MadeOutsideOtherPlays(IEnumerable<CombatHistoryEntry> entries, CardModel played, Player me, IReadOnlySet<string>? classes)
+    {
+        var count = 0;
+        var otherPlays = new List<CardModel>();
+        foreach (var entry in entries)
+        {
+            if (entry is CardPlayStartedEntry started && !ReferenceEquals(started.CardPlay.Card, played)) otherPlays.Add(started.CardPlay.Card);
+            else if (entry is CardPlayFinishedEntry finished) otherPlays.Remove(finished.CardPlay.Card);
+            else if (otherPlays.Count == 0 && entry is CardGeneratedEntry made && (made.Creator == me || made.Card.Owner == me)
+                     && classes?.Contains(made.Card.GetType().Name) != false) count++;
+        }
+        return count;
+    }
+
     /// <summary>The summons in a simulated play's actions, those under a condition too (the most it can make).</summary>
     private static int SummonsIn(IEnumerable<SimAction> actions) => SummonActions(actions).Count();
 
@@ -351,10 +387,11 @@ public sealed partial class ProcAudit
         // A branch not modelled stops where it met what it doesn't model (decision #406: how many cards Purity exhausts is your choice): what would follow
         // (Unceasing Top's draw once your hand is empty) is in none of its counts, so more than they say can't be held to the play: not checked, counted.
         var unmodelled = prediction?.UnmodelledAt(window.Target);
+        // A random hit that killed an enemy is a branch of the simulation (decision #95), and the counts are the most of every branch, the ones where
+        // it died among them (SimOutcome.PlayFiredAny, PlayPowersChanged): more than every branch made is no roll's, so it's held, not excused (decision #602).
         void Budget(Effect effect, string what, int actual, int own)
         {
-            if (actual > own && !Explained(effect) && randomKill) modelLines.Skip($"unexplained {what}", SkipReason.AfterRandomKill, $"{actual - own} more than the card's own {own}");
-            else if (actual > own && !Explained(effect) && unmodelled != null) modelLines.Skip($"unexplained {what}", Unmodelled(unmodelled), $"{actual - own} more than the card's own {own}");
+            if (actual > own && !Explained(effect) && unmodelled != null) modelLines.Skip($"unexplained {what}", Unmodelled(unmodelled), $"{actual - own} more than the card's own {own}");
             else if (actual > own && !Explained(effect)) issues.Add($"unexplained: {actual - own} more {what} than the card's own {own}");
             // Fewer than the card's own: "up to" counts you choose (exhausts, discards, created cards), or a pile ran out. Draws and
             // channels, which aren't a choice, are reported above.
@@ -373,21 +410,32 @@ public sealed partial class ProcAudit
             ? summoned.GroupBy(summonedEntry => summonedEntry.Actor).Select(byActor => byActor.Count()).DefaultIfEmpty(0).Max()
             : summoned.Count;
         // Tabs that count the cards they make (Personal Hive's Dazed, decision #161): the cards created beyond the card's own are
-        // theirs, between the least and the most their branches made, unless another source that creates cards fired too.
+        // theirs, between the least and the most their branches made. When another source that creates cards fired too (an auto-play's:
+        // Lost Lute's, Imitation Learning's clone), each made card's own source is read from the history (decision #602): the tabs are held
+        // to the cards of the classes their models make, made outside another card's play.
         void MadeByTabs(int own)
         {
-            var made = sourceOf.Values.Where(tab => tab.Kind == TabAmount.CardsMade).ToList();
+            var made = sourceOf.Where(entry => entry.Value.Kind == TabAmount.CardsMade).ToList();
             if (made.Count == 0) return;
             var otherMakers = sourceOf.Where(entry => entry.Value.Kind != TabAmount.CardsMade)
                 .Where(entry => EffectsOf(entry.Key).Contains(Effect.Generate)).Select(entry => entry.Key).ToList();
-            if (otherMakers.Count > 0) { modelLines.Skip("cards made by tabs", SkipReason.OtherSourceMadeCards, string.Join(", ", otherMakers)); return; }
-            var (least, most) = (made.Sum(tab => tab.AuditMin), made.Sum(tab => tab.AuditMax));
-            var what = $"cards made: tabs {least}-{most} beyond the card's own {own}, created {generated}";
-            if (generated > own + most || generated < least)
+            var created = generated;
+            var whose = "";
+            if (otherMakers.Count > 0)
             {
-                if (randomKill) modelLines.Skip("cards made by tabs", SkipReason.AfterRandomKill, what);
+                // A tab counting made cards is read from a make into a pile, which names the card (MakeIntoDrawStep: HookReader's TabKind.CardsMade),
+                // so its classes are known (ProcAuditRuleTests); without them, every card made outside another card's play.
+                var classes = MadeClasses(made.Select(entry => entry.Key));
+                created = MadeOutsideOtherPlays(entries, window.Card, me, classes);
+                var ofClasses = classes == null ? "cards" : string.Join("/", classes.Order(StringComparer.Ordinal));
+                whose = $" ({ofClasses} outside {string.Join(", ", otherMakers)}'s plays)";
+            }
+            var (least, most) = (made.Sum(entry => entry.Value.AuditMin), made.Sum(entry => entry.Value.AuditMax));
+            var what = $"cards made: tabs {least}-{most} beyond the card's own {own}, created {created}{whose}";
+            if (created > own + most || created < least)
+            {
                 // The play ended the fight: the game logs nothing from the killing hit on (Personal Hive's Dazed on the hit that kills it).
-                else if (generated < least && window.FightEnded) Shortfall("cards made by tabs", $"{least}-{most}", generated);
+                if (created < least && window.FightEnded) Shortfall("cards made by tabs", $"{least}-{most}", created);
                 else issues.Add(what);
             }
         }
@@ -455,8 +503,7 @@ public sealed partial class ProcAudit
             .ToList();
         if (foreign.Count > 0 && !Explained(Effect.Power))
         {
-            if (randomKill) modelLines.Skip("unexplained powers", SkipReason.AfterRandomKill, string.Join(", ", foreign));
-            else if (autoPlayed) modelLines.Skip("unexplained powers", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays), string.Join(", ", foreign));
+            if (autoPlayed) modelLines.Skip("unexplained powers", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays), string.Join(", ", foreign));
             else if (window.Chosen != null) modelLines.Skip("unexplained powers", SkipReason.PickApart, string.Join(", ", foreign));
             else if (simulated == null) modelLines.Skip("unexplained powers", SkipReason.PowersNoOutcome, string.Join(", ", foreign));
             else issues.Add($"unexplained: powers applied ({string.Join(", ", foreign)})");

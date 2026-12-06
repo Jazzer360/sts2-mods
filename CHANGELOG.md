@@ -15,6 +15,9 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Sovereign Blade: Sword Sage's replays show as the replay tag (`2×`) alone; Sword Sage no longer puts a tag of its own on the Blade.
 - Play audit: a check of the tags shown in hand skipped because the board changed since they were drawn logs what changed it and how many frames back they were drawn.
 - Forecast audit: the creatures that join the fight in a turn (a summon, a death's spawn) are checked against the forecast: which joined, their slot, their powers and their HP where it isn't a roll; where Fabricator's bot pick splits the forecast, the turn is checked against the bot that joined.
+- Play audit: draws, cards made and powers beyond what every outcome of a play makes are reported after a random kill too, instead of excused: the outcomes include the ones where that enemy died. A tag counting the cards it makes (Personal Hive's Dazed) is checked when Lost Lute or Imitation Learning made cards in the same play, held to its own kind of card made outside the card those play.
+- Card relic checks: whether an egg or Fresnel Lens changed a card that joined your deck is read from the game's own hook, so a card its rule says it doesn't change but that it did is reported too; a rule or card that can't be read is reported as an error.
+- Event Reminders: an option chosen before its reading was ready is checked once the reading comes (up to ten seconds after the option ends), instead of skipped.
 
 #### Fixed
 - Intent Forecast: Sparkling Rouge no longer leaves the later turns at `?`; Block Next Turn, Self-Forming Clay, Toric Toughness, Horn Cleat, Captain's Wheel and Sparkling Rouge act as your next turn starts, as their own code says.

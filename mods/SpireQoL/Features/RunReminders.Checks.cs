@@ -11,8 +11,9 @@ namespace SpireQoL.Features;
 ///  - Card rules: after an event option or a card reward pick, each card that joined your deck against the rules of the relics
 ///    that change cards (the eggs, Fresnel Lens). Every card joining the deck, transforms included, goes through
 ///    Hook.ModifyCardBeingAddedToDeck, so a card the rule says the relic changes but that arrived unchanged is a wrong rule:
-///    reported (<c>card-rule</c>). A changed card the rule says it doesn't change is only logged (the card may have come
-///    upgraded or enchanted some other way: a reward's upgrade roll, Glitter).
+///    reported (<c>card-rule</c>). Whether the relic changed the card is the hook's own word (decision #602: CardAddModifiers), so a card
+///    the rule says it doesn't change that the relic did is reported too; where the add wasn't seen, a changed card is judged by its look
+///    and only logged (it may have come upgraded or enchanted some other way: a reward's upgrade roll, Glitter).
 ///  - Odds: for each icon with a chance, whether one of its cards came up (among the cards offered while the option ran, or
 ///    the cards it added). Logged only (<c>[audit] [odds]</c>): a chance can't be checked on one choice, only across many.
 /// </summary>
@@ -34,15 +35,17 @@ public sealed partial class RunReminders
                 if (rule.Change == CardChange.Enchant && card.Enchantment != null && !rule.Shows!(card)) continue;
                 var canonical = card.IsCanonical ? card : card.CanonicalInstance;
                 bool predicted, changed;
+                // The models the game's hook says changed the card as it joined (decision #602: CardAddModifiers), where its add was seen.
+                var changedBy = CardAddModifiers.Of(card);
                 try
                 {
                     predicted = CardAffinity.AppliesTo(rule, canonical);
-                    changed = shows(card);
+                    changed = changedBy?.Contains(relic) ?? shows(card);
                 }
                 catch (Exception ex)
                 {
-                    // The rule or the card's state couldn't be read: say so, counted, rather than pass it.
-                    ModEntry.Log.Warn($"[audit] [card-rule] {where}: {name} on {card.GetType().Name}: couldn't be checked ({ex.Message})");
+                    // The rule or the card's state couldn't be read: reported as the exception it is, and counted, rather than passed.
+                    Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, $"reminders:card-rule:{name}");
                     Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.CardRuleUnread, $"{name} on {card.GetType().Name}");
                     continue;
                 }
@@ -55,14 +58,18 @@ public sealed partial class RunReminders
                     continue;
                 }
                 ModEntry.Log.Detail($"[audit] [card-rule] {what}");
-                // The rule said no change and the card changed: logged only (something else may have changed it), and counted.
-                if (!predicted) Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.CardRuleCardChanged, $"{name} on {card.GetType().Name}");
-                else Telemetry.Audits.Done(Telemetry.Audits.Reminders, matched: false, "card-rule");
-                if (predicted && !changed)
+                // The rule said no change and the card looks changed, its add not seen: something else may have changed it (a reward's upgrade roll,
+                // an event's enchantment), so logged only, and counted. With the hook's word, the relic changed it: a wrong rule.
+                if (!predicted && changedBy == null)
                 {
-                    Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("reminders", $"{name}'s card rule says it changes {card.GetType().Name}, but it arrived unchanged",
-                        new[] { "card-rule", name, card.GetType().Name }, what);
+                    Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.CardRuleCardChanged, $"{name} on {card.GetType().Name}");
+                    continue;
                 }
+                Telemetry.Audits.Done(Telemetry.Audits.Reminders, matched: false, "card-rule");
+                Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("reminders", predicted
+                        ? $"{name}'s card rule says it changes {card.GetType().Name}, but it arrived unchanged"
+                        : $"{name}'s card rule says it doesn't change {card.GetType().Name}, but it changed it",
+                    new[] { "card-rule", name, card.GetType().Name }, what);
             }
         }
     }

@@ -164,17 +164,15 @@ public sealed partial class SkipReason
     public static readonly SkipReason NoSimulation = Gap("no simulation for this card", CaptureItem);
     public static readonly SkipReason PotionUseUnread = Gap("couldn't read the potion's use", CaptureItem);
     public static readonly SkipReason ModelsNotRead = Gap("the models weren't read yet", CaptureItem);
+    public static readonly SkipReason CardRuleUnread = Gap("card rule: couldn't read the card or the rule", CaptureItem);
 
     // Without an item of their own until decision #577.
-    public static readonly SkipReason OtherSourceMadeCards = Gap("another source made cards", NoItemOfItsOwn);
-    public static readonly SkipReason AfterRandomKill = Gap("after a random kill", NoItemOfItsOwn);
     public static readonly SkipReason TurnEndAutoPlayNoBranch = Gap("an end-of-turn auto-play no branch made (another source)", NoItemOfItsOwn);
     public static readonly SkipReason TurnEndAutoPlayChangedHand = Gap("an end-of-turn auto-play that changed your hand", NoItemOfItsOwn);
     /// <summary>The session's own (SessionStats): a turn whose enemy turn came with no forecast check of it.</summary>
     public static readonly SkipReason NoCheckCame = Gap("no check came for this turn's enemy turn", NoItemOfItsOwn);
     public static readonly SkipReason FlashConditionUnread = Gap("its code flashes on a condition the reader doesn't read", NoItemOfItsOwn);
-    public static readonly SkipReason CardRuleUnread = Gap("card rule: couldn't read the card or the rule", NoItemOfItsOwn);
-    public static readonly SkipReason CardRuleCardChanged = Gap("card rule: a card changed that the rule says it doesn't", NoItemOfItsOwn);
+    public static readonly SkipReason CardRuleCardChanged = Gap("card rule: a card changed that the rule says it doesn't, its add not seen", NoItemOfItsOwn);
     public static readonly SkipReason EventOptionTooEarly = Gap("event option: chosen before its reading was ready", NoItemOfItsOwn);
 
     // What the simulator doesn't follow (each SimState.Unmodelled reason is its own item by the contract), and searches stopped at a cap (violet turns).

@@ -21,6 +21,18 @@ public class ProcAuditRuleTests
     }
 
     [Fact]
+    public void EveryTabCountingMadeCardsNamesTheCardsItMakes()
+    {
+        // Decision #602: with another card maker in the play (Lost Lute's or Imitation Learning's auto-play), the play check holds a tab counting
+        // the cards it makes to the made cards of its own classes; a tab of that kind is read from a make into a pile, which names the card.
+        var counting = SimModels.Names.Where(name => SimModels.Get(name)?.Tab == TabKind.CardsMade).Order(StringComparer.Ordinal).ToList();
+        Assert.Contains(nameof(PersonalHivePower), counting);
+        foreach (var name in counting) Assert.True(ProcAudit.MadeClasses(new[] { name }) is { Count: > 0 }, $"{name}: counts the cards it makes, names none");
+        Assert.Equal(new[] { nameof(MegaCrit.Sts2.Core.Models.Cards.Dazed) }, ProcAudit.MadeClasses(new[] { nameof(PersonalHivePower) }));
+        Assert.Null(ProcAudit.MadeClasses(new[] { nameof(LostLutePower) }));
+    }
+
+    [Fact]
     public void ThePowersAnAttackSpendsAreTheOnesTheCodeSays()
     {
         // Vigor (PowerCmd.ModifyAmount of itself in AfterAttack) and Gigantification (its Decrement): the names the audit kept; Aim and Calcify's

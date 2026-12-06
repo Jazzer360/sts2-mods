@@ -22,7 +22,11 @@ public sealed class EventRemindersFeature : IFeature, IFrameFeature
     public string DisplayName => "Event Reminders";
     public bool EnabledByDefault => true;
 
-    public void Apply(Harmony harmony) => RunReminders.PatchEventChosen(harmony);
+    public void Apply(Harmony harmony)
+    {
+        RunReminders.PatchEventChosen(harmony);
+        CardAddModifiers.Patch(harmony);
+    }
 
     public void Attach(OverlayHost host) => _reminders.AttachInspect();
 

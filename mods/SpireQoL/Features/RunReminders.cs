@@ -211,7 +211,8 @@ public sealed partial class RunReminders
             Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.EventRunEnded, window.Option.TextKey);
             return;
         }
-        // Chosen before a worker had read it (decision #352: nothing was shown for it yet); the check waits for nothing on the game's thread.
+        // Chosen before a worker had read it (decision #352: nothing was shown for it yet), and closed before the reading came (TickWindow waits for
+        // it: decision #602; choosing again or a fight closes at once); the check waits for nothing on the game's thread.
         window.Reading ??= ReadyReadingOf(window.Option);
         if (window.Reading == null)
         {
@@ -264,13 +265,21 @@ public sealed partial class RunReminders
         LogOdds(window, added);
     }
 
+    /// <summary>The frames after the option's task ends that its check waits for the option's reading at most (about ten seconds).</summary>
+    private const int ReadingWaitFrames = 600;
+
     internal static void TickWindow()
     {
         if (_window is not { } window) return;
         // A fight from the event: what happens in it isn't the option's.
         if (Sts2State.InCombat) { Close(); return; }
-        // Half a second after the option's task ends (its relics react within it), or a long timeout.
-        if (window.Task is { IsCompleted: true }) { if (++window.DoneFrames > 30) Close(); }
+        // Half a second after the option's task ends (its relics react within it), or a long timeout. An option chosen before its reading
+        // was ready waits for the worker reading it (decision #602), ten seconds at most: what the check reads stays as the option left it
+        // until you choose again or a fight starts, which close it at once.
+        if (window.Task is { IsCompleted: true })
+        {
+            if (++window.DoneFrames > 30 && ((window.Reading ??= ReadyReadingOf(window.Option)) != null || window.DoneFrames > ReadingWaitFrames)) Close();
+        }
         else if (++window.Frames > 100_000) Close();
     }
 
