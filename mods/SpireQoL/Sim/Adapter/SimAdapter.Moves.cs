@@ -932,15 +932,8 @@ public static partial class SimAdapter
     /// The key in an enemy's fields of the monster's own property an attack intent's damage is (its DamageCalc a lambda on the monster returning
     /// the property, with a setter: its own state, which its moves can set), or null for any other damage (decision #337).
     /// </summary>
-    internal static string? DamageField(Type monster, AttackIntent attack)
-    {
-        if (attack.DamageCalc?.Method is not { } calc || calc.IsStatic || calc.DeclaringType is not { } declaring || !declaring.IsAssignableFrom(monster)) return null;
-        var ops = RuntimeCode.Read(calc).Where(instruction => instruction.OpCode != System.Reflection.Emit.OpCodes.Nop).ToList();
-        if (ops.Count is < 3 or > 4 || ops[0].OpCode != System.Reflection.Emit.OpCodes.Ldarg_0 || ops[^1].OpCode != System.Reflection.Emit.OpCodes.Ret) return null;
-        if (ops[1] is not { IsCall: true, Member: { Kind: CodeMemberKind.Method, Name: var getter } } || !getter.StartsWith("get_", StringComparison.Ordinal)) return null;
-        if (ops.Count == 4 && ops[2].Member?.Name != "op_Implicit") return null;
-        return DamageFieldKey(monster, getter[4..]);
-    }
+    internal static string? DamageField(Type monster, AttackIntent attack) =>
+        attack.DamageCalc?.Method is { } calc && OwnLambda(monster, calc) && DamageGetter(RuntimeCode.Read(calc)) is { } getter ? DamageFieldKey(monster, getter[4..]) : null;
 
     /// <summary>
     /// The power of its own an attack intent's damage adds (decision #344): its DamageCalc a lambda on the monster returning a getter of its own whose
@@ -950,34 +943,104 @@ public static partial class SimAdapter
     /// </summary>
     internal static Type? DamagePower(Type monster, AttackIntent attack)
     {
-        if (attack.DamageCalc?.Method is not { } calc || calc.IsStatic || calc.DeclaringType is not { } declaring || !declaring.IsAssignableFrom(monster)) return null;
-        var ops = RuntimeCode.Read(calc).Where(instruction => instruction.OpCode != System.Reflection.Emit.OpCodes.Nop).ToList();
-        if (ops.Count is < 3 or > 4 || ops[0].OpCode != System.Reflection.Emit.OpCodes.Ldarg_0 || ops[^1].OpCode != System.Reflection.Emit.OpCodes.Ret) return null;
-        if (ops[1] is not { IsCall: true, Member: { Kind: CodeMemberKind.Method, Name: var getter } } || !getter.StartsWith("get_", StringComparison.Ordinal)) return null;
-        if (ops.Count == 4 && ops[2].Member?.Name != "op_Implicit") return null;
+        if (attack.DamageCalc?.Method is not { } calc || !OwnLambda(monster, calc) || DamageGetter(RuntimeCode.Read(calc)) is not { } getter) return null;
         return DamagePowers.GetOrAdd((monster, getter), key =>
-        {
-            var property = key.Monster.GetProperty(key.Getter[4..], System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-            if (property?.GetMethod is not { } method || property.DeclaringType is not { } owner) return null;
-            try
-            {
-                if (ProgramReader.ReadReturnedValue(owner, method, RuntimeCode.Read) is not { } returned) return null;
-                var terms = new List<ProgramValue>();
-                void Terms(ProgramValue value)
-                {
-                    if (StepValues.Unstored(value) is ArithmeticValue { Op: "add" } sum) { Terms(sum.Left); Terms(sum.Right); }
-                    else terms.Add(StepValues.Unstored(value)!);
-                }
-                Terms(returned);
-                var own = terms.Where(term => term is QueryValue { Name: "GetPowerAmount", GenericArguments: [_], Of: QueryValue { Name: "Creature", Of: NamedValue { Name: "this" } } }).ToList();
-                if (own is not [QueryValue { GenericArguments: [var powerName] }] || terms.Except(own).Any(ReadsAPower)) return null;
-                return PowerType(powerName);
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException) { return null; }
-        });
+            ReturnedByGetter(key.Monster, key.Getter, RuntimeCode.Read) is { } returned && OwnPowerTerm(returned) is { } powerName ? PowerType(powerName) : null);
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Monster, string Getter), Type?> DamagePowers = new();
+
+    /// <summary>A lambda an attack intent's damage is worked out by that runs on the monster itself (an instance method of its class or one it's built on).</summary>
+    private static bool OwnLambda(Type monster, System.Reflection.MethodBase calc) =>
+        !calc.IsStatic && calc.DeclaringType is { } declaring && declaring.IsAssignableFrom(monster);
+
+    /// <summary>The getter (get_X) a lambda's whole code returns (ldarg.0, call get_X, an implicit conversion maybe, ret), or null for any other code.</summary>
+    private static string? DamageGetter(List<CodeOp> code)
+    {
+        var ops = code.Where(instruction => instruction.OpCode != System.Reflection.Emit.OpCodes.Nop).ToList();
+        if (ops.Count is < 3 or > 4 || ops[0].OpCode != System.Reflection.Emit.OpCodes.Ldarg_0 || ops[^1].OpCode != System.Reflection.Emit.OpCodes.Ret) return null;
+        if (ops[1] is not { IsCall: true, Member: { Kind: CodeMemberKind.Method, Name: var getter } } || !getter.StartsWith("get_", StringComparison.Ordinal)) return null;
+        if (ops.Count == 4 && ops[2].Member?.Name != "op_Implicit") return null;
+        return getter;
+    }
+
+    /// <summary>What the monster's property behind <paramref name="getter"/> returns, read from its code; null where it has more than one way to return.</summary>
+    private static ProgramValue? ReturnedByGetter(Type monster, string getter, Func<System.Reflection.MethodBase, List<CodeOp>> read)
+    {
+        var property = monster.GetProperty(getter[4..], System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        if (property?.GetMethod is not { } method || property.DeclaringType is not { } owner) return null;
+        try { return ProgramReader.ReadReturnedValue(owner, method, read); }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>The power a damage's value adds as its one term of its own creature's power amount (decision #344), the other terms reading none; null otherwise.</summary>
+    private static string? OwnPowerTerm(ProgramValue returned)
+    {
+        var terms = new List<ProgramValue>();
+        void Terms(ProgramValue value)
+        {
+            if (StepValues.Unstored(value) is ArithmeticValue { Op: "add" } sum) { Terms(sum.Left); Terms(sum.Right); }
+            else terms.Add(StepValues.Unstored(value)!);
+        }
+        Terms(returned);
+        var own = terms.Where(term => term is QueryValue { Name: "GetPowerAmount", GenericArguments: [_], Of: QueryValue { Name: "Creature", Of: NamedValue { Name: "this" } } }).ToList();
+        return own is [QueryValue { GenericArguments: [var powerName] }] && !terms.Except(own).Any(ReadsAPower) ? powerName : null;
+    }
+
+    /// <summary>How the projection follows an attack intent's damage (decision #617, DamageShapeOf).</summary>
+    internal enum DamageShapeKind
+    {
+        /// <summary>It reads nothing a move or a power changes: read as it stands now, as it'll stand then.</summary>
+        Fixed,
+        /// <summary>A property of the monster's own a move sets (decision #337: DamageField), its getter the field alone.</summary>
+        Field,
+        /// <summary>A sum with one term its own power's amount (decision #344: DamagePower).</summary>
+        OwnPower,
+        /// <summary>Anything else: read as it stands now where a later turn's could differ.</summary>
+        Unfollowed,
+    }
+
+    /// <summary>
+    /// How the projection follows the damage <paramref name="calc"/> (an attack intent's DamageCalc) works out on <paramref name="monster"/> (decision #617),
+    /// read from code by <paramref name="read"/> (the loaded game's, or a branch's assembly file): the reader's own rules (DamageGetter, DamageFieldKey,
+    /// OwnPowerTerm), so the catalog's scan of every attack intent fails a shape they don't follow. What it names: the field's key, the power, or why.
+    /// </summary>
+    internal static (DamageShapeKind Kind, string What) DamageShapeOf(Type monster, System.Reflection.MethodBase calc, Func<System.Reflection.MethodBase, List<CodeOp>> read)
+    {
+        if (OwnLambda(monster, calc) && DamageGetter(read(calc)) is { } getter)
+        {
+            var returned = ReturnedByGetter(monster, getter, read);
+            if (DamageFieldKey(monster, getter[4..]) is { } key)
+                // The field alone: its getter returns its backing field (anything else there would be read as it stands now).
+                return returned is QueryValue { Of: NamedValue { Name: "this" } } field && !ReadsAPower(field)
+                    ? (DamageShapeKind.Field, key) : (DamageShapeKind.Unfollowed, $"its property {getter[4..]} has a setter and its getter returns {returned?.ToString() ?? "more than one way"}");
+            if (returned == null) return (DamageShapeKind.Unfollowed, $"its getter {getter[4..]} returns more than one way");
+            if (OwnPowerTerm(returned) is { } power) return (DamageShapeKind.OwnPower, power);
+            return Changing(returned, monster) is { } why ? (DamageShapeKind.Unfollowed, why) : (DamageShapeKind.Fixed, returned.ToString());
+        }
+        ProgramValue? value;
+        try { value = calc.DeclaringType is { } owner ? ProgramReader.ReadReturnedValue(owner, calc, read) : null; }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException) { value = null; }
+        if (value == null) return (DamageShapeKind.Unfollowed, "its lambda returns more than one way");
+        return Changing(value, monster) is { } changing ? (DamageShapeKind.Unfollowed, changing) : (DamageShapeKind.Fixed, value.ToString());
+    }
+
+    /// <summary>Why a damage's value read now could differ on a later turn (a power read, a property of the monster's own a move can set), or null.</summary>
+    private static string? Changing(ProgramValue value, Type monster)
+    {
+        if (ReadsAPower(value)) return $"it reads a power in a shape the projection doesn't follow: {value}";
+        if (value.Parts().Any(part => part is UnknownValue)) return $"its code isn't read whole: {value}";
+        foreach (var part in value.Parts())
+        {
+            if (part is not QueryValue { Of: NamedValue { Name: "this" }, Name: var name }) continue;
+            if (DamageFieldKey(monster, name.StartsWith("get_", StringComparison.Ordinal) ? name[4..] : name) != null)
+                return $"it reads {name}, a property of its own a move can set, in a shape the projection doesn't follow: {value}";
+            // A field of its own a move can set (not one only its constructor does).
+            if (monster.GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) is { IsInitOnly: false })
+                return $"it reads its field {name}, which a move can set, in a shape the projection doesn't follow: {value}";
+        }
+        return null;
+    }
 
     /// <summary>
     /// A monster's own property with a setter under its key in an enemy's fields ("Monster.WaterfallGiant.SteamEruptionDamage": the class declaring

@@ -71,6 +71,10 @@ internal sealed class BranchCode
     public IEnumerable<Type> Cards() => Assembly.GetTypes()
         .Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Cards" && !type.IsAbstract && !type.IsNested && Derives(type, "CardModel"));
 
+    /// <summary>Every monster class on this branch.</summary>
+    public IEnumerable<Type> Monsters() => Assembly.GetTypes()
+        .Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Monsters" && !type.IsAbstract && !type.IsNested && Derives(type, "MonsterModel"));
+
     /// <summary>Every model class on this branch (cards, relics, powers, potions, enchantments...), not nested.</summary>
     public IEnumerable<Type> Models() => Assembly.GetTypes()
         .Where(type => type.Namespace?.StartsWith("MegaCrit.Sts2.Core.Models", StringComparison.Ordinal) == true && !type.IsNested);
