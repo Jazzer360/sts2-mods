@@ -1978,7 +1978,7 @@ public static partial class SimEngine
             // Made into a full hand: it goes to the discard pile instead (CardPileCmd.Add), for a shuffle later in the turn.
             if (made && cardEventAction.MadeCard is { } madeName && simPlayer.Draw != null && simPlayer.MadeCards?.TryGetValue(madeName, out var madeProfile) == true)
                 state.MutablePlayer(handOf).Draw = simPlayer.Draw.WithDiscarded(madeProfile);
-            if (made) GivenToHand(state, handOf, joined: 0, turnedAway: 1);
+            if (made) GivenToHand(state, handOf, joined: 0, turnedAway: 1, ifTaken: cardEventAction.YouMaySkip);
         }
         // A made card outside the hand (or into a full one: the discard pile) still counts for a take of every pile.
         if (cardEvent == CardEvent.Generated)

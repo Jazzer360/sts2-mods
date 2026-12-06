@@ -5,14 +5,25 @@ namespace SpireQoL.Sim;
 /// to the discard pile, the least and the most over its outcomes, and the crossed tag's: the most likely count where some outcome turns one away (null where
 /// none does: no tag), and whether none of its cards fit there (the cross alone) or some did (the count shown as a negative number, the owner's call).
 /// <paramref name="Unknown"/>: some outcome met something not modelled, or the search stopped at a cap; past that a count isn't known.
+/// <paramref name="SkippedLeast"/> and <paramref name="SkippedMost"/>: the same range where you skip every pick you may skip (decision #408: the game makes
+/// no card, so none of those is turned away), for the potion check when you skipped. <paramref name="SkipNotFollowed"/>: some outcome went on past a pick
+/// you may skip that what followed depends on (SimEngine.SkippedPickUnknown, SkippedPickActedOn: a later card's room in your hand), so the outcome where
+/// you skip isn't known there.
 /// </summary>
-public sealed record HandFullOutcome(int Least, int Most, int? Shown, bool NoneFit, bool Unknown)
+public sealed record HandFullOutcome(int Least, int Most, int? Shown, bool NoneFit, bool Unknown, int SkippedLeast = 0, int SkippedMost = 0, bool SkipNotFollowed = false)
 {
     /// <summary>The tag's number: how many you don't get, negative, where some of the cards fit; null for the cross alone or no tag.</summary>
     public int? Number => Shown is { } count && !NoneFit ? -count : null;
 
     /// <summary>The game turning <paramref name="turnedAway"/> cards away is one of the outcomes' counts (or past what's modelled).</summary>
     public bool Allows(int turnedAway) => turnedAway >= Least && turnedAway <= Most || Unknown && turnedAway >= Least;
+
+    /// <summary>
+    /// The same where you skipped every pick you may skip: the cards those picks would have made aren't turned away. A pick that joined the hand and so
+    /// left a later card no room makes that outcome unknown (SimEngine.RoomFor's SkippedPickUnknown: SkipNotFollowed, which the check doesn't compare), so
+    /// the range holds every other outcome exactly.
+    /// </summary>
+    public bool AllowsSkipped(int turnedAway) => turnedAway >= SkippedLeast && turnedAway <= SkippedMost || Unknown && turnedAway >= SkippedLeast;
 }
 
 /// <summary>
@@ -79,13 +90,16 @@ public static class PotionTabs
     /// CardPileCmd.Add's isFullHandAdd), from the use's log (SimKeys.TurnedAwayFromHand, SimKeys.JoinedHand under the hand's owner): the least and the most
     /// over its outcomes (each merged branch from what every lineage turned away to what some did), and where some outcome turns one away, the most likely
     /// count of those that do (a tie to the higher count, as decision #124's), and whether none of its cards joined the hand there. A branch's count holds
-    /// what was turned away before anything it doesn't model (its Unknown), never after.
+    /// what was turned away before anything it doesn't model (its Unknown), never after. With it, the range where you skip every pick you may skip
+    /// (SimKeys.TurnedAwayIfTaken left out: the potion check's, when you skipped).
     /// </summary>
     public static HandFullOutcome HandFull(SimOutcome use, int hand)
     {
         var turnedAwayKey = SimKeys.Logged(SimKeys.TurnedAwayFromHand, hand);
         var joinedKey = SimKeys.Logged(SimKeys.JoinedHand, hand);
-        int least = int.MaxValue, most = 0;
+        var ifTakenKey = SimKeys.Logged(SimKeys.TurnedAwayIfTaken, hand);
+        int least = int.MaxValue, most = 0, skippedLeast = int.MaxValue, skippedMost = 0;
+        var skipNotFollowed = false;
         // Each (count, none fit) some outcome gives, with its weight.
         var weights = new Dictionary<(int Count, bool NoneFit), double>();
         for (var i = 0; i < use.Branches.Count; i++)
@@ -94,11 +108,15 @@ public static class PotionTabs
             least = Math.Min(least, branch.Fired[turnedAwayKey]);
             var count = branch.FiredAny[turnedAwayKey];
             most = Math.Max(most, count);
+            // Skipped: a merged branch's fewest turned away less the most a skippable pick turned away, to its most less the fewest.
+            skippedLeast = Math.Min(skippedLeast, Math.Max(0, branch.Fired[turnedAwayKey] - branch.FiredAny[ifTakenKey]));
+            skippedMost = Math.Max(skippedMost, Math.Max(0, count - branch.Fired[ifTakenKey]));
+            skipNotFollowed |= branch.Unmodelled is SimEngine.SkippedPickUnknown or SimEngine.SkippedPickActedOn;
             if (count <= 0) continue;
             var key = (count, !branch.FiredAny.Has(joinedKey));
             weights[key] = weights.GetValueOrDefault(key) + branch.Weight;
         }
-        if (use.Branches.Count == 0) least = 0;
+        if (use.Branches.Count == 0) least = skippedLeast = 0;
         (int Count, bool NoneFit)? likeliest = null;
         var best = double.MinValue;
         foreach (var (key, weight) in weights)
@@ -107,7 +125,7 @@ public static class PotionTabs
                 best = weight;
                 likeliest = key;
             }
-        return new HandFullOutcome(least, most, likeliest?.Count, likeliest?.NoneFit ?? false, Unknown: use.Truncated || use.AnyUnmodelled);
+        return new HandFullOutcome(least, most, likeliest?.Count, likeliest?.NoneFit ?? false, Unknown: use.Truncated || use.AnyUnmodelled, skippedLeast, skippedMost, skipNotFollowed);
     }
 
     /// <summary>

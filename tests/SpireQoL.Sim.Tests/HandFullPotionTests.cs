@@ -81,6 +81,41 @@ public class HandFullPotionTests
     }
 
     [Fact]
+    public void ASkippedPickIsHeldToTheOutcomeWhereYouSkip()
+    {
+        // Skipped (FromChooseACardScreen returns null), Colorless Potion makes no card: none turned away, whatever the hand. The check holds a skip to that.
+        var full = Used(Fight(hand: 10), ColorlessPotion());
+        Assert.True(full.Allows(turnedAway: 1));
+        Assert.False(full.Allows(turnedAway: 0));
+        Assert.Equal((0, 0), (full.SkippedLeast, full.SkippedMost));
+        Assert.True(full.AllowsSkipped(turnedAway: 0));
+        Assert.False(full.AllowsSkipped(turnedAway: 1));
+        Assert.True(Used(Fight(hand: 9), ColorlessPotion()).AllowsSkipped(turnedAway: 0));
+    }
+
+    [Fact]
+    public void ASkippedPickLeavesTheCardsItsUseMakesAnyway()
+    {
+        // Two Souls and a pick you may skip, into a full hand: three turned away taken, two skipped (the Souls are made whatever you pick).
+        var potion = Potion("SoulsAndAPick",
+            new CardEventAction(CardEvent.Generated, Count: 2) { Indirect = true, JoinsHand = true, Card = new SimCard("Soul", SimCardType.Skill) },
+            new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true, YouMaySkip = true });
+        var full = Used(Fight(hand: 10), potion);
+        Assert.Equal((3, 3), (full.Least, full.Most));
+        Assert.Equal((2, 2), (full.SkippedLeast, full.SkippedMost));
+        Assert.False(full.AllowsSkipped(turnedAway: 3));
+        Assert.False(full.SkipNotFollowed);
+        // A pick first that joins a hand of 9 leaves the Souls no room only if you took it: whether you did is your pick, so past it is unknown, and the
+        // outcome where you skip isn't followed (the check says so rather than compare).
+        var pickFirst = Potion("PickThenSouls",
+            new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true, YouMaySkip = true },
+            new CardEventAction(CardEvent.Generated, Count: 2) { Indirect = true, JoinsHand = true, Card = new SimCard("Soul", SimCardType.Skill) });
+        var nine = Used(Fight(hand: 9), pickFirst);
+        Assert.True(nine.Unknown);
+        Assert.True(nine.SkipNotFollowed);
+    }
+
+    [Fact]
     public void ItsCardsArriveAfterWhatTheUseDoesFirst()
     {
         // A draw of 2 into a hand of 7 fills it to 9 before the use makes its two cards: one fits. A draw isn't a card given (a full hand leaves it in the

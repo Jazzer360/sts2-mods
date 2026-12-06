@@ -54,11 +54,12 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
 
     /// <summary>
     /// A potion's tags as a pending check holds them: the tabs it had, each potion-listening relic's flashes as of last frame; the cards a full hand
-    /// turned away during its use (null where its start wasn't seen), what its outcomes give (null where it had no finished use), and why the hand's
-    /// count isn't compared (null where it is).
+    /// turned away during its use (null where its start wasn't seen), what its outcomes give (null where its use wasn't searched), whether you skipped
+    /// the card it offered (its outcome where you skip is the one held), and why the hand's count isn't compared (null where it is).
     /// </summary>
     private sealed record Pending(PotionModel Potion, List<string> Tabs, Dictionary<RelicModel, int> Flashes, int Frames,
-        Dictionary<string, (bool Every, bool Any)>? Expected = null, int? TurnedAway = null, HandFullOutcome? HandFull = null, string? HandFullUnchecked = null);
+        Dictionary<string, (bool Every, bool Any)>? Expected = null, int? TurnedAway = null, HandFullOutcome? HandFull = null, string? HandFullUnchecked = null,
+        bool SkippedItsPick = false);
 
     /// <summary>The crossed tag's key (decision #584): cards its use gives that a full hand turns away to your discard pile.</summary>
     internal const string HandFullKey = "potion:HandFull";
@@ -77,7 +78,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     // as each potion of yours left the belt to be used (Player.UsedPotionRemoved: PotionModel.RemoveBeforeUse), and the game's log's length then.
     private int _turnedAway;
     private MegaCrit.Sts2.Core.Models.CardModel? _fromPlay;
-    private readonly Dictionary<PotionModel, (int TurnedAway, int History)> _useStarts = new(ReferenceEqualityComparer.Instance);
+    // With it, the use searched for its tags then (null where none was), for a potion drunk before that search was done: the check works it out then.
+    private readonly Dictionary<PotionModel, (int TurnedAway, int History, Use? Use)> _useStarts = new(ReferenceEqualityComparer.Instance);
     private MegaCrit.Sts2.Core.Entities.Players.Player? _watched;
     private MegaCrit.Sts2.Core.Entities.Players.PlayerCombatState? _watchedFight;
     private MegaCrit.Sts2.Core.Entities.Cards.CardPile? _handPile, _discardPile, _playPile;
@@ -101,8 +103,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     /// <summary>Your relics that listen to a potion's use (PotionTabs.ListensToPotions), each with its flashes, subscribed while in a fight.</summary>
     private readonly Dictionary<RelicModel, FlashCount> _flashes = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>A potion's use searched for its tags: the board's key and the aim it was built for, and its search.</summary>
-    private sealed record Use(long StateKey, int Aim, SimJob Job, SimState Start);
+    /// <summary>A potion's use searched for its tags: the board's key and the aim it was built for, its search, and the start and use it searches.</summary>
+    private sealed record Use(long StateKey, int Aim, SimJob Job, SimState Start, SimPlay Play);
 
     private readonly Dictionary<PotionModel, Use> _uses = new(ReferenceEqualityComparer.Instance);
 
@@ -268,7 +270,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             // A use that auto-plays your draw pile's top (Distilled Chaos) from its own read of the board, as its preview (decision #338).
             var own = SimAdapter.PlaysFromDrawPile(potion, aim) ? TurnEndModel.WithPileAutoPlays(start) ?? start : start;
             var play = SimAdapter.Potion(potion, me, combat, own.Ids, aim);
-            _uses[potion] = use = new Use(start.StateKey, aim, SimJob.Start(SimSearch.PlayOnly(own.State, play), $"{potion.GetType().Name} (potion tags)"), own.State);
+            _uses[potion] = use = new Use(start.StateKey, aim, SimJob.Start(SimSearch.PlayOnly(own.State, play), $"{potion.GetType().Name} (potion tags)"), own.State, play);
         }
         if (!use.Job.Waited) SimWait.Ready(use.Job);
         return use.Job.Latest is { } outcome ? (use.Start, outcome, use.Aim) : null;
@@ -452,22 +454,46 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             var handFull = _lastHandFull.Remove(used.Potion, out var predicted) ? predicted : null;
             int? turnedAway = null;
             string? handUnchecked = null;
+            var skipped = false;
             if (_useStarts.Remove(used.Potion, out var began))
             {
                 turnedAway = _turnedAway - began.TurnedAway;
-                if (used.Target is { IsPlayer: true } target && target != me.Creature) handUnchecked = "thrown at a teammate (its tag is your own hand's)";
-                else if (SkippedItsCard(used.Potion, me, list, began.History, i)) handUnchecked = "you skipped the card it offered (your pick)";
+                if (used.Target is { IsPlayer: true } target && target != me.Creature) handUnchecked = TeammateUnchecked;
+                else
+                {
+                    skipped = SkippedItsCard(used.Potion, me, list, began.History, i);
+                    handFull ??= WorkedOut(used.Potion, began.Use);
+                }
             }
             else handUnchecked = "its use's start wasn't seen";
-            _pending = new Pending(used.Potion, tabs, flashes, Frames: 0, expected, turnedAway, handFull, handUnchecked);
+            _pending = new Pending(used.Potion, tabs, flashes, Frames: 0, expected, turnedAway, handFull, handUnchecked, skipped);
         }
         _historySeen = list.Count;
         foreach (var count in _flashes.Values) count.LastFrame = count.Now;
     }
 
     /// <summary>
+    /// Why a potion thrown at a teammate isn't compared: the cards it gives go to their hand, and a potion's cards for a teammate's hand aren't followed
+    /// (SimAdapter.ActsOnCards: that use is `?`), so no outcome holds their discard pile; its tag is your own hand's (its use on you).
+    /// </summary>
+    internal const string TeammateUnchecked = "thrown at a teammate (a potion's cards for their hand aren't followed; its tag is your own hand's)";
+
+    /// <summary>
+    /// The hand-full outcome of a potion drunk before its tag's search was done (decision #584): the use that search was given, worked out now, once, for
+    /// the check (null where no use was searched, or the potion gives no cards to a hand). The search is the tag's own (its board, its aim), so the check
+    /// holds the game to what the tag would have shown.
+    /// </summary>
+    private static HandFullOutcome? WorkedOut(PotionModel potion, Use? use)
+    {
+        if (use == null || !SimAdapter.GivesCardsToAHand(potion)) return null;
+        var outcome = use.Job.Latest ?? SimSearch.PlayOnly(use.Start, use.Play).SearchAll();
+        return PotionTabs.HandFull(outcome, Who.IsPlayer(use.Aim) ? use.Aim : Who.You);
+    }
+
+    /// <summary>
     /// A potion whose card you pick from cards offered and may skip (MadeCards.YouMaySkip, decision #408: Colorless, Attack, Skill, Power Potion) made no
-    /// card during its use (no CardGeneratedEntry between the game's log as it left the belt and its PotionUsedEntry): you skipped it, your pick.
+    /// card during its use (no CardGeneratedEntry between the game's log as it left the belt and its PotionUsedEntry): you skipped it, your pick. Each such
+    /// potion has one such pick, of one card, so no card made is every pick skipped.
     /// </summary>
     private static bool SkippedItsCard(PotionModel potion, MegaCrit.Sts2.Core.Entities.Players.Player me,
         IReadOnlyList<MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry> list, int from, int to)
@@ -503,7 +529,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     }
 
     private void OnPotionLeavesTheBelt(PotionModel potion) =>
-        _useStarts[potion] = (_turnedAway, CombatManager.Instance?.History?.Entries is IReadOnlyCollection<MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry> entries ? entries.Count : 0);
+        _useStarts[potion] = (_turnedAway, CombatManager.Instance?.History?.Entries is IReadOnlyCollection<MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry> entries ? entries.Count : 0,
+            _uses.GetValueOrDefault(potion));
 
     /// <summary>A card into your discard pile while your hand holds its most: CardPileCmd.Add turned it away from your hand (not a played card going to its pile).</summary>
     private void OnDiscardAdded(MegaCrit.Sts2.Core.Models.CardModel card)
@@ -563,6 +590,14 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
         var shown = pending.Tabs.Contains(HandFullKey) ? "shown" : "not shown";
         if (pending.HandFull is { } predicted)
         {
+            // You skipped the card it offered (decision #408, your pick): held to its outcome where you skip, the cards those picks make left out.
+            if (pending.SkippedItsPick)
+            {
+                if (predicted.SkipNotFollowed) return $", hand full not checked: you skipped its pick, and what followed it read your hand's room ({turnedAway} turned away)";
+                if (!predicted.AllowsSkipped(turnedAway))
+                    problems.Add((key, $"hand full: {turnedAway} of its cards went to your discard pile with its pick skipped, its outcomes give {predicted.SkippedLeast}-{predicted.SkippedMost}{(predicted.Unknown ? " or more" : "")} (tab {shown})"));
+                return $", hand full: {turnedAway} turned away, its pick skipped";
+            }
             if (!predicted.Allows(turnedAway))
                 problems.Add((key, $"hand full: {turnedAway} of its cards went to your discard pile, its outcomes give {predicted.Least}-{predicted.Most}{(predicted.Unknown ? " or more" : "")} (tab {shown})"));
             return $", hand full: {turnedAway} turned away";
@@ -572,6 +607,6 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             if (turnedAway > 0) problems.Add((key, $"hand full: {turnedAway} card(s) went to your discard pile from a full hand, and its code gives none to a hand (no tab)"));
             return "";
         }
-        return $", hand full not checked: drunk before its use was worked out ({turnedAway} turned away)";
+        return $", hand full not checked: its use was never searched ({turnedAway} turned away)";
     }
 }

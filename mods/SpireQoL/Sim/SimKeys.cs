@@ -140,6 +140,13 @@ public static class SimKeys
     public const string TurnedAwayFromHand = "hand:turned-away";
 
     /// <summary>
+    /// Of the cards TurnedAwayFromHand counts, one a pick you may skip made (decision #408: Colorless Potion's card, CardSelectCmd.FromChooseACardScreen
+    /// with canSkip), once per card, under the hand's owner: skipped, the game makes no card, so none is turned away (the potion check's outcome where you
+    /// skip: PotionTabs.HandFull, HandFullOutcome.AllowsSkipped).
+    /// </summary>
+    public const string TurnedAwayIfTaken = "hand:turned-away-if-taken";
+
+    /// <summary>
     /// Some card given to a hand joined it (made into it, or moved there from a pile: not drawn), once in a log whatever the number (a flag: decision #584),
     /// under the hand's owner: with TurnedAwayFromHand, whether some of the cards fit and some didn't.
     /// </summary>

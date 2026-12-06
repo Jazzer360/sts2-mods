@@ -332,12 +332,17 @@ public static partial class SimEngine
     /// Cards given to <paramref name="player"/>'s hand (made into it, or moved there from a pile; never a draw, which leaves a card where it is): the
     /// ones a full hand turned away to their discard pile logged one by one (SimKeys.TurnedAwayFromHand: CardPileCmd.Add's isFullHandAdd), and that
     /// some joined, once (SimKeys.JoinedHand), under the hand's owner (decision #584). Read by the crossed potion tag (PotionTabs.HandFull). The flag
-    /// is logged only where the log doesn't hold it yet, so a hand filled card by card appends once.
+    /// is logged only where the log doesn't hold it yet, so a hand filled card by card appends once. <paramref name="ifTaken"/>: the cards turned away
+    /// are a pick's you may skip (decision #408), logged under SimKeys.TurnedAwayIfTaken too: skipped, none is made.
     /// </summary>
-    internal static void GivenToHand(SimState state, int player, int joined, int turnedAway)
+    internal static void GivenToHand(SimState state, int player, int joined, int turnedAway, bool ifTaken = false)
     {
         if (joined > 0 && !state.Fired.Has(SimKeys.Logged(SimKeys.JoinedHand, player))) state.LogFired(SimKeys.JoinedHand, owner: player);
-        for (var i = 0; i < turnedAway; i++) state.LogFired(SimKeys.TurnedAwayFromHand, owner: player);
+        for (var i = 0; i < turnedAway; i++)
+        {
+            state.LogFired(SimKeys.TurnedAwayFromHand, owner: player);
+            if (ifTaken) state.LogFired(SimKeys.TurnedAwayIfTaken, owner: player);
+        }
     }
 
     /// <summary>
