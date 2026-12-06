@@ -308,6 +308,35 @@ public class ProjectionTests
     }
 
     [Fact]
+    public void AMoveStepLeftOutThatTheProjectionFollowsLeavesTheLaterTurnsUnknown()
+    {
+        // Decision #603: a step of the move on screen that can't be built, whose power the projection follows (Test Subject's Nemesis on its second
+        // respawn: SimAdapter.LeftOutFollowed). The enemy turn it's in is known (reviewed: it changes no later hit then); what follows isn't.
+        var state = Fight(Attacker(id: 0, hp: 60, hit: 5));
+        state.Enemies[0].Move = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new MoveLeftOutAction("TestSubject's RespawnMove leaves out its NemesisPower") };
+        var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }, new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }));
+        var hits = projection.Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.Null(hits.Lands);
+        Assert.Contains("NemesisPower", hits.Unknown, StringComparison.Ordinal);
+        // Outside a projection there's no later turn: the turn's own simulation is as before, its hit known.
+        var after = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Null(after.Unmodelled);
+        Assert.Null(after.UnmodelledAtTheirTurnEnd);
+        Assert.Equal(75, after.You.Hp);
+    }
+
+    [Fact]
+    public void AMoveStepLeftOutInAProjectedTurnLeavesOnlyTheTurnsAfterItUnknown()
+    {
+        // The step in the first forecast turn's move: that turn's hits are known, the next turn's aren't.
+        var state = Fight(Attacker(id: 0, hp: 60, hit: 5));
+        var respawn = new ProjectedMove("RESPAWN_MOVE") { Actions = new SimAction[] { new MoveLeftOutAction("TestSubject's RespawnMove leaves out its NemesisPower") } };
+        var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, respawn) }, new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }));
+        Assert.Null(projection.Of(turn: 0, enemyId: 0, move: "RESPAWN_MOVE")!.Unknown);
+        Assert.Contains("NemesisPower", projection.Of(turn: 1, enemyId: 0, move: "JAB")!.Unknown, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WhatTheEnemiesTurnEndCantFollowLeavesTheLaterTurnsUnknown()
     {
         // The Battleworn Dummy's time limit on it (BattlewornDummyTimeLimitPower.AfterSideTurnEnd acts there and isn't read: turn-end-gaps.json,

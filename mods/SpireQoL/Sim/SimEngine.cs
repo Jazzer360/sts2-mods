@@ -2942,7 +2942,14 @@ public static partial class SimEngine
         foreach (var to in movePowerAction.To)
         {
             var alive = Who.IsPlayer(to) ? state.Player(to) is { Hp: > 0, Died: false } : state.Enemy(to) is { Alive: true };
-            if (alive) ApplyPower(state, enemy, to, movePowerAction.Power, movePowerAction.Amount, movePowerAction.Debuff, out _, cardSource: 0, movePowerAction.Temporary);
+            if (!alive) continue;
+            // A second copy aimed at a player one is aimed at already is a copy of its own in the game (PowerInstanceType.Instanced), counting on its
+            // own; the holder's fields keep one per player: what follows the turn's end is unknown.
+            if (movePowerAction.AimedAt is { } aim && AimedAmount(state, to, movePowerAction.Power, aim) != 0)
+                state.UnmodelledAtTheirTurnEnd ??= $"a second {movePowerAction.Power.Name} aimed at the same player, which the simulator doesn't keep apart";
+            if (!ApplyPower(state, enemy, to, movePowerAction.Power, movePowerAction.Amount, movePowerAction.Debuff, out var landed, cardSource: 0, movePowerAction.Temporary)) continue;
+            // A copy aimed at a player as it lands (decision #603: Sandpit's Target, set before its PowerCmd.Apply).
+            if (movePowerAction.AimedAt is { } player) AimNewCopy(state, to, movePowerAction.Power, player, landed);
         }
     }
 
@@ -3349,6 +3356,8 @@ public static partial class SimEngine
                             break;
                         // A property of its own its attack's damage reads (decision #337): only a projection has a later turn to read it.
                         case MoveStoreAction moveStoreAction when state.Forecasting: MoveStore(state, id, moveStoreAction); break;
+                        // A step left out whose power the projection follows (decision #603): the state after the enemies' turn's end is unknown.
+                        case MoveLeftOutAction moveLeftOutAction when state.Forecasting: state.UnmodelledAtTheirTurnEnd ??= moveLeftOutAction.Reason; break;
                         // A step on its own state (Bowlbug Rock's IsOffBalance: decision #271), asked of it as the step runs.
                         case WhenAction whenAction:
                             var holds = whenAction.AskedAtMoveStart && askedAtStart != null && askedAtStart.TryGetValue(whenAction, out var asked) ? asked
@@ -3576,7 +3585,8 @@ public static partial class SimEngine
     {
         if (!state.TheirTurnEndKeptApart) return;
         state.TheirTurnEndKeptApart = false;
-        state.UnmodelledAtTheirTurnEnd = state.Unmodelled;
+        // A move's left-out step met earlier in the turn (MoveLeftOutAction) stays unless the turn's end met its own unknown.
+        state.UnmodelledAtTheirTurnEnd = state.Unmodelled ?? state.UnmodelledAtTheirTurnEnd;
         state.Unmodelled = null;
     }
 

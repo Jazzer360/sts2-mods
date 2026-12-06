@@ -284,13 +284,12 @@ public class EnemyMoveTests
     {
         ["DecimillipedeSegment.ReattachMove: CreatureCmd.Heal (on a condition)"] = "its Reattach's DoReattach, read as the move's steps (decision #420): the dead segment healed by Reattach's amount while another segment lives (GetOtherSegments, which a play's kills change) as its turn ends, a move with no attack; its revival isn't followed (TRACKER: Adaptable and Reattach, a dead enemy kept)",
         ["MagiKnight.DampenMove: PowerCmd.Apply (on a condition)"] = "Dampen on a target without it: no damage hook (DampenPower only reacts to its applier's death)",
-        ["TestSubject.RespawnMove: PowerCmd.Apply<NemesisPower> (on a condition)"] = "its own power on its second respawn: a move with no attack (Nemesis acts at the turn's end)",
+        ["TestSubject.RespawnMove: PowerCmd.Apply<NemesisPower> (on a condition)"] = "its own power on its second respawn: a move with no attack (Nemesis acts at the turn's end, so a projection is unknown past it: LeftOutStepTests)",
         ["TestSubject.RespawnMove: PowerCmd.Apply<PainfulStabsPower> (on a condition)"] = "its own power on its first respawn: a move with no attack (Painful Stabs acts after its own attacks)",
         ["TestSubject.RespawnMove: CreatureCmd.Heal (on a condition)"] = "its revival's heal (Revive), on its count of respawns the move adds one to first (Respawns++, then its switch): a move with no attack, and its own HP changes no hit this turn",
         ["TestSubject.RespawnMove: CreatureCmd.SetMaxHp (on a condition)"] = "its revival's max HP (Revive's SecondFormHp or ThirdFormHp), on the same switch: a move with no attack, and its own HP changes no hit this turn",
-        ["TestSubject.RespawnMove: PowerCmd.Remove<AdaptablePower> (on a condition)"] = "Adaptable off itself on its second respawn: a move with no attack (Adaptable acts as it dies)",
+        ["TestSubject.RespawnMove: PowerCmd.Remove<AdaptablePower> (on a condition)"] = "Adaptable off itself on its second respawn: a move with no attack (Adaptable acts as it dies, so a projection is unknown past it: LeftOutStepTests)",
         ["TestSubject.RespawnMove: PowerCmd.Remove<PainfulStabsPower> (on a condition)"] = "Painful Stabs off itself on its second respawn: a move with no attack (Painful Stabs acts after its own attacks)",
-        ["TheInsatiable.LiquifyMove: PowerCmd.Apply (a power made first)"] = "Sandpit on itself, one for each target: it counts down as the enemies' next turn starts (SandpitPower's model), not in this enemy turn",
         ["ThievingHopper.ThieveryMove: PowerCmd.Apply (a power made first)"] = "Swipe on itself for each card it stole: it gives the card back when it dies, no damage hook",
     };
 }

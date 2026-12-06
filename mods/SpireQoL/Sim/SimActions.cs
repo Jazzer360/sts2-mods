@@ -285,7 +285,20 @@ public sealed record MovePowerAction(PowerId Power, int Amount, IReadOnlyList<in
     /// stat lands, and the power itself is kept on its creature by the stat that landed, so its own turn's end gives it back (decision #499). Null for any other.
     /// </summary>
     public PowerId? Temporary { get; init; }
+
+    /// <summary>
+    /// The player the new copy is aimed at (decision #603: a power the move makes and aims first, The Insatiable's Sandpit at each player): its landed
+    /// amount kept under that player (SimEngine.AimNewCopy). Null: not aimed.
+    /// </summary>
+    public int? AimedAt { get; init; }
 }
+
+/// <summary>
+/// A step of an enemy's move the simulator can't build whose power (or added creature, or stun) the projection follows (decision #603: SimAdapter.
+/// LeftOutFollowed): reviewed as changing nothing this enemy turn, so a projection knows the turn through its end and nothing after it
+/// (SimState.UnmodelledAtTheirTurnEnd, <paramref name="Reason"/>). Nothing outside a projection.
+/// </summary>
+public sealed record MoveLeftOutAction(string Reason) : SimAction;
 
 /// <summary>
 /// Block an enemy's move gives (CreatureCmd.GainBlock, decision #195): on each enemy of <paramref name="To"/> alive when it runs, its amount

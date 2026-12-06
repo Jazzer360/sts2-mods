@@ -60,7 +60,7 @@ public static partial class SimAdapter
     internal static readonly IReadOnlyDictionary<string, string> MoveStepGaps = new Dictionary<string, string>
     {
         ["on a condition"] = "a step the move runs only on a condition the simulator doesn't ask of it yet (Pheromone Spit's by its Personal Hive, Dampen on a target without it; a stun of itself on its own state is asked: decision #271, and any translated step on a test of its own powers, Plow's Strength while it has Plow); none of them comes before a later hit this turn",
-        ["a power made first"] = "PowerCmd.Apply of a power the move makes and sets up first (Sandpit, Dampen, Swipe, Thievery): its own amounts and targets aren't read",
+        ["a power made first"] = "PowerCmd.Apply of a power the move makes and sets up first (Swipe, Thievery): its own amounts and targets aren't read; one whose only set-up is its aim at a player is built (decision #603: Sandpit)",
         ["a power not named"] = "PowerCmd.Remove of a power it isn't told the class of (a loop over a creature's powers whose filter tests more than their classes): which one leaves isn't read",
         ["another creature stunned"] = "CreatureCmd.Stun of a creature other than its own, or in a loop: only a monster stunning itself is followed (MoveStunAction)",
         ["unread value"] = "a target or an amount the evaluator can't work out on the board",
@@ -108,6 +108,9 @@ public static partial class SimAdapter
             foreach (var written in CountersWritten(monster.GetType(), perform))
                 if (!actions.Any(action => action is MoveStoreAction { Counter: true } store && store.Field == written || action is MoveCounterOfEachAction counterOfEach && counterOfEach.Field == written))
                     actions.Add(new MoveStoreAction(written, Amount: 0, Unknown: "set where the reader doesn't follow it", Counter: true));
+            // A step left out whose power the projection follows (decision #603: Test Subject's Nemesis on its second respawn): past the enemies' turn's
+            // end the projection doesn't know what it did.
+            if (LeftOutFollowed(owner, perform.Name, monster.GetType()) is { } leftOut) actions.Add(new MoveLeftOutAction(leftOut));
             return actions;
         }
         catch
@@ -253,12 +256,66 @@ public static partial class SimAdapter
                 if (!conditional && IsGuardedKill(command)) continue;
                 if (!conditional && Asked(command)) continue;
                 if (conditional || command.Condition != null) yield return (command, "on a condition");
-                else if (command.Command.FullName == "PowerCmd.Apply" && command.Command.GenericArguments.Count == 0) yield return (command, "a power made first");
+                else if (command.Command.FullName == "PowerCmd.Apply" && command.Command.GenericArguments.Count == 0 && AimedMadePower(command, program) == null) yield return (command, "a power made first");
                 else if (command.Command.FullName == "PowerCmd.Remove" && RemovedPower(command) == null) yield return (command, "a power not named");
             }
         }
         return Of(program.Steps, conditional: false, inLoop: false);
     }
+
+    /// <summary>
+    /// The powers a left-out move step gives or takes (MoveGaps) that the simulator holds (a model, or a check of them by other code) but whose effect
+    /// is outside what the projection follows, each reviewed with why (decision #603). EnemyMoveTests holds the list to the game's moves.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> LeftOutNotFollowed = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [PowerId.Dampen.Name] = "Magi Knight's Dampen on a player without it: its model gives cards back their upgrades as its caster dies or it goes, and the projection follows no cards",
+        [PowerId.Swipe.Name] = "Thieving Hopper's Swipe for each card it stole: its one hook, BeforeDeath, gives the card back (a card, which the projection doesn't follow); the code that checks for it is the move's own cast as it makes it",
+    };
+
+    /// <summary>
+    /// The power a move's step gives or takes: Apply&lt;T&gt;'s and Remove&lt;T&gt;'s class, the GetPower&lt;T&gt;() a Remove is given, or the ModelDb.Power&lt;T&gt;() a
+    /// non-generic Apply is given (a power made first). Null for any other step.
+    /// </summary>
+    internal static string? StepPower(CommandStep step) => step.Command.FullName switch
+    {
+        "PowerCmd.Apply" when step.Command.GenericArguments is [var applied] => PowerType(applied)?.Name,
+        "PowerCmd.Apply" when step.Values.Count > 1 => step.Values[1].Parts().OfType<QueryValue>().FirstOrDefault(query => query is { Name: nameof(ModelDb.Power), GenericArguments.Count: 1 })
+            ?.GenericArguments[0] is { } made ? PowerType(made)?.Name : null,
+        "PowerCmd.Remove" => RemovedPower(step) is var (removed, _) ? PowerType(removed)?.Name : null,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The projection follows what this power does (decision #603): the simulator holds it (a model on its hooks, or other code that checks for it), and
+    /// it isn't one reviewed as acting outside what the projection follows (LeftOutNotFollowed).
+    /// </summary>
+    internal static bool ProjectionFollows(string power) =>
+        !LeftOutNotFollowed.ContainsKey(power) && (SimModels.Has(power) || ReadModels.CheckedByOtherCode.Contains(power));
+
+    /// <summary>
+    /// Why the projection can't follow a move past its enemies' turn's end (decision #603): one of its steps that can't be built (MoveGaps) gives or
+    /// takes a power the projection follows (ProjectionFollows), adds a creature, or stuns another; null when none does. Read once per move.
+    /// </summary>
+    internal static string? LeftOutFollowed(Type owner, string move, Type monster) => LeftOutByMove.GetOrAdd((owner, move, monster), key =>
+    {
+        try
+        {
+            foreach (var (step, gap) in MoveGaps(ModelPrograms.Of(key.Owner, key.Move), key.Monster))
+            {
+                var power = StepPower(step);
+                if (power != null && ProjectionFollows(power) || step.Command.FullName is "CreatureCmd.Add" or "CreatureCmd.Stun")
+                    return $"{key.Monster.Name}'s {key.Move} leaves out {(power != null ? $"its {power}" : step.Command.FullName)} ({gap}), which the projection would follow";
+            }
+            return null;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException or NullReferenceException)
+        {
+            return $"{key.Monster.Name}'s {key.Move}'s steps couldn't be read";
+        }
+    });
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Owner, string Move, Type Monster), string?> LeftOutByMove = new();
 
     /// <summary>
     /// The translated commands a move's step is built from on its own (MoveStep): every one but the attack (placed against its intent: AttackPlacementGap)
@@ -890,6 +947,20 @@ public static partial class SimAdapter
     /// <summary>PowerCmd.Apply&lt;T&gt;(choiceContext, target or targets, amount, applier, card): the power on each creature named.</summary>
     private static IEnumerable<SimAction> MovePower(CommandStep command, MoveContext context, Creature? each)
     {
+        if (AimedMadePower(command, context.Program) is var (madeName, aimStore))
+        {
+            // A power made first whose one set-up is its aim (decision #603: The Insatiable's Sandpit, Target = each player): Apply(power, holder, amount, ...)
+            // on the holder, the new copy aimed at the player the store names, as it lands (SimEngine.AimNewCopy, as a card's aimed copy: decision #322).
+            var holders = Creatures(Value(command.Values[2], context, each));
+            var aimed = Value(aimStore.Value, context, each) as Creature;
+            var madeType = PowerType(madeName);
+            if (holders == null || aimed == null || context.IdOf(aimed) is not { } player || !Who.IsPlayer(player)
+                || Number(Value(command.Values[3], context, each)) is not { } madeAmount || madeType == null)
+                return Gap("unread value", context);
+            var holderIds = holders.Select(context.IdOf).OfType<int>().ToList();
+            if (holderIds.Count == 0) return Array.Empty<SimAction>();
+            return new[] { new MovePowerAction(PowerId.Of(madeType.Name), (int)madeAmount, holderIds, SimReaders.IsDebuffType(madeType)) { AimedAt = player } };
+        }
         if (command.Command.GenericArguments is not [var powerName] || command.Values.Count < 3)
         {
             context.Gaps.Add("a power made first");
@@ -913,6 +984,21 @@ public static partial class SimAdapter
             return new[] { new MovePowerAction(temporaryStat, stat, ids, Debuff: stat < 0) { Temporary = new PowerId(powerType.Name) } };
         }
         return new[] { new MovePowerAction(PowerId.Of(powerType.Name), (int)amount, ids, SimReaders.IsDebuffType(powerType)) };
+    }
+
+    /// <summary>
+    /// A PowerCmd.Apply(power, holder, amount, applier, cardSource) of a power the move makes first (ModelDb.Power&lt;T&gt;().ToMutable()) whose only set-up
+    /// is the player its copy is aimed at (one store to its Target before it, decision #603: The Insatiable's Sandpit), of a power the simulator keeps
+    /// a copy for each player of (SimModel.Instanced): its class and that store. Null for any other (Swipe's stolen card, a power not kept per player).
+    /// </summary>
+    private static (string Power, StoreStep Aim)? AimedMadePower(CommandStep apply, ModelProgram program)
+    {
+        if (apply.Command is not { FullName: "PowerCmd.Apply", GenericArguments.Count: 0 } || apply.Values.Count < 4) return null;
+        var powerName = apply.Values[1].Parts().OfType<QueryValue>().FirstOrDefault(query => query is { Name: nameof(ModelDb.Power), GenericArguments.Count: 1 })?.GenericArguments[0];
+        if (powerName == null || PowerType(powerName) is not { } powerType || SimModels.Get(powerType.Name) is not { Instanced: true }) return null;
+        var prefix = ProgramReader.MadeMonsterPrefix + powerType.Name + ".";
+        var setUp = program.All().OfType<StoreStep>().Where(store => store.Field.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        return setUp is [{ } aim] && aim.Field == prefix + "Target" && aim.Offset < apply.Offset && aim.Condition == null ? (powerType.Name, aim) : null;
     }
 
     /// <summary>

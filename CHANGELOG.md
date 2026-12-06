@@ -20,6 +20,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Event Reminders: an option chosen before its reading was ready is checked once the reading comes (up to ten seconds after the option ends), instead of skipped.
 
 #### Fixed
+- Intent Forecast: The Insatiable's Liquify is followed into the later turns, its Sandpit aimed at each player counting down there; a move step the forecast can't read whose power its later turns would follow (Test Subject's Respawn) leaves the turns after it at `?`, where they were shown without it.
 - Intent Forecast: Sparkling Rouge no longer leaves the later turns at `?`; Block Next Turn, Self-Forming Clay, Toric Toughness, Horn Cleat, Captain's Wheel and Sparkling Rouge act as your next turn starts, as their own code says.
 - Intent Forecast: Rolling Boulder no longer leaves the turns after your next turn's start at `?`; its hits on every enemy and its growth are followed, as its own code does them.
 - Intent Forecast: Summon Next Turn (Osty's summon as your next turn starts) and God Byrd no longer leave the turns after your next turn's start at `?`; each acts there when it was on you as that turn began, as its own code says.

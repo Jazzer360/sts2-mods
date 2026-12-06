@@ -39,6 +39,7 @@ public class ProducedKindsTests
         ["action MoveRemovePowerAction"] = "SimAdapter.Moves: an enemy's move taking a power away (Owl Magistrate's Soar, Waterfall Giant's Steam Eruption)",
         ["action MoveRemovePowersAction"] = "SimAdapter.Moves: an enemy's move taking every power but some classes off itself (Tough Egg's hatch: its loop over its powers, decision #423)",
         ["action MovePickSpawnAction"] = "SimAdapter.Moves: a creature an enemy's move picks at random to add (Fabricator's bots, decision #379)",
+        ["action MoveLeftOutAction"] = "SimAdapter.Moves: a step of an enemy's move left out whose power the projection follows (Test Subject's Respawn, decision #603)",
         ["action MoveCounterOfEachAction"] = "SimAdapter.Moves: an enemy's move setting a number of their own on every monster of its class (Call for Backup's CallForBackupCount)",
         ["action MoveStoreAction"] = "SimAdapter.Moves: an enemy's move setting the property its attack damage is (Waterfall Giant's About to Blow and Pressure Gun)",
         ["action UnreadAction"] = "SimAdapter.Play: a step whose code couldn't be read (unknown, never a guess)",

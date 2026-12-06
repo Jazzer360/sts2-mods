@@ -94,4 +94,54 @@ public class SandpitTests
         var after = Assert.Single(model.AfterSideTurnStartLate(state, owner: 1));
         Assert.Equal(3, SimEngine.AimedAmount(after, holder: 1, PowerId.Sandpit, Who.You));
     }
+
+    /// <summary>
+    /// The Insatiable's Liquify (decision #603), as SimAdapter.MoveOf reads it: for each player, a SandpitPower made with its Target set to that player,
+    /// then PowerCmd.Apply(sandpit, base.Creature, SandpitAmount): a copy on The Insatiable aimed at each.
+    /// </summary>
+    private static SimAction[] Liquify(int amount, params int[] players) =>
+        players.Select(player => (SimAction)new MovePowerAction(PowerId.Sandpit, amount, To: new[] { 1 }, Debuff: false) { AimedAt = player }).ToArray();
+
+    [Fact]
+    public void LiquifyAimsACopyAtEachPlayer()
+    {
+        // A copy of 4 at you and at your teammate: neither counts down in the enemy turn that gives it (its AfterSideTurnStartLate has passed).
+        var state = Board();
+        state.Teammates.Add(new SimPlayer { Hp = 40 });
+        state.Enemies[0].Move = Liquify(amount: 4, Who.You, Who.Teammate(teammateIndex: 0));
+        var after = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Equal(4, SimEngine.AimedAmount(after, holder: 1, PowerId.Sandpit, Who.You));
+        Assert.Equal(4, SimEngine.AimedAmount(after, holder: 1, PowerId.Sandpit, Who.Teammate(teammateIndex: 0)));
+        Assert.Equal(8, after.Enemy(id: 1)!.Powers[PowerId.Sandpit]);
+        Assert.Null(after.UnmodelledAtTheirTurnEnd);
+    }
+
+    [Fact]
+    public void LiquifysCopiesLeaveTheProjectionKnown()
+    {
+        // Dread's 3 (SandpitAmount) counting down as each enemy turn starts: the projection follows it (its hits don't change, and it follows no one's
+        // death: decision #308), each turn's bite known.
+        var state = Board();
+        state.Enemies[0].Move = Liquify(amount: 3, Who.You);
+        var bite = new ProjectedMove("LUNGING_BITE_MOVE") { Intent = new[] { new IntentHit(Base: 10) }, Actions = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1) }, OnlyAttacks = true };
+        IReadOnlyList<ProjectedChoice> Turn() => new[] { new ProjectedChoice(EnemyId: 1, new[] { (bite, 1.0) }) };
+        var projection = SimEngine.Project(state, new[] { Turn(), Turn(), Turn() });
+        for (var turn = 0; turn < 3; turn++)
+        {
+            var hits = projection.Of(turn: turn, enemyId: 1, move: "LUNGING_BITE_MOVE")!;
+            Assert.True(hits.Unknown == null, hits.Unknown);
+            Assert.Equal(new[] { 10 }, hits.Lands);
+        }
+    }
+
+    [Fact]
+    public void ASecondCopyAtTheSamePlayerLeavesWhatFollowsTheTurnUnknown()
+    {
+        // The game keeps each copy apart (PowerInstanceType.Instanced), each counting down on its own; the holder's fields keep one per player.
+        var state = Board((Who.You, 2));
+        state.Enemies[0].Move = Liquify(amount: 4, Who.You);
+        var after = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.NotNull(after.UnmodelledAtTheirTurnEnd);
+        Assert.False(after.Died); // the turn itself is known: 2 counted to 1
+    }
 }
