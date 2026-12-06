@@ -296,6 +296,30 @@ public class ProjectionTests
     }
 
     [Fact]
+    public void ARitualOnlySomeOutcomesGiveMakesTheLaterHitsCountOnlyWhatsCertain()
+    {
+        // Decision #604: the first enemy picks at random between giving the second Ritual 3 and attacking. Ritual changes the second's damage math
+        // only as later turns end (its Strength), after the probe of its hits, which agree; only what's certain counts from here (the Ritual as it was:
+        // none), and its later hits say why, where before they read as exact without it.
+        var state = Fight(Attacker(id: 0, hp: 60, hit: 4), Attacker(id: 1, hp: 60, hit: 7));
+        var chant = new ProjectedMove("CHANT") { Actions = new SimAction[] { new MovePowerAction(PowerId.Ritual, Amount: 3, To: new[] { 1 }, Debuff: false) } };
+        var pick = new ProjectedChoice(EnemyId: 0, new[] { (chant, 0.5), (Attack("JAB", damage: 4), 0.5) });
+        IReadOnlyList<ProjectedChoice> Club() => new[] { Certain(enemyId: 1, Attack("CLUB", damage: 7)) };
+        var projection = SimEngine.Project(state, Turns(new[] { Club()[0], pick }, Club().ToArray(), Club().ToArray()));
+        foreach (var turn in new[] { 1, 2 })
+        {
+            var club = projection.Of(turn: turn, enemyId: 1, move: "CLUB")!;
+            Assert.Null(club.Unknown);
+            Assert.Equal(new[] { 7 }, club.Lands); // the Strength only one outcome gives isn't counted
+            Assert.Contains("a roll changes what E1's hits count", club.Uncertain);
+        }
+        // A power only some outcomes give that nothing acts on (no model, nothing checks it) changes no later hit: the hits stay exact.
+        var marked = new ProjectedMove("MARK") { Actions = new SimAction[] { new MovePowerAction(new PowerId("NothingChecksItPower"), Amount: 1, To: new[] { 1 }, Debuff: false) } };
+        var plain = SimEngine.Project(state, Turns(new[] { Club()[0], new ProjectedChoice(EnemyId: 0, new[] { (marked, 0.5), (Attack("JAB", damage: 4), 0.5) }) }, Club().ToArray()));
+        Assert.Null(plain.Of(turn: 1, enemyId: 1, move: "CLUB")!.Uncertain);
+    }
+
+    [Fact]
     public void AnEnemyPastItsForecastMakesNoMoveTheProjectionCounts()
     {
         // The second enemy has no move given that turn (past its first random pick): what it would do isn't certain, so it isn't counted, and the

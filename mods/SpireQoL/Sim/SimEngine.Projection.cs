@@ -571,19 +571,44 @@ public static partial class SimEngine
         branches.States = kept;
     }
 
-    /// <summary>The branches don't agree on an enemy's damage math on you (a probe of its hits) or its stun: a roll changed its hits.</summary>
+    /// <summary>
+    /// The branches don't agree on an enemy's damage math on you (a probe of its hits), its stun, or a power of its own that can change that math later
+    /// (decision #604: a Ritual a roll gave some branches gives Strength only as its turn ends, after the probe; LaterMathPower): a roll changed its hits.
+    /// </summary>
     private static bool RollChangesItsHits(List<SimState> states, int enemyId)
     {
         int[]? agreed = null;
+        SimEnemy? first = null;
         foreach (var state in states)
         {
             if (state.Enemy(enemyId) is not { } enemy) return true;
             var probe = new[] { HitOnYou(state, enemyId, ProbeHit), HitOnYou(state, enemyId, ProbeHitTwo), enemy.Stunned ? 1 : 0, enemy.NextAfterStun?.GetHashCode() ?? 0 };
-            if (agreed == null) agreed = probe;
-            else if (!agreed.SequenceEqual(probe)) return true;
+            if (agreed == null) (agreed, first) = (probe, enemy);
+            else if (!agreed.SequenceEqual(probe) || LaterMathDiffers(first!, enemy)) return true;
         }
         return false;
     }
+
+    /// <summary>
+    /// Two branches' copies of an enemy differ in a power of its own that can change its damage math on a later turn (LaterMathPower: its amount or its
+    /// own data), which Certain would put back as it was. Its fields aren't compared: most say what it picks next (Fabricator's last bot), not its hits.
+    /// </summary>
+    private static bool LaterMathDiffers(SimEnemy one, SimEnemy other)
+    {
+        if (ReferenceEquals(one.Powers, other.Powers)) return false;
+        foreach (var entry in one.Powers.Items)
+            if (LaterMathPower(entry.Name) && (other.Powers[entry.Name] != entry.Amount || other.Powers.DataOf(entry.Name) != entry.Data)) return true;
+        foreach (var entry in other.Powers.Items)
+            if (LaterMathPower(entry.Name) && !one.Powers.Has(entry.Name)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// A power the simulator acts on as turns go by (a model on its hooks: Ritual's Strength at its turn's end, Weak wearing off): one that can change a
+    /// later hit of its holder's. A power held as data alone changes none (one another class's code checks for that changes the math, Debilitate's, does so
+    /// at once, which the probe sees).
+    /// </summary>
+    private static bool LaterMathPower(PowerId power) => SimModels.Has(power.Name);
 
     /// <summary>Two hits that tell an added term from a multiplied one apart in a probe of the damage math.</summary>
     private static readonly IntentHit ProbeHit = new(Base: 10), ProbeHitTwo = new(Base: 17);
