@@ -26,6 +26,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Predictions take less time: who hears each of the game's hooks is worked out again only when it changes, checked in one step most of the time, and a power's amount changing no longer makes it worked out again; telling identical outcomes apart costs about a tenth less (about a fifth less time on a four-player board in all; nothing shown changes), and with Stampede, Simpleton or a card that acts on what it draws it no longer makes anything for your hand's cards (about half the time there).
 
 #### Fixed
+- Predictions: a power going down by one (a tick-down, a use) goes through the game's amount checks and is heard by what listens to power changes, as the game's amount change runs: Artifact takes a Shrink's tick-down on its own creature, and a power that can go below 0 keeps going down instead of going.
 - Predictions: a doomed Osty or Wuppy that Doom's kill takes as your side's turn ends (a teammate's Doom) dies as the game kills a pet, where it was `?`; a pet's death (a kill's or a damage's) is told to what reacts to any death (Melancholy's cost).
 - Intent Forecast and predictions: the Battleworn Dummy's time limit is followed past the enemies' turn end (it ticks down, and once it runs out the dummy escapes), where the turns after it were `?`.
 - Predictions: Book Repair Knife's heal for a Decimillipede segment Doom kills, and The Hunt's, Feed's and Hand of Greed's reward for killing one, ask Reattach's own code whether every other segment is dead, where they were `?`.

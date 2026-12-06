@@ -520,7 +520,7 @@ public abstract class ExtraPlayPower : SimModel
     public override int ModifyCardPlayCount(SimState state, int owner, SimCardPlay play, int count) =>
         play.Owner == owner && Replays(play.Card) && SimEngine.PowerOn(state, owner, ThisPower) > 0 ? count + 1 : count;
 
-    public override void AfterModifyingCardPlayCount(SimState state, int owner, SimCardPlay play, int countBefore) => SimEngine.DecrementPower(state, owner, ThisPower);
+    public override void AfterModifyingCardPlayCount(SimState state, int owner, SimCardPlay play, int countBefore) => SimEngine.DecrementPowerHere(state, owner, ThisPower);
 }
 
 /// <summary>BurstPower: its owner's Skills.</summary>
@@ -2545,7 +2545,7 @@ public sealed class ReboundPower : SimModel
 
     public override void AfterModifyingCardPlayResultLocation(SimState state, int owner, SimCardPlay play, SimResultLocation location)
     {
-        if (play.Owner == owner) SimEngine.DecrementPower(state, owner, ThisPower);
+        if (play.Owner == owner) SimEngine.DecrementPowerHere(state, owner, ThisPower);
     }
 }
 
@@ -2671,7 +2671,7 @@ public sealed class SlumberPower : SimModel
     internal static IEnumerable<SimState> TickDown(SimState state, int owner, PowerId power, string name)
     {
         if (!state.EndsTheirTurn(owner) || !SimEngine.PowersOf(state, owner).Has(power)) return One(state);
-        SimEngine.DecrementPower(state, owner, power);
+        SimEngine.DecrementPowerHere(state, owner, power);
         if (!SimEngine.PowersOf(state, owner).Has(power)) state.Unmodelled ??= $"{name}'s last stack goes as its side's turn ends: the wake move its code sets isn't followed";
         return One(state);
     }

@@ -563,19 +563,108 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// A power's amount down by one, gone at 0 (PowerCmd.Decrement: PowerCmd.ModifyAmount, then PowerCmd.Remove once ShouldRemoveDueToAmount). One in
-    /// the orbs' value pipeline (Focus) moves its player's orbs' values with it (decision #631).
+    /// PowerCmd.Decrement: PowerCmd.ModifyAmount of the power by -1, with no applier (decision #633). Its amount changes (<see cref="DecrementAmount"/>),
+    /// Hook.AfterPowerAmountChanged's listeners hear the offset that landed (AfterPowerApplied, the power still on at its new amount), then it goes
+    /// once ShouldRemoveDueToAmount says so (<see cref="RemoveIfSpent"/>: at exactly 0 for a power whose AllowNegative is set, at 0 or less for any
+    /// other), on each branch the listeners left. Nothing for a power the creature doesn't have.
     /// </summary>
-    public static void DecrementPower(SimState state, int id, PowerId power)
+    public static IEnumerable<SimState> DecrementPower(SimState state, int id, PowerId power, DecrementTold told = DecrementTold.OnEachBranch) =>
+        DecrementAmount(state, id, power, out var changed, out var debuff) ? TellDecrement(state, id, power, changed, debuff, told) : new[] { state };
+
+    /// <summary>
+    /// PowerCmd.Decrement where the hook running it can't branch (a card play's count, its result location, the amount passes' after-hooks): as
+    /// <see cref="DecrementPower"/>, its listeners told on this state; one whose answer branches leaves what follows unknown (decision #633), never a
+    /// branch dropped.
+    /// </summary>
+    public static void DecrementPowerHere(SimState state, int id, PowerId power) => DecrementPower(state, id, power, DecrementTold.Here);
+
+    /// <summary>
+    /// PowerCmd.Decrement inside a hit or a death, where hooks can't branch: the amount changes now and goes once spent, and its listeners hear it once
+    /// the hit is over (SimState.PendingPowers, drained as SimEngine.ApplyInHit's are: decision #633).
+    /// </summary>
+    public static void DecrementPowerInHit(SimState state, int id, PowerId power) => DecrementPower(state, id, power, DecrementTold.AfterTheHit);
+
+    /// <summary>Where a decrement's listeners are told (decision #633): on each branch they make, on the state given, or once the hit is over.</summary>
+    public enum DecrementTold { OnEachBranch, Here, AfterTheHit }
+
+    /// <summary>
+    /// A decrement's change heard and the power gone once spent (PowerCmd.ModifyAmount after the amount is set): Hook.AfterPowerAmountChanged's listeners
+    /// told of <paramref name="changed"/> by no one when it isn't 0, where <paramref name="told"/> says, then RemoveIfSpent; inside a hit the power goes
+    /// first and the listeners hear it after, as an application there (ApplyInHit). A copy of a power kept in copies, set by its own model, is told
+    /// here the same (its entry is the copies' total, which RemoveIfSpent leaves).
+    /// </summary>
+    public static IEnumerable<SimState> TellDecrement(SimState state, int id, PowerId power, int changed, bool debuff, DecrementTold told)
+    {
+        if (changed == 0 || told == DecrementTold.AfterTheHit)
+        {
+            RemoveIfSpent(state, id, power);
+            if (changed != 0) state.PendingPowers = state.PendingPowers.Add(new PendingPower(power, changed, Who.None, id, debuff));
+            return new[] { state };
+        }
+        var heard = Tell(state, power, changed, Who.None, id, debuff);
+        if (told == DecrementTold.Here)
+        {
+            foreach (var branch in heard)
+                if (!ReferenceEquals(branch, state))
+                {
+                    state.Unmodelled ??= $"a listener's answer to {power.Name} going down branches where its hook can't";
+                    break;
+                }
+            RemoveIfSpent(state, id, power);
+            return new[] { state };
+        }
+        var branches = heard as IReadOnlyList<SimState> ?? heard.ToList();
+        foreach (var branch in branches) RemoveIfSpent(branch, id, power);
+        return branches;
+    }
+
+    /// <summary>
+    /// PowerCmd.ModifyAmount's change of a power already on the creature by -1 with no applier (PowerCmd.Decrement), up to the amount set: every
+    /// Hook.BeforePowerAmountChanged listener told of the offset; no Hook.ModifyPowerAmountGiven (the game asks it only of an applier); the offset
+    /// through Hook.ModifyPowerAmountReceived (AmountReceived: Artifact takes a decrement that lands as a debuff, a Shrink's on its holder, read from its
+    /// code), its type at the offset (PowerModel.GetTypeForAmount: SimModels.IsDebuffAt); the fight's log told (PowerReceivedEntry); the amount set,
+    /// below 0 too (one whose AllowNegative isn't set goes once spent: RemoveIfSpent), its orbs' values following (Focus: decision #631).
+    /// <paramref name="changed"/>: the offset that landed. False: nothing to change.
+    /// </summary>
+    private static bool DecrementAmount(SimState state, int id, PowerId power, out int changed, out bool debuff)
+    {
+        changed = 0;
+        debuff = false;
+        if (!HasPower(state, id, power)) return false;
+        changed = DecrementOffset(state, id, power, out debuff);
+        var powers = PowersOf(state, id);
+        if (!powers.Has(power)) return false;
+        if (changed == 0) return true;
+        SetPowers(state, id, powers.With(power, powers[power] + changed, powers.DataOf(power)));
+        OrbValuesFollow(state, id, SimModels.Get(power.Name));
+        return true;
+    }
+
+    /// <summary>
+    /// PowerCmd.ModifyAmount's passes for a decrement of a power on the creature (a copy's too, its model setting the copy): Hook.BeforePowerAmountChanged
+    /// of -1 by no one, the offset through Hook.ModifyPowerAmountReceived, the fight's log (PowerReceivedEntry). The offset that landed; its type at -1.
+    /// </summary>
+    public static int DecrementOffset(SimState state, int id, PowerId power, out bool debuff)
+    {
+        const int offset = -1;
+        debuff = SimModels.IsDebuffAt(power, offset);
+        foreach (var (model, owner) in Listeners(state))
+            if (model.Overrides(nameof(SimModel.BeforePowerAmountChanged))) model.BeforePowerAmountChanged(state, owner, power, offset, id, Who.None);
+        var changed = AmountReceived(state, Who.None, id, power, offset, debuff);
+        if (state.History.Count > 0) Record(state, new HistoryEvent(HistoryKind.PowerReceived, Who.None) { Power = power });
+        return changed;
+    }
+
+    /// <summary>
+    /// PowerModel.ShouldRemoveDueToAmount after an amount change: a power whose AllowNegative is set (read from its code: SimModels.AllowsNegative) goes
+    /// at exactly 0, any other at 0 or less (PowerCmd.Remove: RemovePower, its AfterRemoved told with the amount it had).
+    /// </summary>
+    private static void RemoveIfSpent(SimState state, int id, PowerId power)
     {
         var powers = PowersOf(state, id);
         if (!powers.Has(power)) return;
-        if (powers[power] > 1)
-        {
-            SetPowers(state, id, powers.With(power, powers[power] - 1, powers.DataOf(power)));
-            OrbValuesFollow(state, id, SimModels.Get(power.Name));
-        }
-        else RemovePower(state, id, power, amount: powers[power] - 1);
+        var left = powers[power];
+        if (SimModels.AllowsNegative(power) ? left == 0 : left <= 0) RemovePower(state, id, power);
     }
 
     /// <summary>

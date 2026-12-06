@@ -71,6 +71,13 @@ internal static class ReadModelsFile
         new[] { new HookProgram(HookName.BeforeSideTurnEndVeryEarly, new HookStep[] { new DrawStep(new HookConstant(1m)) { When = new HookFactValue(HookFact.TakesPart) } }) });
 
     /// <summary>
+    /// A power whose owner gains 3 block each time any power's amount changes (AfterPowerAmountChanged, untested): a listener hearing a decrement
+    /// (decision #633: PowerDecrementTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec HearsPowerChanges = new("HearsPowerChangesForTestsPower", ModelKind.Power,
+        new[] { new HookProgram(HookName.AfterPowerAmountChanged, new HookStep[] { new GainBlockStep(new HookConstant(3m), new HookConstant(0m)) }) });
+
+    /// <summary>
     /// A relic whose X pass raises its owner's X below 2 to 2 (card.Owner == base.Owner &amp;&amp; originalValue &lt; 2 ? 2 : originalValue): an X pass that changes the
     /// X only on some plays, so it acts on those alone (decision #489: SimXPassTests). No game class has its name.
     /// </summary>
@@ -123,7 +130,7 @@ internal static class ReadModelsFile
     internal static void Use()
     {
         SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds).Append(XFloor)
-            .Append(LosesOnDraw).Append(UnreadableCard);
+            .Append(LosesOnDraw).Append(UnreadableCard).Append(HearsPowerChanges);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;

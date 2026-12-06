@@ -1104,6 +1104,16 @@ public sealed class ReadModel : SimModel
         or HookName.AfterCurrentHpChanged;
 
     /// <summary>
+    /// A hook told on the state given, whose run can't branch: a hit's, a card play's count or result location, the amount passes' after-hooks, a power's
+    /// own landing and removal (RunHere and the loops beside it), and an attack's in the enemy turn (SimEngine.EnemyAttackHook).
+    /// </summary>
+    private static bool RunsHere(HookName hook, SimState state) => InHit(hook) || hook is HookName.AfterModifyingCardPlayCount or HookName.AfterBlockBroken
+        or HookName.AfterDiedToDoom or HookName.AfterModifyingDamageAmount or HookName.AfterModifyingCardPlayResultLocation or HookName.AfterModifyingPowerAmountGiven
+        or HookName.AfterModifyingPowerAmountReceived or HookName.AfterModifyingOrbPassiveTriggerCount or HookName.AfterModifyingBlockAmount
+        or HookName.BeforeApplied or HookName.BeforePowerAmountChanged or HookName.AfterApplied or HookName.AfterRemoved
+        || hook is HookName.BeforeAttack or HookName.AfterAttack && state.EnemiesSideNow;
+
+    /// <summary>
     /// A creature's HP changed (Hook.AfterCurrentHpChanged, SimEngine.TellHpChanged: inside a hit, a kill, a heal or an HP set, decision #424):
     /// deterministic, on the state given, the creature its HookWho.Asked and the change its HookFact.HpChange.
     /// </summary>
@@ -2879,9 +2889,15 @@ public sealed class ReadModel : SimModel
                     // PowerCmd.TickDownDuration: a power whose SkipNextDurationTick is set spends it instead of the tick.
                     if (decrement.TicksDuration && SimEngine.SpendsTickSkip(args.State, args.Owner, ThisPower)) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    if (args.Copy > 0) ChangeCopy(args.State, args.Owner, args.Copy, delta: -1);
-                    else SimEngine.DecrementPower(args.State, args.Owner, ThisPower);
-                    return One(args.State);
+                    // PowerCmd.ModifyAmount of itself by -1 (decision #633): its listeners told, after the hit where a hit's hooks can't branch, on
+                    // this state where the hook's can't, else on each branch they make. A copy (The Bomb's, Toric Toughness's) the same, its own
+                    // amount changed here.
+                    var told = InHit(args.Hook) || args.Hook == HookName.AfterBlockBroken ? SimEngine.DecrementTold.AfterTheHit
+                        : RunsHere(args.Hook, args.State) ? SimEngine.DecrementTold.Here : SimEngine.DecrementTold.OnEachBranch;
+                    if (args.Copy == 0) return SimEngine.DecrementPower(args.State, args.Owner, ThisPower, told);
+                    var changed = SimEngine.DecrementOffset(args.State, args.Owner, ThisPower, out var debuff);
+                    if (changed != 0) ChangeCopy(args.State, args.Owner, args.Copy, delta: changed);
+                    return SimEngine.TellDecrement(args.State, args.Owner, ThisPower, changed, debuff, told);
                 };
             // A change to the card played (decision #218): its later plays in this card play see it.
             case UpgradeCardStep:
