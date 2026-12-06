@@ -415,6 +415,15 @@ public sealed class SimEnemy
     [JsonIgnore] internal IReadOnlyList<(string Monster, double Chance)>? ClassCandidates { get => Read(_classCandidates); set => _classCandidates = Written(value); }
     private IReadOnlyList<(string Monster, double Chance)>? _classCandidates;
 
+    /// <summary>
+    /// The chance it's in the fight at all (decision #601): below 1 for a creature a projection's branches joined in some and not in others (Fabricate's two
+    /// bots against Fabricating Strike's one), which the phase ends on as one creature whose class is a roll (ClassRolled), its candidates' chances each
+    /// given it's there. Each later phase is run with it and without it, a branch each with its chance (SimEngine.WhetherPresent), so what it does or
+    /// what reads it (a count of the fight's creatures, a random target, a loop over every enemy) counts only where both agree. 1 everywhere else.
+    /// </summary>
+    [JsonIgnore] internal double PresentChance { get => Read(_presentChance); set => _presentChance = Written(value); }
+    private double _presentChance = 1;
+
     /// <summary>Adds poison stacks (a board built for a test or a generated fight).</summary>
     public void AddPoison(int stacks)
     {
@@ -575,6 +584,7 @@ public sealed class SimEnemy
         if (HpRolled) key.Add(-98);
         if (ClassRolled) key.Add(-96);
         if (ClassCandidates != null) HashCandidates(ref key);
+        if (PresentChance != 1) { key.Add(-90); key.Add(BitConverter.DoubleToInt64Bits(PresentChance).GetHashCode()); }
         if (Picked != 0) { key.Add(-99); key.Add(Picked); }
         Powers.Hash(ref key); // Hardened Shell, Curl Up, Skittish, Burrowed, Asleep, Slumber, Flutter, Plow, The Gambit, Slippery...
         Fields.Hash(ref key);
@@ -609,6 +619,7 @@ public sealed class SimEnemy
         if (HpRolled) key.Add(-98);
         if (ClassRolled) key.Add(-96);
         if (ClassCandidates != null) HashCandidates(ref key);
+        if (PresentChance != 1) { key.Add(-90); key.Add(BitConverter.DoubleToInt64Bits(PresentChance).GetHashCode()); }
         if (Picked != 0) { key.Add(-99); key.Add(Picked); }
         Powers.Hash(ref key);
         Fields.Hash(ref key);
@@ -1996,6 +2007,21 @@ public sealed class SimState
     /// made the plays that happened can be kept.
     /// </summary>
     internal bool KeepsAutoPlaysApart;
+
+    /// <summary>
+    /// The least id a creature joining takes (decision #601): a projection's phase run without a creature that's in the fight only by a chance
+    /// (SimEnemy.PresentChance) keeps its id taken, so a creature joining there isn't given it, and the phase's branches never hold two creatures
+    /// under one id. 0 elsewhere: the next id is one past the enemies'.
+    /// </summary>
+    internal int EnemyIdsFrom;
+
+    /// <summary>The id the next creature to join takes: one past every enemy's, and no less than <see cref="EnemyIdsFrom"/>.</summary>
+    internal int NextEnemyId()
+    {
+        var id = EnemyIdsFrom;
+        foreach (var enemy in Enemies) id = Math.Max(id, enemy.Id + 1);
+        return id;
+    }
 
     /// <summary>Whether an enemy at <paramref name="hp"/> loses <paramref name="loss"/>: anywhere but a projection, and in one where it's followed.</summary>
     internal bool EnemyLoses(int hp, int loss) => !Forecasting || FollowsEnemyHp && hp > loss;

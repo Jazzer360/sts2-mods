@@ -3412,8 +3412,7 @@ public static partial class SimEngine
             state.Unmodelled ??= $"the creature {summoner.Name}'s move adds isn't read ({spawn.Unread ?? "no HP"})";
             return;
         }
-        var id = 0;
-        foreach (var enemy in state.Enemies) id = Math.Max(id, enemy.Id + 1);
+        var id = state.NextEnemyId();
         var inSlot = JoinsSlot(state, spawn.Slot);
         // Its HP none in the fight has as it joins (decision #597): a second of its monster in the turn where one value was free rolls over the whole
         // range. A roll where more than one is free, or where an enemy's max HP that's a roll leaves which are free unknown; its least value stands in.

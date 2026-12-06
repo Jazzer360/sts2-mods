@@ -275,7 +275,7 @@ public static partial class SimEngine
             var inSlot = JoinsSlot(copy, spawn.Slot);
             copy.Enemies.Add(new SimEnemy
             {
-                Id = copy.Enemies.Max(enemy => enemy.Id) + 1, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = hps[index], Powers = SpawnPowers(copy, spawn.Powers),
+                Id = copy.NextEnemyId(), Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = hps[index], Powers = SpawnPowers(copy, spawn.Powers),
                 AddedBy = pending.Dead, InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = hps[index], Spawns = spawn.Spawns,
             });
             return copy;

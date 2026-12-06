@@ -253,6 +253,27 @@ public class MoveSummonTests
     }
 
     [Fact]
+    public void ABoardBotsTurnsAreFollowedPastFabricatorsPickOfTwoBotsOrOne()
+    {
+        // A Zapbot on the board and the Fabricator about to make Fabricating Strike (its bot a Stabbot: the last it made a Zapbot): three alive, so its
+        // next move is a random pick, Fabricate (two bots) or Fabricating Strike (one). The second of Fabricate's bots joins in half the branches: the
+        // projection goes on with it there by that chance (decision #601), and the board Zapbot's Zap on the turn after stays exact. Before: that turn was
+        // unknown ("a roll decides which enemies are in the fight").
+        var fight = Encounter<FabricatorNormal>();
+        var fabricator = Enemy<Fabricator>(fight, "fabricator", "FABRICATING_STRIKE_MOVE");
+        typeof(Fabricator).GetField("_lastSpawned", Private)!.SetValue(fabricator.Monster, ModelDb.Monster<Zapbot>());
+        var zapbot = Enemy<Zapbot>(fight, "bot1", "ZAP");
+        var projection = Project(fight, out var ids);
+        Assert.Equal(new[] { "FABRICATE_MOVE", "FABRICATING_STRIKE_MOVE" }, projection.ForecastOf(ids[fabricator])![0].Moves.Select(move => move.Move).Order(StringComparer.Ordinal));
+        for (var turn = 1; turn < 3; turn++)
+        {
+            var zap = projection.Of(turn, enemyId: ids[zapbot], move: "ZAP")!;
+            Assert.True(zap.Unknown == null, zap.Unknown);
+            Assert.Equal(projection.Of(turn: 0, enemyId: ids[zapbot], move: "ZAP")!.Lands, zap.Lands);
+        }
+    }
+
+    [Fact]
     public void ToughEggsHatchNamesTheEggItselfAsItJoins()
     {
         // Hatch's steps on the egg (Hatch and its other powers taken off, its HP set by a roll) are read before it joins, on Who.Itself (decision #599),

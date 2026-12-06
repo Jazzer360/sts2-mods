@@ -338,6 +338,122 @@ public class MoveAddsTests
         Assert.Equal(("", true, true), (bot.Monster, bot.ClassRolled, bot.HpRolled));
         Assert.Contains(bot.Name, new[] { "Zapbot or Stabbot", "Stabbot or Zapbot" });
         Assert.Equal("MinionPower 1", bot.Powers.ToString());
+        // Each candidate's chance is its branch's share as the phase left them, read before the first branch's weight becomes the whole (decision #601).
+        // Before: the first's was read as the whole, its bot two thirds.
+        Assert.Equal(new[] { 0.5, 0.5 }, bot.ClassCandidates!.Select(candidate => candidate.Chance));
+    }
+
+    /// <summary>A board's Summoner (no rules read) whose move on the next turn is TWO (a Guardbot, then a Zapbot) or ONE (a Guardbot), half each, as Fabricate against Fabricating Strike.</summary>
+    private static ProjectedChoice TwoOrOne(int summoner) => new(summoner, new[]
+    {
+        (new ProjectedMove("TWO") { Actions = new SimAction[] { new MoveSpawnAction(Bot("Guardbot")), new MoveSpawnAction(Bot("Zapbot")) } }, 0.5),
+        (new ProjectedMove("ONE") { Actions = new SimAction[] { new MoveSpawnAction(Bot("Guardbot")) } }, 0.5),
+    });
+
+    private static SimEnemy Summoner() => new() { Id = 0, Name = "Summoner", Monster = "Summoner", Hp = 150 };
+
+    [Fact]
+    public void ACreatureSomeBranchesJoinedIsThereByTheirChanceWhicheverBranchComesFirst()
+    {
+        // Decision #601: the branches' phase ends on what they share (Certain); a creature only one of them has is one creature there by that branch's chance,
+        // whose class is a roll among theirs, put in its place where the first branch lacks it. Before: "a roll decides which enemies are in the fight".
+        var start = Fight(Summoner());
+        var with = start.Clone();
+        with.Weight = 0.25;
+        with.Enemies.Add(new SimEnemy { Id = 1, Name = "Zapbot", Monster = "Zapbot", Hp = 18, MaxHp = 18, AddedBy = 0, Powers = PowerSet.Empty.With(PowerId.Minion, amount: 1) });
+        var without = start.Clone();
+        without.Weight = 0.75;
+        foreach (var order in new[] { new List<SimState> { with.Clone(), without.Clone() }, new List<SimState> { without.Clone(), with.Clone() } })
+        {
+            var shared = SimEngine.Certain(start, order);
+            Assert.Null(shared.Unmodelled);
+            Assert.Equal(new[] { 0, 1 }, shared.Enemies.Select(enemy => enemy.Id));
+            var bot = shared.Enemy(id: 1)!;
+            Assert.Equal((0.25, true, "Zapbot", 1.0), (bot.PresentChance, bot.ClassRolled, bot.Name, shared.Weight));
+            Assert.Equal(new[] { ("Zapbot", 1.0) }, bot.ClassCandidates);
+            Assert.Equal("MinionPower 1", bot.Powers.ToString());
+        }
+    }
+
+    [Fact]
+    public void ACreatureThereByAChanceLeavesTheBoardsLaterTurnsFollowed()
+    {
+        // The Summoner's TWO or ONE: the Zapbot joins in half the branches. The projection goes on with it there by that chance (decision #601), each later
+        // phase worked out with it and without it: the Biter's Jabs stay exact. Before: every turn after was unknown ("a roll decides which enemies are in the fight").
+        var turns = new IReadOnlyList<ProjectedChoice>[]
+        {
+            new[] { TwoOrOne(summoner: 0), new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) },
+            new[] { new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) },
+            new[] { new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) },
+        };
+        var projection = SimEngine.Project(Fight(Summoner(), Biter()), turns, rules: null, joining: AggroBotRules());
+        for (var turn = 1; turn < 3; turn++)
+        {
+            var jab = projection.Of(turn, enemyId: 1, move: "JAB")!;
+            Assert.Equal((null, null), (jab.Unknown, jab.Uncertain));
+            Assert.Equal(new[] { 5 }, jab.Lands);
+        }
+        // The Zapbot, there half the time, Zaps where it is: its own hits (no row of its own on screen).
+        Assert.Equal(new[] { 14 }, projection.Of(turn: 1, enemyId: 3, move: "Zapbot:ZAP")!.Lands);
+    }
+
+    [Fact]
+    public void WhatACreatureThereByAChanceDoesCountsOnlyWhatsCertain()
+    {
+        // The Zapbot, there half the time, puts Vulnerable on you each turn: the Biter's next Jab counts only what's certain (5), with why, never 7. The
+        // Guardbot, there in every branch, makes its move as ever.
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal)
+        {
+            ["Zapbot"] = EveryTurn("HEX", hits: null, new MovePowerAction(PowerId.Vulnerable, Amount: 2, To: new[] { Who.You }, Debuff: true)),
+            ["Guardbot"] = EveryTurn("GUARD", hits: null),
+        };
+        var turns = new IReadOnlyList<ProjectedChoice>[]
+        {
+            new[] { TwoOrOne(summoner: 0), new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) },
+            new[] { new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) },
+            new[] { new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) },
+        };
+        var projection = SimEngine.Project(Fight(Summoner(), Biter()), turns, rules: null, joining);
+        Assert.NotNull(projection.Of(turn: 1, enemyId: 2, move: "GUARD"));
+        var jab = projection.Of(turn: 2, enemyId: 1, move: "JAB")!;
+        Assert.Null(jab.Unknown);
+        Assert.Equal(new[] { 5 }, jab.Lands);
+        Assert.Contains("a roll changes what Biter's hits count", jab.Uncertain);
+    }
+
+    /// <summary>A board enemy whose rules count its side's living creatures: BIG while fewer than <paramref name="than"/>, else SMALL (Fabricator's room to fabricate).</summary>
+    private static ProjectedRules Counting(int than)
+    {
+        var fewer = new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Less, Than: than);
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["WAIT"] = new MoveNodeMove("WAIT", FollowUp: "CHECK"),
+            ["CHECK"] = new MoveNodeConditional("CHECK", new[] { ("BIG", (bool?)null), ("SMALL", (bool?)null) }) { Conditions = new SimCondition?[] { fewer, new NotCondition(fewer) } },
+            ["BIG"] = new MoveNodeMove("BIG", FollowUp: "CHECK"),
+            ["SMALL"] = new MoveNodeMove("SMALL", FollowUp: "CHECK"),
+        }, InitialId: "WAIT");
+        var moves = new Dictionary<string, ProjectedMove>
+        {
+            ["WAIT"] = new("WAIT") { Actions = Array.Empty<SimAction>() },
+            ["BIG"] = Jab(damage: 9) with { Id = "BIG" },
+            ["SMALL"] = Jab(damage: 3) with { Id = "SMALL" },
+        };
+        return new ProjectedRules(graph, Current: "WAIT", CurrentFollowUp: null, Log: new[] { "WAIT" }, moves);
+    }
+
+    [Fact]
+    public void ACountACreatureThereByAChanceChangesIsFollowedOnlyWhereBothWaysAgree()
+    {
+        // The Counter's rules count its side's living creatures (decision #601: asked with the Zapbot there and without it). The Summoner, the Counter and the
+        // Summoner's adds: 4 after TWO, 3 after ONE. Fewer than 3 is false both ways: SMALL, followed. Fewer than 4 holds only without the Zapbot: the
+        // Counter's forecast ends there, never a certainty either way.
+        var counter = new SimEnemy { Id = 1, Name = "Counter", Monster = "Counter", Hp = 40 };
+        var turns = new IReadOnlyList<ProjectedChoice>[] { new[] { TwoOrOne(summoner: 0) } };
+        var agreed = SimEngine.Project(Fight(Summoner(), counter), turns, new Dictionary<int, ProjectedRules> { [1] = Counting(than: 3) }, AggroBotRules());
+        Assert.Equal("BIG | SMALL | SMALL", Moves(agreed, enemyId: 1));
+        Assert.Equal(new[] { 3 }, agreed.Of(turn: 2, enemyId: 1, move: "SMALL")!.Lands);
+        var split = SimEngine.Project(Fight(Summoner(), counter.Clone()), turns, new Dictionary<int, ProjectedRules> { [1] = Counting(than: 4) }, AggroBotRules());
+        Assert.Equal("BIG", Moves(split, enemyId: 1));
     }
 
     [Fact]

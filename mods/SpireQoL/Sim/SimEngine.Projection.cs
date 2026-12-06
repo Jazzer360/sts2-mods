@@ -332,7 +332,9 @@ public static partial class SimEngine
     /// </summary>
     private static ProjectedChoice? CandidatesMove(List<SimState> states, int enemyId, List<CandidateRoll> candidates)
     {
-        if (states[0].Enemy(enemyId) is not { Alive: true } creature || states.Any(state => state.Enemy(enemyId) is { Stunned: true })) return null;
+        // One there by a chance (decision #601) is in the branches that have it only: the others make no move of its.
+        if (states.Select(state => state.Enemy(enemyId)).FirstOrDefault(enemy => enemy != null) is not { Alive: true } creature
+            || states.Any(state => state.Enemy(enemyId) is { Stunned: true })) return null;
         string? unknown = null;
         var options = new List<(ProjectedMove Move, double Chance)>();
         foreach (var candidate in candidates)
@@ -378,8 +380,9 @@ public static partial class SimEngine
         // The enemies roll in the fight's order (CombatManager.StartTurn: each enemy's PrepareForNextTurn), each next move what a later one's rules can
         // ask (decision #411: SimEnemy.NextMoveId); the random rolls so far, each outcome with its chance, for a later one that asks them.
         List<(double Chance, List<(int Enemy, string Move)> Moves)>? outcomes = null;
+        // One there by a chance (decision #601) may be missing from the first branch: it rolls after the ones it has.
         var order = (states is { Count: > 0 } ? states[0].Enemies.Select(enemy => enemy.Id) : Enumerable.Empty<int>()).Concat(rolling.Keys)
-            .Concat(given.Select(choice => choice.EnemyId)).Distinct().ToList();
+            .Concat(classRolls.Keys).Concat(given.Select(choice => choice.EnemyId)).Distinct().ToList();
         foreach (var enemyId in order)
         {
             // One whose class is a roll (decision #599): a pick among its candidates' moves, on the states the simulator follows.
@@ -523,6 +526,7 @@ public static partial class SimEngine
     {
         if (branches.States.Count != 1) { phase(); return; }
         var before = branches.States[0].Clone();
+        WhetherPresent(branches);
         phase();
         if (branches.States.Count <= 1) return;
         foreach (var enemy in branches.States[0].Enemies)
@@ -592,26 +596,32 @@ public static partial class SimEngine
     internal static SimState Certain(SimState before, List<SimState> states)
     {
         var result = states[0];
-        result.Weight = states.Sum(state => state.Weight);
+        // Each branch's weight as the phase left it, read before the first's becomes the whole (a creature's candidates take their shares from them).
+        var weights = states.Select(state => state.Weight).ToList();
+        result.Weight = weights.Sum();
         result.Unmodelled ??= states.Select(state => state.Unmodelled).FirstOrDefault(why => why != null);
         result.UnmodelledAtTheirTurnEnd ??= states.Select(state => state.UnmodelledAtTheirTurnEnd).FirstOrDefault(why => why != null);
+        // A creature another branch has and the first doesn't: each branch's as it has it or not, then put in the first's place (decision #601).
+        var lacking = LackedByTheFirst(states);
+        if (lacking != null) foreach (var (id, inEach) in lacking) AddInIdOrder(result, inEach.First(other => other != null)!.Clone());
         for (var i = 0; i < result.Enemies.Count; i++)
         {
             var enemy = result.Enemies[i];
-            var others = states.Select(state => state.Enemy(enemy.Id)).ToList();
-            // A creature missing from some is a roll the phase doesn't share.
+            var others = lacking != null && lacking.TryGetValue(enemy.Id, out var inEach) ? inEach : states.Select(state => state.Enemy(enemy.Id)).ToList();
+            var was = before.Enemy(enemy.Id);
+            // A creature missing from some (decision #601): one that joined in some branches only (Fabricate's two bots against Fabricating Strike's one),
+            // or one already there by a chance, is one creature there with the chance of the branches that have it, whose class is a roll among theirs.
             if (others.Any(other => other == null))
             {
-                result.Unmodelled ??= "a roll decides which enemies are in the fight";
+                if (PresentInSome(result, i, was, others, weights) is { } why) result.Unmodelled ??= why;
                 continue;
             }
-            var was = before.Enemy(enemy.Id);
             // Another monster in some (decision #379: Fabricator's random bot): one creature whose class is a roll, what they share (decision #598).
             if (others.Any(other => other!.Monster != enemy.Monster))
             {
                 var present = others.Select(other => other!).ToList();
                 if (ClassNotShared(present) is { } why) result.Unmodelled ??= why;
-                else ClassRolledIn(result, i, was, present, states.Select(state => state.Weight).ToList());
+                else ClassRolledIn(result, i, was, present, weights);
                 continue;
             }
             var powers = CertainSet(was?.Powers ?? PowerSet.Empty, others.Select(other => other!.Powers));
@@ -641,6 +651,99 @@ public static partial class SimEngine
             (mutable.Powers, mutable.Relics, mutable.Fields) = (powers, relics, fields);
         }
         return result;
+    }
+
+    /// <summary>
+    /// The creatures some branch has that the first doesn't, by id, each branch's (null where it hasn't it), in the order they're first met; null for none.
+    /// </summary>
+    private static Dictionary<int, List<SimEnemy?>>? LackedByTheFirst(List<SimState> states)
+    {
+        Dictionary<int, List<SimEnemy?>>? lacking = null;
+        for (var i = 1; i < states.Count; i++)
+            foreach (var enemy in states[i].Enemies)
+            {
+                if (states[0].Enemy(enemy.Id) != null || lacking?.ContainsKey(enemy.Id) == true) continue;
+                lacking ??= new Dictionary<int, List<SimEnemy?>>();
+                lacking[enemy.Id] = states.Select(state => state.Enemy(enemy.Id)).ToList();
+            }
+        return lacking;
+    }
+
+    /// <summary>A creature put in a state's enemies before the first with a greater id: where it would stand had it joined there.</summary>
+    private static void AddInIdOrder(SimState state, SimEnemy enemy)
+    {
+        var at = state.Enemies.FindIndex(other => other.Id > enemy.Id);
+        state.Enemies.Insert(at < 0 ? state.Enemies.Count : at, enemy);
+    }
+
+    /// <summary>The most creatures there by a chance a projection runs a phase with and without (decision #601): each doubles the phase's branches.</summary>
+    private const int MostPresentByAChance = 3;
+
+    /// <summary>
+    /// The creature at <paramref name="index"/> of <paramref name="result"/>, which some branches have and others don't (<paramref name="others"/>, each
+    /// branch's, null where it hasn't it), as one there with the chance of the branches that have it (decision #601: SimEnemy.PresentChance), whose class
+    /// is a roll among theirs (ClassRolledIn, its candidates' chances each given it's there); null when it is, else why it can't be: one in the fight
+    /// in every branch before the phase that some left (no step takes a creature out of the fight), or creatures that can't be one (ClassNotShared).
+    /// </summary>
+    private static string? PresentInSome(SimState result, int index, SimEnemy? was, List<SimEnemy?> others, List<double> weights)
+    {
+        if (was is { PresentChance: >= 1 }) return "a roll decides which enemies are in the fight";
+        var present = new List<SimEnemy>();
+        var theirs = new List<double>();
+        for (var i = 0; i < others.Count; i++)
+        {
+            if (others[i] is not { } other) continue;
+            present.Add(other);
+            theirs.Add(weights[i]);
+        }
+        if (ClassNotShared(present) is { } why) return why;
+        ClassRolledIn(result, index, was, present, theirs);
+        var total = weights.Sum();
+        result.MutableEnemyAt(index).PresentChance = total > 0 ? theirs.Sum() / total : (double)present.Count / others.Count;
+        return null;
+    }
+
+    /// <summary>
+    /// A projection's phase starts from one state (Certainly): each creature there only by a chance (decision #601: SimEnemy.PresentChance) makes it two
+    /// branches, one with the creature (its weight times the chance) and one without it (the rest), so the phase works out what it does and what reads it
+    /// (a count of the fight's creatures, a random target, a loop over every enemy) both ways, and ends on what they share (Certain), the creature again
+    /// there by the chance of the branches that have it. The one without it keeps its id taken (SimState.EnemyIdsFrom). Past
+    /// <see cref="MostPresentByAChance"/> of them, the state is unknown, with why.
+    /// </summary>
+    private static void WhetherPresent(BranchSet branches)
+    {
+        var state = branches.States[0];
+        List<int>? maybe = null;
+        foreach (var enemy in state.Enemies) if (enemy.PresentChance < 1) (maybe ??= new List<int>()).Add(enemy.Id);
+        if (maybe == null) return;
+        if (maybe.Count > MostPresentByAChance)
+        {
+            state.Unmodelled ??= $"a roll decides whether {maybe.Count} creatures are in the fight";
+            return;
+        }
+        var states = new List<SimState> { state };
+        foreach (var id in maybe)
+        {
+            var next = new List<SimState>(states.Count * 2);
+            foreach (var each in states)
+            {
+                var chance = each.Enemy(id)!.PresentChance;
+                // Without it first, from the state as it is; then with it, the last option (SimState.Branch).
+                var without = each.Branch(last: false);
+                without.Weight *= 1 - chance;
+                var place = without.Enemies.FindIndex(enemy => enemy.Id == id);
+                if (without.Enemies[place].Shared) without.Enemies[place].Released();
+                without.Enemies.RemoveAt(place);
+                without.EnemyIdsFrom = Math.Max(without.EnemyIdsFrom, id + 1);
+                var with = each.Branch(last: true);
+                with.Weight *= chance;
+                with.MutableEnemy(id)!.PresentChance = 1;
+                next.Add(with);
+                next.Add(without);
+            }
+            states = next;
+        }
+        branches.States = states;
     }
 
     /// <summary>
