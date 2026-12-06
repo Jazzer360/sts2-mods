@@ -15,14 +15,20 @@ public static partial class SimEngine
         if (cardPlayAction.FromHand)
             branches.Do(branch =>
             {
+                // The card this play took from the hand an end-of-turn pick takes from, as it was there (decision #606): none until it's found.
+                branch.PlayedFromAutoHand = null;
                 if (branch.Player(cardPlayAction.Play.Owner) == null) return;
                 var player = branch.MutablePlayer(cardPlayAction.Play.Owner);
                 player.PlayingFromHand++;
                 if (player.ExhaustingInHand.Any(card => card.HandCard == cardPlayAction.HandCard))
                     player.ExhaustingInHand = player.ExhaustingInHand.Where(card => card.HandCard != cardPlayAction.HandCard).ToList();
-                // Nor can an auto-play from the hand pick it (decision #360: The Fool's, Cho Chorus'): the game moved it to the play pile.
-                if (player.AutoHand?.Any(card => card.Id == cardPlayAction.HandCard) == true)
+                // Nor can an auto-play from the hand pick it (decision #360: The Fool's, Cho Chorus'): the game moved it to the play pile. Kept, for a
+                // power that sends it back there (decision #606: Feral).
+                if (player.AutoHand?.FirstOrDefault(card => card.Id == cardPlayAction.HandCard) is { } played)
+                {
                     player.AutoHand = player.AutoHand.Where(card => card.Id != cardPlayAction.HandCard).ToList();
+                    branch.PlayedFromAutoHand = played;
+                }
                 // A copy whose own hooks act wherever it is is in the play pile now (decision #549).
                 CopyPlayed(player, cardPlayAction);
             });
@@ -33,7 +39,12 @@ public static partial class SimEngine
         // And each condition's on the kind of cards in your hand (decision #190: Impatience's Attacks), followed the same way.
         foreach (var counted in HandFilters(cardPlayAction.Body))
             if (!matching.Has(counted.Filter!)) matching = matching.With(counted.Filter!, counted.Matching);
-        branches.Do(branch => branch.TakeMatching = matching);
+        branches.Do(branch =>
+        {
+            branch.TakeMatching = matching;
+            // Not from the hand: it took no card from it (an outer play's isn't this one's).
+            if (!cardPlayAction.FromHand) branch.PlayedFromAutoHand = null;
+        });
         // Decided once, before the first play (OnPlayWrapper): where the card goes after (Feral), then how many times it plays (Echo Form).
         branches.Do(branch => DecideCardPlay(branch, cardPlayAction));
         var most = branches.States.Count == 0 ? 1 : branches.States.Max(branch => branch.PlayCountNow);
@@ -115,7 +126,9 @@ public static partial class SimEngine
         {
             if (cardPlayAction is { FromHand: true, FromPile: false }) PlayedCopyResolves(branch, cardPlayAction);
             if (FightOver(branch)) { }
-            else if (branch.PlayResultLocation == SimResultLocation.HandTop) AddToHand(branch, cardPlayAction.Play.Owner, count: 1);
+            // Back in its owner's hand (Feral): the card it was there, unless the play changed it (an upgrade, a keyword: what a pick would play isn't read).
+            else if (branch.PlayResultLocation == SimResultLocation.HandTop)
+                AddToHand(branch, cardPlayAction.Play.Owner, count: 1, returned: branch.PlayChanges.IsNone ? branch.PlayedFromAutoHand : null);
             else if (cardPlayAction is { FromHand: true, FromPile: false })
                 switch (branch.PlayResultLocation)
                 {

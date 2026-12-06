@@ -62,6 +62,7 @@ public class SimKeyCoverageTests
         ["SimState.MadePicks"] = "the same on every branch of a run: the picks the game shows you made, given at its start (decision #438); where each branch is in them is keyed (MadePickAt, MadePickUsed)",
         ["PlayInProgress.PickedCost"] = "the same on every branch of a play: its cost change on its pick from a pile, set before the take that uses it (decision #437)",
         ["PlayInProgress.HandChangesBy"] = "the same on every branch of a card play: the serial of the one keeping PlayHandChanges, set as its first play starts (decision #440)",
+        ["PlayInProgress.FromAutoHand"] = "the same on every branch of a card play: the card it took from the hand an end-of-turn pick takes from, set as it starts (decision #606)",
         ["SimState.EventCard"] = Scratch, ["SimState.PlayEvents"] = Scratch, ["PlayInProgress.Logged"] = Scratch,
         ["SimState.DrawRecord"] = "in the key while it's set (as a set: decision #120); null between steps",
         ["SimState.OrbTargets"] = "in the key while it's set (an evoke's targets until AfterOrbEvoked); null between steps",

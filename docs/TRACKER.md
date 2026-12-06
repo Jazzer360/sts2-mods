@@ -458,7 +458,7 @@ An indicator on a choice outside combat when one of your relics changes what it 
 
 - [x] **Owner's call: a stun that depends on your block** (2026-11-26): Imbalanced stuns the Bowlbug Rock when you block all of its attack, but the Intent Forecast's later turns follow no one's block (decision #308), so they show its next move (Headbutt) as certain. Left as is (decision #396).
 
-- [ ] **A card Feral sends back makes Stampede's pick unknown** (2026-11-21): `SimEngine.AddToHand` marks the hand's contents unknown for any card joining it, but the card Feral returns is known (the one just played). Keep it in `AutoHand` instead.
+- [x] **A card Feral sends back makes Stampede's pick unknown** (2026-11-21; done 2026-12-06, decision #606): `SimEngine.AddToHand` marked the hand's contents unknown for any card joining it, but the card Feral returns is known (the one just played); decision #591 didn't cover it (no profile for a returned card). The play keeps the card it took from `AutoHand` and gives it back there on its return, unless the play changed it (an upgrade, a keyword). Open: a card whose play changes it for later plays in a way `CardChanges` doesn't hold (Claw's damage growing for every Claw) is stale in `AutoHand` for any pick, returned or not.
 
 Recorded before the first runs with 0.26–0.31; revisit with real reports.
 

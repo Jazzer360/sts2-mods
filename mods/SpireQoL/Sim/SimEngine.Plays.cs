@@ -46,11 +46,9 @@ public static partial class SimEngine
         if (cardResolvedAction.TurnEndLeaving is { } leaving
             && player.TurnEndCards.FindIndex(card => card.Card == leaving.Card && card.Amount == leaving.Amount) is var at and >= 0)
             player.TurnEndCards = player.TurnEndCards.Where((_, index) => index != at).ToList();
-        if (player.AutoHand != null)
-        {
-            if (cardResolvedAction.HandCard != 0) player.AutoHand = player.AutoHand.Where(handCard => handCard.Id != cardResolvedAction.HandCard).ToList();
-            if (handDelta > -1) state.AutoPlaysUnknown = true;
-        }
+        // The card itself left the hand the picks take from as its play started (RunCardPlay: every play with a hand card is one from the hand); one
+        // there with its id now is the card a power sent back (decision #606: Feral), which stays.
+        if (player.AutoHand != null && handDelta > -1) state.AutoPlaysUnknown = true;
         if (cardResolvedAction.Draws > 0 && player.InvincibleBlock > 0)
         {
             // Drawing the whole pile shuffles the discard pile in: the top isn't known any more.

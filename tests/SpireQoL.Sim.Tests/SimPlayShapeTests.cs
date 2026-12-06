@@ -49,6 +49,52 @@ public class SimPlayShapeTests
         return Assert.Single(after);
     }
 
+    /// <summary>A free Attack played from your hand that hits the enemy for 3.</summary>
+    private static SimPlay Claw() =>
+        FromHand("Claw", SimCardType.Attack, energy: 0, plays: 1, new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 3, SimProps.Move)) { TargetId = 0 });
+
+    /// <summary>The Claw as a card in your hand an end-of-turn pick takes from (SimPlayer.AutoHand).</summary>
+    private static SimHandCard ClawInHand() => new()
+    {
+        Id = 1, Name = "Claw", IsAttack = true, Cost = 0, Card = new SimCard("Claw", SimCardType.Attack) { Energy = 0 }, Plays = { Claw() },
+    };
+
+    [Fact]
+    public void AnAttackFeralSendsBackIsOneStampedeCanPick()
+    {
+        // Decision #606: the Claw played from your hand goes back on top of it (FeralPower.ModifyCardPlayResultLocation: the same card), so Stampede's
+        // pick at the turn's end has it to play: 3 on the play, 3 more from Stampede. Before, any card joining your hand left the pick unknown.
+        var state = Board();
+        state.You.Powers = state.You.Powers.With(PowerId.Feral, amount: 1, data: 0);
+        state.You.Stampede = 1;
+        state.You.AutoHand = new() { ClawInHand() };
+        var outcome = SimEngine.Run(state, Claw());
+        Assert.False(outcome.AnyUnmodelled);
+        var after = Assert.Single(outcome.Branches);
+        Assert.Equal(494, after.Enemies[0].Hp);
+        Assert.Equal(1, after.AutoPlayed);
+        // Without Feral it goes to the discard pile: Stampede finds no Attack in your hand.
+        state.You.Powers = state.You.Powers.Without(PowerId.Feral);
+        var discarded = SimEngine.Run(state, Claw());
+        Assert.False(discarded.AnyUnmodelled);
+        Assert.Equal(497, Assert.Single(discarded.Branches).Enemies[0].Hp);
+    }
+
+    [Fact]
+    public void AnAttackFeralSendsBackChangedByItsPlayLeavesStampedesPickUnknown()
+    {
+        // Razor Tooth upgraded it as its play ended (CardChanges.Upgrades): the card back in your hand isn't the one read there, so what Stampede would
+        // play isn't known, as before.
+        var state = Board();
+        state.You.Powers = state.You.Powers.With(PowerId.Feral, amount: 1, data: 0);
+        state.You.Relics = RelicSet.Empty.With(RelicId.RazorTooth, amount: 0);
+        state.You.Stampede = 1;
+        state.You.AutoHand = new() { ClawInHand() };
+        var upgrading = Claw();
+        upgrading.Card = upgrading.Card! with { Card = upgrading.Card.Card with { Upgradable = true } };
+        Assert.True(SimEngine.Run(state, upgrading).AnyUnmodelled);
+    }
+
     [Fact]
     public void FeralReturnsAFreeAttackWhileItHasCharges()
     {

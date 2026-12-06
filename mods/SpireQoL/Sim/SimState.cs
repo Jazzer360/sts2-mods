@@ -2070,6 +2070,16 @@ public sealed class SimState
         set { if (value != SimResultLocation.Default || _play != null) PlayToChange().Location = value; }
     }
     /// <summary>
+    /// The card the play in progress took from the hand an end-of-turn pick takes from (SimPlayer.AutoHand: decision #606), as it was there: a card a
+    /// power sends back to that hand (Feral) joins it again as that card. Null where it wasn't there (another play's, or none). Not in the branch key:
+    /// every branch of one play took the same card.
+    /// </summary>
+    internal SimHandCard? PlayedFromAutoHand
+    {
+        get => _play?.FromAutoHand;
+        set { if (value != null || _play != null) PlayToChange().FromAutoHand = value; }
+    }
+    /// <summary>
     /// What the card play in progress changed of its card (decision #218): the upgrades so far (SimEngine.UpgradeCardInPlay), its upgraded copy (the
     /// card play's, CardPlayAction.Upgraded) and the keywords added (SimEngine.KeywordCardInPlay); none outside one.
     /// </summary>
@@ -2181,6 +2191,7 @@ public sealed class SimState
         public int? Picked;
         public ChangeCostsAction? PickedCost;
         public IReadOnlyList<SimDrawGroup>? HandChanges;
+        public SimHandCard? FromAutoHand;
 
         public PlayInProgress Copy() => (PlayInProgress)MemberwiseClone();
     }

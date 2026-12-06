@@ -268,11 +268,14 @@ public static partial class SimEngine
     /// Cards a relic or power puts into a player's hand (CardPileCmd.AddGeneratedCardToCombat to PileType.Hand), or a played card a
     /// power sends back there (Feral): each takes a slot while the hand has room, and in a full hand goes to the discard pile instead
     /// (CardPileCmd.Add). The cards being played still hold their slots until they resolve. An Ethereal one exhausts at end of turn
-    /// (Fading); what they are isn't known to a pick from the hand (Stampede).
+    /// (Fading); a made card is known to a pick from the hand (Stampede) as its read profile (decision #591), a card sent back as the card it was
+    /// (decision #606), and otherwise isn't.
     /// </summary>
     /// <param name="mayBeSkipped">A card you pick from cards offered and may skip taking (decision #408): whether it joins is your later decision.</param>
+    /// <param name="returned">The played card a power sends back (Feral), as it was in the hand an end-of-turn pick takes from (decision #606): it joins
+    /// that hand again as itself, its id and its plays.</param>
     internal static void AddToHand(SimState state, int player, int count, bool ethereal = false, IReadOnlyList<string>? takenBy = null, bool known = false, string? made = null,
-        bool mayBeSkipped = false)
+        bool mayBeSkipped = false, SimHandCard? returned = null)
     {
         if (count <= 0 || state.Player(player) == null) return;
         var simPlayer = state.MutablePlayer(player);
@@ -299,7 +302,8 @@ public static partial class SimEngine
         if (added > 0 && profile != null && (!ethereal || profile.Fading) && !mayBeSkipped && state.PlayHandChanges is { } changes
             && ReferenceEquals(simPlayer, state.Player(state.CurrentPlay?.Owner ?? Who.You)))
             state.PlayHandChanges = new List<SimDrawGroup>(changes) { new(profile, Count: added) };
-        if (added > 0 && simPlayer.AutoHand != null) MadeJoinsAutoHand(state, simPlayer, profile, added, followed: profile != null && (!ethereal || profile.Fading) && !mayBeSkipped);
+        if (added > 0 && simPlayer.AutoHand != null && returned != null) simPlayer.AutoHand = new List<SimHandCard>(simPlayer.AutoHand) { returned };
+        else if (added > 0 && simPlayer.AutoHand != null) MadeJoinsAutoHand(state, simPlayer, profile, added, followed: profile != null && (!ethereal || profile.Fading) && !mayBeSkipped);
         // Made cards: what each would be taken by (TakenBy), when known.
         for (var i = 0; i < added; i++) JoinsTakes(state, takenBy, known, intoHand: true, made: true);
     }
