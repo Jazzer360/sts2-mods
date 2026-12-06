@@ -2716,7 +2716,7 @@ public sealed class SkittishPower : SimModel
     }
 
     /// <summary>Its AfterSideTurnEnd acts on the other side's turn ending: never on its owner's, an enemy's.</summary>
-    public override bool MayActOnTheEnemiesSide(string hook, int owner) => Overrides(hook) && !Who.IsEnemy(owner);
+    public override bool MayActOnTheEnemiesSide(SimState state, string hook, int owner) => Overrides(hook) && !Who.IsEnemy(owner);
 
     /// <summary>AfterSideTurnEnd: the other side's turn ending (side != base.Owner.Side) clears HasGainedBlockThisTurn.</summary>
     public override IEnumerable<SimState> AfterSideTurnEnd(SimState state, int owner)
@@ -3269,7 +3269,7 @@ public sealed class PaelsEye : RelicProc
 {
     public override bool Harmful => true;
     /// <summary>Its BeforeSideTurnEndEarly waits on its owner, a player, taking part: never as the enemies' turn ends.</summary>
-    public override bool MayActOnTheEnemiesSide(string hook, int owner) => false;
+    public override bool MayActOnTheEnemiesSide(SimState state, string hook, int owner) => false;
 
     /// <summary>
     /// ShouldTakeExtraTurnEarly: still armed as the players' turn is over (unused this combat, its owner took part and played no card this turn:
@@ -3408,7 +3408,7 @@ public sealed class RegretCard : CardListener
     public override string Name => CardId.Regret.Name;
 
     /// <summary>Its BeforeSideTurnEnd waits on its owner, a player, taking part: never as the enemies' turn ends.</summary>
-    public override bool MayActOnTheEnemiesSide(string hook, int owner) => false;
+    public override bool MayActOnTheEnemiesSide(SimState state, string hook, int owner) => false;
 
     public override IEnumerable<SimState> BeforeSideTurnEnd(SimState state, int owner)
     {

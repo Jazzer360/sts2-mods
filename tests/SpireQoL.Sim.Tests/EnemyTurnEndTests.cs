@@ -266,4 +266,36 @@ public class EnemyTurnEndTests
         var after = AfterTheTurn(state);
         Assert.All(skittish.OwnFields, field => Assert.Equal(0, SimEngine.FieldsOf(after, id: 0)[field.Key]));
     }
+
+    [Fact]
+    public void OrichalcumOnYouIsNoStepAsTheEnemiesTurnEnds()
+    {
+        // Orichalcum.BeforeSideTurnEnd waits on its own ShouldTrigger, which only its BeforeSideTurnEndVeryEarly sets, for its owner taking part, and which
+        // it clears as it gives its block (decision #635). Unset as the enemies' turn ends, no step of it runs there, so that hook is no step: the
+        // simulation takes two steps more than without it (your turn's end's BeforeSideTurnEndVeryEarly and BeforeSideTurnEnd; three before), and its
+        // block as your turn ends still lands (10 - 6).
+        var model = (ReadModel)SimModels.Get(RelicId.Orichalcum.Name)!;
+        var plain = Fight(Attacker(id: 0, hp: 40, hit: 10));
+        var state = Fight(Attacker(id: 0, hp: 40, hit: 10)).WithRelic(Who.You, RelicId.Orichalcum, "Block", value: 6);
+        Assert.False(model.MayActOnTheEnemiesSide(state, nameof(SimModel.BeforeSideTurnEnd), Who.You));
+        var outcome = SimEngine.Run(state);
+        Assert.Equal(SimEngine.Run(plain).Steps + 2, outcome.Steps);
+        var after = Assert.Single(outcome.Branches);
+        Assert.Equal(4, after.Taken);
+        Assert.Equal(0, SimEngine.FieldsOf(after, Who.You)[model.FieldKey("ShouldTrigger")]);
+    }
+
+    [Fact]
+    public void OrichalcumMayActAsTheEnemiesTurnEndsWhereItsFieldIsSetOrItsOwnerTakesPart()
+    {
+        // Set (a state the turn's end didn't clear), its steps there run: it may act. On an enemy (its owner taking part as their turn ends), its
+        // BeforeSideTurnEndVeryEarly may set it there: it may act too. Its BeforeSideTurnEndVeryEarly on you waits on you taking part: never.
+        var model = (ReadModel)SimModels.Get(RelicId.Orichalcum.Name)!;
+        var state = Fight(Attacker(id: 0, hp: 40, hit: 10)).WithRelic(Who.You, RelicId.Orichalcum, "Block", value: 6);
+        Assert.False(model.MayActOnTheEnemiesSide(state, nameof(SimModel.BeforeSideTurnEndVeryEarly), Who.You));
+        Assert.True(model.MayActOnTheEnemiesSide(state, nameof(SimModel.BeforeSideTurnEnd), owner: 0));
+        Assert.True(model.MayActOnTheEnemiesSide(state, nameof(SimModel.BeforeSideTurnEndVeryEarly), owner: 0));
+        SimEngine.SetField(state, Who.You, model.FieldKey("ShouldTrigger"), value: 1);
+        Assert.True(model.MayActOnTheEnemiesSide(state, nameof(SimModel.BeforeSideTurnEnd), Who.You));
+    }
 }

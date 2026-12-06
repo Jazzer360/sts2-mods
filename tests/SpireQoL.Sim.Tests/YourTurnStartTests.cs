@@ -164,6 +164,6 @@ public class YourTurnStartTests
         // starts it can't act for you (SimModel.MayActOnTheEnemiesSide), so a card's simulation, which ends with the enemy turn, is as before.
         var model = SimModels.Get(PowerId.ConductorsBaton.Name)!;
         Assert.True(model.Overrides(nameof(SimModel.AfterSideTurnStart)));
-        Assert.False(model.MayActOnTheEnemiesSide(nameof(SimModel.AfterSideTurnStart), Who.You));
+        Assert.False(model.MayActOnTheEnemiesSide(Fight(), nameof(SimModel.AfterSideTurnStart), Who.You));
     }
 }

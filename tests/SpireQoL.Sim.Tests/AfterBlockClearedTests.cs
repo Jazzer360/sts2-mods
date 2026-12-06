@@ -136,7 +136,7 @@ public class AfterBlockClearedTests
         {
             var model = SimModels.Get(name)!;
             Assert.True(model.Overrides(nameof(SimModel.AfterBlockCleared)), name);
-            Assert.False(model.MayActOnTheEnemiesSide(nameof(SimModel.AfterBlockCleared), Who.You), name);
+            Assert.False(model.MayActOnTheEnemiesSide(Fight(), nameof(SimModel.AfterBlockCleared), Who.You), name);
         }
         var state = Fight();
         state.You.Powers = PowerSet.Empty.With(PowerId.BlockNextTurn, amount: 5);

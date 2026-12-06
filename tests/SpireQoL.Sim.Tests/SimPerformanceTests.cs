@@ -196,7 +196,7 @@ public class SimPerformanceTests
         // enemy's Plating comes down there), so every branch steps through that hook too: 4,767 measured.
         // branch-heavy hand's steps 34 from 32 and bytes 330 MB from 290, Beacon of Hope and Juggernaut's stepped 420 from 350 (2026-11-25, decision #302):
         // the enemies' side's turn end runs its hooks (an enemy's Plating gains its block there; Orichalcum's BeforeSideTurnEnd waits on its own field,
-        // which the engine can't tell is unset there), a step each: branch-heavy 33 steps, 5,234 stepped, 289.7 MB (32, 4,767, 266.1 MB with that turn end
+        // which the engine couldn't tell is unset there until decision #635), a step each: branch-heavy 33 steps, 5,234 stepped, 289.7 MB (32, 4,767, 266.1 MB with that turn end
         // switched off); Beacon of Hope and Juggernaut 28 steps, 356 stepped, 15.6 MB (27, 331, 15.2 MB switched off); copies unchanged.
         // branch-heavy hand's bytes 335 MB from 330 (2026-11-25, decision #325): measured 329,649,016 bytes before the round's changes and 329,656,520 to
         // 329,662,256 after (alone; 330,005,984 once in the whole suite): the limit sat 0.1% above what it measured, so the suite's run-to-run noise crossed
@@ -240,7 +240,10 @@ public class SimPerformanceTests
         // Bytes lowered (2026-12-04, decision #548: a play log's entry logged once for a branch's two logs, two logs merged in one array): Beacon of Hope
         // and Juggernaut 10.18 MB to 8.35, the projection 201,896 bytes to 191,352, a pick on a Dazed board 151,176 to 148,744, branch-heavy 109.0 MB to
         // 108.5; four Defects and typical unchanged. Limits about 50% over.
-        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 162_000_000L, 150 },               // 1,913, 5,235, 34, 105.6 MB, 25 ms (was cut off at 128 branches: 926 copies)
+        // Stepped and steps lowered (2026-12-06, decision #635): Orichalcum's BeforeSideTurnEnd waits on its own field, unset as the enemies' turn ends, so
+        // that hook is no step there: branch-heavy 5,235 stepped to 4,768 and 33 steps to 32 (110.47 MB to 109.42), Beacon of Hope and Juggernaut 381 to
+        // 356 and 29 to 28; copies unchanged, the others unchanged. Limits unchanged.
+        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 162_000_000L, 150 },               // 1,913, 4,768, 32, 109.4 MB, 25 ms (was cut off at 128 branches: 926 copies)
         // four Defects' bytes: 1,170 MB from 1,140 (2026-11-24, decision #195): each SimPlayer and SimEnemy holds its models' fields (a reference more
         // in each copy), 1,144.6 MB measured, 1.3% more.
         // Bytes measured 2026-11-24 (decision #216: the branch key made by reference, nothing sorted that has no order to choose): branch-heavy
@@ -259,7 +262,7 @@ public class SimPerformanceTests
         // over without a merge, a proc's single block or hit makes no list of its terms. 17.12 MB to 9.39, 22 ms to 18 alone (30.7 to 17.7 in one run
         // side by side); branch keys worked out 5,919 to 3,925 a simulation (2,490 before decision #559); copies, stepped and steps unchanged. Branch-heavy
         // 108.5 MB to 105.6, four Defects 397.3 to 393.1, typical 255,648 bytes to 252,384. Bytes about 50% over, time about five times.
-        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 14_100_000L, 90 },          // 604, 381, 29, 9.39 MB, 18 ms (two players, two enemies)
+        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 14_100_000L, 90 },          // 604, 356, 28, 9.61 MB, 18 ms (two players, two enemies)
         new object[] { "typical fight", 4, 48, 27, 379_000L, 10 },                              // 3, 34, 21, 0.25 MB, 0.1 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.

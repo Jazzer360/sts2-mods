@@ -73,4 +73,39 @@ public class FirstBoardReadTests
         Assert.NotNull(state.Enemies[0].Move); // the move was read (from the load's read)
         Assert.NotNull(state.Enemies[1].Spawns);
     }
+
+    [Fact]
+    public void AMadeCardsProfileOnAMonstersBoardOnlyLooksItsGenerationUp()
+    {
+        // Decision #635: whether a monster's AfterCardGeneratedForCombat only changes the card (SimAdapter.GenerationTouchesOnlyTheCard: Aeonglass's
+        // Wither upgrades) is read at load for every monster class, so the board read that profiles a card made into your hand reads no IL on the frame,
+        // and its lookup makes nothing.
+        var types = CoverageLedger.ModelTypes().ToList();
+        _ = SimModels.Count;
+        CardPrograms.ReadAll(types.Where(type => typeof(CardModel).IsAssignableFrom(type)));
+        SimAdapter.ReadFightCode(types);
+        foreach (var monster in MonsterCode.Monsters(typeof(MonsterModel).Assembly.GetTypes()).Where(type => !type.IsAbstract))
+            Assert.True(SimAdapter.GenerationRead(monster), monster.Name);
+
+        // Aeonglass with its Withering Presence on you: its Wither is a card made into your hand, profiled as Aeonglass makes it.
+        var fight = new GameFight();
+        fight.Add<StrikeDefect>();
+        var creature = fight.Combat.CreateCreature(ModelDb.Monster<Aeonglass>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(creature);
+        var presence = (WitheringPresencePower)ModelDb.Power<WitheringPresencePower>().ToMutable();
+        presence.Target = fight.Me.Creature;
+        presence.ApplyInternal(creature, amount: 6m);
+        // What else a first board reads alone is the test above's (run alone, it reads some the load doesn't: TRACKER §24); this board's own read is held here.
+        _ = SimAdapter.Build(fight.Me, fight.Combat, out _);
+
+        var (runtimeReads, harmonyReads) = (RuntimeCode.ReadsOnThisThread, GameCode.ReadsOnThisThread);
+        var state = SimAdapter.Build(fight.Me, fight.Combat, out _);
+        Assert.Equal((0, 0), (RuntimeCode.ReadsOnThisThread - runtimeReads, GameCode.ReadsOnThisThread - harmonyReads));
+        Assert.True(state.You.MadeCards!.ContainsKey(CardId.Wither.Name));
+
+        var bytes = GC.GetAllocatedBytesForCurrentThread();
+        var touchesOnlyTheCard = SimAdapter.GenerationTouchesOnlyTheCard(typeof(Aeonglass));
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - bytes);
+        Assert.True(touchesOnlyTheCard);
+    }
 }

@@ -239,7 +239,7 @@ public static partial class SimEngine
         var copiesRunFor = Who.None;
         foreach (var (simModel, owner) in Listeners(state))
         {
-            if (!simModel.Overrides(hook) || enemiesSide && !simModel.MayActOnTheEnemiesSide(hook, owner)) continue;
+            if (!simModel.Overrides(hook) || enemiesSide && !simModel.MayActOnTheEnemiesSide(state, hook, owner)) continue;
             if (simModel.ListensAsACard && simModel.RunsForEachPileCopy(hook))
             {
                 if (owner == copiesRunFor) continue;

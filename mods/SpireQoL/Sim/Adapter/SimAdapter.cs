@@ -1181,7 +1181,11 @@ public static partial class SimAdapter
         return copy ?? canonical;
     }
 
+    /// <summary>Read once a monster class, at load for every one (ReadFightCode, decision #635): the board read only looks the answer up.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> GenerationHooks = new();
+
+    /// <summary>The monster class's answer is read (the tests: what the load read).</summary>
+    internal static bool GenerationRead(Type monster) => GenerationHooks.ContainsKey(monster);
 
     /// <summary>
     /// The monster class overrides AfterCardGeneratedForCombat with code that calls no game command and stores nothing of its own (its own methods it

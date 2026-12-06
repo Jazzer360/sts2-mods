@@ -508,9 +508,10 @@ public abstract class SimModel
     /// <summary>
     /// It may act in this turn's-end or turn's-start hook as the enemies' side's turn ends or starts (SimEngine.EnemyTurnEnd, EnemyTurnStart), for this
     /// owner. A hook whose code acts only for its owner taking part (participants.Contains(base.Owner)) can't for a creature of the players' side,
-    /// which isn't among the enemies: the engine skips a hook no listener may act in there, as it skips one no listener overrides.
+    /// which isn't among the enemies: the engine skips a hook no listener may act in there, as it skips one no listener overrides. Asked of
+    /// <paramref name="state"/> as the hook starts there: a step that waits on a field of the model's own reads it there (decision #635).
     /// </summary>
-    public virtual bool MayActOnTheEnemiesSide(string hook, int owner) => Overrides(hook);
+    public virtual bool MayActOnTheEnemiesSide(SimState state, string hook, int owner) => Overrides(hook);
 
     /// <summary>It acts inside damage (SimEngine.Damage): without such a model, damage takes the plain path.</summary>
     public bool ListensToDamage { get; }

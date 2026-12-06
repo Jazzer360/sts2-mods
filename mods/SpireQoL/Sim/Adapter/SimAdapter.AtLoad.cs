@@ -11,7 +11,7 @@ namespace SpireQoL.Sim;
 public static partial class SimAdapter
 {
     /// <summary>
-    /// Reads every monster's moves (MoveOf) and AfterAddedToRoom (StartingPowers), every power's AfterDeath (SpawnsOf), the questions every
+    /// Reads every monster's moves (MoveOf), AfterAddedToRoom (StartingPowers) and AfterCardGeneratedForCombat (GenerationTouchesOnlyTheCard), every power's AfterDeath (SpawnsOf), the questions every
     /// card, power and relic asks of the fight's log (HistoryLedger.QueriesFor), every card's energy commands (CardEnergy) and the shape of its gain as it's exhausted, the rules told from
     /// the game's code (BranchRules), the monster and power classes by name (the spawns' and the moves' powers), what each read model works out
     /// on its first ask, and the intents' code: each move's powers and block (MovePowers) and each conditional branch's test (MoveConditions).
@@ -34,6 +34,8 @@ public static partial class SimAdapter
             if (monster.IsAbstract) continue;
             _ = ModelPrograms.Of(monster, "AfterAddedToRoom");
             _ = MonsterType(monster.Name);
+            // Whether its AfterCardGeneratedForCombat only changes the card (a made card's profile on its board: decision #635).
+            _ = GenerationTouchesOnlyTheCard(monster);
             programs++;
         }
         foreach (var type in modelTypes)

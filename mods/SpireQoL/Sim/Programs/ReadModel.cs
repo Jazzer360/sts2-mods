@@ -154,11 +154,63 @@ public sealed class ReadModel : SimModel
 
     /// <summary>
     /// The enemies' turn's end or start reaches its hook for this owner unless every step there waits on its owner taking part (participants.Contains(base.Owner),
-    /// HookFact.TakesPart) and its owner is of the players' side, or nothing is paid there (decision #239's payouts are asked as the hook starts).
+    /// HookFact.TakesPart) and its owner is of the players' side, or nothing is paid there (decision #239's payouts are asked as the hook starts). Nor
+    /// where every step and every payout's condition there waits on its owner taking part or on a field of its own that's unset in <paramref name="state"/>
+    /// (decision #635: Orichalcum's BeforeSideTurnEnd on its ShouldTrigger, which only its owner's own turn's end sets): no step runs, so none sets it.
     /// </summary>
-    public override bool MayActOnTheEnemiesSide(string hook, int owner) =>
-        Overrides(hook) && (Who.IsEnemy(owner) || !Enum.TryParse<HookName>(hook, out var name) || _paidWhere.ContainsKey(name)
-            || Spec.Of(name) is not { } program || !(AllWaitOnTakingPart(program.Steps) || name == HookName.AfterBlockCleared && AllWaitOnItsOwnerTold(program.Steps)));
+    public override bool MayActOnTheEnemiesSide(SimState state, string hook, int owner)
+    {
+        if (!Overrides(hook)) return false;
+        if (Who.IsEnemy(owner) || !Enum.TryParse<HookName>(hook, out var name) || Spec.Of(name) is not { } program) return true;
+        if (!_paidWhere.ContainsKey(name) && (AllWaitOnTakingPart(program.Steps) || name == HookName.AfterBlockCleared && AllWaitOnItsOwnerTold(program.Steps))) return false;
+        return _fieldGates[(int)name] is not { } gates || !AllUnset(state, owner, gates);
+    }
+
+    /// <summary>
+    /// For each hook of a relic's or a one-instance power's, the own fields one of which every step and every payout's condition there waits on being set (or
+    /// on its owner taking part): their keys and where each starts (decision #635); null for a hook with any other step, or a model of another kind.
+    /// </summary>
+    private readonly (string Key, decimal Canonical)[]?[] _fieldGates = new (string, decimal)[]?[Enum.GetValues<HookName>().Length];
+
+    private (string Key, decimal Canonical)[]? FieldGatesOf(HookName hook, IReadOnlyList<Payout>? payouts)
+    {
+        // A card's, an orb's or an enchantment's field is its copy's, and a power with copies keeps each copy's apart: only one instance's own here.
+        if (Spec.Kind is not (ModelKind.Relic or ModelKind.Power) || HasCopies || Spec.Of(hook) is not { } program) return null;
+        var gates = new List<HookField>();
+        var conditions = program.Steps.Select(step => step.When)
+            .Concat(payouts?.Where(payout => payout.Hook == hook.ToString() && !payout.NextTurn && !payout.ExtraTurn).Select(payout => (HookValue?)payout.Condition) ?? Array.Empty<HookValue?>());
+        foreach (var when in conditions)
+        {
+            if (WaitsOnTakingPart(when)) continue;
+            if (FieldSetOf(when) is not { } field) return null;
+            if (!gates.Contains(field)) gates.Add(field);
+        }
+        return gates.Count == 0 ? null : gates.Select(field => (FieldKey(field.Field), field.Canonical)).ToArray();
+    }
+
+    /// <summary>A condition that holds only while a plain field of its own is set (field != 0, or the field itself), one side of an And included; null otherwise.</summary>
+    private static HookField? FieldSetOf(HookValue? when) => when switch
+    {
+        HookTest test => FieldSetOf(test.Test),
+        HookField field when IsPlainField(field) => field,
+        HookMath { Operation: HookOperation.NotEqual, Left: HookField field, Right: HookConstant { Value: 0m } } when IsPlainField(field) => field,
+        HookMath { Operation: HookOperation.NotEqual, Left: HookConstant { Value: 0m }, Right: HookField field } when IsPlainField(field) => field,
+        HookMath { Operation: HookOperation.And } both => FieldSetOf(both.Left) ?? FieldSetOf(both.Right),
+        _ => null,
+    };
+
+    /// <summary>A field of its own state alone: not one of its values kept as state, nor a test of the board.</summary>
+    private static bool IsPlainField(HookField field) =>
+        !field.Field.StartsWith(HookField.VarPrefix, StringComparison.Ordinal) && !field.Field.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal);
+
+    /// <summary>Every one of the fields is unset for its owner in the state (as a HookField reads it: its stored value, or where it starts).</summary>
+    private static bool AllUnset(SimState state, int owner, (string Key, decimal Canonical)[] gates)
+    {
+        var fields = SimEngine.FieldsOf(state, owner);
+        foreach (var (key, canonical) in gates)
+            if ((fields.Has(key) ? fields[key] : canonical) != 0m) return false;
+        return true;
+    }
 
     /// <summary>
     /// Every step of an AfterBlockCleared waits on the creature told being its owner (creature == base.Owner: decision #567), which, for an owner of the
@@ -369,6 +421,7 @@ public sealed class ReadModel : SimModel
                     .Append((Compile(payout.Condition), Compile(PaidAmount(spec, paidIn, payout.Condition)))).ToArray();
             else throw new InvalidOperationException($"{Name}: a payout in {payout.Hook} that can't be judged from a simulation");
         }
+        foreach (var program in spec.Hooks) _fieldGates[(int)program.Hook] = FieldGatesOf(program.Hook, spec.Payouts);
         if (spec.Kind == ModelKind.Orb)
         {
             if (spec.Orb is not { } orbKind) throw new InvalidOperationException($"{spec.Name}: an orb with no kind");

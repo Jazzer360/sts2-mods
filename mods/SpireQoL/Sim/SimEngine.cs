@@ -3002,7 +3002,7 @@ public static partial class SimEngine
     {
         if (state.Unmodelled != null) return;
         foreach (var (model, owner) in Listeners(state))
-            if (model.MayActOnTheEnemiesSide(nameof(SimModel.AfterBlockCleared), owner))
+            if (model.MayActOnTheEnemiesSide(state, nameof(SimModel.AfterBlockCleared), owner))
             {
                 state.Unmodelled = $"{model.Name}'s AfterBlockCleared as the enemies' turn starts (the simulator runs it only as the players' turn starts)";
                 return;
@@ -3647,7 +3647,7 @@ public static partial class SimEngine
     private static bool AnyMayActOnTheEnemiesSide(SimState branch, string hook)
     {
         foreach (var (model, owner) in Listeners(branch))
-            if (model.MayActOnTheEnemiesSide(hook, owner)) return true;
+            if (model.MayActOnTheEnemiesSide(branch, hook, owner)) return true;
         return false;
     }
 }
