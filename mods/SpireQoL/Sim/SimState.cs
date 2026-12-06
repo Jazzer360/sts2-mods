@@ -1283,9 +1283,7 @@ public sealed class SimPlayer
         }
         key.Add(ExhaustingInHand.Count);
         if (ExhaustingInHand.Count == 1) { key.Add(ExhaustingInHand[0].Energy); key.Add((int)ExhaustingInHand[0].Type + 8 * (int)ExhaustingInHand[0].Times); if (ExhaustingInHand[0].Replays != 0) key.Add(ExhaustingInHand[0].Replays); }
-        else if (ExhaustingInHand.Count > 1)
-            foreach (var exhausting in ExhaustingInHand.OrderBy(card => card.Energy).ThenBy(card => card.Type).ThenBy(card => card.Times).ThenBy(card => card.Replays))
-            { key.Add(exhausting.Energy); key.Add((int)exhausting.Type + 8 * (int)exhausting.Times); if (exhausting.Replays != 0) key.Add(exhausting.Replays); }
+        else if (ExhaustingInHand.Count > 1) KeyOrder.HashExhausting(ExhaustingInHand, ref key);
         PileAutoPlays?.Hash(ref key);
         if (Copies != null)
         {
@@ -1294,11 +1292,11 @@ public sealed class SimPlayer
         }
         key.Add(AutoHand?.Count ?? -1);
         // By what each card is, in any order: branches that picked identical copies hold the same hand, and merge.
-        if (AutoHand != null) foreach (var cardKey in AutoHand.Select(handCard => handCard.Key).OrderBy(cardKey => cardKey.Digest)) key.Add(cardKey.GetHashCode());
+        if (AutoHand != null) KeyOrder.HashHand(AutoHand, ref key);
         if (UnplayableHand != null)
         {
             key.Add(UnplayableHand.Count);
-            foreach (var cardKey in UnplayableHand.Select(handCard => handCard.Key).OrderBy(cardKey => cardKey.Digest)) key.Add(cardKey.GetHashCode());
+            KeyOrder.HashHand(UnplayableHand, ref key);
         }
         // Only where set, so a key without it is as it was.
         if (HandListsStale) key.Add(-615);
@@ -2673,7 +2671,7 @@ public sealed class SimState
         {
             key.Add(DrawRecord.Count);
             // Its cost with it: a profile keeps the one its key names, unless a roll set it as it was drawn (decision #525: SimEngine.RandomDrawnCost).
-            foreach (var cardHash in DrawRecord.Select(draw => draw.Card.Key.GetHashCode() * 31 + (draw.Card.LocalCost ?? -1)).Order()) key.Add(cardHash);
+            KeyOrder.HashDrawRecord(DrawRecord, ref key);
             if (DrawRecord.Count > 0) key.Add((int)DrawRecord[^1].Card.Type); // Pillage reads the last one's type
         }
         // Mid-draw (between AfterCardDrawn listeners), branches that drew different cards stay apart.
@@ -2802,6 +2800,80 @@ public struct BranchKey
             number ^= number >> 33;
             return number;
         }
+    }
+}
+
+/// <summary>
+/// The branch key's parts that are lists in any order (decision #629): sorted where the key is made, on the stack (a list past
+/// <see cref="OnStack"/> on the heap), so a key makes nothing for them. Each is the order a LINQ sort gave before (stable: equal sort
+/// keys stay in their list's order), so the key is the same number.
+/// </summary>
+internal static class KeyOrder
+{
+    /// <summary>The longest list sorted on the stack: a hand holds ten cards, a play draws a few.</summary>
+    internal const int OnStack = 32;
+
+    /// <summary>A hand list's cards (SimPlayer.AutoHand, UnplayableHand) by what each is (its key's digest), in any order: each card key's hash.</summary>
+    internal static void HashHand(List<SimHandCard> cards, ref BranchKey key)
+    {
+        var count = cards.Count;
+        Span<long> digests = count <= OnStack ? stackalloc long[OnStack] : new long[count];
+        Span<int> hashes = count <= OnStack ? stackalloc int[OnStack] : new int[count];
+        for (var i = 0; i < count; i++)
+        {
+            var cardKey = cards[i].Key;
+            var place = i;
+            for (; place > 0 && digests[place - 1] > cardKey.Digest; place--)
+            {
+                digests[place] = digests[place - 1];
+                hashes[place] = hashes[place - 1];
+            }
+            digests[place] = cardKey.Digest;
+            hashes[place] = cardKey.GetHashCode();
+        }
+        for (var i = 0; i < count; i++) key.Add(hashes[i]);
+    }
+
+    /// <summary>
+    /// The cards that act when exhausted (SimPlayer.ExhaustingInHand), in any order: by energy, type, how many times and replays, each one's
+    /// energy, type and times, and its replays where it has some.
+    /// </summary>
+    internal static void HashExhausting(List<ExhaustingCard> cards, ref BranchKey key)
+    {
+        var count = cards.Count;
+        Span<int> order = count <= OnStack ? stackalloc int[OnStack] : new int[count];
+        for (var i = 0; i < count; i++)
+        {
+            var place = i;
+            for (; place > 0 && Compare(cards[order[place - 1]], cards[i]) > 0; place--) order[place] = order[place - 1];
+            order[place] = i;
+        }
+        for (var i = 0; i < count; i++)
+        {
+            var exhausting = cards[order[i]];
+            key.Add(exhausting.Energy); key.Add((int)exhausting.Type + 8 * (int)exhausting.Times);
+            if (exhausting.Replays != 0) key.Add(exhausting.Replays);
+        }
+    }
+
+    private static int Compare(ExhaustingCard first, ExhaustingCard second)
+    {
+        var compared = first.Energy.CompareTo(second.Energy);
+        // By their numbers: an enum's own CompareTo boxes.
+        if (compared == 0) compared = ((int)first.Type).CompareTo((int)second.Type);
+        if (compared == 0) compared = ((int)first.Times).CompareTo((int)second.Times);
+        return compared == 0 ? first.Replays.CompareTo(second.Replays) : compared;
+    }
+
+    /// <summary>The cards drawn so far in a draw (SimState.DrawRecord), in any order: each one's key's hash with its cost.</summary>
+    internal static void HashDrawRecord(List<(SimDrawCard Card, int Id)> drawn, ref BranchKey key)
+    {
+        var count = drawn.Count;
+        Span<int> hashes = count <= OnStack ? stackalloc int[OnStack] : new int[count];
+        hashes = hashes[..count];
+        for (var i = 0; i < count; i++) hashes[i] = unchecked(drawn[i].Card.Key.GetHashCode() * 31 + (drawn[i].Card.LocalCost ?? -1));
+        hashes.Sort();
+        foreach (var cardHash in hashes) key.Add(cardHash);
     }
 }
 

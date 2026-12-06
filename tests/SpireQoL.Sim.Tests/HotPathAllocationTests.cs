@@ -198,6 +198,74 @@ public class HotPathAllocationTests
     }
 
     /// <summary>
+    /// The key's lists in any order (decision #629: the hand's lists, the cards acting as they're exhausted, the cards a draw recorded) are sorted on
+    /// the stack as the key is made: a key makes nothing for them. Each made an iterator, a sort and their arrays with LINQ on every key where set.
+    /// </summary>
+    [Fact]
+    public void AKeysListsInAnyOrderMakeNothing()
+    {
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20 } } };
+        state.You.AutoHand = new List<SimHandCard> { HandCard(id: 3, name: "Strike", cost: 1), HandCard(id: 1, name: "Bash", cost: 2), HandCard(id: 2, name: "Strike", cost: 1) };
+        state.You.UnplayableHand = new List<SimHandCard> { HandCard(id: 5, name: "Wound", cost: 0), HandCard(id: 4, name: "Dazed", cost: 0) };
+        state.You.ExhaustingInHand = new List<ExhaustingCard>
+        {
+            new(HandCard: 6, Energy: 2, SimCardType.Skill, SimExhaustTimes.Once), new(HandCard: 7, Energy: 1, SimCardType.Attack, SimExhaustTimes.PlayCount, Replays: 1),
+        };
+        state.DrawRecord = new List<(SimDrawCard, int)> { (new SimDrawCard("b"), 8), (new SimDrawCard("a") { LocalCost = 0 }, 9) };
+        Assert.Equal(0, BytesOf(() => state.Key()));
+    }
+
+    /// <summary>
+    /// The key's lists in any order are sorted as the LINQ sorts sorted them (decision #629), so a key is the number it was: every order of a list, ties
+    /// and copies among it, a list past what's sorted on the stack. A state's key stays the same in any order of its hand.
+    /// </summary>
+    [Fact]
+    public void AKeysListsInAnyOrderKeyAsTheirLinqSortDid()
+    {
+        var random = new Random(138);
+        foreach (var count in new[] { 0, 1, 2, 5, 10, KeyOrder.OnStack, KeyOrder.OnStack + 8 })
+            for (var round = 0; round < 20; round++)
+            {
+                var hand = Enumerable.Range(0, count).Select(place => HandCard(id: place + 1, name: random.Next(3) == 0 ? "Bash" : "Strike", cost: random.Next(3))).ToList();
+                var handReference = new BranchKey();
+                foreach (var cardKey in hand.Select(handCard => handCard.Key).OrderBy(cardKey => cardKey.Digest)) handReference.Add(cardKey.GetHashCode());
+                var handKey = new BranchKey();
+                KeyOrder.HashHand(hand, ref handKey);
+                Assert.Equal(handReference.Value, handKey.Value);
+
+                var exhausting = Enumerable.Range(0, count).Select(place => new ExhaustingCard(HandCard: place, Energy: random.Next(3), (SimCardType)random.Next(1, 3),
+                    (SimExhaustTimes)random.Next(3), Replays: random.Next(2))).ToList();
+                var exhaustingReference = new BranchKey();
+                foreach (var card in exhausting.OrderBy(card => card.Energy).ThenBy(card => card.Type).ThenBy(card => card.Times).ThenBy(card => card.Replays))
+                {
+                    exhaustingReference.Add(card.Energy); exhaustingReference.Add((int)card.Type + 8 * (int)card.Times);
+                    if (card.Replays != 0) exhaustingReference.Add(card.Replays);
+                }
+                var exhaustingKey = new BranchKey();
+                KeyOrder.HashExhausting(exhausting, ref exhaustingKey);
+                Assert.Equal(exhaustingReference.Value, exhaustingKey.Value);
+
+                var drawn = Enumerable.Range(0, count).Select(place => (new SimDrawCard(random.Next(4).ToString()) { LocalCost = random.Next(3) == 0 ? null : random.Next(3) }, place)).ToList();
+                var drawnReference = new BranchKey();
+                foreach (var cardHash in drawn.Select(draw => draw.Item1.Key.GetHashCode() * 31 + (draw.Item1.LocalCost ?? -1)).Order()) drawnReference.Add(cardHash);
+                var drawnKey = new BranchKey();
+                KeyOrder.HashDrawRecord(drawn, ref drawnKey);
+                Assert.Equal(drawnReference.Value, drawnKey.Value);
+            }
+
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20 } } };
+        state.You.AutoHand = new List<SimHandCard> { HandCard(id: 1, name: "Strike", cost: 1), HandCard(id: 2, name: "Bash", cost: 2), HandCard(id: 3, name: "Strike", cost: 1) };
+        var reordered = state.Clone();
+        reordered.You.AutoHand = new List<SimHandCard> { HandCard(id: 3, name: "Strike", cost: 1), HandCard(id: 1, name: "Strike", cost: 1), HandCard(id: 2, name: "Bash", cost: 2) };
+        Assert.Equal(state.Key(), reordered.Key());
+        var other = state.Clone();
+        other.You.AutoHand = new List<SimHandCard> { HandCard(id: 1, name: "Strike", cost: 1), HandCard(id: 2, name: "Bash", cost: 2), HandCard(id: 3, name: "Strike", cost: 0) };
+        Assert.NotEqual(state.Key(), other.Key());
+    }
+
+    private static SimHandCard HandCard(int id, string name, int cost) => new() { Id = id, Name = name, Cost = cost, IsAttack = true };
+
+    /// <summary>
     /// A block gain no relic or power listens to tells no hook (decision #561): it makes only the list of its one branch. Every block gain told
     /// AfterBlockGained once Juggernaut and Beacon of Hope were read from their code (decision #559), its listeners or none.
     /// </summary>
