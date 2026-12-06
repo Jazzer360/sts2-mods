@@ -9,7 +9,9 @@ namespace SpireQoL.Procs;
 /// <summary>
 /// What a card's own numbers gain with each play of it (decision #160), so a replay (Echo Form, Burst) has the numbers the game
 /// gives it: read from the card's code and its enchantment's, not from a list. The card's play adding its Increase value to its own
-/// damage after the attack (Rampage, The Ball; Claw and Maul through their helper): that much more damage each play. Its
+/// damage after the attack (Rampage, The Ball; Claw and Maul through their helper, The Scythe through its own property's setter): that
+/// much more damage each play; to its block after its block (Genetic Algorithm): that much more block. Claw and Maul add it to every card
+/// of their class in the fight (AllCards.OfType of their own class: decision #609), the rest to themselves. Its
 /// enchantment raising its own number when the card is played (Goopy's Amount: block; Momentum's extra damage by its Amount): that
 /// much more each play. Its enchantment turning itself off when the card is played (Vigorous: Status = Disabled in
 /// AfterCardPlayed, and its bonus is 0 when not Normal): only the first play has its bonus. A play that changes its own numbers some
@@ -26,7 +28,19 @@ internal static class PlayGrowth
     private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     /// <summary>How the card's own play changes its numbers.</summary>
-    private enum CardGrowth { None, DamageByIncrease, Unreadable }
+    private enum CardGrowth { None, DamageByIncrease, BlockByIncrease, Unreadable }
+
+    /// <summary>A card class's own growth as its play reads (ReadCard): how, and whether every card of its class in the fight grows with it (decision #609).</summary>
+    private sealed record CardRead(CardGrowth Growth, bool EveryCopy);
+
+    /// <summary>
+    /// What the card's own play adds to its damage and block for its later plays (its Increase; not its enchantment's), whether it adds it to every card of
+    /// its class in the fight too (Claw's AllCards.OfType&lt;Claw&gt;()), and whether it changes them in a way that can't be read (Thrash): decision #609.
+    /// </summary>
+    public sealed record OwnGrowth(decimal Damage, decimal Block, bool EveryCopy, bool Unreadable)
+    {
+        public static readonly OwnGrowth None = new(0m, 0m, EveryCopy: false, Unreadable: false);
+    }
 
     /// <summary>
     /// How an enchantment's play hooks change the number it adds: by a constant, by its Amount, turning itself off (its bonus on
@@ -34,7 +48,7 @@ internal static class PlayGrowth
     /// </summary>
     private sealed record EnchantGrowth(bool Damage, bool Block, int? ByConstant, bool ByAmount, bool Unreadable, bool DisablesItself = false);
 
-    private static readonly ConcurrentDictionary<Type, CardGrowth> CardCache = new();
+    private static readonly ConcurrentDictionary<Type, CardRead> CardCache = new();
     private static readonly ConcurrentDictionary<Type, EnchantGrowth?> EnchantCache = new();
 
     public static Growth Of(CardModel card)
@@ -42,15 +56,9 @@ internal static class PlayGrowth
         decimal damage = 0m, block = 0m;
         string? unmodelled = null;
         var firstPlayOnly = false;
-        switch (CardCache.GetOrAdd(card.GetType(), ReadCard))
-        {
-            case CardGrowth.DamageByIncrease:
-                damage += card.DynamicVars.TryGetValue("Increase", out var increase) ? increase.BaseValue : 0m;
-                break;
-            case CardGrowth.Unreadable:
-                unmodelled = "its damage or block changes with each play";
-                break;
-        }
+        var own = OwnOf(card);
+        (damage, block) = (own.Damage, own.Block);
+        if (own.Unreadable) unmodelled = "its damage or block changes with each play";
         if (card.Enchantment is { } enchantment && EnchantCache.GetOrAdd(enchantment.GetType(), ReadEnchantment) is { } grows)
         {
             if (grows.Unreadable) unmodelled ??= $"its enchantment ({enchantment.GetType().Name}) changes its numbers with each play";
@@ -65,20 +73,36 @@ internal static class PlayGrowth
         return damage == 0m && block == 0m && unmodelled == null && !firstPlayOnly ? Growth.None : new Growth(damage, block, unmodelled, firstPlayOnly);
     }
 
+    /// <summary>The card's own play's growth (OwnGrowth), its amount its Increase as the card holds it now.</summary>
+    public static OwnGrowth OwnOf(CardModel card)
+    {
+        var read = CardCache.GetOrAdd(card.GetType(), ReadCard);
+        var increase = card.DynamicVars.TryGetValue("Increase", out var value) ? value.BaseValue : 0m;
+        return read.Growth switch
+        {
+            CardGrowth.DamageByIncrease => new OwnGrowth(increase, 0m, read.EveryCopy, Unreadable: false),
+            CardGrowth.BlockByIncrease => new OwnGrowth(0m, increase, read.EveryCopy, Unreadable: false),
+            CardGrowth.Unreadable => new OwnGrowth(0m, 0m, read.EveryCopy, Unreadable: true),
+            _ => OwnGrowth.None,
+        };
+    }
+
     /// <summary>
-    /// The card's play, and the card's own methods it calls (Claw's BuffFromClawPlay): a DynamicVar's BaseValue set with its Damage
-    /// read and the "Increase" value loaded, after its attack, is growth by Increase; any other BaseValue set on its damage or block
-    /// can't be read.
+    /// The card's play, and the card's own methods and property setters it calls (Claw's BuffFromClawPlay; The Scythe's BuffFromPlay, UpdateDamage and
+    /// CurrentDamage's setter): a DynamicVar's BaseValue set with its Damage read and the "Increase" value loaded, after its attack, is damage growth by
+    /// Increase; with its Block read and not its Damage, after its block, block growth by Increase; any other BaseValue set on its damage or block can't be
+    /// read. A call of Enumerable.OfType of its own class in the play (AllCards.OfType&lt;Claw&gt;()) makes it every copy's (decision #609).
     /// </summary>
-    private static CardGrowth ReadCard(Type cardType)
+    private static CardRead ReadCard(Type cardType)
     {
         try
         {
-            bool setsBase = false, damage = false, blockVar = false, increase = false, afterAttack = true;
+            bool setsBase = false, damage = false, blockVar = false, increase = false, afterNumbers = true, everyCopy = false;
             foreach (var method in CardCode.OnPlayMethods(cardType))
             {
                 var instructions = SpireQoL.Diagnostics.GameCode.Instructions(method);
-                var lastAttack = instructions.FindLastIndex(instruction => instruction.operand is MethodInfo { Name: "Execute" } called && called.DeclaringType?.Name == "AttackCommand");
+                var lastNumbers = instructions.FindLastIndex(instruction => instruction.operand is MethodInfo { Name: var name } called
+                    && (name == "Execute" && called.DeclaringType?.Name == "AttackCommand" || name == "GainBlock" && called.DeclaringType?.Name == "CreatureCmd"));
                 for (var i = 0; i < instructions.Count; i++)
                 {
                     var instruction = instructions[i];
@@ -86,26 +110,34 @@ internal static class PlayGrowth
                     if (instruction.operand is not MethodInfo called) continue;
                     if (called.Name == "get_Damage") damage = true;
                     if (called.Name == "get_Block") blockVar = true;
-                    var writes = called.Name == "set_BaseValue" || (called.DeclaringType == cardType && SetsBaseValue(called));
+                    if (called is { Name: "OfType", IsGenericMethod: true } && called.GetGenericArguments() is [var typeArgument] && typeArgument == cardType) everyCopy = true;
+                    var writes = called.Name == "set_BaseValue" || (called.DeclaringType == cardType && SetsBaseValue(called, cardType, depth: 0));
                     if (!writes) continue;
                     setsBase = true;
-                    if (i < lastAttack) afterAttack = false;
+                    if (i < lastNumbers) afterNumbers = false;
                 }
             }
-            if (!setsBase || !(damage || blockVar)) return CardGrowth.None;
-            return increase && damage && !blockVar && afterAttack ? CardGrowth.DamageByIncrease : CardGrowth.Unreadable;
+            if (!setsBase || !(damage || blockVar)) return new CardRead(CardGrowth.None, EveryCopy: false);
+            var growth = !increase || !afterNumbers ? CardGrowth.Unreadable
+                : damage && !blockVar ? CardGrowth.DamageByIncrease
+                : blockVar && !damage ? CardGrowth.BlockByIncrease
+                : CardGrowth.Unreadable;
+            return new CardRead(growth, everyCopy);
         }
         catch
         {
-            return CardGrowth.None; // unreadable code: nothing found
+            return new CardRead(CardGrowth.None, EveryCopy: false); // unreadable code: nothing found
         }
     }
 
-    private static bool SetsBaseValue(MethodInfo method)
+    /// <summary>The card's own method sets a DynamicVar's BaseValue, itself or through the card's own methods and setters it calls (three deep).</summary>
+    private static bool SetsBaseValue(MethodInfo method, Type cardType, int depth)
     {
+        if (depth > 3) return false;
         try
         {
-            return SpireQoL.Diagnostics.GameCode.Instructions(method).Any(instruction => instruction.operand is MethodInfo { Name: "set_BaseValue" });
+            return SpireQoL.Diagnostics.GameCode.Instructions(method).Any(instruction => instruction.operand is MethodInfo called
+                && (called.Name == "set_BaseValue" || called != method && called.DeclaringType == cardType && SetsBaseValue(called, cardType, depth + 1)));
         }
         catch
         {
@@ -189,8 +221,9 @@ internal static class PlayGrowth
                 .Cast<MethodBase>());
     }
 
-    /// <summary>What a card class's play reads as (the card scan's check): None, DamageByIncrease or Unreadable.</summary>
-    internal static string CardRead(Type cardType) => CardCache.GetOrAdd(cardType, ReadCard).ToString();
+    /// <summary>What a card class's play reads as (the card scan's check): None, DamageByIncrease, BlockByIncrease or Unreadable, and ", every copy".</summary>
+    internal static string ReadOf(Type cardType) => CardCache.GetOrAdd(cardType, ReadCard) is var read && read.Growth == CardGrowth.None ? "None"
+        : read.Growth + (read.EveryCopy ? ", every copy" : "");
 
     /// <summary>What an enchantment class's play hooks read as (the scan's check): null when its numbers don't change with a play.</summary>
     internal static string? EnchantmentRead(Type enchantmentType) => EnchantCache.GetOrAdd(enchantmentType, ReadEnchantment) is { } grows

@@ -61,6 +61,16 @@ public sealed record SimCard(string Name, SimCardType Type)
 {
     public HashSet<SimCardTag> Tags { get; init; } = new();
     public SimAffliction Affliction { get; init; }
+    /// <summary>
+    /// What its own play adds to its damage or block for its later plays (decision #609, PlayGrowth.OwnOf: Claw's Increase), each play: a later play
+    /// of it, or of every card of its class where <see cref="GrowsEveryCopy"/> (Claw's AllCards.OfType&lt;Claw&gt;()), has it on what was read
+    /// (SimEngine.GrownBy). Not its enchantment's (Momentum's), which only its own replays have.
+    /// </summary>
+    public decimal Grows { get; init; }
+    /// <summary>Its play's growth is on every card of its class in the fight (Claw, Maul), not only itself.</summary>
+    public bool GrowsEveryCopy { get; init; }
+    /// <summary>Its play changes its own numbers in a way that isn't read (Thrash: an exhausted card's damage): a later play of it isn't known.</summary>
+    public bool GrowthUnread { get; init; }
     public bool Upgraded { get; init; }
     public bool Enchanted { get; init; }
     public bool Ethereal { get; init; }

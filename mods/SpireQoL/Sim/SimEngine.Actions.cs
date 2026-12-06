@@ -97,6 +97,15 @@ public static partial class SimEngine
                 }
             }
         }
+        // Its plays grew its numbers for its later plays (decision #609): each play adds its growth to every card of its class (Claw's AllCards.OfType<Claw>()),
+        // or to itself, which a later play in this simulation of a card read before adds (GrownBy: one in your hand an end-of-turn pick plays, Feral's return).
+        if (cardPlayAction.Play.Card is { Grows: not 0m } grower && SimKeys.Grown(grower) is { } grown)
+            branches.Do(branch =>
+            {
+                if (branch.Player(cardPlayAction.Play.Owner) == null) return;
+                var player = branch.MutablePlayer(cardPlayAction.Play.Owner);
+                player.Fields = player.Fields.With(grown, player.Fields[grown] + (int)(grower.Grows * branch.PlayCountNow));
+            });
         // Sent to the exhaust pile by a model (Corruption's Skills) or by the card that played it (Havoc's ExhaustOnNextPlay): its own exhaust sets
         // off what reacts to exhausts, then its own reaction (Drum of Battle's energy). One that exhausts itself has its exhaust in the play's After
         // actions.
@@ -126,9 +135,11 @@ public static partial class SimEngine
         {
             if (cardPlayAction is { FromHand: true, FromPile: false }) PlayedCopyResolves(branch, cardPlayAction);
             if (FightOver(branch)) { }
-            // Back in its owner's hand (Feral): the card it was there, unless the play changed it (an upgrade, a keyword: what a pick would play isn't read).
+            // Back in its owner's hand (Feral): the card it was there, unless the play changed it (an upgrade, a keyword, its own numbers in a way not read:
+            // Thrash's, decision #609: what a pick would play isn't read). Its growth that is read is in its owner's fields (GrownBy).
             else if (branch.PlayResultLocation == SimResultLocation.HandTop)
-                AddToHand(branch, cardPlayAction.Play.Owner, count: 1, returned: branch.PlayChanges.IsNone ? branch.PlayedFromAutoHand : null);
+                AddToHand(branch, cardPlayAction.Play.Owner, count: 1,
+                    returned: branch.PlayChanges.IsNone && !cardPlayAction.Play.Card.GrowthUnread ? branch.PlayedFromAutoHand : null);
             else if (cardPlayAction is { FromHand: true, FromPile: false })
                 switch (branch.PlayResultLocation)
                 {
@@ -1392,8 +1403,8 @@ public static partial class SimEngine
         var spec = at.Damage;
         var card = state.CurrentPlay?.Card;
         var ctx = new DamageCtx(dealer, target, spec.Props, card, state.CurrentPlay);
-        // A replay's damage has what the card gained from its plays before it (decision #160).
-        var baseDamage = spec.BaseFor(target) + spec.GrowsEachPlay * (state.CurrentPlay?.PlayIndex ?? 0)
+        // A replay's damage has what the card gained from its plays before it (decision #160), and from the card plays before this one (decision #609).
+        var baseDamage = spec.BaseFor(target) + spec.GrowsEachPlay * (state.CurrentPlay?.PlayIndex ?? 0) + (spec.GrowsEachPlay != 0 ? GrownBy(state) : 0m)
             + (spec.Logged?.More(state, state.CurrentPlay?.Owner ?? Who.You) ?? 0m); // a calculated value on the fight's log (decision #191)
         var terms = spec.TermsFor(target);
         if (spec.EnchantFirstPlayOnly && state.CurrentPlay?.PlayIndex > 0) terms = WithoutEnchantment(terms);
@@ -1447,8 +1458,9 @@ public static partial class SimEngine
         if (gainBlockAction.KeepsAmount) state.PlayTests = state.PlayTests.With(BlockGainedKey, 0);
         if (!state.TakesPart(gainBlockAction.To)) return new[] { state };
         var mods = gainBlockAction.Fixed ? null : new List<(SimModel Model, int Owner)>();
-        // A replay's block has what the card gained from its plays before it (decision #160).
-        var baseBlock = gainBlockAction.Base + BlockBaseNow(state, gainBlockAction) + gainBlockAction.GrowsEachPlay * (state.CurrentPlay?.PlayIndex ?? 0);
+        // A replay's block has what the card gained from its plays before it (decision #160), and from the card plays before this one (decision #609).
+        var baseBlock = gainBlockAction.Base + BlockBaseNow(state, gainBlockAction) + gainBlockAction.GrowsEachPlay * (state.CurrentPlay?.PlayIndex ?? 0)
+            + (gainBlockAction.GrowsEachPlay != 0 ? GrownBy(state) : 0m);
         var blockTerms = gainBlockAction.Captured;
         if (blockTerms != null && gainBlockAction.EnchantFirstPlayOnly && state.CurrentPlay?.PlayIndex > 0) blockTerms = WithoutEnchantment(blockTerms);
         var amount = gainBlockAction.Fixed ? Math.Max(0, (int)baseBlock)
@@ -1968,6 +1980,13 @@ public static partial class SimEngine
         var otherHit = enemy.Intent![hit];
         return CalcDamage(state, BaseOf(enemy, otherHit), new DamageCtx(enemy.Id, player, SimProps.Move, Card: null, Play: null), otherHit.TermsOn(player));
     }
+
+    /// <summary>
+    /// What the card plays before this one in the simulation added to the playing card's own numbers, read before them (decision #609: SimCard.Grows,
+    /// kept in its owner's fields under SimKeys.Grown): a Claw your play grew, which a pick at your turn's end plays.
+    /// </summary>
+    private static decimal GrownBy(SimState state) =>
+        state.CurrentPlay is { } play && SimKeys.Grown(play.Card) is { } grown && state.Player(play.Owner) is { } player ? player.Fields[grown] : 0m;
 
     /// <summary>
     /// A hit's base: the property of its monster its damage is, once a move of its own set it (IntentHit.BaseFrom, MoveStoreAction: decision #337),

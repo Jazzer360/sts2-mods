@@ -18,9 +18,15 @@ public class PlayGrowthTests
     {
         GameModels.EnsureLoaded();
         var reads = ModelDb.AllCards.Select(card => card.GetType()).Distinct()
-            .Select(type => (type.Name, Read: PlayGrowth.CardRead(type))).Where(read => read.Read != "None")
+            .Select(type => (type.Name, Read: PlayGrowth.ReadOf(type))).Where(read => read.Read != "None")
             .OrderBy(read => read.Name).Select(read => $"{read.Name}: {read.Read}").ToList();
-        Assert.Equal(new[] { "Claw: DamageByIncrease", "Maul: DamageByIncrease", "Rampage: DamageByIncrease", "TheBall: DamageByIncrease", "Thrash: Unreadable" }, reads);
+        // Claw and Maul grow every card of their class in the fight (AllCards.OfType, decision #609), the rest only themselves; The Scythe and Genetic
+        // Algorithm through their own property's setter (read since decision #609: before, their replays had their first play's numbers).
+        Assert.Equal(new[]
+        {
+            "Claw: DamageByIncrease, every copy", "GeneticAlgorithm: BlockByIncrease", "Maul: DamageByIncrease, every copy", "Rampage: DamageByIncrease",
+            "TheBall: DamageByIncrease", "TheScythe: DamageByIncrease", "Thrash: Unreadable",
+        }, reads);
     }
 
     [Fact]

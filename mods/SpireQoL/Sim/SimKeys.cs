@@ -58,6 +58,18 @@ public static class SimKeys
     /// </summary>
     public static string NotAtStake(string key) => NotAtStakeNames.GetOrAdd(key, plain => "!" + plain);
 
+    private static readonly ConcurrentDictionary<string, string> GrownClassNames = new();
+    private static readonly ConcurrentDictionary<int, string> GrownCardNames = new();
+
+    /// <summary>
+    /// What the plays of a simulation added to a card's own numbers (decision #609: SimCard.Grows), in its owner's fields: "Grown:Name" for every card
+    /// of its class (Claw), "Grown#id" for the one card in your hand (Rampage); null for one that's neither (a card from a pile growing only itself).
+    /// </summary>
+    public static string? Grown(SimCard card) =>
+        card.GrowsEveryCopy ? GrownClassNames.GetOrAdd(card.Name, name => "Grown:" + name)
+        : card.HandId != 0 ? GrownCardNames.GetOrAdd(card.HandId, id => "Grown#" + id)
+        : null;
+
     private static readonly ConcurrentDictionary<(string Power, int Player), string> AimedNames = new();
 
     /// <summary>

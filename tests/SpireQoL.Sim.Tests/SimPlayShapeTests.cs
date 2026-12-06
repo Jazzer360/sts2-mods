@@ -95,6 +95,66 @@ public class SimPlayShapeTests
         Assert.True(SimEngine.Run(state, upgrading).AnyUnmodelled);
     }
 
+    /// <summary>
+    /// A free Attack from your hand (id <paramref name="handId"/>) for <paramref name="damage"/> whose play adds <paramref name="grows"/> to its own damage
+    /// (PlayGrowth: Rampage's Increase), or to every card of its class (Claw's AllCards.OfType&lt;Claw&gt;()) where <paramref name="everyCopy"/>.
+    /// </summary>
+    private static SimPlay Grower(string name, int handId, int damage, int grows, bool everyCopy, bool unread = false)
+    {
+        var play = new SimPlay { Name = name, TargetId = 0, HandCard = handId, HandDelta = -1, Plays = 1 };
+        var card = new SimCard(name, SimCardType.Attack) { Energy = 0, HandId = handId, Grows = grows, GrowsEveryCopy = everyCopy, GrowthUnread = unread };
+        play.Card = new SimCardPlay(card, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        play.Body.Add(new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: damage, SimProps.Move) { GrowsEachPlay = grows }) { TargetId = 0 });
+        return play;
+    }
+
+    private static SimHandCard InHand(SimPlay play) => new()
+    {
+        Id = play.HandCard, Name = play.Name, IsAttack = true, Cost = 0, Card = play.Card!.Card, Plays = { play },
+    };
+
+    [Fact]
+    public void AClawPlayedGrowsTheClawStampedePlaysFromYourHand()
+    {
+        // Decision #609: Claw.OnPlay adds its Increase (2) to every Claw in the fight (AllCards.OfType<Claw>(), BuffFromClawPlay), the one in your hand
+        // too: Stampede's pick at the turn's end plays it for 3 + 2, not the 3 it was read at. Two plays of the Claw (Echo Form) grow it twice.
+        var state = Board();
+        state.You.Stampede = 1;
+        state.You.AutoHand = new() { InHand(Grower("Claw", handId: 2, damage: 3, grows: 2, everyCopy: true)) };
+        var outcome = SimEngine.Run(state, Grower("Claw", handId: 1, damage: 3, grows: 2, everyCopy: true));
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(500 - 3 - 5, Assert.Single(outcome.Branches).Enemies[0].Hp);
+        var twice = Grower("Claw", handId: 1, damage: 3, grows: 2, everyCopy: true);
+        twice.Plays = 2;
+        twice.Card = twice.Card! with { PlayCount = 2 };
+        state.History = Array.Empty<HistoryQuery>();
+        var replayed = SimEngine.Run(state, twice);
+        Assert.False(replayed.AnyUnmodelled);
+        Assert.Equal(500 - 3 - 5 - 7, Assert.Single(replayed.Branches).Enemies[0].Hp);
+        // A card that grows only itself (Rampage) leaves the other one in your hand as it was read.
+        state.History = new[] { FreeAttacksStarted, FirstPlaysStarted };
+        state.You.AutoHand = new() { InHand(Grower("Rampage", handId: 2, damage: 8, grows: 5, everyCopy: false)) };
+        Assert.Equal(500 - 8 - 8, Assert.Single(SimEngine.Run(state, Grower("Rampage", handId: 1, damage: 8, grows: 5, everyCopy: false)).Branches).Enemies[0].Hp);
+    }
+
+    [Fact]
+    public void AnAttackFeralSendsBackHasWhatItsPlayAddedToItself()
+    {
+        // Decision #609: Rampage's play adds 5 to its own damage; Feral sends it back, and Stampede plays it for 13. A play that changes its own numbers
+        // in a way that isn't read (Thrash: an exhausted card's damage) leaves the pick unknown, never its old number.
+        var state = Board();
+        state.You.Powers = state.You.Powers.With(PowerId.Feral, amount: 1, data: 0);
+        state.You.Stampede = 1;
+        var rampage = Grower("Rampage", handId: 1, damage: 8, grows: 5, everyCopy: false);
+        state.You.AutoHand = new() { InHand(rampage) };
+        var outcome = SimEngine.Run(state, rampage);
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(500 - 8 - 13, Assert.Single(outcome.Branches).Enemies[0].Hp);
+        var thrash = Grower("Thrash", handId: 1, damage: 4, grows: 0, everyCopy: false, unread: true);
+        state.You.AutoHand = new() { InHand(thrash) };
+        Assert.True(SimEngine.Run(state, thrash).AnyUnmodelled);
+    }
+
     [Fact]
     public void FeralReturnsAFreeAttackWhileItHasCharges()
     {

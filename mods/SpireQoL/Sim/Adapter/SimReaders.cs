@@ -261,10 +261,14 @@ public static class SimReaders
         // Read through its gate (Fool.EnchantmentGainsBlock): EnchantmentModel.GainsBlock is beta-only (v0.113.1), and naming it here made this
         // whole method fail to compile on main (MissingMethodException: no card simulated at all).
         try { enchantmentGainsBlock = SpireQoL.Procs.Fool.EnchantmentGainsBlock(card); } catch { enchantmentGainsBlock = false; }
+        var grows = SpireQoL.Procs.PlayGrowth.OwnOf(card);
         return new SimCard(card.GetType().Name, TypeOf(card))
         {
             Tags = tags,
             Affliction = affliction,
+            Grows = grows.Damage + grows.Block,
+            GrowsEveryCopy = grows.EveryCopy,
+            GrowthUnread = grows.Unreadable,
             Upgraded = card.IsUpgraded,
             Enchanted = card.Enchantment != null,
             Ethereal = card.Keywords.Contains(CardKeyword.Ethereal),
