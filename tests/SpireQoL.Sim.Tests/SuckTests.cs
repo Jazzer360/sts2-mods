@@ -89,6 +89,25 @@ public class SuckTests
     }
 
     [Fact]
+    public void KilledDuringItsOwnAttackItsSuckIsStillToldTheAttackOnBeta()
+    {
+        // Decision #605: your Thorns 2 kills the 2-HP Fossil Stalker before its first hit lands (ThornsPower.BeforeDamageReceived); the hit lands, and the
+        // attack stops (AttackCommand.ExecuteInternal: the attacker dead) but still calls Hook.AfterAttack. Beta's CreatureCmd.Kill keeps a creature's
+        // powers while its move runs (IsPerformingMove, or IsAttacking), so its Suck is told and gives it the 3 for the hit that got through. Main's
+        // takes them at its death (MainRule.PowersGoAtDeath): none. A second enemy keeps the fight going.
+        var state = Stalker(suck: 3, 3, 3);
+        state.Enemies[0].Hp = 2;
+        state.You.Thorns = 2;
+        state.Enemies.Add(ScriptBuilder.Bystander(id: 1));
+        var after = AfterTheTurn(state);
+        Assert.False(after.Enemy(id: 0)!.Alive);
+        Assert.Equal(state.You.Hp - 3, after.You.Hp); // its first hit landed, its second didn't come
+        Assert.Equal(3, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+        state.MainRules = MainRule.PowersGoAtDeath;
+        Assert.False(AfterTheTurn(state).Enemy(id: 0)!.Powers.Has(PowerId.Strength));
+    }
+
+    [Fact]
     public void AnAttackOnItsOwnerGivesNone()
     {
         // Its owner's own attack only (command.Attacker == base.Owner): your card's hits on it get HP through and give it nothing.

@@ -2925,7 +2925,9 @@ public static partial class SimEngine
         foreach (var (model, owner) in Listeners(state).ToArray())
         {
             if (!model.Overrides(hook)) continue;
-            if (Who.IsEnemy(owner) && state.Enemy(owner) is not { Alive: true }) continue; // its powers went at its death
+            // Its powers went at its death, unless it died during its own move, which is still running (decision #605: beta keeps them to the move's end,
+            // so a Fossil Stalker your Thorns killed mid-attack is told its AfterAttack; main's CreatureCmd.Kill takes them at once).
+            if (Who.IsEnemy(owner) && state.Enemy(owner) is { } holder && !Listening(state, holder, alsoDead: null)) continue;
             var after = hook == nameof(SimModel.BeforeAttack) ? model.BeforeAttack(state, owner, attack) : model.AfterAttack(state, owner, attack);
             foreach (var branch in after)
                 if (!ReferenceEquals(branch, state)) throw new InvalidOperationException($"{model.Name}: {hook} branched in the enemy turn");
