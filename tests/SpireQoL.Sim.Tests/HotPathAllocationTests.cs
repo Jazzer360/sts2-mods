@@ -10,7 +10,10 @@ public class HotPathAllocationTests
 {
     private static long BytesOf(Action action)
     {
-        action(); // warm up: the first call's JIT and statics
+        // Warm up: the first calls' JIT and statics. Twice: the first builds a state's listeners and the second is the first to find them kept (decision
+        // #626), whose path makes a one-time allocation of its own the first time a thread takes it.
+        action();
+        action();
         var before = GC.GetAllocatedBytesForCurrentThread();
         action();
         return GC.GetAllocatedBytesForCurrentThread() - before;
@@ -204,6 +207,6 @@ public class HotPathAllocationTests
         var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 20 } } };
         var bytes = BytesOf(() => GC.KeepAlive(SimEngine.GainBlock(state, amount: 5, log: null)));
         Assert.True(bytes <= 32, $"{bytes} bytes for a block gain no one listens to: only the list of its branch (32)");
-        Assert.Equal(10, state.You.Block);
+        Assert.Equal(15, state.You.Block); // three gains: BytesOf's two warm-ups and the one measured
     }
 }

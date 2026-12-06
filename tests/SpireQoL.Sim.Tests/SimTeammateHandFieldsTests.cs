@@ -61,7 +61,15 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.PilesUpgraded), // their draw or discard pile upgraded by a card played in the simulation: a play everyone sees
         "_orbsShared",
         "_frozenKey", // its key kept while shared in a run (decision #498): no card of theirs
+        nameof(SimPlayer.ListenerStamp), // what the listener cache checks them by (ListenerStamps): bookkeeping, a new one as their sets change
     };
+
+    /// <summary>The simulation's own bookkeeping, neither filled nor compared.</summary>
+    private static bool Bookkeeping(FieldInfo field) => field.Name is "_orbsShared" or "_frozenKey" or nameof(SimPlayer.ListenerStamp);
+
+    /// <summary>A field by the name it's listed under: its property's, for one that holds a property (`_powers` for Powers).</summary>
+    private static string NameOf(FieldInfo field) =>
+        field.Name.Length > 1 && field.Name[0] == '_' && typeof(SimPlayer).GetProperty(char.ToUpperInvariant(field.Name[1]) + field.Name[2..]) is { } property ? property.Name : field.Name;
 
     private static FieldInfo[] Fields() =>
         typeof(SimPlayer).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -69,12 +77,12 @@ public class SimTeammateHandFieldsTests
     [Fact]
     public void EverySimPlayerFieldIsReviewedAsFromTheirHandOrKnown()
     {
-        var unreviewed = Fields().Select(field => field.Name).Where(name => !FromTheirHand.Contains(name) && !Known.Contains(name)).ToList();
+        var unreviewed = Fields().Select(NameOf).Where(name => !FromTheirHand.Contains(name) && !Known.Contains(name)).ToList();
         Assert.True(unreviewed.Count == 0,
             $"New SimPlayer field(s) {string.Join(", ", unreviewed)}: add each to FromTheirHand (and clear it in " +
             "SimState.WithoutTeammateHands) or to Known, with why.");
         Assert.Empty(FromTheirHand.Intersect(Known));
-        var stale = FromTheirHand.Concat(Known).Except(Fields().Select(field => field.Name)).ToList();
+        var stale = FromTheirHand.Concat(Known).Except(Fields().Select(NameOf)).ToList();
         Assert.True(stale.Count == 0, $"No longer on SimPlayer: {string.Join(", ", stale)}");
     }
 
@@ -82,15 +90,15 @@ public class SimTeammateHandFieldsTests
     public void WhatsShownClearsEveryFieldFromTheirHandAndKeepsTheRest()
     {
         var mate = new SimPlayer();
-        foreach (var field in Fields().Where(field => field.Name is not ("_orbsShared" or "_frozenKey"))) Fill(field, mate);
+        foreach (var field in Fields().Where(field => !Bookkeeping(field))) Fill(field, mate);
         var state = new SimState();
         state.Teammates.Add(mate);
 
         var shown = state.WithoutTeammateHands().Teammates[0];
         var fresh = new SimPlayer();
-        foreach (var field in Fields().Where(field => field.Name is not ("_orbsShared" or "_frozenKey")))
+        foreach (var field in Fields().Where(field => !Bookkeeping(field)))
         {
-            if (FromTheirHand.Contains(field.Name))
+            if (FromTheirHand.Contains(NameOf(field)))
                 Assert.True(Describe(field.GetValue(shown)) == Describe(field.GetValue(fresh)), $"{field.Name} isn't cleared in what's shown");
             else
                 Assert.True(Describe(field.GetValue(shown)) == Describe(field.GetValue(mate)), $"{field.Name} changed in what's shown");

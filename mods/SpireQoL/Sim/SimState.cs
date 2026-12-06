@@ -140,13 +140,26 @@ public sealed class SimEnemy
     }
 #endif
 
+    /// <summary>
+    /// What the listener cache checks it by (ListenerStamps): a new number whenever its powers get other names, it dies or comes back, or its id or
+    /// monster changes. Its copies keep it.
+    /// </summary>
+    internal long ListenerStamp = ListenerStamps.Next();
+
+    /// <summary>A field it listens by, changed: a new stamp when <paramref name="changes"/> (what it listens with is different).</summary>
+    private T Listened<T>(bool changes, T value)
+    {
+        if (changes) ListenerStamp = ListenerStamps.Next();
+        return value;
+    }
+
     /// <summary>A copy of a state holds it too (SimState.Copy).</summary>
     internal void Share() => _alsoHeldBy++;
 
     /// <summary>A state that held it put a copy of its own in its place (SimState.MutableEnemyAt).</summary>
     internal void Released() => _alsoHeldBy--;
 
-    public int Id { get => _id; set => _id = Written(value); }
+    public int Id { get => _id; set => _id = Listened(_id != value, Written(value)); }
     private int _id;
     public string Name { get => _name; set => _name = Written(value); }
     private string _name = "";
@@ -154,9 +167,9 @@ public sealed class SimEnemy
     /// Its monster's class (MonsterModel's: "BowlbugRock"), as a power's code tests it (base.Owner.Monster is BowlbugRock); "" for none read (a
     /// test's enemy), which is no class a power's code names.
     /// </summary>
-    public string Monster { get => _monster; set => _monster = Written(value); }
+    public string Monster { get => _monster; set => _monster = Listened(_monster != value, Written(value)); }
     private string _monster = "";
-    public int Hp { get => Read(_hp); set => _hp = Written(value); }
+    public int Hp { get => Read(_hp); set => _hp = Listened(_hp > 0 != value > 0, Written(value)); }
     private int _hp;
     public int Block { get => Read(_block); set => _block = Written(value); }
     private int _block;
@@ -310,7 +323,7 @@ public sealed class SimEnemy
     private int _killedInDamage;
 
     /// <summary>Its powers the simulator reads or changes (docs/SIMULATOR.md), in the order they were applied.</summary>
-    public PowerSet Powers { get => Read(_powers); set => _powers = Written(value); }
+    public PowerSet Powers { get => Read(_powers); set => _powers = Listened(!PowerSet.SameNames(_powers, value), Written(value)); }
     private PowerSet _powers = PowerSet.Empty;
 
     /// <summary>Sets a power's amount (0 removes it).</summary>
@@ -833,16 +846,32 @@ public sealed class SimPlayer
     private void SetRelic(RelicId relic, int amount) => Relics = amount == 0 ? Relics.Without(relic) : Relics.With(relic, amount);
 
     /// <summary>Their powers the simulator reads or changes, in the order they were applied (docs/SIMULATOR.md).</summary>
-    public PowerSet Powers = PowerSet.Empty;
+    public PowerSet Powers { get => _powers; set => _powers = Listened(_powers, value); }
+    private PowerSet _powers = PowerSet.Empty;
     /// <summary>Their relics the simulator models, in relic order, with each one's counter (Amount) and flag (Data).</summary>
-    public RelicSet Relics = RelicSet.Empty;
+    public RelicSet Relics { get => _relics; set => _relics = Listened(_relics, value); }
+    private RelicSet _relics = RelicSet.Empty;
     /// <summary>
     /// The cards in their piles that listen for a hook the simulator models (SimEngine.Listeners: the game lists every card in every
     /// pile after the player's relics, potions and orbs), by class, with how many copies, in the order the game lists them (hand,
     /// draw, discard, exhaust); and the ones something on this board can make into their piles. Read by the adapter and fixed
     /// during a simulation: a card's model acts only on its own cards' events (the card drawn, the cards in hand).
     /// </summary>
-    public CardSet Cards = CardSet.Empty;
+    public CardSet Cards { get => _cards; set => _cards = Listened(_cards, value); }
+    private CardSet _cards = CardSet.Empty;
+
+    /// <summary>
+    /// What the listener cache checks them by (ListenerStamps): a new number whenever a set they listen with gets other names, or their hooks go off.
+    /// Their copies keep it.
+    /// </summary>
+    internal long ListenerStamp = ListenerStamps.Next();
+
+    /// <summary>A set they listen with, changed to <paramref name="now"/>: a new stamp where its names differ (an amount alone changes no listener).</summary>
+    private NamedSet<TName> Listened<TName>(NamedSet<TName> before, NamedSet<TName> now) where TName : IEquatable<TName>
+    {
+        if (!NamedSet<TName>.SameNames(before, now)) ListenerStamp = ListenerStamps.Next();
+        return now;
+    }
     /// <summary>
     /// What they played this turn, as the hooks count it (the game's CardPlaysStarted and CardPlaysFinished), under SimKeys.Plays: "Started",
     /// "Started:Attack", "Finished:Skill", "Finished#Shiv" (by tag)... Each play of a replay counts. With them, the history ledger's other
@@ -1061,14 +1090,16 @@ public sealed class SimPlayer
     /// Their Osty's powers, in the order applied (Die For You: he takes the powered attacks aimed at his player while he lives, read from its code,
     /// DieForYouPower.ModifyUnblockedDamageTarget): listeners at his place among the creatures (SimEngine.Listeners), his id Who.PetOf.
     /// </summary>
-    public PowerSet OstyPowers = PowerSet.Empty;
+    public PowerSet OstyPowers { get => _ostyPowers; set => _ostyPowers = Listened(_ostyPowers, value); }
+    private PowerSet _ostyPowers = PowerSet.Empty;
     /// <summary>
     /// Their pet Wuppy's HP (Wuppy relic, v0.113.0): while it lives, its Wuppy's Loyalty takes every powered attack aimed at them, whole, before
     /// their block (WuppysLoyaltyPower.ModifyPreBlockDamageTarget, read from its code). 0: none, or dead.
     /// </summary>
     public int WuppyHp;
     /// <summary>Their Wuppy's powers, in the order applied (Wuppy's Loyalty): listeners at its place among the creatures, its id Who.PetOf.</summary>
-    public PowerSet WuppyPowers = PowerSet.Empty;
+    public PowerSet WuppyPowers { get => _wuppyPowers; set => _wuppyPowers = Listened(_wuppyPowers, value); }
+    private PowerSet _wuppyPowers = PowerSet.Empty;
 
     /// <summary>A pet's powers (its kind's set).</summary>
     public PowerSet PetPowers(PetKind kind) => kind == PetKind.Osty ? OstyPowers : WuppyPowers;
@@ -1119,7 +1150,16 @@ public sealed class SimPlayer
     /// Out of the fight's hooks (Player.DeactivateHooks, as CreatureCmd.Kill puts a dead player out: their relics, cards and any power left listen
     /// no more, SimEngine.Listeners).
     /// </summary>
-    public bool HooksDeactivated;
+    public bool HooksDeactivated
+    {
+        get => _hooksDeactivated;
+        set
+        {
+            if (value != _hooksDeactivated) ListenerStamp = ListenerStamps.Next();
+            _hooksDeactivated = value;
+        }
+    }
+    private bool _hooksDeactivated;
 
     /// <summary>
     /// The player as the board has them (decisions #564, #565): out of the fight's hooks once CreatureCmd.Kill put them out (Player.IsActiveForHooks
@@ -2256,11 +2296,18 @@ public sealed class SimState
         (PlayHandChanges, PlayHandChangesBy, PlayPickedCost) = (handChanges, handChangesBy, pickedCost);
     }
 
-    /// <summary>The listeners (SimEngine.Listeners) and the power and relic sets they were built from: rebuilt when one changes.</summary>
+    /// <summary>The listeners (SimEngine.Listeners), kept until what they were built from changes.</summary>
     internal List<(SimModel Model, int Owner)>? ListenerCache;
-    internal object[]? ListenerSets;
-    /// <summary>The enemies that were dead when ListenerCache was built (a bit per place in Enemies): a death rebuilds it.</summary>
-    internal ulong ListenerDead;
+    /// <summary>
+    /// What ListenerCache was built from (SimEngine.ListenerStampsOf): a dead enemy whose powers still listen as its own move runs, where you are among
+    /// the players, and each player's and enemy's stamp (ListenerStamps), in listener order. The same again: the same listeners.
+    /// </summary>
+    internal long[]? ListenerStampsBuiltFrom;
+    /// <summary>
+    /// The thread's last stamp (ListenerStamps.Now) when ListenerCache was last found current: while no new stamp has been given on the thread, nothing
+    /// it was built from has changed.
+    /// </summary>
+    internal long ListenersCheckedAt;
 
     /// <summary>The run's work counter (SimEngine.Run sets it; every copy of the state shares it).</summary>
     internal SimWork? Work;

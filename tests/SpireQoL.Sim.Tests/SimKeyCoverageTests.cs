@@ -22,7 +22,8 @@ public class SimKeyCoverageTests
     {
         // The search itself.
         ["SimState.Weight"] = "the branch's share of the rolls: identical branches add theirs when they merge",
-        ["SimState.Log"] = Bookkeeping, ["SimState.Work"] = Bookkeeping, ["SimState.ListenerCache"] = Bookkeeping, ["SimState.ListenerSets"] = Bookkeeping, ["SimState.ListenerDead"] = Bookkeeping,
+        ["SimState.Log"] = Bookkeeping, ["SimState.Work"] = Bookkeeping, ["SimState.ListenerCache"] = Bookkeeping, ["SimState.ListenerStampsBuiltFrom"] = Bookkeeping, ["SimState.ListenersCheckedAt"] = Bookkeeping,
+        ["SimPlayer.ListenerStamp"] = Bookkeeping, ["SimEnemy.ListenerStamp"] = Bookkeeping,
         ["SimState._teammatesShared"] = Bookkeeping, ["SimPlayer._orbsShared"] = Bookkeeping, ["SimState._playShared"] = Bookkeeping,
         ["SimState._play"] = "the card play in progress (decision #527): its fields are changed one by one here (PlayInProgress.*)",
 #if DEBUG

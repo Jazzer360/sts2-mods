@@ -85,6 +85,19 @@ public sealed class NamedSet<TName> where TName : IEquatable<TName>
     public NamedSet<TName> Without(TName name) => With(name, amount: 0, remove: true);
 
     /// <summary>
+    /// The same names in the same order, whatever their amounts and data: what a creature listens with (SimEngine.Listeners builds its listeners from
+    /// the names alone), so a change of amount keeps its listeners (ListenerStamps).
+    /// </summary>
+    internal static bool SameNames(NamedSet<TName>? before, NamedSet<TName>? now)
+    {
+        if (ReferenceEquals(before, now)) return true;
+        if (before == null || now == null || before._items.Length != now._items.Length) return false;
+        for (var i = 0; i < now._items.Length; i++)
+            if (!now._items[i].Name.Equals(before._items[i].Name)) return false;
+        return true;
+    }
+
+    /// <summary>
     /// For branch keys: every entry's name and numbers, as one number, the set's own key (<see cref="Digest"/>). A set never changes and is shared
     /// between every copy of a state that has it, so its key is worked out once rather than in every copy's key (decision #518): a player's relics,
     /// powers and history counts were most of a real board's key, a name's hash going over the name's every character.

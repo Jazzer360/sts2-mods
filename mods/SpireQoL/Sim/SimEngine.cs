@@ -3108,6 +3108,7 @@ public static partial class SimEngine
                 return;
             }
             state.PerformingMove = null;
+            ListenerStamps.Changed(); // a dead enemy's powers it kept listening stop
             // An enemy killed during the enemy turn (your Thorns, Flame Barrier or Reflect hitting back during its attack): its death hooks ran
             // as it died (the damage on it ends in CreatureCmd.Kill); any left run before the next enemy moves. Poison deaths ran theirs at the
             // turn's start, above.
@@ -3155,6 +3156,7 @@ public static partial class SimEngine
         if (HitCount(enemy) == 0 && enemy.Move == null) return false;
         // Its move runs (MonsterModel.PerformMove's IsPerformingMove): killed during it, its powers listen to the move's end on beta.
         state.PerformingMove = enemy.Id;
+        ListenerStamps.Changed();
         return true;
     }
 

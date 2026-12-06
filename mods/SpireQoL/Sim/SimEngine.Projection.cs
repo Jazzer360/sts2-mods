@@ -768,6 +768,7 @@ public static partial class SimEngine
     {
         var at = state.Enemies.FindIndex(other => other.Id > enemy.Id);
         state.Enemies.Insert(at < 0 ? state.Enemies.Count : at, enemy);
+        ListenerStamps.Changed();
     }
 
     /// <summary>The most creatures there by a chance a projection runs a phase with and without (decision #601): each doubles the phase's branches.</summary>
@@ -828,6 +829,7 @@ public static partial class SimEngine
                 var place = without.Enemies.FindIndex(enemy => enemy.Id == id);
                 if (without.Enemies[place].Shared) without.Enemies[place].Released();
                 without.Enemies.RemoveAt(place);
+                ListenerStamps.Changed();
                 without.EnemyIdsFrom = Math.Max(without.EnemyIdsFrom, id + 1);
                 var with = each.Branch(last: true);
                 with.Weight *= chance;

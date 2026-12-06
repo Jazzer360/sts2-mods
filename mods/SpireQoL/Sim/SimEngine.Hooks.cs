@@ -42,15 +42,83 @@ public static partial class SimEngine
     /// </summary>
     internal static List<(SimModel Model, int Owner)> Listeners(SimState state)
     {
-        // Cached on the state until one of the sets it was built from changes (they're immutable: a change is a new set), or an enemy dies.
-        var dead = DeadMask(state);
-        if (state.ListenerCache != null && state.ListenerDead == dead && SameSets(state, state.ListenerSets!)) return state.ListenerCache;
-        var sets = CurrentSets(state);
+        // Kept on the state until what it was built from changes (TRACKER §24 item 14): while the thread has given no stamp since the state's listeners
+        // were last found current, nothing has (one comparison); otherwise each creature's stamp is compared with the one it was built from.
+        if (state.ListenerCache is { } cached)
+        {
+            if (state.ListenersCheckedAt == ListenerStamps.Last) return KeptListeners(state, cached);
+            if (SameStamps(state, state.ListenerStampsBuiltFrom!))
+            {
+                state.ListenersCheckedAt = ListenerStamps.Now;
+                return KeptListeners(state, cached);
+            }
+        }
         var result = AnyModelled(state) ? BuildListeners(state, kinds: null, alsoDead: null) : NoListeners;
         state.ListenerCache = result;
-        state.ListenerSets = sets;
-        state.ListenerDead = dead;
+        state.ListenerStampsBuiltFrom = ListenerStampsOf(state);
+        state.ListenersCheckedAt = ListenerStamps.Now;
         return result;
+    }
+
+#if DEBUG
+    /// <summary>
+    /// The kept listeners, held to a fresh build under the test switch (SimState.GuardBranches, as the branch reuse guard holds a teammate's kept key):
+    /// a change the stamps missed (ListenerStamps) fails here, naming both lists.
+    /// </summary>
+    private static List<(SimModel Model, int Owner)> KeptListeners(SimState state, List<(SimModel Model, int Owner)> cached)
+    {
+        if (!SimState.GuardBranches) return cached;
+        // Built into a list kept for the check, so the check makes nothing where the hot path makes nothing (HotPathAllocationTests).
+        var fresh = _guardBuild ??= new();
+        fresh.Clear();
+        if (AnyModelled(state)) BuildListeners(state, kinds: null, alsoDead: null, into: fresh);
+        if (!fresh.SequenceEqual(cached))
+            throw new InvalidOperationException("the kept listeners differ from the board's (a change to what they're built from gave no stamp: ListenerStamps): kept "
+                + string.Join(", ", cached.Select(listener => $"{listener.Model.Name}@{listener.Owner}")) + "; now "
+                + string.Join(", ", fresh.Select(listener => $"{listener.Model.Name}@{listener.Owner}")));
+        return cached;
+    }
+
+    [ThreadStatic] private static List<(SimModel Model, int Owner)>? _guardBuild;
+#else
+    private static List<(SimModel Model, int Owner)> KeptListeners(SimState state, List<(SimModel Model, int Owner)> cached) => cached;
+#endif
+
+    /// <summary>Stamps before the players' and enemies': a dead enemy still listening, and where you are among the players.</summary>
+    private const int BoardStamps = 2;
+
+    /// <summary>
+    /// The dead enemy whose powers still listen as its own move runs (Listening: SimState.PerformingMove, beta's rule), or long.MinValue for none: a
+    /// move starting or ending changes the listeners only for an enemy dead during it.
+    /// </summary>
+    private static long DeadStillListening(SimState state) =>
+        state.PerformingMove is { } id && (state.MainRules & MainRule.PowersGoAtDeath) == 0 && state.Enemy(id) is { Alive: false } ? id : long.MinValue;
+
+    /// <summary>What the listeners are built from, as numbers (SimState.ListenerStampsBuiltFrom): the board's, then each player's and enemy's stamp.</summary>
+    private static long[] ListenerStampsOf(SimState state)
+    {
+        var teammates = state.Teammates;
+        var enemies = state.Enemies;
+        var stamps = new long[BoardStamps + 1 + teammates.Count + enemies.Count];
+        stamps[0] = DeadStillListening(state);
+        stamps[1] = state.TeammatesBeforeMe;
+        stamps[BoardStamps] = state.You.ListenerStamp;
+        var next = BoardStamps + 1;
+        for (var index = 0; index < teammates.Count; index++) stamps[next++] = teammates[index].ListenerStamp;
+        for (var index = 0; index < enemies.Count; index++) stamps[next++] = enemies[index].ListenerStamp;
+        return stamps;
+    }
+
+    private static bool SameStamps(SimState state, long[] stamps)
+    {
+        var teammates = state.Teammates;
+        var enemies = state.Enemies;
+        if (stamps.Length != BoardStamps + 1 + teammates.Count + enemies.Count || stamps[0] != DeadStillListening(state) || stamps[1] != state.TeammatesBeforeMe
+            || stamps[BoardStamps] != state.You.ListenerStamp) return false;
+        var next = BoardStamps + 1;
+        for (var index = 0; index < teammates.Count; index++) if (stamps[next++] != teammates[index].ListenerStamp) return false;
+        for (var index = 0; index < enemies.Count; index++) if (stamps[next++] != enemies[index].ListenerStamp) return false;
+        return true;
     }
 
     /// <summary>
@@ -59,24 +127,6 @@ public static partial class SimEngine
     /// </summary>
     internal static List<(SimModel Model, int Owner)> ListenersWith(SimState state, int dead) =>
         state.Enemy(dead) is { Alive: false } enemy && !Listening(state, enemy, alsoDead: null) && AnyModelled(state) ? BuildListeners(state, kinds: null, alsoDead: dead) : Listeners(state);
-
-    /// <summary>
-    /// The creatures not listening now: each enemy dead past any move of its own still running, a bit per place in SimState.Enemies from the lowest (a
-    /// fight never has 56: past that, the last of those bits stands for the rest), and each player out of the fight (SimPlayer.HooksDeactivated), a bit
-    /// per place in player order from the highest.
-    /// </summary>
-    private static ulong DeadMask(SimState state)
-    {
-        ulong mask = 0;
-        var enemies = state.Enemies;
-        for (var index = 0; index < enemies.Count; index++)
-            if (!Listening(state, enemies[index], alsoDead: null)) mask |= 1UL << Math.Min(index, 55);
-        if (state.You.HooksDeactivated) mask |= 1UL << 63;
-        var teammates = state.Teammates;
-        for (var index = 0; index < teammates.Count && index < 7; index++)
-            if (teammates[index].HooksDeactivated) mask |= 1UL << (62 - index);
-        return mask;
-    }
 
     /// <summary>
     /// An enemy's powers are listening: it lives, it's the one whose killing hit or death is being told (ListenersWith), or it died during its own
@@ -93,43 +143,13 @@ public static partial class SimEngine
         return listeners.Select((listener, index) => (kinds[index], listener.Model.Name, listener.Owner)).ToList();
     }
 
-    /// <summary>Sets kept per player: their powers, relics and cards, and their pets' powers (Osty's, Wuppy's).</summary>
-    private const int SetsPerPlayer = 5;
-
-    /// <summary>Every set listeners come from, in listener order.</summary>
-    private static object[] CurrentSets(SimState state)
-    {
-        var sets = new object[SetsPerPlayer * (1 + state.Teammates.Count) + state.Enemies.Count];
-        var next = 0;
-        static void Of(object[] sets, ref int next, SimPlayer player)
-        {
-            sets[next++] = player.Powers; sets[next++] = player.Relics; sets[next++] = player.Cards; sets[next++] = player.OstyPowers; sets[next++] = player.WuppyPowers;
-        }
-        Of(sets, ref next, state.You);
-        foreach (var player in state.Teammates) Of(sets, ref next, player);
-        foreach (var enemy in state.Enemies) sets[next++] = enemy.Powers;
-        return sets;
-    }
-
-    private static bool SameSets(SimState state, object[] sets)
-    {
-        if (sets.Length != SetsPerPlayer * (1 + state.Teammates.Count) + state.Enemies.Count) return false;
-        var next = 0;
-        static bool Same(object[] sets, ref int next, SimPlayer player) =>
-            ReferenceEquals(sets[next++], player.Powers) && ReferenceEquals(sets[next++], player.Relics) && ReferenceEquals(sets[next++], player.Cards)
-            && ReferenceEquals(sets[next++], player.OstyPowers) && ReferenceEquals(sets[next++], player.WuppyPowers);
-        if (!Same(sets, ref next, state.You)) return false;
-        foreach (var player in state.Teammates) if (!Same(sets, ref next, player)) return false;
-        foreach (var enemy in state.Enemies) if (!ReferenceEquals(sets[next++], enemy.Powers)) return false;
-        return true;
-    }
-
     /// <param name="kinds">Gets each listener's kind, in step with the list, when given.</param>
     /// <param name="alsoDead">A dead enemy whose powers still listen (its killing hit, its own death).</param>
-    private static List<(SimModel Model, int Owner)> BuildListeners(SimState state, List<ListenerKind>? kinds, int? alsoDead)
+    /// <param name="into">An empty list to build them into (the test switch's check of the kept ones: KeptListeners), rather than a new one.</param>
+    private static List<(SimModel Model, int Owner)> BuildListeners(SimState state, List<ListenerKind>? kinds, int? alsoDead, List<(SimModel Model, int Owner)>? into = null)
     {
-        // Sized as the list it replaces (the cache's), so it isn't grown as it's filled: it's built again whenever a set it's built from changes.
-        var list = new List<(SimModel, int)>(Math.Max(state.ListenerCache?.Count ?? 0, 4));
+        // Sized as the list it replaces (the cache's), so it isn't grown as it's filled: it's built again whenever what it's built from changes.
+        var list = into ?? new List<(SimModel, int)>(Math.Max(state.ListenerCache?.Count ?? 0, 4));
         // Over the set's entries themselves: no iterator or delegate for each set.
         void Add<TName>(NamedSet<TName> names, int owner, ListenerKind kind) where TName : ISimName<TName>
         {
