@@ -10,7 +10,7 @@ AromaOfChaos.MaintainControl: groups ?; cards ?; changes [] upgrades deck; attac
 BattlewornDummy.Setting1: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 BattlewornDummy.Setting2: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 BattlewornDummy.Setting3: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-BrainLeech.ShareKnowledge: groups Reward/RegularEncounter/5: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.9854; rare 0.1413; cannon 0; lighter no
+BrainLeech.ShareKnowledge: groups Reward/RegularEncounter/5: 80 #65d074b2; cards 80 #65d074b2; changes []; attack 0.9854; rare 0.1413; cannon 0; lighter no
 BrainLeech.Rip: groups Reward/RegularEncounter/3: 54 #7a345a81; cards 54 #7a345a81; changes []; attack 0.687; rare 0.0873; cannon 0; lighter no
 Bugslayer.Extermination: groups Certain/Uniform/?: 1 [Exterminate]; cards 1 [Exterminate]; changes []; attack 1; rare 0; cannon 0; lighter no
 Bugslayer.Squash: groups Certain/Uniform/?: 1 [Squash]; cards 1 [Squash]; changes []; attack 1; rare 0; cannon 0; lighter no
@@ -21,8 +21,8 @@ ColossalFlower.ExtractCurrentPrize: groups ?; cards ?; changes []; attack 0; rar
 ColossalFlower.ReachDeeper: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 ColossalFlower.ExtractInstead: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 ColossalFlower.ObtainPollinousCore: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-CrystalSphere.UncoverFuture: groups Reward/Uniform/3: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.8152; rare 0.6807; cannon 0; lighter no
-CrystalSphere.PaymentPlan: groups Reward/Uniform/3: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.8152; rare 0.6807; cannon 0; lighter no
+CrystalSphere.UncoverFuture: groups Reward/Uniform/3: 80 #65d074b2; cards 80 #65d074b2; changes []; attack 0.8152; rare 0.6807; cannon 0; lighter no
+CrystalSphere.PaymentPlan: groups Reward/Uniform/3: 80 #65d074b2; cards 80 #65d074b2; changes []; attack 0.8152; rare 0.6807; cannon 0; lighter no
 Darv.<RelicOption>g__OnChosen|0 [DustyTome]: groups ?; cards ?; changes [] gives upgraded; attack ?; rare ?; cannon ?; lighter no
 Darv.<RelicOption>g__OnChosen|0 [Astrolabe]: groups Transform/Uniform/1/up: 80 #65d074b2; cards 80 #65d074b2; changes [] gives upgraded picks transform; attack 0.425; rare 0.3125; cannon 0.425; lighter no
 Darv.<RelicOption>g__OnChosen|0 [BlackStar]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
@@ -55,7 +55,7 @@ GraveOfTheForgotten.Confront: groups ?; cards ?; changes [SoulsPower]; attack 0;
 GraveOfTheForgotten.Accept: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 HungryForMushrooms.BigMushroom: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 HungryForMushrooms.FragrantMushroom: groups ?; cards ?; changes [] upgrades deck; attack 0; rare 0; cannon 0 reaches; lighter no
-InfestedAutomaton.Study: groups Reward/RegularEncounter/1: 18 #979f5cc9; cards 19 #3a03633e; changes []; attack 0; rare 0.03; cannon 0; lighter no
+InfestedAutomaton.Study: groups Reward/RegularEncounter/1: 18 #979f5cc9; cards 18 #979f5cc9; changes []; attack 0; rare 0.03; cannon 0; lighter no
 InfestedAutomaton.TouchCore: groups Reward/RegularEncounter/1: 10 #5d12ca4f; cards 10 #5d12ca4f; changes []; attack 0.7555; rare 0.03; cannon 0; lighter no
 JungleMazeAdventure.DontNeedHelp: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 JungleMazeAdventure.SafetyInNumbers: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
@@ -69,21 +69,21 @@ MuseumOfTorture.EnterMuseum: groups ?; cards ?; changes []; attack 0; rare 0; ca
 MuseumOfTorture.ViewDisplay: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 MuseumOfTorture.TakeRelic: groups Pool/Uniform/?: 18 #c4d33548; cards 18 #c4d33548; changes []; attack 0; rare 0; cannon 0; lighter no
 MuseumOfTorture.BreakOut: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-Neow.OnBlitzOptionSelected: groups Reward/BlitzNeow/10: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.9998; rare 0.4013; cannon 0; lighter no
+Neow.OnBlitzOptionSelected: groups Reward/BlitzNeow/10: 80 #65d074b2; cards 80 #65d074b2; changes []; attack 0.9998; rare 0.4013; cannon 0; lighter no
 Neow.<GenerateNeowModifiers>b__0: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [ArcaneScroll]: groups Reward/Uniform/1: 25 #5a747e33; cards 25 #5a747e33; changes []; attack 0.28; rare 1; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [BoomingConch]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [FishingRod]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [GoldenPearl]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-Neow.<RelicOption>g__OnChosen|0 [Kaleidoscope]: groups ?; cards 429 #dc060b8b; changes []; attack ?; rare ?; cannon ?; lighter no
+Neow.<RelicOption>g__OnChosen|0 [Kaleidoscope]: groups ?; cards 400 #7d1432dd; changes []; attack ?; rare ?; cannon ?; lighter no
 Neow.<RelicOption>g__OnChosen|0 [LeadPaperweight]: groups Reward/RegularEncounter/2: 54 #7a345a81; cards 54 #7a345a81; changes []; attack 0.5322; rare 0.0591; cannon 0; lighter no
-Neow.<RelicOption>g__OnChosen|0 [LostCoffer]: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
+Neow.<RelicOption>g__OnChosen|0 [LostCoffer]: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 80 #65d074b2; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [MassiveScroll]: groups Reward/RegularEncounter/3: 0 []; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [NeowsTorment]: groups Certain/Uniform/?: 1 [NeowsFury]; cards 1 [NeowsFury]; changes []; attack 1; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [NewLeaf]: groups Transform/Uniform/1: 80 #65d074b2; cards 80 #65d074b2; changes [] picks transform; attack 0.425; rare 0.3125; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [PhialHolster]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [PreciseScissors]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-Neow.<RelicOption>g__OnChosen|0 [ScrollBoxes]: groups ?; cards ?; changes []; attack 1; rare ?; cannon ?; lighter no
+Neow.<RelicOption>g__OnChosen|0 [ScrollBoxes]: groups ?; cards 55 #5188e586; changes []; attack ?; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [WingedBoots]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [LavaRock]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [NeowsTalisman]: groups ?; cards ?; changes [] upgrades deck; attack 0; rare 0; cannon 0 reaches; lighter no
@@ -201,7 +201,7 @@ Tezcatara.<RelicOption>g__OnChosen|0 [ToyBox]: groups ?; cards ?; changes []; at
 Tezcatara.<RelicOption>g__OnChosen|0 [SealOfGold]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 TheArchitect.AdvanceDialogue: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 TheArchitect.WinRun: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-TheFutureOfPotions.<GenerateInitialOptions>b__0: groups Reward/Uniform/3/up: 80 #65d074b2; cards 85 #712ae6c6; changes [] gives upgraded; attack 0.8152; rare 0.6807; cannon 0.8152; lighter no
+TheFutureOfPotions.<GenerateInitialOptions>b__0: groups Reward/Uniform/3/up: 80 #65d074b2; cards 80 #65d074b2; changes [] gives upgraded; attack 0.8152; rare 0.6807; cannon 0.8152; lighter no
 TheLanternKey.ReturnTheKey: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 TheLanternKey.KeepTheKey: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 TheLanternKey.Fight: groups Certain/Uniform/?: 1 [LanternKey]; cards 1 [LanternKey]; changes []; attack 0; rare 0; cannon 0; lighter no
@@ -226,7 +226,7 @@ Trial.MerchantGuilty: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0;
 Trial.MerchantInnocent: groups ?; cards ?; changes [] upgrades deck; attack 0; rare 0; cannon 0 reaches; lighter no
 Trial.NobleGuilty: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Trial.NobleInnocent: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-Trial.NondescriptGuilty: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
+Trial.NondescriptGuilty: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 80 #65d074b2; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
 Trial.NondescriptInnocent: groups Transform/Uniform/1: 80 #65d074b2; cards 80 #65d074b2; changes [] picks transform; attack 0.425; rare 0.3125; cannon 0; lighter no
 Trial.DoubleDown: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 UnrestSite.Rest: groups Certain/Uniform/?: 1 [PoorSleep]; cards 1 [PoorSleep]; changes []; attack 0; rare 0; cannon 0; lighter no
@@ -301,14 +301,14 @@ relic GoldenCompass: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; 
 relic GoldenPearl: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic HeftyTablet: groups Certain/Uniform/?: 1 [Injury] + Reward/Uniform/3: 25 #5a747e33; cards 26 #0a4ea4bc; changes []; attack 0.6452; rare 1; cannon 0; lighter no
 relic JewelryBox: groups Certain/Uniform/?: 1 [Apotheosis]; cards 1 [Apotheosis]; changes []; attack 0; rare 0; cannon 0; lighter no
-relic Kaleidoscope: groups ?; cards 429 #dc060b8b; changes []; attack ?; rare ?; cannon ?; lighter no
+relic Kaleidoscope: groups ?; cards 400 #7d1432dd; changes []; attack ?; rare ?; cannon ?; lighter no
 relic Kifuda: groups ?; cards ?; changes [Adroit]; attack 0; rare 0; cannon 0; lighter reaches
 relic LargeCapsule: groups Certain/Uniform/?: 2 [DefendIronclad,StrikeIronclad] + Pool/Uniform/?: 80 #65d074b2 + Pool/Uniform/?: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 1; rare ?; cannon 0; lighter no
 relic LeadPaperweight: groups Reward/RegularEncounter/2: 54 #7a345a81; cards 54 #7a345a81; changes []; attack 0.5322; rare 0.0591; cannon 0; lighter no
 relic LeafyPoultice: groups ?; cards 80 #65d074b2; changes []; attack 0.425; rare 0.3125; cannon 0; lighter no
 relic LeesWaffle: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic LoomingFruit: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-relic LostCoffer: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
+relic LostCoffer: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 80 #65d074b2; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
 relic Mango: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic MassiveScroll: groups Reward/RegularEncounter/3: 0 []; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic NeowsBones: groups Pool/Uniform/?: 18 #c4d33548; cards 18 #c4d33548; changes []; attack 0; rare 0; cannon 0; lighter no
@@ -319,7 +319,7 @@ relic NewLeaf: groups Transform/Uniform/1: 80 #65d074b2; cards 80 #65d074b2; cha
 relic NutritiousOyster: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic NutritiousSoup: groups ?; cards ?; changes [TezcatarasEmber]; attack 0; rare 0; cannon 0; lighter reaches
 relic OldCoin: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-relic Orrery: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
+relic Orrery: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 80 #65d074b2; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
 relic PaelsClaw: groups ?; cards ?; changes [Goopy]; attack 0; rare 0; cannon 0; lighter no
 relic PaelsEye: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic PaelsGrowth: groups ?; cards ?; changes [Clone]; attack 0; rare 0; cannon 0; lighter reaches
@@ -338,7 +338,7 @@ relic PumpkinCandle: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; 
 relic PunchDagger: groups ?; cards ?; changes [Momentum]; attack 0; rare 0; cannon 0; lighter reaches
 relic RoyalStamp: groups ?; cards ?; changes [RoyallyApproved]; attack 0; rare 0; cannon 0; lighter reaches
 relic SandCastle: groups ?; cards ?; changes [] upgrades deck; attack 0; rare 0; cannon 0 reaches; lighter no
-relic ScrollBoxes: groups ?; cards ?; changes []; attack 1; rare ?; cannon ?; lighter no
+relic ScrollBoxes: groups ?; cards 55 #5188e586; changes []; attack ?; rare 0; cannon 0; lighter no
 relic SeaGlass: groups ?; cards ?; changes []; attack ?; rare ?; cannon ?; lighter no
 relic SereTalon: groups Certain/Uniform/?: 1 [Wish]; cards 1 [Wish]; changes []; attack 0; rare 0; cannon 0; lighter no
 relic SignetRing: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no

@@ -242,9 +242,20 @@ public sealed partial class RunReminders
             public ProgramValue? PoolItems;
             /// <summary>The loop's items are a roll's pick of the pools (a shuffle then a Take): the cards are known, how likely each is isn't read.</summary>
             public bool PoolsPicked;
+            /// <summary>
+            /// Its possible cards are drawn from by the code (GetPossibleCards, then a pick: Scroll Boxes' bundles, decision #624), not offered as a
+            /// reward: every one of them can come, as the code lists them (no FilterForRun, no reward's rarity roll); how likely each is isn't read.
+            /// </summary>
+            public bool Drawn;
         }
 
         private readonly HashSet<Type> _fixed = new();
+        /// <summary>Cards a helper's program names on a condition (Scroll Boxes' Claws: the Defect's, on a roll), each with whose code it is.</summary>
+        private readonly List<(Type Card, ProgramCondition When, Type Owner)> _onCondition = new();
+        /// <summary>The parameters of the helpers read that the code gives your player (its Owner: the option is yours to take), by name.</summary>
+        private readonly HashSet<string> _you = new();
+        /// <summary>The model's own static helpers whose programs were read (GenerateRandomBundles).</summary>
+        private readonly List<MethodInfo> _helpers = new();
         private readonly HashSet<Type> _enchantments = new();
         private readonly List<RewardSource> _rewards = new();
         private readonly List<PoolSource> _loosePools = new();
@@ -341,7 +352,8 @@ public sealed partial class RunReminders
                     continue;
                 }
                 // A pool the code compares with (Kaleidoscope's p != Owner.Character.CardPool, decision #619) is a test, not one it takes cards from.
-                if (otherMethod.Name == "get_CardPool" && typeof(CharacterModel).IsAssignableFrom(type)) { if (!Compared(code, index)) pools.Add(new PoolSource(otherMethod, character)); }
+                // One a helper returns (Scroll Boxes' GetCardPool, decision #624) is its caller's, read where the caller uses it.
+                if (otherMethod.Name == "get_CardPool" && typeof(CharacterModel).IsAssignableFrom(type)) { if (!Compared(code, index) && !Returned(code, index)) pools.Add(new PoolSource(otherMethod, character)); }
                 else if (type == typeof(ModelDb) && otherMethod is MethodInfo { IsGenericMethod: true } nextMethod && nextMethod.Name == nameof(ModelDb.CardPool)) pools.Add(new PoolSource(otherMethod, Character: null));
                 else if (otherMethod is MethodInfo { IsGenericMethod: true } gc && (gc.Name is "Card" or "CreateCard" or "TransformTo")
                     && gc.GetGenericArguments()[0] is { } otherType && typeof(CardModel).IsAssignableFrom(otherType) && !otherType.IsAbstract && !otherType.IsGenericParameter)
@@ -368,13 +380,64 @@ public sealed partial class RunReminders
                    || next.operand is MethodInfo { Name: "op_Equality" or "op_Inequality" or "Equals" };
         }
 
+        /// <summary>The value the instruction at <paramref name="index"/> leaves is what the method returns (the next instruction returns).</summary>
+        private static bool Returned(List<CodeInstruction> code, int index) => index + 1 < code.Count && code[index + 1].opcode == OpCodes.Ret;
+
+        /// <summary>
+        /// The steps with the program of each static helper of the model's own whose value a step uses (decision #624: Scroll Boxes'
+        /// GenerateRandomBundles, a query the program reader doesn't follow as steps), read as the code runs it, after the step that uses it: the
+        /// cards it draws from and the cards it names, each on its condition. Nested helpers and loops' bodies too, each read once.
+        /// </summary>
+        private List<OptionStep> WithHelpers(IReadOnlyList<OptionStep> steps)
+        {
+            var all = new List<OptionStep>();
+            var read = new HashSet<MethodBase>();
+            void Add(OptionStep step, int depth)
+            {
+                all.Add(step);
+                if (depth > 3) return;
+                foreach (var part in ValuesOf(step.Step).SelectMany(value => value.Parts()))
+                {
+                    if (part is not QueryValue { Of: null } call || call.Type != step.Owner.Name || call.IsProperty) continue;
+                    var helper = step.Owner.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                        .FirstOrDefault(method => method.Name == call.Name && method.GetParameters().Length == call.Arguments.Count && method.ReturnType != typeof(void)
+                                                  && !typeof(System.Threading.Tasks.Task).IsAssignableFrom(method.ReturnType));
+                    if (helper == null || !read.Add(helper)) continue;
+                    var parameters = helper.GetParameters();
+                    for (var i = 0; i < parameters.Length; i++)
+                        if (parameters[i].ParameterType == typeof(Player) && call.Arguments[i] is QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } }) _you.Add(parameters[i].Name!);
+                    _helpers.Add(helper);
+                    ModelProgram program;
+                    try { program = ProgramReader.ReadMethod(step.Owner, helper, OptionReader.Game.Code); }
+                    catch { continue; }
+                    foreach (var inner in Flattened(program.Steps))
+                        Add(step with { Step = inner, Condition = step.Condition == null ? inner.Condition : inner.Condition == null ? step.Condition : step.Condition.And(inner.Condition) }, depth + 1);
+                }
+            }
+            foreach (var step in steps) Add(step, depth: 0);
+            return all;
+        }
+
+        /// <summary>The steps and every loop's body's, in the code's order (each loop before its body), as the option reading lists them.</summary>
+        private static IEnumerable<ProgramStep> Flattened(IEnumerable<ProgramStep> steps)
+        {
+            foreach (var step in steps)
+            {
+                yield return step;
+                if (step is LoopStep loop)
+                    foreach (var inner in Flattened(loop.Body)) yield return inner;
+            }
+        }
+
         /// <summary>
         /// The program's steps (decision #357): each card reward (a CardReward made with its CardCreationOptions and count, a CardFactory.CreateForReward
         /// in a step's values) with its pools, filter, odds, flags and count as values; the enchantments and upgrades it makes and what they take; a
         /// transform to a random card, and whether you pick the card it turns.
         /// </summary>
-        public void ReadSteps(IReadOnlyList<OptionStep> steps)
+        public void ReadSteps(IReadOnlyList<OptionStep> read)
         {
+            var steps = WithHelpers(read);
+            var helpers = steps.Except(read).ToHashSet();
             var seen = new HashSet<string>();
             var options = new HashSet<string>();
             var upgrades = new List<OptionStep>();
@@ -386,8 +449,17 @@ public sealed partial class RunReminders
                     Reward(made.Values[0], made.Values[1], step, isCardReward: true, seen, steps);
                 // Not inside a command's result (its arguments are that command's step's, read there).
                 foreach (var part in values.Select(value => value.Map(inner => inner is ResultValue ? NullValue.Instance : null)).SelectMany(value => value.Parts()))
+                {
                     if (part is QueryValue { Type: "CardFactory", Name: "CreateForReward", Arguments.Count: 3 } created && IsOptions(created.Arguments[2]))
                         Reward(created.Arguments[2], created.Arguments[1], step, isCardReward: false, seen, steps);
+                    // Cards drawn from a CardCreationOptions' possible cards, not offered as a reward (Scroll Boxes' bundles, decision #624): any of them.
+                    if (part is QueryValue { Name: "GetPossibleCards", Of: { } drawnFrom } && IsOptions(drawnFrom))
+                        Reward(drawnFrom, count: null, step, isCardReward: false, seen, steps);
+                    // A card the code names on a condition of the run's (Scroll Boxes' Claws, only for the Defect: decision #624): a card it may give.
+                    if (part is QueryValue { Type: "ModelDb", Name: "Card", GenericArguments: [var named] } && step.Condition != null && helpers.Contains(step) && CardClass(named) is { } namedType
+                        && !_onCondition.Any(known => known.Card == namedType && Equals(known.When, step.Condition)))
+                        _onCondition.Add((namedType, step.Condition, step.Owner));
+                }
                 foreach (var part in values.Concat(step.Condition?.Literals.Select(literal => literal.Test) ?? Enumerable.Empty<ProgramValue>())
                              .Select(value => value.Map(inner => inner is ResultValue ? NullValue.Instance : null)).SelectMany(value => value.Parts()))
                 {
@@ -426,6 +498,8 @@ public sealed partial class RunReminders
                 }
             }
             _optionsRead = options.Count;
+            // A card the IL walk named that a helper's program holds on a condition is that condition's, not a certain card.
+            foreach (var (card, _, _) in _onCondition) _fixed.Remove(card);
             // An upgrade is of the cards the option gives (Astrolabe's transformed cards, Archaic Tooth's made card) or of your deck's (a pick, or your
             // deck's cards through a test: War Paint's Skills), by where its card comes from; one whose card can't be told is of the cards it gives
             // when it gives any, else of your deck's.
@@ -518,6 +592,10 @@ public sealed partial class RunReminders
                     case StoredValue stored:
                         value = stored.Value;
                         break;
+                    // The same options on every way the code reaches them (a local a loop reads back: Scroll Boxes' commons, decision #624).
+                    case WaysValue { Ways: [var first, ..] } ways when ways.Ways.All(way => way.Value.Equals(first.Value)):
+                        value = first.Value;
+                        break;
                     case QueryValue { Type: "CardCreationOptions", Name: "WithFlags", Of: { } inner, Arguments: [var added] }:
                         if (added is ConstantValue constant) flags |= (int)constant.Value;
                         value = inner;
@@ -525,12 +603,16 @@ public sealed partial class RunReminders
                     case QueryValue { Type: "CardCreationOptions", Name: "WithRngOverride", Of: { } inner }:
                         value = inner;
                         break;
+                    // The hook the code passes them through (Scroll Boxes' bundles, decision #624): Built passes them through it as the game does.
+                    case QueryValue { Type: "Hook", Name: "ModifyCardRewardCreationOptions", Arguments: [_, _, var modified] }:
+                        value = modified;
+                        break;
                     default:
                         return value;
                 }
         }
 
-        private void Reward(ProgramValue options, ProgramValue count, OptionStep step, bool isCardReward, HashSet<string> seen, IReadOnlyList<OptionStep> steps)
+        private void Reward(ProgramValue options, ProgramValue? count, OptionStep step, bool isCardReward, HashSet<string> seen, IReadOnlyList<OptionStep> steps)
         {
             if (Unwrapped(options, out var flags) is not QueryValue { Type: "CardCreationOptions" } maker || maker.Arguments.Count == 0) return;
             if (!seen.Add(step.Owner.FullName + "|" + step.Relic?.Name + "|" + step.Via + "|" + options + "|" + count)) return;
@@ -546,6 +628,7 @@ public sealed partial class RunReminders
                 Flags = flags | (isCardReward ? (int)CardCreationFlags.IsCardReward : 0),
                 Count = count,
                 Owner = step.Owner,
+                Drawn = count == null,
             };
             // A filter that reads a value a loop over a constant array of an enum sets (Glass Eye's c => c.Rarity == rarity): a pass per value.
             if (reward.Filter is { } lambda && LoopOf(step.Step, steps) != null && FreeName(lambda) is { } free && EnumTypeOf(lambda, free) is { } enumType
@@ -626,6 +709,9 @@ public sealed partial class RunReminders
 
         private static bool IsName(ProgramValue value, string name) => value is NamedValue named && named.Name == name || value is ParameterValue parameter && parameter.Name == name;
 
+        private static Type? CardClass(string name) =>
+            typeof(CardModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == name && typeof(CardModel).IsAssignableFrom(type) && !type.IsAbstract);
+
         private static Type? EnchantmentType(string name) =>
             typeof(EnchantmentModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == name && typeof(EnchantmentModel).IsAssignableFrom(type) && !type.IsAbstract);
 
@@ -688,6 +774,7 @@ public sealed partial class RunReminders
                 if (card != null) set.Add(card);
             }
             foreach (var card in MadeFromValues()) set.Add(card);
+            foreach (var (card, _) in OnConditionFor(me)) set.Add(card);
             foreach (var reward in _rewards)
             {
                 if (Built(reward, me) is not { } built) return null;
@@ -757,7 +844,10 @@ public sealed partial class RunReminders
                 if (options == null) return null;
                 options = options.WithFlags((CardCreationFlags)reward.Flags);
                 options = MegaCrit.Sts2.Core.Hooks.Hook.ModifyCardRewardCreationOptions(me.RunState, me, options);
-                built.Add((options, ForRun(me, options.GetPossibleCards(me)).Distinct().ToList()));
+                // A reward's cards as CreateForReward filters them; cards the code draws from itself as its GetPossibleCards lists them.
+                var possible = options.GetPossibleCards(me);
+                var offeredOdds = options.RarityOdds;
+                built.Add((options, (reward.Drawn ? possible : ForRun(me, possible).Where(card => Offered(card, offeredOdds))).Distinct().ToList()));
             }
             return built;
         }
@@ -799,6 +889,9 @@ public sealed partial class RunReminders
             }
             var madeFrom = MadeFromValues();
             if (madeFrom.Any(applies)) return (1, 1);
+            // A card a helper names on a condition (decision #624): certain only where the condition surely holds (Scroll Boxes' Claws are a roll's).
+            foreach (var (card, surely) in OnConditionFor(me))
+                if (applies(card)) return surely ? (1, 1) : null;
             foreach (var poolSource in _loosePools)
             {
                 if (Unlocked(Pool(poolSource, me), me).Any(applies)) return null;
@@ -814,6 +907,8 @@ public sealed partial class RunReminders
                 foreach (var (options, possible) in built)
                 {
                     if (!possible.Any(applies)) continue;
+                    // Cards the code draws from (Scroll Boxes' bundles: decision #624): which ones come is its picks', not read.
+                    if (reward.Drawn) return null;
                     if (reward.Count is not { } countExpr || Evaluate(countExpr) is not { } count) return null;
                     if (RewardChance(possible, applies, options.RarityOdds, count) is not { } rewardChance) return null;
                     chances.Add(rewardChance);
@@ -916,7 +1011,8 @@ public sealed partial class RunReminders
         public List<DrawGroup>? Groups(Player me)
         {
             // A reward per pool a loop goes over (Kaleidoscope's: decision #619) isn't drawn as one group: what it draws from stays unread here.
-            if (RewardsUnread || _rewards.Any(reward => reward.PoolItems != null)) return null;
+            // Nor are the cards a helper draws or names on a condition (Scroll Boxes' bundles: decision #624).
+            if (RewardsUnread || _rewards.Any(reward => reward.PoolItems != null || reward.Drawn) || _onCondition.Count > 0) return null;
             var groups = new List<DrawGroup>();
             var fixedCards = _fixed.Select(type => ModelDb.AllCards.FirstOrDefault(card => card.GetType() == type)).OfType<CardModel>().ToList();
             fixedCards.AddRange(MadeFromValues().Where(card => !fixedCards.Contains(card)));
@@ -947,9 +1043,8 @@ public sealed partial class RunReminders
         private static List<CardModel> OrderForShow(IEnumerable<CardModel> cards, CardRarityOddsType odds)
         {
             var list = cards.Distinct();
-            // A reward (CreateForReward) never offers Basic or Ancient cards: uniform odds leave them out, and a rarity roll only
-            // lands on Common, Uncommon or Rare (Infested Automaton's Study listed Lost Lute).
-            if (odds != CardRarityOddsType.None) list = list.Where(card => card.Rarity != CardRarity.Basic && card.Rarity != CardRarity.Ancient);
+            // A reward (CreateForReward) offers only the cards its odds can pick (Infested Automaton's Study listed Lost Lute): decision #625.
+            if (odds != CardRarityOddsType.None) list = list.Where(card => Offered(card, odds));
             return list.OrderBy(card => card.Rarity).ThenBy(TitleOf, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
@@ -989,8 +1084,8 @@ public sealed partial class RunReminders
         {
             if (odds == CardRarityOddsType.Uniform)
             {
-                // Uniform: every card but Basic and Ancient ones, equally likely.
-                var pool = possible.Where(card => card.Rarity != CardRarity.Basic && card.Rarity != CardRarity.Ancient).ToList();
+                // Uniform: every card its filter keeps (not Basic or Ancient), equally likely.
+                var pool = possible.Where(card => Offered(card, odds)).ToList();
                 return SpireQoL.Sim.CardOdds.AtLeastOneUniform(pool.Count, pool.Count(applies), count);
             }
             if (BaseOdds(odds) is not { } baseOdds) return null;
@@ -1023,6 +1118,81 @@ public sealed partial class RunReminders
         }
 
         private static readonly MethodInfo? GetBaseOdds = AccessTools.Method(typeof(MegaCrit.Sts2.Core.Odds.CardRarityOdds), "GetBaseOdds");
+
+        /// <summary>
+        /// Whether a reward with these odds can offer the card (decision #625), as CardFactory.CreateForReward picks it: with uniform odds, by the filter
+        /// its code gives them (c.Rarity != Basic &amp;&amp; c.Rarity != Ancient, read from its lambda); with a rarity roll, by the rarities the roll can land on
+        /// (each with a base chance: CardRarityOdds.GetBaseOdds) and the ones GetNextAllowedRarity's wrapping reaches from them
+        /// (GetNextHighestRarityWithWrapping): Common, Uncommon, Rare. True where it can't be read, and for no odds.
+        /// </summary>
+        internal static bool Offered(CardModel card, CardRarityOddsType odds)
+        {
+            if (odds == CardRarityOddsType.None) return true;
+            if (odds == CardRarityOddsType.Uniform)
+            {
+                if (UniformFilter.Value is not { } filter) return true;
+                try { return ProgramEvaluator.Holds(filter.Body, ProgramBoard.Of(card), ModelProgram.Empty, new Dictionary<string, object?> { [filter.Parameter] = card }) != false; }
+                catch { return true; }
+            }
+            return RolledRarities.GetOrAdd(odds, ReadRolled) is not { } rarities || rarities.Contains(card.Rarity);
+        }
+
+        /// <summary>The filter CreateForReward gives a reward with uniform odds: the one test of a card its code makes that captures nothing (the other takes the rolled rarity).</summary>
+        private static readonly Lazy<(ProgramCondition Body, string Parameter)?> UniformFilter = new(() =>
+        {
+            try
+            {
+                var create = typeof(CardFactory).GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
+                    .Single(method => method.Name == nameof(CardFactory.CreateForReward) && method.GetParameters() is [_, { ParameterType: var blacklist }, _] && blacklist != typeof(int));
+                var lambdas = SpireQoL.Diagnostics.GameCode.Instructions(create).Where(ins => ins.opcode == OpCodes.Ldftn).Select(ins => ins.operand).OfType<MethodInfo>()
+                    .Where(lambda => lambda.DeclaringType?.Name == "<>c" && lambda.ReturnType == typeof(bool) && lambda.GetParameters() is [{ ParameterType: var type }] && type == typeof(CardModel)).Distinct().ToList();
+                if (lambdas.Count != 1) return null;
+                var lambda = lambdas[0];
+                return (ProgramReader.ReadReturned(typeof(CardFactory), lambda, RuntimeCode.Read), lambda.GetParameters()[0].Name!);
+            }
+            catch { return null; }
+        });
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<CardRarityOddsType, HashSet<CardRarity>?> RolledRarities = new();
+
+        /// <summary>The rarities a reward's roll can pick with these odds: those it can roll, and every one the game's wrapping goes on to from them.</summary>
+        private static HashSet<CardRarity>? ReadRolled(CardRarityOddsType odds)
+        {
+            try
+            {
+                var rolled = new HashSet<CardRarity>();
+                foreach (var rarity in Enum.GetValues<CardRarity>())
+                {
+                    try
+                    {
+                        if (Convert.ToDouble(GetBaseOdds!.Invoke(null, new object[] { odds, rarity })) > 0) rolled.Add(rarity);
+                    }
+                    catch { /* no odds for it */ }
+                }
+                if (rolled.Count == 0) return null;
+                var reached = new HashSet<CardRarity>();
+                foreach (var start in rolled)
+                    for (var rarity = start; rarity != CardRarity.None && reached.Add(rarity); rarity = rarity.GetNextHighestRarityWithWrapping()) { }
+                return reached;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>The cards a helper's program names on a condition that can hold for you (Scroll Boxes' Claws for the Defect), and whether it surely does.</summary>
+        private List<(CardModel Card, bool Surely)> OnConditionFor(Player me)
+        {
+            var cards = new List<(CardModel, bool)>();
+            foreach (var (type, when, owner) in _onCondition)
+            {
+                if (ModelDb.AllCards.FirstOrDefault(card => card.GetType() == type) is not { } card) continue;
+                bool? holds;
+                // Its helper's parameters: the player is you (the option is yours to take); a roll is never read.
+                try { holds = ProgramEvaluator.Holds(when, ProgramBoard.Of(HolderOf(owner) ?? new object()), ModelProgram.Empty, _you.ToDictionary(name => name, _ => (object?)me)); }
+                catch { holds = null; }
+                if (holds != false && !cards.Any(known => known.Item1 == card)) cards.Add((card, holds == true));
+            }
+            return cards;
+        }
 
         /// <summary>The game's base rarity odds (CardRarityOdds.GetBaseOdds: events roll with these, no rarity offset).</summary>
         private static (double Rare, double Uncommon)? BaseOdds(CardRarityOddsType odds)
@@ -1090,10 +1260,56 @@ public sealed partial class RunReminders
                             ? typeof(ModelDb).GetMethod(nameof(ModelDb.CardPool))!.MakeGenericMethod(poolType).Invoke(null, null) as CardPoolModel : null,
                     QueryValue { Name: "CardPool", Of: { } character } => CharacterOf(character, owner, me)?.CardPool,
                     NamedValue { Name: not "this" } or ParameterValue => OptionPool(),
+                    // A local the program reader leaves unread in a helper read for the option (Scroll Boxes' cardPool, decision #624).
+                    UnknownValue => HelperPool(owner, me),
                     _ => null,
                 };
             }
             catch { return null; }
+        }
+
+        /// <summary>
+        /// The pool a helper read for the option keeps in a local the program reader leaves unread (decision #624: Scroll Boxes' GetCardPool(player.Character)):
+        /// the one call in the helpers' code to a static method of the model's own that gives a CardPoolModel for your character (its argument your
+        /// player's Character), worked out from that method's code on the way it takes outside test mode (Deprived's pool there is a test's), with your
+        /// character. Null when there isn't exactly one, or it can't be told.
+        /// </summary>
+        private CardPoolModel? HelperPool(Type owner, Player me)
+        {
+            var calls = new List<MethodInfo>();
+            foreach (var helper in _helpers.Where(helper => helper.DeclaringType == owner))
+            {
+                List<CodeInstruction> code;
+                try { code = SpireQoL.Diagnostics.GameCode.Instructions(helper); }
+                catch { return null; }
+                var parameters = helper.GetParameters();
+                for (var index = 2; index < code.Count; index++)
+                    if (code[index].opcode == OpCodes.Call && code[index].operand is MethodInfo { IsStatic: true } called && called.DeclaringType == owner
+                        && typeof(CardPoolModel).IsAssignableFrom(called.ReturnType) && called.GetParameters() is [{ ParameterType: var characterType }] && typeof(CharacterModel).IsAssignableFrom(characterType)
+                        && code[index - 1].operand is MethodInfo { Name: "get_Character" } getter && getter.DeclaringType == typeof(Player)
+                        && code[index - 2].IsLdarg() && ArgumentOf(code[index - 2], parameters) is { } given && _you.Contains(given) && !calls.Contains(called))
+                        calls.Add(called);
+            }
+            if (calls.Count != 1) return null;
+            var pool = calls[0];
+            try
+            {
+                // Outside test mode: TestMode.IsOn doesn't hold.
+                var ways = ProgramReader.ReadReturnedWays(owner, pool, RuntimeCode.Read).Ways
+                    .Where(way => !way.When.Answered(test => TestModeBranches.TestModeWhenHolds(test) is { } onInTest ? !onInTest : null).IsNever).ToList();
+                if (ways.Count != 1) return null;
+                var parameters = new Dictionary<string, object?> { [pool.GetParameters()[0].Name!] = me.Character };
+                return ProgramEvaluator.Value(ways[0].Value, ProgramBoard.Of(HolderOf(owner) ?? new object()), ModelProgram.Empty, parameters) as CardPoolModel;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>The name of the parameter an ldarg loads (a static method's: no this).</summary>
+        private static string? ArgumentOf(CodeInstruction load, ParameterInfo[] parameters)
+        {
+            var slot = load.opcode == OpCodes.Ldarg_0 ? 0 : load.opcode == OpCodes.Ldarg_1 ? 1 : load.opcode == OpCodes.Ldarg_2 ? 2 : load.opcode == OpCodes.Ldarg_3 ? 3
+                : load.operand is ParameterInfo parameter ? parameter.Position : load.operand is int number ? number : load.operand is short shortNumber ? shortNumber : -1;
+            return slot >= 0 && slot < parameters.Length ? parameters[slot].Name : null;
         }
 
         /// <summary>

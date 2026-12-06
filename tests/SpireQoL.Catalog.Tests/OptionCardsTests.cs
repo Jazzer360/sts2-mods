@@ -1,5 +1,10 @@
 using System.Reflection;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Runs;
 using SpireQoL.Features;
 using Xunit;
 
@@ -49,7 +54,7 @@ public class OptionCardsTests
     /// </summary>
     private static readonly Dictionary<string, string> UnreadReviewed = new()
     {
-        ["ScrollBoxes"] = "its bundles are drawn from two reward options' possible cards (GetPossibleCards), not offered as rewards",
+        // None today: Scroll Boxes' bundles are read from its helper's program (decision #624).
     };
 
     [Fact]
@@ -131,6 +136,77 @@ public class OptionCardsTests
         foreach (var pool in others) Assert.Contains(candidates!, card => card.Pool == pool);
         Assert.Null(cards.Chance(me, card => card.Type == MegaCrit.Sts2.Core.Entities.Cards.CardType.Attack));
         Assert.Null(cards.Groups(me));
+    }
+
+    /// <summary>
+    /// Scroll Boxes' bundles (decision #624): AfterObtained loops over GenerateRandomBundles(Owner, rng), a static helper of its own whose program is read
+    /// for the option: each bundle's cards drawn (rng.NextItem) from the possible cards of two ForNonCombatWithUniformOdds options over your pool (its commons,
+    /// its uncommons, through Hook.ModifyCardRewardCreationOptions), and three Claws on a condition (your character is the Defect, and a 1% roll). The
+    /// cards are every card a bundle could hold for your character, Claw only for the Defect; which ones a roll picks is never read, so the odds and the
+    /// Inspect groups stay unknown (and a card no bundle can hold is a sure no).
+    /// </summary>
+    [Fact]
+    public void ScrollBoxesCardsAreItsBundlesCardsForYourCharacter()
+    {
+        var scrollBoxes = Relics()["ScrollBoxes"];
+        var uniform = "ForNonCombatWithUniformOdds";
+        Assert.Equal(new[] { (uniform, "?", ""), (uniform, "?", "") }, RewardsRead(scrollBoxes));
+        var cards = RunReminders.CardsFrom(OptionReader.Game.ReadObtained(scrollBoxes))
+            .For(target: null, ModelDb.AllRelics.First(relic => relic.GetType() == scrollBoxes), Array.Empty<object>());
+        Assert.False(cards.RewardsUnread);
+        var ironclad = OptionCardsSnapshotTests.Ironclad();
+        var candidates = cards.Candidates(ironclad);
+        Assert.NotNull(candidates);
+        var pool = ironclad.Character.CardPool.GetUnlockedCards(ironclad.UnlockState, ironclad.RunState.CardMultiplayerConstraint).ToList();
+        var bundled = pool.Where(card => card.Rarity is CardRarity.Common or CardRarity.Uncommon).ToList();
+        Assert.Equal(bundled.Select(card => card.Id).OrderBy(id => id.ToString()), candidates!.Select(card => card.Id).OrderBy(id => id.ToString()));
+        Assert.DoesNotContain(candidates!, card => card is Claw);
+        // An Attack can come, how likely isn't read; a Rare never comes.
+        Assert.Null(cards.Chance(ironclad, card => card.Type == CardType.Attack));
+        Assert.Equal((0d, 0d), cards.Chance(ironclad, card => card.Rarity == CardRarity.Rare));
+        Assert.Null(cards.Groups(ironclad));
+        // The Defect: the Claws can come too, never surely (a roll's).
+        var defect = OptionCardsSnapshotTests.Ironclad();
+        typeof(Player).GetField("<Character>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(defect, ModelDb.Character<Defect>());
+        var defectCards = cards.Candidates(defect);
+        Assert.NotNull(defectCards);
+        Assert.Contains(defectCards!, card => card is Claw);
+        Assert.DoesNotContain(defectCards!, card => card.Pool == ironclad.Character.CardPool);
+        Assert.Null(cards.Chance(defect, card => card is Claw));
+    }
+
+    /// <summary>
+    /// What a card reward can offer (decision #625), read from CardFactory.CreateForReward: with uniform odds, its filter's cards (no Basic, no Ancient); with a
+    /// rarity roll, the rarities the roll lands on and its wrapping reaches (Common, Uncommon, Rare). Card candidates keep only those (Brain Leech's Share
+    /// Knowledge, a regular reward from your pool, listed your Basic cards).
+    /// </summary>
+    [Fact]
+    public void ARewardOffersOnlyTheCardsItsOddsCanPick()
+    {
+        GameModels.EnsureLoaded();
+        CardModel OfRarity(CardRarity rarity) => ModelDb.AllCards.First(card => card.Rarity == rarity);
+        var uniform = CardRarityOddsType.Uniform;
+        var regular = CardRarityOddsType.RegularEncounter;
+        foreach (var rarity in new[] { CardRarity.Common, CardRarity.Uncommon, CardRarity.Rare })
+        {
+            Assert.True(RunReminders.OptionCards.Offered(OfRarity(rarity), uniform), rarity + " uniform");
+            Assert.True(RunReminders.OptionCards.Offered(OfRarity(rarity), regular), rarity + " regular");
+            Assert.True(RunReminders.OptionCards.Offered(OfRarity(rarity), CardRarityOddsType.BossEncounter), rarity + " boss");
+        }
+        foreach (var rarity in new[] { CardRarity.Basic, CardRarity.Ancient })
+        {
+            Assert.False(RunReminders.OptionCards.Offered(OfRarity(rarity), uniform), rarity + " uniform");
+            Assert.False(RunReminders.OptionCards.Offered(OfRarity(rarity), regular), rarity + " regular");
+        }
+        // Uniform odds keep what their filter keeps (an Event card); a roll only lands on Common, Uncommon or Rare.
+        Assert.True(RunReminders.OptionCards.Offered(OfRarity(CardRarity.Event), uniform));
+        Assert.False(RunReminders.OptionCards.Offered(OfRarity(CardRarity.Event), regular));
+        var share = Events().Single(type => type.Name == "BrainLeech");
+        var option = OptionReader.Game.Options(share).Single(each => each.Handler.Name == "ShareKnowledge");
+        var me = OptionCardsSnapshotTests.Ironclad();
+        var candidates = RunReminders.CardsFrom(OptionReader.Game.Read(option.Handler, option.Relic)).For(target: null, relic: null, Array.Empty<object>()).Candidates(me);
+        Assert.NotNull(candidates);
+        Assert.DoesNotContain(candidates!, card => card.Rarity is CardRarity.Basic or CardRarity.Ancient);
     }
 
     [Fact]

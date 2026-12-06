@@ -86,6 +86,57 @@ public class OptionShownTests
         Assert.Contains(two.Gaps, gap => gap is { WhenShown: false } && gap.Reason.StartsWith("obtains a relic the event holds", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The relic an event holds (decision #354; checked in round 135): the Museum of Torture's Take, the Relic Trader's three trades, Thermae Nonupeipe's
+    /// waters and Wongo's featured item each obtain a relic the event holds, read once the option is shown by the one relic its hover tips show that you
+    /// don't hold. Each option is built with the hover tips its event's code gives it (HoverTipFactory.FromRelic, the relic's HoverTips; the Relic Trader's
+    /// your relic's and the new one's), and read the way the game's option is as it's shown (RunReminders.Shown, with you holding the Relic Trader's own
+    /// relic): the relic's obtaining is read, with no gap left. And every relic's hover tips show one relic, itself, so it holds for any relic an event holds.
+    /// </summary>
+    [Fact]
+    public void EveryRelicAnEventHoldsIsReadOnceItsOptionIsShown()
+    {
+        GameModels.EnsureLoaded();
+        // A relic's hover tips are its own tip (its CanonicalModel the relic) and its ExtraHoverTips: none of those names a relic in its code.
+        var namesRelic = new[] { "FromRelic", "FromRelicExcludingItself", "get_HoverTips", "get_HoverTip", "get_HoverTipsExcludingRelic" };
+        foreach (var relicType in typeof(RelicModel).Assembly.GetTypes().Where(type => !type.IsAbstract && typeof(RelicModel).IsAssignableFrom(type)))
+            if (relicType.GetProperty("ExtraHoverTips", Instance | BindingFlags.DeclaredOnly)?.GetMethod is { } extra)
+                Assert.DoesNotContain(SpireQoL.Diagnostics.GameCode.Instructions(extra), ins => ins.operand is MethodInfo called && namesRelic.Contains(called.Name)
+                    && (called.DeclaringType == typeof(MegaCrit.Sts2.Core.HoverTips.HoverTipFactory) || typeof(RelicModel).IsAssignableFrom(called.DeclaringType)));
+        // Each option with the tips its event's code gives it: the relic's own tip (text isn't loaded outside the game, so only its model is set).
+        static MegaCrit.Sts2.Core.HoverTips.IHoverTip TipOf(RelicModel relic)
+        {
+            var tip = (MegaCrit.Sts2.Core.HoverTips.HoverTip)RuntimeHelpers.GetUninitializedObject(typeof(MegaCrit.Sts2.Core.HoverTips.HoverTip));
+            tip.SetCanonicalModel(relic.CanonicalInstance ?? relic);
+            return tip;
+        }
+        var me = OptionCardsSnapshotTests.Ironclad();
+        var owned = ModelDb.Relic<Anchor>().ToMutable();
+        me.AddRelicInternal(owned);
+        var given = ModelDb.Relic<OldCoin>();
+        var shownOf = typeof(RunReminders).GetMethod("Shown", BindingFlags.NonPublic | BindingFlags.Static, new[] { typeof(EventOption), typeof(MegaCrit.Sts2.Core.Entities.Players.Player) })!;
+        foreach (var (eventName, handler, tips) in new (string Event, string Handler, MegaCrit.Sts2.Core.HoverTips.IHoverTip[] Tips)[]
+                 {
+                     ("MuseumOfTorture", "TakeRelic", new[] { TipOf(given) }),
+                     ("RelicTrader", "Top", new[] { TipOf(owned), TipOf(given) }),
+                     ("RelicTrader", "Middle", new[] { TipOf(owned), TipOf(given) }),
+                     ("RelicTrader", "Bottom", new[] { TipOf(owned), TipOf(given) }),
+                     ("ThermaeNonupeipe", "DrinkWaters", new[] { TipOf(given) }),
+                     ("WelcomeToWongos", "BuyFeaturedItem", new[] { TipOf(given) }),
+                 })
+        {
+            var (method, relic) = OptionOf(eventName, handler);
+            Assert.Contains(OptionReader.Game.Read(method, relic).Gaps, gap => gap is { Reason: "obtains a relic the event holds", WhenShown: true });
+            var option = Option(method, RuntimeHelpers.GetUninitializedObject(EventNamed(eventName)));
+            option.HoverTips = tips;
+            var shown = ((ValueTuple<OptionShown, object?, RelicModel?, object[]>)shownOf.Invoke(null, new object?[] { option, me })!).Item1;
+            Assert.Equal(new[] { typeof(OldCoin) }, shown.Relics);
+            var reading = OptionReader.Game.Read(method, relic, shown);
+            Assert.DoesNotContain(reading.Gaps, gap => gap.Reason.StartsWith("obtains a relic the event holds", StringComparison.Ordinal));
+            Assert.Contains(reading.Effects, effect => effect.Kind.HasFlag(ChoiceEffect.GoldGain) && effect.Via?.EndsWith(nameof(OldCoin), StringComparison.Ordinal) == true);
+        }
+    }
+
     [Fact]
     public void ACardRewardsAlternativesAreTheOnesYourRelicsAdd()
     {
