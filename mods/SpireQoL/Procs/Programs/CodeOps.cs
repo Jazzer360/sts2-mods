@@ -40,6 +40,12 @@ public sealed record CodeMember(CodeMemberKind Kind, string DeclaringType, strin
     /// Read from what the type is, not its name, by each member reader.
     /// </summary>
     public bool OfEnumerator { get; init; }
+    /// <summary>An enumerator's MoveNext (decision #634): a foreach's test to go round again, told by its type, never by its name alone.</summary>
+    public bool IsEnumeratorMove => OfEnumerator && OwnName == "MoveNext";
+    /// <summary>An enumerator's Current (decision #634): a foreach's item for the round, told by its type, never by its name alone.</summary>
+    public bool IsEnumeratorCurrent => OfEnumerator && OwnName == "get_Current";
+    /// <summary>The method's name without the interface an explicit implementation names it by (System.Collections.IEnumerator.MoveNext: MoveNext).</summary>
+    private string OwnName => Name[(Name.LastIndexOf('.') + 1)..];
 
     /// <summary>"CreatureCmd.GainBlock".</summary>
     public string FullName => DeclaringType + "." + Name;

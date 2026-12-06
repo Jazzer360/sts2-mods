@@ -2328,7 +2328,7 @@ public static class ProgramReader
         {
             foreach (var (start, end) in _loopEnds)
             {
-                if (end >= at || at - end > 3 || Ops[end].Member is not { Name: "MoveNext" } && !(end > 0 && Ops[end - 1].Member is { Name: "MoveNext" })) continue;
+                if (end >= at || at - end > 3 || !IsForeach(end)) continue;
                 var straight = true;
                 for (var between = end + 1; between < at; between++) if (Ops[between].IsBranch || Ops[between].OpCode == OpCodes.Ret) straight = false;
                 if (!straight || LoopItems(start) is not { } items) continue;
@@ -2563,6 +2563,8 @@ public static class ProgramReader
         /// <summary>What a foreach starting at <paramref name="start"/> goes over, as a value: the collection its GetEnumerator is asked of.</summary>
         public ProgramValue? LoopItems(int start)
         {
+            // Only a foreach's: a for inside one (Darkness's passes of each orb) goes over nothing, though its outer loop's GetEnumerator is just before it.
+            if (!_loopEnds.TryGetValue(start, out var end) || !IsForeach(end)) return null;
             for (var i = start - 1; i >= 0 && i >= start - 24; i--)
             {
                 if (Ops[i].Member is not { Name: "GetEnumerator" } || !Ops[i].IsCall) continue;
@@ -2790,7 +2792,7 @@ public static class ProgramReader
                 if (of is QueryValue { Of: QueryValue { Name: "DynamicVars" } dynamicVars } value && OwnVars(dynamicVars)) return (new CardValue(_varKeyOf?.Invoke(value.Name) ?? value.Name), cursor);
             }
             // A foreach's item (enumerator.Current): each item it goes over.
-            if (member.Name == "get_Current") return (new NamedValue("each"), cursor);
+            if (member.IsEnumeratorCurrent) return (new NamedValue("each"), cursor);
             // A helper of the card's own that works out a value: what it returns.
             if (_helperOf?.Invoke(member, arguments) is { } helped) return (helped, cursor);
             var property = member.Name.StartsWith("get_", StringComparison.Ordinal);
@@ -2939,13 +2941,19 @@ public static class ProgramReader
             }
         }
 
+        /// <summary>
+        /// A foreach: a loop whose jump back at <paramref name="end"/> tests an enumerator's MoveNext (decision #634), told by the enumerator's type, so a
+        /// method of another type named MoveNext is no loop over items, and a loop inside a foreach isn't one.
+        /// </summary>
+        public bool IsForeach(int end) => end >= 1 && end <= Ops.Count && Ops[end - 1].IsCall && Ops[end - 1].Member is { IsEnumeratorMove: true };
+
         /// <summary>What a loop goes over: the enumerator it moves (a foreach) or the value its counter is held under.</summary>
         public string LoopOver(int start, int end)
         {
+            if (IsForeach(end)) return EnumeratedBefore(start) is { } items ? "each of " + items : "each item";
             for (var i = end; i > start; i--)
             {
                 var member = Ops[i].Member;
-                if (member is { Name: "MoveNext" }) return EnumeratedBefore(start) is { } items ? "each of " + items : "each item";
                 if (member is { Name: "get_IntValue" or "get_BaseValue" } && i > 0 && Ops[i - 1].Member is { } value) return value.Name.Replace("get_", "");
                 if (member is { Name: "get_Item" } && Ops[i - 1].Text is { } key) return key;
             }
@@ -3270,7 +3278,7 @@ public static class ProgramReader
             for (var i = start; i <= end; i++)
             {
                 if (Ops[i].OpCode != OpCodes.Stfld || Ops[i].Member is not { Kind: CodeMemberKind.Field } field || !field.DeclaringType.StartsWith("<>c__DisplayClass", StringComparison.Ordinal)) continue;
-                if (i < 1 || Ops[i - 1].Member is not { Name: "get_Current" } || capture != null) return null;
+                if (i < 1 || Ops[i - 1].Member is not { IsEnumeratorCurrent: true } || capture != null) return null;
                 capture = field.Name;
             }
             return capture;
