@@ -314,7 +314,7 @@ public static partial class ReadModels
                 var hookReading = reading.Hooks.FirstOrDefault(each => each.Hook == hook);
                 bool enemy, player;
                 if (hookReading is not { Translated: true } || !Enum.TryParse<HookName>(hook, out var name))
-                    (enemy, player) = (hookReading?.NotRun == null, hookReading?.NotRun == null); // a body not read acts for both
+                    (enemy, player) = NotReadActsFor(type, hook, hookReading, read, enemiesSide: true);
                 else if (reading.Spec.Of(name) is not { } program) (enemy, player) = (false, false); // read: nothing it runs there
                 else (enemy, player) = (ActsAtTheirTurnEnd(program, enemyOwner: true), ActsAtTheirTurnEnd(program, enemyOwner: false));
                 if ((enemy || player) && first == null) first = hookReading is { Read: false } ? $"{hook} ({hookReading.Gap})" : $"{hook}, its other hooks not read ({string.Join("; ", reading.Gaps.Take(1))})";
@@ -381,7 +381,7 @@ public static partial class ReadModels
                 var hookReading = reading.Hooks.FirstOrDefault(each => each.Hook == hook);
                 bool enemy, player;
                 if (hookReading is not { Translated: true } || !Enum.TryParse<HookName>(hook, out var name))
-                    (enemy, player) = (hookReading?.NotRun == null, hookReading?.NotRun == null); // a body not read acts for both
+                    (enemy, player) = NotReadActsFor(type, hook, hookReading, read, enemiesSide: false);
                 else if (reading.Spec.Of(name) is not { } program) (enemy, player) = (false, false); // read: nothing it runs there
                 else (enemy, player) = (ActsAsYourTurnStarts(program, enemyOwner: true), ActsAsYourTurnStarts(program, enemyOwner: false));
                 if ((enemy || player) && first == null)
@@ -397,6 +397,19 @@ public static partial class ReadModels
             gaps.Add(new TurnStartGap(type.Name, why) { ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = acting.Count > 0 && ForecastIgnores(type, acting, read) });
         }
         return gaps;
+    }
+
+    /// <summary>
+    /// For which owners a hook body not translated may act as a side's turn ends or starts (the enemies' when <paramref name="enemiesSide"/>, else the
+    /// players'): one never run acts for neither; any other for both, unless the tests its every step waits on (its leading guard, read even where the
+    /// rest isn't: decision #630) fail there for an owner (Chains of Binding's participants.Contains(base.Owner), which no player passes as the enemies'
+    /// side's turn ends).
+    /// </summary>
+    private static (bool Enemy, bool Player) NotReadActsFor(Type type, string hook, HookReading? hookReading, Func<MethodBase, List<CodeOp>> read, bool enemiesSide)
+    {
+        if (hookReading?.NotRun != null) return (false, false);
+        if (HookReader.Guard(type, hook, read) is not { } guard) return (true, true);
+        return (Holds(guard, enemyOwner: true, enemiesSide) != 0m, Holds(guard, enemyOwner: false, enemiesSide) != 0m);
     }
 
     /// <summary>Some step of a read turn's-start <paramref name="program"/> may run as the players' next turn starts for an owner of that side or the enemies'.</summary>

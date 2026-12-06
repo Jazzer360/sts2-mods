@@ -204,6 +204,20 @@ public class EnemyTurnEndTests
     }
 
     [Fact]
+    public void ChainsOfBindingOnYouLeavesTheirTurnEndKnown()
+    {
+        // ChainsOfBindingPower.BeforeSideTurnEnd (decision #630): `if (!participants.Contains(base.Owner)) return`, then its Bound cards cleared. The
+        // Queen puts it on the players, none of whom takes part as the enemies' side's turn ends: nothing there is unknown (before, every enemies' turn
+        // end of that fight was).
+        var state = Fight(Attacker(id: 0, hp: 40, hit: 6));
+        state.You.Powers = PowerSet.Empty.With(PowerId.ChainsOfBinding, amount: 3);
+        var after = AfterTheTurn(state);
+        Assert.Null(after.UnmodelledAtTheirTurnEnd);
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(6, after.Taken);
+    }
+
+    [Fact]
     public void ATurnsEndToldItsSideByTheSideEnding()
     {
         // The side a turn's-end hook is told (SimState.SideEnding), not the enemy turn's flag: Weak on you ticks at the enemies' side's turn end

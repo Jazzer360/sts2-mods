@@ -59,6 +59,26 @@ public class TurnEndGapTests
         Assert.True(gaps[PowerId.NoDraw.Name].ActsForAnEnemy);
     }
 
+    /// <summary>
+    /// Chains of Binding's BeforeSideTurnEnd (decision #630): `if (!participants.Contains(base.Owner)) return`, its own flag cleared, then each Bound card
+    /// of its owner's cleared (a foreach over PlayerCombatState.AllCards, its enumerator through IEnumerator&lt;T&gt;, which changes nothing: before, the
+    /// reader took its Current for a change to a collection and gave up on the body). Read: the Bound cleared waits on its owner taking part, which the
+    /// Queen's players never do as the enemies' side's turn ends, so the state after that turn's end is known with it on them.
+    /// </summary>
+    [Fact]
+    public void ChainsOfBindingClearsBoundOnlyAsItsOwnersTurnEnds()
+    {
+        var reading = HookReader.Read(typeof(MegaCrit.Sts2.Core.Models.Powers.ChainsOfBindingPower), RuntimeCode.Read);
+        Assert.True(reading.Hooks.Single(hook => hook.Hook == nameof(HookName.BeforeSideTurnEnd)).Translated);
+        var program = reading.Spec.Of(HookName.BeforeSideTurnEnd)!;
+        var clear = Assert.Single(program.Steps.OfType<ClearAfflictionsStep>());
+        Assert.Equal(SimAffliction.Bound, clear.Affliction);
+        Assert.Contains("TakesPart", clear.When!.ToString(), StringComparison.Ordinal);
+        var gaps = ReadModels.TurnEndGaps(CoverageLedger.ModelTypes(), RuntimeCode.Read).ToDictionary(gap => gap.Name, StringComparer.Ordinal);
+        Assert.False(gaps[PowerId.ChainsOfBinding.Name].ActsForAPlayer);
+        Assert.True(gaps[PowerId.ChainsOfBinding.Name].ActsForAnEnemy); // its other hooks aren't read: an enemy's, taking part, would act unfollowed
+    }
+
     [Fact]
     public void TheSimulatorTestsGapsAreTheInstalledGamesCode()
     {

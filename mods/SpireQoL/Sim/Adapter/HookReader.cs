@@ -368,6 +368,17 @@ public static class HookReader
         || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyPowerAmountGivenAdditive or HookName.ModifyPowerAmountGivenMultiplicative);
 
     /// <summary>
+    /// The tests every step of <paramref name="type"/>'s <paramref name="hook"/> waits on, read even where the rest of its body isn't (decision #630:
+    /// Translation.Guard); null where there are none, or the class doesn't run that hook.
+    /// </summary>
+    public static HookValue? Guard(Type type, string hook, Func<MethodBase, List<CodeOp>> read)
+    {
+        if (RunHooks(type).FirstOrDefault(method => method.Name == hook) is not { } method) return null;
+        var kind = Derives(type, "RelicModel") ? ModelKind.Relic : ModelKind.Power;
+        return new Translation(type, kind, read).Guard(method);
+    }
+
+    /// <summary>
     /// A model of a kind the engine runs no read program for (an enchantment, an affliction, a potion, an orb: decision #195's last kinds): each of
     /// its hook bodies read as far as the reader goes, to its first gap, or, read whole, the engine running no read effect of its kind
     /// (ReaderCapability.EffectNotRun). For the measurement (HookGapTests): nothing runs these readings.
@@ -1766,6 +1777,52 @@ public static class HookReader
         }
 
         /// <summary>
+        /// The tests every step of a hook body waits on (decision #630), read even where the rest of the body isn't: a leading guard that returns early
+        /// (Chains of Binding's `if (!participants.Contains(base.Owner)) return`), or an if around the whole body (Coolant's). Where it fails, the body
+        /// does nothing. Every step the program reads carries it, unread ones (UnknownStep) included, so nothing of the body runs on its other way; a
+        /// body whose code changes something no step shows (OwnData) has no place for that change, and so no guard. Null where no test is shared by
+        /// every step, or where none of the shared ones translates.
+        /// </summary>
+        public HookValue? Guard(MethodInfo hook)
+        {
+            _hook = hook.Name;
+            try
+            {
+                var program = hook.DeclaringType == _type ? ProgramReader.Read(_type, _read, hook.Name) : ProgramReader.ReadMethod(_type, hook, _read);
+                if (program.Steps.Count == 0) return null;
+                _stores = program.All().OfType<StoreStep>().ToList();
+                _body = program;
+                if (OwnData(hook, program) != null) return null;
+                // The tests on every way to every step (the steps of a loop are relative to it: its own step carries the body's way in).
+                List<ConditionLiteral>? shared = null;
+                foreach (var step in program.Steps)
+                {
+                    if (step.Condition is not { IsAlways: false, IsNever: false } condition) return null;
+                    foreach (var term in condition.Terms)
+                    {
+                        shared = shared == null ? term.ToList() : shared.Where(term.Contains).ToList();
+                        if (shared.Count == 0) return null;
+                    }
+                }
+                HookValue? guard = null;
+                foreach (var literal in shared!)
+                {
+                    HookValue test;
+                    try { test = Test(literal.Test); }
+                    catch (Gap) { continue; } // a test it can't read: the guard is the others, which every step waits on too
+                    if (test is not HookConstant) test = new HookTest(literal.At, test);
+                    var holds = literal.Holds ? test : Not(test);
+                    guard = guard == null ? holds : new HookMath(HookOperation.And, guard, holds);
+                }
+                return guard == null ? null : Simplified(guard);
+            }
+            catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
         /// The commands of a hook that runs as the players' next turn starts (AfterEnergyReset, AfterPlayerTurnStart...): never run (past a simulation's
         /// horizon), read for what it pays out and on what (ModelSpec.Payouts, decision #239). Null where the reader stops.
         /// </summary>
@@ -1844,8 +1901,9 @@ public static class HookReader
                     return new GapOf(nested.Contains(cleared.DeclaringType) ? ReaderCapability.OwnData : SetOn(cleared.DeclaringType, call: false), $"gap: clears {cleared.DeclaringType}.{cleared.Name} where the reader reads no store");
                 if (instruction.IsCall && instruction.Member is { Kind: CodeMemberKind.Method, HasThis: true } call && usesData && call.Namespace.StartsWith("System.Collections", StringComparison.Ordinal)
                     && !CollectionQueries.Contains(call.Name) && !stepsAt.Contains(instruction.Offset)
-                    // Going over a list (a foreach's enumerator: Calamity's made cards) changes nothing.
-                    && call.DeclaringType != "Enumerator"
+                    // Going over a list (a foreach's enumerator: Calamity's made cards, or a sequence's through its interfaces: Chains of Binding's
+                    // cards, IEnumerator<T>.Current and IEnumerator.MoveNext) changes nothing.
+                    && call.DeclaringType is not ("Enumerator" or "IEnumerator`1" or "IEnumerator")
                     && !(call.Name == "Remove" && call.ParameterCount == 2 && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop))
                     return new GapOf(ReaderCapability.OwnData, $"gap: changes a collection ({call.FullName}) where the reader reads no step");
                 if (instruction.IsCall && !stepsAt.Contains(instruction.Offset) && !(instruction.Member is { } acted && actionsAt.Contains((instruction.Offset, acted.FullName)))

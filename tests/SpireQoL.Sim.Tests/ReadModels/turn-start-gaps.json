@@ -2,7 +2,6 @@
   {
     "Name": "AggressionPower",
     "Why": "AggressionPower acts as your turn starts and isn\u0027t simulated there: BeforeSideTurnStart (gap: a loop)",
-    "ActsForAnEnemy": true,
     "ActsForAPlayer": true,
     "ForecastIgnores": true
   },
@@ -15,20 +14,17 @@
   {
     "Name": "CoolantPower",
     "Why": "CoolantPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: the value Count(GroupBy(this.Owner.Player.PlayerCombatState.OrbQueue.Orbs, orb =\u003E orb.Id)))",
-    "ActsForAnEnemy": true,
     "ActsForAPlayer": true,
     "ForecastIgnores": true
   },
   {
     "Name": "CountdownPower",
     "Why": "CountdownPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: DoomPower on this.Owner.Player.RunState.Rng.CombatTargets.NextItem\u003CCreature\u003E(this.CombatState.HittableEnemies))",
-    "ActsForAnEnemy": true,
     "ActsForAPlayer": true
   },
   {
     "Name": "FurnacePower",
     "Why": "FurnacePower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: ForgeCmd.Forge isn\u0027t translated)",
-    "ActsForAnEnemy": true,
     "ActsForAPlayer": true,
     "ForecastIgnores": true
   },

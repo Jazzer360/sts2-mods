@@ -1,9 +1,8 @@
 [
   {
     "Name": "ChainsOfBindingPower",
-    "Why": "ChainsOfBindingPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: BeforeSideTurnEnd (gap: changes a collection (IEnumerator\u00601.get_Current) where the reader reads no step)",
+    "Why": "ChainsOfBindingPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: BeforeSideTurnEnd, its other hooks not read (AfterCardDrawn: gap: CardCmd.AfflictAndPreview\u003CBound\u003E isn\u0027t translated)",
     "ActsForAnEnemy": true,
-    "ActsForAPlayer": true,
     "ForecastIgnores": true
   },
   {

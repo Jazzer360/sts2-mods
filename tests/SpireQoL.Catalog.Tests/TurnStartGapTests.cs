@@ -70,6 +70,28 @@ public class TurnStartGapTests
         Assert.False(gaps.ContainsKey(PowerId.Mayhem.Name));
     }
 
+    /// <summary>
+    /// A hook's leading guard is read where the rest of its body isn't (decision #630): Aggression's BeforeSideTurnStart returns unless its owner takes
+    /// part (`if (!participants.Contains(base.Owner)) return`), then goes over its owner's discard pile (a loop the reader stops at). Every step waits on
+    /// the guard, so as the players' turn starts it acts only for a player. Rampart's guard is the side (`side != CombatSide.Player`, or an extra turn),
+    /// which holds there for any owner.
+    /// </summary>
+    [Fact]
+    public void ALeadingGuardIsReadWhereTheRestOfTheBodyIsnt()
+    {
+        var aggression = typeof(MegaCrit.Sts2.Core.Models.Powers.AggressionPower);
+        Assert.False(HookReader.Read(aggression, RuntimeCode.Read).Hooks.Single(hook => hook.Hook == nameof(HookName.BeforeSideTurnStart)).Read);
+        var guard = HookReader.Guard(aggression, nameof(HookName.BeforeSideTurnStart), RuntimeCode.Read);
+        Assert.Contains("TakesPart", guard!.ToString(), StringComparison.Ordinal);
+        var gaps = ReadModels.TurnStartGaps(CoverageLedger.ModelTypes(), RuntimeCode.Read).ToDictionary(gap => gap.Name, StringComparer.Ordinal);
+        Assert.True(gaps[PowerId.Aggression.Name].ActsForAPlayer);
+        Assert.False(gaps[PowerId.Aggression.Name].ActsForAnEnemy);
+        Assert.True(gaps[PowerId.Rampart.Name].ActsForAPlayer);
+        Assert.True(gaps[PowerId.Rampart.Name].ActsForAnEnemy);
+        // Coolant's whole body is inside its if: the same guard.
+        Assert.False(gaps[PowerId.Coolant.Name].ActsForAnEnemy);
+    }
+
     [Fact]
     public void TheSimulatorTestsGapsAreTheInstalledGamesCode()
     {

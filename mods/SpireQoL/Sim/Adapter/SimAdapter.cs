@@ -1094,7 +1094,7 @@ public static partial class SimAdapter
     internal static readonly IReadOnlyDictionary<string, string> DrawReactions = new Dictionary<string, string>
     {
         [nameof(HellraiserPower)] = "a Strike (the profile's Strike, with Hellraiser): its auto-play isn't simulated; later auto-plays aren't predicted",
-        [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live; nothing at end of turn)",
+        [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live); its BeforeSideTurnEnd clears Bound as its owner's turn ends, read from its code (nothing as the enemies' turn ends)",
         [nameof(ConfusedPower)] = "a random cost, 0 to 3, on each card its owner draws (RandomDrawnCosts: a branch per cost where it's read, SimEngine.RandomDrawnCost)",
         [nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither)] = "a random cost, 0 to 3, on the card it enchants as it's drawn into your hand (RandomDrawnCosts: its profile's CostRolledWhenDrawn)",
         ["MockRemoveDrawnCardsFromCombatPower"] = "the game's test mock: never in a real fight",
