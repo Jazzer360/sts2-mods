@@ -1818,8 +1818,8 @@ public static partial class SimEngine
         var hit = new DamageEvent(dealer, pet, props, card, lost, Blocked: 0, Unblocked: lost, Killed: killed);
         foreach (var (model, owner) in Listeners(state)) model.AfterDamageGiven(state, owner, hit);
         if (!killed) foreach (var (model, owner) in Listeners(state)) model.AfterDamageReceived(state, owner, hit);
-        // Then its death (CreatureCmd.Kill after the results loop).
-        else PetDied(state, pet);
+        // Then its death (CreatureCmd.Kill after the results loop): AfterDeath told it, then whether it stays.
+        else PetDeath(state, pet);
     }
 
     /// <summary>Blockable damage to a player from no one (a card's damage to you: SimPlay.DamageToYou), Unpowered.</summary>
@@ -1875,7 +1875,7 @@ public static partial class SimEngine
         while (state.Player(player) is { HeldBackDeathsToTell: > 0 })
         {
             state.MutablePlayer(player).HeldBackDeathsToTell--;
-            TellPlayerDeath(state, player, removalPrevented: true);
+            TellDeath(state, player, removalPrevented: true);
         }
         var saved = state.MutablePlayer(player);
         var heal = saved.HeldBackHeal;
@@ -1909,14 +1909,14 @@ public static partial class SimEngine
     /// CreatureCmd.Kill of each creature of a list in turn (DoomPower.DoomKill: the doomed it worked out first), each not dead yet: an enemy dies and
     /// its death's hooks run before the next is killed (CreatureCmd.Kill runs Hook.AfterDeath as it dies: AllyDeaths, a main enemy's Minions with
     /// it), so they run before the kill tells its list (Hook.AfterDiedToDoom, after DoomKill's foreach); a player loses all their HP unless something
-    /// holds the death back (KillPlayer). A pet killed so isn't followed: unknown. A projection follows no one's death (decision #308).
+    /// holds the death back (KillPlayer); a living pet dies as any pet's death goes (KillPet). A projection follows no one's death (decision #308).
     /// </summary>
-    internal static void KillEach(SimState state, IReadOnlyList<int> creatures, string killer)
+    internal static void KillEach(SimState state, IReadOnlyList<int> creatures)
     {
         if (state.Forecasting) return;
         foreach (var creature in creatures)
         {
-            if (Who.IsPet(creature)) { if (PetHp(state, creature) > 0) state.Unmodelled ??= $"{killer} kills a pet, which isn't followed"; }
+            if (Who.IsPet(creature)) KillPet(state, creature);
             else if (Who.IsPlayer(creature)) KillPlayer(state, creature, forced: false);
             else if (state.Enemy(creature) is { Alive: true } enemy)
             {
@@ -1947,9 +1947,27 @@ public static partial class SimEngine
             if (doomed) killed.Add(enemy.Id);
         }
         if (killed.Count == 0 || state.Forecasting) return new[] { state };
-        KillEach(state, killed, kill.Power.Name);
+        KillEach(state, killed);
         if (kill.TellsDiedToDoom) TellDiedToDoom(state, killed);
         return DrainPending(state);
+    }
+
+    /// <summary>PowerModel.ShouldOwnerDeathTriggerFatal, as a power class's own question (ModelSpec.Tests) where it declares an answer (decision #622).</summary>
+    internal const string FatalQuestion = "ShouldOwnerDeathTriggerFatal";
+
+    /// <summary>
+    /// Whether an enemy's death sets off Fatal (its every power answering ShouldOwnerDeathTriggerFatal true: Book Repair Knife's count, The Hunt's and
+    /// Feed's test), as the asker runs (decision #622): the adapter's answer where each power's is a constant (SimEnemy.DeathSetsOffFatal: PowerModel's true,
+    /// Minion's false); otherwise each power on it now asked its own answer, read from its code (Reattach's AreAllOtherSegmentsDead: every other segment
+    /// dead, as the state stands), the rest answering PowerModel's true. Null where no power on it answers it (unknown: its code wasn't read).
+    /// </summary>
+    internal static bool? DeathSetsOffFatal(SimState state, SimEnemy enemy)
+    {
+        if (enemy.DeathSetsOffFatal is { } fatal) return fatal;
+        bool? answer = null;
+        foreach (var entry in enemy.Powers.Items)
+            if ((SimModels.Get(entry.Name.Name) as ReadModel)?.Answers(FatalQuestion, state, enemy.Id) is { } asked) answer = (answer ?? true) && asked;
+        return answer;
     }
 
     /// <summary>
@@ -2729,7 +2747,7 @@ public static partial class SimEngine
         HeldBackDeaths(state, player);
         if (state.Player(player) is not { Died: true, DeathTold: false }) return;
         state.MutablePlayer(player).DeathTold = true;
-        TellPlayerDeath(state, player, removalPrevented: false);
+        TellDeath(state, player, removalPrevented: false);
         if (AnyPlayerAlive(state)) PutOut(state, player);
     }
 
@@ -2768,13 +2786,13 @@ public static partial class SimEngine
         return false;
     }
 
-    /// <summary>Hook.AfterDeath of a player, every listener in the game's order on the state given.</summary>
-    private static void TellPlayerDeath(SimState state, int player, bool removalPrevented)
+    /// <summary>Hook.AfterDeath of a player or a pet, every listener in the game's order on the state given (a pet's own powers too: they go after it).</summary>
+    private static void TellDeath(SimState state, int creature, bool removalPrevented)
     {
         foreach (var (model, owner) in Listeners(state).ToArray())
         {
             if (!model.Overrides(nameof(SimModel.AfterDeath)) || !StillListening(state, owner)) continue;
-            model.AfterDeath(state, owner, player, removalPrevented);
+            model.AfterDeath(state, owner, creature, removalPrevented);
         }
     }
 
@@ -3344,7 +3362,7 @@ public static partial class SimEngine
                         // HP, deaths, escapes and powers taken away, read from its code (decision #417).
                         case MoveHealAction moveHealAction: foreach (var healed in moveHealAction.To) Heal(state, healed, moveHealAction.Amount); break;
                         case MoveSetHpAction moveSetHpAction: MoveSetHp(state, moveSetHpAction); break;
-                        case MoveKillAction moveKillAction: KillEach(state, moveKillAction.To, enemy.Name); break;
+                        case MoveKillAction moveKillAction: KillEach(state, moveKillAction.To); break;
                         case MoveEscapeAction moveEscapeAction: Escape(state, moveEscapeAction.To); break;
                         case MoveRemovePowerAction moveRemovePowerAction: foreach (var holder in moveRemovePowerAction.To) RemovePower(state, holder, moveRemovePowerAction.Power); break;
                         // Every power but the classes its filter keeps (decision #423: Tough Egg's hatch), as they are now.

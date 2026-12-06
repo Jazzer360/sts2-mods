@@ -137,6 +137,23 @@ public class CardHookUnknownTests
     }
 
     [Fact]
+    public void MelancholysCostIsUnknownAfterAPetsDeath()
+    {
+        // Its AfterDeath (any creature's death not held back) hears a pet's too: CreatureCmd.Kill runs Hook.AfterDeath for every creature it kills,
+        // Osty killed by a card (Sacrifice's KillOstyAction) as much as an enemy (decision #621). Before, a pet's death told no one.
+        var board = Board(CardId.Melancholy);
+        board.You.WithOsty(hp: 10);
+        board.You.OstyMaxHp = 10;
+        var kill = new SimPlay { Name = "Sacrifice", HandCard = 7, HandDelta = 0, Body = { new KillOstyAction() } };
+        var killed = Assert.Single(Played(board, kill));
+        Assert.Equal(0, killed.You.OstyHp);
+        Assert.Contains("Melancholy's AfterDeath isn't followed", killed.CostsUnknown);
+        var without = Board(card: null);
+        without.You.WithOsty(hp: 10);
+        Assert.Null(Assert.Single(Played(without, kill)).CostsUnknown);
+    }
+
+    [Fact]
     public void BansheesCrysCostIsUnknownOnlyAfterItsOwnersEtherealCard()
     {
         // AfterCardPlayed: AddThisCombat(-Energy) if cardPlay.Card.Owner == base.Owner and its Keywords hold Ethereal (decision #524).

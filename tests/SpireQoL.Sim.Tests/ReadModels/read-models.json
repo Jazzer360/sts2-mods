@@ -36063,7 +36063,13 @@
         }
       }
     ],
-    "HelpsOwner": false
+    "HelpsOwner": false,
+    "Tests": {
+      "ShouldOwnerDeathTriggerFatal": {
+        "$kind": "HookConstant",
+        "Value": 0
+      }
+    }
   },
   {
     "Name": "MonarchsGazePower",
@@ -51598,6 +51604,76 @@
     ],
     "Tests": {
       "AreAllOtherSegmentsDead": {
+        "$kind": "HookMath",
+        "Operation": "Equal",
+        "Left": {
+          "$kind": "HookCount",
+          "Over": "Teammates",
+          "Where": {
+            "$kind": "HookMath",
+            "Operation": "And",
+            "Left": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "Except",
+                "Test": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Each",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003C\u003Ec.\u003CGetOtherSegments\u003Eb__18_0:0006",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureHasPower",
+                  "Of": "ReattachPower",
+                  "Creature": {
+                    "Who": "Each",
+                    "PetOwner": false
+                  }
+                }
+              }
+            },
+            "Right": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "\u003C\u003Ec.\u003CAreAllOtherSegmentsDead\u003Eb__19_0:0006",
+                "Test": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureAlive",
+                    "Creature": {
+                      "Who": "Each",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Right": {
+          "$kind": "HookConstant",
+          "Value": 0
+        }
+      },
+      "ShouldOwnerDeathTriggerFatal": {
         "$kind": "HookMath",
         "Operation": "Equal",
         "Left": {

@@ -80,9 +80,10 @@ public static partial class SimEngine
             case TargetIntendsToAttackCondition:
                 return state.Enemy(target) is { Alive: true, IntendsToAttack: true, Stunned: false };
             case TargetDeathSetsOffFatalCondition:
-                // Every power on it answers ShouldOwnerDeathTriggerFatal true, as the adapter read its powers' code; one that can't say makes it unknown.
+                // Every power on it answers ShouldOwnerDeathTriggerFatal true, read from its powers' code (DeathSetsOffFatal: asked as the test runs where one
+                // isn't a constant, decision #622); one that can't say makes it unknown.
                 if (state.Enemy(target) is not { } fated) return false;
-                if (fated.DeathSetsOffFatal is { } fatal) return fatal;
+                if (DeathSetsOffFatal(state, fated) is { } fatal) return fatal;
                 state.Unmodelled ??= $"whether {fated.Name}'s death sets off Fatal, which its powers' code doesn't say as the fight stands";
                 return null;
             case KnownCondition known:

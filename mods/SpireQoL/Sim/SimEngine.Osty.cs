@@ -12,9 +12,41 @@ public static partial class SimEngine
         var lost = OstyDrops(state, player, amount);
         if (lost <= 0) return 0;
         TellHpChanged(state, Who.OstyOf(player), -lost);
-        OstyDeath(state, player);
+        OstyDeath(state, player, died: state.Player(player)!.OstyHp <= 0);
         AllyDeaths(state);
         return lost;
+    }
+
+    /// <summary>
+    /// CreatureCmd.Kill of a living pet (Doom's kill of a doomed Osty or Wuppy: decision #621), as the game runs it for a creature that isn't a player:
+    /// all its HP lost (Creature.LoseHpInternal), Hook.AfterCurrentHpChanged told it, then its death (no death prevention answers for a pet: Fairy in a
+    /// Bottle's and Lizard Tail's ShouldDie hold back their owner's alone), Hook.AfterDeath told and whether it stays (PetDeath), then the deaths it
+    /// brought. A projection follows no one's HP (decision #308).
+    /// </summary>
+    internal static void KillPet(SimState state, int pet)
+    {
+        var hp = PetHp(state, pet);
+        if (hp <= 0 || state.Forecasting) return;
+        var player = Who.PetOwnerOf(pet);
+        if (Who.PetKindOf(pet) == PetKind.Osty)
+        {
+            OstyLoses(state, player, hp);
+            return;
+        }
+        state.MutablePlayer(player).WuppyHp = 0;
+        TellHpChanged(state, pet, -hp);
+        PetDeath(state, pet);
+        AllyDeaths(state);
+    }
+
+    /// <summary>
+    /// A pet's death (CreatureCmd.Kill once its HP is 0, a pet's death never held back): Hook.AfterDeath told it (every listener, its own powers too,
+    /// which go after it: decision #621), then whether it stays and the powers it keeps (PetDied). A projection follows no one's death (decision #308).
+    /// </summary>
+    private static void PetDeath(SimState state, int pet)
+    {
+        if (!state.Forecasting) TellDeath(state, pet, removalPrevented: false);
+        PetDied(state, pet);
     }
 
     /// <summary>A player's Osty's HP goes down by up to <paramref name="amount"/> (Creature.LoseHpInternal), nothing told yet. Returns the HP he lost.</summary>
@@ -46,14 +78,18 @@ public static partial class SimEngine
             foreach (var (model, o) in Listeners(state)) model.AfterDamageGiven(state, o, hit);
             if (!killed) foreach (var (model, o) in Listeners(state)) model.AfterDamageReceived(state, o, hit);
         }
-        OstyDeath(state, player);
+        OstyDeath(state, player, died: killed);
         AllyDeaths(state);
     }
 
-    /// <summary>His death once a damage killed him (CreatureCmd.Kill after the results loop): SimEngine.PetDied, when his HP is 0 and he has powers.</summary>
-    private static void OstyDeath(SimState state, int player)
+    /// <summary>
+    /// His death once a damage or a kill took his last HP (<paramref name="died"/>: CreatureCmd.Kill after the results loop): PetDeath, Hook.AfterDeath
+    /// told it then SimEngine.PetDied. Otherwise PetDied when his HP is 0 and he has powers.
+    /// </summary>
+    private static void OstyDeath(SimState state, int player, bool died)
     {
-        if (state.Player(player) is { OstyHp: <= 0 } owner && (owner.OstyPowers.Count > 0 || owner.OstyShields)) PetDied(state, Who.OstyOf(player));
+        if (died && state.Player(player) is { OstyHp: <= 0 }) PetDeath(state, Who.OstyOf(player));
+        else if (state.Player(player) is { OstyHp: <= 0 } owner && (owner.OstyPowers.Count > 0 || owner.OstyShields)) PetDied(state, Who.OstyOf(player));
     }
 
     /// <summary>A player's Osty's DamageReceivedEntry (CombatHistory.DamageReceived of his result: its receiver Osty, the HP he lost, whether block took it all).</summary>

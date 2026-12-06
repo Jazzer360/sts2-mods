@@ -3202,7 +3202,7 @@ public sealed class ReadModel : SimModel
                     var killed = Filtered(in args, over, where);
                     if (killed.Count == 0) return One(state);
                     if (fires) state.LogFired(Name, amount: 0, args.Owner);
-                    SimEngine.KillEach(state, killed, Name);
+                    SimEngine.KillEach(state, killed);
                     if (tellsDoom) SimEngine.TellDiedToDoom(state, killed);
                     return One(state);
                 };
@@ -3904,12 +3904,12 @@ public sealed class ReadModel : SimModel
             case HookFact.CreatureDeathSetsOffFatal:
             {
                 // A player's death sets off no Fatal a model counts here (Book Repair Knife counts enemies alone); an enemy's is its powers' answer, read
-                // by the adapter (SimEnemy.DeathSetsOffFatal), unknown where one couldn't be.
+                // by the adapter or, where one isn't a constant, asked of it now (SimEngine.DeathSetsOffFatal: decision #622), unknown where one couldn't be.
                 var creature = CreatureNamed(fact);
                 return (in HookArgs args) =>
                 {
                     if (args.State.Enemy(CreatureOf(in args, creature)) is not { } enemy) return 1m;
-                    if (enemy.DeathSetsOffFatal is { } fatal) return fatal ? 1m : 0m;
+                    if (SimEngine.DeathSetsOffFatal(args.State, enemy) is { } fatal) return fatal ? 1m : 0m;
                     args.State.Unmodelled ??= $"{Name} asks whether {enemy.Name}'s death sets off Fatal, which its powers' code doesn't say as the fight stands";
                     return 1m;
                 };

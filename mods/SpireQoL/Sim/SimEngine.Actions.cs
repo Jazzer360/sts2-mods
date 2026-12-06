@@ -2165,7 +2165,7 @@ public static partial class SimEngine
             var change = enemy.Hp - before;
             TellHpChanged(state, id, change);
             if (!rolled && state.Enemy(id)!.HpRolled) state.MutableEnemy(id)!.HpRolled = false;
-            if (state.Enemy(id)!.Hp <= 0) KillEach(state, new[] { id }, enemy.Name);
+            if (state.Enemy(id)!.Hp <= 0) KillEach(state, new[] { id });
         }
     }
 

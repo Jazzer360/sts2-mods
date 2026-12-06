@@ -1464,8 +1464,20 @@ public static class HookReader
                 try { read[method.Name] = Pruned(TestWays(ProgramReader.ReadReturnedWays(_type, method, _read))); }
                 catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException) { }
             }
+            // Whether its owner's death sets off Fatal, where its class answers it (decision #622: Reattach's AreAllOtherSegmentsDead, Minion's false): asked
+            // of each power on a dying enemy as the asker runs (SimEngine.DeathSetsOffFatal) where the adapter found an answer that isn't a constant; one
+            // that doesn't read is unknown where it's asked, never the default.
+            if (_type.GetMethod(FatalQuestion, BindingFlags.Instance | BindingFlags.Public, Type.EmptyTypes) is { } fatal && fatal.DeclaringType == _type)
+            {
+                _hook = fatal.Name;
+                try { read[fatal.Name] = Pruned(TestWays(ProgramReader.ReadReturnedWays(_type, fatal, _read))); }
+                catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException) { read[fatal.Name] = new HookUnknown($"{_type.Name}.{fatal.Name} isn't read from its code"); }
+            }
             return read.Count > 0 ? read : null;
         }
+
+        /// <summary>PowerModel.ShouldOwnerDeathTriggerFatal: a power class's own answer, read into its questions where it declares one.</summary>
+        private const string FatalQuestion = SimEngine.FatalQuestion;
 
         /// <summary>
         /// Its own whole numbers another class's code asks of it (ModelSpec.Numbers, decision #562: PoisonPower.CalculateTotalDamageNextTurn), each the value
@@ -1607,10 +1619,10 @@ public static class HookReader
                     // which a projection runs (decision #306).
                     return OnlyAsThePlayersTurnStarts(hook, Enum.Parse<HookName>(hook.Name), when: new HookFactValue(HookFact.TakesPart));
                 }
-                // Whether its owner's death sets off Fatal (decision #431): asked of every power on a dying creature by the adapter (SimAdapter.DeathSetsOffFatal, a
-                // constant answer, else unknown), which the simulation reads there (SimEnemy.DeathSetsOffFatal).
+                // Whether its owner's death sets off Fatal (decisions #431, #622): asked of every power on a dying creature by the adapter (SimAdapter.DeathSetsOffFatal, a
+                // constant answer), else of the power's own question as the asker runs (OwnQuestions, SimEngine.DeathSetsOffFatal).
                 if (hook.Name == "ShouldOwnerDeathTriggerFatal")
-                    return (null, null, "read by the adapter for the creature it's on (SimAdapter.DeathSetsOffFatal: a constant answer, else unknown), which Fatal's test asks (SimEnemy.DeathSetsOffFatal)");
+                    return (null, null, "read by the adapter for the creature it's on (SimAdapter.DeathSetsOffFatal: a constant answer), else read as its own question and asked as Fatal's test runs (SimEngine.DeathSetsOffFatal)");
                 if (!Enum.TryParse<HookName>(hook.Name, out var name)) return (null, new GapOf(ReaderCapabilities.OfHook(hook.Name), $"gap: the simulator runs no read model's {hook.Name}"), null);
                 // A creature-valued Modify hook (a damage's redirect: Wuppy's Loyalty, Die For You): the creature of the first way that holds.
                 if (name is HookName.ModifyPreBlockDamageTarget or HookName.ModifyUnblockedDamageTarget)

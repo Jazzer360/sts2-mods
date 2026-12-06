@@ -23,6 +23,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Event Reminders: Kaleidoscope's cards are read from its code (every card a reward from another character's pool can offer), so a card relic's icon on its option shows only when one of those cards is one it acts on, where every icon showed before.
 
 #### Fixed
+- Predictions: a doomed Osty or Wuppy that Doom's kill takes as your side's turn ends (a teammate's Doom) dies as the game kills a pet, where it was `?`; a pet's death (a kill's or a damage's) is told to what reacts to any death (Melancholy's cost).
+- Predictions: Book Repair Knife's heal for a Decimillipede segment Doom kills, and The Hunt's, Feed's and Hand of Greed's reward for killing one, ask Reattach's own code whether every other segment is dead, where they were `?`.
 - Intent Forecast: The Insatiable's Liquify is followed into the later turns, its Sandpit aimed at each player counting down there; a move step the forecast can't read whose power its later turns would follow leaves the turns after it at `?`, where they were shown without it.
 - Intent Forecast check: the damage it shows for an enemy's move as it lands is checked against what that attack dealt a turn later, where your turn didn't change it.
 - Intent Forecast check: that damage as it lands is checked too where Osty or Wuppy took part of the hit (on the beta branch, from the share each took), and on the main branch in a fight where only an enemy's own power (Hardened Shell) or a relic of yours that acts on the hits you deal (The Boot) changes the HP a hit takes.

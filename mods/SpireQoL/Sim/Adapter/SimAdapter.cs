@@ -79,7 +79,8 @@ public static partial class SimAdapter
     /// <summary>
     /// Whether a creature's death sets off Fatal (every power on it answers PowerModel.ShouldOwnerDeathTriggerFatal true: Book Repair Knife's count of
     /// the Doom kills), read from each power's class: one that doesn't override it answers true (PowerModel's own); one whose override returns a
-    /// constant (Minion's false), that; any other (Reattach's: whether its other segments are dead, which can change before it dies) null, unknown.
+    /// constant (Minion's false), that; any other (Reattach's: whether its other segments are dead, which can change before it dies) null, which the
+    /// simulation asks of each power on it as its asker runs, from the power's code (SimEngine.DeathSetsOffFatal: decision #622).
     /// </summary>
     private static bool? DeathSetsOffFatal(Creature creature)
     {

@@ -147,6 +147,82 @@ public class DoomTests
         Assert.False(after.Enemy(id: 0)!.Alive);
     }
 
+    /// <summary>You at 60 HP and a doomed teammate (4 HP, 10 Doom) whose Doom is the first doomed of the players' side, with an enemy that doesn't attack.</summary>
+    private static SimState WithDoomedTeammate()
+    {
+        var state = Fight(new SimEnemy { Id = 0, Name = "E0", Hp = 40 });
+        state.Teammates.Add(new SimPlayer { Hp = 4, MaxHp = 60, HandCount = 0 });
+        state.Teammates[0].Powers = state.Teammates[0].Powers.With(PowerId.Doom, amount: 10);
+        return state;
+    }
+
+    [Fact]
+    public void ADoomKillTakesADoomedOsty()
+    {
+        // DoomPower.AfterSideTurnEnd as the players' side ends: the teammate's Doom (a participant, doomed, the first doomed of CombatState.Allies) kills
+        // each doomed creature of that side (GetDoomedCreatures(Allies): the players, then the pets), your Osty too (5 HP under 9 Doom). A pet isn't a
+        // participant, so his own Doom never acts; he dies as CreatureCmd.Kill takes a pet (decision #621): his HP lost, his death, Die For You keeping
+        // him in the fight. Before, the kill of a pet was unknown.
+        var state = WithDoomedTeammate();
+        state.You.WithOsty(hp: 5);
+        state.You.OstyMaxHp = 5;
+        state.You.OstyPowers = state.You.OstyPowers.With(PowerId.Doom, amount: 9);
+        var after = AfterTheTurn(state);
+        Assert.True(after.Teammates[0].Died);
+        Assert.Equal(0, after.You.OstyHp);
+        Assert.True(after.You.OstyShields);
+        Assert.False(after.You.Died);
+        Assert.Null(after.Unmodelled);
+        Assert.Null(after.UnmodelledAtTheirTurnEnd);
+        // 6 HP is more than his Doom: he lives.
+        var spared = WithDoomedTeammate();
+        spared.You.WithOsty(hp: 10);
+        spared.You.OstyMaxHp = 10;
+        spared.You.OstyPowers = spared.You.OstyPowers.With(PowerId.Doom, amount: 9);
+        Assert.Equal(10, AfterTheTurn(spared).You.OstyHp);
+    }
+
+    [Fact]
+    public void ADoomKillTakesADoomedWuppy()
+    {
+        // The same kill takes a doomed Wuppy (6 HP under 8 Doom): CreatureCmd.Kill of a pet, Creature.LoseHpInternal of all its HP, then its death.
+        var state = WithDoomedTeammate();
+        state.You.WithWuppy(hp: 6);
+        state.You.WuppyPowers = state.You.WuppyPowers.With(PowerId.Doom, amount: 8);
+        var after = AfterTheTurn(state);
+        Assert.Equal(0, after.You.WuppyHp);
+        Assert.False(after.You.Died);
+        Assert.Null(after.Unmodelled);
+        Assert.Null(after.UnmodelledAtTheirTurnEnd);
+    }
+
+    [Fact]
+    public void BookRepairKnifeAsksReattachWhetherEverySegmentIsDead()
+    {
+        // (A segment kept dead makes the move its board sets, which these don't: KeptDeadTests has that. Only Fatal's answer is held here.)
+        // ReattachPower.ShouldOwnerDeathTriggerFatal is AreAllOtherSegmentsDead(), read from its code and asked as Book Repair Knife's AfterDiedToDoom runs
+        // (decision #622: SimEngine.DeathSetsOffFatal), after the kill: two doomed segments both die, so each one's other segments are dead and both
+        // count (54 after the hits, 60 after 2 × 3). Where only one dies, the other segment lives: its death sets off no Fatal, and no heal.
+        SimEnemy Segment(int id, int hp)
+        {
+            var segment = Doomed(Attacker(id, hp, hit: 3), doom: 9);
+            segment.Powers = segment.Powers.With(PowerId.Reattach, amount: 25);
+            segment.DeathSetsOffFatal = null; // the adapter's reading of a power whose answer isn't a constant
+            return segment;
+        }
+        var both = Fight(Segment(id: 0, hp: 5), Segment(id: 1, hp: 7));
+        both.You.Relics = both.You.Relics.With(RelicId.BookRepairKnife, 0);
+        var after = AfterTheTurn(both);
+        Assert.Equal(60, after.You.Hp);
+        Assert.DoesNotContain("Fatal", after.UnmodelledAtTheirTurnEnd ?? "", StringComparison.Ordinal);
+        var one = Fight(Segment(id: 0, hp: 5), Segment(id: 1, hp: 30));
+        one.You.Relics = one.You.Relics.With(RelicId.BookRepairKnife, 0);
+        var onlyOne = AfterTheTurn(one);
+        Assert.False(onlyOne.Enemy(id: 0)!.Alive);
+        Assert.Equal(54, onlyOne.You.Hp);
+        Assert.DoesNotContain("Fatal", onlyOne.UnmodelledAtTheirTurnEnd ?? "", StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EndOfDaysKillsEachHittableEnemyItsDoomTakes()
     {
