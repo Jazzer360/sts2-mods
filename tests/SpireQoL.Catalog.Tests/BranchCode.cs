@@ -126,6 +126,54 @@ internal sealed class BranchCode
         return type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)).FirstOrDefault(method => method.MetadataToken == token);
     }
 
+    /// <summary>
+    /// The type a member's parent names, from this branch's context (a type of its own, or of an assembly it references; a generic instance's generic
+    /// type): what a member is read from where its name alone can't tell (an enumerator's own members). Null where it can't be found.
+    /// </summary>
+    private Type? TypeOf(EntityHandle handle)
+    {
+        try
+        {
+            switch (handle.Kind)
+            {
+                case HandleKind.TypeDefinition:
+                    return Assembly.GetType(FullName((TypeDefinitionHandle)handle));
+                case HandleKind.TypeReference:
+                {
+                    var reference = _reader.GetTypeReference((TypeReferenceHandle)handle);
+                    var name = _reader.GetString(reference.Name);
+                    switch (reference.ResolutionScope.Kind)
+                    {
+                        case HandleKind.TypeReference:
+                            return TypeOf(reference.ResolutionScope)?.GetNestedType(name, BindingFlags.Public | BindingFlags.NonPublic);
+                        case HandleKind.AssemblyReference:
+                        {
+                            var assembly = _context.LoadFromAssemblyName(_reader.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope).GetAssemblyName());
+                            var space = _reader.GetString(reference.Namespace);
+                            return assembly.GetType(space.Length == 0 ? name : space + "." + name);
+                        }
+                        default:
+                            return null;
+                    }
+                }
+                case HandleKind.TypeSpecification:
+                {
+                    // A generic instance (HashSet<Creature>.Enumerator): its generic type.
+                    var blob = _reader.GetBlobReader(_reader.GetTypeSpecification((TypeSpecificationHandle)handle).Signature);
+                    if (blob.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance) return null;
+                    blob.ReadSignatureTypeCode();
+                    return TypeOf(blob.ReadTypeHandle());
+                }
+                default:
+                    return null;
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>A type definition's reflection name (Namespace.Outer+Inner).</summary>
     private string FullName(TypeDefinitionHandle handle)
     {
@@ -147,7 +195,9 @@ internal sealed class BranchCode
                     var method = _reader.GetMethodDefinition((MethodDefinitionHandle)handle);
                     var (declaring, space) = _names.Type(method.GetDeclaringType());
                     var signature = method.DecodeSignature(_names, null);
-                    return MethodMember(declaring, space, _reader.GetString(method.Name), signature, Array.Empty<string>());
+                    var name = _reader.GetString(method.Name);
+                    return MethodMember(declaring, space, name, signature, Array.Empty<string>())
+                        with { OfEnumerator = Enumerators.IsOwnMember(() => TypeOf(method.GetDeclaringType()), name, signature.ParameterTypes.Length) };
                 }
                 case HandleKind.MemberReference:
                 {
@@ -156,7 +206,12 @@ internal sealed class BranchCode
                     var name = _reader.GetString(reference.Name);
                     if (reference.GetKind() == MemberReferenceKind.Field)
                         return new CodeMember(CodeMemberKind.Field, declaring, name) { ValueType = reference.DecodeFieldSignature(_names, null), HasThis = true, Namespace = space };
-                    return MethodMember(declaring, space, name, reference.DecodeMethodSignature(_names, null), Array.Empty<string>()) with { TypeArguments = _names.TypeArguments(reference.Parent) };
+                    var methodSignature = reference.DecodeMethodSignature(_names, null);
+                    return MethodMember(declaring, space, name, methodSignature, Array.Empty<string>()) with
+                    {
+                        TypeArguments = _names.TypeArguments(reference.Parent),
+                        OfEnumerator = Enumerators.IsOwnMember(() => TypeOf(reference.Parent), name, methodSignature.ParameterTypes.Length),
+                    };
                 }
                 case HandleKind.MethodSpecification:
                 {

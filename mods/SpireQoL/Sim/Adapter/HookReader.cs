@@ -209,10 +209,14 @@ public static class HookReader
     /// <summary>The hook runs as a side's turn ends (the players' or the enemies': the side ending is a fact of the turn's end it runs at).</summary>
     internal static bool EndsATurn(string? hook) => hook != null && SideTurnEndHooks.Contains(hook);
 
-    /// <summary>A collection's methods that only ask (they change nothing of the model's own data).</summary>
+    /// <summary>
+    /// A collection's methods that only ask (they change nothing of the model's own data); a dictionary's entry's parts as a foreach goes over it
+    /// (KeyValuePair's Key, Value and Deconstruct: Dampen's AfterRemoved, decision #632).
+    /// </summary>
     private static readonly HashSet<string> CollectionQueries = new(StringComparer.Ordinal)
     {
         "Contains", "ContainsKey", "ContainsValue", "TryGetValue", "get_Count", "get_Item", "get_Keys", "get_Values", "GetEnumerator", "IndexOf", "Peek", "ToArray",
+        "get_Key", "get_Value", "Deconstruct",
     };
 
     /// <summary>The virtual methods a class overrides that aren't hooks: how it looks, its text, its numbers' display.</summary>
@@ -1901,9 +1905,10 @@ public static class HookReader
                     return new GapOf(nested.Contains(cleared.DeclaringType) ? ReaderCapability.OwnData : SetOn(cleared.DeclaringType, call: false), $"gap: clears {cleared.DeclaringType}.{cleared.Name} where the reader reads no store");
                 if (instruction.IsCall && instruction.Member is { Kind: CodeMemberKind.Method, HasThis: true } call && usesData && call.Namespace.StartsWith("System.Collections", StringComparison.Ordinal)
                     && !CollectionQueries.Contains(call.Name) && !stepsAt.Contains(instruction.Offset)
-                    // Going over a list (a foreach's enumerator: Calamity's made cards, or a sequence's through its interfaces: Chains of Binding's
-                    // cards, IEnumerator<T>.Current and IEnumerator.MoveNext) changes nothing.
-                    && call.DeclaringType is not ("Enumerator" or "IEnumerator`1" or "IEnumerator")
+                    // Going over a collection changes nothing: an enumerator's own members, told by what its type is (decision #632: a foreach's
+                    // enumerator, Calamity's made cards' List one, Dampen's Dictionary one; a sequence's through its interfaces, Chains of Binding's
+                    // cards' IEnumerator<T>.Current and IEnumerator.MoveNext; any other collection's, a LINQ iterator, a custom one).
+                    && !call.OfEnumerator
                     && !(call.Name == "Remove" && call.ParameterCount == 2 && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop))
                     return new GapOf(ReaderCapability.OwnData, $"gap: changes a collection ({call.FullName}) where the reader reads no step");
                 if (instruction.IsCall && !stepsAt.Contains(instruction.Offset) && !(instruction.Member is { } acted && actionsAt.Contains((instruction.Offset, acted.FullName)))

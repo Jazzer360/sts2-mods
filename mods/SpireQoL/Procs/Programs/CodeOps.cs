@@ -35,11 +35,46 @@ public sealed record CodeMember(CodeMemberKind Kind, string DeclaringType, strin
     /// null for any other.
     /// </summary>
     public IReadOnlyList<byte>? Data { get; init; }
+    /// <summary>
+    /// A method of an enumerator's own (<see cref="Enumerators"/>): MoveNext, Current, Reset or Dispose of a type that is an enumerator.
+    /// Read from what the type is, not its name, by each member reader.
+    /// </summary>
+    public bool OfEnumerator { get; init; }
 
     /// <summary>"CreatureCmd.GainBlock".</summary>
     public string FullName => DeclaringType + "." + Name;
 
     public override string ToString() => FullName + (GenericArguments.Count > 0 ? "<" + string.Join(",", GenericArguments) + ">" : "");
+}
+
+/// <summary>
+/// An enumerator's own members, told by what its type is (decision #632): a type that is System.Collections.IEnumerator or
+/// System.Collections.Generic.IEnumerator&lt;T&gt;, or implements one (any collection's enumerator, whatever it's named: a List's, a HashSet's, a
+/// Dictionary's or its KeyCollection's, a Queue's; a LINQ iterator; a custom one), and a member of those interfaces (MoveNext, Current, Reset, and
+/// Dispose, which IEnumerator&lt;T&gt; takes from IDisposable), by its own name or as an explicit implementation. Going over a collection.
+/// </summary>
+public static class Enumerators
+{
+    private static readonly HashSet<string> Members = new(StringComparer.Ordinal) { "MoveNext", "get_Current", "Reset", "Dispose" };
+
+    /// <summary>
+    /// The method named <paramref name="name"/> with <paramref name="parameterCount"/> parameters, of <paramref name="declaring"/>, is one of an
+    /// enumerator's own members. The types are compared by name and namespace, so a type from a metadata context (main's code in the tests) answers
+    /// as the loaded game's does.
+    /// </summary>
+    public static bool IsOwnMember(Type? declaring, string name, int parameterCount) => IsOwnMember(() => declaring, name, parameterCount);
+
+    /// <summary>The same, the declaring type found only for a method an enumerator has (a metadata context's lookup costs).</summary>
+    public static bool IsOwnMember(Func<Type?> declaring, string name, int parameterCount)
+    {
+        // An explicit implementation is named by its interface (System.Collections.IEnumerator.get_Current).
+        if (parameterCount != 0 || !Members.Contains(name[(name.LastIndexOf('.') + 1)..])) return false;
+        try { return declaring() is { } type && (IsEnumeratorInterface(type) || type.GetInterfaces().Any(IsEnumeratorInterface)); }
+        catch { return false; }
+    }
+
+    private static bool IsEnumeratorInterface(Type type) =>
+        type.Namespace == "System.Collections" && type.Name == "IEnumerator" || type.Namespace == "System.Collections.Generic" && type.Name == "IEnumerator`1";
 }
 
 /// <summary>One instruction of a method body: its offset, opcode and operand (a member, a branch's targets, a constant or a text).</summary>
@@ -278,6 +313,7 @@ public static class RuntimeCode
             ReturnsValue = method is MethodInfo info && info.ReturnType != typeof(void),
             ValueType = method is MethodInfo returning ? returning.ReturnType.Name : "",
             Namespace = method.DeclaringType?.Namespace ?? "",
+            OfEnumerator = Enumerators.IsOwnMember(method.DeclaringType, method.Name, method.GetParameters().Length),
         },
         FieldInfo field => new CodeMember(CodeMemberKind.Field, field.DeclaringType?.Name ?? "", field.Name)
             { ValueType = field.FieldType.Name, HasThis = !field.IsStatic, Namespace = field.DeclaringType?.Namespace ?? "", Data = DataOf(field) },

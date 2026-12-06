@@ -46,7 +46,7 @@ power CreativeAiPower: BeforeHandDraw: unknown where it runs: gap: makes FirstOr
 power CrimsonMantlePower: AfterPlayerTurnStart: read
 power CuriousPower: TryModifyEnergyCostInCombat: read
 power CurlUpPower: AfterCardPlayed: read | AfterDamageReceived: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
-power DampenPower: AfterApplied: gap: a loop | AfterDeath: gap: changes its own data (casters.Remove) by creature | AfterRemoved: unknown where it runs: gap: changes a collection (KeyValuePair`2.Deconstruct) where the reader reads no step | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
+power DampenPower: AfterApplied: gap: a loop | AfterDeath: gap: changes its own data (casters.Remove) by creature | AfterRemoved: unknown where it runs: gap: a loop | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power DanseMacabrePower: BeforeCardPlayed: read
 power DarkEmbracePower: AfterCardExhausted: read | AfterSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power DebilitatePower: AfterSideTurnEnd: read
