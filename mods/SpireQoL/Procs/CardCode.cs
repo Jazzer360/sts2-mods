@@ -137,7 +137,8 @@ internal static class CardCode
 
     /// <summary>
     /// OnPlay, its state machine, and the local functions it declares (named "&lt;OnPlay&gt;g__...", in the card or a closure class,
-    /// with their own state machines): Blossom Shot applies its Stretch from one.
+    /// with their own state machines): Blossom Shot applies its Stretch from one. The state machine is told by its interface's name, so a branch's assembly
+    /// file read in the tests (its own load context: decision #613) reads the same.
     /// </summary>
     public static IEnumerable<MethodBase> OnPlayMethods(Type cardType)
     {
@@ -145,7 +146,7 @@ internal static class CardCode
         return cardType.GetMethods(All).Where(method => method.Name == "OnPlay" || method.Name.StartsWith("<OnPlay>", StringComparison.Ordinal)).Cast<MethodBase>()
             .Concat(nested.SelectMany(type => type.GetMethods(All)).Where(method => method.Name.StartsWith("<OnPlay>", StringComparison.Ordinal)))
             .Concat(nested
-                .Where(type => type.Name.Contains("<OnPlay>") && typeof(IAsyncStateMachine).IsAssignableFrom(type))
+                .Where(type => type.Name.Contains("<OnPlay>") && type.GetInterfaces().Any(contract => contract.FullName == typeof(IAsyncStateMachine).FullName))
                 .Select(type => type.GetMethod("MoveNext", All))
                 .Where(method => method != null)
                 .Cast<MethodBase>());

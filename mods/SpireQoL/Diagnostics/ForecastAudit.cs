@@ -448,13 +448,12 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         {
             var hits = window.OfType<DamageReceivedEntry>()
                 .Where(hit => hit.Dealer == landing.Creature && hit.Result.Props.HasFlag(MegaCrit.Sts2.Core.ValueProps.ValueProp.Move) && SideOf(hit) == CombatSide.Enemy).ToList();
-            if (hits.Any(hit => !hit.Receiver.IsPlayer))
+            var dealt = HitsOnYouBeforeBlock(hits, me);
+            if (dealt == null)
             {
                 Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedRedirected, landing.Name);
                 continue;
             }
-            var dealt = hits.Where(hit => hit.Receiver == me.Creature)
-                .Select(hit => LandedCheck.BeforeBlock(hit.Result.BlockedDamage, BeforeBlockOf?.Invoke(hit.Result), hit.Result.UnblockedDamage, hit.Result.OverkillDamage, _hpLossChanged)).ToList();
             if (dealt.Any(amount => amount == null))
             {
                 Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedHpLossUnread, landing.Name);
@@ -475,6 +474,62 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         }
     }
 
+    /// <summary>
+    /// A move's hits on you, each before your block (null: one is unknown), from its entries in the window (<paramref name="hits"/>); null where a creature took a
+    /// share that can't be read: a hit on a pet itself, or on main any share (no OriginalTarget there). On beta each hit on you is your result, then the shares
+    /// others took of it (DamageResults.AllResults' order, each result's OriginalTarget you): Osty's and Wuppy's, told by their redirect hooks (decision #612).
+    /// </summary>
+    private List<int?>? HitsOnYouBeforeBlock(List<DamageReceivedEntry> hits, Player me)
+    {
+        if (BeforeBlockOf is not { } intendedOf || OriginalTargetOf is not { } originalOf)
+        {
+            if (hits.Any(hit => !hit.Receiver.IsPlayer)) return null;
+            return hits.Where(hit => hit.Receiver == me.Creature)
+                .Select(hit => LandedCheck.BeforeBlock(hit.Result.BlockedDamage, intendedHpLoss: null, hit.Result.UnblockedDamage, hit.Result.OverkillDamage, _hpLossChanged)).ToList();
+        }
+        var dealt = new List<int?>();
+        int? blocked = null, intended = null;
+        var shares = new List<LandedCheck.Share>();
+        void Close()
+        {
+            if (blocked is { } yourBlock && intended is { } yourHp) dealt.Add(LandedCheck.BeforeBlockWithShares(yourBlock, yourHp, shares));
+            (blocked, intended) = (null, null);
+            shares.Clear();
+        }
+        foreach (var hit in hits)
+        {
+            if (hit.Receiver == me.Creature)
+            {
+                Close();
+                (blocked, intended) = (hit.Result.BlockedDamage, intendedOf(hit.Result));
+                continue;
+            }
+            var meant = originalOf(hit.Result);
+            if (meant == me.Creature && blocked != null) shares.Add(new LandedCheck.Share(ShareWayOf(hit.Receiver), intendedOf(hit.Result)));
+            // A teammate's hit, or a share of one: theirs. A hit on a pet itself, or a share with no hit on you before it: not one to read.
+            else if (meant != me.Creature && meant.IsPlayer) continue;
+            else return null;
+        }
+        Close();
+        return dealt;
+    }
+
+    /// <summary>How a creature takes a share of a hit meant for its owner, by the redirect hook its powers' classes answer (WuppysLoyaltyPower's, DieForYouPower's).</summary>
+    private static LandedCheck.ShareWay ShareWayOf(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature)
+    {
+        bool before = false, after = false;
+        foreach (var power in creature.Powers)
+        {
+            var type = power.GetType();
+            before |= Answers(type, nameof(MegaCrit.Sts2.Core.Models.AbstractModel.ModifyPreBlockDamageTarget));
+            after |= Answers(type, nameof(MegaCrit.Sts2.Core.Models.AbstractModel.ModifyUnblockedDamageTarget));
+        }
+        return before == after ? LandedCheck.ShareWay.Unknown : before ? LandedCheck.ShareWay.BeforeBlock : LandedCheck.ShareWay.AfterBlock;
+    }
+
+    private static bool Answers(Type type, string hook) =>
+        type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Any(method => method.Name == hook && method.DeclaringType != typeof(MegaCrit.Sts2.Core.Models.AbstractModel));
+
     /// <summary>A hit's damage before block on beta: what the block took and the HP it meant to take after it (IntendedHpLoss: before ModifyHpLost).</summary>
     [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static int IntendedHpLossOf(MegaCrit.Sts2.Core.Entities.Creatures.DamageResult result) => result.IntendedHpLoss;
@@ -482,21 +537,59 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private static readonly Func<MegaCrit.Sts2.Core.Entities.Creatures.DamageResult, int>? BeforeBlockOf =
         BetaOnly.Gate<Func<MegaCrit.Sts2.Core.Entities.Creatures.DamageResult, int>>(IntendedHpLossOf);
 
-    private static readonly Dictionary<Type, bool> ChangesHpLost = new();
+    /// <summary>The creature a hit's result was meant for on beta (DamageResult.OriginalTarget: Osty or Wuppy may take its place).</summary>
+    [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static MegaCrit.Sts2.Core.Entities.Creatures.Creature OriginalTargetOfResult(MegaCrit.Sts2.Core.Entities.Creatures.DamageResult result) => result.OriginalTarget;
 
-    /// <summary>Something in the fight could change the HP a hit takes (a ModifyHpLost hook of its own: Tungsten Rod, Intangible, Buffer, an enemy's Hardened Shell).</summary>
+    private static readonly Func<MegaCrit.Sts2.Core.Entities.Creatures.DamageResult, MegaCrit.Sts2.Core.Entities.Creatures.Creature>? OriginalTargetOf =
+        BetaOnly.Gate<Func<MegaCrit.Sts2.Core.Entities.Creatures.DamageResult, MegaCrit.Sts2.Core.Entities.Creatures.Creature>>(OriginalTargetOfResult);
+
+    private static readonly Dictionary<Type, Sim.HpLossReach> HpLossReachOf = new();
+
+    /// <summary>
+    /// Something in the fight could change the HP a hit an enemy deals you takes (decision #611): a ModifyHpLost hook of its own whose code can act on that hit
+    /// (Tungsten Rod, your Intangible or Buffer; not an enemy's Hardened Shell, kept to its owner's hits, nor your Boot, kept to the hits you deal). A class
+    /// whose passes don't read acts on any hit.
+    /// </summary>
     private static bool HpLossChanged(Player me, CombatState combat)
     {
         foreach (var listener in me.RunState.IterateHookListeners(combat))
         {
             var type = listener.GetType();
-            if (!ChangesHpLost.TryGetValue(type, out var changes))
-                ChangesHpLost[type] = changes = type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
-                    .Any(method => method.Name.StartsWith("ModifyHpLost", StringComparison.Ordinal) && method.DeclaringType != typeof(MegaCrit.Sts2.Core.Models.AbstractModel));
-            if (changes) return true;
+            if (!HpLossReachOf.TryGetValue(type, out var reach)) HpLossReachOf[type] = reach = ReachOf(type);
+            if (reach == Sim.HpLossReach.None) continue;
+            var owner = OwnerCreatureOf(listener);
+            if (LandedCheck.ActsOnAHitOnYou(reach, ownedByYou: owner == null || owner == me.Creature, ownedByAnEnemy: owner == null || owner.Side == CombatSide.Enemy)) return true;
         }
         return false;
     }
+
+    /// <summary>A class's HP-loss passes' reach, read from their code (HookReader); one with such a hook that doesn't read reaches anyone.</summary>
+    private static Sim.HpLossReach ReachOf(Type type)
+    {
+        var passes = type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Any(method => method.Name.StartsWith("ModifyHpLost", StringComparison.Ordinal) && method.DeclaringType != typeof(MegaCrit.Sts2.Core.Models.AbstractModel));
+        if (!passes) return Sim.HpLossReach.None;
+        try
+        {
+            var reading = Sim.HookReader.Read(type, Procs.Programs.RuntimeCode.Read);
+            if (reading.Hooks.Any(hook => hook.Hook.StartsWith("ModifyHpLost", StringComparison.Ordinal) && hook.Gap != null)) return Sim.HpLossReach.Anyone;
+            return Sim.HpLossReaches.Of(reading.Spec.Hooks) is var reach and not Sim.HpLossReach.None ? reach : Sim.HpLossReach.Anyone;
+        }
+        catch
+        {
+            return Sim.HpLossReach.Anyone;
+        }
+    }
+
+    /// <summary>The creature a listener's own tests name as its owner: a power's, a relic's or a card's player's; null for any other.</summary>
+    private static MegaCrit.Sts2.Core.Entities.Creatures.Creature? OwnerCreatureOf(MegaCrit.Sts2.Core.Models.AbstractModel listener) => listener switch
+    {
+        MegaCrit.Sts2.Core.Models.PowerModel power => power.Owner,
+        MegaCrit.Sts2.Core.Models.RelicModel relic => relic.Owner?.Creature,
+        MegaCrit.Sts2.Core.Models.CardModel card => card.Owner?.Creature,
+        _ => null,
+    };
 
     private int _frozenAt;
     private int _frozenTurn;

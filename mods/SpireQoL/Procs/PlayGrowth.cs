@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Models;
+using SpireQoL.Procs.Programs;
 
 namespace SpireQoL.Procs;
 
@@ -88,30 +89,37 @@ internal static class PlayGrowth
     }
 
     /// <summary>
-    /// The card's play, and the card's own methods and property setters it calls (Claw's BuffFromClawPlay; The Scythe's BuffFromPlay, UpdateDamage and
-    /// CurrentDamage's setter): a DynamicVar's BaseValue set with its Damage read and the "Increase" value loaded, after its attack, is damage growth by
-    /// Increase; with its Block read and not its Damage, after its block, block growth by Increase; any other BaseValue set on its damage or block can't be
-    /// read. A call of Enumerable.OfType of its own class in the play (AllCards.OfType&lt;Claw&gt;()) makes it every copy's (decision #609).
+    /// The card's play, and the card's own methods and property setters it calls, at any depth (Claw's BuffFromClawPlay; The Scythe's BuffFromPlay,
+    /// UpdateDamage and CurrentDamage's setter; decision #613: three deep before, which The Scythe's chain just reached): a DynamicVar's value changed (its
+    /// BaseValue set, UpgradeValueBy, ResetToBase) with its Damage read and the "Increase" value loaded, after its attack, is damage growth by Increase; with
+    /// its Block read and not its Damage, after its block, block growth by Increase; any other change on its damage or block can't be read. A call of
+    /// Enumerable.OfType of its own class in the play (AllCards.OfType&lt;Claw&gt;()) makes it every copy's (decision #609). Read with
+    /// <paramref name="read"/>: the loaded game's code, or a branch's assembly file in the tests.
     /// </summary>
-    private static CardRead ReadCard(Type cardType)
+    internal static string ReadOf(Type cardType, Func<MethodBase, List<CodeOp>> read) => Describe(ReadCard(cardType, read));
+
+    private static CardRead ReadCard(Type cardType) => ReadCard(cardType, RuntimeCode.Read);
+
+    private static CardRead ReadCard(Type cardType, Func<MethodBase, List<CodeOp>> read)
     {
         try
         {
             bool setsBase = false, damage = false, blockVar = false, increase = false, afterNumbers = true, everyCopy = false;
+            var visited = new Dictionary<MethodBase, bool>();
             foreach (var method in CardCode.OnPlayMethods(cardType))
             {
-                var instructions = SpireQoL.Diagnostics.GameCode.Instructions(method);
-                var lastNumbers = instructions.FindLastIndex(instruction => instruction.operand is MethodInfo { Name: var name } called
-                    && (name == "Execute" && called.DeclaringType?.Name == "AttackCommand" || name == "GainBlock" && called.DeclaringType?.Name == "CreatureCmd"));
+                var instructions = read(method);
+                var lastNumbers = instructions.FindLastIndex(instruction => instruction.Member is { Kind: CodeMemberKind.Method } called
+                    && (called.Name == "Execute" && called.DeclaringType.StartsWith("AttackCommand", StringComparison.Ordinal) || called.Name == "GainBlock" && called.DeclaringType == "CreatureCmd"));
                 for (var i = 0; i < instructions.Count; i++)
                 {
                     var instruction = instructions[i];
-                    if (instruction.opcode == OpCodes.Ldstr && instruction.operand as string == "Increase") increase = true;
-                    if (instruction.operand is not MethodInfo called) continue;
+                    if (instruction.OpCode == OpCodes.Ldstr && instruction.Text == "Increase") increase = true;
+                    if (instruction.Member is not { Kind: CodeMemberKind.Method } called) continue;
                     if (called.Name == "get_Damage") damage = true;
                     if (called.Name == "get_Block") blockVar = true;
-                    if (called is { Name: "OfType", IsGenericMethod: true } && called.GetGenericArguments() is [var typeArgument] && typeArgument == cardType) everyCopy = true;
-                    var writes = called.Name == "set_BaseValue" || (called.DeclaringType == cardType && SetsBaseValue(called, cardType, depth: 0));
+                    if (called is { Name: "OfType", GenericArguments: [var typeArgument] } && typeArgument == cardType.Name) everyCopy = true;
+                    var writes = ChangesAVar(called) || OwnMethods(cardType, called).Any(own => ChangesAVar(own, cardType, read, visited));
                     if (!writes) continue;
                     setsBase = true;
                     if (i < lastNumbers) afterNumbers = false;
@@ -130,19 +138,106 @@ internal static class PlayGrowth
         }
     }
 
-    /// <summary>The card's own method sets a DynamicVar's BaseValue, itself or through the card's own methods and setters it calls (three deep).</summary>
-    private static bool SetsBaseValue(MethodInfo method, Type cardType, int depth)
+    /// <summary>
+    /// Every change the card's play makes to a DynamicVar's value (decision #613: the scan the reader is held to), followed wider than the reader goes:
+    /// through every method of the card's own class, the types nested in it and the classes it's built on (CardModel), at any depth. Each as
+    /// "Var at depth N (Class.Method)": the var named just before it (DynamicVars.Damage, ["Increase"]; "?" where none is), how many calls below the play.
+    /// </summary>
+    internal static IReadOnlyList<string> PlayChanges(Type cardType, Func<MethodBase, List<CodeOp>> read)
     {
-        if (depth > 3) return false;
+        var owners = new HashSet<string>(StringComparer.Ordinal) { cardType.Name };
+        foreach (var nested in CardCode.NestedTypes(cardType)) owners.Add(nested.Name);
+        var bases = new List<Type>();
+        for (var current = cardType.BaseType; current != null && current.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true; current = current.BaseType)
+        {
+            owners.Add(current.Name);
+            bases.Add(current);
+        }
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<MethodBase>();
+        var queue = new Queue<(MethodBase Method, int Depth)>(CardCode.OnPlayMethods(cardType).Select(method => (method, 0)));
+        while (queue.Count > 0)
+        {
+            var (method, depth) = queue.Dequeue();
+            if (!seen.Add(method)) continue;
+            List<CodeOp> instructions;
+            try { instructions = read(method); }
+            catch { continue; }
+            for (var i = 0; i < instructions.Count; i++)
+            {
+                if (instructions[i].Member is not { Kind: CodeMemberKind.Method } called) continue;
+                if (ChangesAVar(called)) found.Add($"{VarBefore(instructions, i)} at depth {depth} ({method.DeclaringType?.Name}.{method.Name})");
+                if (!owners.Contains(called.DeclaringType)) continue;
+                foreach (var type in bases.Prepend(cardType).Concat(CardCode.NestedTypes(cardType)).Where(type => type.Name == called.DeclaringType))
+                foreach (var callee in type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All))
+                             .Where(candidate => candidate.Name == called.Name && candidate.GetParameters().Length == called.ParameterCount && candidate.GetMethodBody() != null))
+                    queue.Enqueue((callee, depth + 1));
+            }
+        }
+        return found.ToList();
+    }
+
+    /// <summary>
+    /// The DynamicVar a change at <paramref name="at"/> is made on, as "Var of Model": in its statement (from the last store, pop, branch or call that leaves
+    /// nothing before it), the first model's DynamicVars read (CardModel's: the card's own; PowerModel's: Monologue's power) and the var read from it (its
+    /// getter's name, or an indexer's text). "?" where none is.
+    /// </summary>
+    private static string VarBefore(IReadOnlyList<CodeOp> instructions, int at)
+    {
+        var start = at - 1;
+        while (start >= 0 && !EndsAStatement(instructions[start])) start--;
+        string? model = null;
+        for (var i = start + 1; i < at; i++)
+        {
+            if (instructions[i].Member is not { Kind: CodeMemberKind.Method } getter) continue;
+            if (model == null)
+            {
+                if (getter.Name == "get_DynamicVars") model = getter.DeclaringType;
+                continue;
+            }
+            if (getter.DeclaringType != "DynamicVarSet" || !getter.Name.StartsWith("get_", StringComparison.Ordinal)) continue;
+            if (getter.Name != "get_Item") return $"{getter.Name["get_".Length..]} of {model}";
+            for (var j = i - 1; j > start; j--)
+                if (instructions[j].OpCode == OpCodes.Ldstr) return $"{instructions[j].Text} of {model}";
+            return $"? of {model}";
+        }
+        return "?";
+    }
+
+    /// <summary>An instruction after which the stack is empty in compiled C# (a store, a pop, a branch, a call that leaves nothing).</summary>
+    private static bool EndsAStatement(CodeOp instruction) =>
+        instruction.OpCode.Name is { } name && (name.StartsWith("stloc", StringComparison.Ordinal) || name.StartsWith("stfld", StringComparison.Ordinal) || name.StartsWith("starg", StringComparison.Ordinal)
+            || name == "pop" || name == "ret")
+        || instruction.IsBranch
+        || instruction.Member is { Kind: CodeMemberKind.Method, ReturnsValue: false, Name: not ".ctor" } && instruction.IsCall;
+
+    /// <summary>A call that changes a DynamicVar's value (its BaseValue's setter, UpgradeValueBy, ResetToBase).</summary>
+    internal static bool ChangesAVar(CodeMember called) => called.Kind == CodeMemberKind.Method && called.Name is "set_BaseValue" or "UpgradeValueBy" or "ResetToBase"
+        && called.DeclaringType.EndsWith("Var", StringComparison.Ordinal);
+
+    /// <summary>The card class's own methods a call names (its property setters included), by name and parameter count.</summary>
+    internal static IEnumerable<MethodBase> OwnMethods(Type cardType, CodeMember called) =>
+        called.Kind == CodeMemberKind.Method && called.DeclaringType == cardType.Name
+            ? cardType.GetMethods(All).Where(method => method.Name == called.Name && method.GetParameters().Length == called.ParameterCount)
+            : Enumerable.Empty<MethodBase>();
+
+    /// <summary>The card's own method changes a DynamicVar's value, itself or through the card's own methods and setters it calls, at any depth.</summary>
+    private static bool ChangesAVar(MethodBase method, Type cardType, Func<MethodBase, List<CodeOp>> read, Dictionary<MethodBase, bool> visited)
+    {
+        // Each method once: a call it makes back into itself (or into one still being read) adds nothing.
+        if (visited.TryGetValue(method, out var known)) return known;
+        visited[method] = false;
+        bool changes;
         try
         {
-            return SpireQoL.Diagnostics.GameCode.Instructions(method).Any(instruction => instruction.operand is MethodInfo called
-                && (called.Name == "set_BaseValue" || called != method && called.DeclaringType == cardType && SetsBaseValue(called, cardType, depth + 1)));
+            changes = read(method).Any(instruction => instruction.Member is { } called
+                && (ChangesAVar(called) || OwnMethods(cardType, called).Any(own => ChangesAVar(own, cardType, read, visited))));
         }
         catch
         {
-            return false;
+            changes = false;
         }
+        return visited[method] = changes;
     }
 
     /// <summary>
@@ -222,8 +317,9 @@ internal static class PlayGrowth
     }
 
     /// <summary>What a card class's play reads as (the card scan's check): None, DamageByIncrease, BlockByIncrease or Unreadable, and ", every copy".</summary>
-    internal static string ReadOf(Type cardType) => CardCache.GetOrAdd(cardType, ReadCard) is var read && read.Growth == CardGrowth.None ? "None"
-        : read.Growth + (read.EveryCopy ? ", every copy" : "");
+    internal static string ReadOf(Type cardType) => Describe(CardCache.GetOrAdd(cardType, ReadCard));
+
+    private static string Describe(CardRead read) => read.Growth == CardGrowth.None ? "None" : read.Growth + (read.EveryCopy ? ", every copy" : "");
 
     /// <summary>What an enchantment class's play hooks read as (the scan's check): null when its numbers don't change with a play.</summary>
     internal static string? EnchantmentRead(Type enchantmentType) => EnchantCache.GetOrAdd(enchantmentType, ReadEnchantment) is { } grows

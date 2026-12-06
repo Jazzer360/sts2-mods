@@ -110,8 +110,8 @@ public sealed partial class SkipReason
     public static readonly SkipReason ProjectionLandedYouDied = NothingToCheck("projection as it lands: you died first", "the enemy turn stopped at your death");
     public static readonly SkipReason ProjectionLandedExtraTurn = Gap("projection as it lands: an extra turn (no enemy turn to compare)", ExtraTurnItem);
     public static readonly SkipReason ProjectionLandedCardPlayed = Gap("projection as it lands: a card was played as your turn ended", IntentItem);
-    public static readonly SkipReason ProjectionLandedRedirected = Gap("projection as it lands: another creature took its hit or part of it (Osty, Wuppy)", IntentItem);
-    public static readonly SkipReason ProjectionLandedHpLossUnread = Gap("projection as it lands: main records no hit's damage before its HP-loss changes", IntentItem);
+    public static readonly SkipReason ProjectionLandedRedirected = Gap("projection as it lands: another creature took a share of its hit that can't be read (a hit on a pet itself; Osty or Wuppy on main, or one whose redirect hook isn't told)", IntentItem);
+    public static readonly SkipReason ProjectionLandedHpLossUnread = Gap("projection as it lands: main records no hit's damage before its HP-loss changes, and one in the fight can act on a hit on you", IntentItem);
     public static readonly SkipReason MoveRulesUnread = Gap("the enemy's move rules couldn't be read", IntentItem);
     public static readonly SkipReason ForecastBeforeRollFailed = Gap("the forecast before the roll failed", IntentItem);
     public static readonly SkipReason RandomBranchWeight = Gap("a random branch's weight the simulator can't tell on the board", IntentItem);

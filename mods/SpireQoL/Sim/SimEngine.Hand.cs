@@ -5,23 +5,56 @@ public static partial class SimEngine
 {
     /// <summary>
     /// CardCmd.Exhaust of every card in <paramref name="player"/>'s hand, in turn (ExhaustHandStep, decision #486: Pael's Eye's BeforeSideTurnEndEarly):
-    /// each an exhaust its listeners hear (Feel No Pain, Charon's Ashes, Forgotten Soul react to each), its card not known (the hand isn't held card by
-    /// card outside a play); then nothing is left in that hand to act or exhaust as Ethereal as the turn ends.
+    /// each an exhaust its listeners hear (Feel No Pain, Charon's Ashes, Forgotten Soul react to each); then nothing is left in that hand to act, exhaust as
+    /// Ethereal or be picked as the turn ends. Where the hand an end-of-turn pick takes from holds every card in it by its read facts (KnownHand: decision
+    /// #614), each exhaust is about its card, in the hand's order, so a listener testing its type (Burning Sticks) is followed; elsewhere its card isn't known.
     /// </summary>
     internal static IEnumerable<SimState> ExhaustWholeHand(SimState state, int player)
     {
         if (state.Player(player) is not { HandCount: > 0 } simPlayer) return new[] { state };
         var cards = ReadsHandSize(state, simPlayer).HandCount;
-        return ProcCardEvent(state, CardEvent.Exhausted, cards, player, indirect: false).Select(branch =>
+        var known = KnownHand(state, simPlayer, cards);
+        // The cards it exhausts are the hand as the loop starts (its ToList): what they'd do as the turn ends is gone, and a card a listener puts into the hand
+        // as one exhausts (Burning Sticks' copy) stays there. Each leaves the hand before its exhaust is told (CardCmd.Exhaust moves it, then the hook).
+        var emptied = state.MutablePlayer(player);
+        emptied.Fading = 0;
+        emptied.FadingCleared();
+        emptied.TurnEndCards = new();
+        if (emptied.AutoHand is { Count: > 0 }) emptied.AutoHand = new();
+        if (emptied.UnplayableHand is { Count: > 0 }) emptied.UnplayableHand = new();
+        HandCopiesGo(emptied, SimCopyPile.Exhaust);
+        IEnumerable<SimState> exhausted = new[] { state };
+        for (var i = 0; i < cards; i++)
         {
-            var emptied = branch.MutablePlayer(player);
-            emptied.HandCount = 0;
-            emptied.Fading = 0;
-            emptied.FadingCleared();
-            emptied.TurnEndCards = new();
-            HandCopiesGo(emptied, SimCopyPile.Exhaust);
-            return branch;
-        }).ToList();
+            var card = known?[i];
+            exhausted = Then(exhausted, branch =>
+            {
+                var leaving = branch.MutablePlayer(player);
+                leaving.HandCount = Math.Max(0, leaving.HandCount - 1);
+                return ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: card);
+            });
+        }
+        return exhausted.ToList();
+    }
+
+    /// <summary>
+    /// Every card in a player's hand as an exhaust's card (decision #614), where the hands an end-of-turn pick takes from hold them all (SimPlayer.AutoHand and
+    /// UnplayableHand: the cards read at the board, and the drawn and made cards a read profile names, decisions #591 and #606; <paramref name="cards"/> of them,
+    /// none in play, nothing joining that they don't follow): each card as what the simulation follows of it (SimCard.Picked: its type and Ethereal, its class
+    /// and anything else a test asks unknown). Null where a card can't be named.
+    /// </summary>
+    private static IReadOnlyList<SimCard>? KnownHand(SimState state, SimPlayer simPlayer, int cards)
+    {
+        if (state.AutoPlaysUnknown || simPlayer.AutoHand is not { } playable || simPlayer.PlayingFromHand > 0) return null;
+        var unplayable = simPlayer.UnplayableHand ?? (IReadOnlyList<SimHandCard>)Array.Empty<SimHandCard>();
+        if (playable.Count + unplayable.Count != cards) return null;
+        var known = new List<SimCard>(cards);
+        foreach (var handCard in playable.Concat(unplayable))
+        {
+            if (handCard.Card is not { Type: not SimCardType.None } facts) return null;
+            known.Add(new SimCard("", facts.Type) { Picked = true, Ethereal = facts.Ethereal });
+        }
+        return known;
     }
 
     /// <summary>

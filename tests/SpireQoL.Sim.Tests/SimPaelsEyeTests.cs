@@ -55,6 +55,44 @@ public class SimPaelsEyeTests
         Assert.Equal(0, SimEngine.Run(state).TakenMax);
     }
 
+    /// <summary>Pael's Eye armed, Burning Sticks unused, and a hand of <paramref name="cards"/> held card by card (the hand an end-of-turn pick takes from).</summary>
+    private static SimState KnownHand(params SimCardType[] cards)
+    {
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10) } };
+        ScriptBuilder.GivePaelsEye(state);
+        state.You.Relics = state.You.Relics.With(RelicId.BurningSticks, amount: 0, data: 1);
+        state.You.HandCount = cards.Length;
+        state.You.AutoHand = cards.Select((type, index) => new SimHandCard { Id = index + 1, Name = $"card{index}", IsAttack = type == SimCardType.Attack, Card = new SimCard($"card{index}", type) }).ToList();
+        return state;
+    }
+
+    [Fact]
+    public void ItsExhaustOfAKnownHandIsAboutEachCard()
+    {
+        // Decision #614. A hand of an Attack and a Skill: Burning Sticks copies the Skill Pael's Eye exhausts (its test of the card's type, unknown before), and the
+        // copy stays in your hand (the loop takes the hand as it starts).
+        var outcome = SimEngine.Run(KnownHand(SimCardType.Attack, SimCardType.Skill));
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.All(outcome.Branches, branch => Assert.Equal(1, branch.You.HandCount));
+        // Attacks only: nothing for it to copy.
+        var attacks = SimEngine.Run(KnownHand(SimCardType.Attack, SimCardType.Attack));
+        Assert.Empty(attacks.UnmodelledReasons);
+        Assert.All(attacks.Branches, branch => Assert.Equal(0, branch.You.HandCount));
+    }
+
+    [Fact]
+    public void ItsExhaustOfAHandNotHeldCardByCardStaysUnknownToATypeTest()
+    {
+        // A card the hand's lists don't hold (an Unplayable card beside them with no Simpleton to list it): which card each exhaust is can't be named.
+        var state = KnownHand(SimCardType.Attack, SimCardType.Skill);
+        state.You.HandCount = 3;
+        Assert.Contains(SimEngine.Run(state).UnmodelledReasons, reason => reason.Contains("isn't known", StringComparison.Ordinal));
+        // And a hand not held at all (no end-of-turn pick on the board), as before.
+        var unheld = KnownHand(SimCardType.Skill);
+        unheld.You.AutoHand = null;
+        Assert.NotEmpty(SimEngine.Run(unheld).UnmodelledReasons);
+    }
+
     [Fact]
     public void CharonsAshesFiresPerCard()
     {
