@@ -108,6 +108,13 @@ public static partial class SimAdapter
                     Named(add.Spawn.Monster);
                     Spawned(add.Spawn.Spawns);
                 }
+                // Each creature a random pick can add (Fabricator's bots, decision #379): what one that joins does is read from its own rules.
+                else if (action is MovePickSpawnAction pick)
+                    foreach (var option in pick.Options)
+                    {
+                        Named(option.Monster);
+                        Spawned(option.Spawns);
+                    }
                 else if (action is WhenAction when) InMoves(when.Then);
         }
         // A death's creatures, and the ones their own deaths add (SimSpawn.Spawns, decision #555).
@@ -151,6 +158,9 @@ public static partial class SimAdapter
             if (MonsterType(monsterClass) is not { } type || CanonicalMonster(type)?.ToMutable() is not { } monster) return null;
             var creature = new Creature(monster, MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slotName: null) { CombatState = combat };
             monster.SetUpForCombat();
+            // A step on itself names it Who.Itself (decision #599): the projection puts the id it joins with in its place (SimEngine.OnCreature).
+            var board = idOf;
+            idOf = each => ReferenceEquals(each, creature) ? Who.Itself : board(each);
             if (monster.MoveStateMachine is not { } machine || IntentReader.Graph(machine, monster) is not { } graph) return null;
             var nodes = graph.Nodes.ToDictionary(entry => entry.Key, entry => entry.Value is MoveNodeConditional conditional
                 ? conditional with { Branches = conditional.Branches.Select(branch => (branch.To, (bool?)null)).ToList() }
@@ -195,7 +205,7 @@ public static partial class SimAdapter
     /// A forecast move as the simulator's (ProjectedMove): each attack intent's hits (its DamageCalc's base, with the captured terms on each player, as
     /// BuildFromGame reads the intent on screen) and its code's steps (MoveOf). Null for one behind a hidden intent (decision #72), or an attack whose
     /// base can't be read. With <paramref name="stepsWhole"/> (a creature that hasn't joined: decision #378), its steps are read only when every one
-    /// is (a step on the creature itself has no id yet): one it can't build leaves the move unread rather than without that step.
+    /// is (a step on the creature itself names it Who.Itself: decision #599): one it can't build leaves the move unread rather than without that step.
     /// </summary>
     private static ProjectedMove? ProjectedMoveOf(Player me, ICombatState combat, List<Player> mates, Creature creature, MoveState move, Func<Creature, int?> idOf,
         bool stepsWhole = false)

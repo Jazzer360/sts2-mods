@@ -297,13 +297,19 @@ public static class Who
     /// aimed at you, and this is no creature's id, so "aimed at no one" can't be read as you.
     /// </summary>
     public const int None = int.MinValue;
+    /// <summary>
+    /// The creature making the move, in the moves of a monster read before it joins (decision #599: SimAdapter.MonsterRules, its own id not yet given): a
+    /// step on itself (Tough Egg's hatch, Gas Bomb's kill of itself) names it so, and the projection gives the move to it with its id in its place
+    /// (SimEngine.OnCreature). Never a creature's id in a state.
+    /// </summary>
+    public const int Itself = int.MinValue + 1;
     /// <summary>Your Osty: his powers are his own (SimPlayer.OstyPowers), listening at his place among the creatures.</summary>
     public const int YourOsty = -100;
     /// <summary>The first id of a player's pets of a kind (you: PetBase + kind's offset; teammate k: one less for each).</summary>
     private const int OstyBase = -100, WuppyBase = -200, PetsPerKind = 100;
     public static int Teammate(int teammateIndex) => -2 - teammateIndex;
     public static CreatureKind KindOf(int id) => id >= 0 ? CreatureKind.Enemy : id == You ? CreatureKind.You : id == YourOsty ? CreatureKind.YourOsty
-        : id == None ? CreatureKind.None : IsPet(id) ? CreatureKind.Pet : CreatureKind.Teammate;
+        : id is None or Itself ? CreatureKind.None : IsPet(id) ? CreatureKind.Pet : CreatureKind.Teammate;
     public static bool IsEnemy(int id) => id >= 0;
     public static bool IsPlayer(int id) => KindOf(id) is CreatureKind.You or CreatureKind.Teammate;
 

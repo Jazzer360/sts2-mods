@@ -401,12 +401,19 @@ public sealed class SimEnemy
     /// <summary>
     /// Which monster it is was a roll (decision #598): a projection's branches joined another monster in its place (Fabricator's random bot), and the phase
     /// ends on what they share (SimEngine.Certain), so it's one creature of none of them (Monster empty, Name each of theirs), with the powers and fields
-    /// every one of them has, its HP a roll. A monster's rules it hasn't, so it makes no move the projection counts (decision #308, as an enemy past its
-    /// first random pick); anything that tests its class (a power's code asking what monster it is, a loop over the monsters of a class) is unknown.
+    /// every one of them has, its HP a roll. Its moves are each candidate's (ClassCandidates, decision #599: a branch per candidate's move, its chance its
+    /// share); anything that tests its class (a power's code asking what monster it is, a loop over the monsters of a class) is unknown.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ClassRolled { get => Read(_classRolled); set => _classRolled = Written(value); }
     private bool _classRolled;
+
+    /// <summary>
+    /// The monsters a creature whose class is a roll (ClassRolled) may be, each with its chance, in the order the branches had them (decision #599): the
+    /// projection rolls each one's moves from its own rules, the creature's move a pick among theirs. Null for any other creature. Never changed in place.
+    /// </summary>
+    [JsonIgnore] internal IReadOnlyList<(string Monster, double Chance)>? ClassCandidates { get => Read(_classCandidates); set => _classCandidates = Written(value); }
+    private IReadOnlyList<(string Monster, double Chance)>? _classCandidates;
 
     /// <summary>Adds poison stacks (a board built for a test or a generated fight).</summary>
     public void AddPoison(int stacks)
@@ -567,10 +574,23 @@ public sealed class SimEnemy
         if (KeptDead) key.Add(-95);
         if (HpRolled) key.Add(-98);
         if (ClassRolled) key.Add(-96);
+        if (ClassCandidates != null) HashCandidates(ref key);
         if (Picked != 0) { key.Add(-99); key.Add(Picked); }
         Powers.Hash(ref key); // Hardened Shell, Curl Up, Skittish, Burrowed, Asleep, Slumber, Flutter, Plow, The Gambit, Slippery...
         Fields.Hash(ref key);
         key.Add(Hits.Count); foreach (var hit in Hits) key.Add(hit);
+    }
+
+    /// <summary>The monsters a creature whose class is a roll may be, and each one's chance (decision #599), for the branch keys.</summary>
+    private void HashCandidates(ref BranchKey key)
+    {
+        key.Add(-97);
+        key.Add(ClassCandidates!.Count);
+        foreach (var (monster, chance) in ClassCandidates)
+        {
+            key.Add(monster.GetHashCode());
+            key.Add(BitConverter.DoubleToInt64Bits(chance).GetHashCode());
+        }
     }
 
     /// <summary>
@@ -588,6 +608,7 @@ public sealed class SimEnemy
         if (KeptDead) key.Add(-95);
         if (HpRolled) key.Add(-98);
         if (ClassRolled) key.Add(-96);
+        if (ClassCandidates != null) HashCandidates(ref key);
         if (Picked != 0) { key.Add(-99); key.Add(Picked); }
         Powers.Hash(ref key);
         Fields.Hash(ref key);

@@ -152,6 +152,8 @@ public static partial class SimEngine
     {
         var projection = new Projection();
         var rolling = rules?.ToDictionary(entry => entry.Key, entry => new MoveRoll(entry.Value)) ?? new Dictionary<int, MoveRoll>();
+        // Each creature whose class is a roll (decision #599): each candidate's own moves, rolled from its rules.
+        var classRolls = new Dictionary<int, List<CandidateRoll>>();
         var turnCount = rolling.Count > 0 || joining is { Count: > 0 } ? Math.Max(turns.Count, IntentForecast.MaxTurns) : turns.Count;
         var onBoard = new HashSet<int>();
         foreach (var enemy in start.Enemies) onBoard.Add(enemy.Id);
@@ -175,7 +177,7 @@ public static partial class SimEngine
                 if (held != null) HoldTo(branches, held);
             });
             Certainly(branches, uncertain, () => EndOfTurn(branches));
-            JoinedRolls(branches.States, joining, onBoard, rolling, projection, rolledAtAdd: true);
+            JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
             Certainly(branches, uncertain, () => Fighting(branches, () => EnemyTurnStart(branches)));
             Certainly(branches, uncertain, () => TheirTurn(branches, choices: null, row: null));
             // Past the enemy turn ending yours now, what you'd play changes the enemies' HP: no one's is followed (decisions #308, #571).
@@ -188,8 +190,8 @@ public static partial class SimEngine
                 IReadOnlyList<ProjectedChoice> choices = given;
                 Certainly(branches, uncertain, () => YourTurnStart(branches, rolled: () =>
                 {
-                    JoinedRolls(branches.States, joining, onBoard, rolling, projection, rolledAtAdd: false);
-                    choices = Rolled(branches.States, given, rolling, projection, turn);
+                    JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: false);
+                    choices = Rolled(branches.States, given, rolling, classRolls, projection, turn);
                 }));
                 if (choices.Count == 0) break;
                 var state = branches.States[0];
@@ -204,12 +206,12 @@ public static partial class SimEngine
                 if (unknown != null)
                 {
                     // Past what the simulator follows, the later moves are rolled from the rules as the game's lambdas answer now, as before.
-                    for (var later = turn + 1; later < turnCount; later++) Rolled(states: null, Array.Empty<ProjectedChoice>(), rolling, projection, later);
+                    for (var later = turn + 1; later < turnCount; later++) Rolled(states: null, Array.Empty<ProjectedChoice>(), rolling, classRolls, projection, later);
                     break;
                 }
                 // Its end with no plays, the enemies' turn start, their moves, their turn's end.
                 Certainly(branches, uncertain, () => EndOfTurn(branches));
-                JoinedRolls(branches.States, joining, onBoard, rolling, projection, rolledAtAdd: true);
+                JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
                 Certainly(branches, uncertain, () => Fighting(branches, () => EnemyTurnStart(branches)));
                 Certainly(branches, uncertain, () => TheirTurn(branches, choices, row));
             }
@@ -258,15 +260,21 @@ public static partial class SimEngine
     /// joins) has made that roll already: it's its move in the enemy turn that follows, which the simulator gives a creature joining then none of
     /// (a death's spawn makes no move the turn it joins), and its next roll follows it; a random one there ends its forecast. One that joined on the
     /// enemies' side rolls at your turn's start (Creature.PrepareForNextTurn). A creature of a monster with no rules read makes no move counted.
+    /// One whose class is a roll (decision #599: SimEnemy.ClassCandidates) rolls each candidate's moves from that monster's rules (<paramref name="classRolls"/>).
     /// </summary>
     private static void JoinedRolls(List<SimState> states, IReadOnlyDictionary<string, ProjectedRules>? joining, HashSet<int> onBoard, Dictionary<int, MoveRoll> rolling,
-        Projection projection, bool rolledAtAdd)
+        Dictionary<int, List<CandidateRoll>> classRolls, Projection projection, bool rolledAtAdd)
     {
-        if (joining is not { Count: > 0 }) return;
         foreach (var state in states)
         {
             foreach (var enemy in state.Enemies)
             {
+                if (enemy is { Alive: true, ClassCandidates: { } candidates } && !onBoard.Contains(enemy.Id) && !classRolls.ContainsKey(enemy.Id))
+                {
+                    classRolls[enemy.Id] = CandidateRolls(candidates, joining, enemy.Id, rolledAtAdd);
+                    continue;
+                }
+                if (joining is not { Count: > 0 }) continue;
                 if (!enemy.Alive || onBoard.Contains(enemy.Id) || rolling.ContainsKey(enemy.Id) || !joining.TryGetValue(enemy.Monster, out var rules)) continue;
                 var roll = new MoveRoll(rules);
                 rolling[enemy.Id] = roll;
@@ -286,6 +294,75 @@ public static partial class SimEngine
         }
     }
 
+    /// <summary>One monster a creature whose class is a roll may be (decision #599), its chance, and where its own moves stand (null: its rules aren't read).</summary>
+    private sealed record CandidateRoll(string Monster, double Chance, MoveRoll? Roll);
+
+    /// <summary>
+    /// The candidates' rolls of a creature whose class is a roll as it's first met (decision #599), each from its monster's rules as one joining (its machine
+    /// new); one that joined on the players' side made its first roll as it joined (<paramref name="rolledAtAdd"/>), its move then not counted, as JoinedRolls.
+    /// </summary>
+    private static List<CandidateRoll> CandidateRolls(IReadOnlyList<(string Monster, double Chance)> candidates, IReadOnlyDictionary<string, ProjectedRules>? joining,
+        int enemyId, bool rolledAtAdd)
+    {
+        var rolls = new List<CandidateRoll>(candidates.Count);
+        foreach (var (monster, chance) in candidates)
+        {
+            var roll = joining != null && joining.TryGetValue(monster, out var rules) ? new MoveRoll(rules) : null;
+            if (roll != null && rolledAtAdd)
+            {
+                var first = IntentForecast.NextInProjection(roll.Rules.Graph, roll.From, roll.Log, state: null, enemyId);
+                if (first is { Count: 1 })
+                {
+                    roll.Last = first[0].Move;
+                    roll.Log.Add(first[0].Move);
+                }
+                else roll.Over = true;
+            }
+            rolls.Add(new CandidateRoll(monster, chance, roll));
+        }
+        return rolls;
+    }
+
+    /// <summary>
+    /// The move of a creature whose class is a roll this projected turn (decision #599): each candidate's next move from its own rules (asked of none of the
+    /// states, as a creature of none of them can't answer for it: a condition or a weight that asks the board isn't known), its chance the candidate's
+    /// times the move's, each named by its candidate (Monster:MOVE); its next move not known to the others. A candidate whose move can't be told (its rules
+    /// not read, a condition not known, past its own first random pick) makes the turn unknown, with why: never left out. None for one dead or stunned (it
+    /// makes its stunned move).
+    /// </summary>
+    private static ProjectedChoice? CandidatesMove(List<SimState> states, int enemyId, List<CandidateRoll> candidates)
+    {
+        if (states[0].Enemy(enemyId) is not { Alive: true } creature || states.Any(state => state.Enemy(enemyId) is { Stunned: true })) return null;
+        string? unknown = null;
+        var options = new List<(ProjectedMove Move, double Chance)>();
+        foreach (var candidate in candidates)
+        {
+            var roll = candidate.Roll;
+            var next = roll == null || roll.Over || IntentForecast.AsksTheState(roll.Rules.Graph) ? null
+                : IntentForecast.NextInProjection(roll.Rules.Graph, roll.From, roll.Log, state: null, enemyId);
+            if (next is not { Count: > 0 })
+            {
+                unknown ??= $"a roll decided which monster {creature.Name} is, and a {candidate.Monster}'s move then " + (roll == null ? "isn't read" : roll.Over ? "comes after its first random pick" : "can't be told");
+                continue;
+            }
+            foreach (var (move, chance) in next)
+                options.Add(((roll!.Rules.Moves.GetValueOrDefault(move) ?? new ProjectedMove(move)) with { Id = candidate.Monster + ":" + move }, candidate.Chance * chance));
+            if (next.Count > 1) roll!.Over = true; // its first random pick: what it does after it isn't known
+            else
+            {
+                roll!.Last = next[0].Move;
+                roll.Log.Add(next[0].Move);
+            }
+        }
+        NextMoveIs(states, enemyId, move: null);
+        if (unknown != null)
+        {
+            foreach (var state in states) state.Unmodelled ??= unknown;
+            return null;
+        }
+        return new ProjectedChoice(enemyId, options);
+    }
+
     /// <summary>
     /// Each enemy's moves this projected turn (decision #309): an enemy whose rules are read rolls them as the game does as your turn starts, from the
     /// state after its last move (a stun's named move after its stunned one), its conditions asked of the projected <paramref name="states"/> (as the
@@ -294,7 +371,7 @@ public static partial class SimEngine
     /// it) and a roll the branches don't agree on. Each enemy's rolled turn is kept in <paramref name="projection"/>.Moves.
     /// </summary>
     private static IReadOnlyList<ProjectedChoice> Rolled(List<SimState>? states, IReadOnlyList<ProjectedChoice> given, Dictionary<int, MoveRoll> rolling,
-        Projection projection, int turn)
+        Dictionary<int, List<CandidateRoll>> classRolls, Projection projection, int turn)
     {
         var choices = given.Where(choice => !rolling.ContainsKey(choice.EnemyId)).ToList();
         var known = states is { Count: > 0 } && states.All(state => state.Unmodelled == null && state.UnmodelledAtTheirTurnEnd == null);
@@ -305,6 +382,12 @@ public static partial class SimEngine
             .Concat(given.Select(choice => choice.EnemyId)).Distinct().ToList();
         foreach (var enemyId in order)
         {
+            // One whose class is a roll (decision #599): a pick among its candidates' moves, on the states the simulator follows.
+            if (classRolls.TryGetValue(enemyId, out var candidates))
+            {
+                if (known && CandidatesMove(states!, enemyId, candidates) is { } picked) choices.Add(picked);
+                continue;
+            }
             if (!rolling.TryGetValue(enemyId, out var roll))
             {
                 // One whose rules aren't read takes its forecast move: certain, it's its next move; else not known.
@@ -528,7 +611,7 @@ public static partial class SimEngine
             {
                 var present = others.Select(other => other!).ToList();
                 if (ClassNotShared(present) is { } why) result.Unmodelled ??= why;
-                else ClassRolledIn(result, i, was, present);
+                else ClassRolledIn(result, i, was, present, states.Select(state => state.Weight).ToList());
                 continue;
             }
             var powers = CertainSet(was?.Powers ?? PowerSet.Empty, others.Select(other => other!.Powers));
@@ -582,13 +665,29 @@ public static partial class SimEngine
     /// <summary>
     /// The creature at <paramref name="index"/> of <paramref name="result"/> as one whose class is a roll (decision #598, SimEnemy.ClassRolled): of no
     /// monster, named as each branch names it, with the powers and fields every branch's has alike (each as it was before the phase, <paramref name="was"/>,
-    /// where they differ), its stun and next move where they agree, its HP a roll where theirs differ or any is one.
+    /// where they differ), its stun and next move where they agree, its HP a roll where theirs differ or any is one. The monsters it may be, each with its
+    /// share of <paramref name="weights"/> (each branch's, in the order of <paramref name="others"/>; one already of a rolled class its own candidates'
+    /// shares of it), are its candidates (SimEnemy.ClassCandidates, decision #599): the projection makes its moves from theirs.
     /// </summary>
-    private static void ClassRolledIn(SimState result, int index, SimEnemy? was, List<SimEnemy> others)
+    private static void ClassRolledIn(SimState result, int index, SimEnemy? was, List<SimEnemy> others, List<double> weights)
     {
         // Everything read before the copy is made: the first of them is the result's own creature, which the copy takes the place of.
         var first = others[0];
         var name = string.Join(" or ", others.Select(other => other.Name).Distinct());
+        var total = weights.Sum();
+        var candidates = new List<(string Monster, double Chance)>();
+        void Add(string monster, double share)
+        {
+            var at = candidates.FindIndex(candidate => candidate.Monster == monster);
+            if (at < 0) candidates.Add((monster, share));
+            else candidates[at] = (monster, candidates[at].Chance + share);
+        }
+        for (var i = 0; i < others.Count; i++)
+        {
+            var share = total > 0 ? weights[i] / total : 1.0 / others.Count;
+            if (others[i].ClassCandidates is { } theirs) foreach (var (monster, chance) in theirs) Add(monster, share * chance);
+            else Add(others[i].Monster, share);
+        }
         var powers = CertainSet(was?.Powers ?? PowerSet.Empty, others.Select(other => other.Powers));
         var fields = CertainSet(was?.Fields ?? NamedCounts.Empty, others.Select(other => other.Fields));
         var stunAgreed = others.All(other => other.Stunned == first.Stunned && other.NextAfterStun == first.NextAfterStun && other.StunnedMove == first.StunnedMove);
@@ -596,6 +695,7 @@ public static partial class SimEngine
         var hpRolled = others.Any(other => other.HpRolled || other.Hp != first.Hp || other.MaxHp != first.MaxHp);
         var enemy = result.MutableEnemyAt(index);
         (enemy.Monster, enemy.ClassRolled, enemy.Name, enemy.Powers, enemy.Fields) = ("", true, name, powers, fields);
+        enemy.ClassCandidates = candidates;
         if (!stunAgreed) (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) = (was?.Stunned ?? false, was?.NextAfterStun, was?.StunnedMove);
         if (!nextAgreed) enemy.NextMoveId = null;
         if (hpRolled) enemy.HpRolled = true;
@@ -710,13 +810,57 @@ public static partial class SimEngine
         enemy.Intent = HitsOf(enemy, move);
         enemy.Hits = new List<int>(new int[enemy.Intent?.Count ?? 0]);
         enemy.TeammateHits = new();
-        enemy.Move = move.Actions;
+        enemy.Move = OnCreature(move.Actions, enemy.Id);
         enemy.IntendsToAttack = move.Intent is { Count: > 0 };
         enemy.Stunned = false; // a stun takes one move: the forecast's moves come after it
         enemy.MoveIsStunned = false;
         (enemy.StunnedMove, enemy.NextAfterStun) = (null, null);
         enemy.MoveBlock = 0;
         (enemy.LandedOnYou, enemy.LandedUnknown) = (null, false);
+    }
+
+    /// <summary>
+    /// A move read before its monster joined (decision #599: SimAdapter.MonsterRules) as the creature <paramref name="id"/> makes it: each step on itself
+    /// (Who.Itself) on that creature. The same list where no step names it (a board creature's moves, read with its id).
+    /// </summary>
+    internal static IReadOnlyList<SimAction>? OnCreature(IReadOnlyList<SimAction>? actions, int id)
+    {
+        if (actions == null) return null;
+        for (var i = 0; i < actions.Count; i++)
+            if (NamesItself(actions[i])) return actions.Select(action => OnCreature(action, id)).ToList();
+        return actions;
+    }
+
+    private static bool NamesItself(SimAction action) => action switch
+    {
+        MovePowerAction power => power.To.Contains(Who.Itself),
+        MoveBlockAction block => block.To.Contains(Who.Itself),
+        MoveHealAction heal => heal.To.Contains(Who.Itself),
+        MoveSetHpAction set => set.To.Contains(Who.Itself),
+        MoveKillAction kill => kill.To.Contains(Who.Itself),
+        MoveEscapeAction escape => escape.To.Contains(Who.Itself),
+        MoveRemovePowerAction removal => removal.To.Contains(Who.Itself),
+        MoveRemovePowersAction removals => removals.To.Contains(Who.Itself),
+        WhenAction conditional => conditional.Then.Any(NamesItself),
+        _ => false,
+    };
+
+    private static SimAction OnCreature(SimAction action, int id)
+    {
+        IReadOnlyList<int> Swapped(IReadOnlyList<int> to) => to.Select(creature => creature == Who.Itself ? id : creature).ToList();
+        return action switch
+        {
+            MovePowerAction power => power with { To = Swapped(power.To) },
+            MoveBlockAction block => block with { To = Swapped(block.To) },
+            MoveHealAction heal => heal with { To = Swapped(heal.To) },
+            MoveSetHpAction set => set with { To = Swapped(set.To) },
+            MoveKillAction kill => kill with { To = Swapped(kill.To) },
+            MoveEscapeAction escape => escape with { To = Swapped(escape.To) },
+            MoveRemovePowerAction removal => removal with { To = Swapped(removal.To) },
+            MoveRemovePowersAction removals => removals with { To = Swapped(removals.To) },
+            WhenAction conditional when NamesItself(conditional) => conditional with { Then = conditional.Then.Select(inner => OnCreature(inner, id)).ToList() },
+            _ => action,
+        };
     }
 
     /// <summary>

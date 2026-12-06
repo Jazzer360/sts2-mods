@@ -145,6 +145,8 @@ public class SimKeyCoverageTests
         if (type == typeof(SimDrawPile)) return new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("probe"), Count: 2) } };
         if (type == typeof(SimDrawCard)) return new SimDrawCard("probe");
         if (type == typeof(IReadOnlyList<SimDrawCard>)) return new List<SimDrawCard>((IReadOnlyList<SimDrawCard>?)v ?? Array.Empty<SimDrawCard>()) { new("probe") };
+        if (type == typeof(IReadOnlyList<(string Monster, double Chance)>))
+            return new List<(string, double)>((IReadOnlyList<(string Monster, double Chance)>?)v ?? Array.Empty<(string, double)>()) { ("Probebot", 0.5) };
         if (type == typeof(IReadOnlyList<SimCardType>)) return new List<SimCardType>((IReadOnlyList<SimCardType>?)v ?? Array.Empty<SimCardType>()) { SimCardType.Curse };
         if (type == typeof(IReadOnlyList<SimCard>)) return new List<SimCard>((IReadOnlyList<SimCard>?)v ?? Array.Empty<SimCard>()) { new("", SimCardType.Curse) { Affliction = SimAffliction.Hexed } };
         if (type == typeof(IReadOnlyList<SimFollowedCopy>))

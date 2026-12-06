@@ -219,6 +219,53 @@ public class MoveSummonTests
     }
 
     [Fact]
+    public void FabricatorsBotsMakeEachCandidatesMoveInTheProjection()
+    {
+        // Decision #599: Fabricate's bots join as creatures whose class is a roll (decision #598); on the next turn each makes every candidate's move from
+        // that bot's own rules (read from the picks' options), a branch each: the defence bot Guard or Noise, the aggro bot Zap (14) or Stab (11). The
+        // Fabricator's own Fabricating Strike stays exact. Before: the bots' rules weren't read and they made no move counted, silently.
+        var fight = Encounter<FabricatorNormal>();
+        Enemy<Fabricator>(fight, "fabricator", "FABRICATE_MOVE");
+        var input = SimAdapter.ProjectionStart(fight.Me, fight.Combat)!;
+        Assert.Equal(new[] { "Guardbot", "Noisebot", "Stabbot", "Zapbot" }, input.Joining.Keys.Order(StringComparer.Ordinal));
+        var projection = Project(fight, out var ids);
+        var defence = ids.Values.Max() + 1;
+        Assert.NotNull(projection.Of(turn: 0, enemyId: defence, move: "Guardbot:GUARD_MOVE"));
+        Assert.NotNull(projection.Of(turn: 0, enemyId: defence, move: "Noisebot:NOISE_MOVE"));
+        Assert.Equal(new[] { 14 }, projection.Of(turn: 0, enemyId: defence + 1, move: "Zapbot:ZAP")!.Lands);
+        Assert.Equal(new[] { 11 }, projection.Of(turn: 0, enemyId: defence + 1, move: "Stabbot:STAB_MOVE")!.Lands);
+        var strike = projection.Of(turn: 0, enemyId: ids.Values.Single(), move: "FABRICATING_STRIKE_MOVE")!;
+        Assert.Equal((null, null), (strike.Unknown, strike.Uncertain));
+        Assert.Equal(new[] { 18 }, strike.Lands);
+    }
+
+    [Fact]
+    public void ACertainBotsMoveIsFollowedAfterFabricatingStrike()
+    {
+        // The last bot made a Zapbot: Fabricating Strike's bot is a Stabbot, certainly; its Stab (11) lands on the next turn. Before: its rules weren't read.
+        var fight = Encounter<FabricatorNormal>();
+        var fabricator = Enemy<Fabricator>(fight, "fabricator", "FABRICATING_STRIKE_MOVE");
+        typeof(Fabricator).GetField("_lastSpawned", Private)!.SetValue(fabricator.Monster, ModelDb.Monster<Zapbot>());
+        var projection = Project(fight, out var ids);
+        var stab = projection.Of(turn: 0, enemyId: ids.Values.Max() + 1, move: "STAB_MOVE")!;
+        Assert.Null(stab.Unknown);
+        Assert.Equal(new[] { 11 }, stab.Lands);
+    }
+
+    [Fact]
+    public void ToughEggsHatchNamesTheEggItselfAsItJoins()
+    {
+        // Hatch's steps on the egg (Hatch and its other powers taken off, its HP set by a roll) are read before it joins, on Who.Itself (decision #599),
+        // and land on it once it has its id. Before: the steps were left out, silently, the egg read with nothing to do.
+        var fight = Encounter<OvicopterNormal>();
+        Enemy<Ovicopter>(fight, "ovicopter", "LAY_EGGS_MOVE");
+        var input = SimAdapter.ProjectionStart(fight.Me, fight.Combat)!;
+        var hatch = input.Joining[nameof(ToughEgg)].Moves["HATCH_MOVE"].Actions!;
+        Assert.Contains(hatch, action => action is MoveSetHpAction set && set.To.SequenceEqual(new[] { Who.Itself }));
+        Assert.Contains(hatch, action => action is MoveRemovePowerAction { Power: var power } removal && power == PowerId.Hatch && removal.To.SequenceEqual(new[] { Who.Itself }));
+    }
+
+    [Fact]
     public void ToughEggsHatchSetsItsHpByARollItsBoundsRead()
     {
         // Hatch(): CreatureCmd.SetMaxAndCurrentHp(ScaleHpForMultiplayer(RunRng.Niche.NextInt(HatchlingMinHp, HatchlingMaxHp + 1), ...)): every value between

@@ -188,8 +188,8 @@ public class MoveAddsTests
     public void ARandomBotIsABranchEachAndTheProjectionGoesOnWithWhatTheyShare()
     {
         // No bot made yet: Zapbot or Stabbot, half each (never rolled). The phase ends on what the branches share (decision #598): one creature whose class
-        // is a roll, with the Minion both have, making no move the projection counts, so the turns after it are followed for the enemies on the board,
-        // where every one of them was unknown.
+        // is a roll, with the Minion both have, making each candidate's move (decision #599: here both Stab), so the turns after it are followed for the
+        // enemies on the board, where every one of them was unknown.
         var biter = new SimEnemy { Id = 1, Name = "Biter", Monster = "Biter", Hp = 30, Hits = new() { 5 }, Intent = new List<IntentHit> { new(Base: 5) }, IntendsToAttack = true };
         var turn = new[] { new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) };
         var projection = SimEngine.Project(Fight(Fabricator(lastNow: null), biter), new IReadOnlyList<ProjectedChoice>[] { turn, turn }, rules: null, joining: StabbotRules());
@@ -200,6 +200,127 @@ public class MoveAddsTests
             Assert.Equal(new[] { 5 }, hits.Lands);
         }
         Assert.Null(projection.ForecastOf(enemyId: 2));
+    }
+
+    /// <summary>One move a joining monster makes every turn (decision #378's rules), its steps as given.</summary>
+    private static ProjectedRules EveryTurn(string move, IReadOnlyList<IntentHit>? hits, params SimAction[] actions) => ProjectedRules.Joining(
+        new MoveGraph(new Dictionary<string, MoveNode> { [move] = new MoveNodeMove(move, FollowUp: move) }, InitialId: move),
+        new Dictionary<string, ProjectedMove> { [move] = new(move) { Intent = hits, Actions = actions, OnlyAttacks = hits != null && actions.All(action => action is MoveAttackAction) } });
+
+    /// <summary>Fabricator's aggro bots as they join (decision #599): Zapbot's Zap (14) and Stabbot's Stab (11, then Frail 1 on you), every turn.</summary>
+    private static Dictionary<string, ProjectedRules> AggroBotRules() => new(StringComparer.Ordinal)
+    {
+        ["Zapbot"] = EveryTurn("ZAP", new List<IntentHit> { new(Base: 14) }, new MoveAttackAction(FirstHit: 0, Hits: 1)),
+        ["Stabbot"] = EveryTurn("STAB", new List<IntentHit> { new(Base: 11) }, new MoveAttackAction(FirstHit: 0, Hits: 1),
+            new MovePowerAction(PowerId.Frail, Amount: 1, To: new[] { Who.You }, Debuff: true)),
+    };
+
+    private static SimEnemy Biter() => new() { Id = 1, Name = "Biter", Monster = "Biter", Hp = 30, Hits = new() { 5 }, Intent = new List<IntentHit> { new(Base: 5) }, IntendsToAttack = true };
+
+    private static IReadOnlyList<ProjectedChoice>[] BiterJabs(int turns) =>
+        Enumerable.Repeat((IReadOnlyList<ProjectedChoice>)new[] { new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) }, turns).ToArray();
+
+    [Fact]
+    public void ABotWhoseClassIsARollMakesEachCandidatesMoveWithItsChance()
+    {
+        // Decision #599: after Fabricate the bot is Zapbot or Stabbot, half each (decision #598). Its move on each projected turn is each candidate's own,
+        // from that monster's rules, a branch each with its chance: Zap lands 14, Stab 11, each followed (its Frail on you only where Stabbot made it, so
+        // it isn't counted: only what's certain). Before: it made no move counted, silently. The board's enemy's hits stay exact.
+        var projection = SimEngine.Project(Fight(Fabricator(lastNow: null), Biter()), BiterJabs(turns: 2), rules: null, joining: AggroBotRules());
+        for (var turn = 0; turn < 2; turn++)
+        {
+            Assert.Equal(new[] { 14 }, projection.Of(turn, enemyId: 2, move: "Zapbot:ZAP")!.Lands);
+            Assert.Equal(new[] { 11 }, projection.Of(turn, enemyId: 2, move: "Stabbot:STAB")!.Lands);
+            var jab = projection.Of(turn, enemyId: 1, move: "JAB")!;
+            Assert.Equal((null, null), (jab.Unknown, jab.Uncertain));
+            Assert.Equal(new[] { 5 }, jab.Lands);
+        }
+        Assert.Null(projection.ForecastOf(enemyId: 2)); // its moves aren't forecast: no row of its own
+    }
+
+    [Fact]
+    public void ACandidatesDebuffEveryCandidateMakesIsFollowed()
+    {
+        // A made-up set whose every candidate's move puts Vulnerable 2 on you: the bot's move is a roll, what it does isn't (decision #599), so the Biter's
+        // next Jab lands as Vulnerable has it (5 × 1.5), certain. Before: the bot's move wasn't counted, and the Jab read 5, silently.
+        var vulnerable = new MovePowerAction(PowerId.Vulnerable, Amount: 2, To: new[] { Who.You }, Debuff: true);
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal)
+        {
+            ["Zapbot"] = EveryTurn("HEX", hits: null, vulnerable),
+            ["Stabbot"] = EveryTurn("JINX", hits: null, vulnerable),
+        };
+        var projection = SimEngine.Project(Fight(Fabricator(lastNow: null), Biter()), BiterJabs(turns: 2), rules: null, joining);
+        var first = projection.Of(turn: 0, enemyId: 1, move: "JAB")!;
+        Assert.Equal(new[] { 5 }, first.Lands); // the Biter acts before the bot
+        var next = projection.Of(turn: 1, enemyId: 1, move: "JAB")!;
+        Assert.Equal((null, null), (next.Unknown, next.Uncertain));
+        Assert.Equal(new[] { 7 }, next.Lands);
+    }
+
+    [Fact]
+    public void ACandidatesDebuffOnlySomeCandidatesMakeCountsOnlyWhatsCertain()
+    {
+        // Only Zapbot's move puts Vulnerable on you: half the time. The Biter's next Jab counts only what's certain (5), and says a roll changed it, as
+        // every other roll in a projection does (decision #308).
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal)
+        {
+            ["Zapbot"] = EveryTurn("HEX", hits: null, new MovePowerAction(PowerId.Vulnerable, Amount: 2, To: new[] { Who.You }, Debuff: true)),
+            ["Stabbot"] = EveryTurn("REST", hits: null),
+        };
+        var projection = SimEngine.Project(Fight(Fabricator(lastNow: null), Biter()), BiterJabs(turns: 2), rules: null, joining);
+        var next = projection.Of(turn: 1, enemyId: 1, move: "JAB")!;
+        Assert.Null(next.Unknown);
+        Assert.Equal(new[] { 5 }, next.Lands);
+        Assert.Contains("a roll changes what Biter's hits count", next.Uncertain);
+    }
+
+    [Fact]
+    public void ACandidateWhoseMovesArentReadMakesTheTurnUnknown()
+    {
+        // Stabbot's rules not read: what the bot does half the time isn't known, so the turn is unknown with why, never left out.
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal) { ["Zapbot"] = AggroBotRules()["Zapbot"] };
+        var projection = SimEngine.Project(Fight(Fabricator(lastNow: null), Biter()), BiterJabs(turns: 2), rules: null, joining);
+        Assert.Contains("a Stabbot's move then isn't read", projection.Of(turn: 0, enemyId: 1, move: "JAB")!.Unknown);
+    }
+
+    [Fact]
+    public void ACandidatesRandomPickIsABranchEachThenItsTurnsAreUnknown()
+    {
+        // A candidate whose next move is a random pick: each of its moves with its share of the candidate's chance; past it, what it does isn't known, so
+        // the turn after is unknown with why.
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["PICK"] = new MoveNodeRandom("PICK", new[] { new RandomBranch("BITE", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1), new RandomBranch("REST", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 3) }),
+            ["BITE"] = new MoveNodeMove("BITE", FollowUp: "PICK"),
+            ["REST"] = new MoveNodeMove("REST", FollowUp: "PICK"),
+        }, InitialId: "PICK");
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal)
+        {
+            ["Zapbot"] = AggroBotRules()["Zapbot"],
+            ["Stabbot"] = ProjectedRules.Joining(graph, BiteThenRest()["EyeWithTeeth"].Moves),
+        };
+        var projection = SimEngine.Project(Fight(Fabricator(lastNow: null), Biter()), BiterJabs(turns: 2), rules: null, joining);
+        Assert.Equal(new[] { 4 }, projection.Of(turn: 0, enemyId: 2, move: "Stabbot:BITE")!.Lands);
+        Assert.Equal(new[] { 5 }, projection.Of(turn: 0, enemyId: 1, move: "JAB")!.Lands);
+        Assert.Contains("a Stabbot's move then comes after its first random pick", projection.Of(turn: 1, enemyId: 1, move: "JAB")!.Unknown);
+    }
+
+    [Fact]
+    public void AStepOnItselfInAJoiningCreaturesMoveLandsOnIt()
+    {
+        // A monster's moves read before it joins name it Who.Itself (decision #599: its id isn't given yet): FLEX puts 3 Strength on itself, so its next
+        // BITE lands 7. Before: the step was left out, silently (its id unknown), and the BITE read 4.
+        var flex = ProjectedRules.Joining(
+            new MoveGraph(new Dictionary<string, MoveNode> { ["FLEX"] = new MoveNodeMove("FLEX", FollowUp: "BITE"), ["BITE"] = new MoveNodeMove("BITE", FollowUp: "BITE") }, InitialId: "FLEX"),
+            new Dictionary<string, ProjectedMove>
+            {
+                ["FLEX"] = new("FLEX") { Actions = new SimAction[] { new MovePowerAction(PowerId.Strength, Amount: 3, To: new[] { Who.Itself }, Debuff: false) } },
+                ["BITE"] = BiteThenRest()["EyeWithTeeth"].Moves["BITE"],
+            });
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal) { ["EyeWithTeeth"] = flex };
+        var projection = SimEngine.Project(Fight(Fogmog(Eye(6))), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null, joining);
+        Assert.Equal("FLEX | BITE | BITE", Moves(projection, enemyId: 1));
+        Assert.Equal(new[] { 7 }, projection.Of(turn: 1, enemyId: 1, move: "BITE")!.Lands);
     }
 
     [Fact]
