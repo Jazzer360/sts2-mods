@@ -372,7 +372,7 @@ public sealed class CardPredictions
         {
             if (!typeof(PowerModel).IsAssignableFrom(applied) || SimReaders.IsDebuffType(applied)) continue;
             // A temporary power lands as the stat it gives (SimAdapter.TemporaryStatOf: Cho Barbs' Thorns), whose tab it is.
-            var type = SimAdapter.TemporaryStatOf(applied) is { } stat ? typeof(ThornsPower).Assembly.GetType(typeof(ThornsPower).Namespace + "." + stat.Name) ?? applied : applied;
+            var type = SimAdapter.TemporaryStatTypeOf(applied) ?? applied;
             if (SimModels.Get(type.Name)?.Tab == null) continue;
             if (card.Owner?.Creature.Powers.Any(power => power.GetType() == type) != false) continue;
             if (ModelDb.GetById<PowerModel>(ModelDb.GetId(type)) is not { } canon) continue;

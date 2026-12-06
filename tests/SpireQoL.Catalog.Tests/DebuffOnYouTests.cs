@@ -32,7 +32,9 @@ public class DebuffOnYouTests
             var play = SimAdapter.Play(card, gameFight.Me, gameFight.Combat, new Dictionary<Creature, int>(), targetId: -1, plays: 1);
             foreach (var apply in Flattened(play.Body).OfType<ApplyPowerAction>().Where(apply => apply.To == ApplyPowerAction.Where.You))
             {
-                var debuffClass = debuffClasses.Contains(apply.Power.Name);
+                // A temporary stat power lands as its stat (decision #620), typed by its own class (Hyperbeam's HyperbeamFocusDownPower is a debuff, and
+                // so is the Focus loss it gives: FocusPower.GetTypeForAmount below 0).
+                var debuffClass = debuffClasses.Contains((apply.Temporary ?? apply.Power).Name);
                 if (debuffClass) debuffsOnYou++;
                 if (apply.Debuff != debuffClass) wrong.Add($"{canon.GetType().Name}: {apply.Power.Name} on you marked {(apply.Debuff ? "a debuff" : "a buff")}");
             }

@@ -19,23 +19,8 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "FocusedStrikePower",
-    "Why": "FocusedStrikePower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterPowerAmountChanged: gap: FocusPower applied by someone else)",
-    "ActsForAnEnemy": true
-  },
-  {
     "Name": "HellraiserPower",
     "Why": "HellraiserPower isn\u0027t modelled, and its turn\u0027s-end hooks never act as the enemies\u0027 turn ends"
-  },
-  {
-    "Name": "HotfixPower",
-    "Why": "HotfixPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterPowerAmountChanged: gap: FocusPower applied by someone else)",
-    "ActsForAnEnemy": true
-  },
-  {
-    "Name": "HyperbeamFocusDownPower",
-    "Why": "HyperbeamFocusDownPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterPowerAmountChanged: gap: FocusPower applied by someone else)",
-    "ActsForAnEnemy": true
   },
   {
     "Name": "NoDrawPower",
@@ -60,10 +45,5 @@
     "Why": "ShowOffPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterDeath: gap: changes a game object outside a command (ShowOff.IncreaseAim))",
     "ActsForAnEnemy": true,
     "ForecastIgnores": true
-  },
-  {
-    "Name": "SynchronizePower",
-    "Why": "SynchronizePower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterPowerAmountChanged: gap: FocusPower applied by someone else)",
-    "ActsForAnEnemy": true
   }
 ]

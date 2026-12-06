@@ -20894,6 +20894,123 @@
     "HelpsOwner": false
   },
   {
+    "Name": "FocusedStrikePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "FocusPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookMath",
+              "Operation": "Multiply",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "Multiply",
+                "Left": {
+                  "$kind": "HookWays",
+                  "Ways": [
+                    {
+                      "When": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "TemporaryFocusPower.get_Sign:0006",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookConstant",
+                              "Value": 1
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Value": {
+                        "$kind": "HookConstant",
+                        "Value": -1
+                      }
+                    },
+                    {
+                      "When": {
+                        "$kind": "HookTest",
+                        "At": "TemporaryFocusPower.get_Sign:0006",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      },
+                      "Value": {
+                        "$kind": "HookConstant",
+                        "Value": 1
+                      }
+                    }
+                  ]
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": -1
+                }
+              },
+              "Right": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              }
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "ForegoneConclusionPower",
     "Kind": "Power",
     "Hooks": [
@@ -27087,6 +27204,123 @@
     "HelpsOwner": false
   },
   {
+    "Name": "HotfixPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "FocusPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookMath",
+              "Operation": "Multiply",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "Multiply",
+                "Left": {
+                  "$kind": "HookWays",
+                  "Ways": [
+                    {
+                      "When": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "TemporaryFocusPower.get_Sign:0006",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookConstant",
+                              "Value": 1
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Value": {
+                        "$kind": "HookConstant",
+                        "Value": -1
+                      }
+                    },
+                    {
+                      "When": {
+                        "$kind": "HookTest",
+                        "At": "TemporaryFocusPower.get_Sign:0006",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      },
+                      "Value": {
+                        "$kind": "HookConstant",
+                        "Value": 1
+                      }
+                    }
+                  ]
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": -1
+                }
+              },
+              "Right": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              }
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "HowlFromBeyond",
     "Kind": "Card",
     "Hooks": [
@@ -27124,6 +27358,123 @@
                   "$kind": "HookFactValue",
                   "Fact": "EventIsOwners"
                 }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "HyperbeamFocusDownPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "FocusPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookMath",
+              "Operation": "Multiply",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "Multiply",
+                "Left": {
+                  "$kind": "HookWays",
+                  "Ways": [
+                    {
+                      "When": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "TemporaryFocusPower.get_Sign:0006",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Value": {
+                        "$kind": "HookConstant",
+                        "Value": -1
+                      }
+                    },
+                    {
+                      "When": {
+                        "$kind": "HookTest",
+                        "At": "TemporaryFocusPower.get_Sign:0006",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      },
+                      "Value": {
+                        "$kind": "HookConstant",
+                        "Value": 1
+                      }
+                    }
+                  ]
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": -1
+                }
+              },
+              "Right": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              }
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
               }
             }
           }
@@ -63667,6 +64018,123 @@
                     "Value": 1
                   }
                 }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "SynchronizePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "FocusPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookMath",
+              "Operation": "Multiply",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "Multiply",
+                "Left": {
+                  "$kind": "HookWays",
+                  "Ways": [
+                    {
+                      "When": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "TemporaryFocusPower.get_Sign:0006",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookConstant",
+                              "Value": 1
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Value": {
+                        "$kind": "HookConstant",
+                        "Value": -1
+                      }
+                    },
+                    {
+                      "When": {
+                        "$kind": "HookTest",
+                        "At": "TemporaryFocusPower.get_Sign:0006",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookConstant",
+                            "Value": 1
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      },
+                      "Value": {
+                        "$kind": "HookConstant",
+                        "Value": 1
+                      }
+                    }
+                  ]
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": -1
+                }
+              },
+              "Right": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              }
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__22.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
               }
             }
           }

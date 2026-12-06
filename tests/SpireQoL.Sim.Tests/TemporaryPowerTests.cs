@@ -187,6 +187,70 @@ public class TemporaryPowerTests
         Assert.False(blocked.You.Powers.Has(PowerId.Artifact));
     }
 
+    /// <summary>
+    /// A temporary Focus power as its card lands it (decision #620: read from TemporaryFocusPower.BeforeApplied, PowerCmd.Apply&lt;FocusPower&gt;(target, Sign
+    /// × amount, applier)): the Focus, the power itself kept by the Focus that landed; your orbs' values move with it (the game's read Focus live:
+    /// OrbModel.PassiveVal through Hook.ModifyOrbValue); its AfterSideTurnEnd, read from its code, takes the Focus back as your turn ends, after the orbs'
+    /// passives.
+    /// </summary>
+    private static SimScript Hotfix(int amount) =>
+        ScriptBuilder.Play(ScriptBuilder.Card("Hotfix", SimCardType.Skill), target: Who.None, plays: 1,
+            new OrbAction(OrbAction.Op.Channel) { Orb = OrbKind.Lightning },
+            new ApplyPowerAction(PowerId.Focus, amount) { To = ApplyPowerAction.Where.You, Temporary = PowerId.Hotfix });
+
+    private static SimState Defect()
+    {
+        var state = new SimState { Enemies = { Attacker(hit: 0) } };
+        state.You.Hp = 60;
+        state.You.OrbCapacity = 3;
+        return state;
+    }
+
+    [Fact]
+    public void HotfixsFocusMovesYourOrbsForTheRestOfTheTurnThenGoes()
+    {
+        // Lightning channelled at Focus 0 (3 passive, 8 evoke), then Hotfix's 2: the orb is 5 and 10 at once, and its passive as your turn ends hits
+        // for 5 (40 - 5). Then HotfixPower's AfterSideTurnEnd takes the 2 back: Focus 0, the orb 3 and 8 again, the power gone.
+        var afterPlay = Assert.Single(ScriptBuilder.After(Defect(), Hotfix(amount: 2)));
+        Assert.Equal(2, afterPlay.You.Focus);
+        Assert.Equal(2, afterPlay.You.Powers[PowerId.Hotfix]);
+        Assert.Equal((5, 10), (afterPlay.You.Orbs[0].Passive, afterPlay.You.Orbs[0].Evoke));
+        var after = Assert.Single(SimEngine.Run(Defect(), Hotfix(amount: 2)).Branches);
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(35, after.Enemy(id: 0)!.Hp);
+        Assert.False(after.You.Powers.Has(PowerId.Hotfix));
+        Assert.Equal(0, after.You.Focus);
+        Assert.Equal((3, 8), (after.You.Orbs[0].Passive, after.You.Orbs[0].Evoke));
+    }
+
+    [Fact]
+    public void HyperbeamsFocusLossOnTheBoardComesBackAsYourTurnEnds()
+    {
+        // Hyperbeam's HyperbeamFocusDownPower 3 already on you (IsPositive false: Sign -1) with the Focus -3 it gave: your turn's end gives the 3 back.
+        // Its AfterPowerAmountChanged unread before (the Focus "applied by someone else"), its turn's end wasn't run, and you kept the -3.
+        var state = Defect();
+        state.You.Powers = PowerSet.Empty.With(PowerId.Focus, amount: -3).With(PowerId.HyperbeamFocusDown, amount: 3);
+        var after = AfterTheTurn(state);
+        Assert.Null(after.Unmodelled);
+        Assert.False(after.You.Powers.Has(PowerId.HyperbeamFocusDown));
+        Assert.Equal(0, after.You.Focus);
+    }
+
+    [Fact]
+    public void ArtifactTakesHyperbeamsFocusLossWhole()
+    {
+        // Hyperbeam's power is a debuff (IsPositive false): Artifact takes it whole, so no Focus is lost and no power is kept. As FocusAction (before),
+        // the Focus was lost whatever you had.
+        var state = Defect();
+        state.You.Powers = PowerSet.Empty.With(PowerId.Artifact, amount: 1);
+        var play = ScriptBuilder.Play(ScriptBuilder.Card("Hyperbeam", SimCardType.Skill), target: Who.None, plays: 1,
+            new ApplyPowerAction(PowerId.Focus, -3) { To = ApplyPowerAction.Where.You, Debuff = true, Temporary = PowerId.HyperbeamFocusDown });
+        var afterPlay = Assert.Single(ScriptBuilder.After(state, play));
+        Assert.False(afterPlay.You.Powers.Has(PowerId.Focus));
+        Assert.False(afterPlay.You.Powers.Has(PowerId.HyperbeamFocusDown));
+        Assert.False(afterPlay.You.Powers.Has(PowerId.Artifact));
+    }
+
     [Theory]
     [InlineData(1, 2, 1)]
     [InlineData(2, 3, 1)]

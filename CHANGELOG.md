@@ -67,6 +67,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Predictions: the frame's wait for them no longer gives up after a few hundredths of a millisecond (it was timed on the system's coarse timer), so tags and Incoming Damage show on the frame they belong to more often.
 - Play audit: the tags a card showed in hand are checked against the play's prediction even when a simulation of either was still running as the play began, once both are done; a search stopped at a cap is counted with its own reason.
 - Dodge and Roll, Glitterstream, Prolong, Toric Toughness and Ship in a Bottle: the predictions keep the block they give for your next turn, in the amount the game does (Dodge and Roll's and Toric Toughness's what their block came to, Glitterstream's through Dexterity and Frail, Prolong's your block as it plays).
+- Predictions: Hotfix, Focused Strike, Synchronize and Hyperbeam's Focus loss give their Focus back as your turn ends, after your orbs' passives, where before you kept it into the turns after; Artifact takes Hyperbeam's Focus loss whole, as the game does. Which powers give a stat only until a turn ends is read from their own code, so a new one is followed whatever it's built on.
 
 ### Spire QoL 2.1.0
 More of the game is read from its own code: dozens more cards, powers, relics and enemies, with what they do as before or now as the game does it. More than a hundred predictions that players' reports and the mod's own checks caught are fixed.

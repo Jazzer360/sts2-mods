@@ -1671,6 +1671,10 @@ public static partial class SimEngine
         if (gone) after = after.Without(power);
         SetPowers(state, target, after);
         if (temporary is { } kept) KeepTemporary(state, target, kept, landed);
+        // A power in the orbs' value pipeline (Focus: its ModifyOrbValue, read from its code) changed on a player: the game's orb values read it live
+        // (OrbModel.PassiveVal through Hook.ModifyOrbValue), so that player's orbs are worked out again (decision #620: a temporary Focus landed, or
+        // given back as its turn ends).
+        if (powerModel?.Overrides(nameof(SimModel.ModifyOrbValue)) == true) OrbValuesAgain(state, target);
         if (!had) NewInstanceTickSkip(state, target, power);
         // Gone, it's PowerCmd.Remove's: its AfterRemoved, told as it goes (the game tells Hook.AfterPowerAmountChanged's listeners first; no read
         // power's AfterRemoved changes what one of them reads: TRACKER, the power removals' order).
@@ -1696,7 +1700,7 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// A temporary Strength or Dexterity power (TemporaryStrengthPower, TemporaryDexterityPower: ITemporaryPower) landed as the stat its BeforeApplied
+    /// A temporary stat power (TemporaryStrengthPower, TemporaryDexterityPower, TemporaryFocusPower...: read from its BeforeApplied, decision #620) landed as the stat its BeforeApplied
     /// gives (PowerCmd.Apply of the stat, Sign × its amount; more of it, the stat by the more: its AfterPowerAmountChanged): the power itself goes on
     /// its creature too, by the stat that landed (<paramref name="landed"/>, its sign taken off: neither class scales for the players, and a doubling of
     /// the power isn't of the stat inside it, Unsettling Lamp's rule, so the stat that landed is what the power holds), so its own AfterSideTurnEnd

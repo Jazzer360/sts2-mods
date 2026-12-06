@@ -1695,7 +1695,7 @@ public static partial class SimAdapter
                 targets.Add(player == Who.You ? (ApplyPowerAction.Where.You, 0) : (ApplyPowerAction.Where.Creature, player));
         // On anyone else (a creature its code picks other than these): unknown where it runs, never left out, when the power is one the
         // simulator reads (one it doesn't changes nothing it predicts on anyone: PowerTo's rule).
-        else if (Simulated(type.Name) || SimReaders.IsDebuffType(type) || type == typeof(StrengthPower) || TemporaryStatOf(type) != null || FocusSignOf(type) != 0)
+        else if (Simulated(type.Name) || SimReaders.IsDebuffType(type) || type == typeof(StrengthPower) || TemporaryStatOf(type) != null || type == typeof(FocusPower))
             return new List<SimAction> { new NotModelledAction($"{play.Name} applies {powerName} to a creature its translation doesn't name ({whom})") };
         var actions = new List<SimAction>();
         var aimedAt = AimSetOn(command, play, type);
@@ -1747,8 +1747,8 @@ public static partial class SimAdapter
     }
 
     /// <summary>
-    /// The step's power to one creature (PowersFrom): Strength and a temporary Strength on enemies as Strength (a debuff's sign: issue #371,
-    /// one Artifact charge takes all of it), Focus and a temporary Focus on you as Focus, any other power the simulator reads (modelled ones,
+    /// The step's power to one creature (PowersFrom): a temporary stat power on anyone as its stat (decision #620), Strength on enemies as Strength (a
+    /// debuff's sign: issue #371, one Artifact charge takes all of it), Focus on you as Focus, any other power the simulator reads (modelled ones,
     /// the ones it keeps as numbers, poison, Artifact, a debuff on enemies). Null for one it doesn't read.
     /// </summary>
     private static SimAction? PowerTo(CardEffects.Found found, StepPlay play, Type type, string powerName, int? read, ApplyPowerAction.Where to, int creature, int times)
@@ -1758,8 +1758,9 @@ public static partial class SimAdapter
         var amount = read ?? 0;
         var simPowerName = type.Name;
         var toEnemies = to is ApplyPowerAction.Where.Target or ApplyPowerAction.Where.AllEnemies or ApplyPowerAction.Where.RandomEnemy || to == ApplyPowerAction.Where.Creature && Who.IsEnemy(creature);
-        // A temporary Strength, Dexterity or Thorns power, on anyone (decisions #496, #560): the stat its BeforeApplied gives (PowerCmd.Apply of Sign × its
-        // amount), the power itself kept by what landed, so its own AfterSideTurnEnd (decision #400) takes the stat back.
+        // A temporary stat power, on anyone (decisions #496, #560, #620: Strength, Dexterity, Focus, Thorns, read from its BeforeApplied): the stat its
+        // BeforeApplied gives (PowerCmd.Apply of Sign × its amount, by its applier), the power itself kept by what landed, so its own AfterSideTurnEnd
+        // (decision #400) takes the stat back.
         if (TemporaryStatOf(type) is { } temporaryStat)
         {
             if (read == null) return unread;
@@ -1774,8 +1775,8 @@ public static partial class SimAdapter
             if (read == null) return unread;
             return new ApplyPowerAction(PowerId.Strength, amount) { To = to, Creature = creature, Debuff = amount < 0 };
         }
-        if (to == ApplyPowerAction.Where.You && FocusSignOf(type) is var focusSign && focusSign != 0)
-            return read == null ? unread : amount != 0 ? new FocusAction(focusSign * amount) : null;
+        if (to == ApplyPowerAction.Where.You && type == typeof(FocusPower))
+            return read == null ? unread : amount != 0 ? new FocusAction(amount) : null;
         var simulated = Simulated(simPowerName);
         var debuff = SimReaders.IsDebuffType(type);
         if (debuff ? !toEnemies && !simulated : !simulated) return null;
@@ -1898,7 +1899,7 @@ public static partial class SimAdapter
             if (command.Command is not { DeclaringType: "PowerCmd", Name: "Apply", GenericArguments: [var powerName] }) continue;
             var type = typeof(PowerModel).Assembly.GetTypes().FirstOrDefault(each => each.Name == powerName && typeof(PowerModel).IsAssignableFrom(each));
             var simPowerName = type == null ? powerName : type.Name;
-            var actedOn = type == null || type == typeof(StrengthPower) || typeof(TemporaryStrengthPower).IsAssignableFrom(type) || FocusSignOf(type) != 0 || SimReaders.IsDebuffType(type)
+            var actedOn = type == null || type == typeof(StrengthPower) || TemporaryStatOf(type) != null || type == typeof(FocusPower) || SimReaders.IsDebuffType(type)
                           || Simulated(simPowerName);
             if (!actedOn || simPowerName == nameof(StretchPower) && CardEffects.KeepsStretchForReplays(program)) continue;
             var amount = ValueAt(command, 2);
@@ -1939,23 +1940,6 @@ public static partial class SimAdapter
         if (amount.Parts().Any(part => part is QueryValue { Name: "OverkillDamage" })) return true;
         var attack = play.Program.Commands.TakeWhile(step => !ReferenceEquals(step, command)).LastOrDefault(step => step.Command is { DeclaringType: "DamageCmd", Name: "Attack" });
         return to == ApplyPowerAction.Where.Target && attack != null && ModeOf(attack, play.TargetType) == SimPlay.Target.Single;
-    }
-
-    /// <summary>Focus a power gives (+1) or takes (-1): FocusPower, or a temporary Focus power (its IsPositive: Hyperbeam's is negative); 0 for any other.</summary>
-    private static int FocusSignOf(Type type)
-    {
-        if (type == typeof(FocusPower)) return 1;
-        if (!typeof(TemporaryFocusPower).IsAssignableFrom(type)) return 0;
-        try
-        {
-            var instance = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
-            var positive = type.GetProperty("IsPositive", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.GetValue(instance);
-            return positive is false ? -1 : 1;
-        }
-        catch
-        {
-            return 1;
-        }
     }
 
     // ---------------------------------------------------------------- draws, energy, stars

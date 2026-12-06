@@ -341,15 +341,10 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         }
         // The powers a play changes outside PowerCmd.Apply in its code (a shot Impales its target and spends Aim, attacks count Impaled down, block
         // cards spend Stretch) are its simulation's (SimulatedPowerChanges, decision #479), not its code's.
-        // A temporary stat power applies the stat itself (TemporaryStrengthPower.AfterApplied →
-        // PowerCmd.Apply<StrengthPower>): Dark Shackles' -9 Strength.
+        // A temporary stat power applies the stat itself (its BeforeApplied's PowerCmd.Apply<StrengthPower>, read from its code: decision #620):
+        // Dark Shackles' -9 Strength, Hotfix's Focus, Cho Barbs' Thorns.
         foreach (var type in set.ToList())
-        {
-            if (typeof(TemporaryStrengthPower).IsAssignableFrom(type)) set.Add(typeof(StrengthPower));
-            if (typeof(TemporaryDexterityPower).IsAssignableFrom(type)) set.Add(typeof(DexterityPower));
-            if (typeof(TemporaryFocusPower).IsAssignableFrom(type)) set.Add(typeof(FocusPower));
-            if (type.BaseType?.Name == "TemporaryThornsPower") set.Add(typeof(ThornsPower)); // Cho Barbs (v0.113.0)
-        }
+            if (Sim.SimAdapter.TemporaryStatTypeOf(type) is { } stat) set.Add(stat);
         return set;
     }
 

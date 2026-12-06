@@ -37,16 +37,14 @@ public static partial class SimAdapter
 
 
     /// <summary>
-    /// The stat a temporary power gives as it lands (its abstract base class's BeforeApplied: decisions #400, #496; Thorns, decision #560): Strength,
-    /// Dexterity or Thorns (Cho Barbs' on beta, gone at the other side's turn end), null for any other. A card's or a move's lands as that stat, the
-    /// power itself kept beside it so its own AfterSideTurnEnd, read from its code, takes the stat back. Its base class by name: beta alone has
-    /// TemporaryThornsPower, and a type test on it would load it on main.
+    /// The stat a temporary power gives as it lands, read from its BeforeApplied (decision #620: TemporaryPowers; decisions #400, #496; Thorns, decision
+    /// #560): Strength, Dexterity, Focus or Thorns (Cho Barbs' on beta, gone at the other side's turn end), null for any other. A card's or a move's lands
+    /// as that stat, the power itself kept beside it so its own AfterSideTurnEnd, read from its code, takes the stat back.
     /// </summary>
-    internal static PowerId? TemporaryStatOf(Type power) =>
-        typeof(TemporaryStrengthPower).IsAssignableFrom(power) ? PowerId.Strength
-        : typeof(TemporaryDexterityPower).IsAssignableFrom(power) ? PowerId.Dexterity
-        : power.BaseType?.Name == nameof(TemporaryThornsPower) ? PowerId.Thorns
-        : null;
+    internal static PowerId? TemporaryStatOf(Type power) => TemporaryStatTypeOf(power) is { } stat ? new PowerId(stat.Name) : null;
+
+    /// <summary>The stat's power class a temporary power gives as it lands (TemporaryStatOf), null for any other.</summary>
+    internal static Type? TemporaryStatTypeOf(Type power) => TemporaryPowers.StatOf(power, SpireQoL.Procs.Programs.RuntimeCode.Read);
 
     // ------------------------------------------------------------------ state
 

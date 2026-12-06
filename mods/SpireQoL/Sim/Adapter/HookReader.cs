@@ -1574,9 +1574,9 @@ public static class HookReader
             _hook = hook.Name;
             UnknownWhereItRuns = null;
             if (NotRun.TryGetValue(hook.Name, out var why)) return (null, null, why);
-            // A temporary Strength, Dexterity or Thorns power lands in a simulation as the power its BeforeApplied gives (decision #400: SimAdapter.PowerTo, the
-            // ApplyPowerStep a hook makes), never as itself: its own landing and its amount changing never run there. Only its turn's end does, for one
-            // already on the board.
+            // A temporary stat power (decision #620: TemporaryPowers, read from its BeforeApplied) lands in a simulation as the power its BeforeApplied gives
+            // (decision #400: SimAdapter.PowerTo, the ApplyPowerStep a hook makes), never as itself: its own landing and its amount changing never run
+            // there. Only its turn's end does.
             if (hook.Name is "BeforeApplied" or "AfterPowerAmountChanged" && TemporaryOf(_type.Name) != null)
                 return (null, null, "a temporary power lands as the power it gives (SimAdapter.PowerTo), never as itself: its landing and amount changes never run");
             if (OutsideFights(hook.Name)) return (null, null, "it acts outside fights (Diagnostics/OutOfCombatHooks.txt)");
@@ -3452,8 +3452,8 @@ public static class HookReader
                         : throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: {power} applied by someone else");
                     var amount = Value(values[amountAt]);
                     if (Targets(values[targetAt]) is not (HookTarget.Owner or HookTarget.PowerOwner or HookTarget.AllEnemies or HookTarget.HitTarget or HookTarget.PlayTarget or HookTarget.PlayOwner or HookTarget.LivingOpponents or HookTarget.Added or HookTarget.Each or HookTarget.Applier)) throw new Gap(Other(values[targetAt]), $"gap: {power} on {values[targetAt]}");
-                    // A temporary Strength or Dexterity power (Helical Dart's) lands as the Strength or Dexterity its BeforeApplied applies, by its sign
-                    // (TemporaryStrengthPower, TemporaryDexterityPower: IsPositive), as the card programs land it (SimAdapter.PowersFrom).
+                    // A temporary stat power (Helical Dart's; read from its code, decision #620) lands as the stat its BeforeApplied applies, by its
+                    // sign (its class's IsPositive), as the card programs land it (SimAdapter.PowersFrom).
                     if (TemporaryOf(power) is { } underlying)
                     {
                         // Its sign is its own class's IsPositive (TemporaryStrengthPower.Type asks it: MonarchsGazeStrengthDownPower's is false).
@@ -4028,20 +4028,11 @@ public static class HookReader
         }
 
         /// <summary>
-        /// The power a temporary Strength, Dexterity or Thorns power applies as it lands (its base class's BeforeApplied: Thorns since decision #560, Cho
-        /// Barbs' on beta), or null for any other.
+        /// The power a temporary stat power applies as it lands, read from its BeforeApplied (decision #620: TemporaryPowers; Strength, Dexterity, Focus,
+        /// and Thorns since decision #560, Cho Barbs' on beta), or null for any other.
         /// </summary>
-        private string? TemporaryOf(string power)
-        {
-            for (var type = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power)?.BaseType; type != null; type = type.BaseType)
-                switch (type.Name)
-                {
-                    case nameof(MegaCrit.Sts2.Core.Models.Powers.TemporaryStrengthPower): return PowerId.Strength.Name;
-                    case nameof(MegaCrit.Sts2.Core.Models.Powers.TemporaryDexterityPower): return PowerId.Dexterity.Name;
-                    case nameof(MegaCrit.Sts2.Core.Models.Powers.TemporaryThornsPower): return PowerId.Thorns.Name;
-                }
-            return null;
-        }
+        private string? TemporaryOf(string power) =>
+            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } type ? TemporaryPowers.StatOf(type, _read)?.Name : null;
 
         /// <summary>
         /// A power lands as a debuff at the amount read (PowerModel.GetTypeForAmount, its Type, StackType and AllowNegative read from the power's own
