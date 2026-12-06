@@ -320,6 +320,60 @@ public class ProjectionTests
     }
 
     [Fact]
+    public void VulnerableOnlySomeOutcomesAddToMakesTheLaterHitsCountOnlyWhatsCertain()
+    {
+        // Decision #608: you're Vulnerable already, and the first enemy picks at random between adding 2 more and attacking. Both outcomes leave you
+        // Vulnerable, so the probe of the second's hits agrees; but the two wear off on different turns, and Certain puts it back as it was. Its later
+        // hits count only what's certain, and say why. Frail on you (out of its damage math on you) leaves them exact.
+        foreach (var (power, named) in new[] { (PowerId.Vulnerable, true), (PowerId.Frail, false), (PowerId.Weak, false) })
+        {
+            var state = Fight(Attacker(id: 0, hp: 60, hit: 4), Attacker(id: 1, hp: 60, hit: 10));
+            state.You.Hp = 200;
+            state.You.Powers = PowerSet.Empty.With(power, amount: 3);
+            var expose = new ProjectedMove("EXPOSE") { Actions = new SimAction[] { new MovePowerAction(power, Amount: 2, To: new[] { Who.You }, Debuff: true) } };
+            var pick = new ProjectedChoice(EnemyId: 0, new[] { (expose, 0.5), (Attack("JAB", damage: 4), 0.5) });
+            IReadOnlyList<ProjectedChoice> Club() => new[] { Certain(enemyId: 1, Attack("CLUB", damage: 10)) };
+            var projection = SimEngine.Project(state, Turns(new[] { Club()[0], pick }, Club().ToArray(), Club().ToArray()));
+            foreach (var turn in new[] { 1, 2 })
+            {
+                var club = projection.Of(turn: turn, enemyId: 1, move: "CLUB")!;
+                Assert.Null(club.Unknown);
+                if (named) Assert.Contains("a roll changes what E1's hits count", club.Uncertain);
+                else Assert.Null(club.Uncertain);
+            }
+        }
+    }
+
+    [Fact]
+    public void AFieldItsHitsReadThatOnlySomeOutcomesSetMakesItsLaterHitsCountOnlyWhatsCertain()
+    {
+        // Decision #608: the enemy picks at random between a move that adds 6 to the property its Blast's damage is (decision #337) and one that does
+        // nothing; its Blast next turn hits 9 or 15. Certain puts the property back as it was: 9 is what's certain, and the hit says so. A field no
+        // hit reads (what it picks next: Fabricator's last bot) leaves the hit exact.
+        const string charge = "Monster.Test.ChargeDamage";
+        var blast = new ProjectedMove("BLAST")
+        {
+            Intent = new[] { new IntentHit(Base: 9) { BaseFrom = charge } },
+            Actions = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1) },
+            OnlyAttacks = true,
+        };
+        var wait = new ProjectedMove("WAIT") { Actions = Array.Empty<SimAction>() };
+        var stoke = new ProjectedMove("STOKE") { Actions = new SimAction[] { new MoveStoreAction(charge, Amount: 6, Adds: true, Now: 9) } };
+        var projection = SimEngine.Project(Fight(Attacker(id: 1, hp: 60, hit: 9)),
+            Turns(new[] { new ProjectedChoice(EnemyId: 1, new[] { (stoke, 0.5), (wait, 0.5) }) }, new[] { Certain(enemyId: 1, blast) }));
+        var hits = projection.Of(turn: 1, enemyId: 1, move: "BLAST")!;
+        Assert.Null(hits.Unknown);
+        Assert.Equal(new[] { 9 }, hits.Lands);
+        Assert.Contains("a roll changes what E1's hits count", hits.Uncertain);
+
+        var mark = new ProjectedMove("MARK") { Actions = new SimAction[] { new MoveStoreAction("Monster.Test.LastBot", Amount: 1, Now: 0) } };
+        var plain = SimEngine.Project(Fight(Attacker(id: 1, hp: 60, hit: 9)),
+            Turns(new[] { new ProjectedChoice(EnemyId: 1, new[] { (mark, 0.5), (wait, 0.5) }) }, new[] { Certain(enemyId: 1, blast) }));
+        Assert.Equal(new[] { 9 }, plain.Of(turn: 1, enemyId: 1, move: "BLAST")!.Lands);
+        Assert.Null(plain.Of(turn: 1, enemyId: 1, move: "BLAST")!.Uncertain);
+    }
+
+    [Fact]
     public void AnEnemyPastItsForecastMakesNoMoveTheProjectionCounts()
     {
         // The second enemy has no move given that turn (past its first random pick): what it would do isn't certain, so it isn't counted, and the

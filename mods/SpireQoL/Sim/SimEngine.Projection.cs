@@ -168,18 +168,19 @@ public static partial class SimEngine
         MarkUnread(first);
         var branches = new BranchSet(first);
         var uncertain = new Dictionary<int, string>();
+        var hitFields = HitFields(turns, rules, joining);
         try
         {
             // This turn, with no more plays: as Run without a play; held to the auto-plays that happened, where they're known (decision #588).
-            Certainly(branches, uncertain, () =>
+            Certainly(branches, uncertain, hitFields, () =>
             {
                 Fighting(branches, () => AutoPostPlay(branches));
                 if (held != null) HoldTo(branches, held);
             });
-            Certainly(branches, uncertain, () => EndOfTurn(branches));
+            Certainly(branches, uncertain, hitFields, () => EndOfTurn(branches));
             JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
-            Certainly(branches, uncertain, () => Fighting(branches, () => EnemyTurnStart(branches)));
-            Certainly(branches, uncertain, () => TheirTurn(branches, choices: null, row: null));
+            Certainly(branches, uncertain, hitFields, () => Fighting(branches, () => EnemyTurnStart(branches)));
+            Certainly(branches, uncertain, hitFields, () => TheirTurn(branches, choices: null, row: null));
             // Past the enemy turn ending yours now, what you'd play changes the enemies' HP: no one's is followed (decisions #308, #571).
             foreach (var state in branches.States) state.FollowsEnemyHp = false;
             for (var turn = 0; turn < turnCount; turn++)
@@ -188,7 +189,7 @@ public static partial class SimEngine
                 // The enemies whose rules are read roll their moves there, after its BeforeSideTurnStart (decision #309).
                 var given = turn < turns.Count ? turns[turn] : Array.Empty<ProjectedChoice>();
                 IReadOnlyList<ProjectedChoice> choices = given;
-                Certainly(branches, uncertain, () => YourTurnStart(branches, rolled: () =>
+                Certainly(branches, uncertain, hitFields, () => YourTurnStart(branches, rolled: () =>
                 {
                     JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: false);
                     choices = Rolled(branches.States, given, rolling, classRolls, projection, turn);
@@ -210,10 +211,10 @@ public static partial class SimEngine
                     break;
                 }
                 // Its end with no plays, the enemies' turn start, their moves, their turn's end.
-                Certainly(branches, uncertain, () => EndOfTurn(branches));
+                Certainly(branches, uncertain, hitFields, () => EndOfTurn(branches));
                 JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
-                Certainly(branches, uncertain, () => Fighting(branches, () => EnemyTurnStart(branches)));
-                Certainly(branches, uncertain, () => TheirTurn(branches, choices, row));
+                Certainly(branches, uncertain, hitFields, () => Fighting(branches, () => EnemyTurnStart(branches)));
+                Certainly(branches, uncertain, hitFields, () => TheirTurn(branches, choices, row));
             }
         }
         catch (SimCapped)
@@ -521,8 +522,9 @@ public static partial class SimEngine
     /// One phase of a projection, ending on what every outcome shares (decision #308): branches left apart by a roll in what the projection follows
     /// become one (Certain), each followed number as every branch has it, or as it was before the phase where they differ. An enemy whose hits on
     /// you a roll changed there (its damage math or its stun differing between the branches) counts only what's certain from here, with why.
+    /// <paramref name="hitFields"/>: the enemies' own fields a projected move's hits read (HitFields).
     /// </summary>
-    private static void Certainly(BranchSet branches, Dictionary<int, string> uncertain, Action phase)
+    private static void Certainly(BranchSet branches, Dictionary<int, string> uncertain, IReadOnlySet<string> hitFields, Action phase)
     {
         if (branches.States.Count != 1) { phase(); return; }
         var before = branches.States[0].Clone();
@@ -532,7 +534,7 @@ public static partial class SimEngine
         foreach (var enemy in branches.States[0].Enemies)
         {
             if (uncertain.ContainsKey(enemy.Id)) continue;
-            if (RollChangesItsHits(branches.States, enemy.Id)) uncertain[enemy.Id] = $"a roll changes what {enemy.Name}'s hits count: only what's certain counts";
+            if (RollChangesItsHits(branches.States, enemy.Id, hitFields)) uncertain[enemy.Id] = $"a roll changes what {enemy.Name}'s hits count: only what's certain counts";
         }
         branches.States = new List<SimState> { Certain(before, branches.States) };
     }
@@ -572,21 +574,88 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The branches don't agree on an enemy's damage math on you (a probe of its hits), its stun, or a power of its own that can change that math later
-    /// (decision #604: a Ritual a roll gave some branches gives Strength only as its turn ends, after the probe; LaterMathPower): a roll changed its hits.
+    /// The branches don't agree on an enemy's damage math on you (a probe of its hits), its stun, or what can change that math later: a power of its own
+    /// (decision #604: a Ritual a roll gave some branches gives Strength only as its turn ends, after the probe; LaterMathPower), one of yours in that
+    /// math (decision #608: Vulnerable a roll left on you for more turns in some branches), or a field of its own a projected move's hits read
+    /// (<paramref name="hitFields"/>): a roll changed its hits.
     /// </summary>
-    private static bool RollChangesItsHits(List<SimState> states, int enemyId)
+    private static bool RollChangesItsHits(List<SimState> states, int enemyId, IReadOnlySet<string> hitFields)
     {
         int[]? agreed = null;
+        SimState? firstState = null;
         SimEnemy? first = null;
         foreach (var state in states)
         {
             if (state.Enemy(enemyId) is not { } enemy) return true;
             var probe = new[] { HitOnYou(state, enemyId, ProbeHit), HitOnYou(state, enemyId, ProbeHitTwo), enemy.Stunned ? 1 : 0, enemy.NextAfterStun?.GetHashCode() ?? 0 };
-            if (agreed == null) (agreed, first) = (probe, enemy);
-            else if (!agreed.SequenceEqual(probe) || LaterMathDiffers(first!, enemy)) return true;
+            if (agreed == null) (agreed, firstState, first) = (probe, state, enemy);
+            else if (!agreed.SequenceEqual(probe) || LaterMathDiffers(first!, enemy) || HitFieldsDiffer(first!, enemy, hitFields)
+                || YourLaterMathDiffers(firstState!, state, enemyId)) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// The enemies' own fields a projected move's hits read (decision #608): a hit's base (IntentHit.BaseFrom, decision #337) and a hit count
+    /// (ProjectedMove.HitsFrom, decision #418), of every move the projection can give (its turns, its rules, the rules of those that join). Their keys
+    /// name the monster's class, so one set serves every enemy. What a field says about its next pick (Fabricator's last bot) isn't one.
+    /// </summary>
+    private static HashSet<string> HitFields(IReadOnlyList<IReadOnlyList<ProjectedChoice>> turns, IReadOnlyDictionary<int, ProjectedRules>? rules,
+        IReadOnlyDictionary<string, ProjectedRules>? joining)
+    {
+        var fields = new HashSet<string>(StringComparer.Ordinal);
+        void Add(ProjectedMove move)
+        {
+            if (move.HitsFrom is { } count) fields.Add(count);
+            if (move.Intent != null) foreach (var hit in move.Intent) if (hit.BaseFrom is { } from) fields.Add(from);
+        }
+        foreach (var turn in turns) foreach (var choice in turn) foreach (var (move, _) in choice.Options) Add(move);
+        if (rules != null) foreach (var each in rules.Values) foreach (var move in each.Moves.Values) Add(move);
+        if (joining != null) foreach (var each in joining.Values) foreach (var move in each.Moves.Values) Add(move);
+        return fields;
+    }
+
+    /// <summary>Two branches' copies of an enemy differ in a field of its own a projected move's hits read, which Certain would put back as it was.</summary>
+    private static bool HitFieldsDiffer(SimEnemy one, SimEnemy other, IReadOnlySet<string> hitFields)
+    {
+        if (ReferenceEquals(one.Fields, other.Fields) || hitFields.Count == 0) return false;
+        foreach (var field in hitFields)
+            if (one.Fields.Has(field) != other.Fields.Has(field) || one.Fields[field] != other.Fields[field]) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Two branches differ in a power of yours the simulator acts on as turns go by (LaterMathPower: Vulnerable wearing off) that is in the enemy's damage
+    /// math on you (its probe changes without it), by its amount or its own data, which Certain would put back as it was: its later hits differ where the
+    /// probe now agrees (Vulnerable 1 against 2). One out of that math (Frail, Weak on you) changes none of its hits.
+    /// </summary>
+    private static bool YourLaterMathDiffers(SimState one, SimState other, int enemyId)
+    {
+        var mine = one.You.Powers;
+        var theirs = other.You.Powers;
+        if (ReferenceEquals(mine, theirs)) return false;
+        foreach (var entry in mine.Items)
+            if (LaterMathPower(entry.Name) && (theirs[entry.Name] != entry.Amount || theirs.DataOf(entry.Name) != entry.Data) && InItsMathOnYou(one, enemyId, entry.Name)) return true;
+        foreach (var entry in theirs.Items)
+            if (LaterMathPower(entry.Name) && !mine.Has(entry.Name) && InItsMathOnYou(other, enemyId, entry.Name)) return true;
+        return false;
+    }
+
+    /// <summary>The power on you is in the enemy's damage math on you: the probe of its hits changes with it taken off (put back after).</summary>
+    private static bool InItsMathOnYou(SimState state, int enemyId, PowerId power)
+    {
+        var with = (HitOnYou(state, enemyId, ProbeHit), HitOnYou(state, enemyId, ProbeHitTwo));
+        var you = state.You;
+        var kept = you.Powers;
+        you.Powers = kept.Without(power);
+        try
+        {
+            return (HitOnYou(state, enemyId, ProbeHit), HitOnYou(state, enemyId, ProbeHitTwo)) != with;
+        }
+        finally
+        {
+            you.Powers = kept;
+        }
     }
 
     /// <summary>
