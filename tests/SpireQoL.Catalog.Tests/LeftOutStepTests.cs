@@ -16,11 +16,71 @@ namespace SpireQoL.Catalog.Tests;
 [Collection(GameFightCollection.Name)]
 public class LeftOutStepTests
 {
-    /// <summary>The moves whose left-out steps the projection follows: it's unknown past the enemies' turn's end each makes (MoveLeftOutAction).</summary>
-    private static readonly Dictionary<string, string> ProjectionStopsAt = new()
+    /// <summary>
+    /// The moves whose left-out steps the projection follows: it's unknown past the enemies' turn's end each makes (MoveLeftOutAction). None since Test
+    /// Subject's Respawn is built on its count of respawns (decision #607).
+    /// </summary>
+    private static readonly Dictionary<string, string> ProjectionStopsAt = new();
+
+    /// <summary>
+    /// The moves' stores to one of their powers' state a read model keeps that can't be built (SimAdapter.PowerStoreGap, decision #607), each with why: the
+    /// state stays as it was in the simulation.
+    /// </summary>
+    private static readonly Dictionary<string, string> PowerStatesNotBuilt = new()
     {
-        ["TestSubject.RespawnMove"] = "Nemesis on its second respawn and Adaptable taken off it then, on its count of respawns the move adds one to first: the reader doesn't build a step on a field the move stores first (TRACKER: a move step left out)",
+        ["DecimillipedeSegment.ReattachMove: Power.ReattachPower.Data.isReviving"] = "its Reattach's DoReattach on its other segments living (GetOtherSegments), a condition the move's steps don't ask yet: its heal on the same test is a reviewed gap too (EnemyMoveTests), so its revival isn't followed and nothing hits it after (TRACKER: moves the enemy turn doesn't follow yet)",
     };
+
+    [Fact]
+    public void EveryStoreToAPowersStateIsBuiltOrReviewed()
+    {
+        // A power's own method a move calls is read as its steps (decision #420); a store there to that power's state a read model keeps (Adaptable's
+        // isReviving, which its ShouldAllowHitting reads) is built (MovePowerFieldAction) or reviewed here, never left out silently.
+        GameModels.EnsureLoaded();
+        var found = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var monster in MonsterCode.Monsters(typeof(MonsterModel).Assembly.GetTypes()))
+            foreach (var move in MonsterCode.Moves(monster))
+            {
+                var program = ModelPrograms.Of(monster, move.Name);
+                foreach (var store in program.All().OfType<StoreStep>())
+                    if (SimAdapter.PowerStoreGap(store, program, monster) is { } gap) found[$"{monster.Name}.{move.Name}: {store.Field}"] = gap;
+            }
+        var unreviewed = found.Keys.Where(entry => !PowerStatesNotBuilt.ContainsKey(entry)).Select(entry => $"{entry} ({found[entry]})").ToList();
+        Assert.True(unreviewed.Count == 0, "Stores to a power's state the enemy turn can't build, unreviewed:\n" + string.Join("\n", unreviewed));
+        var stale = PowerStatesNotBuilt.Keys.Where(entry => !found.ContainsKey(entry)).ToList();
+        Assert.True(stale.Count == 0, "Reviewed, but built now:\n" + string.Join("\n", stale));
+    }
+
+    [Fact]
+    public void TheTestSubjectsRespawnIsBuiltOnItsCountOfRespawns()
+    {
+        // RespawnMove: Respawns++, Adaptable's DoRevive (isReviving false), then switch (Respawns): case 1, Revive(SecondFormHp) (SetMaxHp, Heal) and Painful
+        // Stabs; case 2, Revive(ThirdFormHp), Nemesis, Adaptable and Painful Stabs taken off. Each step is built on the count as the move's own store leaves
+        // it (decision #607): nothing left out, so a projection isn't stopped past it.
+        GameModels.EnsureLoaded();
+        var fight = new GameFight();
+        var creature = fight.Combat.CreateCreature(ModelDb.Monster<TestSubject>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(creature);
+        var monster = creature.Monster!;
+        monster.SetUpForCombat();
+        var respawn = (MoveState)monster.MoveStateMachine!.States["RESPAWN_MOVE"];
+        int? IdOf(MegaCrit.Sts2.Core.Entities.Creatures.Creature candidate) => candidate == creature ? 0 : candidate == fight.Me.Creature ? Who.You : null;
+        var gaps = new List<string>();
+        var move = SimAdapter.MoveOf(monster, hitsPerAttack: Array.Empty<int>(), IdOf, fight.Combat, gaps, given: respawn);
+        Assert.NotNull(move);
+        Assert.Empty(gaps);
+        Assert.DoesNotContain(move!, action => action is MoveLeftOutAction);
+        Assert.Contains(move!, action => action is MoveStoreAction { Field: "Monster.TestSubject.Respawns", Amount: 1, Adds: true, Counter: true });
+        var built = move!.OfType<WhenAction>().SelectMany(when => when.Then).ToList();
+        Assert.Contains(built, action => action is MovePowerFieldAction { Power.Name: nameof(MegaCrit.Sts2.Core.Models.Powers.AdaptablePower), Key: "AdaptablePower.Data.isReviving", Value: 0 });
+        var secondForm = typeof(TestSubject).GetProperty("SecondFormHp")!.GetValue(monster);
+        var thirdForm = typeof(TestSubject).GetProperty("ThirdFormHp")!.GetValue(monster);
+        Assert.Equal(new[] { Convert.ToInt32(secondForm), Convert.ToInt32(thirdForm) }, built.OfType<MoveHealAction>().Select(heal => heal.Amount));
+        Assert.Equal(new[] { Convert.ToInt32(secondForm), Convert.ToInt32(thirdForm) }, built.OfType<MoveSetHpAction>().Select(set => set.Amount));
+        Assert.Equal(new[] { PowerId.PainfulStabs, PowerId.Nemesis }, built.OfType<MovePowerAction>().Select(power => power.Power));
+        Assert.Equal(new[] { PowerId.Adaptable, PowerId.PainfulStabs }, built.OfType<MoveRemovePowerAction>().Select(removed => removed.Power));
+        Assert.Null(SimAdapter.LeftOutFollowed(typeof(TestSubject), "RespawnMove", typeof(TestSubject)));
+    }
 
     [Fact]
     public void EveryLeftOutStepTheProjectionFollowsIsReviewed()

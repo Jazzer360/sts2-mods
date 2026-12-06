@@ -334,8 +334,9 @@ public class ProjectionTests
     [Fact]
     public void AMoveStepLeftOutThatTheProjectionFollowsLeavesTheLaterTurnsUnknown()
     {
-        // Decision #603: a step of the move on screen that can't be built, whose power the projection follows (Test Subject's Nemesis on its second
-        // respawn: SimAdapter.LeftOutFollowed). The enemy turn it's in is known (reviewed: it changes no later hit then); what follows isn't.
+        // Decision #603: a step of the move on screen that can't be built, whose power the projection follows (SimAdapter.LeftOutFollowed; the Test
+        // Subject's Nemesis on its second respawn was one until decision #607 built it). The enemy turn it's in is known (reviewed: it changes no later
+        // hit then); what follows isn't.
         var state = Fight(Attacker(id: 0, hp: 60, hit: 5));
         state.Enemies[0].Move = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new MoveLeftOutAction("TestSubject's RespawnMove leaves out its NemesisPower") };
         var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }, new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }));

@@ -2884,7 +2884,7 @@ public static partial class SimEngine
                 // ShouldPowerBeRemovedAfterOwnerDeath false), which listen as any living enemy's do.
                 if (dead.Alive) Revive(state, dead);
                 // Kept in the fight with its next move set by its death's code to one read from it (decision #431: Reattach's DeadState, nothing; decision
-                // #563: Adaptable's, the Test Subject's Respawn, whose code isn't followed: no attack, dead before acting), it makes that move as its turn
+                // #563: Adaptable's, the Test Subject's Respawn, built on its count of respawns by decision #607: no attack, dead before acting, healed back), it makes that move as its turn
                 // comes (SimEnemy.KeptDead); the powers that stay on it don't listen while it's dead (Reattach's hooks there answer only for its owner)
                 // but answer whether the fight ends (Adaptable's ShouldStopCombatFromEnding: FightEnding). Any other kept dead enemy isn't followed.
                 else if (keeper != null && (dead.Move != null && !ReferenceEquals(dead.Move, moveBefore) || dead.NextMoveId != null && dead.NextMoveId != moveIdBefore))
@@ -3356,8 +3356,14 @@ public static partial class SimEngine
                         case MovePickSpawnAction:
                             state.Unmodelled ??= $"{enemy.Name}'s move adds a creature it picks at random on a test of its own, which the enemy turn doesn't branch on";
                             break;
-                        // A property of its own its attack's damage reads (decision #337): only a projection has a later turn to read it.
-                        case MoveStoreAction moveStoreAction when state.Forecasting: MoveStore(state, id, moveStoreAction); break;
+                        // A property of its own its attack's damage reads (decision #337): only a projection has a later turn to read it. A number its
+                        // rules count is kept in every run (decision #607): a later step of the same move may ask it (Test Subject's Respawns++, then
+                        // its switch on it).
+                        case MoveStoreAction moveStoreAction when state.Forecasting || moveStoreAction.Counter: MoveStore(state, id, moveStoreAction); break;
+                        // Its own power's state set through the power's method (decision #607: Adaptable's DoRevive), while it holds the power.
+                        case MovePowerFieldAction movePowerFieldAction:
+                            if (PowersOf(state, id).Has(movePowerFieldAction.Power)) SetField(state, id, movePowerFieldAction.Key, movePowerFieldAction.Value);
+                            break;
                         // A step left out whose power the projection follows (decision #603): the state after the enemies' turn's end is unknown.
                         case MoveLeftOutAction moveLeftOutAction when state.Forecasting: state.UnmodelledAtTheirTurnEnd ??= moveLeftOutAction.Reason; break;
                         // A step on its own state (Bowlbug Rock's IsOffBalance: decision #271), asked of it as the step runs.

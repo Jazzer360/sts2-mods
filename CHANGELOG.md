@@ -20,9 +20,10 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Event Reminders: an option chosen before its reading was ready is checked once the reading comes (up to ten seconds after the option ends), instead of skipped.
 
 #### Fixed
-- Intent Forecast: The Insatiable's Liquify is followed into the later turns, its Sandpit aimed at each player counting down there; a move step the forecast can't read whose power its later turns would follow (Test Subject's Respawn) leaves the turns after it at `?`, where they were shown without it.
+- Intent Forecast: The Insatiable's Liquify is followed into the later turns, its Sandpit aimed at each player counting down there; a move step the forecast can't read whose power its later turns would follow leaves the turns after it at `?`, where they were shown without it.
 - Intent Forecast check: a power only some outcomes of a roll give an enemy that changes its hits on a later turn (a Ritual) marks its later hits as counting only what's certain, so a difference from the game's intent there is reported as the roll's, not as a wrong forecast.
 - Predictions: an enemy your Thorns kills during its own attack still hears that attack end on the beta branch, as the game keeps its powers until its move ends (a Fossil Stalker's Suck gives it Strength for each hit that got through).
+- Predictions: the Test Subject's Respawn is followed in the enemies' turn from its own code: its new max HP, healed to it, Painful Stabs on its first return, Nemesis (and its Intangible) on its second with Adaptable and Painful Stabs gone; the Intent Forecast's later turns go on past it.
 - Predictions: with Feral and Stampede (or Simpleton), a 0-cost Attack Feral sends back to your hand no longer makes the end-of-turn pick `?`: it's among the cards the pick can play.
 - Intent Forecast: Sparkling Rouge no longer leaves the later turns at `?`; Block Next Turn, Self-Forming Clay, Toric Toughness, Horn Cleat, Captain's Wheel and Sparkling Rouge act as your next turn starts, as their own code says.
 - Intent Forecast: Rolling Boulder no longer leaves the turns after your next turn's start at `?`; its hits on every enemy and its growth are followed, as its own code does them.

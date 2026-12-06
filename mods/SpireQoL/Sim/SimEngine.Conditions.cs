@@ -157,8 +157,9 @@ public static partial class SimEngine
             }
             case SimCounted.MonsterHp:
                 return state.Enemy(monster) is not { Alive: true } asking ? 0 : HpRollRead(state, asking, "its move tests it") ? null : asking.Hp;
+            // A dead one kept in the fight holds the powers that stay on it (decision #607: Adaptable on the Test Subject, its Respawn's GetPower<T>()).
             case SimCounted.MonsterPower:
-                return counted.Power is { } its && state.Enemy(monster) is { Alive: true } holder ? holder.Powers[its] : 0;
+                return counted.Power is { } its && state.Enemy(monster) is { } holder && (holder.Alive || holder.KeptDead) ? holder.Powers[its] : 0;
             case SimCounted.MonsterState:
                 return counted.Field is { } field && state.Enemy(monster) is { Alive: true } stateful && stateful.Fields.Has(field) ? stateful.Fields[field] : 0;
             case SimCounted.MonsterSideAlive:

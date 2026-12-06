@@ -68,6 +68,7 @@ public static partial class SimAdapter
         ["in a loop"] = "CreatureCmd.Add in a loop whose rounds aren't read as the move is (a foreach, a bound that isn't a constant or a number of its own: a counter loop's are, decision #592): how many join isn't read",
         ["a test a play can change"] = "CreatureCmd.Add on a test a play can change before the move (a free slot: a kill frees one): it isn't decided on the board",
         ["used once joined"] = "CreatureCmd.Add whose creature the move goes on to use (a power applied to it: Fabricator's and Ovicopter's Minion): what it does to it isn't read",
+        ["a power's state"] = "a store to one of its powers' state a read model keeps (a power's method the move calls) that isn't on its own creature's power, isn't a number the code holds, or is on a condition the simulator can't ask (decision #607: Adaptable's DoRevive is built; Reattach's DoReattach, on its other segments living, is reviewed in LeftOutStepTests)",
     };
 
     /// <summary>
@@ -220,7 +221,8 @@ public static partial class SimAdapter
     internal static IEnumerable<(CommandStep Step, string Gap)> MoveGaps(ModelProgram program, Type? monster = null)
     {
         var self = monster == null ? null : SafeCanonical(monster);
-        bool Asked(CommandStep command) => self != null && command.Condition is { } condition && OnItsPowers(condition) && MoveConditions.OfStep(self, condition) != null;
+        bool Asked(CommandStep command) => self != null && command.Condition is { } read && CountersAsRead(read, program, self.GetType()) is var condition
+            && OnItsState(condition, self.GetType()) && MoveConditions.OfStep(self, condition) != null;
         IEnumerable<(CommandStep, string)> Of(IEnumerable<ProgramStep> steps, bool conditional, bool inLoop)
         {
             foreach (var step in steps)
@@ -345,15 +347,39 @@ public static partial class SimAdapter
     }
 
     /// <summary>
-    /// Every test of the condition is of a power (HasPower, GetPowerAmount): what a move's own steps can't change before it's asked. A test of a field
-    /// isn't taken (TestSubject's RespawnMove adds one to Respawns before its switch on it, which the simulated monster's field wouldn't have).
+    /// The powers a condition tests (HasPower, GetPowerAmount): a step of the move that applies one before the test is asked as the move starts. A test of a
+    /// number of its own is asked as the step runs (OnItsState: its stores run first, as in the game).
     /// </summary>
     private static HashSet<string> TestedPowers(ProgramCondition condition) => condition.Literals.SelectMany(literal => literal.Test.Parts()).OfType<QueryValue>()
         .Where(part => part.Name is "HasPower" or "GetPowerAmount" or "GetPower" or "OfType").SelectMany(part => part.GenericArguments).ToHashSet(StringComparer.Ordinal);
 
-    private static bool OnItsPowers(ProgramCondition condition) =>
-        condition.Literals.Any(literal => !FixedForTheFight(literal.Test)) && condition.Literals.All(literal => FixedForTheFight(literal.Test) || literal.Test.Parts().Any(part => part is QueryValue { Name: "HasPower" or "GetPowerAmount" or "GetPower" }
-            || part is QueryValue { Name: "OfType", Arguments: [QueryValue { Name: "Powers" }] }));
+    /// <summary>
+    /// Every test of the condition is fixed for the fight, of its powers, or of a number of its own its rules count (decision #607: MoveConditions.CounterKeys,
+    /// Test Subject's Respawns), which the move's own stores keep as it runs (MoveStoreAction, in every run): asked as the step runs, it reads what an earlier
+    /// store of the move left, as the game's code does (Respawns++, then its switch on it).
+    /// </summary>
+    private static bool OnItsState(ProgramCondition condition, Type monster) =>
+        condition.Literals.Any(literal => !FixedForTheFight(literal.Test))
+        && condition.Literals.All(literal => FixedForTheFight(literal.Test) || OnAPower(literal.Test) || OnItsCounter(literal.Test, monster));
+
+    private static bool OnAPower(ProgramValue test) => test.Parts().Any(part => part is QueryValue { Name: "HasPower" or "GetPowerAmount" or "GetPower" }
+        || part is QueryValue { Name: "OfType", Arguments: [QueryValue { Name: "Powers" }] });
+
+    /// <summary>A comparison of a number of its own its rules count (MoveConditions.CounterKeys) with another value: what the move's counter stores keep.</summary>
+    private static bool OnItsCounter(ProgramValue test, Type monster) =>
+        test is CompareValue compare && (IsCounter(compare.Left, monster) || IsCounter(compare.Right, monster));
+
+    private static bool IsCounter(ProgramValue value, Type monster) =>
+        MoveConditions.CounterKey(monster, value) is { } key && MoveConditions.CounterKeys(monster).Contains(key);
+
+    /// <summary>
+    /// The condition with each local holding a number of its own its rules count, read after every store the move makes to it (the stores' offsets before the
+    /// local's: Test Subject's switch (Respawns) after its Respawns++, decision #607), as that number itself: asked as the step runs, the simulated monster's
+    /// field holds what the local read, its stores having run first (MoveStoreAction). Any other local stays as it is.
+    /// </summary>
+    private static ProgramCondition CountersAsRead(ProgramCondition condition, ModelProgram program, Type monster) =>
+        condition.Map(value => value is StoredValue { Value: QueryValue own } local && IsCounter(own, monster)
+            && program.All().OfType<StoreStep>().Where(store => store.Field == own.Name).All(store => store.Offset < local.Offset) ? own : null);
 
     private static MonsterModel? SafeCanonical(Type monster)
     {
@@ -534,18 +560,26 @@ public static partial class SimAdapter
         // test is the kill's own (decision #417).
         if (step is CommandStep guardedKill && IsGuardedKill(guardedKill))
             return MoveKill(guardedKill with { Condition = null }, context, each);
+        // A store to one of its own powers' state a read model keeps (decision #607: Adaptable's DoRevive, isReviving false), through the power's method,
+        // on its condition as the step runs; one that can't be built is a gap (PowerStoreGap), never dropped.
+        if (step is StoreStep powerStore && PowerStoreTarget(powerStore) != null)
+        {
+            if (each != null || context.Board.Self is not MonsterModel storer || PowerStore(powerStore, storer) is not { } stored)
+                return Gap("a power's state", context);
+            return new[] { stored };
+        }
         if (step.Condition != null)
         {
             // A step on a condition of the monster's own state (Plow's Strength while it still has Plow: this.Creature.HasPower<PlowPower>()),
             // asked as its stun's is (MoveConditions.OfStep): the projection's later turns carry what it gives (2.0.0's audit: the next Plow hit 2 more).
             if (step is CommandStep { Command.FullName: var conditioned } && StepCommands.Contains(conditioned) && each == null && context.Board.Self is MonsterModel self
-                && OnItsPowers(step.Condition) && MoveConditions.OfStep(self, step.Condition) is { } asked)
+                && CountersAsRead(step.Condition, context.Program, self.GetType()) is var condition && OnItsState(condition, self.GetType()) && MoveConditions.OfStep(self, condition) is { } asked)
             {
                 var gapsBefore = context.Gaps.Count;
                 var then = MoveStep(step with { Condition = null }, context, each).ToList();
                 // The code tested it before an earlier step of the move applied a power it tests (Pheromone Spit's hive, then its Strength by the hive it
                 // had: decision #400): asked as the move starts.
-                var tested = TestedPowers(step.Condition);
+                var tested = TestedPowers(condition);
                 var changedFirst = context.Program.All().OfType<CommandStep>().Any(earlier => earlier.Offset < step.Offset
                     && earlier.Command is { FullName: "PowerCmd.Apply", GenericArguments: [var applied] } && tested.Contains(applied));
                 if (context.Gaps.Count == gapsBefore) return then.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new WhenAction(asked, then) { AskedAtMoveStart = changedFirst } };
@@ -615,7 +649,7 @@ public static partial class SimAdapter
     /// <summary>CreatureCmd.Heal(creature, amount): MoveHealAction, the amount worked out on the board (Knowledge Demon's 30 for each player).</summary>
     private static IEnumerable<SimAction> MoveHeal(CommandStep command, MoveContext context, Creature? each)
     {
-        if (TargetIds(command, context, each) is not { } ids || command.Values.Count < 2 || Number(Value(command.Values[1], context, each)) is not { } amount)
+        if (TargetIds(command, context, each) is not { } ids || command.Values.Count < 2 || HpNumber(command.Values[1], context, each) is not { } amount)
         {
             context.Gaps.Add("unread value");
             return Array.Empty<SimAction>();
@@ -628,7 +662,7 @@ public static partial class SimAdapter
     {
         if (TargetIds(command, context, each) is { } rolledFor && command.Values.Count >= 2 && RolledHp(command.Values[1], context, each) is { } rolled)
             return rolledFor.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new MoveSetHpAction(rolled.Min(), rolledFor, Current: command.Command.Name == "SetMaxAndCurrentHp") { Rolled = rolled } };
-        if (TargetIds(command, context, each) is not { } ids || command.Values.Count < 2 || Number(Value(command.Values[1], context, each)) is not { } amount)
+        if (TargetIds(command, context, each) is not { } ids || command.Values.Count < 2 || HpNumber(command.Values[1], context, each) is not { } amount)
         {
             context.Gaps.Add("unread value");
             return Array.Empty<SimAction>();
@@ -655,6 +689,18 @@ public static partial class SimAdapter
         var players = context.Combat.Players.Count;
         var act = context.Combat.RunState.CurrentActIndex;
         return Enumerable.Range((int)low, (int)(high - low)).Select(roll => !scaled || players == 1 ? roll : (int)Creature.ScaleHpForMultiplayer(roll, context.Combat.Encounter, players, act)).ToList();
+    }
+
+    /// <summary>
+    /// An HP a move heals or sets, worked out on the board: a number, or one scaled for the fight's players as a creature's starting HP is (decision #607: Test
+    /// Subject's Revive, Creature.ScaleHpForMultiplayer(SecondFormHp, encounter, players, act)). Null where it can't be read.
+    /// </summary>
+    private static decimal? HpNumber(ProgramValue hp, MoveContext context, Creature? each)
+    {
+        if (StepValues.Unstored(hp) is not QueryValue { Name: "ScaleHpForMultiplayer", Arguments: [var unscaled, ..] }) return Number(Value(hp, context, each));
+        if (Number(Value(unscaled, context, each)) is not { } amount) return null;
+        var players = context.Combat.Players.Count;
+        return players == 1 ? amount : Creature.ScaleHpForMultiplayer(amount, context.Combat.Encounter, players, context.Combat.RunState.CurrentActIndex);
     }
 
     /// <summary>CreatureCmd.Kill(creature or creatures): MoveKillAction.</summary>
@@ -694,6 +740,49 @@ public static partial class SimAdapter
         }
         var ids = creatures.Select(context.IdOf).OfType<int>().ToList();
         return ids.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new MoveRemovePowerAction(PowerId.Of(powerType.Name), ids) };
+    }
+
+    /// <summary>
+    /// The power and the key among its holder's fields of a move's store to a power's own state (a power's method the move calls, read as its steps: decision
+    /// #420, "Power.AdaptablePower.Data.isReviving"), where a read model keeps that state (its OwnFields: what its hooks read or store); null for any other
+    /// store, or one no model reads (nothing the simulator runs would see it).
+    /// </summary>
+    internal static (PowerId Power, string Key)? PowerStoreTarget(StoreStep store)
+    {
+        if (!store.Field.StartsWith(ProgramReader.OwnPowerPrefix, StringComparison.Ordinal)) return null;
+        var rest = store.Field[ProgramReader.OwnPowerPrefix.Length..];
+        var dot = rest.IndexOf('.');
+        if (dot <= 0 || SimModels.Get(rest[..dot]) is not ReadModel read) return null;
+        var field = rest[(dot + 1)..];
+        return read.OwnFields.Any(own => own.Field == field) ? (PowerId.Of(rest[..dot]), read.FieldKey(field)) : null;
+    }
+
+    /// <summary>
+    /// A move's store to one of its own powers' state a read model keeps (PowerStoreTarget, decision #607): the power's method called on its own creature's
+    /// GetPower&lt;T&gt;() (the store's condition names it: Adaptable's ?.DoRevive(), Reattach's AreAllOtherSegmentsDead), a number the code holds, on its condition
+    /// asked of its own state as the step runs (MoveConditions.OfStep: its holding the power, its other segments living). Null where it can't be built.
+    /// </summary>
+    private static SimAction? PowerStore(StoreStep store, MonsterModel monster)
+    {
+        if (PowerStoreTarget(store) is not var (power, key) || store.Condition is not { } condition) return null;
+        // On its own creature's power: the call's receiver, this.Creature.GetPower<T>(), named by its condition (its null test, or a test of what it gives).
+        if (!condition.Literals.Any(literal => literal.Test.Parts().Any(part =>
+                part is QueryValue { Name: "GetPower", GenericArguments: [var named], Of: QueryValue { Name: nameof(MonsterModel.Creature), Of: NamedValue { Name: "this" } } } && named == power.Name)))
+            return null;
+        if (StepValues.Unstored(store.Value) is not ConstantValue { Value: var value }) return null;
+        if (MoveConditions.OfStep(monster, condition) is not { } asked) return null;
+        return new WhenAction(asked, new SimAction[] { new MovePowerFieldAction(power, key, (int)value) });
+    }
+
+    /// <summary>
+    /// Why a move's store to one of its powers' state a read model keeps can't be built (PowerStore), or null when it is or no model keeps it: the scan holds
+    /// each to a reviewed list (LeftOutStepTests), so none is left out silently.
+    /// </summary>
+    internal static string? PowerStoreGap(StoreStep store, ModelProgram program, Type monster)
+    {
+        if (PowerStoreTarget(store) == null) return null;
+        if (!program.Steps.Contains(store)) return "a power's state, in a loop";
+        return SafeCanonical(monster) is { } canonical && PowerStore(store, canonical) != null ? null : "a power's state";
     }
 
     /// <summary>

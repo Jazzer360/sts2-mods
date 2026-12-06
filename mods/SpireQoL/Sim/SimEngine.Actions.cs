@@ -2064,6 +2064,13 @@ public static partial class SimEngine
         foreach (var id in set.To)
         {
             if (state.Enemy(id) is not { } enemy) continue;
+            // A dead one kept in the fight (decision #607: Test Subject's Revive, SetMaxHp before its heal): Creature.SetMaxHpInternal sets the max and
+            // leaves its 0 HP as it is; nothing is told, and it stays dead (CreatureCmd.SetMaxHp kills only at a max of 0).
+            if (enemy is { Alive: false, KeptDead: true, MaxHp: not null } && !set.Current && set.Rolled == null && set.Amount > 0)
+            {
+                state.MutableEnemy(id)!.MaxHp = set.Amount;
+                continue;
+            }
             if (!enemy.Alive || enemy.MaxHp == null)
             {
                 state.Unmodelled ??= enemy.Alive ? $"{enemy.Name}'s max HP isn't read, and a move sets it" : $"a move sets the HP of {enemy.Name}, which is dead";

@@ -272,11 +272,11 @@ public class EnemyMoveTests
             foreach (var move in MonsterCode.Moves(monster))
                 foreach (var (step, _) in SimAdapter.MoveGaps(ModelPrograms.Of(monster, move.Name), monster))
                     named.Add(step.Command.FullName);
-        // The game's moves have a conditional heal, max HP and power taken away (Test Subject's revival): each named. Tough Egg's hatch, its every power but
-        // Minion and Impaled taken off, is built (decision #423).
+        // The game's moves have a conditional heal (Decimillipede's Reattach, on its other segments living): named. Test Subject's revival, its heal, max HP
+        // and powers on its count of respawns, is built (decision #607), and Tough Egg's hatch, its every power but Minion and Impaled taken off (decision #423).
         Assert.Contains("CreatureCmd.Heal", named);
-        Assert.Contains("CreatureCmd.SetMaxHp", named);
-        Assert.Contains("PowerCmd.Remove", named);
+        Assert.DoesNotContain("CreatureCmd.SetMaxHp", named);
+        Assert.DoesNotContain("PowerCmd.Remove", named);
     }
 
     /// <summary>Each move step the enemy turn can't build, and why it can't change a later hit this turn.</summary>
@@ -284,12 +284,6 @@ public class EnemyMoveTests
     {
         ["DecimillipedeSegment.ReattachMove: CreatureCmd.Heal (on a condition)"] = "its Reattach's DoReattach, read as the move's steps (decision #420): the dead segment healed by Reattach's amount while another segment lives (GetOtherSegments, which a play's kills change) as its turn ends, a move with no attack; its revival isn't followed (TRACKER: Adaptable and Reattach, a dead enemy kept)",
         ["MagiKnight.DampenMove: PowerCmd.Apply (on a condition)"] = "Dampen on a target without it: no damage hook (DampenPower only reacts to its applier's death)",
-        ["TestSubject.RespawnMove: PowerCmd.Apply<NemesisPower> (on a condition)"] = "its own power on its second respawn: a move with no attack (Nemesis acts at the turn's end, so a projection is unknown past it: LeftOutStepTests)",
-        ["TestSubject.RespawnMove: PowerCmd.Apply<PainfulStabsPower> (on a condition)"] = "its own power on its first respawn: a move with no attack (Painful Stabs acts after its own attacks)",
-        ["TestSubject.RespawnMove: CreatureCmd.Heal (on a condition)"] = "its revival's heal (Revive), on its count of respawns the move adds one to first (Respawns++, then its switch): a move with no attack, and its own HP changes no hit this turn",
-        ["TestSubject.RespawnMove: CreatureCmd.SetMaxHp (on a condition)"] = "its revival's max HP (Revive's SecondFormHp or ThirdFormHp), on the same switch: a move with no attack, and its own HP changes no hit this turn",
-        ["TestSubject.RespawnMove: PowerCmd.Remove<AdaptablePower> (on a condition)"] = "Adaptable off itself on its second respawn: a move with no attack (Adaptable acts as it dies, so a projection is unknown past it: LeftOutStepTests)",
-        ["TestSubject.RespawnMove: PowerCmd.Remove<PainfulStabsPower> (on a condition)"] = "Painful Stabs off itself on its second respawn: a move with no attack (Painful Stabs acts after its own attacks)",
         ["ThievingHopper.ThieveryMove: PowerCmd.Apply (a power made first)"] = "Swipe on itself for each card it stole: it gives the card back when it dies, no damage hook",
     };
 }

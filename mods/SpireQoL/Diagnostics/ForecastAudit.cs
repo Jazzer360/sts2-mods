@@ -1026,7 +1026,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             // died before its move; its first hit on you.
             // Up to the hit that kills it, unless its own death's code brought it back, as the simulator follows (the Waterfall Giant with Steam
             // Eruption: alive at 999999999 HP, its max: decision #276), when its HP is that less the hits after. One that comes back later, in its
-            // own move (Test Subject's Respawn: not simulated), counts as dead before acting, as the simulator has it.
+            // own move (Test Subject's Respawn, its heal in its own turn: decision #607), counts as dead before acting, as the simulator has it.
             var eot = endOfTurn.OfType<DamageReceivedEntry>().Where(damage => damage.Result.Receiver == creature).ToList();
             var killHit = eot.FindIndex(damage => damage.Result.WasTargetKilled);
             var revived = killHit >= 0 && creature.IsAlive && outcome.InSome(branch => branch.Enemy(id) is { Revived: true });

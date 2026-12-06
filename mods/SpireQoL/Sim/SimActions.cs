@@ -301,6 +301,14 @@ public sealed record MovePowerAction(PowerId Power, int Amount, IReadOnlyList<in
 public sealed record MoveLeftOutAction(string Reason) : SimAction;
 
 /// <summary>
+/// An enemy's move setting a number of one of its own powers' state (decision #607): a power's own method the move calls on its GetPower&lt;T&gt;(), read as
+/// the move's steps (decision #420), storing to that power's state a read model keeps (Test Subject's Respawn calling Adaptable's DoRevive: isReviving
+/// back to false, so its ShouldAllowHitting lets hits through again; Decimillipede's Reattach the same). The field <paramref name="Key"/> among the enemy's
+/// fields set to <paramref name="Value"/> while it holds <paramref name="Power"/> (the call is on its own power: none, no call).
+/// </summary>
+public sealed record MovePowerFieldAction(PowerId Power, string Key, int Value) : SimAction;
+
+/// <summary>
 /// Block an enemy's move gives (CreatureCmd.GainBlock, decision #195): on each enemy of <paramref name="To"/> alive when it runs, its amount
 /// through the game's block math when the adapter read it.
 /// </summary>
