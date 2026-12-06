@@ -4,7 +4,7 @@ namespace SpireQoL.Sim.Tests;
 
 /// <summary>
 /// The branch key (SimState.Key, decision #107) is how branches merge: two states with one key are one branch. Its numbers are mixed
-/// one by one before they're combined (decision #197), so a difference anywhere reaches every bit of the key: one in a number's high
+/// as they're combined (decisions #197, #627), so a difference anywhere reaches every bit of the key: one in a number's high
 /// bits, a list one entry shorter, two numbers whose differences would cancel when combined plainly.
 /// </summary>
 public class SimKeyMixTests
@@ -84,5 +84,23 @@ public class SimKeyMixTests
                             states++;
                         }
         Assert.Equal(states, keys.Count);
+    }
+
+    /// <summary>
+    /// Every run of three numbers near one another, past 0 or with one high bit flipped (what an HP past 0, a flag in a high bit or two changes in a row
+    /// make), has its own key: a difference in any bit of any of them, alone or in two neighbours, reaches the key.
+    /// </summary>
+    [Fact]
+    public void EveryRunOfThreeNearNumbersHasItsOwnKey()
+    {
+        var near = new HashSet<long>(); // -(1 << 63) is 1 << 63: each number once
+        for (var number = -6L; number <= 6; number++) near.Add(number);
+        foreach (var bit in new[] { 31, 32, 47, 62, 63 }) { near.Add(1L << bit); near.Add((1L << bit) ^ 1); near.Add(-(1L << bit)); }
+        var keys = new HashSet<long>();
+        foreach (var first in near)
+            foreach (var second in near)
+                foreach (var third in near)
+                    keys.Add(KeyOf(first, second, third));
+        Assert.Equal(near.Count * near.Count * near.Count, keys.Count);
     }
 }

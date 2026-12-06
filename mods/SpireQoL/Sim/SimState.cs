@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -2764,16 +2765,18 @@ public sealed class SimState
 }
 
 /// <summary>
-/// A branch key being made (SimState.Key, decision #197): the numbers that can differ between branches of one run, combined in
-/// order. Each number is mixed first (MurmurHash3's 64-bit finalizer, on the number plus an odd constant so 0 mixes too), so a
-/// difference anywhere in it reaches every bit of what's combined: combined plainly (FNV-1a over whole numbers), a difference only
-/// in high bits stays in high bits, and two of them in a row cancel (an HP past 0 is a negative number: every high bit set).
+/// A branch key being made (SimState.Key, decisions #197, #627): the numbers that can differ between branches of one run, combined in
+/// order, each by xxHash64's round (the number times one odd constant added in, rotated, times another), and what's combined mixed
+/// once as the key is read (MurmurHash3's 64-bit finalizer). A difference anywhere in a number reaches every bit: the rotation brings
+/// a high bit's difference down for the next multiply to spread, so a difference only in high bits doesn't stay there, and two in a
+/// row don't cancel (an HP past 0 is a negative number: every high bit set), as they did combined plainly (FNV-1a over whole numbers).
 /// </summary>
 public struct BranchKey
 {
     private const ulong Start = 14695981039346656037UL;
-    private const ulong Prime = 1099511628211UL;
     private const ulong Odd = 0x9E3779B97F4A7C15UL;
+    /// <summary>xxHash64's second prime: each number is multiplied by it before it's added in.</summary>
+    private const ulong Multiplier = 0xC2B2AE3D27D4EB4FUL;
 
     private ulong _hash;
     private bool _started;
@@ -2781,10 +2784,11 @@ public struct BranchKey
     public void Add(long value)
     {
         if (!_started) { _hash = Start; _started = true; }
-        unchecked { _hash = (_hash ^ Mix((ulong)value + Odd)) * Prime; }
+        unchecked { _hash = BitOperations.RotateLeft(_hash + (ulong)value * Multiplier, 31) * Odd; }
     }
 
-    public readonly long Value => unchecked((long)(_started ? _hash : Start));
+    /// <summary>The key: what's combined, mixed once (MurmurHash3's fmix64), so its last numbers reach every bit too.</summary>
+    public readonly long Value => unchecked((long)Mix(_started ? _hash : Start));
 
     /// <summary>MurmurHash3's fmix64: every input bit changes about half the output bits.</summary>
     private static ulong Mix(ulong number)

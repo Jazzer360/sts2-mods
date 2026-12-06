@@ -22,7 +22,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Map Reminders: the number under an icon (the heal as you enter a room, the rooms Dowsing still needs) is read from the relic's or card's own code, so a relic that heals as you enter a kind of room shows its heal without being listed.
 - Event Reminders: Kaleidoscope's cards are read from its code (every card a reward from another character's pool can offer), so a card relic's icon on its option shows only when one of those cards is one it acts on, where every icon showed before.
 - Event Reminders: Scroll Boxes' cards are read from its code (your commons and uncommons its bundles are drawn from, the Claws only for the Defect), so a card relic's icon on its option shows only when one of those cards is one it acts on, where every icon showed before.
-- Predictions take less time: who hears each of the game's hooks is worked out again only when it changes, checked in one step most of the time, and a power's amount changing no longer makes it worked out again (about a tenth less time on a four-player board; nothing shown changes).
+- Predictions take less time: who hears each of the game's hooks is worked out again only when it changes, checked in one step most of the time, and a power's amount changing no longer makes it worked out again; telling identical outcomes apart costs about a tenth less (about a fifth less time on a four-player board in all; nothing shown changes).
 
 #### Fixed
 - Predictions: a doomed Osty or Wuppy that Doom's kill takes as your side's turn ends (a teammate's Doom) dies as the game kills a pet, where it was `?`; a pet's death (a kill's or a damage's) is told to what reacts to any death (Melancholy's cost).
