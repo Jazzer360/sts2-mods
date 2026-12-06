@@ -3878,7 +3878,13 @@ public sealed class ReadModel : SimModel
             {
                 // An enemy's monster class (SimEnemy.Monster); no player or pet is a monster of a class a power's code names.
                 var creature = CreatureNamed(fact);
-                return (in HookArgs args) => args.State.Enemy(CreatureOf(in args, creature)) is { } enemy && enemy.Monster == named ? 1m : 0m;
+                return (in HookArgs args) =>
+                {
+                    if (args.State.Enemy(CreatureOf(in args, creature)) is not { } enemy) return 0m;
+                    // One whose class a roll decided (decision #598): unknown, with why.
+                    if (enemy.ClassRolled) args.State.Unmodelled ??= $"{Name} asks whether {enemy.Name} is a {named}, which a roll decided";
+                    return enemy.Monster == named ? 1m : 0m;
+                };
             }
             case HookFact.NextMoveIs:
             {

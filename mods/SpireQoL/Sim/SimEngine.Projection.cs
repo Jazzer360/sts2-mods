@@ -506,7 +506,7 @@ public static partial class SimEngine
     /// powers, relics and what they keep, and each enemy's stun and HP (followed in the first enemy turn only: decision #571), entry by entry as every
     /// branch has it, or as it was before (<paramref name="before"/>) where they differ. What isn't followed is the first branch's. An unknown in any branch stays.
     /// </summary>
-    private static SimState Certain(SimState before, List<SimState> states)
+    internal static SimState Certain(SimState before, List<SimState> states)
     {
         var result = states[0];
         result.Weight = states.Sum(state => state.Weight);
@@ -516,13 +516,21 @@ public static partial class SimEngine
         {
             var enemy = result.Enemies[i];
             var others = states.Select(state => state.Enemy(enemy.Id)).ToList();
-            // A creature missing from some, or another monster in some (decision #379: Fabricator's random bot), is a roll the phase doesn't share.
-            if (others.Any(other => other == null || other.Monster != enemy.Monster))
+            // A creature missing from some is a roll the phase doesn't share.
+            if (others.Any(other => other == null))
             {
                 result.Unmodelled ??= "a roll decides which enemies are in the fight";
                 continue;
             }
             var was = before.Enemy(enemy.Id);
+            // Another monster in some (decision #379: Fabricator's random bot): one creature whose class is a roll, what they share (decision #598).
+            if (others.Any(other => other!.Monster != enemy.Monster))
+            {
+                var present = others.Select(other => other!).ToList();
+                if (ClassNotShared(present) is { } why) result.Unmodelled ??= why;
+                else ClassRolledIn(result, i, was, present);
+                continue;
+            }
             var powers = CertainSet(was?.Powers ?? PowerSet.Empty, others.Select(other => other!.Powers));
             var fields = CertainSet(was?.Fields ?? NamedCounts.Empty, others.Select(other => other!.Fields));
             var stun = (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove);
@@ -550,6 +558,47 @@ public static partial class SimEngine
             (mutable.Powers, mutable.Relics, mutable.Fields) = (powers, relics, fields);
         }
         return result;
+    }
+
+    /// <summary>
+    /// Why the branches' creatures of the same id, each another monster, can't be one whose class is a roll (decision #598), or null when they can: a
+    /// monster whose own code acts in the fight (a model of its hooks, or hooks not read), or creatures that differ in more than what's shared of them
+    /// (their powers, fields, stun, next move and HP): where they stand, whether they live, what their death adds or does.
+    /// </summary>
+    private static string? ClassNotShared(List<SimEnemy> others)
+    {
+        var first = others[0];
+        var names = string.Join(" or ", others.Select(other => other.Name).Distinct());
+        foreach (var monster in others.Select(other => other.Monster).Distinct())
+            if (SimModels.Monster(monster) != null || SimModels.MonsterUnreadReason(monster) != null)
+                return $"a roll decides which monster joined ({names}), and its own code acts in the fight";
+        foreach (var other in others)
+            if (other.Alive != first.Alive || other.InSlot != first.InSlot || other.Hittable != first.Hittable || other.Escaped != first.Escaped || other.KeptDead != first.KeptDead
+                || other.AddedBy != first.AddedBy || other.DeathSetsOffFatal != first.DeathSetsOffFatal || other.Spawns != null || other.Rules != null || other.SetMoves != null)
+                return $"a roll decides which monster joined ({names}), and they differ in more than their powers";
+        return null;
+    }
+
+    /// <summary>
+    /// The creature at <paramref name="index"/> of <paramref name="result"/> as one whose class is a roll (decision #598, SimEnemy.ClassRolled): of no
+    /// monster, named as each branch names it, with the powers and fields every branch's has alike (each as it was before the phase, <paramref name="was"/>,
+    /// where they differ), its stun and next move where they agree, its HP a roll where theirs differ or any is one.
+    /// </summary>
+    private static void ClassRolledIn(SimState result, int index, SimEnemy? was, List<SimEnemy> others)
+    {
+        // Everything read before the copy is made: the first of them is the result's own creature, which the copy takes the place of.
+        var first = others[0];
+        var name = string.Join(" or ", others.Select(other => other.Name).Distinct());
+        var powers = CertainSet(was?.Powers ?? PowerSet.Empty, others.Select(other => other.Powers));
+        var fields = CertainSet(was?.Fields ?? NamedCounts.Empty, others.Select(other => other.Fields));
+        var stunAgreed = others.All(other => other.Stunned == first.Stunned && other.NextAfterStun == first.NextAfterStun && other.StunnedMove == first.StunnedMove);
+        var nextAgreed = others.All(other => other.NextMoveId == first.NextMoveId);
+        var hpRolled = others.Any(other => other.HpRolled || other.Hp != first.Hp || other.MaxHp != first.MaxHp);
+        var enemy = result.MutableEnemyAt(index);
+        (enemy.Monster, enemy.ClassRolled, enemy.Name, enemy.Powers, enemy.Fields) = ("", true, name, powers, fields);
+        if (!stunAgreed) (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) = (was?.Stunned ?? false, was?.NextAfterStun, was?.StunnedMove);
+        if (!nextAgreed) enemy.NextMoveId = null;
+        if (hpRolled) enemy.HpRolled = true;
     }
 
     /// <summary>

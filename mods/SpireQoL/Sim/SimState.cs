@@ -398,6 +398,16 @@ public sealed class SimEnemy
     public int Picked { get => Read(_picked); set => _picked = Written(value); }
     private int _picked;
 
+    /// <summary>
+    /// Which monster it is was a roll (decision #598): a projection's branches joined another monster in its place (Fabricator's random bot), and the phase
+    /// ends on what they share (SimEngine.Certain), so it's one creature of none of them (Monster empty, Name each of theirs), with the powers and fields
+    /// every one of them has, its HP a roll. A monster's rules it hasn't, so it makes no move the projection counts (decision #308, as an enemy past its
+    /// first random pick); anything that tests its class (a power's code asking what monster it is, a loop over the monsters of a class) is unknown.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ClassRolled { get => Read(_classRolled); set => _classRolled = Written(value); }
+    private bool _classRolled;
+
     /// <summary>Adds poison stacks (a board built for a test or a generated fight).</summary>
     public void AddPoison(int stacks)
     {
@@ -525,7 +535,7 @@ public sealed class SimEnemy
     /// </summary>
     internal bool SameButHp(SimEnemy other)
     {
-        if (Name != other.Name || Monster != other.Monster || AddedBy != other.AddedBy || InSlot != other.InSlot || Hittable != other.Hittable
+        if (Name != other.Name || Monster != other.Monster || ClassRolled != other.ClassRolled || AddedBy != other.AddedBy || InSlot != other.InSlot || Hittable != other.Hittable
             || Escaped != other.Escaped || DeathSetsOffFatal != other.DeathSetsOffFatal || Poison != other.Poison || CanTransitionAway != other.CanTransitionAway
             || MaxHp != Hp || other.MaxHp != other.Hp
             || !ReferenceEquals(Spawns, other.Spawns) || !ReferenceEquals(SetMoves, other.SetMoves) || !ReferenceEquals(Rules, other.Rules)
@@ -556,6 +566,7 @@ public sealed class SimEnemy
         if (MoveIsStunned) key.Add(-94);
         if (KeptDead) key.Add(-95);
         if (HpRolled) key.Add(-98);
+        if (ClassRolled) key.Add(-96);
         if (Picked != 0) { key.Add(-99); key.Add(Picked); }
         Powers.Hash(ref key); // Hardened Shell, Curl Up, Skittish, Burrowed, Asleep, Slumber, Flutter, Plow, The Gambit, Slippery...
         Fields.Hash(ref key);
@@ -576,6 +587,7 @@ public sealed class SimEnemy
         if (MoveIsStunned) key.Add(-94);
         if (KeptDead) key.Add(-95);
         if (HpRolled) key.Add(-98);
+        if (ClassRolled) key.Add(-96);
         if (Picked != 0) { key.Add(-99); key.Add(Picked); }
         Powers.Hash(ref key);
         Fields.Hash(ref key);

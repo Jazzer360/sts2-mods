@@ -179,12 +179,57 @@ public class MoveAddsTests
         Assert.Null(projection.Of(turn: 0, enemyId: 1, move: "STAB")!.Unknown);
     }
 
-    [Fact]
-    public void ARandomBotIsABranchEachAndTheProjectionCantShareIt()
+    private static ProjectedMove Jab(int damage) => new("JAB")
     {
-        // No bot made yet: Zapbot or Stabbot, half each (never rolled). The branches don't share which creature joined, so the turns after are unknown.
-        var projection = SimEngine.Project(Fight(Fabricator(lastNow: null)), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null, joining: StabbotRules());
-        Assert.Contains(projection.Turns.SelectMany(row => row.Values).SelectMany(moves => moves.Values), hits => hits.Unknown == "a roll decides which enemies are in the fight");
+        Intent = new List<IntentHit> { new(Base: damage) }, Actions = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1) }, OnlyAttacks = true,
+    };
+
+    [Fact]
+    public void ARandomBotIsABranchEachAndTheProjectionGoesOnWithWhatTheyShare()
+    {
+        // No bot made yet: Zapbot or Stabbot, half each (never rolled). The phase ends on what the branches share (decision #598): one creature whose class
+        // is a roll, with the Minion both have, making no move the projection counts, so the turns after it are followed for the enemies on the board,
+        // where every one of them was unknown.
+        var biter = new SimEnemy { Id = 1, Name = "Biter", Monster = "Biter", Hp = 30, Hits = new() { 5 }, Intent = new List<IntentHit> { new(Base: 5) }, IntendsToAttack = true };
+        var turn = new[] { new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }) };
+        var projection = SimEngine.Project(Fight(Fabricator(lastNow: null), biter), new IReadOnlyList<ProjectedChoice>[] { turn, turn }, rules: null, joining: StabbotRules());
+        for (var later = 0; later < 2; later++)
+        {
+            var hits = projection.Of(turn: later, enemyId: 1, move: "JAB")!;
+            Assert.True(hits.Unknown == null, hits.Unknown);
+            Assert.Equal(new[] { 5 }, hits.Lands);
+        }
+        Assert.Null(projection.ForecastOf(enemyId: 2));
+    }
+
+    [Fact]
+    public void ABotWhoseClassIsARollJoinsAsWhatTheBranchesShare()
+    {
+        // The state the projection's phase ends on (Certain): its powers those both bots have (Minion; Zapbot's own High Voltage isn't), its HP a roll,
+        // named as each branch names it.
+        var zapbot = Bot("Zapbot") with { Powers = PowerSet.Empty.With(PowerId.HighVoltage, amount: 2) };
+        var fabricator = Fabricator(lastNow: null);
+        fabricator.Move = new SimAction[] { new MovePickSpawnAction(new[] { zapbot, Bot("Stabbot") }, Field: "_lastSpawned", LastNow: null) { AfterJoin = PowerSet.Empty.With(PowerId.Minion, amount: 1) } };
+        var start = Fight(fabricator);
+        var shared = SimEngine.Certain(start, SimEngine.Run(start).Branches.ToList());
+        Assert.Null(shared.Unmodelled);
+        var bot = shared.Enemy(id: 1)!;
+        Assert.Equal(("", true, true), (bot.Monster, bot.ClassRolled, bot.HpRolled));
+        Assert.Contains(bot.Name, new[] { "Zapbot or Stabbot", "Stabbot or Zapbot" });
+        Assert.Equal("MinionPower 1", bot.Powers.ToString());
+    }
+
+    [Fact]
+    public void ANumberSetOnEveryMonsterOfAClassIsUnknownWithACreatureWhoseClassIsARoll()
+    {
+        // Call for Backup's count on every rat (decision #416), set in a projection: a creature whose class a roll decided may be a rat, so what follows is
+        // unknown, with why.
+        var caller = new SimEnemy { Id = 0, Name = "Rat", Monster = "Rat", Hp = 20, Move = new SimAction[] { new MoveCounterOfEachAction("Rat", "Monster.Rat.Calls", MostPlus: 1) } };
+        var rolled = new SimEnemy { Id = 1, Name = "Zapbot or Stabbot", Monster = "", ClassRolled = true, HpRolled = true, Hp = 18, MaxHp = 18, AddedBy = 0 };
+        var state = Fight(caller, rolled);
+        state.Forecasting = true;
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Contains("whether Zapbot or Stabbot is one a roll decided", branch.Unmodelled);
     }
 
     [Fact]

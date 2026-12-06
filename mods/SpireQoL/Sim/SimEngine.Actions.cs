@@ -1976,11 +1976,11 @@ public static partial class SimEngine
         if (store.Counter)
         {
             // A counter its move rules ask (decision #411): one written in a way that isn't read is forgotten on every enemy of its class (Call for
-            // Backup sets every rat's); one not known stays not known.
+            // Backup sets every rat's), and on one whose class a roll decided (decision #598: it may be of it); one not known stays not known.
             if (store.Unknown != null)
             {
                 for (var i = 0; i < state.Enemies.Count; i++)
-                    if (state.Enemies[i] is var other && other.Monster == enemy.Monster && other.Fields.Has(store.Field))
+                    if (state.Enemies[i] is var other && (other.Monster == enemy.Monster || other.ClassRolled) && other.Fields.Has(store.Field))
                     {
                         other = state.MutableEnemyAt(i);
                         other.Fields = other.Fields.Without(store.Field);
@@ -2008,6 +2008,12 @@ public static partial class SimEngine
     /// </summary>
     private static void MoveCounterOfEach(SimState state, MoveCounterOfEachAction each)
     {
+        // One whose class a roll decided (decision #598) may be of it: unknown, with why.
+        if (state.Enemies.FirstOrDefault(enemy => enemy.Alive && enemy.ClassRolled) is { } rolled)
+        {
+            state.Unmodelled ??= $"a move sets a number of every {each.Monster}, and whether {rolled.Name} is one a roll decided";
+            return;
+        }
         var most = int.MinValue;
         var known = true;
         foreach (var enemy in state.Enemies)
