@@ -75,7 +75,7 @@ Neow.<RelicOption>g__OnChosen|0 [ArcaneScroll]: groups Reward/Uniform/1: 25 #5a7
 Neow.<RelicOption>g__OnChosen|0 [BoomingConch]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [FishingRod]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [GoldenPearl]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-Neow.<RelicOption>g__OnChosen|0 [Kaleidoscope]: groups ?; cards ?; changes []; attack ?; rare ?; cannon ?; lighter no
+Neow.<RelicOption>g__OnChosen|0 [Kaleidoscope]: groups ?; cards 429 #dc060b8b; changes []; attack ?; rare ?; cannon ?; lighter no
 Neow.<RelicOption>g__OnChosen|0 [LeadPaperweight]: groups Reward/RegularEncounter/2: 54 #7a345a81; cards 54 #7a345a81; changes []; attack 0.5322; rare 0.0591; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [LostCoffer]: groups Reward/RegularEncounter/3: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 0.9138; rare 0.0873; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [MassiveScroll]: groups Reward/RegularEncounter/3: 0 []; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
@@ -301,7 +301,7 @@ relic GoldenCompass: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; 
 relic GoldenPearl: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic HeftyTablet: groups Certain/Uniform/?: 1 [Injury] + Reward/Uniform/3: 25 #5a747e33; cards 26 #0a4ea4bc; changes []; attack 0.6452; rare 1; cannon 0; lighter no
 relic JewelryBox: groups Certain/Uniform/?: 1 [Apotheosis]; cards 1 [Apotheosis]; changes []; attack 0; rare 0; cannon 0; lighter no
-relic Kaleidoscope: groups ?; cards ?; changes []; attack ?; rare ?; cannon ?; lighter no
+relic Kaleidoscope: groups ?; cards 429 #dc060b8b; changes []; attack ?; rare ?; cannon ?; lighter no
 relic Kifuda: groups ?; cards ?; changes [Adroit]; attack 0; rare 0; cannon 0; lighter reaches
 relic LargeCapsule: groups Certain/Uniform/?: 2 [DefendIronclad,StrikeIronclad] + Pool/Uniform/?: 80 #65d074b2 + Pool/Uniform/?: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 1; rare ?; cannon 0; lighter no
 relic LeadPaperweight: groups Reward/RegularEncounter/2: 54 #7a345a81; cards 54 #7a345a81; changes []; attack 0.5322; rare 0.0591; cannon 0; lighter no

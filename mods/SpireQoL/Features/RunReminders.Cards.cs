@@ -235,6 +235,13 @@ public sealed partial class RunReminders
             /// <summary>A filter's value taken per pass of a loop over a constant array (Glass Eye's rarities), by the name the filter reads it by.</summary>
             public string? LoopName;
             public object[]? LoopValues;
+            /// <summary>
+            /// The pools a foreach goes over when the reward's pool is its item (Kaleidoscope's other characters' pools, decision #619): a reward per pool,
+            /// the pools the loop's items can hold, a shuffle's pick of some of them taken as any of them (which ones is a roll, never read).
+            /// </summary>
+            public ProgramValue? PoolItems;
+            /// <summary>The loop's items are a roll's pick of the pools (a shuffle then a Take): the cards are known, how likely each is isn't read.</summary>
+            public bool PoolsPicked;
         }
 
         private readonly HashSet<Type> _fixed = new();
@@ -245,7 +252,7 @@ public sealed partial class RunReminders
         private readonly Dictionary<Type, object[]> _arrays = new();
         /// <summary>
         /// The CardCreationOptions the code makes (its factory or constructor calls), the check on the program's rewards: more of them than the program
-        /// has rewards (Kaleidoscope's, made in a loop into a list no step is given) leaves the option's cards unknown, never a list that misses some.
+        /// has rewards (Scroll Boxes', drawn in a helper the program doesn't hold as steps) leaves the option's cards unknown, never a list that misses some.
         /// </summary>
         private int _optionsMade;
         /// <summary>The program's card rewards and the options it is given besides (a CardReward's reroll options): what the code's options should be.</summary>
@@ -302,8 +309,9 @@ public sealed partial class RunReminders
             int? last = null;
             (Type Element, int Length, List<object> Values)? building = null;
             FieldInfo? arrayData = null;
-            foreach (var ins in code)
+            for (var index = 0; index < code.Count; index++)
             {
+                var ins = code[index];
                 if (ins.opcode == OpCodes.Newarr && ins.operand is Type { IsEnum: true } element && last is { } length)
                 {
                     building = (element, length, new List<object>());
@@ -332,7 +340,8 @@ public sealed partial class RunReminders
                     building = null;
                     continue;
                 }
-                if (otherMethod.Name == "get_CardPool" && typeof(CharacterModel).IsAssignableFrom(type)) pools.Add(new PoolSource(otherMethod, character));
+                // A pool the code compares with (Kaleidoscope's p != Owner.Character.CardPool, decision #619) is a test, not one it takes cards from.
+                if (otherMethod.Name == "get_CardPool" && typeof(CharacterModel).IsAssignableFrom(type)) { if (!Compared(code, index)) pools.Add(new PoolSource(otherMethod, character)); }
                 else if (type == typeof(ModelDb) && otherMethod is MethodInfo { IsGenericMethod: true } nextMethod && nextMethod.Name == nameof(ModelDb.CardPool)) pools.Add(new PoolSource(otherMethod, Character: null));
                 else if (otherMethod is MethodInfo { IsGenericMethod: true } gc && (gc.Name is "Card" or "CreateCard" or "TransformTo")
                     && gc.GetGenericArguments()[0] is { } otherType && typeof(CardModel).IsAssignableFrom(otherType) && !otherType.IsAbstract && !otherType.IsGenericParameter)
@@ -347,6 +356,16 @@ public sealed partial class RunReminders
                 if (otherMethod is MethodInfo { ReturnType: var returnType } && typeof(CharacterModel).IsAssignableFrom(returnType)) character = otherMethod;
             }
             _loosePools.AddRange(pools);
+        }
+
+        /// <summary>The value the instruction at <paramref name="index"/> leaves is compared right away (==, !=, a branch on equality): a test of it.</summary>
+        private static bool Compared(List<CodeInstruction> code, int index)
+        {
+            if (index + 1 >= code.Count) return false;
+            var next = code[index + 1];
+            return next.opcode == OpCodes.Ceq || next.opcode == OpCodes.Cgt_Un || next.opcode == OpCodes.Beq || next.opcode == OpCodes.Beq_S
+                   || next.opcode == OpCodes.Bne_Un || next.opcode == OpCodes.Bne_Un_S
+                   || next.operand is MethodInfo { Name: "op_Equality" or "op_Inequality" or "Equals" };
         }
 
         /// <summary>
@@ -480,6 +499,8 @@ public sealed partial class RunReminders
             CommandStep command => command.Values,
             ChoiceStep choice => choice.Values,
             CreateStep create => create.Values,
+            // A fill of a list the code keeps (decision #619: Kaleidoscope's rewards' cards, CreateForReward's, added to the list a CardReward is made from).
+            DataStep data => data.Values,
             LoopStep { Items: { } items } => new[] { items },
             _ => Array.Empty<ProgramValue>(),
         };
@@ -533,7 +554,51 @@ public sealed partial class RunReminders
                 reward.LoopName = free;
                 reward.LoopValues = values;
             }
+            // A pool that's the item of a foreach (Kaleidoscope's CreateForReward(owner, 1, new CardCreationOptions([each], ...)) over other characters'
+            // pools: decision #619): the loop's items are the pools.
+            if (PoolValues(reward.Pools).Any(pool => pool is NamedValue { Name: "each" }) && ItemsLoopOf(step.Step, steps) is { Items: { } items })
+            {
+                reward.PoolItems = WithoutPick(items, out var picked);
+                reward.PoolsPicked = picked;
+            }
             _rewards.Add(reward);
+        }
+
+        /// <summary>The foreach whose body holds <paramref name="step"/> itself (the nearest, nested loops searched), among the steps read.</summary>
+        private static LoopStep? ItemsLoopOf(ProgramStep step, IReadOnlyList<OptionStep> steps)
+        {
+            static LoopStep? In(IEnumerable<ProgramStep> body, ProgramStep step)
+            {
+                foreach (var inner in body)
+                {
+                    if (inner is not LoopStep loop) continue;
+                    if (In(loop.Body, step) is { } nested) return nested;
+                    if (loop.Items != null && loop.Body.Any(bodyStep => ReferenceEquals(bodyStep, step) || bodyStep.Equals(step))) return loop;
+                }
+                return null;
+            }
+            return In(steps.Select(read => read.Step), step);
+        }
+
+        /// <summary>
+        /// A collection with a roll's pick of it taken off (Take(StableShuffle(pools, rng), 3): a shuffle, then the first few): the collection it picks from,
+        /// so every item it could pick is counted and the pick itself is never read. <paramref name="picked"/>: there was one.
+        /// </summary>
+        private static ProgramValue WithoutPick(ProgramValue items, out bool picked)
+        {
+            picked = false;
+            var value = items;
+            while (value is StoredValue stored) value = stored.Value;
+            if (value is QueryValue { Type: "Enumerable", Name: "Take", Arguments: [var taken, _] })
+            {
+                while (taken is StoredValue storedTaken) taken = storedTaken.Value;
+                if (taken is QueryValue { Name: "StableShuffle", Arguments: [var shuffled, ..] })
+                {
+                    picked = true;
+                    return shuffled;
+                }
+            }
+            return items;
         }
 
         /// <summary>The one name a filter reads that isn't its parameter or its model (a local a loop sets); null for none or more.</summary>
@@ -567,13 +632,14 @@ public sealed partial class RunReminders
         /// <summary>For the tests: what was read (fixed cards, rewards, rewards with a filter, transform, rewards whose pool the option passes in, pools of a character other than yours).</summary>
         internal (int Fixed, int Rewards, int Filters, bool Transform, int PoolFromOption, int OtherCharacterPools) Summary =>
             (_fixed.Count, _rewards.Count, _rewards.Count(rewardSource => rewardSource.Filter != null), _transformRandom,
-             _rewards.Count(rewardSource => PoolValues(rewardSource.Pools).Any(pool => pool is NamedValue { Name: not "this" } or ParameterValue)),
+             _rewards.Count(rewardSource => rewardSource.PoolItems == null && PoolValues(rewardSource.Pools).Any(pool => pool is NamedValue { Name: not "this" } or ParameterValue)),
              _rewards.SelectMany(rewardSource => PoolValues(rewardSource.Pools)).Count(pool => pool is QueryValue { Name: "CardPool", Of: QueryValue { Name: "Character", Of: NamedValue { Name: "this" } } }));
 
         /// <summary>For the tests: each reward's odds (null: the factory's own), count ("Cards", "Cards/3", "3", or "?") and loop values.</summary>
         internal List<(string Maker, string Count, string Loop)> RewardsRead =>
             _rewards.Select(rewardSource => (rewardSource.Maker == ".ctor" ? "new:" + rewardSource.Odds : rewardSource.Maker, CountText(rewardSource.Count),
-                rewardSource.LoopValues is { } loopValues ? string.Join(",", loopValues) : "")).ToList();
+                rewardSource.LoopValues is { } loopValues ? string.Join(",", loopValues)
+                : rewardSource.PoolItems != null ? (rewardSource.PoolsPicked ? "a pool a roll picks of " : "each pool of ") + rewardSource.PoolItems : "")).ToList();
 
         private static string CountText(ProgramValue? count) => count switch
         {
@@ -652,13 +718,25 @@ public sealed partial class RunReminders
         private List<(CardCreationOptions Options, List<CardModel> Possible)>? Built(RewardSource reward, Player me)
         {
             // A pool that can't be told (a character's that can't be, one passed in that the option doesn't hold): the cards are unknown, so the icons stay.
-            var pools = new List<CardPoolModel>();
-            foreach (var poolValue in PoolValues(reward.Pools))
+            // A pool that's a loop's item: the reward once per pool the loop's items hold (decision #619).
+            var poolSets = new List<List<CardPoolModel>>();
+            if (reward.PoolItems != null)
             {
-                if (PoolOf(poolValue, reward.Owner, me) is not { } pool) return null;
-                if (!pools.Contains(pool)) pools.Add(pool);
+                if (LoopPools(reward, me) is not { } loopPools) return null;
+                poolSets.AddRange(loopPools.Select(pool => new List<CardPoolModel> { pool }));
+            }
+            else
+            {
+                var pools = new List<CardPoolModel>();
+                foreach (var poolValue in PoolValues(reward.Pools))
+                {
+                    if (PoolOf(poolValue, reward.Owner, me) is not { } pool) return null;
+                    if (!pools.Contains(pool)) pools.Add(pool);
+                }
+                poolSets.Add(pools);
             }
             var built = new List<(CardCreationOptions, List<CardModel>)>();
+            foreach (var pools in poolSets)
             foreach (var value in reward.LoopValues ?? new object?[] { null })
             {
                 var keep = Filter(reward, value);
@@ -685,6 +763,28 @@ public sealed partial class RunReminders
         }
 
         /// <summary>
+        /// The pools a reward's loop goes over (decision #619: Kaleidoscope's Owner.UnlockState.CharacterCardPools.Where(p => p != Owner.Character.CardPool),
+        /// every other character's), worked out by the program evaluator on the object running the code with its owner as you: the option is yours to take.
+        /// Null when they can't be told, or one isn't a pool.
+        /// </summary>
+        private List<CardPoolModel>? LoopPools(RewardSource reward, Player me)
+        {
+            var parameters = new Dictionary<string, object?> { ["owner:you"] = me };
+            var bound = reward.PoolItems!.Map(part => part is QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } } ? new ParameterValue("owner:you") : null);
+            object? items;
+            try { items = ProgramEvaluator.Value(bound, ProgramBoard.Of(HolderOf(reward.Owner) ?? new object()), ModelProgram.Empty, parameters); }
+            catch { return null; }
+            if (items is not System.Collections.IEnumerable list) return null;
+            var pools = new List<CardPoolModel>();
+            foreach (var item in list)
+            {
+                if (item is not CardPoolModel pool) return null;
+                if (!pools.Contains(pool)) pools.Add(pool);
+            }
+            return pools;
+        }
+
+        /// <summary>
         /// The chance that what this option gives includes a card <paramref name="applies"/> accepts (docs/CARD_ODDS.md): 1 for a
         /// fixed card it accepts; for rewards, the chance at least one offered card is accepted (CardOdds, several rewards
         /// combined); for a random transform, the chance the new card is accepted. Null when it can't be told (a count or odds
@@ -705,6 +805,8 @@ public sealed partial class RunReminders
             }
             // A reward the program doesn't hold, or an upgraded card it gives that the reading can't name (Dusty Tome's): unknown.
             if (RewardsUnread || GivesUpgraded && _fixed.Count == 0 && madeFrom.Count == 0 && _rewards.Count == 0 && _loosePools.Count == 0 && !_transformRandom) return null;
+            // A reward per pool a loop goes over (Kaleidoscope's, a roll's pick of the pools: decision #619): its cards are known, its odds aren't read.
+            if (_rewards.Any(reward => reward.PoolItems != null)) return null;
             var chances = new List<double>();
             foreach (var reward in _rewards)
             {
@@ -813,7 +915,8 @@ public sealed partial class RunReminders
         /// </summary>
         public List<DrawGroup>? Groups(Player me)
         {
-            if (RewardsUnread) return null;
+            // A reward per pool a loop goes over (Kaleidoscope's: decision #619) isn't drawn as one group: what it draws from stays unread here.
+            if (RewardsUnread || _rewards.Any(reward => reward.PoolItems != null)) return null;
             var groups = new List<DrawGroup>();
             var fixedCards = _fixed.Select(type => ModelDb.AllCards.FirstOrDefault(card => card.GetType() == type)).OfType<CardModel>().ToList();
             fixedCards.AddRange(MadeFromValues().Where(card => !fixedCards.Contains(card)));

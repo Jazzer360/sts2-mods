@@ -49,7 +49,6 @@ public class OptionCardsTests
     /// </summary>
     private static readonly Dictionary<string, string> UnreadReviewed = new()
     {
-        ["Kaleidoscope"] = "each reward's cards are made in a loop over other characters' pools into a list, and the reward is made from that list",
         ["ScrollBoxes"] = "its bundles are drawn from two reward options' possible cards (GetPossibleCards), not offered as rewards",
     };
 
@@ -104,6 +103,34 @@ public class OptionCardsTests
         Assert.All(RewardsRead(relics["SeaGlass"]), makerCount => Assert.Equal(("ForNonCombatWithUniformOdds", "Cards/3", ""), makerCount));
         // Glass Eye: one reward in a loop over its rarities, a pass per value.
         Assert.Equal(new[] { ("ForNonCombatWithUniformOdds", "3", "Common,Common,Uncommon,Uncommon,Rare") }, RewardsRead(relics["GlassEye"]));
+    }
+
+    /// <summary>
+    /// Kaleidoscope's rewards (decision #619): each card is CreateForReward(owner, 1, new CardCreationOptions([pool], ...)) in a foreach over a roll's pick of
+    /// three of the other characters' pools (Take(StableShuffle(CharacterCardPools.Where(p => p != your pool)), 3)), added to the list each CardReward is made
+    /// from. Read as a reward per pool any pick could hold: its cards are every card a reward from another character's pool can offer, none of yours; which
+    /// pools come up is the roll's, so the odds and the Inspect groups stay unknown.
+    /// </summary>
+    [Fact]
+    public void KaleidoscopesCardsAreEveryOtherCharactersRewardCards()
+    {
+        var kaleidoscope = Relics()["Kaleidoscope"];
+        var regular = "new:" + (int)MegaCrit.Sts2.Core.Runs.CardRarityOddsType.RegularEncounter;
+        var read = Assert.Single(RewardsRead(kaleidoscope));
+        Assert.Equal((regular, "1"), (read.Maker, read.Count));
+        Assert.StartsWith("a pool a roll picks of ", read.Loop, StringComparison.Ordinal);
+        var me = OptionCardsSnapshotTests.Ironclad();
+        var cards = RunReminders.CardsFrom(OptionReader.Game.ReadObtained(kaleidoscope))
+            .For(target: null, ModelDb.AllRelics.First(relic => relic.GetType() == kaleidoscope), Array.Empty<object>());
+        Assert.False(cards.RewardsUnread);
+        var candidates = cards.Candidates(me);
+        Assert.NotNull(candidates);
+        var others = me.UnlockState.CharacterCardPools.Where(pool => pool != me.Character.CardPool).ToList();
+        Assert.NotEmpty(others);
+        Assert.DoesNotContain(candidates!, card => card.Pool == me.Character.CardPool);
+        foreach (var pool in others) Assert.Contains(candidates!, card => card.Pool == pool);
+        Assert.Null(cards.Chance(me, card => card.Type == MegaCrit.Sts2.Core.Entities.Cards.CardType.Attack));
+        Assert.Null(cards.Groups(me));
     }
 
     [Fact]
