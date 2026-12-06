@@ -360,6 +360,91 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private HashSet<MegaCrit.Sts2.Core.Entities.Creatures.Creature> _onBoard = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    /// The enemies' side's creatures that joined the fight in the frozen turn (decision #596), in the order they joined: none of <see cref="_onBoard"/>,
+    /// seen as the game adds them (CombatManager.AddCreature raises CreaturesChanged, as does a creature's removal after its death: one that joins and
+    /// dies in the turn is kept here), through your turn's end and the enemy turn, never your next turn's start.
+    /// </summary>
+    private readonly List<MegaCrit.Sts2.Core.Entities.Creatures.Creature> _joined = new();
+    private bool _joinedEnemySide, _joinedClosed;
+    private CombatManager? _joinedWatched;
+
+    private void WatchJoins()
+    {
+        var manager = CombatManager.Instance;
+        if (ReferenceEquals(manager, _joinedWatched)) return;
+        if (_joinedWatched != null) _joinedWatched.CreaturesChanged -= OnCreaturesChanged;
+        _joinedWatched = manager;
+        manager.CreaturesChanged += OnCreaturesChanged;
+    }
+
+    private void StartJoins(CombatState combat)
+    {
+        _joined.Clear();
+        _joinedEnemySide = _joinedClosed = false;
+        // One that joined after the forecast was made, on your turn's last frame.
+        NoteJoins(combat.Enemies);
+    }
+
+    /// <summary>Raised inside the game's own code (CombatManager.AddCreature, RemoveCreature): nothing thrown here may reach it.</summary>
+    private void OnCreaturesChanged(CombatState state)
+    {
+        try
+        {
+            if (!HasFrozen || _joinedClosed) return;
+            if (state.CurrentSide == CombatSide.Enemy) _joinedEnemySide = true;
+            else if (_joinedEnemySide)
+            {
+                // Your next turn: what joins now isn't the frozen turn's.
+                _joinedClosed = true;
+                return;
+            }
+            NoteJoins(state.Enemies);
+        }
+        catch (Exception exception)
+        {
+            ModEntry.Log.Detail($"[audit] joined creatures: not followed ({exception.GetType().Name}: {exception.Message})");
+            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(exception, "forecast-audit-joined");
+        }
+    }
+
+    private void NoteJoins(IReadOnlyList<MegaCrit.Sts2.Core.Entities.Creatures.Creature> enemies)
+    {
+        foreach (var creature in enemies)
+            if (!_onBoard.Contains(creature) && !_joined.Contains(creature, ReferenceEqualityComparer.Instance)) _joined.Add(creature);
+    }
+
+    /// <summary>
+    /// The creatures that joined in the frozen turn, as they stood when its enemy turn was over (<paramref name="windowEnd"/>: the history's first entry past
+    /// it): what your next turn's start did to them so far (its hits, its powers) is taken back out.
+    /// </summary>
+    private List<JoinedCreature> JoinedCreatures(CombatHistory history, int windowEnd)
+    {
+        var result = new List<JoinedCreature>();
+        if (_joined.Count == 0) return result;
+        var after = history.Entries.Skip(windowEnd).ToList();
+        var slots = Sts2State.Combat?.Encounter?.Slots;
+        foreach (var creature in _joined)
+        {
+            var monster = creature.Monster;
+            var hp = creature.CurrentHp + after.OfType<DamageReceivedEntry>().Where(hit => hit.Result.Receiver == creature).Sum(hit => hit.Result.UnblockedDamage);
+            PowerSet? powers = null;
+            if (hp > 0)
+            {
+                powers = SimReaders.Powers(creature, _ => null);
+                foreach (var received in after.OfType<PowerReceivedEntry>().Where(received => received.Actor == creature))
+                {
+                    var power = PowerId.Of(received.Power.GetType().Name);
+                    var amount = powers[power] - (int)received.Amount;
+                    powers = amount == 0 ? powers.Without(power) : powers.With(power, amount);
+                }
+            }
+            var inSlot = creature.SlotName != null && slots?.Contains(creature.SlotName) == true;
+            result.Add(new JoinedCreature(monster?.GetType().Name ?? "", monster == null ? "creature" : TurnEndModel.SafeTitle(monster), inSlot, hp, creature.MaxHp, powers));
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Intent Details against the enemy turn (decision #98): each enemy that made the move its intent showed, the block it gained
     /// during that move and the powers it applied (the history entries between the enemy's previous move and its own move entry).
     /// A power Artifact took leaves no entry: not reported.
@@ -564,6 +649,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             }
             // What each enemy's intent showed (Intent Details): its block and the powers its move applies (decision #98).
             _onBoard = new HashSet<MegaCrit.Sts2.Core.Entities.Creatures.Creature>(_last.Ids.Keys, ReferenceEqualityComparer.Instance);
+            // The creatures that join from here on, held to the forecast's (decision #596).
+            WatchJoins();
+            if (Sts2State.Combat is { } joinedCombat) StartJoins(joinedCombat);
             _intentsShown = _last.Ids.Keys.Select(creature => (creature, Features.IntentDetailsFeature.For(creature))).Where(creature => creature.Item2 != null)
                 .ToDictionary(otherCreature => otherCreature.creature, creature => creature.Item2!, (IEqualityComparer<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)ReferenceEqualityComparer.Instance);
             // Its exploration goes on after the board changes (decision #87): the check compares against all of it.
@@ -586,6 +674,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         }
         // The enemy turn: once your turn's end is over, the projection is held to the auto-plays it made (decision #588), with the turn to finish.
         else if (!_heldDecided && _projectedJob != null) HoldProjection(history, me, final: false);
+        // The enemies' side's turn seen (on a frame, should nothing join in it): a creature joining on the players' side after it is your next turn's.
+        if (HasFrozen && !playerTurn && Sts2State.Combat?.CurrentSide == CombatSide.Enemy) _joinedEnemySide = true;
         _wasPlayerTurn = playerTurn;
     }
 
@@ -789,6 +879,20 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (the forecast's search stopped at its memory cap); HP lost {actualTaken}");
             Skip(SkipReason.ForecastMemoryCap);
             return;
+        }
+
+        // The creatures that joined (decision #596): a move's add, a death's spawn. Where branches differ in them (Fabricator's pick of a bot), the forecast
+        // is held to the branches whose creatures joined, as an auto-play's pick is; where none has them, that's a mismatch, never a skip. Your death ends
+        // the enemy turn: what would have joined after it never did.
+        if (!youDied)
+        {
+            var joined = JoinedCreatures(history, from + window.Count);
+            var onBoard = forecast.State.Enemies.Select(enemy => enemy.Id).ToHashSet();
+            if (forecast.Outcome.Branches.Any(branch => JoinedCheck.JoinedIn(branch, onBoard).Count > 0) || joined.Count > 0)
+            {
+                if (forecast.Narrowed(branch => JoinedCheck.Differs(branch, onBoard, joined) == null) is { } joinedBranches) forecast = joinedBranches;
+                else if (forecast.Outcome.Branches.Count > 0) issues.Add($"joined creature: {JoinedCheck.Differs(forecast.Outcome.Branches[0], onBoard, joined)}");
+            }
         }
 
         // Less than forecast is expected when random-target end-of-turn damage was left out: it may

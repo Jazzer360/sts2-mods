@@ -16,6 +16,8 @@
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\ForecastCheckTiming.cs" LinkBase="Diagnostics" />
     <!-- Your turn's end inside a play's action (decision #569): pure C#, so a play's history can be played through it. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\TurnEndInPlay.cs" LinkBase="Diagnostics" />
+    <!-- The forecast check's creatures that join mid-fight (decision #596): pure C#, so its rule can be tested outside the game. -->
+    <Compile Include="..\..\mods\SpireQoL\Diagnostics\JoinedCheck.cs" LinkBase="Diagnostics" />
     <InternalsVisibleTo Include="SpireQoL.Sim.Tests" />
     <!-- The profiling tool (tools/SimProfile) runs the simulator as the tests do. -->
     <InternalsVisibleTo Include="SimProfile" />
