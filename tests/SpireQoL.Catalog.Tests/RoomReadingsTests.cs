@@ -126,6 +126,7 @@ public class RoomReadingsTests
             if (reading.Crossed != PathRoom.None) rule.Add("crossed " + reading.Crossed);
             if (reading.Until.Count > 0) rule.Add("until " + string.Join(", ", reading.Until));
             if (reading.WhileChanging) rule.Add("while it changes a ?");
+            if (reading.Numbers.Count > 0) rule.Add("numbers " + string.Join("; ", reading.Numbers));
             if (ChoiceReminders.MapReviewed.TryGetValue(type.Name, out var reason)) rule.Add("reviewed: " + reason);
             lines.Add($"{type.Name}: {(rule.Count == 0 ? "no row" : string.Join(" | ", rule))} || {string.Join(" | ", reading.Notes)}");
         }
@@ -153,6 +154,78 @@ public class RoomReadingsTests
         var expected = File.ReadAllText(path).ReplaceLineEndings("\n").TrimEnd().Split('\n');
         var changed = lines.Except(expected).Concat(expected.Except(lines).Select(line => "was: " + line)).Take(10).ToList();
         Assert.True(changed.Count == 0, "room readings changed (regenerate with SPIREQOL_UPDATE_SNAPSHOT=1 and explain):\n" + string.Join("\n", changed));
+    }
+
+    /// <summary>
+    /// The numbers under the map legend's icons, read from the step that acts (decision #618) and worked out on the model as you hold it: Eternal Feather's
+    /// heal of its Heal for every Cards cards in your deck (12 cards: 2 × 3), Meal Ticket's and Planisphere's Heal, Dowsing's rooms left until its
+    /// RoomsEntered reaches 4 (one entered: 3); none on a row the step doesn't act on.
+    /// </summary>
+    [Fact]
+    public void TheNumberUnderAnIconIsReadFromTheStepThatActs()
+    {
+        var fight = new GameFight();
+        for (var i = 0; i < 12; i++) fight.Add<MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad>(MegaCrit.Sts2.Core.Entities.Cards.PileType.Deck);
+        RelicModel Held<T>() where T : RelicModel
+        {
+            var relic = ModelDb.Relic<T>().ToMutable();
+            fight.Me.AddRelicInternal(relic);
+            return relic;
+        }
+        var feather = Held<MegaCrit.Sts2.Core.Models.Relics.EternalFeather>();
+        Assert.Equal(12, fight.Me.Deck.Cards.Count);
+        Assert.Equal(5, feather.DynamicVars["Cards"].IntValue);
+        Assert.Equal($"+{2 * (int)feather.DynamicVars["Heal"].BaseValue}", RoomReadings.NoteOn(feather, PathRoom.RestSite));
+        Assert.Null(RoomReadings.NoteOn(feather, PathRoom.Shop));
+        var ticket = Held<MegaCrit.Sts2.Core.Models.Relics.MealTicket>();
+        Assert.Equal($"+{(int)ticket.DynamicVars["Heal"].BaseValue}", RoomReadings.NoteOn(ticket, PathRoom.Shop));
+        var planisphere = Held<MegaCrit.Sts2.Core.Models.Relics.Planisphere>();
+        Assert.Equal($"+{(int)planisphere.DynamicVars["Heal"].BaseValue}", RoomReadings.NoteOn(planisphere, PathRoom.Unknown));
+        var dowsing = fight.Add<MegaCrit.Sts2.Core.Models.Cards.Dowsing>(MegaCrit.Sts2.Core.Entities.Cards.PileType.Deck);
+        // Its card text's Rooms (the game's own count of what's left) agrees with the rooms read from its step.
+        Assert.Equal($"{dowsing.DynamicVars["Rooms"].IntValue}", RoomReadings.NoteOn(dowsing, PathRoom.Unknown));
+        dowsing.RoomsEntered = 1;
+        Assert.Equal($"{dowsing.DynamicVars["Rooms"].IntValue}", RoomReadings.NoteOn(dowsing, PathRoom.Unknown));
+        Assert.Equal($"{MegaCrit.Sts2.Core.Models.Cards.Dowsing.maxRooms - 1}", RoomReadings.NoteOn(dowsing, PathRoom.Unknown));
+    }
+
+    /// <summary>
+    /// The scan (decision #618): every number a model's room hooks give on its rows is worked out on the model as you'd hold it (a relic of yours, a card in
+    /// your deck), so a relic whose step's number the reminders can't read fails here, not on the map. A counter moved toward its step another way is a gap
+    /// NoRoomReadingHasAGap fails.
+    /// </summary>
+    [Fact]
+    public void EveryRoomNumberIsWorkedOut()
+    {
+        var unread = new List<string>();
+        var numbered = new List<string>();
+        foreach (var type in Models())
+        {
+            if (RoomReadings.For(type.Name) is not { Numbers.Count: > 0 } reading) continue;
+            var fight = new GameFight();
+            AbstractModel model;
+            var canonical = typeof(ModelDb).GetMethod(typeof(RelicModel).IsAssignableFrom(type) ? nameof(ModelDb.Relic) : nameof(ModelDb.Card), Type.EmptyTypes)!
+                .MakeGenericMethod(type).Invoke(null, null);
+            if (canonical is RelicModel canonicalRelic)
+            {
+                var relic = canonicalRelic.ToMutable();
+                fight.Me.AddRelicInternal(relic);
+                model = relic;
+            }
+            else
+            {
+                var card = fight.Combat.CreateCard((CardModel)canonical!, fight.Me);
+                fight.Me.Deck.AddInternal(card);
+                model = card;
+            }
+            foreach (var number in reading.Numbers)
+            {
+                numbered.Add(type.Name);
+                if (RoomReadings.Worked(model, number.Value) == null) unread.Add($"{type.Name}: {number}");
+            }
+        }
+        Assert.True(unread.Count == 0, "Map numbers that can't be worked out:\n" + string.Join("\n", unread));
+        Assert.Equal(new[] { "Dowsing", "EternalFeather", "MealTicket", "Planisphere" }, numbered.Distinct().Order(StringComparer.Ordinal));
     }
 
     /// <summary>Nothing a room hook does is left unread: a hook the program reader can't read is a gap to close.</summary>

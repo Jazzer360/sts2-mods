@@ -19,6 +19,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Card relic checks: whether an egg or Fresnel Lens changed a card that joined your deck is read from the game's own hook, so a card its rule says it doesn't change but that it did is reported too; a rule or card that can't be read is reported as an error.
 - Event Reminders: an option chosen before its reading was ready is checked once the reading comes (up to ten seconds after the option ends), instead of skipped.
 - Play and Potion audits: with Stampede, Simpleton or a card auto-playing from your hand, the cards the end-of-turn pick is among are checked against your hand after the play or the potion: each card's class, upgrade, type and Ethereal.
+- Map Reminders: the number under an icon (the heal as you enter a room, the rooms Dowsing still needs) is read from the relic's or card's own code, so a relic that heals as you enter a kind of room shows its heal without being listed.
 
 #### Fixed
 - Intent Forecast: The Insatiable's Liquify is followed into the later turns, its Sandpit aimed at each player counting down there; a move step the forecast can't read whose power its later turns would follow leaves the turns after it at `?`, where they were shown without it.

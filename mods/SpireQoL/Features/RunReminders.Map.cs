@@ -1,5 +1,3 @@
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Relics;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -10,7 +8,6 @@ using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Rooms;
 using SpireQoL.Data;
-using Sts2Mods.Core.Game;
 using Sts2Mods.Core.Ui;
 
 namespace SpireQoL.Features;
@@ -168,7 +165,7 @@ public sealed partial class RunReminders
             if (!_ctx.Settings.TabEnabled(ChoiceReminders.Key(ReminderPlace.Map, name))) continue;
             if (!PathApplies(model)) continue;
             if ((room & PathRoom.RestSite) != 0 && model is RelicModel && !OffersRestSiteOption(model.GetType(), me.Deck.Cards)) continue;
-            marks.Add(new PathMark(model, (rule.MapCrossed & room) != 0, PathNote(model, me)));
+            marks.Add(new PathMark(model, (rule.MapCrossed & room) != 0, PathNote(model, room)));
         }
         return marks;
     }
@@ -267,26 +264,14 @@ public sealed partial class RunReminders
     }
 
     /// <summary>
-    /// A number under the icon: the heal on entering (Eternal Feather, from your deck's size; Meal Ticket; Planisphere), the rooms
-    /// Dowsing still needs, or the relic's own counter as the top bar shows it.
+    /// A number under the icon: what its acting step on this row gives, read from its code (decision #618, RoomReadings.NoteOn: the heal on entering,
+    /// Eternal Feather's for your deck's size; the rooms left until its counter's bound, Dowsing's), or the relic's own counter as the top bar shows it.
     /// </summary>
-    private static string? PathNote(AbstractModel model, Player me)
+    private static string? PathNote(AbstractModel model, PathRoom room)
     {
         try
         {
-            switch (model.GetType().Name)
-            {
-                case nameof(EternalFeather):
-                {
-                    var every = Sts2State.Var(model, "Cards", fallback: 5);
-                    return every > 0 ? $"+{Sts2State.Var(model, "Heal", fallback: 3) * (me.Deck.Cards.Count / every)}" : null;
-                }
-                case nameof(MealTicket):
-                case nameof(Planisphere):
-                    return $"+{Sts2State.Var(model, "Heal", fallback: 0)}";
-                case nameof(Dowsing):
-                    return $"{Sts2State.Var(model, "Rooms", fallback: 4)}";
-            }
+            if (RoomReadings.NoteOn(model, room) is { } note) return note;
             return model is RelicModel { ShowCounter: true } relic ? $"{relic.DisplayAmount}" : null;
         }
         catch

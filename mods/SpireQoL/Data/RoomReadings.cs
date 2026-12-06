@@ -17,7 +17,33 @@ namespace SpireQoL.Data;
 /// <param name="Hooks">Every hook read (the coverage check: a hook the room scan finds is one of these).</param>
 /// <param name="Notes">Each read hook and what it came to (for the snapshot and the review).</param>
 public sealed record RoomReading(string Model, PathRoom Rooms, PathRoom Crossed, IReadOnlyList<string> Until, bool WhileChanging, IReadOnlyList<string> Hooks,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>The numbers its acting steps give on its rows (decision #618): the number under its icon on the map legend's row.</summary>
+    public IReadOnlyList<RoomNumber> Numbers { get; init; } = Array.Empty<RoomNumber>();
+}
+
+/// <summary>What a number under a map row's icon counts (decision #618).</summary>
+public enum RoomNumberKind
+{
+    /// <summary>The HP an acting step heals you as you enter (CreatureCmd.Heal of your creature: Eternal Feather, Meal Ticket, Planisphere): "+N".</summary>
+    Heal,
+
+    /// <summary>
+    /// The rooms left until a counter of its own that the hook adds one to reaches the bound its acting step tests (Dowsing's RoomsEntered &gt;= 4: its
+    /// quest completes): "N".
+    /// </summary>
+    RoomsLeft,
+}
+
+/// <summary>
+/// A number an acting step of a room hook gives (decision #618), read from the step: its rows, what it counts, and the value worked out on your model
+/// (its own values and state, your deck: the heal's amount; the bound less the counter).
+/// </summary>
+public sealed record RoomNumber(PathRoom Rows, RoomNumberKind Kind, ProgramValue Value, string Hook)
+{
+    public override string ToString() => $"{Hook}: {Kind} {Value} on {Rows}";
+}
 
 /// <summary>
 /// Reads where a relic's or a card's hooks act on the map (decision #374), the way the choice rules are read (decision #359): each hook it overrides
@@ -141,6 +167,7 @@ public static class RoomReadings
         public PathRoom Rooms, Crossed;
         public bool OtherUnknown;
         public readonly List<string> Hooks = new(), Notes = new(), Until = new();
+        public readonly List<RoomNumber> Numbers = new();
     }
 
     /// <summary>
@@ -159,7 +186,10 @@ public static class RoomReadings
             catch (Exception ex) { sink.Notes.Add($"{method.Name}: ? not read ({ex.GetType().Name})"); }
         }
         var whileChanging = (sink.Rooms & PathRoom.Unknown) != 0 && !sink.OtherUnknown;
-        return new RoomReading(model.Name, sink.Rooms, sink.Crossed & sink.Rooms, sink.Until.Distinct().ToList(), whileChanging, sink.Hooks, sink.Notes);
+        return new RoomReading(model.Name, sink.Rooms, sink.Crossed & sink.Rooms, sink.Until.Distinct().ToList(), whileChanging, sink.Hooks, sink.Notes)
+        {
+            Numbers = sink.Numbers.Where(number => (number.Rows & sink.Rooms) != 0).ToList(),
+        };
     }
 
     private static void ReadHook(Type model, MethodInfo method, Func<MethodBase, List<CodeOp>> read, RelicReading? choices, bool isCard, Sink sink)
@@ -174,7 +204,7 @@ public static class RoomReadings
         if (RoomHooks.TryGetValue(name, out var hook))
         {
             sink.Hooks.Add(name);
-            if (Acting(model, method, read) == Where.None)
+            if (Acting(model, method, read, sink, RowsOf(hook.Room)) == Where.None)
             {
                 sink.Notes.Add($"{name}: nothing");
                 return;
@@ -207,7 +237,7 @@ public static class RoomReadings
             sink.Notes.Add($"{name}: its play (in a fight)");
             return;
         }
-        var where = testsRooms ? Acting(model, method, read) : Where.None;
+        var where = testsRooms ? Acting(model, method, read, sink) : Where.None;
         var (rows, what) = Classify(where);
         if (testsRooms && where == Where.None && UnreadOwnCall(model, method, read) is { } unread)
         {
@@ -252,12 +282,21 @@ public static class RoomReadings
     /// The rooms the hook's effect happens in: each step that acts (RelicReadings.Acts) on the rooms its condition allows, and for a hook that
     /// returns a value, each way that returns other than the base hook does (a Modify hook's amount, a Should hook's true, a TryModify hook's false).
     /// </summary>
-    private static Where Acting(Type model, MethodInfo method, Func<MethodBase, List<CodeOp>> read)
+    /// <remarks>
+    /// With a <paramref name="sink"/>, each acting step's number is read too (ReadNumbers) on its rows: the hook's own (<paramref name="hookRows"/>: a hook
+    /// about one kind of room) or the ones its condition allows.
+    /// </remarks>
+    private static Where Acting(Type model, MethodInfo method, Func<MethodBase, List<CodeOp>> read, Sink? sink = null, PathRoom? hookRows = null)
     {
         var where = Where.None;
         var program = ProgramReader.ReadMethod(model, method, read);
         foreach (var (step, condition) in RelicReadings.Flattened(program.Steps, ProgramCondition.Always))
-            if (RelicReadings.Acts(step)) where |= RoomsOf(condition, model, read);
+        {
+            if (!RelicReadings.Acts(step)) continue;
+            var stepWhere = RoomsOf(condition, model, read);
+            where |= stepWhere;
+            if (sink != null) ReadNumbers(method.Name, program, step, condition, hookRows ?? Classify(stepWhere).Rows, sink);
+        }
         if (IsValued(method))
         {
             var identity = BaseValue(method, read);
@@ -265,6 +304,104 @@ public static class RoomReadings
                 if (!IsIdentity(value, identity, method)) where |= RoomsOf(when, model, read);
         }
         return where;
+    }
+
+    /// <summary>
+    /// The number an acting step gives on its rows (decision #618), read from the step: a heal of your creature (CreatureCmd.Heal(this.Owner.Creature,
+    /// amount)) is its amount; a step that runs once a counter of its own reaches a bound (`this.RoomsEntered &gt;= 4`), where the hook adds one to that
+    /// counter (`RoomsEntered = this.RoomsEntered + 1`), is the rooms left (the bound less the counter). A counter the hook moves toward a bound some other
+    /// way is a gap (a note with "? ": NoRoomReadingHasAGap fails it).
+    /// </summary>
+    private static void ReadNumbers(string hook, ModelProgram program, ProgramStep step, ProgramCondition condition, PathRoom rows, Sink sink)
+    {
+        if (rows == PathRoom.None) return;
+        void Add(RoomNumberKind kind, ProgramValue value)
+        {
+            if (!sink.Numbers.Any(number => number.Kind == kind && number.Rows == rows && number.Value.ToString() == value.ToString()))
+                sink.Numbers.Add(new RoomNumber(rows, kind, value, hook));
+        }
+        if (step is CommandStep { Command: { DeclaringType: "CreatureCmd", Name: "Heal" } } heal && heal.Values.Count >= 2 && IsYourCreature(heal.Values[0]))
+            Add(RoomNumberKind.Heal, heal.Values[1]);
+        if (step is StoreStep) return; // the counter's own store: what moves it, not what it sets off
+        foreach (var store in program.All().OfType<StoreStep>())
+        {
+            var counted = store.Field;
+            // Its own counter, read straight or through a local the compiler kept it in (RoomsEntered++ reads it into one first).
+            bool IsCounter(ProgramValue value) => value is StoredValue local ? IsCounter(local.Value) : value is QueryValue { Of: NamedValue { Name: "this" } } own && own.Name == counted;
+            // The step's tests of the counter: on every way to it, or it isn't what sets the step off.
+            var tests = condition.Literals.Where(literal => literal.Test is CompareValue compare && (IsCounter(compare.Left) || IsCounter(compare.Right))).Distinct().ToList();
+            if (tests.Count == 0) continue;
+            var countsUp = store.Value is ArithmeticValue { Op: "add", Right: ConstantValue { Value: 1 } } added && IsCounter(added.Left);
+            // The test as it holds on the way to the step (the code's `RoomsEntered < 4` not taken is `RoomsEntered >= 4`).
+            var held = tests is [var only] && only.Test is CompareValue compared ? only.Holds ? compared : compared with { Op = CompareValue.Negated(compared.Op) } : null;
+            if (countsUp && held is { Op: Comparison.GreaterOrEqual, Right: ConstantValue bound } && IsCounter(held.Left) && condition.Terms.All(term => term.Contains(tests[0])))
+                Add(RoomNumberKind.RoomsLeft, new ArithmeticValue("sub", bound, held.Left));
+            else
+            {
+                var note = $"{hook}: ? {counted} counts toward its step a way not read ({string.Join(", ", tests)})";
+                if (!sink.Notes.Contains(note)) sink.Notes.Add(note);
+            }
+        }
+    }
+
+    /// <summary>Your creature as the code names it (this.Owner.Creature).</summary>
+    private static bool IsYourCreature(ProgramValue value) =>
+        value is QueryValue { Name: "Creature", Of: QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } } };
+
+    /// <summary>
+    /// The number under a model's icon on a row of the map legend (decision #618), worked out from its reading's number on that row with the model as it
+    /// is (its own values and state, its owner's deck): "+N" for a heal, "N" for the rooms left. Null when it has none there, or it can't be worked out.
+    /// </summary>
+    public static string? NoteOn(AbstractModel model, PathRoom room)
+    {
+        if (For(model.GetType().Name) is not { } reading) return null;
+        foreach (var number in reading.Numbers)
+        {
+            if ((number.Rows & room) == 0) continue;
+            if (Worked(model, number.Value) is not { } worked) return null;
+            var whole = decimal.Truncate(worked).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return number.Kind == RoomNumberKind.Heal ? "+" + whole : whole;
+        }
+        return null;
+    }
+
+    /// <summary>A number's value worked out by the program evaluator on the model, its own values (CardValue: DynamicVars' BaseValue) given; null when it can't be.</summary>
+    public static decimal? Worked(AbstractModel model, ProgramValue value)
+    {
+        var vars = model switch
+        {
+            CardModel card => card.DynamicVars,
+            RelicModel relic => relic.DynamicVars,
+            _ => null,
+        };
+        var parameters = new Dictionary<string, object?>();
+        var known = true;
+        var bound = value.Map(part =>
+        {
+            if (part is not CardValue own) return null;
+            if (vars == null || !vars.TryGetValue(own.Key, out var dynamicVar))
+            {
+                known = false;
+                return null;
+            }
+            parameters["value:" + own.Key] = dynamicVar.BaseValue;
+            return new ParameterValue("value:" + own.Key);
+        });
+        if (!known) return null;
+        try
+        {
+            return ProgramEvaluator.Value(bound, ProgramBoard.Of(model), ModelProgram.Empty, parameters) switch
+            {
+                decimal number => number,
+                int number => number,
+                long number => number,
+                _ => null,
+            };
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static bool IsValued(MethodInfo method) => method.ReturnType.FullName != typeof(void).FullName && !method.ReturnType.Name.StartsWith("Task", StringComparison.Ordinal);

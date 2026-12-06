@@ -8,10 +8,10 @@ ByrdonisEgg: rooms RestSite || TryModifyRestSiteOptions: RestSite
 Byrdpip: rooms RestSite || TryModifyRestSiteOptions: RestSite
 DataDisk: no row || AfterRoomEntered: every fight
 DivineRight: no row || AfterRoomEntered: every fight
-Dowsing: rooms Unknown || BeforeRoomEntered: Unknown | ModifyUnknownMapPointRoomTypes: Unknown
+Dowsing: rooms Unknown | numbers BeforeRoomEntered: RoomsLeft (4 sub this.RoomsEntered) on Unknown || BeforeRoomEntered: Unknown | ModifyUnknownMapPointRoomTypes: Unknown
 DreamCatcher: rooms RestSite || TryModifyRestSiteHealRewards: RestSite
 EmberTea: no row || AfterRoomEntered: every fight
-EternalFeather: rooms RestSite || AfterRoomEntered: RestSite
+EternalFeather: rooms RestSite | numbers AfterRoomEntered: Heal healAmount=op_Multiply(Heal, (GetPile(6, this.Owner).Cards.Count div Cards)) on RestSite || AfterRoomEntered: RestSite
 FakeVenerableTeaSet: rooms RestSite || AfterRoomEntered: RestSite
 FishingRod: rooms Monster || AfterCombatEnd: Monster
 FresnelLens: no row || ModifyMerchantCardCreationResults: shop cards changed like every card you get
@@ -27,7 +27,7 @@ LavaLamp: no row || AfterDamageReceived: every fight | TryModifyCardRewardOption
 LavaRock: no row || TryModifyRewards: the boss (every path ends there)
 LordsParasol: rooms Shop || AfterRoomEntered: Shop
 MawBank: rooms Shop | crossed Shop | until HasItemBeenBought || AfterItemPurchased: Shop crossed
-MealTicket: rooms Shop || AfterRoomEntered: Shop
+MealTicket: rooms Shop | numbers AfterRoomEntered: Heal Heal on Shop || AfterRoomEntered: Shop
 MeatCleaver: rooms RestSite || TryModifyRestSiteOptions: RestSite
 MembershipCard: rooms Shop || ModifyMerchantPrice: Shop
 Metronome: no row || AfterRoomEntered: every fight
@@ -38,7 +38,7 @@ PaelsGrowth: rooms RestSite || AfterObtained: gives Clone (RestSite)
 Pantograph: no row || BeforeCombatStart: the boss (every path ends there)
 Permafrost: no row || AfterRoomEntered: every fight
 PhilosophersStone: no row || AfterRoomEntered: every fight
-Planisphere: rooms Unknown || AfterRoomEntered: Unknown
+Planisphere: rooms Unknown | numbers AfterRoomEntered: Heal Heal on Unknown || AfterRoomEntered: Unknown
 PrayerWheel: rooms Monster || TryModifyRewards: Monster
 PumpkinCandle: rooms RestSite || TryModifyRestSiteOptions: RestSite
 RedSkull: no row || AfterRoomEntered: every fight
