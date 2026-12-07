@@ -2734,6 +2734,12 @@ public sealed class ReadModel : SimModel
                             case HookTarget.LivingOpponents:
                                 foreach (var enemy in state.Enemies.Where(enemy => enemy.Alive).ToList()) SimEngine.ApplyInHit(state, applier, enemy.Id, power, given, debuff, temporary);
                                 break;
+                            // A random enemy where nothing can branch: the one there, else not known.
+                            case HookTarget.RandomEnemy:
+                                var hittable = state.Targetable.ToList();
+                                if (hittable.Count == 1) SimEngine.ApplyInHit(state, applier, hittable[0].Id, power, given, debuff, temporary);
+                                else if (hittable.Count > 1) state.Unmodelled ??= $"{Name} puts {power.Name} on a random enemy inside a hit, where the simulator can't branch";
+                                break;
                             default: throw new InvalidOperationException($"{Name}: no power on {target}");
                         }
                         return One(state);
@@ -2770,6 +2776,9 @@ public sealed class ReadModel : SimModel
                             }
                             return states;
                         }
+                        // A random hittable enemy (Rng.CombatTargets.NextItem(HittableEnemies): Countdown's Doom, decision #646): a branch per target, each
+                        // its share; none to hit, nothing (its code's null test).
+                        case HookTarget.RandomEnemy: return SimEngine.ApplyRandomAndTell(state, applier, power, given, debuff, temporary);
                         default: throw new InvalidOperationException($"{Name}: no power on {target}");
                     }
                 };

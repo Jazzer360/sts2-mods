@@ -121,17 +121,20 @@ public class YourTurnStartTests
     }
 
     [Fact]
-    public void AListenerTheProjectionDoesntFollowThereLeavesTheTurnUnknown()
+    public void CountdownsRandomDoomAsYourTurnStartsIsFollowed()
     {
-        // Countdown's AfterSideTurnStart (Doom on a random enemy) isn't simulated there, and it applies a power, which a projection follows: on the
-        // board as your next turn starts, what follows isn't followed (ReadModels/turn-start-gaps.json), so that turn's numbers are unknown, with why.
+        // Countdown's AfterSideTurnStart (Doom on a random hittable enemy) was a turn-start gap that left the turn unknown (decision #306); read from its
+        // code now (decision #646), a branch per target, so the turn after it is followed, with one enemy and with several.
         var state = Fight(Attacker(id: 0, hp: 50, hit: 6));
         state.You.Powers = state.You.Powers.With(PowerId.Countdown, amount: 3);
-        var hits = SimEngine.Project(state, new[] { JabTurn(damage: 6) }).Of(turn: 0, enemyId: 0, move: "JAB")!;
-        Assert.Null(hits.Lands);
-        Assert.Null(hits.AtYourTurnStart);
-        Assert.Contains(PowerId.Countdown.Name, hits.Unknown, StringComparison.Ordinal);
-        Assert.Contains("as your turn starts", hits.Unknown, StringComparison.Ordinal);
+        Assert.Null(SimModels.YourTurnStartGap(PowerId.Countdown.Name, enemyOwner: false));
+        Assert.Equal(new[] { 6 }, SimEngine.Project(state, new[] { JabTurn(damage: 6) }).Of(turn: 0, enemyId: 0, move: "JAB")!.Lands);
+        var several = Fight(Attacker(id: 0, hp: 50, hit: 6), Attacker(id: 1, hp: 50, hit: 4));
+        several.You.Powers = several.You.Powers.With(PowerId.Countdown, amount: 3);
+        var turn = new[] { new ProjectedChoice(EnemyId: 0, new[] { (Jab(damage: 6), 1.0) }), new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 4), 1.0) }) };
+        var projection = SimEngine.Project(several, new[] { turn });
+        Assert.Equal(new[] { 6 }, projection.Of(turn: 0, enemyId: 0, move: "JAB")!.Lands);
+        Assert.Equal(new[] { 4 }, projection.Of(turn: 0, enemyId: 1, move: "JAB")!.Lands);
     }
 
     [Fact]

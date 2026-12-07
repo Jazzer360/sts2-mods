@@ -1775,6 +1775,13 @@ public static partial class SimEngine
         ApplyPower(state, applier, target, power, amount, debuff, out var landed, cardSource: 0, temporary) ? Tell(state, power, landed, applier, target, debuff) : new[] { state };
 
     /// <summary>
+    /// PowerCmd.Apply of a power on a random hittable enemy (a hook's Rng.CombatTargets.NextItem(HittableEnemies): Countdown's Doom, decision #646): a
+    /// branch per target, each its share of the chance, never the roll (RandomTarget); none to hit, nothing.
+    /// </summary>
+    internal static IEnumerable<SimState> ApplyRandomAndTell(SimState state, int applier, PowerId power, int amount, bool debuff, PowerId? temporary = null) =>
+        RandomTarget(state, (branch, target) => ApplyAndTell(branch, applier, target, power, amount, debuff, temporary));
+
+    /// <summary>
     /// PowerCmd.Apply where hooks can't branch (a hook inside a hit or a death: Hand Drill's Vulnerable as it breaks block): the power lands now,
     /// and its listeners hear it once the hit or the action is over (DrainPending), as a card event raised there runs then (Raise): a listener's
     /// draw (Vicious) can't branch inside the hit.

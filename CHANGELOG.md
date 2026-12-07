@@ -88,6 +88,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: with Indirect procs off (the Moderate, Minimal and None card tag levels), what a card's draws, exhausts, discards and made cards set off is still held to the play, where it was reported as unexplained (Speedster's damage on Game Piece's or Backflip's draws, Arsenal and Pillar of Creation on Collision Course's Debris, All Is Well's block on Brighten Up's Sadness, Whittling Knife on Finesse's shuffle). Nothing shown changes.
 - Play audit: a damage relic or power that fires with no enemy left to hit while a dead one is kept in the fight (Letter Opener or Lost Wisp with the Test Subject waiting to respawn) is no longer reported as a missing tag.
 - Intent Forecast: the moves shown are only the ones its projection rolled from the enemy's rules; where it couldn't roll the next one (a stun or a death it sees coming, outcomes that don't agree, its search stopped at its cap) the forecast shows nothing, and nothing until its search is over, where it showed the moves as the board stood before your turn's end.
+- Intent Forecast: Countdown's Doom on a random enemy as your turn starts is followed, each enemy it can land on with its chance, where the turns after it were `?`.
 
 ### Spire QoL 2.1.0
 More of the game is read from its own code: dozens more cards, powers, relics and enemies, with what they do as before or now as the game does it. More than a hundred predictions that players' reports and the mod's own checks caught are fixed.

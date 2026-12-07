@@ -71,7 +71,7 @@ public static class HookReader
         ["PlayerCmd.GainEnergy"] = "GainEnergyStep: energy for the owner, each a card event",
         ["PlayerCmd.LoseEnergy"] = "LoseEnergyStep: energy off the owner, never below 0, no hooks",
         ["PlayerCmd.GainStars"] = "GainStarsStep: stars for the owner, one stars-gained event (as a card's)",
-        ["PowerCmd.Apply"] = "ApplyPowerStep: the power on the owner, every hittable enemy or the creature a power landed on, applied by the owner",
+        ["PowerCmd.Apply"] = "ApplyPowerStep: the power on the owner, every hittable enemy, a random hittable enemy (a branch per target) or the creature a power landed on, applied by the owner",
         ["PowerCmd.Remove"] = "RemovePowerStep: the power itself goes (PowerCmd.Remove(this))",
         ["ArrowCmd.DislodgeArrow"] = "DislodgeArrowStep: an arrow of the power itself pulled out, back to its applier's player, each an arrow-dislodged event (ArrowCmd.DislodgeArrow(combatState, this, ...))",
         ["PowerModel.SetAmount"] = "SetAmountStep: the power itself set to an amount outside a command (this.SetAmount(...)), no hook told",
@@ -1083,7 +1083,7 @@ public static class HookReader
     {
         GainBlockStep { To: null } or GainEnergyStep or DrawStep or ChannelStep or HealStep or GainMaxHpStep or GainStarsStep or SummonStep => true,
         DamageStep damage => damage.Target is not (HookTarget.Owner or HookTarget.PlayOwner or HookTarget.LivingPlayers),
-        ApplyPowerStep apply => apply.Target == HookTarget.Owner ? !apply.Debuff : apply.Target is HookTarget.AllEnemies or HookTarget.LivingOpponents && apply.Debuff,
+        ApplyPowerStep apply => apply.Target == HookTarget.Owner ? !apply.Debuff : apply.Target is HookTarget.AllEnemies or HookTarget.LivingOpponents or HookTarget.RandomEnemy && apply.Debuff,
         _ => false,
     };
 
@@ -3500,7 +3500,8 @@ public static class HookReader
                         : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
                         : throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: {power} applied by someone else");
                     var amount = Value(values[amountAt]);
-                    if (Targets(values[targetAt]) is not (HookTarget.Owner or HookTarget.PowerOwner or HookTarget.AllEnemies or HookTarget.HitTarget or HookTarget.PlayTarget or HookTarget.PlayOwner or HookTarget.LivingOpponents or HookTarget.Added or HookTarget.Each or HookTarget.Applier)) throw new Gap(Other(values[targetAt]), $"gap: {power} on {values[targetAt]}");
+                    // A random hittable enemy (Rng.CombatTargets.NextItem(HittableEnemies): Countdown's Doom, decision #646) is a branch per target.
+                    if (Targets(values[targetAt]) is not (HookTarget.Owner or HookTarget.PowerOwner or HookTarget.AllEnemies or HookTarget.RandomEnemy or HookTarget.HitTarget or HookTarget.PlayTarget or HookTarget.PlayOwner or HookTarget.LivingOpponents or HookTarget.Added or HookTarget.Each or HookTarget.Applier)) throw new Gap(Other(values[targetAt]), $"gap: {power} on {values[targetAt]}");
                     // A temporary stat power (Helical Dart's; read from its code, decision #620) lands as the stat its BeforeApplied applies, by its
                     // sign (its class's IsPositive), as the card programs land it (SimAdapter.PowersFrom).
                     if (TemporaryOf(power) is { } underlying)

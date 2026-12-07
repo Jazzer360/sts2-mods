@@ -93,6 +93,7 @@ public static partial class ReadModels
         PowerId.CorrosiveWave.Name,
         nameof(MegaCrit.Sts2.Core.Models.Enchantments.Corrupted),
         PowerId.Corruption.Name,
+        PowerId.Countdown.Name,
         PowerId.Covered.Name,
         PowerId.CoveringFire.Name,
         PowerId.CrabRage.Name,
