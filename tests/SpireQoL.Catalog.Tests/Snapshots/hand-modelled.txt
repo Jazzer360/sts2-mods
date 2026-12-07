@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 49 engine rules naming 257 game methods; 2 adapter rules; 7 hand-written models.
+# 49 engine rules naming 258 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -133,8 +133,8 @@ A move's store to the property of its own monster an attack intent's damage is (
 Your next turn's start in a projection (decision #306): its listeners' own code in the game's order (each power's amount as the turn starts kept for AmountOnTurnStart (decision #585), Hook.BeforeSideTurnStart, the block cleared, Hook.AfterBlockCleared for each player and pet (decision #567), each player's SetupPlayerTurn hooks, Hook.AfterSideTurnStart, the orbs' turn-start passives), its participants the players and their pets; your hand and draws left out; a listener it doesn't follow there unknown
   game: CombatManager.StartTurn, CombatManager.SetupPlayerTurn, Creature.BeforeTurnStart, Creature.AfterTurnStart, Hook.BeforeSideTurnStart, Hook.AfterBlockCleared, Hook.AfterEnergyReset, Hook.BeforeHandDraw, Hook.AfterPlayerTurnStart, Hook.AfterSideTurnStart, OrbQueue.AfterTurnStart
   simulator: SimEngine.YourTurnStart, SimEngine.ClearPlayersBlock, SimEngine.BlockCleared, SimEngine.YourTurnStartGaps, SimEngine.PowersAsTheyStand
-An enemy's next move, rolled as your next turn starts, from its move rules on a simulated state (decision #307): after a stun, the move it named; else what follows the move on screen
-  game: Creature.PrepareForNextTurn, MonsterModel.RollMove, MonsterMoveStateMachine.RollMove, Creature.StunInternal, MonsterModel.IntendsToAttack
+An enemy's next move, rolled as your next turn starts, from its move rules on a simulated state (decision #307): after a stun made in the enemy turn, the move it named; a stun it hasn't made yet (gained after its move: decision #651) its next move, which attacks nothing; else what follows the move on screen
+  game: Creature.PrepareForNextTurn, MonsterModel.RollMove, MonsterMoveStateMachine.RollMove, MonsterMoveStateMachine.FindNextMoveState, Creature.StunInternal, MonsterModel.IntendsToAttack
   simulator: SimEngine.NextMoveAttacks
 An attack's results (decision #421): each damage result of its hits, kept while a listener asks them, for its AfterAttack listeners
   game: AttackCommand.Results, AttackCommand.Execute

@@ -42,6 +42,31 @@ public class WakeTests
     }
 
     [Fact]
+    public void AStunGainedAfterItsMoveIsItsNextMoveNotTheMoveItNames()
+    {
+        // CreatureCmd.Stun gives a STUNNED move that can't transition away before it's made (decision #647). Slumber's last stack taken in the enemy
+        // turn after its move started (your Thorns as it attacks: SlumberPower.AfterDamageReceived's stun naming ROLL_OUT_MOVE) leaves the stun its
+        // next move, rolled as your next turn starts: a stun's intent, no attack. ROLL_OUT_MOVE comes the turn after.
+        var state = Sleeper(PowerId.Slumber, stacks: 1);
+        var beetle = state.Enemies[0];
+        beetle.Hits.Add(5);
+        beetle.IntendsToAttack = true;
+        state.You.Thorns = 3;
+        var thorned = SimEngine.Run(state).Branches.Single();
+        Assert.True(thorned.Enemy(id: 0)!.Stunned);
+        Assert.Equal(false, SimEngine.NextMoveAttacks(thorned, enemyId: 0));
+        // Taken in your turn, the stun is made in the enemy turn: its next move is the one the stun names, an attack.
+        state.You.Thorns = 0;
+        var struck = SimEngine.Run(state, Strike(damage: 6)).Branches.Single();
+        Assert.Equal(true, SimEngine.NextMoveAttacks(struck, enemyId: 0));
+        // Two stacks: your Strike takes one, your Thorns the last as it attacks: the stun waits for its next turn.
+        state.You.Thorns = 3;
+        beetle.Powers = beetle.Powers.With(PowerId.Slumber, amount: 2);
+        var both = SimEngine.Run(state, Strike(damage: 6)).Branches.Single();
+        Assert.Equal(false, SimEngine.NextMoveAttacks(both, enemyId: 0));
+    }
+
+    [Fact]
     public void OnItsLastStackThereIsNoTag()
     {
         // The owner's rule: on its last stack its turn's end takes the last stack (AfterSideTurnEnd) and the move rolled as your next turn starts finds

@@ -384,6 +384,14 @@ public sealed class SimEnemy
     public bool MoveIsStunned { get => Read(_moveIsStunned); set => _moveIsStunned = Written(value); }
     private bool _moveIsStunned;
     /// <summary>
+    /// Outside a projection: the stun it holds (Stunned) was made in this enemy turn (SimEngine.StunSpent, which a projection takes the stun off at
+    /// instead), so its next roll goes on from the move the stun named. False while a stun waits for its next turn: one gained in the enemy turn after
+    /// its move started (decision #651: SimEngine.NextMoveAttacks), its STUNNED move not made yet.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StunMade { get => Read(_stunMade); set => _stunMade = Written(value); }
+    private bool _stunMade;
+    /// <summary>
     /// Dead and kept in the fight (its powers' code keeps it there: Reattach's ShouldCreatureBeRemovedFromCombatAfterDeath), so it takes its turn as
     /// every enemy in the fight does (CombatManager.ExecuteEnemyTurn, decision #431): its Move is the one it makes then (Decimillipede's Reattach),
     /// and a heal brings it back (CreatureCmd.Heal of a dead creature).
@@ -594,6 +602,7 @@ public sealed class SimEnemy
         if (NextAfterStun != null || StunnedMove != null) { key.Add(-92); key.Add(NextAfterStun?.GetHashCode() ?? 0); key.Add(StunnedMove?.Name.GetHashCode() ?? 0); }
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
         if (MoveIsStunned) key.Add(-94);
+        if (StunMade) key.Add(-89);
         if (KeptDead) key.Add(-95);
         if (HpRolled) key.Add(-98);
         if (ClassRolled) key.Add(-96);

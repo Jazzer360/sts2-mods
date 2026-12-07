@@ -1398,6 +1398,7 @@ public static partial class SimEngine
     {
         enemy.Stunned = true;
         enemy.StunnedThisTurn = true;
+        enemy.StunMade = false; // a new stun waits for its STUNNED move (decision #651)
         enemy.NextMoveId = null; // its next move is the stun's now (Creature.StunInternal), whose id isn't read (decision #411)
         enemy.CanTransitionAway = null; // nor is whether the stunned move can transition away (decision #427)
     }
@@ -1416,13 +1417,16 @@ public static partial class SimEngine
 
     /// <summary>
     /// Whether the enemy's next move, rolled as your next turn starts (CombatManager.StartTurn's PrepareForNextTurn), attacks, from its move rules on
-    /// this state (decision #307: IntentForecast's walk, its conditional branches asked of the simulated state): after a stun, the move the stun named;
-    /// else what follows the move on screen. Null when it can't be told: no rules read, it's dead, a branch not read, or a roll between moves that
-    /// attack and moves that don't. The game's intents are untouched: only the simulation asks it.
+    /// this state (decision #307: IntentForecast's walk, its conditional branches asked of the simulated state): after a stun it made in the enemy
+    /// turn, the move the stun named; else what follows the move on screen. A stun it holds and hasn't made (one gained in the enemy turn after its
+    /// move started: decision #651) is its next move: the STUNNED one, which can't transition away before it's made (decision #647), a stun's intent:
+    /// no attack. Null when it can't be told: no rules read, it's dead, a branch not read, or a roll between moves that attack and moves that don't.
+    /// The game's intents are untouched: only the simulation asks it, of a run's outcome.
     /// </summary>
     internal static bool? NextMoveAttacks(SimState state, int enemyId)
     {
         if (state.Enemy(enemyId) is not { Alive: true, Rules: { } rules } enemy) return null;
+        if (enemy.Stunned && !enemy.StunMade) return false;
         var next = enemy.NextAfterStun is { } after ? IntentForecast.NextFrom(rules.Graph, after, rules.Log, state, enemyId) : IntentForecast.NextOn(rules.Graph, rules.Current, rules.Log, state, enemyId);
         if (next is not { Count: > 0 }) return null;
         var attacking = 0;
@@ -1440,6 +1444,7 @@ public static partial class SimEngine
         enemy.Stunned = false;
         enemy.MoveIsStunned = false;
         enemy.StunnedThisTurn = false;
+        enemy.StunMade = false;
         enemy.NextMoveId = move.Id;
         enemy.CanTransitionAway = move.CanTransitionAway;
         enemy.Hits = move.Hits.ToList();

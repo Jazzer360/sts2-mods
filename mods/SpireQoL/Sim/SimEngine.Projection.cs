@@ -1030,11 +1030,15 @@ public static partial class SimEngine
     /// spent there, and its named move (SimEnemy.NextAfterStun) is where its next roll starts (decision #647). A stun it gains after its move this turn
     /// (its own move's, Bowlbug Rock's Headbutt; your Thorns taking it past Shriek's threshold) stays: the game's STUNNED move can't transition away
     /// before it's made (MonsterMoveStateMachine.FindNextMoveState), so it's its next turn's move. Only a projection spends it here; Run's outcome
-    /// keeps the stun it ends with.
+    /// keeps the stun it ends with, marked made (SimEnemy.StunMade, decision #651), so a stun gained after it is told apart as its next move.
     /// </summary>
     private static void StunSpent(SimState state, int enemyId)
     {
-        if (!state.Forecasting) return;
+        if (!state.Forecasting)
+        {
+            if (state.Enemy(enemyId) is { StunMade: false }) state.MutableEnemy(enemyId)!.StunMade = true;
+            return;
+        }
         var enemy = state.MutableEnemy(enemyId)!;
         (enemy.Stunned, enemy.StunnedMove, enemy.MoveIsStunned) = (false, null, false);
     }
