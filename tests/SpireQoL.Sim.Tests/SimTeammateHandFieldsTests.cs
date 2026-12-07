@@ -45,7 +45,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.Arrows),          // on screen (the Fool's arrows)
         // Auto-plays from their piles: I Am Invincible when every card in their draw pile is one (its count and contents are viewable; the order doesn't
         // matter then). Howl from Beyond in their exhaust pile (you can view it) is one of their copies (SimPlayer.Copies).
-        nameof(SimPlayer.InvincibleBlock), nameof(SimPlayer.InvincibleCard), nameof(SimPlayer.InvincibleDrawPile),
+        nameof(SimPlayer.InvincibleTop), nameof(SimPlayer.InvincibleDrawPile),
         nameof(SimPlayer.Orbs), nameof(SimPlayer.OrbCapacity), nameof(SimPlayer.SlotOnFirstChannel),
         nameof(SimPlayer.BlockGains), 
         nameof(SimPlayer.OstyHp), nameof(SimPlayer.OstyMaxHp), nameof(SimPlayer.OstyShields), nameof(SimPlayer.WuppyHp), nameof(SimPlayer.Hp), nameof(SimPlayer.MaxHp),
@@ -126,6 +126,7 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(IReadOnlyList<SimCard>)) field.SetValue(player, new[] { new SimCard("", SimCardType.Skill) { Affliction = SimAffliction.Hexed } });
         else if (type == typeof(SimDrawPile)) field.SetValue(player, new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("burn"), Count: 2) } });
         else if (type == typeof(SimCard)) field.SetValue(player, new SimCard("IAmInvincible", SimCardType.Skill));
+        else if (type == typeof(SimDrawCard)) field.SetValue(player, ScriptBuilder.Invincible(block: 10));
         else if (type == typeof(SimPileAutoPlays)) field.SetValue(player, new SimPileAutoPlays(new[] { "TheFool#0" }) { FromHand = true });
         else if (type == typeof(IReadOnlyDictionary<string, SimDrawCard>)) field.SetValue(player, new Dictionary<string, SimDrawCard> { ["Dazed"] = new("dazed") });
         else if (type == typeof(IReadOnlyList<SimFollowedCopy>)) field.SetValue(player, new[] { new SimFollowedCopy(new SimDrawCard("MakeItSo") { Listens = "MakeItSo" }, SimCopyPile.Hand) });

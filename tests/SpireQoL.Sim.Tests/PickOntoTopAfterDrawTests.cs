@@ -42,7 +42,7 @@ public class PickOntoTopAfterDrawTests
     {
         // A plain card in your hand, I Am Invincible drawn: the plain card back changes nothing (the enemy's 5 lands); I Am Invincible back plays itself
         // from the top as your turn ends, 10 block.
-        var invincible = new SimDrawCard("invincible") { InvincibleBlock = 10 };
+        var invincible = ScriptBuilder.Invincible(block: 10);
         var state = new SimState { Enemies = { Foe() } };
         state.You.Hp = 50;
         state.You.HandCount = 2;

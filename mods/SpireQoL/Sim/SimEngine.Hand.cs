@@ -63,8 +63,9 @@ public static partial class SimEngine
     /// runs no hook (UpgradeInternal, FinalizeUpgradeInternal on each card), so what it changes is what the simulator reads of an upgraded card later:
     /// in the hand (UpgradeInHand); in the draw and discard piles, a card drawn or taken from there, or played off the top, whose profile an upgrade
     /// could change (SimDrawCard.Upgradable: SimPlayer.PilesUpgraded makes that unknown); in the exhaust pile, a card that plays itself from there as the
-    /// turn ends (Howl from Beyond: a copy there whose own hook plays it, SimDrawCard.PlaysItself, decision #553) that can be upgraded. I Am Invincible's block on top of the draw pile is read at the
-    /// board, so an upgrade of that pile with it there is unknown.
+    /// turn ends (Howl from Beyond: a copy there whose own hook plays it, SimDrawCard.PlaysItself, decision #553) that can be upgraded. I Am Invincible on top of a draw pile not
+    /// followed by card (SimPlayer.InvincibleTop) is read at the board, so an upgrade of that pile with it there is unknown; on one followed, it plays as any card played
+    /// from that pile does (its upgraded profile where read, else unknown: decision #657).
     /// </summary>
     internal static void UpgradeCards(SimState state, int player, UpgradedPiles piles, string source, bool random = false, bool picked = false)
     {
@@ -79,7 +80,7 @@ public static partial class SimEngine
         if (piles.HasFlag(UpgradedPiles.Hand)) UpgradeInHand(state, player, source, every: !random);
         if ((piles & (UpgradedPiles.Draw | UpgradedPiles.Discard)) != 0)
         {
-            if (piles.HasFlag(UpgradedPiles.Draw) && simPlayer.InvincibleBlock > 0)
+            if (piles.HasFlag(UpgradedPiles.Draw) && simPlayer.InvincibleTop != null && simPlayer.Draw == null)
                 state.Unmodelled ??= $"{source} upgrades your draw pile, and I Am Invincible plays from its top as the turn ends";
             // Every card there upgraded, each one an upgrade could change read upgraded at the board (decision #363: SimDrawCard.UpgradedTo): its profile
             // now that one. Random cards, or one whose upgrade isn't read: what's drawn, taken or played from there that could have been isn't known.

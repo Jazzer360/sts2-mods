@@ -47,6 +47,28 @@ internal static class ScriptBuilder
         new($"HowlFromBeyond/{damage}{(upgradable ? "|upgradable" : "")}") { Listens = CardId.HowlFromBeyond.Name, PlaysItself = HowlPlay(state, owner, damage, upgradable), Upgradable = upgradable };
 
     /// <summary>
+    /// I Am Invincible as the adapter profiles it (decision #657: SimDrawCard.ActsFromTop): it plays itself off the top of its owner's draw pile as their turn
+    /// ends, its play from there (FromPile) a free Skill gaining <paramref name="block"/> through the block math as it lands, from no hand (its hand delta 0),
+    /// its card what a listener's ShouldPlay asks (its affliction: Smoggy's Smog).
+    /// </summary>
+    public static SimDrawCard Invincible(int block, int owner = Who.You, SimAffliction affliction = SimAffliction.None, string key = "invincible") => new(key)
+    {
+        ActsFromTop = true,
+        FromPile = new SimHandCard
+        {
+            Name = CardId.IAmInvincible.Name, Cost = 1,
+            Plays =
+            {
+                new SimPlay
+                {
+                    Name = CardId.IAmInvincible.Name, AutoPlay = true, HandDelta = 0, TargetId = Who.None, Body = { Block(block) with { To = owner } },
+                    Card = new SimCardPlay(new SimCard(CardId.IAmInvincible.Name, SimCardType.Skill) { Affliction = affliction }, owner, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+                },
+            },
+        },
+    };
+
+    /// <summary>
     /// A copy of Howl from Beyond held in a pile of <paramref name="owner"/>'s (decision #553: its own AfterAutoPostPlayPhaseEntered, read from its code, plays
     /// each copy in its owner's exhaust pile as their turn ends): in SimPlayer.Copies, listening as its class (SimPlayer.Cards), counted in the exhaust pile
     /// when it's there.

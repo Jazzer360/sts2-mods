@@ -102,7 +102,7 @@ Non-goals:
     decision #195).
   - Card hooks kept elsewhere, in the game's order: Drum of Battle's energy on its exhaust, given as many times as its own GeneratePlayCount asked then gives (decision #534: `SimEngine.ExhaustedEnergy`, every listener's ModifyCardPlayCount for Drum itself) (after the exhaust's listeners;
     a play exhausting several cards runs every exhaust's listeners first, the game each card's in turn), Howl from Beyond and
-    I Am Invincible at the auto-play phase (after Stampede and Simpleton), the enchantments' `AfterCardPlayed` (`PlayGrowth`,
+    I Am Invincible at the auto-play phase (after Stampede and Simpleton; each a card play from its pile, `SimEngine.PlayFromPile`: decision #657), the enchantments' `AfterCardPlayed` (`PlayGrowth`,
     only their own card's later plays).
 - **A card play** (`CardModel.OnPlayWrapper`): result location; play count (`ModifyCardPlayCount`); then for each play:
   `BeforeCardPlayed`; `OnPlay` (the card's commands, each awaited in turn, hooks nested inside); the enchantment's

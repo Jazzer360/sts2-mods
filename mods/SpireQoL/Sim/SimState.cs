@@ -1226,15 +1226,11 @@ public sealed class SimPlayer
     /// </summary>
     public SimPileAutoPlays? PileAutoPlays;
     /// <summary>
-    /// I Am Invincible: its block when it's certainly the top of your draw pile (every card there is a copy of it: the
-    /// order stays hidden otherwise); 0 = not certain. It auto-plays from the top (AutoPlayFromDrawPile).
+    /// I Am Invincible where the player's draw pile isn't followed by card (a teammate's, or yours unread): the card on top when it's certainly there (every
+    /// card of the pile is a copy of it: the order stays hidden otherwise), as its profile with its play from there (SimDrawCard.ActsFromTop, FromPile:
+    /// decision #657); null = not certain. It auto-plays from the top as their turn ends (AutoPlayFromDrawPile).
     /// </summary>
-    public int InvincibleBlock;
-    /// <summary>
-    /// With <see cref="InvincibleBlock"/>, the card on top as it plays itself (its class, type and affliction as read), what a listener's Hook.ShouldPlay asks of
-    /// it (decision #476: SimDrawCard.InvincibleCard's), while a listener on the board answers ShouldPlay; null otherwise.
-    /// </summary>
-    public SimCard? InvincibleCard;
+    public SimDrawCard? InvincibleTop;
     /// <summary>Cards in your draw pile then (all I Am Invincible): a play that draws them all leaves it uncertain.</summary>
     public int InvincibleDrawPile;
 
@@ -1265,7 +1261,7 @@ public sealed class SimPlayer
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
         key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
         key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
-        key.Add(OrbCapacity); key.Add(InvincibleBlock); key.Add(InvincibleDrawPile);
+        key.Add(OrbCapacity); key.Add(InvincibleTop == null ? 0 : 1); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
         Draw?.Hash(ref key);
         key.Add(TurnEndCards.Count);
@@ -2094,7 +2090,7 @@ public sealed class SimState
     internal bool EnemiesSideNow => SideEnding != TurnSide.None ? SideEnding == TurnSide.Enemies : SideStarting != TurnSide.None ? SideStarting == TurnSide.Enemies : EnemyTurnNow;
     /// <summary>Your side's turn is ending (EndOfTurn): block and damage from models go into the Incoming Damage breakdown.</summary>
     internal bool EndOfTurnNow;
-    /// <summary>Relics' and powers' names as the game shows them ("id:Name"), for the Incoming Damage breakdown. Shared, never changed.</summary>
+    /// <summary>Relics' and powers' names as the game shows them ("id:Name"), and a card's that plays as your turn ends ("card:Name": I Am Invincible's), for the Incoming Damage breakdown. Shared, never changed.</summary>
     public Dictionary<string, string> Titles = new();
     /// <summary>
     /// What models bound to a card play at BeforeCardPlayed (the game's amountsForPlayedCards: Afterimage, Gravity, Strangle...),

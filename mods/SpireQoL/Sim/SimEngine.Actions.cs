@@ -1531,7 +1531,7 @@ public static partial class SimEngine
             }
             : null;
         // The gain, then every listener's AfterBlockGained (Juggernaut's hit, decision #559) with its card play's card.
-        return GainBlock(state, amount, state.EndOfTurnNow && gainBlockAction.To == Who.You && state.Log ? state.CurrentPlay?.Card.Name ?? "block" : null, gainBlockAction.To,
+        return GainBlock(state, amount, state.EndOfTurnNow && gainBlockAction.To == Who.You && state.Log ? (state.CurrentPlay is { } current ? CardTitle(state, current.Card.Name) : "block") : null, gainBlockAction.To,
             state.CurrentPlay?.Card, logged);
     }
 
@@ -1975,7 +1975,7 @@ public static partial class SimEngine
                 if (RoomFor(state, simPlayer, wanted: 1) == 0) return new[] { state };
                 // Drawing the whole pile shuffles the discard pile in: I Am Invincible's top isn't known any more.
                 var drawer = state.MutablePlayer(player);
-                if (drawer.InvincibleBlock > 0 && --drawer.InvincibleDrawPile <= 0) drawer.InvincibleBlock = 0;
+                if (drawer.InvincibleTop != null && --drawer.InvincibleDrawPile <= 0) drawer.InvincibleTop = null;
             }
             var made = cardEvent != CardEvent.Drawn;
             if (RoomFor(state, simPlayer, wanted: 1) > 0)
@@ -2279,7 +2279,7 @@ public static partial class SimEngine
 
     /// <summary>A card in a pile the simulation follows for a play later in the turn (drawn into an auto-play, played from its pile, Hellraiser's, I Am Invincible).</summary>
     private static bool PlayedLater(SimDrawCard card) =>
-        card.Pickable || card.Auto != null || card.FromPile != null || card.FromPileUpgraded != null || card.Strike || card.InvincibleBlock > 0 || card.AutoPlayedBy != null;
+        card.Pickable || card.Auto != null || card.FromPile != null || card.FromPileUpgraded != null || card.Strike || card.ActsFromTop || card.AutoPlayedBy != null;
 
     internal const string RolledReplaysUnknown = "a replay added to a random card of your draw pile, which a play later this turn could take from there";
     internal const string TaggedReplaysUnknown = "a replay added to cards of a tag, which a play later this turn could take from where it can't tell their tags";

@@ -9,7 +9,7 @@ namespace SpireQoL.Sim.Tests;
 public class TurnOutcomeTests
 {
     private static readonly SimDrawCard Plain = new("plain");
-    private static readonly SimDrawCard Invincible = new("invincible") { InvincibleBlock = 10 };
+    private static readonly SimDrawCard Invincible = ScriptBuilder.Invincible(block: 10);
 
     /// <summary>An enemy hitting for 12, and your draw pile with I Am Invincible among other cards (its top unknown).</summary>
     private static SimState WithInvincible(int copies, int others, int hp = 50)
@@ -18,6 +18,7 @@ public class TurnOutcomeTests
         state.You.Hp = hp;
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Invincible, copies), new SimDrawGroup(Plain, others) } };
         state.Log = true;
+        state.Titles["card:" + CardId.IAmInvincible.Name] = "I Am Invincible"; // as the adapter reads its name (decision #657)
         return state;
     }
 

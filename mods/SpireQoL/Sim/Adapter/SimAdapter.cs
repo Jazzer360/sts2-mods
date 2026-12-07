@@ -265,6 +265,9 @@ public static partial class SimAdapter
         FillAutoPlays(state.You, me, combat, ids);
         state.CostsUnknown = CostPassesNotRun(combat);
         FillDrawPile(state.You, me, combat, idMap, state.History, pileAutoPlays);
+        // I Am Invincible's name as the game shows it, for its block in Incoming Damage's breakdown as it plays itself at your turn's end (decision #657).
+        if (PileType.Draw.GetPile(me).Cards.Concat(PileType.Discard.GetPile(me).Cards).Concat(PileType.Hand.GetPile(me).Cards).FirstOrDefault(ActsFromTopOfDrawPile) is { } actsFromTop)
+            state.Titles["card:" + actsFromTop.GetType().Name] = SafeCardTitle(actsFromTop);
         FillSurvival(state.You, me);
 
         // Teammates (multiplayer): built like you (FillPlayer), in player order. Decision #25: their hand is
@@ -466,10 +469,12 @@ public static partial class SimAdapter
             var drawPile = PileType.Draw.GetPile(me).Cards;
             if (drawPile.Count > 0 && drawPile.All(ActsFromTopOfDrawPile))
             {
-                player.InvincibleBlock = CardBlock(drawPile[0], combat, me);
+                // Its play of itself from there (decision #657: CardCmd.AutoPlay of it, a card play whose block goes through the block math as it lands, its
+                // card what a listener's ShouldPlay asks: decision #476). Its play not built: unknown where it plays (SimEngine.PlayFromPile).
+                var top = drawPile[0];
+                player.InvincibleTop = new SimDrawCard($"{top.GetType().Name}+{top.CurrentUpgradeLevel}/{top.Enchantment?.GetType().Name}")
+                    { ActsFromTop = true, FromPile = FromPile(top, top, me, combat, ids, owner) };
                 player.InvincibleDrawPile = drawPile.Count;
-                // Its card, what a listener's ShouldPlay asks as it plays itself (decision #476).
-                if (ShouldPlayAsked(combat)) player.InvincibleCard = SimReaders.CostedFacts(drawPile[0]);
             }
         }
         catch
@@ -692,14 +697,6 @@ public static partial class SimAdapter
     internal static bool TakenTypeAsked(ICombatState combat) =>
         AsksTakenType(combat.Creatures.SelectMany(creature => creature.Powers).Cast<AbstractModel>().Concat(combat.Players.SelectMany(fightPlayer => fightPlayer.Relics)));
 
-    /// <summary>
-    /// Whether a model of the fight answers Hook.ShouldPlay (decision #476: Smoggy, Sloth, Velvet Choker, read from their code), its powers' and its players'
-    /// relics': a card that plays itself off the top of a draw pile (I Am Invincible) then carries its card (SimDrawCard.InvincibleCard), what the listener asks.
-    /// </summary>
-    internal static bool ShouldPlayAsked(ICombatState combat) =>
-        combat.Creatures.SelectMany(creature => creature.Powers).Cast<AbstractModel>().Concat(combat.Players.SelectMany(fightPlayer => fightPlayer.Relics))
-            .Any(model => SimModels.Get(SimReaders.ModelName(model)) is { } listener && listener.Overrides(nameof(SimModel.ShouldPlay)));
-
     private static bool AsksItsTakenType(string name)
     {
         if (TakenTypeAskedBy.TryGetValue(name, out var asked)) return asked;
@@ -768,8 +765,7 @@ public static partial class SimAdapter
             // carry their cards' types (SimEngine.PickedCard), so each profile keeps its type.
             var takesOthers = PileType.Hand.GetPile(me).Cards.Any(card => Procs.Programs.CardEffects.ExhaustsOfOthers(card.GetType()).Count > 0 || Procs.Programs.CardEffects.Discards(card.GetType()).Count > 0);
             var takenTypeAsked = TakenTypeAsked(combat);
-            var shouldPlayAsked = ShouldPlayAsked(combat);
-            var readsType =readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Type) || takesOthers && takenTypeAsked;
+                        var readsType =readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Type) || takesOthers && takenTypeAsked;
             var readsCost = readers.Any(drawnCardReader => drawnCardReader.What == DrawnCardReader.Reads.Cost);
             var autoByKey = new Dictionary<string, SimHandCard?>();
             // Something that auto-plays the top of your draw pile (Havoc, Cascade, The Devil in your hand; Lost Lute's power): how each
@@ -820,7 +816,10 @@ public static partial class SimAdapter
                 // A Sly card plays itself as it's discarded from your hand (CardCmd.DiscardAndDraw): where a card in your hand discards from it, it's Sly in its
                 // profile (even where costs aren't read) and its play from the discard pile is built, so a pick that discards it plays it (decision #441).
                 var sly = (readsCost || discardsFromHand) && (keywords.Contains(CardKeyword.Sly) || Safe(() => card.IsSlyThisTurn));
-                var playsFromPile = topPlays || exhausted && exhaustPlays || sly && discardsFromHand;
+                // I Am Invincible plays itself from the top of your draw pile as your turn ends (decision #657: CardCmd.AutoPlay of it, as a pile's card
+                // plays): its play from there is built, its card what a listener's ShouldPlay asks (decision #476: Smoggy's Smog on its type).
+                var actsFromTop = ActsFromTopOfDrawPile(card);
+                var playsFromPile = topPlays || exhausted && exhaustPlays || sly && discardsFromHand || actsFromTop;
                 // Its own hook plays it (decision #553: Howl from Beyond from your exhaust pile as your turn ends): its play of itself, wherever it is now.
                 var playsItself = PlaysItself(card);
                 // Its cost only where the card itself is kept (CardEnergyCost.GetResolved allocates).
@@ -831,11 +830,6 @@ public static partial class SimAdapter
                     ? $"{card.GetType().Name}+{card.CurrentUpgradeLevel}/{card.Enchantment?.GetType().Name}/{cost}{(LocalStarCostOf(card) is { } stars ? "*" + stars : "")}"
                       + $"/{LocalCostOf(card)}/{CostsBeforeModifiersOf(card)}/{keywords.Contains(CardKeyword.Ethereal)}/{card.Affliction?.GetType().Name}"
                     : "";
-                // I Am Invincible plays from the top of the draw pile at the end of your turn: its block.
-                var invincible = ActsFromTopOfDrawPile(card) ? CardBlock(card, combat, me) : 0;
-                // Its card as it plays itself there, where a listener's ShouldPlay asks it (decision #476: Smoggy's Smog on its type, its affliction as read).
-                var invincibleCard = invincible > 0 && shouldPlayAsked ? SimReaders.CostedFacts(card) : null;
-                var invincibleKey = invincibleCard == null ? "" : $"/{invincibleCard.Type}/{invincibleCard.Affliction}/{invincibleCard.Ethereal}";
                 var perfectFit = SimReaders.OnTopWhenShuffled(card);
                 // An Ethereal card's type where a listener tests the type of a card exhausted (decision #445): it exhausts as your turn ends once drawn.
                 var type = readsType || fading && takenTypeAsked ? SimReaders.TypeOf(card) : SimCardType.None;
@@ -857,7 +851,7 @@ public static partial class SimAdapter
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
-                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{invincible}{invincibleKey}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}";
+                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -893,7 +887,7 @@ public static partial class SimAdapter
                     Listens = listens,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) : null,
                     TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Strike = strike,
-                    Pickable = pickable, Auto = auto, InvincibleBlock = invincible, InvincibleCard = invincibleCard, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, CostRolledWhenDrawn = costRolled, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
+                    Pickable = pickable, Auto = auto, ActsFromTop = actsFromTop, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, CostRolledWhenDrawn = costRolled, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                 };
                 // One an upgrade could change (something about it is followed): an upgrade of its pile or its hand makes what it does unknown, unless its upgraded
                 // profile is read (decision #363: a card of yours upgrades every card there).
@@ -1304,7 +1298,7 @@ public static partial class SimAdapter
 
     /// <summary>
     /// A card that plays itself from your draw pile's top as your turn ends (IAmInvincible.AfterAutoPostPlayPhaseEntered: AutoPlayFromDrawPile when it's
-    /// the pile's first card), gaining its block: the simulator follows its block (SimDrawCard.InvincibleBlock).
+    /// the pile's first card, CardCmd.AutoPlay of it): the simulator plays it as a pile's card plays (SimDrawCard.ActsFromTop, its FromPile: decision #657).
     /// </summary>
     internal static bool ActsFromTopOfDrawPile(CardModel card) => card is IAmInvincible;
 

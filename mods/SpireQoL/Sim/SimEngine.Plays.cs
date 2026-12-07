@@ -49,11 +49,11 @@ public static partial class SimEngine
         // The card itself left the hand the picks take from as its play started (RunCardPlay: every play with a hand card is one from the hand); one
         // there with its id now is the card a power sent back (decision #606: Feral), which stays.
         if (player.AutoHand != null && handDelta > -1) state.AutoPlaysUnknown = true;
-        if (cardResolvedAction.Draws > 0 && player.InvincibleBlock > 0)
+        if (cardResolvedAction.Draws > 0 && player.InvincibleTop != null)
         {
             // Drawing the whole pile shuffles the discard pile in: the top isn't known any more.
             player.InvincibleDrawPile -= cardResolvedAction.Draws;
-            if (player.InvincibleDrawPile <= 0) player.InvincibleBlock = 0;
+            if (player.InvincibleDrawPile <= 0) player.InvincibleTop = null;
         }
         player.Fading = Math.Max(0, player.Fading + cardResolvedAction.FadingDelta);
         if (cardResolvedAction.FadingDelta < 0) player.FadingLeaves(cardResolvedAction.FadingType);

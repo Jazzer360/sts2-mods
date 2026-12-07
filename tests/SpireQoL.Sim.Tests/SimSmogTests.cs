@@ -91,15 +91,13 @@ public class SimSmogTests
     }
 
     /// <summary>I Am Invincible as its draw-pile profile carries it while a listener answers ShouldPlay (decision #476): its class, type and affliction.</summary>
-    private static SimCard Invincible(SimAffliction affliction = SimAffliction.None) => new("IAmInvincible", SimCardType.Skill) { Affliction = affliction };
-
     /// <summary>Your draw pile with I Am Invincible known on top, Smoggy on you, an enemy hitting 10.</summary>
     private static SimState InvincibleOnTop(SimAffliction affliction = SimAffliction.None)
     {
         var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "Living Fog", Hp = 50, Hits = { 10 } } } };
         state.You.HandCount = 5;
         state.You.Hp = 50;
-        state.You.Draw = new SimDrawPile { Top = { new SimDrawCard("invincible") { InvincibleBlock = 10, InvincibleCard = Invincible(affliction) } } };
+        state.You.Draw = new SimDrawPile { Top = { ScriptBuilder.Invincible(block: 10, affliction: affliction) } };
         state.You.Powers = state.You.Powers.With(PowerId.Smoggy, amount: 1);
         return state;
     }
@@ -139,12 +137,11 @@ public class SimSmogTests
     [Fact]
     public void IAmInvincibleKnownOnlyByItsBlockDoesntPlayAfterYourSkill()
     {
-        // Every card of your draw pile an I Am Invincible, its pile not read card by card (SimPlayer.InvincibleBlock): its card is held beside its block.
+        // Every card of your draw pile an I Am Invincible, its pile not read card by card (SimPlayer.InvincibleTop): its card is held in its play from there.
         var state = InvincibleOnTop();
         state.You.Draw = null;
-        state.You.InvincibleBlock = 10;
+        state.You.InvincibleTop = ScriptBuilder.Invincible(block: 10);
         state.You.InvincibleDrawPile = 1;
-        state.You.InvincibleCard = Invincible();
         var outcome = SimEngine.Run(state, SimScript.Of(Skill()));
         Assert.Empty(outcome.UnmodelledReasons);
         Assert.Equal(10, outcome.TakenMax);

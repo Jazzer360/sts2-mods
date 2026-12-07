@@ -158,7 +158,7 @@ public class PickBranchTests
     {
         // Cosmic Indifference's pick from a discard pile of plain cards and an I Am Invincible (decision #410: it plays itself from the top as your turn
         // ends, 10 block). A plain card on top, or I Am Invincible: your block is 0 or 10 as the enemy's 5 lands, each a way of picking (unknown before).
-        var invincible = new SimDrawCard("invincible") { InvincibleBlock = 10 };
+        var invincible = ScriptBuilder.Invincible(block: 10);
         var state = new SimState { Enemies = { Foe(hp: 50) } };
         state.You.HandCount = 3;
         state.You.Hp = 50;
@@ -201,7 +201,7 @@ public class PickBranchTests
     public void IAmInvinciblePutBackFromYourHandIsAWayOfPickingBesideAPlainCard()
     {
         // Thinking Ahead with a plain card and an I Am Invincible in your hand: either goes on top; I Am Invincible there gives its 10 block as the turn ends.
-        var invincible = new SimDrawCard("invincible") { InvincibleBlock = 10 };
+        var invincible = ScriptBuilder.Invincible(block: 10);
         var state = new SimState { Enemies = { Foe(hp: 50) } };
         state.You.HandCount = 3;
         state.You.Hp = 50;

@@ -2302,7 +2302,7 @@ public static partial class SimEngine
     /// </summary>
     private static void AutoPostPlay(BranchSet branches)
     {
-        static bool Any(SimPlayer player) => player.Stampede > 0 || player.Simpleton > 0 || player.InvincibleBlock > 0 || player.Draw?.HasInvincible == true;
+        static bool Any(SimPlayer player) => player.Stampede > 0 || player.Simpleton > 0 || player.InvincibleTop != null || player.Draw?.HasInvincible == true;
         if (!branches.States.Any(branch => Any(branch.You) || branch.Teammates.Any(Any)) && !AnyListens(branches, nameof(SimModel.AfterAutoPostPlayPhaseEntered))) return;
         // Your turn is over: block gained now (the auto-played card's, Daughter of the Wind's on it) is end-of-turn block in the
         // Incoming Damage breakdown, as the forecast check counts it.
@@ -2313,7 +2313,6 @@ public static partial class SimEngine
     /// <summary>One player's auto-plays.</summary>
     private static void AutoPostPlayOf(BranchSet branches, int player)
     {
-        var yours = player == Who.You;
         SimPlayer P(SimState state) => state.Player(player)!;
         bool Alive(SimState state) => state.TakesPart(player);
         // Stampede: a random Attack from their hand (unplayable cards aren't in AutoHand), each time.
@@ -2332,15 +2331,13 @@ public static partial class SimEngine
                 ? AutoPlayFromHand(branch, player, hand => Cheapest(branch, player, hand))
                 : new[] { branch });
         }
-        // I Am Invincible on top of their draw pile: its block. With your draw pile (decision #91): certain when it's known to be
-        // on top, else a chance (how many of the unordered rest are copies of it).
+        // I Am Invincible on top of their draw pile plays itself (decision #657: a card play of it, CardCmd.AutoPlay). With your draw pile (decision #91):
+        // certain when it's known to be on top, else a chance (how many of the unordered rest are copies of it).
         branches.Each(branch =>
         {
             if (P(branch).Draw is { } pile && Alive(branch)) return InvincibleFromPile(branch, player, pile);
-            if (P(branch).InvincibleBlock <= 0 || !Alive(branch)) return new[] { branch };
-            if (InvincibleRefused(branch, player, P(branch).InvincibleCard)) return new[] { branch };
-            if (yours) branch.AutoPlayed++; // the outcome audit counts your auto-plays
-            return GainBlock(branch, P(branch).InvincibleBlock, "I Am Invincible", player);
+            if (P(branch).InvincibleTop is not { } top || !Alive(branch)) return new[] { branch };
+            return PlayFromPile(branch, player, top, forceExhaust: false, upgrade: false);
         });
         // Then every listener's AfterAutoPostPlayPhaseEntered for this player, read from its code (decision #553: Howl from Beyond playing itself from its
         // owner's exhaust pile, each copy in the game's order of their cards: ReadModel.RunPileCopies). The game tells it to every listener; a card's own
@@ -2350,37 +2347,22 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// I Am Invincible playing itself: a listener's Hook.ShouldPlay asked of its card (decision #476) as its draw-pile profile holds it (its class, type and
-    /// affliction: SimDrawCard.InvincibleCard), its affliction through the player's marks (Smoggy's Smog on Skills: SimEngine.AfflictionOf). One with no card
-    /// held (no listener of ShouldPlay was on the board as it was read) is unknown where one answers now.
-    /// </summary>
-    private static bool InvincibleRefused(SimState state, int player, SimCard? card)
-    {
-        if (card != null) return !ShouldPlay(state, new SimCardPlay(card, player, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true));
-        if (AsksShouldPlay(state)) state.Unmodelled ??= "I Am Invincible auto-played: its card isn't held, and a listener's ShouldPlay asks";
-        return false;
-    }
-
-    /// <summary>
-    /// I Am Invincible (IAmInvincible.AfterAutoPostPlayPhaseEntered): a copy that's the top card of your draw pile plays itself,
-    /// gaining its block, then goes to the discard pile. The known top decides it; else the top is any card of the rest, each
-    /// equally likely: a branch where it's a copy (their share), and one where it isn't (nothing happens; which card it is
-    /// stays unknown, close enough for the rest of the turn).
+    /// I Am Invincible (IAmInvincible.AfterAutoPostPlayPhaseEntered): a copy that's the top card of your draw pile plays itself (CardPileCmd.AutoPlayFromDrawPile:
+    /// CardCmd.AutoPlay of it, decision #657), as a pile's card plays (SimEngine.PlayFromPile: free, a listener's ShouldPlay asked of its card, its block through
+    /// the block math as it lands, then where its play leaves it). The known top decides it; else the top is any card of the rest, each equally likely: a branch
+    /// where it's a copy (their share), and one where it isn't (nothing happens; which card it is stays unknown, close enough for the rest of the turn).
     /// </summary>
     private static IEnumerable<SimState> InvincibleFromPile(SimState state, int player, SimDrawPile pile)
     {
         IEnumerable<SimState> Play(SimState branch, SimDrawCard card, SimDrawPile after)
         {
-            branch.MutablePlayer(player).Draw = after.WithDiscarded(card);
-            // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, Smog on it: decisions #475, #476): to the discard pile unplayed, no block.
-            if (InvincibleRefused(branch, player, card.InvincibleCard)) return new[] { branch };
-            if (player == Who.You) branch.AutoPlayed++;
-            return GainBlock(branch, card.InvincibleBlock, "I Am Invincible", player);
+            branch.MutablePlayer(player).Draw = after;
+            return PlayFromPile(branch, player, card, forceExhaust: false, upgrade: false);
         }
         if (pile.Top.Count > 0)
-            return pile.Top[0].InvincibleBlock > 0 ? Play(state, pile.Top[0], pile.WithoutTop()) : new[] { state };
+            return pile.Top[0].ActsFromTop ? Play(state, pile.Top[0], pile.WithoutTop()) : new[] { state };
         var total = pile.RestCount;
-        var copies = pile.Rest.Select((group, index) => (group, index)).Where(candidate => candidate.group.Card.InvincibleBlock > 0).ToList();
+        var copies = pile.Rest.Select((group, index) => (group, index)).Where(candidate => candidate.group.Card.ActsFromTop).ToList();
         if (total == 0 || copies.Count == 0) return new[] { state };
         var result = new List<SimState>();
         var other = total - copies.Sum(copy => copy.group.Count);

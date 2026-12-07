@@ -48,7 +48,7 @@ public static class HandModelled
             new[] { "SimEngine.HandStarCost" },
             new[] { "CardModel.GetStarCostWithModifiers", "CardModel.CurrentStarCost", "Hook.ModifyStarCost" }),
         new("Cards afflicted by a loop over a player's cards (decision #475): one mark per card type a loop gave its cards with none, an affliction a loop took off them all, what a card's affliction reads; an auto-played card a listener's ShouldPlay says no to goes to its result pile unplayed",
-            new[] { "SimEngine.AfflictCards", "SimEngine.ClearAfflictions", "SimEngine.AfflictionOf", "SimEngine.ShouldPlay", "SimEngine.RefusesToPlay", "SimEngine.AsksShouldPlay", "SimEngine.InvincibleRefused" },
+            new[] { "SimEngine.AfflictCards", "SimEngine.ClearAfflictions", "SimEngine.AfflictionOf", "SimEngine.ShouldPlay", "SimEngine.RefusesToPlay", "SimEngine.AsksShouldPlay" },
             new[] { "CardCmd.Afflict", "CardCmd.ClearAffliction", "CardModel.Affliction", "CardCmd.AutoPlay", "Hook.ShouldPlay" }),
         new("A player's whole hand exhausted by a loop over its cards (decision #486: Pael's Eye's): each card an exhaust its listeners hear, its card known where the hand an end-of-turn pick takes from holds every card (decision #614); nothing it held left in the hand after",
             new[] { "SimEngine.ExhaustWholeHand", "SimEngine.KnownHand" },
@@ -215,7 +215,7 @@ public static class HandModelled
     public static readonly IReadOnlyList<string> Plumbing = new[]
     {
         "SimEngine.Run", "SimEngine.RunAction", "SimEngine.RunWithout", "SimEngine.HitsInScreenOrderMatter", "SimEngine.Owner", "SimEngine.Lists", "SimEngine.ReadFor", "SimEngine.Candidates", "SimEngine.Listed", "SimEngine.AnyMayActOnTheEnemiesSide", "SimEngine.Then", "SimEngine.AnyListens", "SimEngine.OrbLabel", "SimEngine.PoisonPreview", "SimEngine.Merge", "SimEngine.MergeInto", "SimEngine.Merged", "SimEngine.MergeAll", "SimEngine.MergeLater", "SimEngine.MergeEqualPicks", "SimEngine.LeaveOutEqualWay", "SimEngine.WholeWays", "SimEngine.ShareOfItsWay", "SimEngine.SameEnds", "SimEngine.Parted", "SimEngine.AllGoOn", "SimEngine.HoldTo","SimEngine.HasPrefix", "SimEngine.LeaveOut", "SimEngine.Detached", "SimEngine.Scratch", "SimEngine.Capped", "SimEngine.MarkUnread", "SimEngine.PlayResults", "SimEngine.KilledInEvery", "SimEngine.BreaksBlock", "SimEngine.PlayEndsOf", "SimEngine.PowersChanged", "SimEngine.PowersChangedOn", "SimEngine.FieldsPower", "SimEngine.Breakdown",
-        "SimEngine.Title", "SimEngine.Var", "SimEngine.VarValue", "SimEngine.VarTotal", "SimEngine.PowersOf", "SimEngine.SetPowers", "SimEngine.RelicsOf", "SimEngine.SetRelics", "SimEngine.PowerOn",
+        "SimEngine.Title", "SimEngine.CardTitle", "SimEngine.Var", "SimEngine.VarValue", "SimEngine.VarTotal", "SimEngine.PowersOf", "SimEngine.SetPowers", "SimEngine.RelicsOf", "SimEngine.SetRelics", "SimEngine.PowerOn",
         "SimEngine.HasPower", "SimEngine.FieldsOf", "SimEngine.SetField", "SimEngine.SetFields", "SimEngine.TurnOf", "SimEngine.TallyFor", "SimEngine.CountOf", "SimEngine.MostOf", "SimEngine.RunWhen",
         "SimEngine.RunAsk", "SimEngine.Prepend", "SimEngine.Holds", "SimEngine.HoldsNow", "SimEngine.Compares", "SimEngine.IsConditionFilter", "SimEngine.HandFilters", "SimEngine.Flattened", "SimEngine.ConditionParts",
         "SimEngine.InterchangeableInHpOrder", "SimEngine.KeepingSpawnOrders", "SimEngine.GivenToHand", "SimEngine.HpRollRead",

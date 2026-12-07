@@ -114,7 +114,7 @@ public class UpgradeCardsTests
     public void AnUpgradeOfTheDrawPileWithIAmInvincibleOnTopIsUnknown()
     {
         var state = You();
-        state.You.InvincibleBlock = 12;
+        state.You.InvincibleTop = ScriptBuilder.Invincible(block: 12);
         state.You.InvincibleDrawPile = 1;
         var outcome = SimEngine.Run(state, Upgrades(UpgradedPiles.Draw));
         Assert.Contains("I Am Invincible", Assert.Single(outcome.Branches).Unmodelled);

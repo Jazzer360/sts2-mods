@@ -35,7 +35,7 @@ public sealed record SimDrawCard(string Key)
     public SimHandCard? Auto { get; init; }
     /// <summary>
     /// How it plays when auto-played from the pile itself (CardPileCmd.AutoPlayFromDrawPile: Havoc, Cascade, The Devil, Lost Lute),
-    /// while something that does that is in your hand or on you: as built for a card that isn't in your hand (no hand card, its hand
+    /// while something that does that is in your hand or on you, or it does that itself (<see cref="ActsFromTop"/>): as built for a card that isn't in your hand (no hand card, its hand
     /// delta its own). No plays: it goes to the discard pile unplayed (Unplayable, or aimed at a teammate). Null: not simulated (`?`).
     /// FromPileUpgraded: the same, upgraded first (The Devil+).
     /// </summary>
@@ -58,14 +58,12 @@ public sealed record SimDrawCard(string Key)
     /// (SimPlayer.UpgradableAtTurnEnd) when it acts as the turn ends.
     /// </summary>
     public bool Upgradable { get; init; }
-    /// <summary>I Am Invincible: its block when it's the top card as your turn ends (it plays itself from there).</summary>
-    public int InvincibleBlock { get; init; }
     /// <summary>
-    /// With <see cref="InvincibleBlock"/>, the card as it plays itself (its class, type and affliction as read: SimReaders.CostedFacts), what a listener's
-    /// Hook.ShouldPlay asks of it (decision #476: Smoggy's Smog on its type, read through the player's marks: SimEngine.AfflictionOf), while a listener on the
-    /// board answers ShouldPlay; null otherwise (whether it plays is unknown then where one does).
+    /// I Am Invincible (IAmInvincible.AfterAutoPostPlayPhaseEntered): it plays itself when it's the top card of its owner's draw pile as their turn ends
+    /// (CardPileCmd.AutoPlayFromDrawPile, then CardCmd.AutoPlay of it: decision #657), as <see cref="FromPile"/> builds it, a card play with its block through
+    /// the block math as it lands and its card's own hooks (a listener's ShouldPlay asks its card, its type and affliction: decision #476).
     /// </summary>
-    public SimCard? InvincibleCard { get; init; }
+    public bool ActsFromTop { get; init; }
     /// <summary>Its type, while a card in your hand acts on the type of a card it draws (Escape Plan, Pillage: decision #118); else None.</summary>
     public SimCardType Type { get; init; }
     /// <summary>
@@ -338,7 +336,7 @@ public sealed class SimDrawPile
     }
 
     /// <summary>Some I Am Invincible in the pile.</summary>
-    public bool HasInvincible => Top.Any(drawn => drawn.InvincibleBlock > 0) || Rest.Any(group => group.Card.InvincibleBlock > 0);
+    public bool HasInvincible => Top.Any(drawn => drawn.ActsFromTop) || Rest.Any(group => group.Card.ActsFromTop);
 
     /// <summary>
     /// A card goes to the discard pile (a card played from the top, one discarded): at its bottom, so a followed copy is last in its order (decision #550).

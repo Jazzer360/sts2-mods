@@ -201,7 +201,7 @@ public class SimDrawTests
         Assert.Equal(outcome.Branches.Count, outcome.Branches.Select(branch => branch.Key()).Distinct().Count());
     }
 
-    private static readonly SimDrawCard Invincible = new("invincible") { InvincibleBlock = 10 };
+    private static readonly SimDrawCard Invincible = ScriptBuilder.Invincible(block: 10);
 
     [Fact]
     public void IAmInvincibleKnownOnTopPlaysItself()

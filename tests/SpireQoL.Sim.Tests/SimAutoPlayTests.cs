@@ -86,7 +86,7 @@ public class SimAutoPlayTests
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10) } };
         state.WithRelic(Who.You, RelicId.Orichalcum, "Block", value: 6);
         Assert.Equal(4, SimEngine.Run(state).TakenMax);
-        state.You.InvincibleBlock = 8;
+        state.You.InvincibleTop = ScriptBuilder.Invincible(block: 8);
         state.You.InvincibleDrawPile = 2;
         Assert.Equal(2, SimEngine.Run(state).TakenMax);
     }
@@ -95,7 +95,7 @@ public class SimAutoPlayTests
     public void DrawingTheWholePileLeavesTheTopUnknown()
     {
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10), Enemy(id: 2, hp: 50) } };
-        state.You.InvincibleBlock = 8;
+        state.You.InvincibleTop = ScriptBuilder.Invincible(block: 8);
         state.You.InvincibleDrawPile = 2;
         var draws = new SimPlay { Name = "Acrobatics", Draws = 1, HandDelta = 0 };
         Assert.Equal(2, SimEngine.Run(state, draws).TakenMax); // one left: still on top
@@ -298,7 +298,7 @@ public class SimAutoPlayTests
     public void ATeammatesIAmInvincibleBlocksForThemNotYou()
     {
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10) } };
-        var mate = new SimPlayer { Hp = 50, InvincibleBlock = 8, InvincibleDrawPile = 1 };
+        var mate = new SimPlayer { Hp = 50, InvincibleTop = ScriptBuilder.Invincible(block: 8, owner: Who.Teammate(teammateIndex: 0)), InvincibleDrawPile = 1 };
         state.Teammates.Add(mate);
         var outcome = SimEngine.Run(state);
         Assert.Equal(10, outcome.TakenMax);
