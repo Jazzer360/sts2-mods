@@ -207,8 +207,11 @@ public sealed partial class ProcAudit
         PowerId.Plating.Name, PowerId.Juggernaut.Name, PowerId.Thorns.Name, PowerId.FlameBarrier.Name, PowerId.FeelNoPain.Name,
     };
 
-    /// <summary>The powers StateDifferences holds to the closest outcome on an enemy: Poison, Flutter.</summary>
-    private static readonly IReadOnlySet<string> ComparedOnEnemies = new HashSet<string> { PowerId.Poison.Name, PowerId.Flutter.Name };
+    /// <summary>
+    /// The powers StateDifferences holds to the closest outcome on an enemy: Flutter. Not Poison: StateDifferences holds the game's preview of its next
+    /// tick (CalculateTotalDamageNextTurn), which says nothing of a wrong amount where a cap holds each tick (Intangible: #578), so its amount is held here.
+    /// </summary>
+    private static readonly IReadOnlySet<string> ComparedOnEnemies = new HashSet<string> { PowerId.Flutter.Name };
 
     /// <summary>
     /// Each creature's powers after the play (or the potion) against its simulation's range over the outcomes right after it (decision #482): the least and
@@ -298,7 +301,8 @@ public sealed partial class ProcAudit
             if (enemy.Block != simEnemy.Block) differences.Add($"{what} enemy block: {name} predicted {enemy.Block}, actual {simEnemy.Block}");
             // The game's preview of its next poison tick (PoisonPower.CalculateTotalDamageNextTurn, read from the game's board) against the simulator's,
             // worked out from the predicted state by Poison's read model, read from its code (decisions #558, #562). None where its code wasn't read: a game
-            // update that leaves Poison unread makes every simulation it's in unknown (ModelSpec.Unread), reported there.
+            // update that leaves Poison unread makes every simulation it's in unknown (ModelSpec.Unread), reported there. The power's amount is held apart
+            // (PowerRangeDifferences): the preview is the damage the next tick deals, a cap's 1 under Intangible whatever the stacks (#578).
             var poison = SimEngine.PoisonPreview(pred, id);
             if (poison is { } preview && preview != simEnemy.Poison) differences.Add($"{what} enemy poison: {name} predicted {poison}, actual {simEnemy.Poison}");
             // FlutterPower.AfterDamageReceived: one stack per powered hit that gets through (no flash until it stuns).

@@ -1369,7 +1369,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         {
             var enemy = forecast.State.Enemy(id);
             if (enemy == null) continue;
-            lines.Add($"{enemy.Name}: HP {enemy.Hp}, block {enemy.Block}, poison {enemy.Poison}, hits [{string.Join(", ", enemy.Hits)}]" +
+            lines.Add($"{enemy.Name}: HP {enemy.Hp}, block {enemy.Block}, poison {enemy.PoisonStacks} (next tick {enemy.Poison}), hits [{string.Join(", ", enemy.Hits)}]" +
                       $" → HP at turn end {outcome.HpAtTurnEndMin(id)}-{outcome.HpAtTurnEndMax(id)}, hits through block {outcome.UnblockedAtTurnEndMin(id)}-{outcome.UnblockedAtTurnEndMax(id)}, " +
                       $"dead before acting {(outcome.DeadInAll(id) ? "always" : outcome.DeadInAny(id) ? "sometimes" : "never")}" +
                       $"{(enemy.Powers.Has(PowerId.Imbalanced) ? $", Imbalanced set off {(outcome.FlashedInAll(PowerId.Imbalanced.Name, id) ? "always" : outcome.FlashedInAny(PowerId.Imbalanced.Name, id) ? "sometimes" : "never")}" : "")}");

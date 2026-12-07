@@ -89,6 +89,33 @@ public class PoisonTriggerTests
     }
 
     [Fact]
+    public void HazeOnAnIntangibleEnemyAddsItsStacksPreviewsOneAndTicksOne()
+    {
+        // #578's board (mod 2.0.1): Haze on the Test Subject with Intangible 1 and Snecko Skull. The game left PoisonPower 5 on it and previewed its next tick
+        // as 1 (CalculateTotalDamageNextTurn: Hook.ModifyDamage on each tick, Intangible's ModifyDamageCap of 1). 2.0.1 held the stacks to that preview;
+        // the play check holds the preview to SimEngine.PoisonPreview and the stacks to the power's amount (ProcAudit.PowerRangeDifferences). The tick
+        // itself goes through the HP loss pipeline as the enemies' turn starts (Intangible's ModifyHpLostAfterOsty): 1 HP, and 4 stacks left.
+        var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Cases", "haze-poison-on-intangible-test-subject.json")));
+        var state = SimState.FromJson(json.RootElement.GetProperty("state").GetRawText());
+        var haze = Play(Card("Haze", SimCardType.Skill), target: Who.None, plays: 1,
+            new ApplyPowerAction(PowerId.Poison, Amount: 4) { Debuff = true, To = ApplyPowerAction.Where.AllEnemies },
+            new ApplyPowerAction(PowerId.Weak, Amount: 1) { Debuff = true, To = ApplyPowerAction.Where.AllEnemies });
+        var after = Assert.Single(After(state, haze));
+        var subject = after.Enemy(id: 0)!;
+        Assert.Equal(5, subject.PoisonStacks);
+        Assert.Equal(1, SimEngine.PoisonPreview(after, creature: 0));
+        Assert.Equal(308, subject.Hp); // Serpent Form's 4 on the skill, capped at 1 as the game dealt it
+        // The forecast: its poison ticks for 1 as the enemies' turn starts, whatever its stacks.
+        var outcome = SimEngine.Run(state, haze);
+        Assert.NotEmpty(outcome.Branches);
+        Assert.All(outcome.Branches, branch =>
+        {
+            Assert.Equal(307, branch.Enemy(id: 0)!.Hp);
+            Assert.Equal(4, branch.Enemy(id: 0)!.PoisonStacks);
+        });
+    }
+
+    [Fact]
     public void ADeadEnemyHasNoPreview()
     {
         // Its powers go at its death (Creature.RemoveAllPowersAfterDeath), its Poison with them.

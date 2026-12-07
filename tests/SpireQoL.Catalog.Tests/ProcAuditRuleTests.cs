@@ -137,4 +137,31 @@ public class ProcAuditRuleTests
         // A creature dead after the play: its powers came off (not compared).
         Assert.Empty(Differences(Board(aim: 2, vulnerable: 0, confused: 1, enemyHp: 0)));
     }
+
+    [Fact]
+    public void APoisonPlayOnAnIntangibleEnemyIsHeldToItsStacksAndItsPreviewApart()
+    {
+        // #578 (mod 2.0.1): Haze put 5 Poison on the Test Subject with Intangible 1; the game previews its next tick as 1 (CalculateTotalDamageNextTurn runs
+        // each tick through Hook.ModifyDamage, Intangible's cap of 1), the board's SimEnemy.Poison. The preview is held to the simulator's (PoisonPreview),
+        // the stacks to the power's amount: a wrong amount shows though the preview is 1 either way.
+        var fight = new GameFight();
+        var enemy = fight.Combat.CreateCreature(MegaCrit.Sts2.Core.Models.ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Seapunk>().ToMutable(),
+            MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slot: null);
+        var ids = new Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> { [enemy] = 0 };
+        SimState Board(int poison, int preview)
+        {
+            var state = new SimState { You = { Hp = 50 }, Enemies = { new SimEnemy { Id = 0, Name = "Test Subject", Hp = 308, Poison = preview } } };
+            state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Intangible, amount: 1).With(PowerId.Poison, poison);
+            return state;
+        }
+        var start = Board(poison: 0, preview: 0);
+        var predicted = Board(poison: 5, preview: 0);
+        Assert.Equal(1, SimEngine.PoisonPreview(predicted, creature: 0));
+        List<string> Differences(SimState after) =>
+            ProcAudit.StateDifferences(predicted, after, ids, ids, predicted.You, drawn: null, what: "after play")
+                .Concat(ProcAudit.PowerRangeDifferences(new[] { predicted }, start, after, ids, ids, what: "after play")).ToList();
+        Assert.Empty(Differences(Board(poison: 5, preview: 1)));
+        Assert.Equal(new[] { "after play power: PoisonPower on Test Subject predicted 5, actual 4" }, Differences(Board(poison: 4, preview: 1)));
+        Assert.Equal(new[] { "after play enemy poison: Test Subject predicted 1, actual 5" }, Differences(Board(poison: 5, preview: 5)));
+    }
 }
