@@ -131,4 +131,96 @@ public class StaleCapturedTermsTests
         Assert.Equal(41, Only(SimEngine.Run(Board(), Strike(damage: 6, Card("Strike") with { Upgraded = true }))).Enemy(id: 0)!.Hp);
         Assert.Equal(44, Only(SimEngine.Run(Board(), Strike(damage: 6))).Enemy(id: 0)!.Hp);
     }
+
+    /// <summary>
+    /// Osty's attack (AttackCommand.FromOsty: CreatureCmd.Damage with Osty its dealer and the card its source) works out each hit through Hook.ModifyDamage as
+    /// it lands, like yours (decision #654): its base the card's OstyDamage, the terms asked with Osty dealing it. The adapter read it whole once, at the
+    /// play's start, so what the play changed before the hit was missed.
+    /// </summary>
+    private static SimScript OstyPlay(params SimAction[] body) => new()
+    {
+        Name = "Poke",
+        Actions = { new CardPlayAction(new SimCardPlay(Card("Poke"), Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false), body) },
+    };
+
+    private static AttackAction OstyHit(int damage) => new(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: damage, SimProps.Move)) { ByOsty = true };
+
+    [Fact]
+    public void OstysHitTakesVulnerableThePlayGaveFirst()
+    {
+        // Vulnerable put on the target before Osty's hit in the same play: 10 × 1.5 = 15, where the number read at the play's start (no Vulnerable) gave 10.
+        var state = WithBystander(Fight(Enemy(id: 0, hp: 50)));
+        state.You.WithOsty(hp: 10);
+        var vulnerableFirst = OstyPlay(new ApplyPowerAction(PowerId.Vulnerable, Amount: 1) { To = ApplyPowerAction.Where.Target, Debuff = true }, OstyHit(damage: 10));
+        Assert.Equal(35, Only(SimEngine.Run(state, vulnerableFirst)).Enemy(id: 0)!.Hp);
+        Assert.Equal(40, Only(SimEngine.Run(state, OstyPlay(OstyHit(damage: 10)))).Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void OstysHitTakesOstysStrengthNotYours()
+    {
+        // StrengthPower.ModifyDamageAdditive: `base.Owner != dealer` gives nothing, so Osty's hit takes Osty's Strength and not yours.
+        var state = WithBystander(Fight(Enemy(id: 0, hp: 50)));
+        state.You.WithOsty(hp: 10);
+        state.You.Powers = state.You.Powers.With(PowerId.Strength, amount: 5);
+        Assert.Equal(40, Only(SimEngine.Run(state, OstyPlay(OstyHit(damage: 10)))).Enemy(id: 0)!.Hp);
+        state.You.OstyPowers = state.You.OstyPowers.With(PowerId.Strength, amount: 2);
+        Assert.Equal(38, Only(SimEngine.Run(state, OstyPlay(OstyHit(damage: 10)))).Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void AReplayedOstyHitTakesWhatTheFirstPlayLeft()
+    {
+        // Slow (SlowPower.ModifyDamageMultiplicative: 10% more per card played this turn): Osty's second play's hit comes after one more card is played.
+        // Read once at the start, both hits were the first's.
+        var state = WithBystander(Fight(Enemy(id: 0, hp: 100)));
+        state.You.WithOsty(hp: 10);
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Slow, amount: 1);
+        var card = Card("Poke");
+        var replayed = new SimScript
+        {
+            Name = "Poke",
+            Actions =
+            {
+                new CardPlayAction(new SimCardPlay(card, Who.You, Target: 0, PlayIndex: 0, PlayCount: 2, AutoPlay: false), new SimAction[] { OstyHit(damage: 10) }),
+                new CardPlayAction(new SimCardPlay(card, Who.You, Target: 0, PlayIndex: 1, PlayCount: 2, AutoPlay: false), new SimAction[] { OstyHit(damage: 10) }),
+            },
+        };
+        var once = 100 - Only(SimEngine.Run(state, OstyPlay(OstyHit(damage: 10)))).Enemy(id: 0)!.Hp;
+        var twice = 100 - Only(SimEngine.Run(state, replayed)).Enemy(id: 0)!.Hp;
+        Assert.True(twice > 2 * once, $"the replay's hit takes Slow's count after the first play: {once} then {twice - once}");
+    }
+
+    /// <summary>
+    /// Demonic Shield (decision #655): CreatureCmd.GainBlock(cardPlay.Target, CalculatedBlock.Calculate(target)), its multiplier its owner's block
+    /// (card.Owner.Creature.Block) as the gain runs, through Hook.ModifyBlock for the teammate gaining it: your Dexterity (DexterityPower.ModifyBlockAdditive:
+    /// the card's owner's), their Frail (FrailPower: the gainer's). The adapter read the whole gain once, at the play's start.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(1, 7)]
+    public void DemonicShieldGivesYourBlockAsItRuns(int teammateFrail, int expected)
+    {
+        // You have 2 Dexterity and no block as the play starts; a block of 6 before the shield's gain gives you 8, so the teammate gains 8 + 2, × 0.75 when Frail.
+        var state = WithBystander(Fight(Enemy(id: 0, hp: 50)));
+        state.You.Powers = state.You.Powers.With(PowerId.Dexterity, amount: 2);
+        state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60 });
+        if (teammateFrail > 0) state.Teammates[0].Powers = state.Teammates[0].Powers.With(PowerId.Frail, amount: teammateFrail);
+        var shield = new SimScript
+        {
+            Name = "DemonicShield",
+            Actions =
+            {
+                new CardPlayAction(new SimCardPlay(Card("DemonicShield", SimCardType.Skill), Who.You, Target: Who.Teammate(teammateIndex: 0), PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+                    new SimAction[]
+                    {
+                        new GainBlockAction(Times: 1, Base: 6, SimProps.Move),
+                        new GainBlockAction(Times: 1, Base: 0, SimProps.Move) { BaseFrom = SimBlockBase.OwnerBlock, PerBlock = 1, To = Who.Teammate(teammateIndex: 0) },
+                    }),
+            },
+        };
+        var after = Assert.Single(After(state, shield));
+        Assert.Equal(8, after.You.Block);
+        Assert.Equal(expected, after.Teammates[0].Block);
+    }
 }

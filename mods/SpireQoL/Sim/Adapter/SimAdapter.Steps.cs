@@ -1279,7 +1279,7 @@ public static partial class SimAdapter
 
     /// <summary>
     /// An attack of the card's value <paramref name="key"/> (its damage value: calculated on each target when it's a calculated value),
-    /// with the captured terms on each enemy you can hit; Osty's and a value-less attack keep the game's final numbers.
+    /// with the captured terms on each enemy you can hit (Osty's with Osty dealing it); a value-less attack keeps the game's final numbers.
     /// </summary>
     private static AttackAction AttackAction(CardModel card, string? key, SimPlay.Target mode, int hits, bool byOsty, StepPlay play)
     {
@@ -1308,19 +1308,21 @@ public static partial class SimAdapter
                 props = ostyDamage.Props;
                 break;
         }
-        var fixedNumbers = byOsty || (calc == null && baseDamage == 0m);
+        // Osty's attack (AttackCommand.FromOsty) goes through the pipeline like yours, Osty its dealer: each hit's terms asked as it lands (decision #654).
+        var fixedNumbers = !byOsty && calc == null && baseDamage == 0m;
         var me = play.Me;
+        var dealer = byOsty && me.Osty is { } osty ? osty : me.Creature;
         foreach (var (creature, id) in play.Ids)
         {
             if (!creature.IsAlive || !creature.IsHittable) continue;
             var baseValue = calc != null ? SafeDecimal(() => calc.Calculate(creature)) : baseDamage;
             if (fixedNumbers)
             {
-                baseOn[id] = FinalHitDamage(card, me, play.Combat, creature, baseValue, props, byOsty);
+                baseOn[id] = FinalHitDamage(card, me, play.Combat, creature, baseValue, props);
                 continue;
             }
             baseOn[id] = baseValue;
-            captured[id] = SimReaders.Damage(me.RunState, play.Combat, card, me.Creature, creature, baseValue, props);
+            captured[id] = SimReaders.Damage(me.RunState, play.Combat, card, dealer, creature, baseValue, props);
         }
         // Each later play's growth (decision #160), whatever the play count read now: a replay the simulator decides as the play starts (Echo Form's) has it too.
         var growth = !fixedNumbers ? PlayGrowth.Of(card) : PlayGrowth.Growth.None;
@@ -1336,13 +1338,12 @@ public static partial class SimAdapter
         };
     }
 
-    /// <summary>The game's damage for one hit on <paramref name="enemy"/> (Hook.ModifyDamage with the card as its source), Osty dealing it for his attacks.</summary>
-    private static int FinalHitDamage(CardModel card, Player me, ICombatState combat, Creature enemy, decimal raw, ValueProp props, bool byOsty)
+    /// <summary>The game's damage for one hit on <paramref name="enemy"/> (Hook.ModifyDamage with the card as its source): a value-less attack's.</summary>
+    private static int FinalHitDamage(CardModel card, Player me, ICombatState combat, Creature enemy, decimal raw, ValueProp props)
     {
         try
         {
-            var dealer = byOsty && me.Osty is { } osty ? osty : me.Creature;
-            return Math.Max(0, (int)MegaCrit.Sts2.Core.Hooks.Hook.ModifyDamage(me.RunState, combat, enemy, dealer, raw, props, card, null,
+            return Math.Max(0, (int)MegaCrit.Sts2.Core.Hooks.Hook.ModifyDamage(me.RunState, combat, enemy, me.Creature, raw, props, card, null,
                 MegaCrit.Sts2.Core.Hooks.ModifyDamageHookType.All, CardPreviewMode.None, out _));
         }
         catch
@@ -1603,9 +1604,16 @@ public static partial class SimAdapter
             }
             case SimBlockBase.TargetBlock:
                 return null;
+            // Demonic Shield: CalculationBase + CalculationExtra × its owner's block, as the gain runs, through the gainer's block math (decision #655).
+            case SimBlockBase.OwnerBlock:
+            {
+                var perBlock = (decimal)Sts2State.Var(card, "CalculationExtra", fallback: 1);
+                var atStart = Sts2State.Var(card, "CalculationBase") + perBlock * card.Owner.Creature.Block;
+                return new GainBlockAction(gains, Sts2State.Var(card, "CalculationBase"), SimReaders.Props(props))
+                    { BaseFrom = SimBlockBase.OwnerBlock, PerBlock = perBlock, Captured = SimReaders.Block(combat, card, gainer, atStart, props), To = to };
+            }
         }
         var toAlly = to != Who.You && to != play.Owner;
-        if (toAlly && card.DynamicVars.ContainsKey("CalculatedBlock")) return new GainBlockAction(gains, CardBlock(card, combat, me, gainer, gainer), SimProps.Move) { Fixed = true, To = to };
         decimal baseValue;
         var key = ValueKey(ValueAt(found.Command, 1));
         // Its props as a potion's are read (decision #343): a block value given whole has its own (BlockVar.Props, CalculatedBlockVar.Props); an
@@ -1613,7 +1621,7 @@ public static partial class SimAdapter
         var valueProps = props;
         if (key != null && card.DynamicVars.TryGetValue(key, out var named) && named is not CalculatedVar) (baseValue, valueProps) = (named.BaseValue, OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? PropsOf(named) : props);
         else if (card.DynamicVars.TryGetValue("CalculatedBlock", out var dynamicVar) && dynamicVar is CalculatedVar calc)
-            (baseValue, valueProps) = (SafeDecimal(() => calc.Calculate(null)), dynamicVar is CalculatedBlockVar calculatedBlock && OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? calculatedBlock.Props : props);
+            (baseValue, valueProps) = (SafeDecimal(() => calc.Calculate(toAlly ? gainer : null)), dynamicVar is CalculatedBlockVar calculatedBlock && OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? calculatedBlock.Props : props);
         else if (card.DynamicVars.TryGetValue("Block", out var otherDynamicVar)) (baseValue, valueProps) = (otherDynamicVar.BaseValue, OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? PropsOf(otherDynamicVar) : props);
         else return new GainBlockAction(gains, CardBlock(card, combat, me), SimProps.Move) { Fixed = true, To = to };
         var growth = PlayGrowth.Of(card); // each later play's, Echo Form's replay included

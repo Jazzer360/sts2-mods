@@ -276,9 +276,13 @@ Reads state only (CLAUDE.md: rules live in the simulator):
     Tracking, Colossus, Surrounded, Covered, Intercept, Tainted, Unmovable, Flutter, Hard to Kill, Intangible, Shadowmeld,
     Double Damage, Soar, Leadership and Conqueror (read from their code by decision #195's rule);
     Accuracy, Strike Dummy, Fake Strike Dummy, Vitruvian Minion and Fasten too since their damage's or block's card's tags are
-    read (decision #491); Shrink (read from its code, decision #566); Miniature Cannon, One for All and Undying Sigil (read whole, decision #653).
-  - Captured (fixed for the turn): Calcify, Conductor's Baton, Dislike You, Flanking, Guarded, Hang,
-    Honing, Knockdown, Tank, Mystic Lighter, No Block, Mock Revive, multiplayer scaling.
+    read (decision #491); Shrink (read from its code, decision #566); Miniature Cannon, One for All and Undying Sigil (read whole, decision #653);
+    Calcify, Conductor's Baton, Dislike You, Flanking, Guarded, Hang, Honing, Knockdown, Tank, Mystic Lighter and No Block (read from their code
+    by decision #195's rule).
+  - Captured (fixed for the turn), surveyed on both branches in decision #654: the multiplayer scaling of an enemy's block (fixed for the fight),
+    Mock Revive (a mock, never in a run), and the card's enchantment's own terms (changing only with its card's plays, which `PlayGrowth`
+    follows). Osty's attacks go through the pipeline with Osty as their dealer (decision #654); I Am Invincible's block and an enemy move's
+    block are still the game's whole number at the read (TRACKER).
 - Every class with combat hooks keeps its ledger entry (covered / ignore / gap); "covered" now names the model.
 - A source new in a game update is captured (exact for the turn) and reported by the coverage check until reviewed.
 

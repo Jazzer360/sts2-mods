@@ -1537,7 +1537,8 @@ public static partial class SimEngine
 
     /// <summary>
     /// What a block gain's amount reads as it runs (SimBlockBase): the play's last attack's dealt damage (Fisticuffs), the gainer's block
-    /// (Entrench), the play's target's block times its multiplier (Mimic); 0 for an amount given whole.
+    /// (Entrench), the play's target's block times its multiplier (Mimic), the card's owner's block times its multiplier (Demonic Shield); 0 for an
+    /// amount given whole.
     /// </summary>
     private static decimal BlockBaseNow(SimState state, GainBlockAction gainBlockAction)
     {
@@ -1551,6 +1552,8 @@ public static partial class SimEngine
                 var target = state.CurrentPlay?.Target ?? Who.None;
                 var block = state.Player(target)?.Block ?? (target >= 0 ? state.Enemy(target)?.Block ?? 0 : 0);
                 return gainBlockAction.PerBlock * block;
+            case SimBlockBase.OwnerBlock:
+                return gainBlockAction.PerBlock * (state.Player(state.CurrentPlay?.Owner ?? Who.You)?.Block ?? 0);
             default:
                 return 0;
         }

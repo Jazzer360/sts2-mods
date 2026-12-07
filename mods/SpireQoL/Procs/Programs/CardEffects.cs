@@ -546,16 +546,22 @@ public static class CardEffects
     /// <summary>
     /// What a block gain's amount (CreatureCmd.GainBlock's second argument) reads as it runs: the results of the play's attack summed
     /// (Fisticuffs: TotalDamage + OverkillDamage of AttackCommand.Execute's results), the gainer's own block (Entrench), a calculated block whose
-    /// multiplier is its target's block (Mimic: CalculatedBlockVar.WithMultiplier((card, target) =&gt; target?.Block)); else an amount given whole.
+    /// multiplier is its target's block (Mimic: CalculatedBlockVar.WithMultiplier((card, target) =&gt; target?.Block)) or its owner's (Demonic Shield:
+    /// card.Owner.Creature.Block); else an amount given whole.
     /// </summary>
     public static SpireQoL.Sim.SimBlockBase BlockBaseOf(CommandStep gain, Type cardType)
     {
         if (gain.Values.Count < 2 || Unstored(gain.Values[1]) is not { } amount) return SpireQoL.Sim.SimBlockBase.Given;
         if (ReadsAttackResults(amount)) return SpireQoL.Sim.SimBlockBase.AttackDealt;
         if (amount is QueryValue { Name: "Block", Of: { } whose } && Unstored(gain.Values[0])?.ToString() == Unstored(whose)?.ToString()) return SpireQoL.Sim.SimBlockBase.OwnBlock;
-        if (amount is CardValue { Key: var key } && ProgramReader.CalculatedMultipliers(cardType, RuntimeCode.Read).TryGetValue(key, out var multiplier)
-            && multiplier.Parts().Any(part => part is QueryValue { Name: "Block", Of: { } of } && of.Parts().Any(inner => inner is ParameterValue { Name: "target" } or NamedValue { Name: "target" })))
-            return SpireQoL.Sim.SimBlockBase.TargetBlock;
+        if (amount is CardValue { Key: var key } && ProgramReader.CalculatedMultipliers(cardType, RuntimeCode.Read).TryGetValue(key, out var multiplier))
+        {
+            if (multiplier.Parts().Any(part => part is QueryValue { Name: "Block", Of: { } of } && of.Parts().Any(inner => inner is ParameterValue { Name: "target" } or NamedValue { Name: "target" })))
+                return SpireQoL.Sim.SimBlockBase.TargetBlock;
+            // Demonic Shield: its owner's block (card.Owner.Creature.Block), whoever gains it (decision #655).
+            if (multiplier is QueryValue { Name: "Block", Of: QueryValue { Name: "Creature", Of: QueryValue { Name: "Owner", Of: ParameterValue or NamedValue } } })
+                return SpireQoL.Sim.SimBlockBase.OwnerBlock;
+        }
         return SpireQoL.Sim.SimBlockBase.Given;
     }
 

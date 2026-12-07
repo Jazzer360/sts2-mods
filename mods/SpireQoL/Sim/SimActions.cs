@@ -163,9 +163,10 @@ public sealed record DrawnCardAction(int Count) : SimAction
 /// <summary>
 /// What a block gain's amount adds to its Base as it runs (CreatureCmd.GainBlock's amount, read from the card's code: decision #194): nothing,
 /// what the play's last attack dealt (Fisticuffs: its results' TotalDamage + OverkillDamage), the gainer's own block (Entrench), or the play's
-/// target's block times PerBlock (Mimic's calculated block on its target).
+/// target's block times PerBlock (Mimic's calculated block on its target), or the card's owner's block times PerBlock (Demonic Shield's, given to a
+/// teammate: decision #655).
 /// </summary>
-public enum SimBlockBase { Given, AttackDealt, OwnBlock, TargetBlock }
+public enum SimBlockBase { Given, AttackDealt, OwnBlock, TargetBlock, OwnerBlock }
 
 /// <summary>Block (CreatureCmd.GainBlock) through the block pipeline, Times times; to you or the play's targeted teammate.</summary>
 public sealed record GainBlockAction(int Times, decimal Base, SimProps Props) : SimAction
