@@ -713,13 +713,14 @@ public static class ProgramReader
 
     /// <summary>
     /// An object the code makes itself, or a part of one (new MoveState(...) { MustPerformOnceBeforeTransitioning = true }: Illusion's revive move;
-    /// Knowledge Demon's CombatState.CreateCard(...).DynamicVars["DisintegrationPower"]), kept in a local or not: its set-up, read with what the code
-    /// does with it (a power made first, a card made for a pick: their own named steps and gaps).
+    /// Knowledge Demon's CombatState.CreateCard(...).DynamicVars["DisintegrationPower"]; a creature CombatState.CreateCreature makes), kept in a local or
+    /// not: its set-up, read with what the code does with it (a power made first, a card made for a pick: their own named steps and gaps). A call on one
+    /// that changes only it, before it's handed over, is its set-up too (Reader.IsSetUpCall, decision #642).
     /// </summary>
     private static bool IsMadeHere(ProgramValue? value) => value switch
     {
         StoredValue kept => IsMadeHere(kept.Value),
-        QueryValue { Name: ".ctor" or "CreateCard" or "ToMutable" or "CreateClone" } => true,
+        QueryValue { Name: ".ctor" or "CreateCard" or "CreateCreature" or "ToMutable" or "CreateClone" } => true,
         QueryValue { Name: "is", Of: { } tested } => IsMadeHere(tested),
         QueryValue { IsProperty: true, Of: { } owner } => IsMadeHere(owner),
         QueryValue { Name: "Item", Of: { } indexed } => IsMadeHere(indexed),
@@ -764,8 +765,6 @@ public static class ProgramReader
         ["Claws: EnchantmentModel.ModifyCard"] = "only on its preview's way (CreateMaulFromOriginal's forPreview): the enchantment's copy on the Maul the pick screen shows, made for it; the Maul you get is enchanted by CardCmd.Enchant",
         ["NeowsBones: RewardsSet.Offer"] = "the offer of the set its AfterObtained makes (new RewardsSet(Owner).WithCustomRewards(rewards).WithSkippingDisallowed()), RewardsCmd.OfferCustom's own body less the skip: the rewards it offers are the RelicRewards its Select made, each read where it's made (what taking it does: its OnSelect's RelicCmd.Obtain, the relic a roll's); at Neow, outside a fight",
         ["NeowsBones: Rng.Shuffle"] = "main's order of its own list of Neow's relics (GetValidRelics(Owner).ToList(), made here) by the Rewards roll, before it offers the first two: which two is a roll, never read (beta's UnstableShuffle the same); at Neow, outside a fight",
-        ["Wuppy: Creature.SetMaxHpInternal"] = "its pet's max HP as SummonPet makes it (the creature CombatState.CreateCreature just made, before PlayerCmd.AddPet adds it), the relic's own MaxHp: only in a fight's set-up (BeforeCombatStart, the state read after it) or as it's obtained in a fight's room (AfterObtained's CurrentRoom is CombatRoom), never at an event; a fight reads the pet's HP from the board",
-        ["Wuppy: Creature.SetCurrentHpInternal"] = "its pet's HP as SummonPet makes it, the relic's own CurrentHp, as its SetMaxHpInternal: only in a fight's set-up or as it's obtained in a fight's room, never at an event; a fight reads the pet's HP from the board",
     };
 
     /// <summary>A call of another object's method's key among the reviewed ones: the class whose code makes it, and the method's class and name.</summary>
@@ -1552,7 +1551,10 @@ public static class ProgramReader
                 // PowerModel.StartPulsing, Creature.SetNodeVisible), as the hook reader's scan of its code passes those.
                 if (IsPowerOrRelic && instruction.OpCode != OpCodes.Newobj && IsGameChange(member.ValueType.StartsWith("Task`", StringComparison.Ordinal) ? member with { ValueType = nameof(Task) } : member) && member.DeclaringType != _card.Name
                     && member.Name is not ("InvokeDisplayAmountChanged" or "SetResult" or "Start" or "AwaitUnsafeOnCompleted" or "AwaitOnCompleted" or "SetStateMachine" or "SetException")
-                    && !OtherCallsOutsideTheFight.ContainsKey(OtherCallKey(_card.Name, member)) && !ShowsOnlyCall(_card, member, _read))
+                    && !OtherCallsOutsideTheFight.ContainsKey(OtherCallKey(_card.Name, member)) && !ShowsOnlyCall(_card, member, _read)
+                    // A call that sets up an object the same code made, before it's handed to the game (decision #642: Wuppy's pet's HP set on the creature
+                    // its SummonPet made, before PlayerCmd.AddPet adds it): a change to that object alone, read where the game gets it.
+                    && !IsSetUpCall(flow, i, member))
                 {
                     into.Add(new UnknownStep(instruction.Offset, OtherCallReason + member.DeclaringType + "." + member.Name) { Condition = condition });
                     continue;
@@ -1873,6 +1875,109 @@ public static class ProgramReader
 
         /// <summary>A class of the scene's nodes, by its simple name (NCreature), in the model's assembly: what's shown.</summary>
         private bool IsNodeType(string name) => ProgramReader.IsNodeType(_card.Assembly, name);
+
+        /// <summary>
+        /// A call at <paramref name="at"/> that sets up an object the same code made (decision #642): its receiver is made here (IsMadeHere: a local holding
+        /// a new, a factory's, CreateCard's or CreateCreature's result; or a property of the model's own the code set to one earlier: Wuppy's CombatWuppy),
+        /// nothing between its making and the call hands it to the game (MadeObjectHandedOver), and the method's code changes only that object
+        /// (ChangesOnlyItsReceiver: Creature.SetMaxHpInternal sets its own MaxHp and CurrentHp). What it sets is part of the object as the game gets it,
+        /// read where it's handed over (PlayerCmd.AddPet, a pile's add: steps of their own). An object that came from the game (a parameter, a field, a game
+        /// query) isn't made here, so a call on it still counts.
+        /// </summary>
+        private bool IsSetUpCall(Flow flow, int at, CodeMember member)
+        {
+            var receiver = flow.ReceiverValue(at, member.ParameterCount);
+            if (MadeObjectKey(flow, at, receiver) is not var (key, madeAt)) return false;
+            return !MadeObjectHandedOver(flow, key, madeAt, at) && ChangesOnlyItsReceiver(member, depth: 0);
+        }
+
+        /// <summary>
+        /// The object a value names, where the code made it: a local (its name and the offset it was stored at) holding a value made here, or a property of
+        /// the model's own whose last store before <paramref name="at"/> was one (its name and that store's offset). Null for anything else.
+        /// </summary>
+        private static (string Key, int MadeAt)? MadeObjectKey(Flow flow, int at, ProgramValue? value)
+        {
+            if (value is StoredValue kept) return IsMadeHere(kept.Value) ? ("local " + kept.Name + "@" + kept.Offset, kept.Offset) : null;
+            if (value is not QueryValue { IsProperty: true, Of: NamedValue { Name: "this" }, Name: var property }) return null;
+            for (var j = at - 1; j >= 0; j--)
+            {
+                if (flow.Ops[j] is not { IsCall: true, Member: { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } setter } || setter.Name != "set_" + property
+                    || flow.ReceiverValue(j, arguments: 1) is not NamedValue { Name: "this" }) continue;
+                return IsMadeHere(flow.ArgumentValues(j, setter)[0]) ? ("own " + property, flow.Ops[j].Offset) : null;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The commands that act on the creature they're given without putting it anywhere, reviewed from their code: PowerCmd.Apply lands a power on
+        /// it (Creature.ApplyPowerInternal; its listeners are the fight's, the creature isn't among them until it's added). Any other call given the
+        /// object hands it over.
+        /// </summary>
+        private static readonly HashSet<string> ActOnWhatTheyreGiven = new(StringComparer.Ordinal) { "PowerCmd.Apply" };
+
+        /// <summary>
+        /// The object made at <paramref name="madeAt"/> is given to the game before the call at <paramref name="at"/>: passed to a call (other than a
+        /// getter, a set-up call of the same kind, or one of ActOnWhatTheyreGiven), or stored on another object, between its making and the call; or the
+        /// call is in a loop that goes back past it and such a handing comes anywhere after the making (a later round would set it up handed).
+        /// </summary>
+        private static bool MadeObjectHandedOver(Flow flow, string key, int madeAt, int at)
+        {
+            var callOffset = flow.Ops[at].Offset;
+            var loopsBack = flow.Ops.Skip(at + 1).Any(instruction => instruction.IsBranch && instruction.Targets.Any(target => target <= callOffset && target > madeAt));
+            for (var j = 0; j < flow.Ops.Count; j++)
+            {
+                var instruction = flow.Ops[j];
+                if (instruction.Offset <= madeAt || j == at || (!loopsBack && j > at)) continue;
+                if (!instruction.IsCall || instruction.Member is not { Kind: CodeMemberKind.Method } called || called.Name.StartsWith("get_", StringComparison.Ordinal)) continue;
+                if (instruction.OpCode == System.Reflection.Emit.OpCodes.Newobj) continue;
+                // Its own property set to it again (the store that made it its own's) hands nothing over.
+                if (called.HasThis && called.Name.StartsWith("set_", StringComparison.Ordinal) && flow.ReceiverValue(j, arguments: 1) is NamedValue { Name: "this" }) continue;
+                if (called.ParameterCount == 0) continue;
+                if (ActOnWhatTheyreGiven.Contains(called.DeclaringType + "." + called.Name)) continue;
+                if (flow.ArgumentValues(j, called).Any(argument => MadeObjectKey(flow, j, argument) is var (passed, _) && passed == key)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// A method of the game's whose code changes only the object it's called on, read from its code: it stores only fields of its own class (or a base),
+        /// no static, and calls only getters, its own class's methods that do the same (its private setters: Creature.set_CurrentHp), the runtime's
+        /// (Math.Min, an exception, its own event's Invoke, whose handlers are what subscribed to an object nobody else has yet). Unread: false.
+        /// </summary>
+        private bool ChangesOnlyItsReceiver(CodeMember member, int depth)
+        {
+            if (depth > 3 || !member.HasThis) return false;
+            // The game's class, in the model's assembly (or its base class's, for a model of another assembly's).
+            Type? type = null;
+            for (var model = _card; model != null && type == null; model = model.BaseType) type = model.Assembly.GetType(member.Namespace + "." + member.DeclaringType);
+            if (type == null) return false;
+            const BindingFlags declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            var method = type.GetMethods(declared).FirstOrDefault(candidate => candidate.Name == member.Name && candidate.GetParameters().Length == member.ParameterCount && !candidate.IsAbstract);
+            if (method == null || method.IsVirtual && !method.IsFinal && !type.IsSealed) return false;
+            Flow flow;
+            try { flow = Flow.Of(_read(BodyOf(method)), method, lambdaOf: null, helperOf: null, varKeyOf: null); }
+            catch { return false; }
+            bool Own(string declaring)
+            {
+                for (var owner = type; owner != null; owner = owner.BaseType) if (owner.Name == declaring) return true;
+                return false;
+            }
+            bool OnItself(int at, int arguments) => flow.ReceiverValue(at, arguments) is NamedValue { Name: "this" };
+            for (var at = 0; at < flow.Ops.Count; at++)
+            {
+                var instruction = flow.Ops[at];
+                if (instruction.OpCode == System.Reflection.Emit.OpCodes.Stsfld) return false;
+                if (instruction.OpCode == System.Reflection.Emit.OpCodes.Stfld && (instruction.Member is not { } field || !Own(field.DeclaringType) || !OnItself(at, arguments: 1))) return false;
+                if (!instruction.IsCall || instruction.Member is not { } called) continue;
+                if (called.Name.StartsWith("get_", StringComparison.Ordinal)) continue;
+                // The runtime's: a static one (Math.Min), a constructor (an exception), or one on a field of its own (its event's Invoke).
+                if (called.Namespace.StartsWith("System", StringComparison.Ordinal)
+                    && (!called.HasThis || instruction.OpCode == System.Reflection.Emit.OpCodes.Newobj || flow.ReceiverValue(at, called.ParameterCount) is QueryValue { Of: NamedValue { Name: "this" } })) continue;
+                if (Own(called.DeclaringType) && called.HasThis && OnItself(at, called.ParameterCount) && ChangesOnlyItsReceiver(called, depth + 1)) continue;
+                return false;
+            }
+            return true;
+        }
 
         /// <summary>The model read is a power or a relic (its own values are state its hooks keep; a card's are its play's numbers, read apart).</summary>
         private bool IsPowerOrRelic
