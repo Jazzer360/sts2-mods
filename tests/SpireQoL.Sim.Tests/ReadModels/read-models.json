@@ -36170,6 +36170,133 @@
     "HelpsOwner": false
   },
   {
+    "Name": "MiniatureCannon",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "ModifyDamageAdditive",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "MiniatureCannon.ModifyDamageAdditive:0006",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PoweredAttack"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "MiniatureCannon.ModifyDamageAdditive:0010",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "FromCard"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "MiniatureCannon.ModifyDamageAdditive:001F",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardUpgraded",
+                    "Of": "Source"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "MiniatureCannon.ModifyDamageAdditive:0034",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "DealerIsOwner"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "MiniatureCannon.ModifyDamageAdditive:0043",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardIsOwners"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "MiniatureCannon.ModifyDamageAdditive:0034",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "DealerIsOwner"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "MiniatureCannon.ModifyDamageAdditive:0043",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardIsOwners"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookVar",
+                "Key": "ExtraDamage",
+                "Canonical": 3
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "MinionPower",
     "Kind": "Power",
     "Hooks": [
@@ -41318,6 +41445,1699 @@
             "ForecastIgnores": true
           }
         ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "OneForAllPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "ModifyDamageAdditive",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "OneForAllPower.ModifyDamageAdditive:0006",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PoweredAttack"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "OneForAllPower.ModifyDamageAdditive:0010",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "FromCard"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "OneForAllPower.ModifyDamageAdditive:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardIsOwners"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Or",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "FromPlay"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CardCostsX",
+                        "Of": "Source"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "FromPlay"
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CardCostsX"
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Or",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "FromPlay"
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardCostsX",
+                                "Of": "Source"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "FromPlay"
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardCostsX"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:005F",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "FromPlay"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:0068",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "PlayIsAutoPlay"
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "OneForAllPower.ModifyDamageAdditive:0079",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PlayEnergySpent"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "Or",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "FromPlay"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardCostsX",
+                                  "Of": "Source"
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "FromPlay"
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardCostsX"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "OneForAllPower.ModifyDamageAdditive:005F",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "FromPlay"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:0068",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "PlayIsAutoPlay"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "OneForAllPower.ModifyDamageAdditive:0099",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CardEnergy"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "Or",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "FromPlay"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardCostsX",
+                                    "Of": "Source"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "FromPlay"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardCostsX"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:005F",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "FromPlay"
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:0079",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PlayEnergySpent"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:0088",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "PlayIsAutoPlay"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "OneForAllPower.ModifyDamageAdditive:0099",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "NotEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CardEnergy"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "Or",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "Or",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "Or",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "FromPlay"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardCostsX",
+                                    "Of": "Source"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "FromPlay"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardCostsX"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:005F",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "FromPlay"
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "OneForAllPower.ModifyDamageAdditive:00B2",
+                        "Test": {
+                          "$kind": "HookUnknown",
+                          "Why": "OneForAllPower asks the cost of a damage\u0027s card outside a play, which isn\u0027t followed"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                                "Test": {
+                                  "$kind": "HookMath",
+                                  "Operation": "Or",
+                                  "Left": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookNot",
+                                      "Inner": {
+                                        "$kind": "HookTest",
+                                        "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "FromPlay"
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookTest",
+                                      "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "CardCostsX",
+                                        "Of": "Source"
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookMath",
+                                    "Operation": "And",
+                                    "Left": {
+                                      "$kind": "HookTest",
+                                      "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "FromPlay"
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookTest",
+                                      "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "CardCostsX"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0079",
+                                "Test": {
+                                  "$kind": "HookMath",
+                                  "Operation": "NotEqual",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayEnergySpent"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:0088",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PlayIsAutoPlay"
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:00A3",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "FromPlay"
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "OneForAllPower.ModifyDamageAdditive:00B2",
+                        "Test": {
+                          "$kind": "HookUnknown",
+                          "Why": "OneForAllPower asks the cost of a damage\u0027s card outside a play, which isn\u0027t followed"
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookNot",
+                                    "Inner": {
+                                      "$kind": "HookTest",
+                                      "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "FromPlay"
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardCostsX",
+                                      "Of": "Source"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "FromPlay"
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardCostsX"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:0068",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PlayIsAutoPlay"
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:0099",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "NotEqual",
+                              "Left": {
+                                "$kind": "HookFactValue",
+                                "Fact": "CardEnergy"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:00A3",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "FromPlay"
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:00B2",
+                      "Test": {
+                        "$kind": "HookUnknown",
+                        "Why": "OneForAllPower asks the cost of a damage\u0027s card outside a play, which isn\u0027t followed"
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "Or",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "FromPlay"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardCostsX",
+                                    "Of": "Source"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "FromPlay"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardCostsX"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:0079",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "NotEqual",
+                              "Left": {
+                                "$kind": "HookFactValue",
+                                "Fact": "PlayEnergySpent"
+                              },
+                              "Right": {
+                                "$kind": "HookConstant",
+                                "Value": 0
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:0099",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CardEnergy"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "OneForAllPower.ModifyDamageAdditive:00A3",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "FromPlay"
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "OneForAllPower.ModifyDamageAdditive:00B2",
+                    "Test": {
+                      "$kind": "HookUnknown",
+                      "Why": "OneForAllPower asks the cost of a damage\u0027s card outside a play, which isn\u0027t followed"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookMath",
+                "Operation": "Or",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "Or",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "Or",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "Or",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "Or",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                                    "Test": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Or",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "And",
+                                        "Left": {
+                                          "$kind": "HookNot",
+                                          "Inner": {
+                                            "$kind": "HookTest",
+                                            "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                            "Test": {
+                                              "$kind": "HookFactValue",
+                                              "Fact": "FromPlay"
+                                            }
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookTest",
+                                          "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "CardCostsX",
+                                            "Of": "Source"
+                                          }
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookMath",
+                                        "Operation": "And",
+                                        "Left": {
+                                          "$kind": "HookTest",
+                                          "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "FromPlay"
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookTest",
+                                          "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "CardCostsX"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0079",
+                                    "Test": {
+                                      "$kind": "HookMath",
+                                      "Operation": "NotEqual",
+                                      "Left": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "PlayEnergySpent"
+                                      },
+                                      "Right": {
+                                        "$kind": "HookConstant",
+                                        "Value": 0
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0088",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayIsAutoPlay"
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:00A3",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "FromPlay"
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                                    "Test": {
+                                      "$kind": "HookMath",
+                                      "Operation": "Or",
+                                      "Left": {
+                                        "$kind": "HookMath",
+                                        "Operation": "And",
+                                        "Left": {
+                                          "$kind": "HookNot",
+                                          "Inner": {
+                                            "$kind": "HookTest",
+                                            "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                            "Test": {
+                                              "$kind": "HookFactValue",
+                                              "Fact": "FromPlay"
+                                            }
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookTest",
+                                          "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "CardCostsX",
+                                            "Of": "Source"
+                                          }
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookMath",
+                                        "Operation": "And",
+                                        "Left": {
+                                          "$kind": "HookTest",
+                                          "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "FromPlay"
+                                          }
+                                        },
+                                        "Right": {
+                                          "$kind": "HookTest",
+                                          "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "CardCostsX"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0068",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "PlayIsAutoPlay"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0099",
+                                  "Test": {
+                                    "$kind": "HookMath",
+                                    "Operation": "NotEqual",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardEnergy"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:00A3",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "FromPlay"
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookMath",
+                            "Operation": "And",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                                  "Test": {
+                                    "$kind": "HookMath",
+                                    "Operation": "Or",
+                                    "Left": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookNot",
+                                        "Inner": {
+                                          "$kind": "HookTest",
+                                          "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                          "Test": {
+                                            "$kind": "HookFactValue",
+                                            "Fact": "FromPlay"
+                                          }
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookTest",
+                                        "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardCostsX",
+                                          "Of": "Source"
+                                        }
+                                      }
+                                    },
+                                    "Right": {
+                                      "$kind": "HookMath",
+                                      "Operation": "And",
+                                      "Left": {
+                                        "$kind": "HookTest",
+                                        "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "FromPlay"
+                                        }
+                                      },
+                                      "Right": {
+                                        "$kind": "HookTest",
+                                        "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                        "Test": {
+                                          "$kind": "HookFactValue",
+                                          "Fact": "CardCostsX"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0079",
+                                  "Test": {
+                                    "$kind": "HookMath",
+                                    "Operation": "NotEqual",
+                                    "Left": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "PlayEnergySpent"
+                                    },
+                                    "Right": {
+                                      "$kind": "HookConstant",
+                                      "Value": 0
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0099",
+                                "Test": {
+                                  "$kind": "HookMath",
+                                  "Operation": "NotEqual",
+                                  "Left": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardEnergy"
+                                  },
+                                  "Right": {
+                                    "$kind": "HookConstant",
+                                    "Value": 0
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:00A3",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "FromPlay"
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookNot",
+                                    "Inner": {
+                                      "$kind": "HookTest",
+                                      "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "FromPlay"
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardCostsX",
+                                      "Of": "Source"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "FromPlay"
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardCostsX"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:005F",
+                              "Test": {
+                                "$kind": "HookFactValue",
+                                "Fact": "FromPlay"
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:00B2",
+                            "Test": {
+                              "$kind": "HookUnknown",
+                              "Why": "OneForAllPower asks the cost of a damage\u0027s card outside a play, which isn\u0027t followed"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookMath",
+                          "Operation": "And",
+                          "Left": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "Or",
+                                "Left": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookNot",
+                                    "Inner": {
+                                      "$kind": "HookTest",
+                                      "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                      "Test": {
+                                        "$kind": "HookFactValue",
+                                        "Fact": "FromPlay"
+                                      }
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardCostsX",
+                                      "Of": "Source"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookMath",
+                                  "Operation": "And",
+                                  "Left": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "FromPlay"
+                                    }
+                                  },
+                                  "Right": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "CardCostsX"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookNot",
+                            "Inner": {
+                              "$kind": "HookTest",
+                              "At": "OneForAllPower.ModifyDamageAdditive:0079",
+                              "Test": {
+                                "$kind": "HookMath",
+                                "Operation": "NotEqual",
+                                "Left": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "PlayEnergySpent"
+                                },
+                                "Right": {
+                                  "$kind": "HookConstant",
+                                  "Value": 0
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:0088",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PlayIsAutoPlay"
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:00B2",
+                          "Test": {
+                            "$kind": "HookUnknown",
+                            "Why": "OneForAllPower asks the cost of a damage\u0027s card outside a play, which isn\u0027t followed"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookMath",
+                        "Operation": "And",
+                        "Left": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                            "Test": {
+                              "$kind": "HookMath",
+                              "Operation": "Or",
+                              "Left": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookNot",
+                                  "Inner": {
+                                    "$kind": "HookTest",
+                                    "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                    "Test": {
+                                      "$kind": "HookFactValue",
+                                      "Fact": "FromPlay"
+                                    }
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardCostsX",
+                                    "Of": "Source"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookMath",
+                                "Operation": "And",
+                                "Left": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "FromPlay"
+                                  }
+                                },
+                                "Right": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "CardCostsX"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Right": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:0068",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "PlayIsAutoPlay"
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:0099",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CardEnergy"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "OneForAllPower.ModifyDamageAdditive:00B2",
+                        "Test": {
+                          "$kind": "HookUnknown",
+                          "Why": "OneForAllPower asks the cost of a damage\u0027s card outside a play, which isn\u0027t followed"
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:0055",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "Or",
+                            "Left": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookNot",
+                                "Inner": {
+                                  "$kind": "HookTest",
+                                  "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                  "Test": {
+                                    "$kind": "HookFactValue",
+                                    "Fact": "FromPlay"
+                                  }
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0042:value",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardCostsX",
+                                  "Of": "Source"
+                                }
+                              }
+                            },
+                            "Right": {
+                              "$kind": "HookMath",
+                              "Operation": "And",
+                              "Left": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0034",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "FromPlay"
+                                }
+                              },
+                              "Right": {
+                                "$kind": "HookTest",
+                                "At": "OneForAllPower.ModifyDamageAdditive:0050:value",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CardCostsX"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "OneForAllPower.ModifyDamageAdditive:0079",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookFactValue",
+                              "Fact": "PlayEnergySpent"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "OneForAllPower.ModifyDamageAdditive:0099",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CardEnergy"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookTest",
+                      "At": "OneForAllPower.ModifyDamageAdditive:00B2",
+                      "Test": {
+                        "$kind": "HookUnknown",
+                        "Why": "OneForAllPower asks the cost of a damage\u0027s card outside a play, which isn\u0027t followed"
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookFactValue",
+                "Fact": "Amount"
+              }
+            }
+          ]
+        }
       }
     ],
     "HelpsOwner": false
@@ -68890,6 +70710,163 @@
             }
           }
         ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "UndyingSigil",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "ModifyDamageMultiplicative",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UndyingSigil.ModifyDamageMultiplicative:0002",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureThere",
+                    "Creature": {
+                      "Who": "Dealer",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UndyingSigil.ModifyDamageMultiplicative:0010",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PoweredAttack"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UndyingSigil.ModifyDamageMultiplicative:0024",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TargetIsOwner"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UndyingSigil.ModifyDamageMultiplicative:0039",
+                  "Test": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookFactValue",
+                      "Fact": "DealerIsOwner"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "UndyingSigil.ModifyDamageMultiplicative:004F",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "LessOrEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreatureHp",
+                      "Creature": {
+                        "Who": "Dealer",
+                        "PetOwner": false
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CreaturePowerAmount",
+                      "Of": "DoomPower",
+                      "Creature": {
+                        "Who": "Dealer",
+                        "PetOwner": false
+                      }
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "UndyingSigil.ModifyDamageMultiplicative:004F",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreatureHp",
+                    "Creature": {
+                      "Who": "Dealer",
+                      "PetOwner": false
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CreaturePowerAmount",
+                    "Of": "DoomPower",
+                    "Creature": {
+                      "Who": "Dealer",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookVar",
+                "Key": "DamageDecrease",
+                "Canonical": 0.5
+              }
+            }
+          ]
+        }
       }
     ],
     "HelpsOwner": false

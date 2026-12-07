@@ -1175,8 +1175,10 @@ public static partial class SimAdapter
         var players = new List<int>();
         if (items != null && ProgramEvaluator.Items(items, play.Board, play.Program) is { } creatures)
         {
-            foreach (var creature in creatures.OfType<Creature>())
+            // Creatures (GetTeammatesOf), or players (CombatState.Players: each one's creature).
+            foreach (var item in creatures)
             {
+                if ((item as Creature ?? (item as Player)?.Creature) is not { } creature) continue;
                 if (ReferenceEquals(creature, play.Me.Creature)) players.Add(Who.You);
                 else if (mates.FindIndex(mate => ReferenceEquals(mate.Creature, creature)) is var teammateIndex and >= 0) players.Add(Who.Teammate(teammateIndex));
             }

@@ -4627,7 +4627,8 @@ public static class HookReader
                 case QueryValue { Name: "IsLastInSeries", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } } when IsPlayHook(_hook):
                     return new HookFactValue(HookFact.PlayIsLast);
                 // The play is an auto-play (cardPlay.IsAutoPlay: Brilliant Scarf's, Void Form's).
-                case QueryValue { Name: "IsAutoPlay", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } } when IsPlayHook(_hook):
+                // A damage's play too (One for All's cardPlay.IsAutoPlay, decision #653), on a way where it's there (DamageCtx.Play).
+                case QueryValue { Name: "IsAutoPlay", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } } when IsPlayHook(_hook) || DamageHooks.Contains(_hook):
                     return new HookFactValue(HookFact.PlayIsAutoPlay);
                 // The play tested as there (cardPlay != null: Void Form's): a play hook is always given one.
                 case NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } when IsPlayHook(_hook):
@@ -4639,8 +4640,11 @@ public static class HookReader
                 case QueryValue { Name: "IsUpgradable", Of: { } upgradableOf } when IsPlayCard(upgradableOf):
                     return new HookFactValue(HookFact.CardUpgradable);
                 // The card played costs X energy, or its star cost is X (Chemical X's cardPlay.Card.EnergyCost.CostsX, cardPlay.Card.HasStarCostX: decision #489).
-                case QueryValue { Name: "CostsX", Of: QueryValue { Name: "EnergyCost", Of: { } costsXOf } } when IsPlayCard(Unstored(costsXOf)):
-                    return new HookFactValue(HookFact.CardCostsX);
+                case QueryValue { Name: "CostsX", Of: QueryValue { Name: "EnergyCost", Of: { } costsXOf } } when CardNamed(costsXOf) is { } costsX:
+                    return new HookFactValue(HookFact.CardCostsX) { Of = CardOf(costsX) };
+                // The card played is upgraded, or the damage's or block's card (Miniature Cannon's cardSource.IsUpgraded, decision #653).
+                case QueryValue { Name: "IsUpgraded", Of: { } upgradedOf } when CardNamed(upgradedOf) is { } upgraded:
+                    return new HookFactValue(HookFact.CardUpgraded) { Of = CardOf(upgraded) };
                 case QueryValue { Name: "HasStarCostX", Of: { } starXOf } when IsPlayCard(Unstored(starXOf)):
                     return new HookFactValue(HookFact.CardStarCostX);
                 // The card played's affliction is a class (Galvanic's cardPlay.Card.Affliction is Galvanized), or the costed card's (Tangled's card.Affliction is
@@ -4708,6 +4712,15 @@ public static class HookReader
                 // The orb a hook is given is of a class (orb is LightningOrb).
                 case QueryValue { Name: "is", Of: { } orbOf, Type: var orbClass } when IsHookOrb(orbOf):
                     return OrbKindOf(orbClass) is { } orbKind ? new HookFactValue(HookFact.OrbIs) { Of = orbKind.ToString() } : throw new Gap(ReaderCapability.Orbs, $"gap: tests the orb is {orbClass}");
+                // The energy the card played spent, or its energy's value, tested as true or false (One for All's cardPlay.Resources.EnergySpent != 0 and
+                // EnergyValue != 0, decision #653).
+                case QueryValue { Name: "EnergySpent" or "EnergyValue" } spent when Value(spent) is HookFactValue { Fact: HookFact.PlayEnergySpent or HookFact.CardEnergy } spentValue:
+                    return new HookMath(HookOperation.NotEqual, spentValue, new HookConstant(0m));
+                // The cost of a damage's card as it stands (One for All's cardSource.EnergyCost.GetWithModifiers(CostModifiers.All), on its way where the
+                // damage has no play: the game's card previews). A simulation's attacks are its plays' (HitDamage: the card in play's), so a damage's card
+                // with no play is one it doesn't follow: unknown there (decision #653).
+                case QueryValue { Name: "GetWithModifiers", Of: QueryValue { Name: "EnergyCost", Of: { } costedOf } } when IsSourceCard(Unstored(costedOf)) && DamageHooks.Contains(_hook):
+                    return new HookUnknown($"{_type.Name} asks the cost of a damage's card outside a play, which isn't followed");
                 default:
                     throw new Gap(ReaderCapabilities.OfValue(test), $"gap: tests {test}");
             }
@@ -5416,6 +5429,11 @@ public static class HookReader
                 case QueryValue { Name: "EnergyValue", Of: { } given } when Unstored(given) is ParameterValue { Name: "resources" } or NamedValue { Name: "resources" }
                     && _hook == nameof(HookName.ModifyCardPlayResultLocation):
                     return new HookFactValue(HookFact.CardEnergy);
+                // The energy the card played spent (cardPlay.Resources.EnergySpent: One for All's, decision #653), each play of its card play the same;
+                // none for an auto-play. A damage's play too, on a way where it's there.
+                case QueryValue { Name: "EnergySpent", Of: { } spentOf } when Unstored(spentOf) is QueryValue { Name: "Resources", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } }
+                    && (IsPlayHook(_hook) || DamageHooks.Contains(_hook)):
+                    return new HookFactValue(HookFact.PlayEnergySpent);
                 // The stars the card played spent (cardPlay.Resources.StarsSpent: Black Hole's), each play of its card play the same.
                 case QueryValue { Name: "StarsSpent", Of: { } starsOf } when Unstored(starsOf) is QueryValue { Name: "Resources", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } } && IsPlayHook(_hook):
                     return new HookFactValue(HookFact.PlayStars);
@@ -5526,6 +5544,9 @@ public static class HookReader
             // A power's amount on a creature the code names (X.GetPower<T>().Amount: a called power's base.Amount, Cruelty's).
             if (value is QueryValue { Name: "Amount", Of: { } amountOf } && Getter(amountOf) is { Relic: false } amountGetter)
                 return CreatureFact(HookFact.CreaturePowerAmount, amountGetter.Holder) with { Of = amountGetter.Model };
+            // The same asked of the creature (dealer.GetPowerAmount<DoomPower>(): Undying Sigil's, decision #653), 0 where it has none.
+            if (value is QueryValue { Name: "GetPowerAmount", GenericArguments: [var amountPower], Arguments.Count: 0, Of: { } holderOf } && CreatureOf(holderOf) is { } amountHolder)
+                return CreatureFact(HookFact.CreaturePowerAmount, amountHolder) with { Of = PowerClass(amountPower) };
             // A nullable's value or its default ((x?.y?.Z).GetValueOrDefault(): Insatiable Dominion's turn number): each way's value, 0 where it's null.
             if (value is QueryValue { Name: "GetValueOrDefault", Arguments.Count: 0, Of: { } nullable }) return Value(OrDefault(Unstored(nullable)));
             // A value of several ways (a local set on each branch: Vulnerable's num after Paper Phrog, then Cruelty): the first way that holds.

@@ -3859,8 +3859,11 @@ public sealed class ReadModel : SimModel
             case HookFact.HitCardPlaySerial:
                 return (in HookArgs args) => args.Hit?.Card is { } card && args.State.CurrentPlay is { } play && ReferenceEquals(play.Card, card) ? play.Serial : 0;
             case HookFact.BlockModified: return (in HookArgs args) => args.BlockModified;
-            // A card's block, its enchantment and its enchantment's block: the card played's, or the damage's or block's card's (Of "Source").
-            case HookFact.CardGainsBlock or HookFact.CardEnchanted or HookFact.EnchantmentGainsBlock:
+            // The energy the card played spent: an auto-play pays nothing (CardCmd.AutoPlay's EnergySpent = 0); a play from the hand its cost as it's played.
+            case HookFact.PlayEnergySpent: return (in HookArgs args) => args.Play is { AutoPlay: false } play ? play.Card.Energy : 0;
+            // A card's block, its enchantment, its enchantment's block, whether it's upgraded and whether it costs X: the card played's, or the damage's or
+            // block's card's (Of "Source"). Upgraded as the plays before left it: once upgraded, a card is its upgraded copy (decision #218).
+            case HookFact.CardGainsBlock or HookFact.CardEnchanted or HookFact.EnchantmentGainsBlock or HookFact.CardUpgraded or HookFact.CardCostsX:
             {
                 var source = named == "Source";
                 var asked = fact.Fact;
@@ -3871,13 +3874,14 @@ public sealed class ReadModel : SimModel
                     {
                         HookFact.CardGainsBlock => card?.GainsBlock,
                         HookFact.CardEnchanted => card?.Enchanted,
+                        HookFact.CardUpgraded => card?.Upgraded,
+                        HookFact.CardCostsX => card?.CostsX,
                         _ => card?.EnchantmentGainsBlock,
                     }) == true ? 1m : 0m;
                 };
             }
             // As the plays before left it: once upgraded, the card in play is its upgraded copy (decision #218).
             case HookFact.CardUpgradable: return (in HookArgs args) => args.Play?.Card.Upgradable == true ? 1m : 0m;
-            case HookFact.CardCostsX: return (in HookArgs args) => args.Play?.Card.CostsX == true ? 1m : 0m;
             case HookFact.CardStarCostX: return (in HookArgs args) => args.Play?.Card.StarCostX == true ? 1m : 0m;
             case HookFact.HpLostSoFar: return (in HookArgs args) => args.HpLost;
             // PowerCmd.Apply's scaling for the players (decision #234): the amount it's given, the players, the fight's scaling.

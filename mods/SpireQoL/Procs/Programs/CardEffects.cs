@@ -100,9 +100,13 @@ public static class CardEffects
             .Where(found => !IsDraw(found.Command) || found.Command.Arguments.Contains("Owner") || ForEachOfYourSide(found))
             .Select(found => new DrawForYou(found.Command, found.Condition, found.Loops.Where(loop => !OverYourSide(loop)).ToList())).ToList();
 
-    /// <summary>The loop goes over each creature on your side (a foreach over CombatState.GetTeammatesOf: you and your teammates).</summary>
+    /// <summary>
+    /// The loop goes over each creature on your side (a foreach over CombatState.GetTeammatesOf: you and your teammates), or each player of the fight
+    /// (CombatState.Players, every one on your side: One for All's, decision #653).
+    /// </summary>
     public static bool OverYourSide(LoopStep loop) =>
-        loop.Over.StartsWith("each of", StringComparison.Ordinal) && loop.Items?.Parts().Any(part => part is QueryValue { Name: "GetTeammatesOf" }) == true;
+        loop.Over.StartsWith("each of", StringComparison.Ordinal)
+        && loop.Items?.Parts().Any(part => part is QueryValue { Name: "GetTeammatesOf" } or QueryValue { Name: "Players", Of: QueryValue { Name: "CombatState" } }) == true;
 
     /// <summary>The command acts on each player of a loop over your side (its argument is the loop's item: each.Player).</summary>
     private static bool ForEachOfYourSide(Found found) =>

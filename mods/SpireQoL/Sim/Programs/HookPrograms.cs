@@ -692,7 +692,10 @@ public enum HookFact
     /// applier (its Data); in AfterRemoved, the applier the copy that came off had.
     /// </summary>
     CopyWithApplier,
-    /// <summary>The card played costs X energy (cardPlay.Card.EnergyCost.CostsX: Chemical X's BeforeCardPlayed).</summary>
+    /// <summary>
+    /// The card played costs X energy (cardPlay.Card.EnergyCost.CostsX: Chemical X's BeforeCardPlayed); with Of "Source", the card a damage or block
+    /// comes from (One for All's cardSource.EnergyCost.CostsX, decision #653).
+    /// </summary>
     CardCostsX,
     /// <summary>The card played's star cost is X (cardPlay.Card.HasStarCostX: Chemical X's BeforeCardPlayed).</summary>
     CardStarCostX,
@@ -738,6 +741,17 @@ public enum HookFact
     /// Read where the simulator starts that turn (the players' next turn in a projection: SimState.PowersAsTurnStarted); anywhere else unknown.
     /// </summary>
     AmountOnTurnStart,
+    /// <summary>
+    /// The card played is upgraded (card.IsUpgraded: SimCard.Upgraded, as the plays before left it: an upgrade in the simulation gives its upgraded copy);
+    /// with Of "Source", the card a damage or block comes from (Miniature Cannon's cardSource.IsUpgraded, decision #653).
+    /// </summary>
+    CardUpgraded,
+    /// <summary>
+    /// The energy the card played spent (cardPlay.Resources.EnergySpent, decision #653: One for All's): what PlayCardAction's SpendResources took, the
+    /// card's cost as it's played (SimCard.Energy, an X cost's X), the same on each play of its card play; none for an auto-play, which pays nothing
+    /// (CardCmd.AutoPlay's EnergySpent = 0).
+    /// </summary>
+    PlayEnergySpent,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>

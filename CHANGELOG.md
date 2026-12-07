@@ -28,6 +28,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: an enemy's Poison stacks after a play are checked as well as the damage its next tick deals, which can't show a wrong number of stacks on an Intangible enemy (each tick capped at 1).
 
 #### Fixed
+- Predictions: with Undying Sigil, a play that brings an enemy to its Doom (its HP down to its Doom, or Doom up to its HP) halves its attack on you that turn, where the attack counted in full; One for All's power is followed after the card is played, and its bonus asks the energy the play spent.
 - Map Reminders: Lord's Parasol's shop row on the game's main branch is read from its purchases, where it was a gap; a change a relic's or a power's code makes to another of the game's objects outside a command is no longer passed over in Run Reminders' readings.
 - Event Reminders check: Neow's Bones' offer of its relic rewards and Wuppy's pet set-up are read from their code, so their options are no longer logged with a gap there.
 - Run Reminders' readings: a relic's or a power's code setting up an object it has just made, before handing it to the game (Wuppy's pet's HP, Lasting Candy's extra card reward marked as its own), is read as that object's set-up rather than a gap, from the code of the method it calls; a call on an object the game gave still counts.

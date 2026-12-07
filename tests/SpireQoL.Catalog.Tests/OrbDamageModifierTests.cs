@@ -24,7 +24,7 @@ public class OrbDamageModifierTests
     /// <summary>
     /// Terms the hook reader can't read even in their first way, reviewed from the decompile: each answers nothing for an unpowered damage before what
     /// isn't read. Each must still be a gap with nothing read to it (a stale entry fails), so it's read from its code once the reader can. None today:
-    /// Miniature Cannon's, One for All's and Undying Sigil's are read to their gaps (decision #650).
+    /// Miniature Cannon's, One for All's and Undying Sigil's were read to their gaps (decision #650), and are read whole since decision #653.
     /// </summary>
     private static readonly Dictionary<string, string> Reviewed = new();
 
@@ -49,8 +49,8 @@ public class OrbDamageModifierTests
                 ModelReading reading;
                 try { reading = code.HookReading(type); }
                 catch (Exception exception) { changes.Add($"{branch} {name}: not read ({exception.GetType().Name})"); continue; }
-                // A term the reader stops in after its first way (decision #650: Miniature Cannon, One for All, Undying Sigil) is read to its gap, unknown past
-                // it: a way that reaches the gap may answer anything, so it fails where the hit may take it.
+                // A term the reader stops in after its first way (decision #650; none today) is read to its gap, unknown past it: a way that reaches the gap
+                // may answer anything, so it fails where the hit may take it.
                 if ((reading.Spec.Hooks.FirstOrDefault(each => each.Hook == hook)?.Returns
                         ?? reading.Hooks.FirstOrDefault(each => each.Hook == method)?.ReadToTheGap) is not { } returns)
                 {
@@ -70,32 +70,28 @@ public class OrbDamageModifierTests
     }
 
     /// <summary>
-    /// A term the reader stops in after its first way is read to its gap (decision #650): the ways before it as the code returns them (each of these
-    /// three answers nothing there), then unknown. The hook stays a gap for its class, so the class isn't modelled from its code: its term is still the
-    /// game's own, captured (no prediction changes).
+    /// The three terms decision #650 read only to their gaps are read whole (decision #653), so each class is modelled from its code and its term is no
+    /// longer captured at the play's start: Miniature Cannon's damage's card upgraded (HookFact.CardUpgraded of the source), One for All's damage's card
+    /// costing X and the energy its play spent (HookFact.CardCostsX of the source, PlayEnergySpent), Undying Sigil's dealer's Doom against its HP
+    /// (HookFact.CreaturePowerAmount on the dealer).
     /// </summary>
     [Theory]
-    [InlineData("beta", "MiniatureCannon", "ModifyDamageAdditive", 2, 0)]
-    [InlineData("beta", "OneForAllPower", "ModifyDamageAdditive", 3, 0)]
-    [InlineData("beta", "UndyingSigil", "ModifyDamageMultiplicative", 4, 1)]
-    [InlineData("main", "MiniatureCannon", "ModifyDamageAdditive", 2, 0)]
-    [InlineData("main", "OneForAllPower", "ModifyDamageAdditive", 3, 0)]
-    [InlineData("main", "UndyingSigil", "ModifyDamageMultiplicative", 4, 1)]
-    public void ATermTheReaderStopsInIsReadToItsGap(string branch, string model, string term, int waysBefore, int nothing)
+    [InlineData("beta", "MiniatureCannon", "ModifyDamageAdditive", "CardUpgraded")]
+    [InlineData("beta", "OneForAllPower", "ModifyDamageAdditive", "PlayEnergySpent")]
+    [InlineData("beta", "UndyingSigil", "ModifyDamageMultiplicative", "CreaturePowerAmount")]
+    [InlineData("main", "MiniatureCannon", "ModifyDamageAdditive", "CardUpgraded")]
+    [InlineData("main", "OneForAllPower", "ModifyDamageAdditive", "PlayEnergySpent")]
+    [InlineData("main", "UndyingSigil", "ModifyDamageMultiplicative", "CreaturePowerAmount")]
+    public void TheTermsReadToTheirGapsAreReadWhole(string branch, string model, string term, string fact)
     {
         var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
         if (!File.Exists(path)) return;
         var code = BranchCode.Of(path);
         var reading = code.HookReading(code.Assembly.GetTypes().Single(type => type.Name == model));
-        var hook = reading.Hooks.Single(each => each.Hook == term);
-        Assert.False(hook.Read);
-        Assert.False(reading.Whole);
-        var ways = Assert.IsType<HookWays>(hook.ReadToTheGap).Ways;
-        Assert.Equal(waysBefore + 1, ways.Count);
-        Assert.All(ways.Take(waysBefore), way => Assert.Equal(new HookConstant(nothing), way.Value));
-        Assert.Equal(new HookConstant(1m), ways[^1].When);
-        Assert.IsType<HookUnknown>(ways[^1].Value);
-        Assert.DoesNotContain(code.Specs(), spec => spec.Name == model);
+        Assert.True(reading.Whole, string.Join("; ", reading.Gaps));
+        Assert.True(reading.Hooks.Single(each => each.Hook == term).Read);
+        var spec = Assert.Single(code.Specs(), each => each.Name == model);
+        Assert.Contains(spec.Values(), value => value is HookFactValue { Fact: var asked } && asked.ToString() == fact);
     }
 
     private static bool IsPower(Type type)
