@@ -123,6 +123,14 @@ public sealed class Projection
     /// its forecast ends before it. One that ends at a later roll still gave its first (decision #644).
     /// </summary>
     public bool FirstRollUnknown(int enemyId) => UnknownRolls.Contains(enemyId) && ForecastOf(enemyId) is not { Count: > 0 };
+
+    /// <summary>
+    /// The enemy's turns the Intent Forecast shows (decision #645): the ones the projection rolled from its rules, and nothing else. Where it rolled none
+    /// (its first roll unknown, a stun or a death the projection sees taking that turn, the branches not agreeing, the search stopped at its cap before the
+    /// roll) or read no rules of it, the forecast ends before its first turn: never the game's lambdas as they answer now, which ask the board as it stands
+    /// before your turn's end and the enemy turn change it.
+    /// </summary>
+    public IReadOnlyList<ForecastTurn> Shown(int enemyId) => ForecastOf(enemyId) ?? (IReadOnlyList<ForecastTurn>)Array.Empty<ForecastTurn>();
 }
 
 public static partial class SimEngine

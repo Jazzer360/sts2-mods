@@ -26,9 +26,12 @@ public class IntentRulesTests
         foreach (var monster in monsters)
         {
             MonsterMoveStateMachine machine;
-            try { machine = (MonsterMoveStateMachine)Generate.Invoke(monster.ToMutable(), null)!; }
+            var mutable = (MonsterModel)monster.ToMutable();
+            try { machine = (MonsterMoveStateMachine)Generate.Invoke(mutable, null)!; }
             catch (Exception ex) { unread.Add($"{monster.GetType().Name}: rules not built ({(ex.InnerException ?? ex).Message})"); continue; }
             if (IntentReader.Graph(machine) == null) unread.Add($"{monster.GetType().Name}: rules not read");
+            // With the simulator's conditions (decision #645): the projection rolls from these, and an enemy whose rules it can't read shows no forecast.
+            else if (IntentReader.Graph(machine, mutable) == null) unread.Add($"{monster.GetType().Name}: rules not read with the simulator's conditions");
         }
         Assert.True(unread.Count == 0, "Enemies whose move rules the forecast can't read:\n" + string.Join("\n", unread));
     }

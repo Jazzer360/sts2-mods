@@ -76,8 +76,8 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
 
     /// <summary>
     /// One read of the hovered enemy's forecast: its turns as shown, its moves' game states, and the projection of their hits (decision #304), searched
-    /// on a worker (SimJob): while it's on its way every move is drawn as the game reads it now, and once it's over the key changes and the rows are
-    /// built again with the projected hits.
+    /// on a worker (SimJob): while it's on its way nothing is shown (decision #645: the game's lambdas as they answer now aren't what it rolls), and once
+    /// it's over the key changes and the rows are built with the projection's rolls and hits.
     /// </summary>
     internal sealed class ForecastRead
     {
@@ -97,8 +97,8 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
         public bool CertainOnly { get; init; }
 
         /// <summary>
-        /// The turns shown: the projection's, once its search is over and it rolled this enemy's moves from its rules on the projected state (decision
-        /// #309: a sleeper waking after its last stack), else as the game's lambdas answer now.
+        /// The turns shown: the projection's, once its search is over, rolled from this enemy's rules on the projected state (decision #309: a sleeper
+        /// waking after its last stack); none where it rolled none or there's no projection (decision #645: Projection.Shown).
         /// </summary>
         public List<ForecastTurn> Shown { get; private set; } = new();
 
@@ -110,11 +110,10 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
         {
             Pending = Job is { Ready.IsCompleted: false };
             var projected = Job is { Ready.IsCompletedSuccessfully: true } ? Job.Projected : null;
-            var rolled = projected?.ForecastOf(EnemyId);
-            // A roll the projection couldn't tell whose weights ask the board (decision #411) ends the forecast there: never the game's lambdas as they
-            // answer now, before the moves that change what they read.
-            Shown = rolled is { Count: > 0 } || rolled != null && projected!.UnknownRolls.Contains(EnemyId)
-                ? (CertainOnly ? rolled.TakeWhile(forecastTurn => forecastTurn.Certain).ToList() : rolled) : Turns;
+            // Only the projection's rolls (decision #645): a roll it couldn't make ends the forecast there, and so does no projection yet (its search on its
+            // way, failed, or none to make). Never the game's lambdas as they answer now, before your turn's end and the enemy turn change what they read.
+            var rolled = projected?.Shown(EnemyId) ?? Array.Empty<ForecastTurn>();
+            Shown = CertainOnly ? rolled.TakeWhile(forecastTurn => forecastTurn.Certain).ToList() : rolled.ToList();
             Key = MovesKey + "|" + string.Join("/", Shown.Select((forecastTurn, turn) => string.Join(",", forecastTurn.Moves.Select(move =>
                 move.Move + ":" + (Projected(turn, move.Move) is { } lands ? string.Join(".", lands) : "-")))));
         }
@@ -206,7 +205,8 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
             _key = now.Key;
             if (now.Shown.Count > 0) Build(enemy, now.Shown, now.View, now.Projected);
         }
-        // The projection's rolls can leave nothing certain to show (Show chances off, a sleeper waking into a random pick).
+        // The projection's rolls can leave nothing certain to show (Show chances off, a sleeper waking into a random pick), or nothing at all (decision
+        // #645: its first roll unknown, its search on its way).
         _widget!.HasContent = now.Shown.Count > 0;
         if (now.Shown.Count == 0) return;
         foreach (var (node, powers, block) in _corners)

@@ -626,6 +626,66 @@ public class ProjectionTests
         Assert.False(projection.FirstRollUnknown(enemyId: 0));
     }
 
+    // ------------------------------------------------------------------ what the Intent Forecast shows (decision #645)
+
+    /// <summary>A cycle of BIG (9) and SMALL (3), its rules read, with <paramref name="current"/> on screen whose follow-up is <paramref name="followUp"/>.</summary>
+    private static ProjectedRules Cycle(string current, string followUp)
+    {
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["BIG"] = new MoveNodeMove("BIG", FollowUp: "SMALL"),
+            ["SMALL"] = new MoveNodeMove("SMALL", FollowUp: "BIG"),
+        }, InitialId: "BIG");
+        var moves = new Dictionary<string, ProjectedMove> { ["BIG"] = Attack("BIG", damage: 9), ["SMALL"] = Attack("SMALL", damage: 3) };
+        return new ProjectedRules(graph, current, followUp, Log: new[] { current }, moves);
+    }
+
+    [Fact]
+    public void AStunnedEnemysForecastIsTheMoveItsStunNamesThenItsRules()
+    {
+        // Stunned now: the intent on screen is the game's own (CreatureCmd.Stun's STUNNED move, outside its rules), and its follow-up the move the stun
+        // names (decision #571). Its stunned turn makes nothing; the projection rolls on from the named move, and that's what the forecast shows (decision
+        // #645: Projection.Shown, the projection's rolls alone).
+        var enemy = new SimEnemy { Id = 0, Name = "E0", Hp = 40, Stunned = true, MoveIsStunned = true, Move = Array.Empty<SimAction>() };
+        var projection = SimEngine.Project(Fight(enemy), Array.Empty<IReadOnlyList<ProjectedChoice>>(), new Dictionary<int, ProjectedRules> { [0] = Cycle("STUNNED", followUp: "SMALL") });
+        Assert.Equal("SMALL | BIG | SMALL", Moves(projection));
+        Assert.Equal("SMALL | BIG | SMALL", string.Join(" | ", projection.Shown(enemyId: 0).Select(turn => turn.Moves.Single().Move)));
+        Assert.Equal(new[] { 3 }, projection.Of(turn: 0, enemyId: 0, move: "SMALL")!.Lands);
+    }
+
+    [Fact]
+    public void AFirstRollTheProjectionCantMakeShowsNoTurn()
+    {
+        // Where the projection rolled none of an enemy's turns, its forecast ends before the first (decision #645): the Intent Forecast fell back to the
+        // game's lambdas as they answered when the board was read, before your turn's end and the enemy turn change what they ask, a certainty the game
+        // doesn't keep. A search stopped at its cap before the roll, rules whose roll can't be told, an enemy whose rules weren't read: no turn.
+        var rules = new Dictionary<int, ProjectedRules> { [0] = Cycle("BIG", followUp: "SMALL") };
+        var capped = SimEngine.Project(Fight(new SimEnemy { Id = 0, Name = "E0", Hp = 40, Move = Array.Empty<SimAction>() }), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules,
+            new SimWork { CopyCap = 0 });
+        Assert.NotNull(capped.CapHit);
+        Assert.Empty(capped.ForecastOf(enemyId: 0)!);
+        Assert.Empty(capped.Shown(enemyId: 0));
+
+        // A random pick whose weight couldn't be read (its lambda threw, its code not read): the rules can't say.
+        var unread = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["WAIT"] = new MoveNodeMove("WAIT", FollowUp: "PICK"),
+            ["PICK"] = new MoveNodeRandom("PICK", new[] { new RandomBranch("BIG", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: float.NaN), new RandomBranch("SMALL", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1) }),
+            ["BIG"] = new MoveNodeMove("BIG", FollowUp: "PICK"),
+            ["SMALL"] = new MoveNodeMove("SMALL", FollowUp: "PICK"),
+        }, InitialId: "WAIT");
+        var cantSay = SimEngine.Project(Fight(new SimEnemy { Id = 0, Name = "E0", Hp = 40, Move = Array.Empty<SimAction>() }), Array.Empty<IReadOnlyList<ProjectedChoice>>(),
+            new Dictionary<int, ProjectedRules> { [0] = Cycle("WAIT", followUp: "PICK") with { Graph = unread } });
+        Assert.Empty(cantSay.ForecastOf(enemyId: 0)!);
+        Assert.Empty(cantSay.Shown(enemyId: 0));
+
+        // No rules read: its given turns are projected (their hits), but none is the projection's roll.
+        var given = SimEngine.Project(Fight(Attacker(id: 0, hp: 40, hit: 6)), Turns(new[] { Certain(enemyId: 0, Attack("JAB", damage: 6)) }));
+        Assert.Equal(new[] { 6 }, given.Of(turn: 0, enemyId: 0, move: "JAB")!.Lands);
+        Assert.Null(given.ForecastOf(enemyId: 0));
+        Assert.Empty(given.Shown(enemyId: 0));
+    }
+
     [Fact]
     public void AStackARandomHitTakesOnlyFromAnotherEnemyLeavesASleepersRollCertain()
     {
