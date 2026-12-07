@@ -266,12 +266,12 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         _aliveAtLanding = projected.Ids.Keys.Where(creature => creature.IsAlive).ToList();
         foreach (var (creature, id) in projected.Ids)
         {
-            if (!creature.IsAlive || creature.Monster?.NextMove is not { } move || projected.Projection.Turns.Count == 0 || !projected.Projection.Turns[0].ContainsKey(id)) continue;
+            if (!creature.IsAlive || creature.Monster?.NextMove is not { } move || projected.Projection.Turns.Count == 0) continue;
             var name = creature.Monster.GetType().Name;
             if (move.Intents.Any(intent => intent is MegaCrit.Sts2.Core.MonsterMoves.Intents.HiddenIntent or MegaCrit.Sts2.Core.MonsterMoves.Intents.UnknownIntent)) continue; // nothing shown
             // Stunned in the enemy turn: its move is the stun's (STUNNED), not a roll. Where that is a move of its own in every way the forecast reads
             // (decision #586: Bowlbug Rock's Headbutt your block took whole stunning it into its Dizzy, its code, its follow-up and its intent), the
-            // projection is held to that move; else (a stun's code that's none of its moves) the forecast can't give it.
+            // projection is held to that move; else (a stun's code that's none of its moves) the forecast can't give it, and ends before it (decision #647).
             var moveId = move.Id;
             if (creature.IsStunned)
             {
@@ -282,6 +282,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 }
                 moveId = own;
             }
+            if (!projected.Projection.Turns[0].ContainsKey(id)) continue;
             // Its roll asked what the projection couldn't tell (decision #411): the forecast showed none, so there's nothing to hold the game's to. One
             // whose forecast ends at a later roll gave this one (decision #644): held to it.
             if (projected.Projection.FirstRollUnknown(id))

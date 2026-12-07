@@ -3150,7 +3150,13 @@ public static partial class SimEngine
                 var after = stunnedMove.Run(state, enemy.Id).ToList();
                 if (after.Count != 1 || !ReferenceEquals(after[0], state)) state.Unmodelled ??= $"{enemy.Name}'s stunned move branches, which the enemy turn doesn't follow";
             }
+            StunSpent(state, enemy.Id);
             return false;
+        }
+        if (enemy.Stunned)
+        {
+            StunSpent(state, enemy.Id);
+            enemy = state.Enemy(enemy.Id)!; // its copy, where spending it made one
         }
         if (HitCount(enemy) == 0 && enemy.Move == null) return false;
         // Its move runs (MonsterModel.PerformMove's IsPerformingMove): killed during it, its powers listen to the move's end on beta.
@@ -3356,7 +3362,11 @@ public static partial class SimEngine
                             }
                             break;
                         // CreatureCmd.Stun of itself (Creature.StunInternal: nothing once it's dead): its next move is the stunned move.
-                        case MoveStunAction when state.Enemy(id)!.Alive: Stun(state.MutableEnemy(id)!); break;
+                        // In a projection, a stunned move of its own (decision #647) is what its next turn rolls.
+                        case MoveStunAction moveStunAction when state.Enemy(id)!.Alive:
+                            Stun(state.MutableEnemy(id)!);
+                            if (state.Forecasting && moveStunAction.StunnedAs is { } stunnedAs) state.MutableEnemy(id)!.StunnedMove = new SimStunnedMove(stunnedAs, NoStunnedCode, stunnedAs);
+                            break;
                         // CreatureCmd.Add of a creature its code names (decision #376): it joins now, after the turn's list of who acts.
                         // One with an HP among several (Two-Tailed Rat's rat, Ovicopter's eggs) joins with its HP a roll (decision #593).
                         case MoveSpawnAction moveSpawnAction: MoveSpawn(state, enemy, moveSpawnAction.Spawn, moveSpawnAction.AfterJoin); break;

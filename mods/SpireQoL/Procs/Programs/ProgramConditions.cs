@@ -195,6 +195,12 @@ public sealed record ArithmeticValue(string Op, ProgramValue Left, ProgramValue 
 /// <summary>A lambda (a predicate given to Any, All, Where, Count...): its parameter and what it returns, as a condition.</summary>
 public sealed record LambdaValue(string Parameter, ProgramCondition Body) : ProgramValue
 {
+    /// <summary>
+    /// The method a delegate the code makes points to (its ldftn: a compiled lambda's, or one of the model's own methods passed as a method group:
+    /// Bowlbug Rock's DizzyMove given to CreatureCmd.Stun, decision #647); null where it isn't read from a delegate's making.
+    /// </summary>
+    public string? Method { get; init; }
+
     public override IEnumerable<ProgramValue> Parts()
     {
         yield return this;

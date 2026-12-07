@@ -88,6 +88,64 @@ public class ProjectedStunTests
     }
 
     [Fact]
+    public void AStunGainedAfterItsMoveTakesItsNextTurn()
+    {
+        // Your Thorns hits it back during its Crash: 77 less 3 is 74, at or below Shriek's 75, so it's stunned after its move. The game's STUNNED move
+        // then can't transition away before it's made (MonsterMoveStateMachine.FindNextMoveState, MoveState.MustPerformOnceBeforeTransitioning): your
+        // next turn's intent is the stun, and Terror comes the turn after. The stun was spent with the turn, so the forecast showed Terror, Crash and
+        // Thrash, a turn early. The stunned turn is none of its rules' moves, which the forecast doesn't draw: it ends before it (decision #647).
+        var state = Board(hp: 77, poison: 0);
+        state.Enemies[0].Powers = state.Enemies[0].Powers.Without(PowerId.Poison);
+        state.You.Powers = state.You.Powers.With(PowerId.Thorns, amount: 3);
+        Assert.Empty(Moves(Project(state)));
+        // Thorns that leave it above Shriek: its moves as they go.
+        state.You.Powers = state.You.Powers.With(PowerId.Thorns, amount: 1);
+        Assert.Equal(new[] { "THRASH_MOVE", "CRASH_MOVE", "THRASH_MOVE" }, Moves(Project(state)).Take(3));
+    }
+
+    private const int Bug = 2;
+
+    /// <summary>
+    /// A monster whose Slam stuns itself (CreatureCmd.Stun(base.Creature, DizzyMove), as Bowlbug Rock's Headbutt does when off balance), Slam
+    /// following itself: its Dizzy (DizzyMove, a stun's intent, going on to Slam) is the move of its own the stun is (decision #586).
+    /// </summary>
+    private static readonly MoveGraph SlamGraph = new(new Dictionary<string, MoveNode>
+    {
+        ["SLAM_MOVE"] = new MoveNodeMove("SLAM_MOVE", FollowUp: "SLAM_MOVE"),
+        ["DIZZY_MOVE"] = new MoveNodeMove("DIZZY_MOVE", FollowUp: "SLAM_MOVE"),
+    }, InitialId: "SLAM_MOVE");
+
+    private static Projection SlamProjection(string? stunnedAs)
+    {
+        var slam = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new MoveStunAction(stunnedAs) };
+        var bug = new SimEnemy
+        {
+            Id = Bug, Name = "Slammer", Monster = "Slammer", Hp = 40, MaxHp = 40, Hits = { 6 }, Intent = new List<IntentHit> { new(Base: 6) }, IntendsToAttack = true, Move = slam,
+            Rules = new SimMoveRules(SlamGraph, "SLAM_MOVE", new[] { "SLAM_MOVE" }, new HashSet<string> { "SLAM_MOVE" }),
+        };
+        var state = new SimState { TurnNumber = 1, RoundNumber = 1, Enemies = { bug } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 50;
+        var rules = new ProjectedRules(SlamGraph, "SLAM_MOVE", "SLAM_MOVE", new[] { "SLAM_MOVE" }, new Dictionary<string, ProjectedMove>
+        {
+            ["SLAM_MOVE"] = new("SLAM_MOVE") { Intent = new List<IntentHit> { new(Base: 6) }, Actions = slam },
+            ["DIZZY_MOVE"] = new("DIZZY_MOVE") { Actions = Array.Empty<SimAction>() },
+        });
+        return SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), new Dictionary<int, ProjectedRules> { [Bug] = rules });
+    }
+
+    [Fact]
+    public void AStunAnEnemyGivesItselfInItsMoveIsItsNextTurn()
+    {
+        // The game: Slam stuns it during the enemy turn, so its next move is the STUNNED one (its Dizzy's code), then the Slam the stun goes on to.
+        // Read as its own Dizzy, the forecast shows Dizzy, then Slam; with the stun spent at the turn's end it showed Slam three times.
+        var moves = SlamProjection(stunnedAs: "DIZZY_MOVE").ForecastOf(Bug)!.Select(turn => string.Join(" or ", turn.Moves.Select(option => option.Move))).ToArray();
+        Assert.Equal(new[] { "DIZZY_MOVE", "SLAM_MOVE", "DIZZY_MOVE" }, moves);
+        // A stun none of its own moves is: the forecast ends before the stunned turn.
+        Assert.Empty(SlamProjection(stunnedAs: null).ForecastOf(Bug)!);
+    }
+
+    [Fact]
     public void LaterTurnsFollowNoOnesHp()
     {
         // Past the coming enemy turn: the tick of its next turn (12 from 76) doesn't count, as what you'd play then isn't known.

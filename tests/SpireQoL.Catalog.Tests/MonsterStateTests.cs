@@ -35,7 +35,8 @@ public class MonsterStateTests
         var offBalance = Assert.IsType<CountCondition>(when.Condition);
         Assert.Equal(SimCounted.MonsterState, offBalance.Counted);
         Assert.Equal("Monster.BowlbugRock.IsOffBalance", offBalance.Field);
-        Assert.IsType<MoveStunAction>(Assert.Single(when.Then));
+        // Its stunned move is its Dizzy (DizzyMove, going on to the Headbutt it makes, with a stun's intent: decision #647).
+        Assert.Equal("DIZZY_MOVE", Assert.IsType<MoveStunAction>(Assert.Single(when.Then)).StunnedAs);
         // The state as the game's monster has it.
         Assert.Equal(0, MoveConditions.StateFields(monster, move, NamedSet<string>.Empty)["Monster.BowlbugRock.IsOffBalance"]);
         monster.IsOffBalance = true;

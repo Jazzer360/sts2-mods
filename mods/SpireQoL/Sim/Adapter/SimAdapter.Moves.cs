@@ -91,7 +91,7 @@ public static partial class SimAdapter
             var program = ModelPrograms.Of(owner, perform.Name);
             if (program.Unknowns.Any() || AttackPlacementGap(program, hitsPerAttack.Count) != null) return null;
             var players = combat.Players.Select(player => player.Creature).Where(creature => creature.IsAlive).ToList();
-            var context = new MoveContext(program, ProgramBoard.Of(monster), idOf, combat, players, gaps ?? new List<string>());
+            var context = new MoveContext(program, ProgramBoard.Of(monster), idOf, combat, players, gaps ?? new List<string>(), move);
             var actions = new List<SimAction>();
             var attacks = 0;
             var firstHit = 0;
@@ -522,7 +522,7 @@ public static partial class SimAdapter
 
     /// <summary>What a move's steps are worked out against: the monster (its "this"), its program, and the fight's creatures.</summary>
     private sealed record MoveContext(ModelProgram Program, ProgramBoard Board, Func<Creature, int?> IdOf, ICombatState Combat,
-        IReadOnlyList<Creature> Players, List<string> Gaps);
+        IReadOnlyList<Creature> Players, List<string> Gaps, MoveState Move);
 
     /// <summary>One step's actions (a loop's body once for each creature it goes over); a step that can't be built adds its gap and none.</summary>
     private static IEnumerable<SimAction> MoveStep(ProgramStep step, MoveContext context, Creature? each)
@@ -540,8 +540,8 @@ public static partial class SimAdapter
         if (step is CommandStep { Command.FullName: "CreatureCmd.Stun" } stun && stun.Values.Count > 0 && each == null
             && context.Board.Self is MonsterModel monster && Value(stun.Values[0], context, each) is Creature stunned && ReferenceEquals(stunned, monster.Creature))
         {
-            if (step.Condition == null) return new SimAction[] { new MoveStunAction() };
-            if (MoveConditions.OfStep(monster, step.Condition) is { } when) return new SimAction[] { new WhenAction(when, new SimAction[] { new MoveStunAction() }) };
+            var stunAction = new MoveStunAction(StunnedAs(monster, stun, context.Move));            if (step.Condition == null) return new SimAction[] { stunAction };
+            if (MoveConditions.OfStep(monster, step.Condition) is { } when) return new SimAction[] { new WhenAction(when, new SimAction[] { stunAction }) };
             context.Gaps.Add("on a condition");
             return Array.Empty<SimAction>();
         }
@@ -1346,6 +1346,43 @@ public static partial class SimAdapter
                 if (state is not MoveState own || ReferenceEquals(own, stunned) || Performer(own)?.Method != held.Method) continue;
                 if ((own.FollowUpState?.Id ?? own.FollowUpStateId) != follows) continue;
                 if (!own.Intents.Select(intent => intent.GetType()).SequenceEqual(stunned.Intents.Select(intent => intent.GetType()))) continue;
+                if (found != null) return null;
+                found = id;
+            }
+            return found;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The move of its own a move's stun of itself makes (decision #647): CreatureCmd.Stun(base.Creature, stunMove[, nextMoveId]) in <paramref name="making"/>'s
+    /// code sets a STUNNED move running <c>stunMove</c> (its own method: Bowlbug Rock's DizzyMove), going on to <c>nextMoveId</c> or, with none, the move
+    /// it last made (Creature.StunInternal: the state log's last, the move it's making), with a stun's intent. As StunnedAs above: the one move state
+    /// of its machine running that method, going on to that move, with the same intents. Null: none, more than one, or a part the code works out.
+    /// </summary>
+    private static string? StunnedAs(MonsterModel monster, CommandStep stun, MoveState making)
+    {
+        try
+        {
+            if (monster.MoveStateMachine is not { } machine) return null;
+            var types = stun.Command.ParameterTypes;
+            var moveAt = types.ToList().FindIndex(type => type.StartsWith("Func", StringComparison.Ordinal));
+            // The method the delegate points to (LambdaValue.Method: ModelProgram's LambdaBetween).
+            if (moveAt < 0 || moveAt >= stun.Values.Count || stun.Values[moveAt] is not LambdaValue { Method: { } method }) return null;
+            var nextAt = types.ToList().FindIndex(type => type == "String");
+            string follows;
+            if (nextAt < 0 || nextAt >= stun.Values.Count || stun.Values[nextAt] is NullValue) follows = making.Id;
+            else if (stun.Values[nextAt] is NamedValue { Name: ['"', .., '"'] named }) follows = named.Trim('"');
+            else return null;
+            string? found = null;
+            foreach (var (id, state) in machine.States)
+            {
+                if (state is not MoveState own || Performer(own) is not { Target: MonsterModel } performer || performer.Method.Name != method) continue;
+                if ((own.FollowUpState?.Id ?? own.FollowUpStateId) != follows) continue;
+                if (!own.Intents.Select(intent => intent.GetType()).SequenceEqual(new[] { typeof(StunIntent) })) continue;
                 if (found != null) return null;
                 found = id;
             }

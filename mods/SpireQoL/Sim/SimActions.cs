@@ -330,9 +330,11 @@ public sealed record MoveStoreAction(string Field, int Amount, bool Adds = false
 /// <summary>
 /// An enemy's move stunning itself (CreatureCmd.Stun of its own creature, decision #271: Bowlbug Rock's Headbutt when it's off balance, under a
 /// WhenAction asked of it as the step runs: its own state, SimCounted.MonsterState). Its move this turn is under way, so the
-/// stunned move is its next (SimEngine.Stun: it's stunned for the turn after).
+/// stunned move is its next (SimEngine.Stun: it's stunned for the turn after). <paramref name="StunnedAs"/>: the move of its own the stunned move is
+/// (decision #647, as #586's SimAdapter.StunnedAs: the one move state of its monster's machine whose code is the one the stun is given, going on to
+/// the move it's making, with a stun's intent: Bowlbug Rock's Dizzy), which a projection rolls as its next turn; null: none.
 /// </summary>
-public sealed record MoveStunAction : SimAction;
+public sealed record MoveStunAction(string? StunnedAs = null) : SimAction;
 
 /// <summary>
 /// A creature an enemy's move adds to the fight (CreatureCmd.Add&lt;T&gt;: Fogmog's Eye with Teeth, The Obscura's Parafright), read from its code

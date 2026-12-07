@@ -3033,7 +3033,7 @@ public static class ProgramReader
         {
             for (var i = from; i < to; i++)
                 if (Ops[i].OpCode == OpCodes.Ldftn && Ops[i].Member is { } lambda)
-                    return _lambdaOf?.Invoke(lambda) is { } read ? read : new UnknownValue(lambda.Name);
+                    return _lambdaOf?.Invoke(lambda) is { } read ? read is LambdaValue made ? made with { Method = lambda.Name } : read : new UnknownValue(lambda.Name);
             return new UnknownValue("lambda");
         }
 

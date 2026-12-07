@@ -464,6 +464,8 @@ public static partial class SimEngine
                 roll.Last = next[0].Move;
                 roll.Log.Add(next[0].Move);
                 if (states != null) foreach (var state in states) if (state.Enemy(enemyId) is { NextAfterStun: not null }) state.MutableEnemy(enemyId)!.NextAfterStun = null; // its stun's named move is rolled
+                // A stunned move of its own rolled (decision #647): it's the move given, its stun made there.
+                if (states != null) foreach (var state in states) if (state.Enemy(enemyId) is { Stunned: true, StunnedMove.OwnMove: { } own } && own == next[0].Move) StunSpent(state, enemyId);
                 if (known) NextMoveIs(states!, enemyId, next[0].Move);
             }
             choices.Add(new ProjectedChoice(enemyId, next.Select(option =>
@@ -506,15 +508,19 @@ public static partial class SimEngine
         return (next, inEach);
     }
 
-    /// <summary>An enemy's roll from its rules asked of each branch; null where a branch has it dead or stunned, or the branches don't agree.</summary>
+    /// <summary>
+    /// An enemy's roll from its rules asked of each branch; null where a branch has it dead, or the branches don't agree. A stun it gained after its
+    /// move is its STUNNED move (decision #647): the move of its own it is (SimStunnedMove.OwnMove), else null (the forecast doesn't draw a stunned turn).
+    /// </summary>
     private static IReadOnlyList<(string Move, double Chance)>? AgreedRoll(List<SimState> states, MoveRoll roll, int enemyId, Func<SimCondition, bool>? doubted)
     {
         IReadOnlyList<(string Move, double Chance)>? next = null;
         foreach (var state in states)
         {
-            if (state.Enemy(enemyId) is not { Alive: true } enemy || enemy.Stunned) return null;
+            if (state.Enemy(enemyId) is not { Alive: true } enemy) return null;
             var from = enemy.NextAfterStun ?? roll.From;
-            var these = IntentForecast.NextInProjection(roll.Rules.Graph, from, roll.Log, state, enemyId, doubted);
+            var these = !enemy.Stunned ? IntentForecast.NextInProjection(roll.Rules.Graph, from, roll.Log, state, enemyId, doubted)
+                : enemy.StunnedMove?.OwnMove is { } own ? new[] { (own, 1.0) } : null;
             if (these == null || next != null && !these.SequenceEqual(next)) return null;
             next = these;
         }
@@ -541,15 +547,14 @@ public static partial class SimEngine
 
     /// <summary>
     /// The enemies' turn in a projection: each living enemy's forecast move (<paramref name="choices"/>; null: the intents on screen), their moves,
-    /// each move's hits as they landed (<paramref name="row"/>), each stun made spent (its named move rolled next: SimEnemy.NextAfterStun), their
-    /// turn's end, and what their turn leaves for yours (TheirTurnIsOver).
+    /// each move's hits as they landed (<paramref name="row"/>; a stun is spent at its stunned move: StunSpent), their turn's end, and what their
+    /// turn leaves for yours (TheirTurnIsOver).
     /// </summary>
     private static void TheirTurn(BranchSet branches, IReadOnlyList<ProjectedChoice>? choices, Dictionary<int, Dictionary<string, ProjectedHits>>? row)
     {
         if (choices != null) GiveMoves(branches, choices);
         PickTheirSpawns(branches);
         EnemyTurn(branches);
-        branches.Do(StunsSpent);
         if (choices != null && row != null) Landed(branches.States, choices, row);
         Fighting(branches, () => EnemyTurnEnd(branches));
         branches.Do(TheirTurnIsOver);
@@ -1021,18 +1026,21 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The enemies' moves are made in a projected run: a stunned enemy made its stunned move (CreatureCmd.Stun's, MustPerformOnceBeforeTransitioning),
-    /// so its stun is spent; its named move (SimEnemy.NextAfterStun) is where its next roll starts.
+    /// A stunned enemy makes its stunned move in a projected run (CreatureCmd.Stun's STUNNED move, MustPerformOnceBeforeTransitioning): its stun is
+    /// spent there, and its named move (SimEnemy.NextAfterStun) is where its next roll starts (decision #647). A stun it gains after its move this turn
+    /// (its own move's, Bowlbug Rock's Headbutt; your Thorns taking it past Shriek's threshold) stays: the game's STUNNED move can't transition away
+    /// before it's made (MonsterMoveStateMachine.FindNextMoveState), so it's its next turn's move. Only a projection spends it here; Run's outcome
+    /// keeps the stun it ends with.
     /// </summary>
-    private static void StunsSpent(SimState state)
+    private static void StunSpent(SimState state, int enemyId)
     {
-        for (var i = 0; i < state.Enemies.Count; i++)
-        {
-            if (!state.Enemies[i].Stunned) continue;
-            var enemy = state.MutableEnemyAt(i);
-            (enemy.Stunned, enemy.StunnedMove, enemy.MoveIsStunned) = (false, null, false);
-        }
+        if (!state.Forecasting) return;
+        var enemy = state.MutableEnemy(enemyId)!;
+        (enemy.Stunned, enemy.StunnedMove, enemy.MoveIsStunned) = (false, null, false);
     }
+
+    /// <summary>A stunned move of its own (MoveStunAction.StunnedAs) run as a stun's: nothing here, its code given where its turn is rolled (decision #647).</summary>
+    private static readonly Func<SimState, int, IEnumerable<SimState>> NoStunnedCode = (state, _) => new[] { state };
 
     /// <summary>
     /// The enemies' turn is over in a projected run: the block they have now stays on them through your turn (the game clears it as their next turn

@@ -654,8 +654,12 @@ public sealed record SimMoveRules(MoveGraph Graph, string Current, IReadOnlyList
     public IReadOnlyDictionary<string, string>? States { get; init; }
 }
 
-/// <summary>A stunned move's code, compiled from its stun's read model (StunStep.Move): run on its owner as it acts. Shared, never changed.</summary>
-public sealed record SimStunnedMove(string Name, Func<SimState, int, IEnumerable<SimState>> Run);
+/// <summary>
+/// A stunned move's code, compiled from its stun's read model (StunStep.Move): run on its owner as it acts. Shared, never changed.
+/// <paramref name="OwnMove"/>: the move of its own the stunned move is (MoveStunAction.StunnedAs, decision #647), which a projection rolls in its
+/// place, that move's code given there; null: none.
+/// </summary>
+public sealed record SimStunnedMove(string Name, Func<SimState, int, IEnumerable<SimState>> Run, string? OwnMove = null);
 
 /// <summary>
 /// A card in hand that acts when its owner's turn ends: its class name, its title, and this copy's own value its OnTurnEndInHand deals (decisions #505,
