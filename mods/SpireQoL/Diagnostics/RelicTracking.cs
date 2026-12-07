@@ -103,7 +103,7 @@ internal static class RelicTracking
         ["StrikeDummy"] = "none: Strike damage on the cards",
         ["MiniatureCannon"] = "none: damage on the cards",
         ["MysticLighter"] = "none: damage on the cards",
-        ["UndyingSigil"] = "none: damage multiplier in the numbers shown",
+        ["UndyingSigil"] = "none: damage multiplier in the numbers shown (a play that brings an attacking enemy to its Doom halves its attack in Play Preview's Incoming Damage and intent: decision #656)",
         ["VitruvianMinion"] = "none: damage and block multipliers in the numbers shown",
         ["GoldPlatedCables"] = "none: the front orb's extra passive (Incoming Damage counts it)",
         ["RuinedHelmet"] = "none: doubles your first Strength gain (the power shows it)",
