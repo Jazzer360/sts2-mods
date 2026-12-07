@@ -19,13 +19,23 @@ public sealed record HookReading(string Hook, string? Gap)
     /// </summary>
     public string? Unknown { get; init; }
 
+    /// <summary>
+    /// A returned value's hook with a gap after its first way (decision #650: Translation.ReadToTheGap): each way before the gap, the first that holds,
+    /// then unknown. The hook stays a gap for its class (nothing runs this); a question that follows only ways ending before the gap can ask it.
+    /// </summary>
+    public HookValue? ReadToTheGap { get; init; }
+
     /// <summary>Read: translated, never run in a simulation for a reason given, or unknown where it runs.</summary>
     public bool Read => Gap == null;
 
     /// <summary>Translated into the simulator's program (not only never run, nor unknown).</summary>
     public bool Translated => Gap == null && NotRun == null && Unknown == null;
 
-    public override string ToString() => Hook + (Gap != null ? ": " + Gap : NotRun != null ? ": not run: " + NotRun : Unknown != null ? ": unknown where it runs: " + Unknown : ": read");
+    public override string ToString() => Hook + (Gap != null ? ": " + Gap + InPart : NotRun != null ? ": not run: " + NotRun : Unknown != null ? ": unknown where it runs: " + Unknown : ": read");
+
+    /// <summary>How many of its ways are read before its gap, where any are.</summary>
+    private string InPart => ReadToTheGap is HookWays { Ways: var ways } && ways.Count(way => way.Value is not HookUnknown) is var read
+        ? $" (read to the gap: {read} {(read == 1 ? "way" : "ways")} before it)" : "";
 }
 
 /// <summary>A power's or a relic's hooks as read from its code: its program (ModelSpec), and each hook body read or a named gap.</summary>
@@ -281,7 +291,7 @@ public static class HookReader
                 programs.Add(program);
                 continue;
             }
-            readings.Add(new HookReading(hook.Name, gap?.Text) { NotRun = notRun, Capability = gap?.Capability });
+            readings.Add(new HookReading(hook.Name, gap?.Text) { NotRun = notRun, Capability = gap?.Capability, ReadToTheGap = gap != null ? reader.ReadToTheGap : null });
             if (program != null) programs.Add(program);
         }
         // A monster's own state its hooks read (Lagavulin Matriarch's !IsShellAwake before it sets it): the key its stores keep it under in its enemy's
@@ -456,6 +466,7 @@ public static class HookReader
         foreach (var hook in CardHooks(type).OrderBy(method => method.Name, StringComparer.Ordinal))
         {
             var (program, gap, notRun) = reader.Hook(hook);
+            var toTheGap = gap != null ? reader.ReadToTheGap : null;
             if (notRun != null || gap == null && CardListens.Contains(hook.Name))
             {
                 readings.Add(new HookReading(hook.Name, null) { NotRun = notRun });
@@ -485,7 +496,7 @@ public static class HookReader
             }
             if (UnknownWhereItActs(reader, hook, program, gap, why) is not { } unknown)
             {
-                readings.Add(new HookReading(hook.Name, $"gap: {why}: {NoHookToBeUnknownIn}") { Capability = ReaderCapability.EffectNotRun });
+                readings.Add(new HookReading(hook.Name, $"gap: {why}: {NoHookToBeUnknownIn}") { Capability = ReaderCapability.EffectNotRun, ReadToTheGap = toTheGap });
                 continue;
             }
             readings.Add(new HookReading(hook.Name, null) { Unknown = why });
@@ -1604,6 +1615,7 @@ public static class HookReader
         {
             _hook = hook.Name;
             UnknownWhereItRuns = null;
+            ReadToTheGap = null;
             if (NotRun.TryGetValue(hook.Name, out var why)) return (null, null, why);
             // A temporary stat power (decision #620: TemporaryPowers, read from its BeforeApplied) lands in a simulation as the power its BeforeApplied gives
             // (decision #400: SimAdapter.PowerTo, the ApplyPowerStep a hook makes), never as itself: its own landing and its amount changing never run
@@ -1653,7 +1665,7 @@ public static class HookReader
                 if (name is HookName.ShouldAllowHitting or HookName.ShouldCreatureBeRemovedFromCombatAfterDeath or HookName.ShouldPowerBeRemovedAfterOwnerDeath or HookName.ShouldStopCombatFromEnding
                         or HookName.ShouldClearBlock or HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn or HookName.ShouldPlay
                     && hook.ReturnType.Name == "Boolean")
-                    return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(TestWays(ProgramReader.ReadReturnedWays(_type, hook, _read))) }, null, null);
+                    return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(WaysToTheGap(ProgramReader.ReadReturnedWays(_type, hook, _read), TestWay)) }, null, null);
                 // A Try hook (TryModifyPowerAmountReceived): its answer each way (true: it changed the amount), and the amount its out parameter holds there.
                 if (name is HookName.TryModifyPowerAmountReceived && hook.ReturnType.Name == "Boolean"
                     && hook.GetParameters().SingleOrDefault(parameter => parameter.IsOut) is { Name: { } outName })
@@ -1679,7 +1691,7 @@ public static class HookReader
                 // A number each way (a damage or block term, a play's count, an orb's passive count, a card's X: decision #489).
                 if (hook.ReturnType.Name is "Decimal" || hook.ReturnType.Name is "Int32" && name is HookName.ModifyCardPlayCount or HookName.ModifyOrbPassiveTriggerCounts or HookName.ModifyXValue)
                 {
-                    var returns = Pruned(Ways(ProgramReader.ReadReturnedWays(_type, hook, _read)));
+                    var returns = Pruned(WaysToTheGap(ProgramReader.ReadReturnedWays(_type, hook, _read), NumberWay));
                     return (new HookProgram(name, StoresWorkingOut(hook, returns)) { Returns = returns }, null, null);
                 }
                 var body = BodySteps(hook);
@@ -5806,8 +5818,39 @@ public static class HookReader
         private HookValue TestWays(WaysValue ways)
         {
             if (ways.Ways.Count == 0) throw new Gap(ReaderCapability.ValueNotFollowed, "gap: no return read");
-            return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m),
-                Unstored(way.Value) is ConstantValue ? Value(way.Value) : Test(way.Value))).ToList());
+            return new HookWays(ways.Ways.Select(TestWay).ToList());
+        }
+
+        private HookWay TestWay((ProgramCondition When, ProgramValue Value) way) =>
+            new(Condition(way.When) ?? new HookConstant(1m), Unstored(way.Value) is ConstantValue ? Value(way.Value) : Test(way.Value));
+
+        private HookWay NumberWay((ProgramCondition When, ProgramValue Value) way) => new(Condition(way.When) ?? new HookConstant(1m), Value(way.Value));
+
+        /// <summary>
+        /// The last hook's returns read up to its first gap (decision #650), where the reader stopped in a way after its first: each way before it, the
+        /// first that holds, then unknown where none of them does. A way that returns before the gap is read whole; the gap belongs only to the ways
+        /// that reach it. Null where the hook read whole, or stopped in its first way. Its stores aren't part of it: nothing runs it (the hook is a gap
+        /// for its class); a question that follows only ways ending before the gap asks it (OrbDamageModifierTests).
+        /// </summary>
+        public HookValue? ReadToTheGap { get; private set; }
+
+        /// <summary>A hook's returns way by way (Ways, TestWays), noting what's read up to a way that doesn't read (ReadToTheGap) before it stops there.</summary>
+        private HookWays WaysToTheGap(WaysValue ways, Func<(ProgramCondition When, ProgramValue Value), HookWay> translate)
+        {
+            if (ways.Ways.Count == 0) throw new Gap(ReaderCapability.ValueNotFollowed, "gap: no return read");
+            var read = new List<HookWay>();
+            foreach (var way in ways.Ways)
+            {
+                try { read.Add(translate(way)); }
+                catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException)
+                {
+                    if (read.Count == 0) throw;
+                    read.Add(new HookWay(new HookConstant(1m), new HookUnknown($"{_type.Name}'s {_hook} isn't read past its first gap ({exception.Message})")));
+                    ReadToTheGap = Pruned(new HookWays(read)) is var partial and not HookUnknown ? partial : null;
+                    throw;
+                }
+            }
+            return new HookWays(read);
         }
 
         /// <summary>
