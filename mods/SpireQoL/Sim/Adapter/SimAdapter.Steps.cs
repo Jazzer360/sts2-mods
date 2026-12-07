@@ -2516,7 +2516,7 @@ public static partial class SimAdapter
         // A count its code gives that the board can't work out (a value the evaluator can't read): unknown where it runs, never one.
         if (count < 0) return Unknown(play, $"{found.Command.Command.FullName} of a count this board can't work out ({make.CountValue})");
         if (count <= 0 && from == SimCount.Given) return new List<SimAction>();
-        var intoHand = MadeCards.IntoHand(make, play.Type);
+        var intoHand = MadeCards.IntoHand(make);
         var takenBy = MadeTakenBy(play.Model);
         var madeCard = MadeCardOf(play.Model)?.GetType().Name;
         var actions = new List<SimAction>();

@@ -66,7 +66,7 @@ public static partial class SimAdapter
     /// whose use Potion Tags searches with no relic listening (its crossed tag, PotionTabs.HandFull).
     /// </summary>
     public static bool GivesCardsToAHand(PotionModel potion) => GivesToAHand.GetOrAdd(potion.GetType(), type =>
-        MadeCards.Of(type).Any(make => make.By != MadeCards.Way.AfterPlay && MadeCards.IntoHand(make, type)) || CardEffects.TakesIntoHandOf(type).Count > 0);
+        MadeCards.Of(type).Any(make => make.By != MadeCards.Way.AfterPlay && MadeCards.IntoHand(make)) || CardEffects.TakesIntoHandOf(type).Count > 0);
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> GivesToAHand = new();
 

@@ -273,8 +273,26 @@ public sealed record WaysValue(IReadOnlyList<(ProgramCondition When, ProgramValu
         }
     }
 
-    public override ProgramValue Map(Func<ProgramValue, ProgramValue?> replace) =>
-        replace(this) ?? this with { Ways = Ways.Select(way => (way.When.Map(replace), way.Value.Map(replace))).ToList() };
+    /// <summary>
+    /// Its ways as <paramref name="replace"/> binds them. A way of x ?? y never taken once x is bound (OnlyOnNullNotNull: x the null a call passes, or
+    /// the model's owner, which is always there: Shiv.CreateInHand's creator ?? owner with its creator left out, or given as the potion's owner, decision
+    /// #648) is left out: where one way is left, the value is that way's.
+    /// </summary>
+    public override ProgramValue Map(Func<ProgramValue, ProgramValue?> replace)
+    {
+        if (replace(this) is { } replaced) return replaced;
+        var ways = Ways.Select(way => (When: way.When.Map(replace), Value: way.Value.Map(replace))).ToList();
+        var taken = ways.Where(way => !OnlyOnNullNotNull(way.When)).ToList();
+        return taken.Count == 1 && taken.Count < ways.Count ? taken[0].Value : this with { Ways = ways };
+    }
+
+    /// <summary>
+    /// Every term of the condition asks the null constant not to be null, or the model's owner to be null (a potion's or a card's Owner, the player
+    /// it belongs to, is always there: CunningPotion's Shiv.CreateInHand(target, ..., Owner), its creator ?? owner the owner): it never holds.
+    /// </summary>
+    private static bool OnlyOnNullNotNull(ProgramCondition when) =>
+        when.Terms.Count > 0 && when.Terms.All(term => term.Any(literal => literal.Test is NullValue && literal.Holds
+            || literal.Test is QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } } && !literal.Holds));
 
     public override string ToString() => "{" + string.Join("; ", Ways.Select(way => (way.When.IsAlways ? "" : way.When + ": ") + way.Value)) + "}";
 }

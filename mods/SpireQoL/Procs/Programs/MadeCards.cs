@@ -216,7 +216,7 @@ public static class MadeCards
                 unread |= !CountReadable(make);
             }
             made += count;
-            if (IntoHand(make, type) && (make.For == null || StepValues.IsOwner(make.For) || make.By == Way.Forged)) intoHand += count;
+            if (IntoHand(make) && (make.For == null || StepValues.IsOwner(make.For) || make.By == Way.Forged)) intoHand += count;
         }
         return new OnBoard(made, intoHand, forged, unread);
     }
@@ -320,9 +320,9 @@ public static class MadeCards
                                                              && result.Arguments.Count > CanSkipAt && result.Arguments[CanSkipAt] is ConstantValue { Value: not 0 });
 
     /// <summary>
-    /// The make's cards go into a hand: its pile is the hand, or not written as a constant where every pile the card's code writes is the hand
-    /// (CardCode.MadeInto: Shiv.CreateInHand's, a helper's), as a forge's blade does.
+    /// The make's cards go into a hand: its pile is the hand, as the code passes it (a game helper's too: Shiv.CreateInHand's, its parameters bound to
+    /// what the call passes, decision #648), as a forge's blade does. `CardCodeTests.EveryMadeCardsPileIsRead` holds every make's pile read on both
+    /// branches.
     /// </summary>
-    public static bool IntoHand(Make make, Type cardType) =>
-        make.Pile == PileType.Hand || make.Pile == null && make.By != Way.AfterPlay && CardCode.MadeInto(cardType).All(pile => pile is null or PileType.Hand);
+    public static bool IntoHand(Make make) => make.Pile == PileType.Hand;
 }

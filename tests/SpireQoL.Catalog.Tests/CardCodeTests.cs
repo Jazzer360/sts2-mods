@@ -71,9 +71,37 @@ public class CardCodeTests
     [Fact]
     public void EveryMadeCardsPileIsRead()
     {
-        // Every card that makes cards names their pile as a constant the code reader finds (a new way to pass it would read as unknown).
-        GameModels.EnsureLoaded();
-        var unread = ModelDb.AllCards.Where(card => CardCode.MadeInto(card.GetType()).Any(pile => pile == null)).Select(card => card.GetType().Name).ToList();
-        Assert.True(unread.Count == 0, "cards whose made cards' pile isn't read: " + string.Join(", ", unread));
+        // Every card's and potion's make, on both branches, has its pile read from the code (MadeCards.Make.Pile), a game helper's too (Shiv.CreateInHand's
+        // PileType.Hand, its parameters bound to what the call passes), and its creator a value of the code, not the two ways of a `??` (decision #648:
+        // Shiv.CreateInHand's creator ?? owner with its creator left out is the owner). A make whose pile isn't read goes into no hand (MadeCards.IntoHand).
+        var unread = new List<string>();
+        var made = 0;
+        foreach (var (branch, path) in new[] { ("beta", BranchCode.BetaPath), ("main", BranchCode.MainPath) })
+        {
+            var code = BranchCode.Of(path);
+            var cardBase = code.Assembly.GetType("MegaCrit.Sts2.Core.Models.CardModel")!;
+            var potionBase = code.Assembly.GetType("MegaCrit.Sts2.Core.Models.PotionModel")!;
+            foreach (var type in code.Assembly.GetTypes().Where(type => !type.IsAbstract && (cardBase.IsAssignableFrom(type) || potionBase.IsAssignableFrom(type))))
+            {
+                var program = potionBase.IsAssignableFrom(type) ? PotionPrograms.AsPlay(ProgramReader.Read(type, code.Read, "OnUse")) : ProgramReader.Read(type, code.Read);
+                foreach (var make in MadeCards.Of(program, type).Where(make => make.By != MadeCards.Way.AfterPlay))
+                {
+                    made++;
+                    if (make.Pile == null) unread.Add($"{branch} {type.Name}: its pile");
+                    if (make.Creator is WaysValue ways) unread.Add($"{branch} {type.Name}: its creator {ways}");
+                }
+            }
+        }
+        Assert.True(made > 100, $"only {made} makes read");
+        Assert.True(unread.Count == 0, "makes not read whole: " + string.Join(", ", unread));
+    }
+
+    [Fact]
+    public void AHelpersCreatorLeftOutIsItsOwner()
+    {
+        // Blade Dance calls Shiv.CreateInHand(Owner, count, CombatState), whose creator ?? owner is its owner: the play's owner makes its Shivs.
+        var make = Assert.Single(MadeCards.Of(typeof(BladeDance)));
+        Assert.Equal(MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand, make.Pile);
+        Assert.True(StepValues.IsOwner(make.Creator), $"its creator: {make.Creator}");
     }
 }
