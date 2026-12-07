@@ -180,7 +180,8 @@ public sealed class QolSettings
     /// </summary>
     public Cards.TabSpec? Shown(Cards.TabSpec tab)
     {
-        if (!CardTabs || (tab.Crossed ? !CrossedTabs : !PlainTabs)) return null;
+        // A tab only the play check holds (an indirect proc while Indirect procs is off: decision #639).
+        if (tab.AuditOnly || !CardTabs || (tab.Crossed ? !CrossedTabs : !PlainTabs)) return null;
         return tab.Aimed && !AimMarker ? tab with { Aimed = false } : tab;
     }
 

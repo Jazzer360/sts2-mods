@@ -24,6 +24,18 @@ public class SetupPresetTests
     }
 
     [Fact]
+    public void ATabForThePlayCheckAloneIsNeverShown()
+    {
+        // Decision #639: an indirect proc's tab, kept while Indirect procs is off for the play check, is in what the card predicted but never shown.
+        var settings = new QolSettings { ProcIndirect = false };
+        var decor = new Cards.CardDecor { Filter = settings.TabEnabled, Shape = settings.Shown };
+        Assert.False(decor.AddTab(new Cards.TabSpec("proc:SpeedsterPower", Icon: null, Kind: Cards.TabAmount.Damage, Amount: 3, AuditMin: 3, AuditMax: 3, AuditOnly: true)));
+        Assert.True(decor.AddTab(new Cards.TabSpec("proc:GamePiece", Icon: null, Kind: Cards.TabAmount.CardsDrawn, Amount: 1, AuditMin: 1, AuditMax: 1)));
+        Assert.Equal(new[] { "proc:SpeedsterPower", "proc:GamePiece" }, decor.Predicted.Select(tab => tab.Key));
+        Assert.Equal(new[] { "proc:GamePiece" }, decor.Tabs.Select(tab => tab.Key));
+    }
+
+    [Fact]
     public void EverythingIsTheDefaults()
     {
         // Everything off first, then Everything: every display feature on, every option as a fresh settings file has it.

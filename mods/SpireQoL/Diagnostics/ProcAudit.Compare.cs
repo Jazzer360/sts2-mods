@@ -194,6 +194,15 @@ public sealed partial class ProcAudit
                 modelLines.Add($"{otherModel.GetType().Name} fired with nothing to draw (empty piles or a full hand): nothing happened");
                 continue;
             }
+            // A damage source that fired with no enemy to hit (the last one dead and kept in the fight, waiting to come back: Letter Opener and Lost Wisp
+            // with the Test Subject dead), where its simulation flashed it too: nothing happened, so its tab rightly showed nothing (decision #640).
+            if (FiredWithNothingToHit(SimModels.Get(otherModel.GetType().Name)?.Tab,
+                    damageLanded: entries.OfType<DamageReceivedEntry>().Any(damage => damage.CardSource == null && damage.Result.Receiver.IsEnemy),
+                    simulationFlashed: SimHadIt(window, otherModel)))
+            {
+                modelLines.Add($"{otherModel.GetType().Name} fired with no enemy to hit, as its simulation did: nothing happened");
+                continue;
+            }
             // A relic reviewed as having no tab (RelicTracking: "none: ...", written from its code: Biiig Hug's Soot on each shuffle): its firing is
             // no missing tab; what it does is held by the play's other checks (the state after it, cards made).
             if (otherModel is RelicModel && RelicTracking.Reasons.TryGetValue(otherModel.GetType().Name, out var reviewed) && reviewed.StartsWith("none:", StringComparison.Ordinal))

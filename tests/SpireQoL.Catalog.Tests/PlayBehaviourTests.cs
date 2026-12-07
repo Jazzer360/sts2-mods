@@ -800,4 +800,26 @@ public class PlayBehaviourTests
         var after = Only(PlayOut(gameFight, card));
         Assert.Equal(Math.Min(10 + summon, 1 + summon + heal), after.You.OstyHp);
     }
+
+    [Fact]
+    public void BackflipsDrawsSetOffSpeedsterOnEveryEnemy()
+    {
+        // 2.0.1's #573 (the board as the report has it): Backflip draws 2 with Speedster 3 on you, and SpeedsterPower.AfterCardDrawn hits
+        // every enemy for 3 on each draw (not the turn's hand draw, on your side's turn): 12 in all on two enemies.
+        var gameFight = Fight();
+        gameFight.Me.PlayerCombatState!.Energy = 2;
+        var shield = Enemy(gameFight, hp: 62);
+        var turret = Enemy(gameFight, hp: 51);
+        Power<RampartPower>(shield, amount: 25);
+        Power<VulnerablePower>(turret, amount: 2);
+        Power<SpeedsterPower>(gameFight.Me.Creature, amount: 3);
+        Relic<RingOfTheSnake>(gameFight); Relic<Pomander>(gameFight); Relic<Akabeko>(gameFight); Relic<PetrifiedToad>(gameFight); Relic<Chandelier>(gameFight); Relic<SwordOfStone>(gameFight); Relic<LuckyFysh>(gameFight); Relic<PaelsHorn>(gameFight); Relic<FakeHappyFlower>(gameFight); Relic<FakeVenerableTeaSet>(gameFight); Relic<LastingCandy>(gameFight); Relic<EternalFeather>(gameFight); Relic<ArtOfWar>(gameFight); Relic<GamePiece>(gameFight); Relic<Vambrace>(gameFight); Relic<ChoicesParadox>(gameFight); Relic<GhostSeed>(gameFight);
+        var card = gameFight.Add<Backflip>();
+        gameFight.Add<DefendSilent>();
+        gameFight.Add<Prepared>();
+        Cards<StrikeSilent>(gameFight, count: 26, PileType.Draw);
+        var after = Only(PlayOut(gameFight, card));
+        Assert.Equal(2, after.Fired[nameof(SpeedsterPower)]);
+        Assert.Equal(62 - 6, after.Enemies[0].Hp);
+    }
 }

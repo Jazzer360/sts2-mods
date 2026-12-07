@@ -152,7 +152,9 @@ public sealed partial class ProcAudit
 
     private static string Hidden(Window window)
     {
-        var hidden = _tabFilter == null ? new List<string>() : window.Predicted.Where(tab => !_tabFilter(tab.Key)).Select(tab => tab.Key).ToList();
+        // By a tab's own switch, and the indirect procs the Indirect procs setting hides (decision #639).
+        var hidden = window.Predicted.Where(tab => tab.AuditOnly || _tabFilter?.Invoke(tab.Key) == false)
+            .Select(tab => tab.AuditOnly ? $"{tab.Key} (indirect)" : tab.Key).ToList();
         return hidden.Count == 0 ? "none" : string.Join(", ", hidden);
     }
 

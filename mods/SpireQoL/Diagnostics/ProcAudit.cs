@@ -181,6 +181,13 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
     }
 
     /// <summary>
+    /// A damage source's firing with no tab that needs none (decision #640): no damage of no card landed on an enemy (none left to hit: the last one dead
+    /// and kept in the fight), and the play's simulation flashed it too, so it had nothing to deal there either.
+    /// </summary>
+    internal static bool FiredWithNothingToHit(TabKind? tab, bool damageLanded, bool? simulationFlashed) =>
+        tab == TabKind.Damage && !damageLanded && simulationFlashed == true;
+
+    /// <summary>
     /// Sources whose tabs come from the outcome simulator (missing while its run was pending): asked the first time a play is checked, never as
     /// the class starts. A static initializer runs on the play check's first frame, on the main menu as the game starts, and asking the models
     /// there waits for their read on the game's thread (a dev review: 1.4 s on one frame at launch).

@@ -88,6 +88,13 @@ public sealed class CardTabs
     public bool Indirect { get; set; }
 
     /// <summary>
+    /// With <see cref="Indirect"/> off, the tabs only indirect firings give (Speedster on Game Piece's draw, Arsenal on Collision Course's Debris), for
+    /// the play check alone (decision #639): the game does what they do whether or not a tab shows it, so the check holds the play to it, as it does a
+    /// tab a switch hides. Never shown. A source sharing a shown tab's key (several enemies' same power) adds its range to that tab's instead.
+    /// </summary>
+    public Dictionary<string, SourceTab> AuditOnly { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// A source judged on how the turn ends that ending it now already sets off on <paramref name="owner"/> (its outcome rule has none for it there:
     /// SimModel.OutcomeTab is null where it happens anyway), so no play's tab shows it: the Play audit's reason a power went down with no tab
     /// (a stun, a wake the turn's end already makes). One with no such rule isn't.
@@ -121,6 +128,7 @@ public sealed class CardTabs
     public void Clear()
     {
         Tabs.Clear();
+        AuditOnly.Clear();
         FiresBy.Clear();
         FlashUnknown.Clear();
         AfterThePlay.Clear();
@@ -160,8 +168,9 @@ public sealed class CardTabs
         // A row that shows its tab without an amount (TabShows.Unnumbered) has a trigger's tab.
         var kind = (source.Shows & TabShows.Unnumbered) != TabShows.None && read != TabKind.Trigger ? TabKind.Trigger : read;
         var harmful = model?.HarmfulFor(source.Owner ?? Who.You) ?? false; // by whose side it helps (decision #198)
-        bool Fired(NamedCounts log) => log.Has(key) && (Indirect || log[key] > log[SimKeys.Indirect(key)]);
-        bool FiredIn(PlayLog log) => log.Has(key) && (Indirect || log[key] > log[SimKeys.Indirect(key)]);
+        var indirect = Indirect;
+        bool Fired(NamedCounts log) => log.Has(key) && (indirect || log[key] > log[SimKeys.Indirect(key)]);
+        bool FiredIn(PlayLog log) => log.Has(key) && (indirect || log[key] > log[SimKeys.Indirect(key)]);
         {
             // For the audits, direct or not (the game flashes either way), whether or not a tab shows. A read model by where its code flashes
             // (the flash log, decision #199); a hand-written one by its acting log.
@@ -177,9 +186,16 @@ public sealed class CardTabs
         // A plain tab some outcomes set off, where its row asks and chances are shown (FiresByChance, decision #297): as a warning's, with their chance.
         var byChance = !harmful && Chances && (source.Shows & TabShows.FiresByChance) != TabShows.None;
         Func<SimOutcome, bool> at = harmful || byChance ? outcome => Fired(outcome.PlayFiredAny) : outcome => Fired(outcome.PlayFiredEvery);
-        if (!outcomes.Any(at)) return;
-        // Which aims give the tab, across every source sharing it (several enemies with the same power).
         var tabKey = "proc:" + source.Class;
+        if (!outcomes.Any(at))
+        {
+            // Only indirect firings give it, which the Indirect procs setting hides: the play check's alone (decision #639).
+            if (Indirect) return;
+            indirect = true;
+            if (outcomes.Any(at)) AddAuditOnly(tabKey, harmful, kind, outcomes, Fired, key);
+            return;
+        }
+        // Which aims give the tab, across every source sharing it (several enemies with the same power).
         var firesAt = FiresAt(tabKey, outcomes.Select(at).ToArray());
         var aimed = firesAt.Length > 1 && !firesAt.All(fires => fires);
         // A plain tab by chance that some aim sets off in every outcome has a plain tab's amount; else (its chance shows instead) the most.
@@ -195,6 +211,12 @@ public sealed class CardTabs
             min += previous.AuditMin;
             max += previous.AuditMax;
         }
+        // An earlier source's indirect firings under the same key (another enemy's same power): its range joins the shown tab's.
+        if (AuditOnly.Remove(tabKey, out var hidden))
+        {
+            min += hidden.AuditMin;
+            max += hidden.AuditMax;
+        }
         int? number = kind != TabKind.Trigger && ProcNumbers ? amount : null;
         // A warning only some outcomes set off (a random hit on a Thorns enemy): its chance in the corner instead of its amount (decision
         // #159), from each branch's own log: fired in every branch merged into it (Fired) up to in some (FiredAny).
@@ -202,6 +224,31 @@ public sealed class CardTabs
         if ((harmful || byChance) && Chances) chance = WarningChance(outcomes.Where(at).Select(outcome => outcome.LoggedChance(FiredIn)));
         if (chance != null) number = null;
         Tabs[tabKey] = new SourceTab(tabKey, harmful, number, kind == TabKind.Trigger ? null : kind, amount, min, max, chance, aimed);
+    }
+
+    /// <summary>
+    /// A source's tab that only its indirect firings give while the Indirect procs setting is off (<see cref="AuditOnly"/>, decision #639): its amount
+    /// and the audit's range as a shown tab's, no number, chance or aim marker. One sharing a shown tab's key adds its range to that tab's.
+    /// </summary>
+    private void AddAuditOnly(string tabKey, bool harmful, TabKind kind, SimOutcome[] outcomes, Func<NamedCounts, bool> fired, string key)
+    {
+        var amount = harmful ? outcomes.Max(outcome => outcome.PlayFiredAny.DataOf(key))
+            : outcomes.Where(outcome => fired(outcome.PlayFiredEvery)).Select(outcome => outcome.PlayFiredEvery.DataOf(key)).DefaultIfEmpty(0).Max();
+        var min = outcomes.Min(outcome => outcome.PlayFiredEvery.DataOf(key));
+        var max = outcomes.Max(outcome => outcome.PlayFiredAny.DataOf(key));
+        if (kind != TabKind.Trigger && max <= 0) return;
+        if (Tabs.TryGetValue(tabKey, out var shown))
+        {
+            Tabs[tabKey] = shown with { AuditMin = shown.AuditMin + min, AuditMax = shown.AuditMax + max };
+            return;
+        }
+        if (AuditOnly.TryGetValue(tabKey, out var previous))
+        {
+            amount += previous.Amount;
+            min += previous.AuditMin;
+            max += previous.AuditMax;
+        }
+        AuditOnly[tabKey] = new SourceTab(tabKey, harmful, Counted: kind == TabKind.Trigger ? null : kind, Amount: amount, AuditMin: min, AuditMax: max);
     }
 
     /// <summary>

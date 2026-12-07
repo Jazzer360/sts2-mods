@@ -770,15 +770,12 @@ public sealed class CardPredictions
         foreach (var (key, tab) in _cardTabs.Tabs)
         {
             var src = _tabSourceModels[CardTabs.SourceClassOf(key)];
-            TabAmount? counts = tab.Counted switch
-            {
-                TabKind.Block => TabAmount.Block, TabKind.Damage => TabAmount.Damage, TabKind.Summon => TabAmount.Summon,
-                TabKind.Draw => TabAmount.CardsDrawn, TabKind.Energy => TabAmount.EnergyGained, // decision #132
-                TabKind.CardsMade => TabAmount.CardsMade, // decision #161
-                _ => null,
-            };
-            tabs[key] = new TabSpec(key, IconOf(src), tab.Crossed, tab.Number, counts, tab.Amount, tab.AuditMin, tab.AuditMax, NumberText: tab.Chance, Aimed: tab.Aimed);
+            tabs[key] = new TabSpec(key, IconOf(src), tab.Crossed, tab.Number, CountsOf(tab.Counted), tab.Amount, tab.AuditMin, tab.AuditMax, NumberText: tab.Chance, Aimed: tab.Aimed);
         }
+        // What indirect procs do while the Indirect procs setting hides their tabs: never shown, held by the play check (decision #639).
+        foreach (var (key, tab) in _cardTabs.AuditOnly)
+            tabs[key] = new TabSpec(key, IconOf(_tabSourceModels[CardTabs.SourceClassOf(key)]), tab.Crossed, Kind: CountsOf(tab.Counted), Amount: tab.Amount,
+                AuditMin: tab.AuditMin, AuditMax: tab.AuditMax, AuditOnly: true);
 
         // What the audits hold the play to, per aim (decisions #87, #95): the tabbed sources it sets off in every outcome and in
         // some, and each enemy's chance of dying before it acts.
@@ -828,6 +825,15 @@ public sealed class CardPredictions
     {
         RelicModel relic => GameIcons.Relic(relic),
         PowerModel power => GameIcons.Power(power),
+        _ => null,
+    };
+
+    /// <summary>What a proc tab's amount counts, for the play check.</summary>
+    private static TabAmount? CountsOf(TabKind? counted) => counted switch
+    {
+        TabKind.Block => TabAmount.Block, TabKind.Damage => TabAmount.Damage, TabKind.Summon => TabAmount.Summon,
+        TabKind.Draw => TabAmount.CardsDrawn, TabKind.Energy => TabAmount.EnergyGained, // decision #132
+        TabKind.CardsMade => TabAmount.CardsMade, // decision #161
         _ => null,
     };
 

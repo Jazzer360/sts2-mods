@@ -23,11 +23,12 @@ public enum TabAmount { Block, Damage, Summon, CardsDrawn, EnergyGained, EnergyS
 /// icon's top-left corner.
 /// Marker: another picture in that corner instead (decision #83: the heart on the card reward pick that makes Book of Five Rings
 /// heal); null for none.
+/// AuditOnly: never shown, for the play check alone: what an indirect proc does while the Indirect procs setting hides it (decision #639).
 /// </summary>
 
 public sealed record TabSpec(string Key, Texture2D? Icon, bool Crossed = false, int? Number = null, TabAmount? Kind = null, int Amount = 0,
     int AuditMin = 0, int AuditMax = 0, string? Text = null, CardModel? Card = null, string? NumberText = null, bool Aimed = false,
-    Texture2D? Marker = null);
+    Texture2D? Marker = null, bool AuditOnly = false);
 
 /// <summary>
 /// What should be drawn on one card this frame. Features fill it in; CardOverlayRenderer draws it.
