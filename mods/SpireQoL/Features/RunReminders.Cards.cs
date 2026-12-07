@@ -39,10 +39,10 @@ public sealed partial class RunReminders
     /// <summary>
     /// The card reading of an option's reading (decisions #353, #357). Its card rewards (pools, filter, odds, flags, count) and what it changes in your
     /// cards (an enchantment, an upgrade of your cards or of the cards it gives, a transform, and the cards an upgrade can take) are read from the
-    /// program's steps and their values (<see cref="OptionReading.Steps"/>). The cards its code names by class (a ModelDb.Card&lt;T&gt;, a TransformTo&lt;T&gt;,
-    /// the cards a property of its model lists: the Trash Heap's Cards, Archaic Tooth's TranscendenceUpgrades), a pool it uses without a reward
-    /// (the Museum's curses) and a constant array a reward's filter takes its value from in a loop (Glass Eye's rarities) are still read from the
-    /// code its reading read: every body of the game's models' code, each with the calls it makes into its own model's code. Also the relics whose
+    /// program's steps and their values (<see cref="OptionReading.Steps"/>), a constant array a reward's filter takes its value from in a loop too (Glass
+    /// Eye's rarities: decision #638). The cards its code names by class (a ModelDb.Card&lt;T&gt;, a TransformTo&lt;T&gt;, the cards a property of its model
+    /// lists: the Trash Heap's Cards, Archaic Tooth's TranscendenceUpgrades) and a pool it uses without a reward (the Museum's curses) are still read from
+    /// the code its reading read: every body of the game's models' code, each with the calls it makes into its own model's code. Also the relics whose
     /// obtaining it read and the cards its program makes by class. Code only: no game state, any thread.
     /// </summary>
     internal static OptionCards CardsFrom(OptionReading reading)
@@ -259,8 +259,6 @@ public sealed partial class RunReminders
         private readonly HashSet<Type> _enchantments = new();
         private readonly List<RewardSource> _rewards = new();
         private readonly List<PoolSource> _loosePools = new();
-        /// <summary>Constant arrays of an enum the code builds (Glass Eye's rarities), by the enum.</summary>
-        private readonly Dictionary<Type, object[]> _arrays = new();
         /// <summary>
         /// The CardCreationOptions the code makes (its factory or constructor calls), the check on the program's rewards: more of them than the program
         /// has rewards (Scroll Boxes', drawn in a helper the program doesn't hold as steps) leaves the option's cards unknown, never a list that misses some.
@@ -310,47 +308,19 @@ public sealed partial class RunReminders
 
         /// <summary>
         /// One method body's code, for what the program doesn't hold: the cards it names by class (ModelDb.Card&lt;T&gt;, CreateCard&lt;T&gt;,
-        /// TransformTo&lt;T&gt;), a pool it uses without a reward (one a CardCreationOptions call takes is the reward's, read from the program), and
-        /// the constant arrays of an enum it builds (a loop over them gives a reward's filter its value: Glass Eye's rarities).
+        /// TransformTo&lt;T&gt;) and a pool it uses without a reward (one a CardCreationOptions call takes is the reward's, read from the program). A
+        /// constant array a loop gives a reward's filter its value from (Glass Eye's rarities) is the program's (the loop's items: decision #638).
         /// </summary>
         public void Read(List<CodeInstruction> code)
         {
             var pools = new List<PoolSource>();
             MethodBase? character = null;
-            int? last = null;
-            (Type Element, int Length, List<object> Values)? building = null;
-            FieldInfo? arrayData = null;
             for (var index = 0; index < code.Count; index++)
             {
                 var ins = code[index];
-                if (ins.opcode == OpCodes.Newarr && ins.operand is Type { IsEnum: true } element && last is { } length)
-                {
-                    building = (element, length, new List<object>());
-                    continue;
-                }
-                if (ins.opcode == OpCodes.Ldtoken && ins.operand is FieldInfo data) { arrayData = data; continue; }
-                if (building is { } elementLength && ins.opcode.Name?.StartsWith("stelem", StringComparison.Ordinal) == true && last is { } value)
-                {
-                    elementLength.Values.Add(Enum.ToObject(elementLength.Element, value));
-                    if (elementLength.Values.Count == elementLength.Length) { _arrays[elementLength.Element] = elementLength.Values.ToArray(); building = null; }
-                    continue;
-                }
-                if (ins.LoadsConstant() && ins.operand is not string && TryConst(ins, out var constant)) { last = constant; continue; }
                 if (ins.operand is not MethodBase otherMethod || otherMethod.DeclaringType == null) continue;
                 if (ins.opcode != OpCodes.Call && ins.opcode != OpCodes.Callvirt && ins.opcode != OpCodes.Newobj) continue;
                 var type = otherMethod.DeclaringType;
-                if (otherMethod.Name == "InitializeArray" && type == typeof(RuntimeHelpers) && building is { } init && arrayData != null)
-                {
-                    try
-                    {
-                        var array = Array.CreateInstance(init.Element, init.Length);
-                        RuntimeHelpers.InitializeArray(array, arrayData.FieldHandle);
-                        _arrays[init.Element] = array.Cast<object>().ToArray();
-                    }
-                    catch { /* not a constant array we can read */ }
-                    building = null;
-                    continue;
-                }
                 // A pool the code compares with (Kaleidoscope's p != Owner.Character.CardPool, decision #619) is a test, not one it takes cards from.
                 // One a helper returns (Scroll Boxes' GetCardPool, decision #624) is its caller's, read where the caller uses it.
                 if (otherMethod.Name == "get_CardPool" && typeof(CharacterModel).IsAssignableFrom(type)) { if (!Compared(code, index) && !Returned(code, index)) pools.Add(new PoolSource(otherMethod, character)); }
@@ -630,9 +600,10 @@ public sealed partial class RunReminders
                 Owner = step.Owner,
                 Drawn = count == null,
             };
-            // A filter that reads a value a loop over a constant array of an enum sets (Glass Eye's c => c.Rarity == rarity): a pass per value.
-            if (reward.Filter is { } lambda && LoopOf(step.Step, steps) != null && FreeName(lambda) is { } free && EnumTypeOf(lambda, free) is { } enumType
-                && _arrays.TryGetValue(enumType, out var values))
+            // A filter that reads a value a loop over a constant array of an enum sets (Glass Eye's c => c.Rarity == rarity): a pass per value, the array as
+            // the program reads it (decision #369: the array the compiler fills from its data, each item a constant).
+            if (reward.Filter is { } lambda && LoopOf(step.Step, steps) is { } loop && FreeName(lambda) is { } free && EnumTypeOf(lambda, free) is { } enumType
+                && ConstantItems(loop, enumType) is { } values)
             {
                 reward.LoopName = free;
                 reward.LoopValues = values;
@@ -645,6 +616,28 @@ public sealed partial class RunReminders
                 reward.PoolsPicked = picked;
             }
             _rewards.Add(reward);
+        }
+
+        /// <summary>
+        /// The items of the constant array a loop goes over, each as a value of <paramref name="enumType"/> (decision #638): a foreach's items, or the array
+        /// a counter from 0 by 1 is held below the length of (Glass Eye's foreach over its rarities, which the compiler writes as for (i = 0; i &lt;
+        /// array.Length; i++): its test reads [2, 2, 3, 3, 4].Length()). The round's item, array[i], is what the filter's value is then: the item it
+        /// takes each round. Null for any other loop, or an item that isn't a whole number.
+        /// </summary>
+        private static object[]? ConstantItems(LoopStep loop, Type enumType)
+        {
+            var items = loop.Items;
+            if (items == null && loop.Counter is { CountsFromZeroByOne: true } && loop.While?.Literals.ToList() is [{ Holds: true, Test: CompareValue { Op: Comparison.Less, Right: QueryValue { Name: "Length", Of: { } bound } } }])
+                items = bound;
+            while (items is StoredValue stored) items = stored.Value;
+            if (items is not ArrayValue { Items.Count: > 0 } array) return null;
+            var values = new object[array.Items.Count];
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (array.Items[i] is not ConstantValue { Value: var number }) return null;
+                values[i] = Enum.ToObject(enumType, number);
+            }
+            return values;
         }
 
         /// <summary>The foreach whose body holds <paramref name="step"/> itself (the nearest, nested loops searched), among the steps read.</summary>
@@ -745,23 +738,6 @@ public sealed partial class RunReminders
 
         /// <summary>For the tests: what an upgrade of your cards can take (each test the code puts on them; "any" for a pick or none).</summary>
         internal IReadOnlyList<string> UpgradeTakes => _upgradeTakes.Select(take => take?.ToString() ?? "any").ToList();
-
-        private static bool TryConst(CodeInstruction ins, out int value)
-        {
-            value = 0;
-            if (ins.opcode == OpCodes.Ldc_I4_M1) { value = -1; return true; }
-            if (ins.opcode == OpCodes.Ldc_I4_0) return true;
-            if (ins.opcode == OpCodes.Ldc_I4_1) { value = 1; return true; }
-            if (ins.opcode == OpCodes.Ldc_I4_2) { value = 2; return true; }
-            if (ins.opcode == OpCodes.Ldc_I4_3) { value = 3; return true; }
-            if (ins.opcode == OpCodes.Ldc_I4_4) { value = 4; return true; }
-            if (ins.opcode == OpCodes.Ldc_I4_5) { value = 5; return true; }
-            if (ins.opcode == OpCodes.Ldc_I4_6) { value = 6; return true; }
-            if (ins.opcode == OpCodes.Ldc_I4_7) { value = 7; return true; }
-            if (ins.opcode == OpCodes.Ldc_I4_8) { value = 8; return true; }
-            if ((ins.opcode == OpCodes.Ldc_I4 || ins.opcode == OpCodes.Ldc_I4_S) && ins.operand != null) { value = Convert.ToInt32(ins.operand); return true; }
-            return false;
-        }
 
         /// <summary>The cards (canonical) this code can give, or null when a reward's pool couldn't be read.</summary>
         public List<CardModel>? Candidates(Player me)

@@ -106,7 +106,8 @@ public class OptionCardsTests
         Assert.All(RewardsRead(byName["InfestedAutomaton"]), makerCount => Assert.Equal(("ForNonCombatWithDefaultOdds", "1", ""), makerCount));
         Assert.Equal(new[] { ("ForNonCombatWithUniformOdds", "8", "") }, RewardsRead(byName["RoomFullOfCheese"]));
         Assert.All(RewardsRead(relics["SeaGlass"]), makerCount => Assert.Equal(("ForNonCombatWithUniformOdds", "Cards/3", ""), makerCount));
-        // Glass Eye: one reward in a loop over its rarities, a pass per value.
+        // Glass Eye: one reward in a loop over its rarities, a pass per value, the rarities read from the program (decision #638: the compiler's for over
+        // the array, its bound [2, 2, 3, 3, 4].Length(); failing when the card reading took only a foreach's items and the IL walk's arrays were gone).
         Assert.Equal(new[] { ("ForNonCombatWithUniformOdds", "3", "Common,Common,Uncommon,Uncommon,Rare") }, RewardsRead(relics["GlassEye"]));
     }
 
