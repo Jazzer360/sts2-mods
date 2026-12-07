@@ -216,8 +216,14 @@ public sealed class SimOutcome
     /// <summary>Block gains during the play (each sets off Juggernaut): the most over branches.</summary>
     public int PlayBlockGainsMax;
 
-    /// <summary>Stunned during your turn (Burrowed, Flutter, Plow, Shriek) and alive when its turn comes, in every branch.</summary>
-    public bool StunnedInAll(int enemyId) => InEvery(branch => branch.Enemy(enemyId) is { StunnedThisTurn: true, DiedBeforeActing: false });
+    /// <summary>
+    /// Stunned this turn (Burrowed, Flutter, Plow, Shriek, Imbalanced) for a turn of its, in every branch: alive when its move comes, the stun made
+    /// there; or one gained after its move started (your Thorns taking a Terror Eel past Shriek as it attacks, Bowlbug Rock's Headbutt), which takes
+    /// its next turn (decision #647), alive as the run ends. One that dies after it in the same turn loses no turn to it (decision #652).
+    /// </summary>
+    public bool StunnedInAll(int enemyId) => InEvery(branch => StunTakesATurn(branch.Enemy(enemyId)));
+
+    private static bool StunTakesATurn(SimEnemy? enemy) => enemy is { StunnedThisTurn: true, DiedBeforeActing: false } && (enemy.StunMade || enemy.Alive);
     /// <summary>Its next move, rolled as your next turn starts, attacks in every branch / in some (SimEngine.NextMoveAttacks, decision #307).</summary>
     public bool NextAttacksInAll(int enemyId) => InEvery(branch => SimEngine.NextMoveAttacks(branch, enemyId) == true);
     public bool NextAttacksInSome(int enemyId) => InSome(branch => SimEngine.NextMoveAttacks(branch, enemyId) == true);

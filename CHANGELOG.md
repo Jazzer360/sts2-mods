@@ -91,6 +91,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Intent Forecast: Countdown's Doom on a random enemy as your turn starts is followed, each enemy it can land on with its chance, where the turns after it were `?`.
 - Intent Forecast: an enemy stunned in the enemy turn after its own move (your Thorns taking a Terror Eel past its Shriek) makes its stunned move on its next turn, as the game does, where the forecast showed the move its stun names a turn early; it ends before the stunned turn, or shows it as the move of its own it is (Bowlbug Rock's Dizzy, read from its Headbutt's code).
 - Proc Tags: Asleep's and Slumber's wake tag reads a stun the enemy gains in the enemy turn after its move started as its next move, which attacks nothing, as the game makes it; it read the move the stun names, a turn early.
+- Proc Tags: a stun tag (Shriek, Plow, Flutter, Burrowed, Imbalanced) shows only for a stun that takes a turn of the enemy's: its move in the enemy turn, or its next turn for a stun it gains after its move started; an enemy that dies later in the same enemy turn no longer gets one.
 
 ### Spire QoL 2.1.0
 More of the game is read from its own code: dozens more cards, powers, relics and enemies, with what they do as before or now as the game does it. More than a hundred predictions that players' reports and the mod's own checks caught are fixed.
