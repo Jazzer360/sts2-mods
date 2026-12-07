@@ -1,18 +1,12 @@
 # Event options read as programs on beta (OptionProgramTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #350).
-# Options: 270; read whole 227; whole once shown (what the option and the run hold then: decisions #74, #354, #355) 15; with a gap 28.
+# Options: 270; read whole 229; whole once shown (what the option and the run hold then: decisions #74, #354, #355) 15; with a gap 26.
 #   14 obtains a relic its code picks as you choose
 #   10 obtains a reward's relic
-#   2 a call on another object: Creature.SetCurrentHpInternal
-#   2 a call on another object: Creature.SetMaxHpInternal
 #   1 a call on another object: MapPoint.AddQuest
-#   1 a call on another object: RewardsSet.Offer
 #   1 a call on another object: RunManager.GenerateMap
-# Relics' AfterObtained: 86; read whole 74; whole once shown 4; with a gap 8.
+# Relics' AfterObtained: 86; read whole 75; whole once shown 4; with a gap 7.
 #   4 obtains a reward's relic
-#   1 a call on another object: Creature.SetCurrentHpInternal
-#   1 a call on another object: Creature.SetMaxHpInternal
 #   1 a call on another object: MapPoint.AddQuest
-#   1 a call on another object: RewardsSet.Offer
 #   1 a call on another object: RunManager.GenerateMap
 #   1 obtains a relic its code picks as you choose
 AbyssalBaths.Immerse: Heal, MaxHpGain CreatureCmd.GainMaxHp(MaxHp); HpLoss CreatureCmd.Damage(this.DynamicVars.Damage)
@@ -112,7 +106,7 @@ Neow.RelicOption.OnChosen [DowsingRod]: RelicGain RelicCmd.Obtain(-1); CardToDec
 Neow.RelicOption.OnChosen [HeftyTablet]: RelicGain RelicCmd.Obtain(-1); CurseToDeck create Injury via HeftyTablet; CardToDeck CardPileCmd.Add via HeftyTablet; CurseToDeck CardPileCmd.Add via HeftyTablet; other: CardSelectCmd.FromChooseACardScreen
 Neow.RelicOption.OnChosen [LargeCapsule]: RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain(-1) via LargeCapsule; CardToDeck CardPileCmd.Add via LargeCapsule; ? obtains a relic its code picks as you choose via LargeCapsule
 Neow.RelicOption.OnChosen [LeafyPoultice]: RelicGain RelicCmd.Obtain(-1); MaxHpLoss CreatureCmd.LoseMaxHp(MaxHp) via LeafyPoultice; CardToDeck, CardRemoval CardCmd.Transform via LeafyPoultice
-Neow.RelicOption.OnChosen [NeowsBones]: RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain(-1) via NeowsBones, reward RelicReward; CardToDeck CardPileCmd.Add via NeowsBones; CurseToDeck CardPileCmd.Add via NeowsBones; ? obtains a reward's relic via NeowsBones, reward RelicReward; ? a call on another object: RewardsSet.Offer via NeowsBones; other: Enumerable.Select
+Neow.RelicOption.OnChosen [NeowsBones]: RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain(-1) via NeowsBones, reward RelicReward; CardToDeck CardPileCmd.Add via NeowsBones; CurseToDeck CardPileCmd.Add via NeowsBones; ? obtains a reward's relic via NeowsBones, reward RelicReward; other: Enumerable.Select
 Neow.RelicOption.OnChosen [NeowsSacrifice]: RelicGain RelicCmd.Obtain(-1); Potion PotionCmd.TryToProcure via NeowsSacrifice; CurseToDeck create Guilty via NeowsSacrifice; CardToDeck CardPileCmd.Add via NeowsSacrifice; CurseToDeck CardPileCmd.Add via NeowsSacrifice
 Neow.RelicOption.OnChosen [PrecariousShears]: RelicGain RelicCmd.Obtain(-1); CardRemoval CardSelectCmd.FromDeckForRemoval via PrecariousShears; CardRemoval CardPileCmd.RemoveFromDeck via PrecariousShears; HpLoss CreatureCmd.Damage(this.DynamicVars.Damage) via PrecariousShears
 Neow.RelicOption.OnChosen [SilkenTress]: RelicGain RelicCmd.Obtain(-1); GoldLoss PlayerCmd.LoseGold(this.Owner.Gold) via SilkenTress
@@ -279,8 +273,8 @@ WhisperingHollow.Hug: CardToDeck, CardRemoval CardCmd.TransformToRandom; HpLoss 
 WoodCarvings.Snake: EnchantCard CardSelectCmd.FromDeckForEnchantment; EnchantCard CardCmd.Enchant(Decimal.One) if FirstOrDefault(result of CardSelectCmd.FromDeckForEnchantment)
 WoodCarvings.Bird: CardToDeck, CardRemoval CardCmd.TransformTo if FirstOrDefault(result of CardSelectCmd.FromDeckGeneric); other: CardSelectCmd.FromDeckGeneric
 WoodCarvings.Torus: CardToDeck, CardRemoval CardCmd.TransformTo if FirstOrDefault(result of CardSelectCmd.FromDeckGeneric); other: CardSelectCmd.FromDeckGeneric
-WuppyInTrouble.HelpImmediately: CardToDeck CardPileCmd.Add; CurseToDeck CardPileCmd.Add; RelicGain RelicCmd.Obtain(-1); ? a call on another object: Creature.SetMaxHpInternal via Wuppy; ? a call on another object: Creature.SetCurrentHpInternal via Wuppy; other: PowerCmd.Apply, PlayerCmd.AddPet
-WuppyInTrouble.BeCautious: HpLoss CreatureCmd.Damage(HpLoss); RelicGain RelicCmd.Obtain(-1); ? a call on another object: Creature.SetMaxHpInternal via Wuppy; ? a call on another object: Creature.SetCurrentHpInternal via Wuppy; other: PowerCmd.Apply, PlayerCmd.AddPet
+WuppyInTrouble.HelpImmediately: CardToDeck CardPileCmd.Add; CurseToDeck CardPileCmd.Add; RelicGain RelicCmd.Obtain(-1); other: PowerCmd.Apply, PlayerCmd.AddPet
+WuppyInTrouble.BeCautious: HpLoss CreatureCmd.Damage(HpLoss); RelicGain RelicCmd.Obtain(-1); other: PowerCmd.Apply, PlayerCmd.AddPet
 WuppyInTrouble.Ignore: Potion PotionCmd.TryToProcure(-1) via reward PotionReward if this.Owner.PlayerRng.Rewards.NextItem<PotionModel>(Concat(this.Owner.Character.PotionPool.GetUnlockedPotions(this.Own...; other: RewardsCmd.OfferCustom
 ZenWeaver.BreathingTechniques: GoldLoss PlayerCmd.LoseGold(BreathingTechniquesCost); CardToDeck CardPileCmd.Add
 ZenWeaver.EmotionalAwareness: CardRemoval CardSelectCmd.FromDeckForRemoval; CardRemoval CardPileCmd.RemoveFromDeck; GoldLoss PlayerCmd.LoseGold(EmotionalAwarenessCost)
@@ -327,7 +321,7 @@ relic LoomingFruit: Heal, MaxHpGain CreatureCmd.GainMaxHp(MaxHp)
 relic LostCoffer: CardToDeck CardPileCmd.Add via reward CardReward if (this._currentlyShownScreen() and ?and and ?or and obtainedCard) or (selection={IsMe(this.Player) and not this._curre...; Potion PotionCmd.TryToProcure(-1) via reward PotionReward; ? runs the delegates your relics give CardRewardAlternative (TryModifyCardRewardAlternatives) via reward CardReward; other: RewardsCmd.OfferCustom
 relic Mango: Heal, MaxHpGain CreatureCmd.GainMaxHp(MaxHp)
 relic MassiveScroll: CardToDeck CardPileCmd.Add if chosenCard=result of CardSelectCmd.FromChooseACardScreen; other: CardSelectCmd.FromChooseACardScreen
-relic NeowsBones: RelicGain RelicCmd.Obtain(-1) via reward RelicReward; CardToDeck CardPileCmd.Add; CurseToDeck CardPileCmd.Add; ? obtains a reward's relic via reward RelicReward; ? a call on another object: RewardsSet.Offer; other: Enumerable.Select
+relic NeowsBones: RelicGain RelicCmd.Obtain(-1) via reward RelicReward; CardToDeck CardPileCmd.Add; CurseToDeck CardPileCmd.Add; ? obtains a reward's relic via reward RelicReward; other: Enumerable.Select
 relic NeowsSacrifice: Potion PotionCmd.TryToProcure; CurseToDeck create Guilty; CardToDeck CardPileCmd.Add; CurseToDeck CardPileCmd.Add
 relic NeowsTalisman: UpgradeCard CardCmd.Upgrade if each
 relic NeowsTorment: CardToDeck CardPileCmd.Add
@@ -369,5 +363,5 @@ relic ToyBox: RelicGain RelicCmd.Obtain(-1) via reward RelicReward; ? obtains a 
 relic TriBoomerang: EnchantCard CardSelectCmd.FromDeckForEnchantment; EnchantCard CardCmd.Enchant(Decimal.One)
 relic WarPaint: UpgradeCard CardCmd.Upgrade
 relic Whetstone: UpgradeCard CardCmd.Upgrade
-relic Wuppy: ? a call on another object: Creature.SetMaxHpInternal; ? a call on another object: Creature.SetCurrentHpInternal; other: PowerCmd.Apply, PlayerCmd.AddPet
+relic Wuppy: other: PowerCmd.Apply, PlayerCmd.AddPet
 relic YummyCookie: UpgradeCard CardSelectCmd.FromDeckForUpgrade; UpgradeCard CardCmd.Upgrade

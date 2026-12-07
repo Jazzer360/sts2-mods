@@ -254,6 +254,33 @@ public class OptionProgramTests
         Assert.DoesNotContain(reading.Gaps, gap => gap.Reason == "commands in a callback");
     }
 
+    /// <summary>
+    /// The calls on other objects round 144's rule named in the relics' AfterObtained (decision #636), each read from its code on both branches: Neow's
+    /// Bones' offer of the set it makes (RewardsCmd.OfferCustom's body: its rewards read where they're made) and main's shuffle of its own list by a roll,
+    /// and beta's Wuppy's pet HP as SummonPet makes the creature (only in a fight's room) are reviewed (ProgramReader.OtherCallsOutsideTheFight), no gap;
+    /// Neow's Bones' relic stays the roll's (the gap it had). Fur Coat's quest mark and Golden Compass's new map stay gaps: whether a map change counts
+    /// as what the map shows is the owner's call.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void TheRelicsCallsOnOtherObjectsAreReadFromTheirCode(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return; // no decompile of this branch here
+        var code = BranchCode.Of(path);
+        var reader = ReaderOf(code);
+        Type? Relic(string name) => code.Assembly.GetTypes().SingleOrDefault(type => type.Name == name && type.Namespace == "MegaCrit.Sts2.Core.Models.Relics");
+        static bool OtherCall(OptionGap gap) => gap.Reason.StartsWith(SpireQoL.Procs.Programs.ProgramReader.OtherCallReason, StringComparison.Ordinal);
+        var bones = reader.ReadObtained(Relic("NeowsBones")!);
+        Assert.DoesNotContain(bones.Gaps, OtherCall);
+        Assert.Contains(bones.Gaps, gap => gap.Reason == "obtains a reward's relic");
+        Assert.True(bones.Kinds.HasFlag(ChoiceEffect.RelicGain) && bones.Kinds.HasFlag(ChoiceEffect.CurseToDeck), bones.ToString());
+        if (Relic("Wuppy") is { } wuppy) Assert.True(reader.ReadObtained(wuppy).Whole, reader.ReadObtained(wuppy).ToString());
+        else Assert.Equal("main", branch); // main has no Wuppy yet
+        Assert.Equal(new[] { "a call on another object: MapPoint.AddQuest" }, reader.ReadObtained(Relic("FurCoat")!).Gaps.Select(gap => gap.Reason));
+        Assert.Equal(new[] { "a call on another object: RunManager.GenerateMap" }, reader.ReadObtained(Relic("GoldenCompass")!).Gaps.Select(gap => gap.Reason));
+    }
+
     [Fact]
     public void AnAncientsRelicOptionIsReadThroughTheRelic()
     {

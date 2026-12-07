@@ -762,6 +762,10 @@ public static class ProgramReader
     {
         ["SurprisePower: GremlinMercNormal.MarkGoldStolen"] = "the encounter's note that its gold was stolen (GoldWasStolen = true), read by its CalculateGoldProportion: the gold reward's share after the fight",
         ["Claws: EnchantmentModel.ModifyCard"] = "only on its preview's way (CreateMaulFromOriginal's forPreview): the enchantment's copy on the Maul the pick screen shows, made for it; the Maul you get is enchanted by CardCmd.Enchant",
+        ["NeowsBones: RewardsSet.Offer"] = "the offer of the set its AfterObtained makes (new RewardsSet(Owner).WithCustomRewards(rewards).WithSkippingDisallowed()), RewardsCmd.OfferCustom's own body less the skip: the rewards it offers are the RelicRewards its Select made, each read where it's made (what taking it does: its OnSelect's RelicCmd.Obtain, the relic a roll's); at Neow, outside a fight",
+        ["NeowsBones: Rng.Shuffle"] = "main's order of its own list of Neow's relics (GetValidRelics(Owner).ToList(), made here) by the Rewards roll, before it offers the first two: which two is a roll, never read (beta's UnstableShuffle the same); at Neow, outside a fight",
+        ["Wuppy: Creature.SetMaxHpInternal"] = "its pet's max HP as SummonPet makes it (the creature CombatState.CreateCreature just made, before PlayerCmd.AddPet adds it), the relic's own MaxHp: only in a fight's set-up (BeforeCombatStart, the state read after it) or as it's obtained in a fight's room (AfterObtained's CurrentRoom is CombatRoom), never at an event; a fight reads the pet's HP from the board",
+        ["Wuppy: Creature.SetCurrentHpInternal"] = "its pet's HP as SummonPet makes it, the relic's own CurrentHp, as its SetMaxHpInternal: only in a fight's set-up or as it's obtained in a fight's room, never at an event; a fight reads the pet's HP from the board",
     };
 
     /// <summary>A call of another object's method's key among the reviewed ones: the class whose code makes it, and the method's class and name.</summary>

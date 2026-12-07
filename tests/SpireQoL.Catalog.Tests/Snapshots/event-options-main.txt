@@ -3,14 +3,10 @@
 #   13 obtains a relic its code picks as you choose
 #   10 obtains a reward's relic
 #   1 a call on another object: MapPoint.AddQuest
-#   1 a call on another object: RewardsSet.Offer
-#   1 a call on another object: Rng.Shuffle
 #   1 a call on another object: RunManager.GenerateMap
 # Relics' AfterObtained: 84; read whole 73; whole once shown 4; with a gap 7.
 #   4 obtains a reward's relic
 #   1 a call on another object: MapPoint.AddQuest
-#   1 a call on another object: RewardsSet.Offer
-#   1 a call on another object: Rng.Shuffle
 #   1 a call on another object: RunManager.GenerateMap
 #   1 obtains a relic its code picks as you choose
 AbyssalBaths.Immerse: Heal, MaxHpGain CreatureCmd.GainMaxHp(MaxHp); HpLoss CreatureCmd.Damage(this.DynamicVars.Damage)
@@ -105,7 +101,7 @@ Neow.RelicOption.OnChosen [DowsingRod]: RelicGain RelicCmd.Obtain(-1); CardToDec
 Neow.RelicOption.OnChosen [HeftyTablet]: RelicGain RelicCmd.Obtain(-1); CurseToDeck create Injury via HeftyTablet; CardToDeck CardPileCmd.Add via HeftyTablet; CurseToDeck CardPileCmd.Add via HeftyTablet; other: CardSelectCmd.FromChooseACardScreen
 Neow.RelicOption.OnChosen [LargeCapsule]: RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain(-1) via LargeCapsule; CardToDeck CardPileCmd.Add via LargeCapsule; ? obtains a relic its code picks as you choose via LargeCapsule
 Neow.RelicOption.OnChosen [LeafyPoultice]: RelicGain RelicCmd.Obtain(-1); MaxHpLoss CreatureCmd.LoseMaxHp(MaxHp) via LeafyPoultice; CardToDeck, CardRemoval CardCmd.Transform via LeafyPoultice
-Neow.RelicOption.OnChosen [NeowsBones]: RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain(-1) via NeowsBones, reward RelicReward; CardToDeck CardPileCmd.Add via NeowsBones; CurseToDeck CardPileCmd.Add via NeowsBones; ? a call on another object: Rng.Shuffle via NeowsBones; ? obtains a reward's relic via NeowsBones, reward RelicReward; ? a call on another object: RewardsSet.Offer via NeowsBones; other: Enumerable.Select
+Neow.RelicOption.OnChosen [NeowsBones]: RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain(-1) via NeowsBones, reward RelicReward; CardToDeck CardPileCmd.Add via NeowsBones; CurseToDeck CardPileCmd.Add via NeowsBones; ? obtains a reward's relic via NeowsBones, reward RelicReward; other: Enumerable.Select
 Neow.RelicOption.OnChosen [NeowsSacrifice]: RelicGain RelicCmd.Obtain(-1); Potion PotionCmd.TryToProcure via NeowsSacrifice; CurseToDeck create Guilty via NeowsSacrifice; CardToDeck CardPileCmd.Add via NeowsSacrifice; CurseToDeck CardPileCmd.Add via NeowsSacrifice
 Neow.RelicOption.OnChosen [PrecariousShears]: RelicGain RelicCmd.Obtain(-1); CardRemoval CardSelectCmd.FromDeckForRemoval via PrecariousShears; CardRemoval CardPileCmd.RemoveFromDeck via PrecariousShears; HpLoss CreatureCmd.Damage(this.DynamicVars.Damage) via PrecariousShears
 Neow.RelicOption.OnChosen [SilkenTress]: RelicGain RelicCmd.Obtain(-1); GoldLoss PlayerCmd.LoseGold(this.Owner.Gold) via SilkenTress
@@ -306,7 +302,7 @@ relic LoomingFruit: Heal, MaxHpGain CreatureCmd.GainMaxHp(MaxHp)
 relic LostCoffer: CardToDeck CardPileCmd.Add via reward CardReward if (this._currentlyShownScreen() and ?and and ?or and obtainedCard) or (selection={IsMe(this.Player) and not this._curre...; Potion PotionCmd.TryToProcure(-1) via reward PotionReward; ? runs the delegates your relics give CardRewardAlternative (TryModifyCardRewardAlternatives) via reward CardReward; other: CardSelectCmd.get_Selector, RewardsCmd.OfferCustom
 relic Mango: Heal, MaxHpGain CreatureCmd.GainMaxHp(MaxHp)
 relic MassiveScroll: CardToDeck CardPileCmd.Add if chosenCard=result of CardSelectCmd.FromChooseACardScreen; other: CardSelectCmd.FromChooseACardScreen
-relic NeowsBones: RelicGain RelicCmd.Obtain(-1) via reward RelicReward; CardToDeck CardPileCmd.Add; CurseToDeck CardPileCmd.Add; ? a call on another object: Rng.Shuffle; ? obtains a reward's relic via reward RelicReward; ? a call on another object: RewardsSet.Offer; other: Enumerable.Select
+relic NeowsBones: RelicGain RelicCmd.Obtain(-1) via reward RelicReward; CardToDeck CardPileCmd.Add; CurseToDeck CardPileCmd.Add; ? obtains a reward's relic via reward RelicReward; other: Enumerable.Select
 relic NeowsSacrifice: Potion PotionCmd.TryToProcure; CurseToDeck create Guilty; CardToDeck CardPileCmd.Add; CurseToDeck CardPileCmd.Add
 relic NeowsTalisman: UpgradeCard CardCmd.Upgrade if each
 relic NeowsTorment: CardToDeck CardPileCmd.Add

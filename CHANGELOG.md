@@ -28,6 +28,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 #### Fixed
 - Map Reminders: Lord's Parasol's shop row on the game's main branch is read from its purchases, where it was a gap; a change a relic's or a power's code makes to another of the game's objects outside a command is no longer passed over in Run Reminders' readings.
+- Event Reminders check: Neow's Bones' offer of its relic rewards and Wuppy's pet set-up are read from their code, so their options are no longer logged with a gap there.
 - Predictions: a power going down by one (a tick-down, a use) goes through the game's amount checks and is heard by what listens to power changes, as the game's amount change runs: Artifact takes a Shrink's tick-down on its own creature, and a power that can go below 0 keeps going down instead of going.
 - Predictions: a doomed Osty or Wuppy that Doom's kill takes as your side's turn ends (a teammate's Doom) dies as the game kills a pet, where it was `?`; a pet's death (a kill's or a damage's) is told to what reacts to any death (Melancholy's cost).
 - Intent Forecast and predictions: the Battleworn Dummy's time limit is followed past the enemies' turn end (it ticks down, and once it runs out the dummy escapes), where the turns after it were `?`.
