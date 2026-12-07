@@ -743,6 +743,36 @@ public class PlayBehaviourTests
     }
 
     [Fact]
+    public void CelestialMightWinningTheFightOnTheObscuraKeepsItsVigor()
+    {
+        // 2.0.1's #547 (the board as the report has it): Celestial Might+ (4 hits of 6, Strength 1, Vigor 2) at The Obscura on 13 HP beside its Parafright
+        // (Illusion, Minion). Its second hit kills The Obscura, the Parafright dies with it, and the fight ends there: Hook.AfterAttack reaches no one once
+        // the fight is ending (IterateCombatHookListeners), so VigorPower.AfterAttack never takes its 2 back. No Vigor tab, Vigor kept, as the game did
+        // (on 2.0.1's code too). The game's own outcome (The Obscura dead to one hit of 9) can't come from this board.
+        var gameFight = Fight();
+        gameFight.Me.Creature.SetMaxHpInternal(75);
+        gameFight.Me.Creature.SetCurrentHpInternal(43);
+        gameFight.Me.PlayerCombatState!.Energy = 2;
+        Power<StrengthPower>(gameFight.Me.Creature, amount: 1);
+        Power<DexterityPower>(gameFight.Me.Creature, amount: 1);
+        Power<VigorPower>(gameFight.Me.Creature, amount: 2);
+        var parafright = gameFight.Combat.CreateCreature(ModelDb.Monster<Parafright>().ToMutable(), CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(parafright);
+        Power<IllusionPower>(parafright, amount: 1);
+        Power<MinionPower>(parafright, amount: 1);
+        var obscura = gameFight.Combat.CreateCreature(ModelDb.Monster<TheObscura>().ToMutable(), CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(obscura);
+        obscura.SetCurrentHpInternal(13);
+        Power<WeakPower>(obscura, amount: 3);
+        var card = gameFight.Add<CelestialMight>();
+        card.UpgradeInternal();
+        var after = Only(PlayOut(gameFight, card, obscura));
+        Assert.Equal(2, after.You.Powers[PowerId.Vigor]);
+        Assert.False(after.Fired.Has(nameof(VigorPower)));
+        Assert.All(after.Enemies, enemy => Assert.False(enemy.Alive));
+    }
+
+    [Fact]
     public void ShivsAHelperMakesForEachTeammateJoinTheirHands()
     {
         // BladeSymphony.OnPlay: Shiv.CreateInHand(teammate.Player, ...) for each player of your side: each player's Shivs go to their own
