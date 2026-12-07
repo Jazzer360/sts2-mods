@@ -542,6 +542,90 @@ public class ProjectionTests
         Assert.Empty(projection.UnknownRolls);
     }
 
+    /// <summary>
+    /// Rules that roll from a conditional branch after the move on screen (WAIT): BIG where <paramref name="condition"/> holds, else SMALL, then back to
+    /// it; the game's lambda answered true when the rules were read. Its move on screen leaves a step out the projection follows (decision #603), so the
+    /// enemy turn before its first roll is unknown.
+    /// </summary>
+    private static (SimEnemy Enemy, ProjectedRules Rules) RollingPastAnUnknownTurn(int enemyId, SimCondition condition)
+    {
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["WAIT"] = new MoveNodeMove("WAIT", FollowUp: "CHECK"),
+            ["CHECK"] = new MoveNodeConditional("CHECK", new[] { ("BIG", (bool?)true), ("SMALL", (bool?)false) }) { Conditions = new SimCondition?[] { condition, new NotCondition(condition) } },
+            ["BIG"] = new MoveNodeMove("BIG", FollowUp: "CHECK"),
+            ["SMALL"] = new MoveNodeMove("SMALL", FollowUp: "CHECK"),
+        }, InitialId: "WAIT");
+        var moves = new Dictionary<string, ProjectedMove>
+        {
+            ["WAIT"] = new("WAIT") { Actions = Array.Empty<SimAction>() },
+            ["BIG"] = Attack("BIG", damage: 9),
+            ["SMALL"] = Attack("SMALL", damage: 3),
+        };
+        var enemy = new SimEnemy
+        {
+            Id = enemyId, Name = $"E{enemyId}", Hp = 40,
+            Move = new SimAction[] { new MoveLeftOutAction("a step its move leaves out") },
+        };
+        return (enemy, new ProjectedRules(graph, Current: "WAIT", CurrentFollowUp: "CHECK", Log: new[] { "WAIT" }, moves));
+    }
+
+    [Fact]
+    public void ARollPastAnUnknownTurnThatCountsItsSideOrAPowerIsUnknown()
+    {
+        // #570 (mod 2.1.0): the projection was unknown past the enemy turn, so Fabricator's next roll took its side's count as the game's lambda answered it
+        // before the turn (two alive: it can fabricate), where that turn's bots made four. Past a turn the simulator couldn't follow, a roll that asks its
+        // side's living creatures, or a power of its own, may ask what that turn changed: its forecast ends before it (decision #644).
+        foreach (var condition in new SimCondition[]
+                 {
+                     new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Less, Than: 4),
+                     new CountCondition(SimCounted.MonsterPower, SimCompare.Greater, Than: 0) { Power = PowerId.Slumber },
+                 })
+        {
+            var (enemy, rules) = RollingPastAnUnknownTurn(enemyId: 0, condition);
+            var projection = SimEngine.Project(Fight(enemy, Attacker(id: 1, hp: 20, hit: 5)), Array.Empty<IReadOnlyList<ProjectedChoice>>(), new Dictionary<int, ProjectedRules> { [0] = rules });
+            Assert.Equal("", Moves(projection));
+            Assert.Contains(0, projection.UnknownRolls);
+            Assert.True(projection.FirstRollUnknown(enemyId: 0));
+        }
+    }
+
+    [Fact]
+    public void ARollPastAnUnknownTurnThatAsksNothingItCouldChangeStands()
+    {
+        // The same unknown enemy turn: a condition decided when the rules were read (KnownCondition: the slot it stands in) is the same on every turn, and a
+        // fixed cycle asks nothing. Both forecasts stand, as the game's rules give them (decision #644).
+        var (decided, rules) = RollingPastAnUnknownTurn(enemyId: 0, new KnownCondition(Holds: true));
+        var cycle = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["CLAMP"] = new MoveNodeMove("CLAMP", FollowUp: "SCREECH"),
+            ["SCREECH"] = new MoveNodeMove("SCREECH", FollowUp: "CLAMP"),
+        }, InitialId: "CLAMP");
+        var chomper = new ProjectedRules(cycle, Current: "CLAMP", CurrentFollowUp: "SCREECH", Log: new[] { "CLAMP" },
+            new Dictionary<string, ProjectedMove> { ["CLAMP"] = Attack("CLAMP", damage: 8, hits: 2), ["SCREECH"] = new("SCREECH") { Actions = Array.Empty<SimAction>() } });
+        var projection = SimEngine.Project(Fight(decided, Attacker(id: 1, hp: 20, hit: 5)), Array.Empty<IReadOnlyList<ProjectedChoice>>(),
+            new Dictionary<int, ProjectedRules> { [0] = rules, [1] = chomper });
+        Assert.Equal("BIG | BIG | BIG", Moves(projection));
+        Assert.Equal("SCREECH | CLAMP | SCREECH", string.Join(" | ", projection.ForecastOf(enemyId: 1)!.Select(turn => turn.Moves.Single().Move)));
+        Assert.Empty(projection.UnknownRolls);
+        // Its hits past the unknown turn stay unknown, as before.
+        Assert.NotNull(projection.Of(turn: 0, enemyId: 0, move: "BIG")!.Unknown);
+    }
+
+    [Fact]
+    public void AForecastThatEndsAtALaterRollGaveItsFirst()
+    {
+        // The intent check holds the game's roll to the first projected roll (decision #644): an enemy whose forecast ends at a later roll gave that one.
+        var (enemy, rules) = RollingPastAnUnknownTurn(enemyId: 0, new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Less, Than: 4));
+        enemy.Move = Array.Empty<SimAction>();
+        var leftOut = rules.Moves["BIG"] with { Actions = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new MoveLeftOutAction("a step its move leaves out") } };
+        rules = rules with { Moves = new Dictionary<string, ProjectedMove>(rules.Moves) { ["BIG"] = leftOut } };
+        var projection = SimEngine.Project(Fight(enemy, Attacker(id: 1, hp: 20, hit: 5)), Array.Empty<IReadOnlyList<ProjectedChoice>>(), new Dictionary<int, ProjectedRules> { [0] = rules });
+        Assert.Equal("BIG", Moves(projection));
+        Assert.Contains(0, projection.UnknownRolls);
+        Assert.False(projection.FirstRollUnknown(enemyId: 0));
+    }
+
     [Fact]
     public void AStackARandomHitTakesOnlyFromAnotherEnemyLeavesASleepersRollCertain()
     {

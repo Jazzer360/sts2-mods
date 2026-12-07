@@ -143,11 +143,34 @@ public static class IntentForecast
     /// branch asked of the projected <paramref name="state"/> where its condition is read (a power the projection follows: Asleep's or Slumber's
     /// stack gone; HP, which a projection doesn't change, reads as it stands now), and as the game's lambda answers it now where it isn't, or
     /// with no state (past what the projection follows). Null when the rules can't say, or a condition or a weight before the one that decides asks what
-    /// <paramref name="doubted"/> names (decision #643: what a roll left apart, never answered as it was nor as read now).
+    /// <paramref name="doubted"/> names (decision #643: what a roll left apart, never answered as it was nor as read now; with no state, decision #644:
+    /// what a turn the projection couldn't follow may have changed, and a condition not read).
     /// </summary>
     public static IReadOnlyList<(string Move, double Chance)>? NextInProjection(MoveGraph graph, string stateId, IReadOnlyList<string> log, SimState? state, int enemyId,
         Func<SimCondition, bool>? doubted = null) =>
-        Next(graph, stateId, log, state == null ? AsReadNow : AskedOf(state, enemyId, readNowWhereNot: true, doubted), state == null ? WeightNow : WeightOf(state, enemyId, doubted));
+        Next(graph, stateId, log, state == null ? doubted == null ? AsReadNow : AsReadNowUnless(doubted) : AskedOf(state, enemyId, readNowWhereNot: true, doubted),
+            state == null ? WeightNow : WeightOf(state, enemyId, doubted));
+
+    /// <summary>
+    /// A conditional branch's condition as the game's lambda answered it when the rules were read, unless its condition asks what <paramref name="doubted"/>
+    /// names or wasn't read (what it asks isn't known): not known then (decision #644: past a turn the projection couldn't follow).
+    /// </summary>
+    private static Func<MoveNodeConditional, int, bool?> AsReadNowUnless(Func<SimCondition, bool> doubted) => (node, branch) =>
+        node.Conditions is { } conditions && branch < conditions.Count && conditions[branch] is { } condition && !doubted(condition) ? AsReadNow(node, branch) : null;
+
+    /// <summary>
+    /// The condition asks the board as it stands when it's asked (decision #644): a monster's HP, its powers, its own fields, its side's living creatures, the
+    /// encounter's free slots or its teammates' next moves, which a turn the projection couldn't follow may have changed. One decided when the rules were read
+    /// (KnownCondition: the slot it stands in, a flag of its own the simulator doesn't follow) is the same on every turn.
+    /// </summary>
+    public static bool AsksTheBoard(SimCondition condition) => condition switch
+    {
+        KnownCondition => false,
+        NotCondition not => AsksTheBoard(not.Inner),
+        AllCondition all => all.Parts.Any(AsksTheBoard),
+        AnyCondition any => any.Parts.Any(AsksTheBoard),
+        _ => true,
+    };
 
     /// <summary>The moves reached from <paramref name="stateId"/>, each with its chance, its conditions asked by <paramref name="holdsOf"/>; null when the rules can't say.</summary>
     private static IReadOnlyList<(string Move, double Chance)>? Next(MoveGraph graph, string stateId, IReadOnlyList<string> log, Func<MoveNodeConditional, int, bool?> holdsOf,

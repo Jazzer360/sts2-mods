@@ -547,7 +547,12 @@ public class MoveAddsTests
             [0] = new(graph, Current: "FABRICATE_MOVE", CurrentFollowUp: "fabricateBranch", Log: new[] { "FABRICATING_STRIKE_MOVE", "FABRICATE_MOVE" }, moves),
         };
         var projection = SimEngine.Project(Fight(fabricator, zapbot), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules, AggroBotRules());
-        Assert.Equal("DISINTEGRATE_MOVE", Moves(projection, enemyId: 0).Split(" | ")[0]);
+        // The defence bot's rules aren't given, so the turn after Disintegrate isn't followed (a roll decided which monster it is): the roll after it
+        // asks the side's count, which that turn may have changed, so the forecast ends there (decision #644), where it showed Fabricate or Fabricating
+        // Strike as the board stood before the bots.
+        Assert.Equal("DISINTEGRATE_MOVE", Moves(projection, enemyId: 0));
+        Assert.Contains(0, projection.UnknownRolls);
+        Assert.False(projection.FirstRollUnknown(enemyId: 0));
     }
 
     /// <summary>Stabbot's rules as it joins: STAB (6 damage) every turn.</summary>

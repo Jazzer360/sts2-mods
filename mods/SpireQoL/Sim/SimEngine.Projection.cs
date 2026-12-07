@@ -117,6 +117,12 @@ public sealed class Projection
     /// forgot or a teammate's move it doesn't know): their forecast ends before it, never with the weights as they stand now.
     /// </summary>
     public HashSet<int> UnknownRolls { get; } = new();
+
+    /// <summary>
+    /// The enemy's first projected roll (the move it makes the turn after the intent on screen: the intent check's) is one the projection couldn't tell:
+    /// its forecast ends before it. One that ends at a later roll still gave its first (decision #644).
+    /// </summary>
+    public bool FirstRollUnknown(int enemyId) => UnknownRolls.Contains(enemyId) && ForecastOf(enemyId) is not { Count: > 0 };
 }
 
 public static partial class SimEngine
@@ -282,7 +288,9 @@ public static partial class SimEngine
                 rolling[enemy.Id] = roll;
                 projection.Moves[enemy.Id] = new List<ForecastTurn>();
                 if (!rolledAtAdd) continue;
-                var first = IntentForecast.NextInProjection(rules.Graph, roll.From, roll.Log, state, enemy.Id);
+                // On a branch past what the simulator follows, a condition that asks the board isn't known (decision #644).
+                var first = IntentForecast.NextInProjection(rules.Graph, roll.From, roll.Log, state, enemy.Id,
+                    state.Unmodelled == null && state.UnmodelledAtTheirTurnEnd == null ? null : IntentForecast.AsksTheBoard);
                 if (first is not { Count: 1 })
                 {
                     roll.Over = true;
@@ -372,8 +380,9 @@ public static partial class SimEngine
     /// state after its last move (a stun's named move after its stunned one), its conditions asked of the projected <paramref name="states"/> (as the
     /// game's lambdas answer now where one isn't read, or the states are unknown or null), each move read as its intent is; the others take theirs
     /// from <paramref name="given"/>. A random pick is the last turn of its forecast; so is a stun that takes its next move (the forecast can't show
-    /// it) and a roll the branches don't agree on. A roll that asks what an earlier roll left apart (<paramref name="doubts"/>, decision #643) isn't
-    /// known: the enemy's forecast ends before it (Projection.UnknownRolls). Each enemy's rolled turn is kept in <paramref name="projection"/>.Moves.
+    /// it) and a roll the branches don't agree on. A roll that asks what an earlier roll left apart (<paramref name="doubts"/>, decision #643), or the
+    /// board past a turn the simulator couldn't follow (decision #644), isn't known: the enemy's forecast ends before it (Projection.UnknownRolls). Each
+    /// enemy's rolled turn is kept in <paramref name="projection"/>.Moves.
     /// </summary>
     private static IReadOnlyList<ProjectedChoice> Rolled(List<SimState>? states, IReadOnlyList<ProjectedChoice> given, Dictionary<int, MoveRoll> rolling,
         Dictionary<int, List<CandidateRoll>> classRolls, Projection projection, int turn, RollDoubts doubts)
@@ -413,9 +422,18 @@ public static partial class SimEngine
                 askedApart = true;
                 return true;
             }
+            // Past a turn the simulator couldn't follow (decision #644): a condition that asks the board may have changed there (#570: Fabricate projected
+            // with four bots alive, its side counted as it stood before them), so it's known neither way; one decided when the rules were read stands.
+            bool PastTheUnknown(SimCondition condition)
+            {
+                if (!IntentForecast.AsksTheBoard(condition)) return false;
+                askedApart = true;
+                return true;
+            }
             if (known) (next, inEach) = RolledIn(states!, outcomes, roll, enemyId, doubts.Any ? Doubted : null);
-            // Past what the simulator follows: the game's lambdas as they answer now, unless a weight asks the state (never as read now).
-            else if (!asks) next = IntentForecast.NextInProjection(roll.Rules.Graph, roll.From, roll.Log, state: null, enemyId);
+            // Past what the simulator follows: the game's lambdas as they answer now where nothing that turn could change what they ask, unless a weight
+            // asks the state (never as read now).
+            else if (!asks) next = IntentForecast.NextInProjection(roll.Rules.Graph, roll.From, roll.Log, state: null, enemyId, PastTheUnknown);
             if (next is not { Count: > 0 })
             {
                 roll.Over = true;

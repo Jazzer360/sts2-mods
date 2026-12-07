@@ -282,8 +282,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 }
                 moveId = own;
             }
-            // Its roll asked what the projection couldn't tell (decision #411): the forecast showed none, so there's nothing to hold the game's to.
-            if (projected.Projection.UnknownRolls.Contains(id))
+            // Its roll asked what the projection couldn't tell (decision #411): the forecast showed none, so there's nothing to hold the game's to. One
+            // whose forecast ends at a later roll gave this one (decision #644): held to it.
+            if (projected.Projection.FirstRollUnknown(id))
             {
                 Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionRollUnfollowed, name);
                 continue;
