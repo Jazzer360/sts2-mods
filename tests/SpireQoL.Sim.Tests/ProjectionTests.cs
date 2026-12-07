@@ -518,6 +518,47 @@ public class ProjectionTests
     }
 
     [Fact]
+    public void ASleepersStackARandomHitAtYourTurnsEndMayTakeLeavesItsNextMoveToTheRoll()
+    {
+        // #541 (mod 2.0.1): Slumbering Beetle with 2 Slumber and 4 block beside a Bowlbug; your 11 block sets off Parrying Shield as your turn ends,
+        // 6 to a random enemy. On the beetle (2 through its block) it takes a stack (SlumberPower.AfterDamageReceived), the enemies' turn end takes
+        // the last (AfterSideTurnEnd) and it rolls ROLL_OUT_MOVE; on the Bowlbug it snores on. The game rolled ROLL_OUT_MOVE where 2.0.1 projected
+        // SNORE_MOVE alone: the phase ended on Slumber as it was (2) in every branch. Its stacks a roll left apart, its roll asks them: its forecast
+        // ends there, never a certainty either way (decision #643).
+        var (state, rules) = Sleeper(PowerId.Slumber, stacks: 2);
+        state.Enemies[0].Block = 4;
+        state.Enemies.Add(new SimEnemy { Id = 1, Name = "Bowlbug", Hp = 28 });
+        state.You.Block = 11;
+        state.WithRelic(Who.You, RelicId.ParryingShield, "Block", value: 10);
+        state.WithRelic(Who.You, RelicId.ParryingShield, "Damage", value: 6);
+        var projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules);
+        Assert.Equal("", Moves(projection));
+        Assert.Contains(0, projection.UnknownRolls);
+        // Without the shield's hit nothing is left apart: one more turn asleep, then it wakes.
+        (state, rules) = Sleeper(PowerId.Slumber, stacks: 2);
+        state.Enemies.Add(new SimEnemy { Id = 1, Name = "Bowlbug", Hp = 28 });
+        projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules);
+        Assert.Equal("SNORE_MOVE | ROLL_OUT_MOVE | ROLL_OUT_MOVE", Moves(projection));
+        Assert.Empty(projection.UnknownRolls);
+    }
+
+    [Fact]
+    public void AStackARandomHitTakesOnlyFromAnotherEnemyLeavesASleepersRollCertain()
+    {
+        // The same random hit with the Bowlbug's HP and the beetle's block apart: the beetle's Slumber agrees in every branch where the hit can't get through
+        // its block (6 into 10), so what the roll left apart (the Bowlbug's HP) is nothing its rules ask: its forecast stands.
+        var (state, rules) = Sleeper(PowerId.Slumber, stacks: 2);
+        state.Enemies[0].Block = 10;
+        state.Enemies.Add(new SimEnemy { Id = 1, Name = "Bowlbug", Hp = 28 });
+        state.You.Block = 11;
+        state.WithRelic(Who.You, RelicId.ParryingShield, "Block", value: 10);
+        state.WithRelic(Who.You, RelicId.ParryingShield, "Damage", value: 6);
+        var projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules);
+        Assert.Equal("SNORE_MOVE | ROLL_OUT_MOVE | ROLL_OUT_MOVE", Moves(projection));
+        Assert.Empty(projection.UnknownRolls);
+    }
+
+    [Fact]
     public void LagavulinWakesAfterItsLastStack()
     {
         // AsleepPower.AfterSideTurnEnd: the same for Lagavulin Matriarch, whose SLEEP_BRANCH asks HasPower<AsleepPower>: two stacks sleep one more

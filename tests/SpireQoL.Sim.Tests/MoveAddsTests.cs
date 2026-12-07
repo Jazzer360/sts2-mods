@@ -503,6 +503,53 @@ public class MoveAddsTests
         Assert.Equal(4, branches.Select(branch => branch.Enemy(id: 1)!.Monster + "," + branch.Enemy(id: 2)!.Monster).Distinct().Count());
     }
 
+    [Fact]
+    public void FabricateFillingItsSideRollsDisintegrateNext()
+    {
+        // #570 (mod 2.0.1): Fabricator and a Zapbot, Fabricate on screen (a defence bot, then an aggro bot, each a pick). Its rules ask CanFabricate (its side's
+        // living creatures, itself included, fewer than 4) after each move: with both bots in, four, so Disintegrate, which the game rolled where 2.0.1
+        // projected Fabricate or Fabricating Strike. Each bot is a roll of its class, but in every branch, so the count is certain.
+        var fabricator = new SimEnemy
+        {
+            Id = 0, Name = "Fabricator", Monster = "Fabricator", Hp = 106,
+            Move = new SimAction[]
+            {
+                new MovePickSpawnAction(new[] { Bot("Guardbot"), Bot("Noisebot") }, Field: "_lastSpawned", LastNow: "Zapbot") { AfterJoin = PowerSet.Empty.With(PowerId.Minion, amount: 1) },
+                new MovePickSpawnAction(new[] { Bot("Zapbot"), Bot("Stabbot") }, Field: "_lastSpawned", LastNow: "Zapbot") { AfterJoin = PowerSet.Empty.With(PowerId.Minion, amount: 1) },
+            },
+        };
+        var zapbot = new SimEnemy { Id = 1, Name = "Zapbot", Monster = "Zapbot", Hp = 20, Powers = PowerSet.Empty.With(PowerId.Minion, amount: 1) };
+        var canFabricate = new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Less, Than: 4);
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["FABRICATE_MOVE"] = new MoveNodeMove("FABRICATE_MOVE", FollowUp: "fabricateBranch"),
+            ["FABRICATING_STRIKE_MOVE"] = new MoveNodeMove("FABRICATING_STRIKE_MOVE", FollowUp: "fabricateBranch"),
+            ["DISINTEGRATE_MOVE"] = new MoveNodeMove("DISINTEGRATE_MOVE", FollowUp: "fabricateBranch"),
+            ["RAND"] = new MoveNodeRandom("RAND", new[]
+            {
+                new RandomBranch("FABRICATE_MOVE", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1),
+                new RandomBranch("FABRICATING_STRIKE_MOVE", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1),
+            }),
+            // As the game's lambda answers it on the board (two alive: it can fabricate), which the projection mustn't use.
+            ["fabricateBranch"] = new MoveNodeConditional("fabricateBranch", new[] { ("RAND", (bool?)true), ("DISINTEGRATE_MOVE", (bool?)false) })
+            {
+                Conditions = new SimCondition?[] { canFabricate, new NotCondition(canFabricate) },
+            },
+        }, InitialId: "fabricateBranch");
+        var moves = new Dictionary<string, ProjectedMove>
+        {
+            ["FABRICATE_MOVE"] = new("FABRICATE_MOVE") { Actions = fabricator.Move },
+            ["FABRICATING_STRIKE_MOVE"] = Jab(damage: 18) with { Id = "FABRICATING_STRIKE_MOVE" },
+            ["DISINTEGRATE_MOVE"] = Jab(damage: 13) with { Id = "DISINTEGRATE_MOVE" },
+        };
+        var rules = new Dictionary<int, ProjectedRules>
+        {
+            [0] = new(graph, Current: "FABRICATE_MOVE", CurrentFollowUp: "fabricateBranch", Log: new[] { "FABRICATING_STRIKE_MOVE", "FABRICATE_MOVE" }, moves),
+        };
+        var projection = SimEngine.Project(Fight(fabricator, zapbot), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules, AggroBotRules());
+        Assert.Equal("DISINTEGRATE_MOVE", Moves(projection, enemyId: 0).Split(" | ")[0]);
+    }
+
     /// <summary>Stabbot's rules as it joins: STAB (6 damage) every turn.</summary>
     private static Dictionary<string, ProjectedRules> StabbotRules()
     {

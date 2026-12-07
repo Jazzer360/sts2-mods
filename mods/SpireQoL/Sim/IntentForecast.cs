@@ -88,13 +88,14 @@ public static class IntentForecast
 
     /// <summary>
     /// A random branch's weight asked of a simulated state as the enemy <paramref name="enemyId"/> (decision #411): the weight of the first of its ways
-    /// whose condition holds, NaN (not known) where one before it can't be told; as read now where its code isn't read.
+    /// whose condition holds, NaN (not known) where one before it can't be told or asks what <paramref name="doubted"/> names (decision #643); as read
+    /// now where its code isn't read.
     /// </summary>
-    private static Func<RandomBranch, double> WeightOf(SimState state, int enemyId) => branch =>
+    private static Func<RandomBranch, double> WeightOf(SimState state, int enemyId, Func<SimCondition, bool>? doubted = null) => branch =>
     {
         if (branch.Ways is not { } ways) return branch.Weight;
         foreach (var (when, weight) in ways)
-            switch (SimEngine.Holds(state, when, enemyId))
+            switch (doubted?.Invoke(when) == true ? null : SimEngine.Holds(state, when, enemyId))
             {
                 case true: return weight;
                 case null: return double.NaN;
@@ -141,10 +142,12 @@ public static class IntentForecast
     /// The moves an enemy can make from the state <paramref name="stateId"/> in a projected turn (decision #309), each with its chance: a conditional
     /// branch asked of the projected <paramref name="state"/> where its condition is read (a power the projection follows: Asleep's or Slumber's
     /// stack gone; HP, which a projection doesn't change, reads as it stands now), and as the game's lambda answers it now where it isn't, or
-    /// with no state (past what the projection follows). Null when the rules can't say.
+    /// with no state (past what the projection follows). Null when the rules can't say, or a condition or a weight before the one that decides asks what
+    /// <paramref name="doubted"/> names (decision #643: what a roll left apart, never answered as it was nor as read now).
     /// </summary>
-    public static IReadOnlyList<(string Move, double Chance)>? NextInProjection(MoveGraph graph, string stateId, IReadOnlyList<string> log, SimState? state, int enemyId) =>
-        Next(graph, stateId, log, state == null ? AsReadNow : AskedOf(state, enemyId, readNowWhereNot: true), state == null ? WeightNow : WeightOf(state, enemyId));
+    public static IReadOnlyList<(string Move, double Chance)>? NextInProjection(MoveGraph graph, string stateId, IReadOnlyList<string> log, SimState? state, int enemyId,
+        Func<SimCondition, bool>? doubted = null) =>
+        Next(graph, stateId, log, state == null ? AsReadNow : AskedOf(state, enemyId, readNowWhereNot: true, doubted), state == null ? WeightNow : WeightOf(state, enemyId, doubted));
 
     /// <summary>The moves reached from <paramref name="stateId"/>, each with its chance, its conditions asked by <paramref name="holdsOf"/>; null when the rules can't say.</summary>
     private static IReadOnlyList<(string Move, double Chance)>? Next(MoveGraph graph, string stateId, IReadOnlyList<string> log, Func<MoveNodeConditional, int, bool?> holdsOf,
@@ -158,11 +161,14 @@ public static class IntentForecast
     /// <summary>
     /// A conditional branch's condition asked of a simulated state as the enemy <paramref name="enemyId"/> (decision #195: SimCondition); where it
     /// isn't read, or the simulator can't tell, as the game's lambda answered it when the rules were read (<paramref name="readNowWhereNot"/>), else
-    /// not known.
+    /// not known. One that asks what <paramref name="doubted"/> names is not known.
     /// </summary>
-    private static Func<MoveNodeConditional, int, bool?> AskedOf(SimState state, int enemyId, bool readNowWhereNot) => (node, branch) =>
-        node.Conditions is { } conditions && branch < conditions.Count && conditions[branch] is { } condition && SimEngine.Holds(state, condition, enemyId) is { } holds ? holds
-            : readNowWhereNot ? AsReadNow(node, branch) : null;
+    private static Func<MoveNodeConditional, int, bool?> AskedOf(SimState state, int enemyId, bool readNowWhereNot, Func<SimCondition, bool>? doubted = null) => (node, branch) =>
+    {
+        if (node.Conditions is not { } conditions || branch >= conditions.Count || conditions[branch] is not { } condition) return readNowWhereNot ? AsReadNow(node, branch) : null;
+        if (doubted?.Invoke(condition) == true) return null; // decision #643: what a roll left apart is known neither way
+        return SimEngine.Holds(state, condition, enemyId) ?? (readNowWhereNot ? AsReadNow(node, branch) : null);
+    };
 
     /// <summary>Spreads <paramref name="chance"/> over the moves reached from a state; false when the rules can't say.</summary>
     private static bool Walk(MoveGraph graph, string id, double chance, List<string> log, Dictionary<string, double> into, int depth,

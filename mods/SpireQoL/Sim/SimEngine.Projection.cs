@@ -169,18 +169,19 @@ public static partial class SimEngine
         var branches = new BranchSet(first);
         var uncertain = new Dictionary<int, string>();
         var hitFields = HitFields(turns, rules, joining);
+        var doubts = new RollDoubts();
         try
         {
             // This turn, with no more plays: as Run without a play; held to the auto-plays that happened, where they're known (decision #588).
-            Certainly(branches, uncertain, hitFields, () =>
+            Certainly(branches, uncertain, hitFields, doubts, () =>
             {
                 Fighting(branches, () => AutoPostPlay(branches));
                 if (held != null) HoldTo(branches, held);
             });
-            Certainly(branches, uncertain, hitFields, () => EndOfTurn(branches));
+            Certainly(branches, uncertain, hitFields, doubts, () => EndOfTurn(branches));
             JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
-            Certainly(branches, uncertain, hitFields, () => Fighting(branches, () => EnemyTurnStart(branches)));
-            Certainly(branches, uncertain, hitFields, () => TheirTurn(branches, choices: null, row: null));
+            Certainly(branches, uncertain, hitFields, doubts, () => Fighting(branches, () => EnemyTurnStart(branches)));
+            Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices: null, row: null));
             // Past the enemy turn ending yours now, what you'd play changes the enemies' HP: no one's is followed (decisions #308, #571).
             foreach (var state in branches.States) state.FollowsEnemyHp = false;
             for (var turn = 0; turn < turnCount; turn++)
@@ -189,10 +190,10 @@ public static partial class SimEngine
                 // The enemies whose rules are read roll their moves there, after its BeforeSideTurnStart (decision #309).
                 var given = turn < turns.Count ? turns[turn] : Array.Empty<ProjectedChoice>();
                 IReadOnlyList<ProjectedChoice> choices = given;
-                Certainly(branches, uncertain, hitFields, () => YourTurnStart(branches, rolled: () =>
+                Certainly(branches, uncertain, hitFields, doubts, () => YourTurnStart(branches, rolled: () =>
                 {
                     JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: false);
-                    choices = Rolled(branches.States, given, rolling, classRolls, projection, turn);
+                    choices = Rolled(branches.States, given, rolling, classRolls, projection, turn, doubts);
                 }));
                 if (choices.Count == 0) break;
                 var state = branches.States[0];
@@ -207,14 +208,14 @@ public static partial class SimEngine
                 if (unknown != null)
                 {
                     // Past what the simulator follows, the later moves are rolled from the rules as the game's lambdas answer now, as before.
-                    for (var later = turn + 1; later < turnCount; later++) Rolled(states: null, Array.Empty<ProjectedChoice>(), rolling, classRolls, projection, later);
+                    for (var later = turn + 1; later < turnCount; later++) Rolled(states: null, Array.Empty<ProjectedChoice>(), rolling, classRolls, projection, later, doubts);
                     break;
                 }
                 // Its end with no plays, the enemies' turn start, their moves, their turn's end.
-                Certainly(branches, uncertain, hitFields, () => EndOfTurn(branches));
+                Certainly(branches, uncertain, hitFields, doubts, () => EndOfTurn(branches));
                 JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
-                Certainly(branches, uncertain, hitFields, () => Fighting(branches, () => EnemyTurnStart(branches)));
-                Certainly(branches, uncertain, hitFields, () => TheirTurn(branches, choices, row));
+                Certainly(branches, uncertain, hitFields, doubts, () => Fighting(branches, () => EnemyTurnStart(branches)));
+                Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices, row));
             }
         }
         catch (SimCapped)
@@ -371,10 +372,11 @@ public static partial class SimEngine
     /// state after its last move (a stun's named move after its stunned one), its conditions asked of the projected <paramref name="states"/> (as the
     /// game's lambdas answer now where one isn't read, or the states are unknown or null), each move read as its intent is; the others take theirs
     /// from <paramref name="given"/>. A random pick is the last turn of its forecast; so is a stun that takes its next move (the forecast can't show
-    /// it) and a roll the branches don't agree on. Each enemy's rolled turn is kept in <paramref name="projection"/>.Moves.
+    /// it) and a roll the branches don't agree on. A roll that asks what an earlier roll left apart (<paramref name="doubts"/>, decision #643) isn't
+    /// known: the enemy's forecast ends before it (Projection.UnknownRolls). Each enemy's rolled turn is kept in <paramref name="projection"/>.Moves.
     /// </summary>
     private static IReadOnlyList<ProjectedChoice> Rolled(List<SimState>? states, IReadOnlyList<ProjectedChoice> given, Dictionary<int, MoveRoll> rolling,
-        Dictionary<int, List<CandidateRoll>> classRolls, Projection projection, int turn)
+        Dictionary<int, List<CandidateRoll>> classRolls, Projection projection, int turn, RollDoubts doubts)
     {
         var choices = given.Where(choice => !rolling.ContainsKey(choice.EnemyId)).ToList();
         var known = states is { Count: > 0 } && states.All(state => state.Unmodelled == null && state.UnmodelledAtTheirTurnEnd == null);
@@ -403,13 +405,21 @@ public static partial class SimEngine
             var asks = IntentForecast.AsksTheState(roll.Rules.Graph);
             IReadOnlyList<(string Move, double Chance)>? next = null;
             List<IReadOnlyList<(string Move, double Chance)>>? inEach = null;
-            if (known) (next, inEach) = RolledIn(states!, outcomes, roll, enemyId);
+            // What an earlier roll left apart that its rules ask (decision #643): known neither way.
+            var askedApart = false;
+            bool Doubted(SimCondition condition)
+            {
+                if (!doubts.Asks(condition, enemyId)) return false;
+                askedApart = true;
+                return true;
+            }
+            if (known) (next, inEach) = RolledIn(states!, outcomes, roll, enemyId, doubts.Any ? Doubted : null);
             // Past what the simulator follows: the game's lambdas as they answer now, unless a weight asks the state (never as read now).
             else if (!asks) next = IntentForecast.NextInProjection(roll.Rules.Graph, roll.From, roll.Log, state: null, enemyId);
             if (next is not { Count: > 0 })
             {
                 roll.Over = true;
-                if (asks) projection.UnknownRolls.Add(enemyId);
+                if (asks || askedApart) projection.UnknownRolls.Add(enemyId);
                 if (known) NextMoveIs(states!, enemyId, move: null);
                 continue;
             }
@@ -443,13 +453,14 @@ public static partial class SimEngine
     /// An enemy's roll on the projected <paramref name="states"/> (every branch agreeing, alive and not stunned): once for each outcome of the random
     /// rolls before it this turn when its rules ask its teammates' next moves (decision #411: each outcome's moves set as their next, its chance its
     /// share), else once. The roll over all of them, and in each outcome (one entry when they weren't asked); null when it can't be said.
+    /// <paramref name="doubted"/>: what an earlier roll left apart (decision #643), asked of no state.
     /// </summary>
     private static (IReadOnlyList<(string Move, double Chance)>? Next, List<IReadOnlyList<(string Move, double Chance)>>? InEach) RolledIn(List<SimState> states,
-        List<(double Chance, List<(int Enemy, string Move)> Moves)>? outcomes, MoveRoll roll, int enemyId)
+        List<(double Chance, List<(int Enemy, string Move)> Moves)>? outcomes, MoveRoll roll, int enemyId, Func<SimCondition, bool>? doubted)
     {
         if (outcomes == null || !IntentForecast.AsksTeammatesMoves(roll.Rules.Graph))
         {
-            var once = AgreedRoll(states, roll, enemyId);
+            var once = AgreedRoll(states, roll, enemyId, doubted);
             return (once, once == null ? null : Enumerable.Repeat(once, outcomes?.Count ?? 1).ToList());
         }
         if (outcomes.Count > MostOutcomes) return (null, null);
@@ -458,7 +469,7 @@ public static partial class SimEngine
         foreach (var (chance, moves) in outcomes)
         {
             foreach (var (other, move) in moves) NextMoveIs(states, other, move);
-            var these = AgreedRoll(states, roll, enemyId);
+            var these = AgreedRoll(states, roll, enemyId, doubted);
             foreach (var (other, _) in moves) NextMoveIs(states, other, move: null);
             if (these == null) return (null, null);
             inEach.Add(these);
@@ -470,14 +481,14 @@ public static partial class SimEngine
     }
 
     /// <summary>An enemy's roll from its rules asked of each branch; null where a branch has it dead or stunned, or the branches don't agree.</summary>
-    private static IReadOnlyList<(string Move, double Chance)>? AgreedRoll(List<SimState> states, MoveRoll roll, int enemyId)
+    private static IReadOnlyList<(string Move, double Chance)>? AgreedRoll(List<SimState> states, MoveRoll roll, int enemyId, Func<SimCondition, bool>? doubted)
     {
         IReadOnlyList<(string Move, double Chance)>? next = null;
         foreach (var state in states)
         {
             if (state.Enemy(enemyId) is not { Alive: true } enemy || enemy.Stunned) return null;
             var from = enemy.NextAfterStun ?? roll.From;
-            var these = IntentForecast.NextInProjection(roll.Rules.Graph, from, roll.Log, state, enemyId);
+            var these = IntentForecast.NextInProjection(roll.Rules.Graph, from, roll.Log, state, enemyId, doubted);
             if (these == null || next != null && !these.SequenceEqual(next)) return null;
             next = these;
         }
@@ -522,9 +533,10 @@ public static partial class SimEngine
     /// One phase of a projection, ending on what every outcome shares (decision #308): branches left apart by a roll in what the projection follows
     /// become one (Certain), each followed number as every branch has it, or as it was before the phase where they differ. An enemy whose hits on
     /// you a roll changed there (its damage math or its stun differing between the branches) counts only what's certain from here, with why.
-    /// <paramref name="hitFields"/>: the enemies' own fields a projected move's hits read (HitFields).
+    /// <paramref name="hitFields"/>: the enemies' own fields a projected move's hits read (HitFields). What the branches disagree on that a move rule can
+    /// ask is kept in <paramref name="doubts"/> (decision #643) before they become one.
     /// </summary>
-    private static void Certainly(BranchSet branches, Dictionary<int, string> uncertain, IReadOnlySet<string> hitFields, Action phase)
+    private static void Certainly(BranchSet branches, Dictionary<int, string> uncertain, IReadOnlySet<string> hitFields, RollDoubts doubts, Action phase)
     {
         if (branches.States.Count != 1) { phase(); return; }
         var before = branches.States[0].Clone();
@@ -536,7 +548,70 @@ public static partial class SimEngine
             if (uncertain.ContainsKey(enemy.Id)) continue;
             if (RollChangesItsHits(branches.States, enemy.Id, hitFields)) uncertain[enemy.Id] = $"a roll changes what {enemy.Name}'s hits count: only what's certain counts";
         }
+        doubts.Note(branches.States);
         branches.States = new List<SimState> { Certain(before, branches.States) };
+    }
+
+    /// <summary>
+    /// What a roll left apart in a projection that an enemy's move rules can ask (decision #643; #541: a random hit as your turn ended took a Slumbering
+    /// Beetle's stack in some branches only, so it woke in those): each enemy's own powers and fields the branches disagreed on, its HP, and whether they
+    /// disagreed on who's alive. Certain puts each back as it was before the phase, which a later roll would read as certain: a condition or a weight that
+    /// asks one is known neither way, so that enemy's forecast ends before the roll (Projection.UnknownRolls). Kept for the rest of the projection: the
+    /// one state it goes on with holds the value as it was. A creature there in some branches only is the projection's chance of it (decision #601), not this.
+    /// </summary>
+    private sealed class RollDoubts
+    {
+        private readonly Dictionary<int, HashSet<PowerId>> _powers = new();
+        private readonly Dictionary<int, HashSet<string>> _fields = new();
+        private readonly HashSet<int> _hp = new();
+        private bool _whoIsAlive;
+
+        /// <summary>Anything noted: a roll asks none of it otherwise.</summary>
+        public bool Any => _whoIsAlive || _powers.Count > 0 || _fields.Count > 0 || _hp.Count > 0;
+
+        /// <summary>What the branches a phase left disagree on, each enemy against the first branch's, before Certain makes them one.</summary>
+        public void Note(List<SimState> states)
+        {
+            foreach (var enemy in states[0].Enemies)
+                for (var i = 1; i < states.Count; i++)
+                {
+                    if (states[i].Enemy(enemy.Id) is not { } other) continue;
+                    if (other.Alive != enemy.Alive) _whoIsAlive = true;
+                    if (other.Hp != enemy.Hp) _hp.Add(enemy.Id);
+                    NoteApart(_powers, enemy.Id, enemy.Powers, other.Powers);
+                    NoteApart(_fields, enemy.Id, enemy.Fields, other.Fields);
+                }
+        }
+
+        private static void NoteApart<TName>(Dictionary<int, HashSet<TName>> apart, int enemyId, NamedSet<TName> one, NamedSet<TName> other) where TName : IEquatable<TName>
+        {
+            if (ReferenceEquals(one, other)) return;
+            foreach (var entry in one.Items)
+                if (other[entry.Name] != entry.Amount || other.DataOf(entry.Name) != entry.Data || !other.Has(entry.Name)) Add(apart, enemyId, entry.Name);
+            foreach (var entry in other.Items)
+                if (!one.Has(entry.Name)) Add(apart, enemyId, entry.Name);
+        }
+
+        private static void Add<TName>(Dictionary<int, HashSet<TName>> apart, int enemyId, TName name)
+        {
+            if (!apart.TryGetValue(enemyId, out var names)) apart[enemyId] = names = new HashSet<TName>();
+            names.Add(name);
+        }
+
+        /// <summary>The condition, asked as the enemy <paramref name="enemyId"/>'s move rules ask it, reads something a roll left apart.</summary>
+        public bool Asks(SimCondition condition, int enemyId) => condition switch
+        {
+            CountCondition { Counted: SimCounted.MonsterPower, Power: { } power } => _powers.TryGetValue(enemyId, out var powers) && powers.Contains(power),
+            CountCondition { Counted: SimCounted.MonsterHp } => _hp.Contains(enemyId),
+            CountCondition { Counted: SimCounted.MonsterState or SimCounted.MonsterCounter, Field: { } field } => _fields.TryGetValue(enemyId, out var fields) && fields.Contains(field),
+            // Its side's living creatures: who's alive, and where it counts only those holding a power, who holds it.
+            CountCondition { Counted: SimCounted.MonsterSideAlive } count => _whoIsAlive || count.Power is { } held && _powers.Values.Any(powers => powers.Contains(held)),
+            CountCondition { Counted: SimCounted.FreeSlots } => _whoIsAlive,
+            NotCondition not => Asks(not.Inner, enemyId),
+            AllCondition all => all.Parts.Any(part => Asks(part, enemyId)),
+            AnyCondition any => any.Parts.Any(part => Asks(part, enemyId)),
+            _ => false,
+        };
     }
 
     /// <summary>
