@@ -562,7 +562,11 @@ public static class ProgramReader
             catch { break; }
             foreach (var (createdValue, returned) in new Reader(cardType, read).MultiplierValues(getter, ops))
             {
-                if (createdValue is not QueryValue { Name: ".ctor" } created) continue;
+                // The value the multiplier is set on, past the builder calls made on it first (Unleash's new CalculatedDamageVar(Move).FromOsty():
+                // each returns the value it's called on).
+                var builtOn = createdValue;
+                while (builtOn is QueryValue { Name: not ".ctor", Of: QueryValue { } inner } builder && builder.Type == inner.Type && builder.ValueType == builder.Type) builtOn = inner;
+                if (builtOn is not QueryValue { Name: ".ctor" } created) continue;
                 var name = created.Arguments.Count > 0 && created.Arguments[0] is NamedValue { Name: var text } && text.StartsWith('"') ? text.Trim('"')
                     : created.Type == "CalculatedDamageVar" ? "CalculatedDamage" : created.Type == "CalculatedBlockVar" ? "CalculatedBlock" : null;
                 if (name != null) found.TryAdd(name, returned);

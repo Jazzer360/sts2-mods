@@ -151,6 +151,8 @@ public static partial class SimEngine
             // Alive: his HP above 0 (OstyMissingCondition's test, Player.IsOstyAlive).
             case SimCounted.OstyMaxHp:
                 return state.Player(owner) is not { OstyHp: > 0 } summoner ? 0 : summoner.OstyMaxHp == int.MaxValue ? null : summoner.OstyMaxHp;
+            case SimCounted.OstyHp:
+                return state.Player(owner) is { OstyHp: > 0 } living ? living.OstyHp : 0;
             case SimCounted.TargetPower:
                 if (counted.Power is not { } power || state.Enemy(state.CurrentPlay?.Target ?? Who.None) is not { Alive: true } aimedAt) return 0;
                 return aimedAt.Powers[power];

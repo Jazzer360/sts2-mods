@@ -78,8 +78,9 @@ public class CardEffectsTests
 
     /// <summary>
     /// The calculated values whose multiplier is a count the simulator keeps (decision #662), read from each multiplier's code on both branches: your
-    /// block, the target's amount of a power, your draw or exhaust pile's cards. Every other calculated value is read another way (the fight's log,
-    /// a take's count) or at the board (TRACKER).
+    /// block, the target's amount of a power, your draw or exhaust pile's cards, Osty's HP or max HP (decisions #663, #664: Unleash's and Protector's
+    /// value is set on after a builder call, CalculatedDamageVar.FromOsty()). Every other calculated value is read another way (the fight's log, a
+    /// take's count) or at the board (TRACKER).
     /// </summary>
     [Theory]
     [MemberData(nameof(Branches))]
@@ -100,8 +101,10 @@ public class CardEffectsTests
             "Bully.CalculatedDamage: TargetPower VulnerablePower × 1",
             "DemonicShield.CalculatedBlock: OwnerBlock × 1",
             "MindBlast.CalculatedDamage: DrawPile × 1",
+            "Protector.CalculatedDamage: OstyMaxHp × 1",
             "Sacrifice.CalculatedBlock: OstyMaxHp × 3",
             "TimesUp.CalculatedDamage: TargetPower DoomPower × 1",
+            "Unleash.CalculatedDamage: OstyHp × 1",
         }, found);
     }
 

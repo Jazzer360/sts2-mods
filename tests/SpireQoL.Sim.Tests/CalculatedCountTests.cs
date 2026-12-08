@@ -185,6 +185,50 @@ public class CalculatedCountTests
         Assert.Equal(0, after.You.Block);
     }
 
+    /// <summary>
+    /// Unleash and Protector as the adapter builds them (decision #664): Osty's attack (AttackCommand.FromOsty) of CalculationBase + ExtraDamage ×
+    /// his HP (Unleash) or max HP (Protector) while he's there and alive (osty != null &amp;&amp; osty.IsAlive ? osty.CurrentHp : 0), asked as it hits.
+    /// </summary>
+    private static AttackAction ByOsty(SimCounted counted, decimal calculationBase, decimal atBoard) =>
+        Calculated(Counting(counted), calculationBase, perCount: 1, atBoard, targets: 0) with { ByOsty = true };
+
+    [Theory]
+    [InlineData(SimCounted.OstyHp, 6, 15)]
+    [InlineData(SimCounted.OstyMaxHp, 10, 26)]
+    public void UnleashAndProtectorCountOstyAsTheyHitAfterASummon(SimCounted counted, int calculationBase, int expected)
+    {
+        // Osty at 5 of 12 (the board: Unleash 6 + 5 = 11, Protector 10 + 12 = 22). A summon of 4 first raises his max HP to 16 and heals him to 9:
+        // Unleash deals 6 + 9 = 15, Protector 10 + 16 = 26.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.WithOsty(hp: 5);
+        state.You.OstyMaxHp = 12;
+        var summoned = Assert.Single(After(state, Played("Bodyguard", target: Who.None, new SummonAction(Amount: 4))));
+        Assert.Equal(9, summoned.You.OstyHp);
+        var atBoard = counted == SimCounted.OstyHp ? 11 : 22;
+        var after = Assert.Single(After(summoned, Played("Unleash", target: 0, ByOsty(counted, calculationBase, atBoard))));
+        Assert.Equal(50 - expected, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void AReplayedUnleashCountsTheHpThornsTookFromOsty()
+    {
+        // Unleash played twice (Burst's or Echo Form's replay) into 3 Thorns, Osty at 10 of 12: its first play deals 6 + 10 = 16 and Thorns hits
+        // Osty back to 7; its second deals 6 + 7 = 13, where the board's number gave 16 again.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.Enemies[0].Thorns = 3;
+        state.You.WithOsty(hp: 10);
+        state.You.OstyMaxHp = 12;
+        var unleash = new SimPlay
+        {
+            Name = "Unleash", IsAttack = true, ByOsty = true, TargetId = 0, Plays = 2,
+            Card = new SimCardPlay(new SimCard("Unleash", SimCardType.Attack), Who.You, Target: 0, PlayIndex: 0, PlayCount: 2, AutoPlay: false),
+            Body = { ByOsty(SimCounted.OstyHp, calculationBase: 6, atBoard: 16) },
+        };
+        var outcome = SimEngine.Run(state, unleash);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.All(outcome.Branches, branch => Assert.Equal(50 - 16 - 13, branch.Enemy(id: 0)!.Hp));
+    }
+
     [Fact]
     public void AshenStrikeCountsYourExhaustPileAsItHits()
     {

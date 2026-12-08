@@ -102,11 +102,12 @@ public sealed record DamageSpec(decimal Base, SimProps Props)
 }
 
 /// <summary>
-/// A calculated value's multiplier that is a count the simulator keeps, read from its code (decision #662), and what each one adds (its
-/// CalculationExtra): the play owner's block (Body Slam), the hit's target's amount of a power (Bully, Time's Up: 0 where the attack has no
-/// single target, as Calculate(null) gives), the cards in the play owner's draw or exhaust pile (Mind Blast, Ashen Strike), their Osty's max HP
-/// while he lives (Sacrifice's, times 3: kept where its code stores it, KeepAmountAction, decision #663). Count's comparison isn't used: only what
-/// it counts (SimEngine.CountOf).
+/// A calculated value's multiplier that is a count the simulator keeps, read from its code (decision #662), and what each one adds (the value's
+/// extra, CalculatedVar.GetExtraVar: a damage's ExtraDamage, a block's CalculationExtra, decision #664): the play owner's block (Body Slam), the
+/// hit's target's amount of a power (Bully, Time's Up: 0 where the attack has no single target, as Calculate(null) gives), the cards in the play
+/// owner's draw or exhaust pile (Mind Blast, Ashen Strike), their Osty's HP or max HP while he lives (Unleash, Protector: decision #664;
+/// Sacrifice's, times 3: kept where its code stores it, KeepAmountAction, decision #663). Count's comparison isn't used: only what it counts
+/// (SimEngine.CountOf).
 /// </summary>
 public sealed record SimMultiplier(CountCondition Count, decimal Per);
 

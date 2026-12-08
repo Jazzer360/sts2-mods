@@ -52,6 +52,20 @@ internal sealed class GameFight
         return card;
     }
 
+    /// <summary>
+    /// Your Osty in the fight at <paramref name="hp"/> of <paramref name="maxHp"/>: created and added as PlayerCmd.AddPet does (CreateCreature on your
+    /// side, the combat's creature, your pet), without the summon's hooks.
+    /// </summary>
+    public MegaCrit.Sts2.Core.Entities.Creatures.Creature AddOsty(int hp, int maxHp)
+    {
+        var osty = Combat.CreateCreature(ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Osty>().ToMutable(), Me.Creature.Side, slot: null);
+        Combat.AddCreature(osty);
+        Me.PlayerCombatState!.AddPetInternal(osty);
+        osty.SetMaxHpInternal(maxHp);
+        osty.SetCurrentHpInternal(hp);
+        return osty;
+    }
+
     /// <summary>A new card of this type, owned by you, put into a pile (your hand by default).</summary>
     public T Add<T>(PileType pile = PileType.Hand, bool upgraded = false) where T : CardModel
     {

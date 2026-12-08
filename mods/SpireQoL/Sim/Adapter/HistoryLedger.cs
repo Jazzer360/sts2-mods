@@ -83,17 +83,28 @@ internal static class HistoryLedger
             if (!card.DynamicVars.TryGetValue(name, out var dynamicVar) || dynamicVar is not MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar calculated || card.Owner is not { } owner) return null;
             var multipliers = Multipliers.GetOrAdd(card.GetType(), type => ProgramReader.CalculatedMultipliers(type, RuntimeCode.Read));
             if (!multipliers.TryGetValue(name, out var multiplier) || Linear(multiplier) is not var (question, factor) || HistoryQueryReader.Read(question).Query is not { } query) return null;
-            var extra = typeof(MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)
-                .GetMethod("GetExtraVar", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(calculated, null) as MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar;
-            if (extra == null) return null;
+            if (ExtraOf(calculated) is not { } extra) return null;
             var turn = NamedCounts.Empty;
             var fight = Seed(new[] { query }, owner, combat, ref turn);
-            return new LoggedAmount(query, extra.BaseValue * factor, (query.Scope == HistoryScope.ThisTurn ? turn : fight)[query.Key]);
+            return new LoggedAmount(query, extra * factor, (query.Scope == HistoryScope.ThisTurn ? turn : fight)[query.Key]);
         }
         catch
         {
             return null;
         }
+    }
+
+    private static readonly System.Reflection.MethodInfo? GetExtraVar = typeof(MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)
+        .GetMethod("GetExtraVar", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+    /// <summary>
+    /// What each one of a calculated value's multiplier adds, as the game's Calculate reads it (CalculatedVar.GetExtraVar's BaseValue: a damage
+    /// value's ExtraDamage, a block or hit count's CalculationExtra); null where it can't be read.
+    /// </summary>
+    internal static decimal? ExtraOf(MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar calculated)
+    {
+        try { return GetExtraVar?.Invoke(calculated, null) is MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar extra ? extra.BaseValue : null; }
+        catch { return null; }
     }
 
     /// <summary>A multiplier that is a count of the log (Count(...)), plus a constant (1 + Count(...): Rattle, Tear Asunder): the count and its factor.</summary>

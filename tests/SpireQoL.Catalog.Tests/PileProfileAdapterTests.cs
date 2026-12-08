@@ -116,4 +116,53 @@ public class PileProfileAdapterTests
         Assert.Equal(SimCounted.TargetPower, bullied.Damage.Multiplied!.Count.Counted);
         Assert.Equal(PowerId.Vulnerable, bullied.Damage.Multiplied.Count.Power);
     }
+
+    /// <summary>
+    /// What each one of a calculated damage's count adds is its ExtraDamage (CalculatedDamageVar.GetExtraVar), not a CalculationExtra the card doesn't
+    /// have (decision #664): Bully on a target with 2 Vulnerable deals (4 + 2 × 2) × 1.5 = 12, where 1 per Vulnerable gave 9.
+    /// </summary>
+    [Fact]
+    public void BullysDamageAddsItsExtraDamagePerVulnerable()
+    {
+        var fight = new GameFight();
+        var bully = fight.Add<Bully>();
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        ModelDb.Power<VulnerablePower>().ToMutable().ApplyInternal(enemy, amount: 2);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var play = SimAdapter.Play(bully, fight.Me, fight.Combat, ids, targetId: ids[enemy]);
+        Assert.Equal(2, Assert.Single(play.Body.OfType<AttackAction>()).Damage.Multiplied!.Per);
+        var outcome = SimEngine.Run(start, play);
+        Assert.All(outcome.Branches, branch => Assert.Equal(enemy.CurrentHp - 12, branch.Enemy(ids[enemy])!.Hp));
+    }
+
+    /// <summary>
+    /// Unleash's and Protector's damage is Osty's attack of CalculationBase + ExtraDamage × his HP (Unleash) or max HP (Protector) while he's there and
+    /// alive, asked as it hits (decision #664: read from the multiplier past CalculatedDamageVar.FromOsty()): with Osty at 5 of 12, Unleash deals
+    /// 6 + 5 = 11 and Protector 10 + 12 = 22.
+    /// </summary>
+    [Fact]
+    public void UnleashAndProtectorCountOstyAsTheyHit()
+    {
+        var fight = new GameFight();
+        var unleash = fight.Add<Unleash>();
+        var protector = fight.Add<Protector>();
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        fight.AddOsty(hp: 5, maxHp: 12);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        foreach (var (card, counted, calculationBase, dealt) in new (CardModel, SimCounted, int, int)[] { (unleash, SimCounted.OstyHp, 6, 11), (protector, SimCounted.OstyMaxHp, 10, 22) })
+        {
+            var play = SimAdapter.Play(card, fight.Me, fight.Combat, ids, targetId: ids[enemy]);
+            // Inside its Osty check (Osty.CheckMissingWithAnim).
+            var attack = Assert.Single(play.Body.OfType<WhenAction>().SelectMany(when => when.Then).OfType<AttackAction>());
+            Assert.True(attack.ByOsty);
+            Assert.Equal(counted, attack.Damage.Multiplied!.Count.Counted);
+            Assert.Equal(1, attack.Damage.Multiplied.Per);
+            Assert.Equal(calculationBase, attack.Damage.Base);
+            var outcome = SimEngine.Run(start, play);
+            Assert.Empty(outcome.UnmodelledReasons);
+            Assert.All(outcome.Branches, branch => Assert.Equal(enemy.CurrentHp - dealt, branch.Enemy(ids[enemy])!.Hp));
+        }
+    }
 }

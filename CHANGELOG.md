@@ -28,6 +28,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: an enemy's Poison stacks after a play are checked as well as the damage its next tick deals, which can't show a wrong number of stacks on an Intangible enemy (each tick capped at 1).
 
 #### Fixed
+- Predictions: Unleash's damage is Osty's HP as it hits and Protector's his max HP, where each was the number as the board was read: replayed after Thorns hit Osty, or played later in a prediction after a summon, it counts his HP then.
 - Predictions: Sacrifice's block is Osty's max HP as it plays, where it was the number as the board was read: played later in a prediction after a summon raised his max HP, it gains three times the new max HP.
 - Predictions: Body Slam's damage is your block as it hits, Bully's and Time's Up's the Vulnerable and Doom on their target, Mind Blast's and Ashen Strike's the cards in your draw and exhaust piles, where each was the number as the board was read: one played later in a prediction (Stampede's or Simpleton's at your turn's end, auto-played from a pile, after a step of the same play) counts the block, debuffs and cards gained or lost before it.
 - Predictions: Mirage's block is the Poison on the living enemies as it gains, where it was the number as the board was read: Mirage played later in a prediction (auto-played from a pile or at your turn's end) counts the Poison put on before it and leaves out a poisoned enemy killed first.

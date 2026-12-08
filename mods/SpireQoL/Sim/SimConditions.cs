@@ -96,6 +96,11 @@ public enum SimCounted
     /// decision #663); not known where his max HP isn't read (SimPlayer.OstyMaxHp).
     /// </summary>
     OstyMaxHp,
+    /// <summary>
+    /// The play owner's Osty's HP while he's alive, 0 while he isn't (osty != null &amp;&amp; osty.IsAlive ? osty.CurrentHp : 0: Unleash's damage,
+    /// decision #664; SimPlayer.OstyHp).
+    /// </summary>
+    OstyHp,
     /// <summary>The play's target's amount of a power (CountCondition.Power: HasPower, GetPowerAmount), 0 when it's dead or there's none.</summary>
     TargetPower,
     /// <summary>The play's target's HP (Creature.CurrentHp; IsAlive is above 0, IsDead 0 or less), 0 when it's dead or gone.</summary>

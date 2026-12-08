@@ -647,7 +647,8 @@ public static class CardEffects
     /// (its Per: the card's CalculationExtra multiplies it): the card's owner's block (card.Owner.Creature.Block: Body Slam), the target's amount of a
     /// power (target?.GetPowerAmount&lt;T&gt;() ?? 0: Bully, Time's Up), the cards in its owner's draw or exhaust pile (GetPile(Draw or Exhaust,
     /// card.Owner).Cards.Count: Mind Blast, Ashen Strike), its owner's Osty's max HP times a number while he lives (card.Owner.IsOstyAlive ?
-    /// card.Owner.Osty.MaxHp * 3 : 0: Sacrifice, decision #663); null for any other value. Its count's comparison means nothing: only what it counts.
+    /// card.Owner.Osty.MaxHp * 3 : 0: Sacrifice, decision #663), his HP or max HP while he's there and alive (osty != null &amp;&amp; osty.IsAlive ?
+    /// osty.CurrentHp : 0: Unleash, Protector, decision #664); null for any other value. Its count's comparison means nothing: only what it counts.
     /// </summary>
     public static SpireQoL.Sim.SimMultiplier? KeptCountOf(ProgramValue multiplier)
     {
@@ -656,27 +657,35 @@ public static class CardEffects
         static bool IsCard(ProgramValue? value) => Unstored(value) is ParameterValue { Name: "card" } or NamedValue { Name: "card" };
         static bool IsTarget(ProgramValue? value) => Unstored(value) is ParameterValue { Name: "target" } or NamedValue { Name: "target" };
         static bool IsCardsOwner(ProgramValue? value) => Unstored(value) is QueryValue { Name: "Owner", Of: var card } && IsCard(card);
+        static bool IsOsty(ProgramValue? value) => Unstored(value) is QueryValue { Name: "Osty", Of: var ostyOf } && IsCardsOwner(ostyOf);
         var value = Unstored(multiplier);
         if (value is QueryValue { Name: "Block", Of: QueryValue { Name: "Creature", Of: var owner } } && IsCardsOwner(owner))
             return Counting(SpireQoL.Sim.SimCounted.OwnerBlock);
-        // A value on one way and 0 on the other, both ways on one test: the target's amount of a power, 0 with no target (target?.GetPowerAmount<T>()
-        // ?? 0); Osty's max HP times a number, 0 while he isn't alive (card.Owner.IsOstyAlive ? card.Owner.Osty.MaxHp * 3 : 0).
+        // A value on one way and 0 on the other, the 0 way where any of the value's tests fails: the target's amount of a power, 0 with no target
+        // (target?.GetPowerAmount<T>() ?? 0); Osty's max HP times a number, 0 while he isn't alive (card.Owner.IsOstyAlive ? card.Owner.Osty.MaxHp
+        // * 3 : 0); Osty's HP or max HP while he's there and alive (osty != null && osty.IsAlive ? osty.CurrentHp : 0: Unleash, Protector).
         if (value is WaysValue { Ways: [var first, var second] })
         {
             var ways = new[] { first, second };
             if (ways.Where(way => Unstored(way.Value) is ConstantValue { Value: 0 }).ToList() is not [{ When: { } absent }]
                 || ways.Where(way => Unstored(way.Value) is not ConstantValue { Value: 0 }).ToList() is not [{ When: { } present, Value: var read }]
-                || absent.Literals.ToList() is not [{ Holds: false, Test: var absentTest }]
-                || present.Literals.ToList() is not [{ Holds: true, Test: var presentTest }]
-                || absentTest.ToString() != presentTest.ToString())
+                || present.Terms is not [{ Count: > 0 } presentTests] || presentTests.Any(test => !test.Holds)
+                || absent.Terms.Count != presentTests.Count
+                || !absent.Terms.All(term => term is [{ Holds: false } failed] && presentTests.Any(test => test.Test.ToString() == failed.Test.ToString())))
                 return null;
-            if (IsTarget(presentTest) && Unstored(read) is QueryValue { Name: "GetPowerAmount", GenericArguments: [var power], Of: var holder } && IsTarget(holder))
+            if (presentTests is [{ Test: var presentTest }] && IsTarget(presentTest)
+                && Unstored(read) is QueryValue { Name: "GetPowerAmount", GenericArguments: [var power], Of: var holder } && IsTarget(holder))
                 return Counting(SpireQoL.Sim.SimCounted.TargetPower, power: power);
-            if (Unstored(presentTest) is QueryValue { Name: "IsOstyAlive", Of: var alive } && IsCardsOwner(alive)
+            if (presentTests is [{ Test: var aliveTest }] && Unstored(aliveTest) is QueryValue { Name: "IsOstyAlive", Of: var alive } && IsCardsOwner(alive)
                 && Unstored(read) is ArithmeticValue { Op: "mul", Left: var maxHp, Right: var times }
-                && Unstored(maxHp) is QueryValue { Name: "MaxHp", Of: QueryValue { Name: "Osty", Of: var ostyOf } } && IsCardsOwner(ostyOf)
+                && Unstored(maxHp) is QueryValue { Name: "MaxHp", Of: var ostyOf } && IsOsty(ostyOf)
                 && Unstored(times) is ConstantValue { Value: var factor })
                 return Counting(SpireQoL.Sim.SimCounted.OstyMaxHp, factor);
+            // Osty there (not null) and alive, by his own tests.
+            if (presentTests.Count == 2 && presentTests.Any(test => IsOsty(test.Test))
+                && presentTests.Any(test => Unstored(test.Test) is QueryValue { Name: "IsAlive", Of: var living } && IsOsty(living))
+                && Unstored(read) is QueryValue { Name: "CurrentHp" or "MaxHp", Of: var hpOf } hp && IsOsty(hpOf))
+                return Counting(hp.Name == "CurrentHp" ? SpireQoL.Sim.SimCounted.OstyHp : SpireQoL.Sim.SimCounted.OstyMaxHp);
             return null;
         }
         // The cards in one of its owner's piles.

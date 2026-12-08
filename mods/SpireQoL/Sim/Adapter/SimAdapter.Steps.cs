@@ -1331,10 +1331,11 @@ public static partial class SimAdapter
         // Each later play's growth (decision #160), whatever the play count read now: a replay the simulator decides as the play starts (Echo Form's) has it too.
         var growth = !fixedNumbers ? PlayGrowth.Of(card) : PlayGrowth.Growth.None;
         // A calculated value whose multiplier is a count the simulator keeps (decision #662: Body Slam's block, Bully's Vulnerable, Mind Blast's draw
-        // pile): its CalculationBase plus CalculationExtra times the count as each hit lands; the board's numbers stay for a count it can't tell then.
+        // pile; decision #664: Unleash's Osty's HP): its CalculationBase plus its extra value (a damage value's ExtraDamage) times the count as each
+        // hit lands; the board's numbers stay for a count it can't tell then.
         var calculatedKey = calc != null ? key ?? "CalculatedDamage" : null;
-        var multiplied = calculatedKey != null && !fixedNumbers && CardEffects.KeptCountOf(card.GetType(), calculatedKey) is { } kept
-            ? kept with { Per = kept.Per * Sts2State.Var(card, "CalculationExtra", fallback: 1) } : null;
+        var multiplied = calculatedKey != null && !fixedNumbers && CardEffects.KeptCountOf(card.GetType(), calculatedKey) is { } kept && HistoryLedger.ExtraOf(calc!) is { } extra
+            ? kept with { Per = kept.Per * extra } : null;
         if (multiplied != null) baseDamage = Sts2State.Var(card, "CalculationBase");
         return new AttackAction(hits, mode, new DamageSpec(baseDamage, SimReaders.Props(props))
         {
@@ -1637,12 +1638,12 @@ public static partial class SimAdapter
         // A calculated block its code works out into a local before its first command and gains after another (Sacrifice: before Osty's kill): its
         // multiplier's count kept where the code stores it (decision #663), where it's a count the simulator keeps.
         if (KeptBeforeACommand(found.Command, play) is { } keptKey && card.DynamicVars.TryGetValue(keptKey, out var keptVar) && keptVar is CalculatedVar keptCalc
-            && CardEffects.KeptCountOf(play.Type, keptKey) is { } keptCount)
+            && CardEffects.KeptCountOf(play.Type, keptKey) is { } keptCount && HistoryLedger.ExtraOf(keptCalc) is { } keptExtra)
         {
             var calculationBase = Sts2State.Var(card, "CalculationBase");
             var atBoard = SafeDecimal(() => keptCalc.Calculate(null));
             if (!play.Keeps.Exists(keep => keep.Value == keptKey))
-                play.Keeps.Add(new KeepAmountAction(keptKey, keptCount with { Per = keptCount.Per * Sts2State.Var(card, "CalculationExtra", fallback: 1) }, atBoard - calculationBase));
+                play.Keeps.Add(new KeepAmountAction(keptKey, keptCount with { Per = keptCount.Per * keptExtra }, atBoard - calculationBase));
             return new GainBlockAction(gains, calculationBase, SimReaders.Props(props))
             {
                 BaseFrom = SimBlockBase.Kept, KeptValue = keptKey, Captured = SimReaders.Block(combat, card, gainer, atBoard, props), To = to,
