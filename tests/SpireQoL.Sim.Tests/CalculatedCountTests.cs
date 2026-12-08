@@ -230,6 +230,32 @@ public class CalculatedCountTests
     }
 
     [Fact]
+    public void PreciseCutCountsYourHandAsItHits()
+    {
+        // Precise Cut: 13 - 2 per card in your hand but itself (-(card in hand ? hand - 1 : hand): it plays from the play pile, so your hand then).
+        // 3 others at the read (7); 2 drawn first: 13 - 2×5 = 3.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.HandCount = 3;
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 5) } };
+        var drawn = new CardEventAction(CardEvent.Drawn, Count: 2);
+        var preciseCut = Calculated(Counting(SimCounted.HandCards), calculationBase: 13, perCount: -2, atBoard: 7, targets: 0);
+        var after = Assert.Single(After(state, Played("PreciseCut", target: 0, drawn, preciseCut)));
+        Assert.Equal(5, after.You.HandCount);
+        Assert.Equal(50 - 3, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void PreciseCutPastItsBaseDealsNothing()
+    {
+        // 9 cards in your hand: 13 - 18 = -5, which deals nothing (the damage math's floor of 0), as the board's number did.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.HandCount = 9;
+        var preciseCut = Calculated(Counting(SimCounted.HandCards), calculationBase: 13, perCount: -2, atBoard: -5, targets: 0);
+        var after = Assert.Single(After(state, Played("PreciseCut", target: 0, preciseCut)));
+        Assert.Equal(50, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
     public void AshenStrikeCountsYourExhaustPileAsItHits()
     {
         // Ashen Strike: 6 + 3 per card in your exhaust pile. 2 at the read (12); 2 more exhausted first: 6 + 3×4 = 18.

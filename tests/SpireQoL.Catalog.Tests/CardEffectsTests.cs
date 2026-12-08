@@ -101,6 +101,7 @@ public class CardEffectsTests
             "Bully.CalculatedDamage: TargetPower VulnerablePower × 1",
             "DemonicShield.CalculatedBlock: OwnerBlock × 1",
             "MindBlast.CalculatedDamage: DrawPile × 1",
+            "PreciseCut.CalculatedDamage: HandCards × -1",
             "Protector.CalculatedDamage: OstyMaxHp × 1",
             "Sacrifice.CalculatedBlock: OstyMaxHp × 3",
             "TimesUp.CalculatedDamage: TargetPower DoomPower × 1",

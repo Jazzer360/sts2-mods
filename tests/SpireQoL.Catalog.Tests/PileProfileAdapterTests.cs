@@ -137,6 +137,27 @@ public class PileProfileAdapterTests
     }
 
     /// <summary>
+    /// Precise Cut's damage is 13 less 2 per card in your hand as it hits (decision #666: the multiplier's negated hand count, read on the way where
+    /// the card isn't in your hand, as it plays from the play pile): with 4 other cards in hand it deals 5.
+    /// </summary>
+    [Fact]
+    public void PreciseCutCountsYourHandAsItHits()
+    {
+        var fight = new GameFight();
+        var preciseCut = fight.Add<PreciseCut>();
+        for (var i = 0; i < 4; i++) fight.Add<StrikeIronclad>();
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var play = SimAdapter.Play(preciseCut, fight.Me, fight.Combat, ids, targetId: ids[enemy]);
+        var attack = Assert.Single(play.Body.OfType<AttackAction>());
+        Assert.Equal(SimCounted.HandCards, attack.Damage.Multiplied!.Count.Counted);
+        Assert.Equal(-2, attack.Damage.Multiplied.Per);
+        var outcome = SimEngine.Run(start, play);
+        Assert.All(outcome.Branches, branch => Assert.Equal(enemy.CurrentHp - 5, branch.Enemy(ids[enemy])!.Hp));
+    }
+
+    /// <summary>
     /// Unleash's and Protector's damage is Osty's attack of CalculationBase + ExtraDamage × his HP (Unleash) or max HP (Protector) while he's there and
     /// alive, asked as it hits (decision #664: read from the multiplier past CalculatedDamageVar.FromOsty()): with Osty at 5 of 12, Unleash deals
     /// 6 + 5 = 11 and Protector 10 + 12 = 22.

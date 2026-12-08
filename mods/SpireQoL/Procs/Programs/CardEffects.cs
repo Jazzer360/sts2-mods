@@ -664,14 +664,25 @@ public static class CardEffects
         // A value on one way and 0 on the other, the 0 way where any of the value's tests fails: the target's amount of a power, 0 with no target
         // (target?.GetPowerAmount<T>() ?? 0); Osty's max HP times a number, 0 while he isn't alive (card.Owner.IsOstyAlive ? card.Owner.Osty.MaxHp
         // * 3 : 0); Osty's HP or max HP while he's there and alive (osty != null && osty.IsAlive ? osty.CurrentHp : 0: Unleash, Protector).
+        // The value negated (Precise Cut's -(your hand's cards)): its count, each one taking its amount away.
+        if (value is QueryValue { Name: "op_UnaryNegation", Of: null, Arguments: [var negated] } && KeptCountOf(negated) is { } taken)
+            return taken with { Per = -taken.Per };
         if (value is WaysValue { Ways: [var first, var second] })
         {
             var ways = new[] { first, second };
+            // A value on whether the card itself is in your hand (Precise Cut: card.Pile?.Type == Hand ? hand's cards - 1 : hand's cards): as it plays
+            // it's in the play pile, never your hand, so the way where it isn't.
+            // The test itself, or a flag the code worked out from it (a local: ConditionValue).
+            static bool InHand(ConditionLiteral test) => test.Holds && (Unstored(test.Test) is CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }
+                && Unstored(left) is QueryValue { Name: "Type", Of: var pileOf } && Unstored(pileOf) is QueryValue { Name: "Pile", Of: var cardOf } && IsCard(cardOf)
+                && Unstored(right) is ConstantValue { Value: var pileType } && HistoryQueryReader.LoadedEnumName("PileType", pileType) == "Hand"
+                || Unstored(test.Test) is ConditionValue { Condition.Terms: [var flagTerm] } && flagTerm.Any(InHand));
+            if (ways.Where(way => way.When.Terms is [var term] && term.Any(InHand)).ToList() is [var held]
+                && ways.Single(way => !ReferenceEquals(way.When, held.When)) is var notHeld && IsNegationOf(notHeld.When, held.When.Terms[0]))
+                return KeptCountOf(notHeld.Value);
             if (ways.Where(way => Unstored(way.Value) is ConstantValue { Value: 0 }).ToList() is not [{ When: { } absent }]
                 || ways.Where(way => Unstored(way.Value) is not ConstantValue { Value: 0 }).ToList() is not [{ When: { } present, Value: var read }]
-                || present.Terms is not [{ Count: > 0 } presentTests] || presentTests.Any(test => !test.Holds)
-                || absent.Terms.Count != presentTests.Count
-                || !absent.Terms.All(term => term is [{ Holds: false } failed] && presentTests.Any(test => test.Test.ToString() == failed.Test.ToString())))
+                || present.Terms is not [{ Count: > 0 } presentTests] || presentTests.Any(test => !test.Holds) || !IsNegationOf(absent, presentTests))
                 return null;
             if (presentTests is [{ Test: var presentTest }] && IsTarget(presentTest)
                 && Unstored(read) is QueryValue { Name: "GetPowerAmount", GenericArguments: [var power], Of: var holder } && IsTarget(holder))
@@ -688,17 +699,23 @@ public static class CardEffects
                 return Counting(hp.Name == "CurrentHp" ? SpireQoL.Sim.SimCounted.OstyHp : SpireQoL.Sim.SimCounted.OstyMaxHp);
             return null;
         }
-        // The cards in one of its owner's piles.
+        // The cards in one of its owner's piles: their hand's as the card plays (it's in the play pile then, so the hand without it: Precise Cut).
         if (value is QueryValue { Name: "Count", IsProperty: true, Of: QueryValue { Name: "Cards", Of: QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: var pile }, var player] } } }
             && IsCardsOwner(player))
             return HistoryQueryReader.LoadedEnumName("PileType", pile) switch
             {
                 "Draw" => Counting(SpireQoL.Sim.SimCounted.DrawPile),
                 "Exhaust" => Counting(SpireQoL.Sim.SimCounted.ExhaustPile),
+                "Hand" => Counting(SpireQoL.Sim.SimCounted.HandCards),
                 _ => null,
             };
         return null;
     }
+
+    /// <summary>A condition holds exactly where one of <paramref name="tests"/> fails: each of its ways one of those tests failing (not (a and b)).</summary>
+    private static bool IsNegationOf(ProgramCondition condition, IReadOnlyList<ConditionLiteral> tests) =>
+        condition.Terms.Count == tests.Count
+        && condition.Terms.All(term => term is [var failed] && tests.Any(test => test.Holds != failed.Holds && test.Test.ToString() == failed.Test.ToString()));
 
     /// <summary>The value sums what an attack of the play dealt (its results' TotalDamage and OverkillDamage: Fisticuffs' block, Blossom Shot's Stretch).</summary>
     public static bool ReadsAttackResults(ProgramValue value) =>
