@@ -429,6 +429,48 @@ public static class CardEffects
     /// <summary>Plays cards from the top of your draw pile (CardPileCmd.AutoPlayFromDrawPile: Havoc, Cascade, The Devil).</summary>
     public static bool AutoPlaysFromDrawPile(ModelProgram program) => program.Commands.Any(command => Is(command, "CardPileCmd", "AutoPlayFromDrawPile"));
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> FromTop = new();
+
+    /// <summary>
+    /// The card plays itself from its owner's draw pile's top as their turn ends (decision #660), read from its AfterAutoPostPlayPhaseEntered: its one
+    /// command plays one card from its owner's draw pile's top (CardPileCmd.AutoPlayFromDrawPile(owner, 1, Top), not forced to exhaust), only when the
+    /// card is that pile's first card (GetPile(Draw, Owner).Cards.FirstOrDefault() == this), on its owner's turn at most. I Am Invincible's; the
+    /// engine's rule plays it (SimEngine.InvincibleFromPile). A card whose hook does anything else isn't this, and the card scan flags it.
+    /// </summary>
+    public static bool ActsFromTopOfDrawPile(Type cardType) =>
+        FromTop.GetOrAdd(cardType, type => ActsFromTopOfDrawPile(ModelPrograms.Of(type, "AfterAutoPostPlayPhaseEntered")));
+
+    public static bool ActsFromTopOfDrawPile(ModelProgram hook)
+    {
+        if (hook.Commands.ToList() is not [var play] || !Is(play, "CardPileCmd", "AutoPlayFromDrawPile") || play.Values.Count != 5) return false;
+        if (!StepValues.IsOwner(play.Values[1]) || Unstored(play.Values[2]) is not ConstantValue { Value: 1 }
+            || Unstored(play.Values[3]) is not ConstantValue { Value: (long)MegaCrit.Sts2.Core.Entities.Cards.CardPilePosition.Top }
+            || Unstored(play.Values[4]) is not ConstantValue { Value: 0 })
+            return false;
+        if (play.Condition?.Terms is not [var term]) return false;
+        return term.Any(literal => literal.Holds && IsFirstOfOwnersDrawPile(literal.Test))
+            && term.All(literal => literal.Holds && (IsFirstOfOwnersDrawPile(literal.Test) || IsOwnersTurn(literal.Test)));
+    }
+
+    /// <summary>GetPile(Draw, Owner).Cards.FirstOrDefault() == this, either way round.</summary>
+    private static bool IsFirstOfOwnersDrawPile(ProgramValue test)
+    {
+        if (test is not CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }) return false;
+        static bool First(ProgramValue? value) =>
+            Unstored(value) is QueryValue { Name: "FirstOrDefault", Arguments: [var cards] }
+            && Unwrapped(cards) is QueryValue { Name: "Cards", Of: var pile }
+            && Unwrapped(pile) is QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: (long)MegaCrit.Sts2.Core.Entities.Cards.PileType.Draw }, var owner] }
+            && StepValues.IsOwner(owner);
+        static bool This(ProgramValue? value) => Unstored(value) is NamedValue { Name: "this" };
+        return First(left) && This(right) || This(left) && First(right);
+    }
+
+    /// <summary>The hook's player is the card's owner (player == Owner): its owner's turn ending.</summary>
+    private static bool IsOwnersTurn(ProgramValue test) =>
+        test is CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }
+        && (Unstored(left) is NamedValue { Name: "player" } or ParameterValue && StepValues.IsOwner(right)
+            || Unstored(right) is NamedValue { Name: "player" } or ParameterValue && StepValues.IsOwner(left));
+
     /// <summary>Summons each player's Osty, a loop over the players (Legion of Bone: OstyCmd.Summon for each, not only you).</summary>
     public static bool SummonsEachPlayer(ModelProgram program) =>
         program.All().OfType<LoopStep>().Any(loop => loop.Body.OfType<CommandStep>().Any(command => Is(command, "OstyCmd", "Summon") && Argument(command, 1) is { } player && player != "Owner"));

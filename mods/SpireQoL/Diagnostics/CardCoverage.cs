@@ -157,7 +157,6 @@ internal static class CardCoverage
         ["Bombardment.AfterAutoPrePlayPhaseEnteredEarly"] = "plays itself from its owner's exhaust pile as their next turn starts: only a projection runs that, and a projection follows no HP, card or pile (decision #304)",
         // How many times it gains it is this hook's shape, read from its code (decision #536): the reading adds what was read (HookReader.ReadCard).
         ["DrumOfBattle.AfterCardExhausted"] = "its energy as it's exhausted: the engine's own rule (CardEnergy.Rules: WhenExhausted, from your hand by another play or its own exhaust under Corruption; how many times, CardEnergy.ExhaustTimesOf)",
-        ["IAmInvincible.AfterAutoPostPlayPhaseEntered"] = "plays itself from the top of its owner's draw pile as their turn ends: the engine's own rule (SimEngine.InvincibleFromPile), which follows the known top and else each card's chance of being there; its code asks whether it's the pile's first card, the draw pile's hidden order, which no read copy can answer (decision #553)",
     };
 
     private const string OwnCostAsItJoins = "its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow";

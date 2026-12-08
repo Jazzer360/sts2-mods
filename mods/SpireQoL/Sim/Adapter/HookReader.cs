@@ -473,6 +473,12 @@ public static class HookReader
                 if (program != null) programs.Add(program);
                 continue;
             }
+            // A card playing itself from its owner's draw pile's top as their turn ends, read from this hook's code (decision #660): the engine's own rule.
+            if (hook.Name == nameof(HookName.AfterAutoPostPlayPhaseEntered) && ReadsAsActingFromTop(type, read, hook.Name))
+            {
+                readings.Add(new HookReading(hook.Name, null) { NotRun = Reviewed + ActsFromTopOfDrawPile });
+                continue;
+            }
             // Neither run nor never run (decision #515): reviewed with why the engine needn't run it (its own rule follows it, or nothing a prediction
             // reads changes), or unknown where it acts, never silently nothing.
             if (Diagnostics.CardCoverage.CardHooksReviewed.TryGetValue(CardHookKey(type.Name, hook.Name), out var review))
@@ -565,6 +571,19 @@ public static class HookReader
 
     /// <summary>What a reviewed card hook's reading says before its review (decision #515): never run, for that reason.</summary>
     public const string Reviewed = "reviewed: ";
+
+    /// <summary>
+    /// A card's AfterAutoPostPlayPhaseEntered read as playing itself from its owner's draw pile's top (CardEffects.ActsFromTopOfDrawPile: decision #660).
+    /// </summary>
+    private const string ActsFromTopOfDrawPile = "plays itself from the top of its owner's draw pile as their turn ends, read from its code (decision #660): the engine's own rule " +
+        "(SimEngine.InvincibleFromPile), which follows the known top and else each card's chance of being there; its code asks whether it's the pile's first card, " +
+        "the draw pile's hidden order, which no read copy can answer (decision #553)";
+
+    private static bool ReadsAsActingFromTop(Type type, Func<MethodBase, List<CodeOp>> read, string hook)
+    {
+        try { return CardEffects.ActsFromTopOfDrawPile(ProgramReader.Read(type, read, hook)); }
+        catch { return false; }
+    }
 
     /// <summary>
     /// The end of a card hook's gap that is neither run nor reviewed and has no hook the simulator runs to be unknown in (decision #515): its class is

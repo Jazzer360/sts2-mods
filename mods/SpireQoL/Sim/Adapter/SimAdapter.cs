@@ -1307,10 +1307,11 @@ public static partial class SimAdapter
 
 
     /// <summary>
-    /// A card that plays itself from your draw pile's top as your turn ends (IAmInvincible.AfterAutoPostPlayPhaseEntered: AutoPlayFromDrawPile when it's
-    /// the pile's first card, CardCmd.AutoPlay of it): the simulator plays it as a pile's card plays (SimDrawCard.ActsFromTop, its FromPile: decision #657).
+    /// A card that plays itself from your draw pile's top as your turn ends (I Am Invincible's AfterAutoPostPlayPhaseEntered: AutoPlayFromDrawPile when it's
+    /// the pile's first card, CardCmd.AutoPlay of it), read from its code (CardEffects.ActsFromTopOfDrawPile: decision #660): the simulator plays it as a
+    /// pile's card plays (SimDrawCard.ActsFromTop, its FromPile: decision #657).
     /// </summary>
-    internal static bool ActsFromTopOfDrawPile(CardModel card) => card is IAmInvincible;
+    internal static bool ActsFromTopOfDrawPile(CardModel card) => Procs.Programs.CardEffects.ActsFromTopOfDrawPile(card.GetType());
 
     /// <summary>The creature's Simpleton (it auto-plays your cheapest cards): beta only (decision #163); main has no Simpleton.</summary>
     [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

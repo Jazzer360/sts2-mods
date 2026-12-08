@@ -38,6 +38,27 @@ public class CardEffectsTests
         Assert.False(CardEffects.BlocksAnother(programs["IronWave"]));
     }
 
+    /// <summary>
+    /// A card that plays itself from its owner's draw pile's top as their turn ends is read from its AfterAutoPostPlayPhaseEntered (decision #660), on
+    /// both branches: exactly I Am Invincible, the card the type test it replaced named. Howl from Beyond's hook, which plays it from the exhaust pile,
+    /// isn't; neither is a card without the hook.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void ActingFromTheDrawPilesTopIsReadFromTheHook(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return;
+        var code = BranchCode.Of(path);
+        const string hook = "AfterAutoPostPlayPhaseEntered";
+        var hooked = code.Cards().Where(type => type.GetMethod(hook, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly) != null)
+            .ToDictionary(type => type.Name, type => ProgramReader.Read(type, code.Read, hook));
+        Assert.Contains("HowlFromBeyond", hooked.Keys);
+        Assert.False(CardEffects.ActsFromTopOfDrawPile(hooked["HowlFromBeyond"]));
+        var found = hooked.Where(entry => CardEffects.ActsFromTopOfDrawPile(entry.Value)).Select(entry => entry.Key).ToList();
+        Assert.Equal(new[] { "IAmInvincible" }, found);
+    }
+
     [Theory]
     [MemberData(nameof(Branches))]
     public void EachRuleFindsExactlyTheTableItReplaced(string branch)

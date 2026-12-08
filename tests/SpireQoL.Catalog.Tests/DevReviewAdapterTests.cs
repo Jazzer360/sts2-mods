@@ -168,6 +168,17 @@ public class DevReviewAdapterTests
     }
 
     [Fact]
+    public void IAmInvinciblePlaysFromYourDrawPilesTopReadFromItsCode()
+    {
+        // The loaded game's I Am Invincible is read as playing itself from your draw pile's top as your turn ends (decision #660: its hook's code, no
+        // type test), so the board read gives its profile ActsFromTop; Howl from Beyond (its exhaust pile) and Havoc (its play) aren't.
+        GameModels.EnsureLoaded();
+        Assert.True(SimAdapter.ActsFromTopOfDrawPile(ModelDb.Card<IAmInvincible>()));
+        Assert.False(SimAdapter.ActsFromTopOfDrawPile(ModelDb.Card<HowlFromBeyond>()));
+        Assert.False(SimAdapter.ActsFromTopOfDrawPile(ModelDb.Card<Havoc>()));
+    }
+
+    [Fact]
     public void ClawCarriesItsGrowthForAReplayTheSimulatorDecides()
     {
         // Echo Form's replay is decided as the play starts (CardPlayAction.CountByModels), so the play read now has one play: Claw's growth (its Increase
