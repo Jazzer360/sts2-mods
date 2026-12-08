@@ -28,6 +28,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: an enemy's Poison stacks after a play are checked as well as the damage its next tick deals, which can't show a wrong number of stacks on an Intangible enemy (each tick capped at 1).
 
 #### Fixed
+- Predictions: a card played from one of your piles (Havoc's, Cascade's, The Devil's, a Sly card you discard) no longer counts as a card leaving your hand: an Ethereal card in your hand still exhausts as your turn ends (with Feel No Pain, its block), and a Sly card playing itself from your discard pile no longer draws a card past your hand's 10.
 - Predictions: I Am Invincible playing itself off the top of your draw pile as your turn ends is a card play of it, so its block counts the Dexterity, Frail or Unmovable your turn changed before it, where its block was the number as the board was read.
 - Predictions: Osty's attacks take what the play changed before each hit (a debuff put on the enemy first, Osty's Strength, a replayed hit with Slow on the enemy), where his damage was the number as the play started; Demonic Shield's block to a teammate is your block as it gains, with your Dexterity and their Frail.
 - Predictions: with Undying Sigil, a play that brings an enemy to its Doom (its HP down to its Doom, or Doom up to its HP) halves its attack on you that turn, where the attack counted in full; One for All's power is followed after the card is played, and its bonus asks the energy the play spent.

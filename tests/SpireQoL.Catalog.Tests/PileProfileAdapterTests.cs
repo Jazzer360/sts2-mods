@@ -1,0 +1,69 @@
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Powers;
+using SpireQoL.Sim;
+using Xunit;
+
+namespace SpireQoL.Catalog.Tests;
+
+/// <summary>
+/// A card's play from a pile (SimAdapter.FromPile: CardCmd.AutoPlay of a card in your draw, discard or exhaust pile) is from no hand: it takes no card
+/// out of your hand, whatever pile the card the profile was read from was in (a profile is shared by every card of its key, and one read from your
+/// hand is the one a card of yours played into a pile plays from there). Read from the game's own objects (GameFight).
+/// </summary>
+[Collection(GameFightCollection.Name)]
+public class PileProfileAdapterTests
+{
+    /// <summary>
+    /// Havoc plays an Ethereal Defy off your draw pile, exhausting it, while another Defy waits in your hand: that one still exhausts as your turn
+    /// ends (it never left your hand), so Feel No Pain gives its block twice. The pile's play counted as an Ethereal card leaving your hand.
+    /// </summary>
+    [Fact]
+    public void HavocsPlayOfAnEtherealCardLeavesTheOneInYourHandFading()
+    {
+        var fight = new GameFight();
+        var havoc = fight.Add<Havoc>();
+        fight.Add<Defy>();
+        fight.Add<Defy>(PileType.Draw);
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        ModelDb.Power<FeelNoPainPower>().ToMutable().ApplyInternal(fight.Me.Creature, amount: 3);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var play = SimAdapter.Play(havoc, fight.Me, fight.Combat, ids, targetId: Who.None);
+        var outcome = SimEngine.Run(start, play);
+        Assert.Empty(outcome.UnmodelledReasons);
+        // Defy's 6 from the pile, Feel No Pain's 3 as Havoc exhausts it, and 3 more as the Defy in your hand exhausts at your turn's end.
+        Assert.All(outcome.Branches, branch => Assert.Equal(12, branch.BlockAtEnemyTurn));
+    }
+
+    /// <summary>
+    /// A card in your hand with Havoc beside it: its profile as it lands in a pile once played (BoardIds.PlayedProfiles) plays from there as no hand
+    /// card, whatever it did in your hand (no hand card, no hand delta, no Ethereal leaving, nothing it does in hand as your turn ends).
+    /// </summary>
+    [Fact]
+    public void AHandCardsPlayFromAPileIsFromNoHand()
+    {
+        var fight = new GameFight();
+        fight.Add<Havoc>();
+        var defy = fight.Add<Defy>();
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var board = Assert.IsType<SimAdapter.BoardIds>(ids);
+        var fromPile = board.PlayedProfiles[defy].FromPile;
+        Assert.NotNull(fromPile);
+        Assert.NotEmpty(fromPile!.Plays);
+        Assert.All(fromPile.Plays, play =>
+        {
+            Assert.Equal(0, play.HandCard);
+            Assert.Equal(0, play.HandDelta);
+            Assert.Equal(0, play.FadingDelta);
+            Assert.Null(play.KeywordFadingLeaves);
+            Assert.Null(play.TurnEndLeaving);
+            Assert.Equal(0, play.Card!.Card.HandId);
+        });
+    }
+}

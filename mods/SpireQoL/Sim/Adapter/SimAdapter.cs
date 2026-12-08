@@ -516,22 +516,10 @@ public static partial class SimAdapter
 
     /// <summary>
     /// How a card plays when its own hook plays it (decision #553: SimDrawCard.PlaysItself, Howl from Beyond's CardCmd.AutoPlay of itself), for its owner: as a
-    /// pile's card plays (FromPile), from no hand, so its leaving the hand changes nothing (no hand card, its hand delta 0, nothing it does in hand as the turn
-    /// ends, no Ethereal leaving). Null where it can't be built.
+    /// pile's card plays (FromPile), from no hand, so its leaving the hand changes nothing (FromNoHand). Null where it can't be built.
     /// </summary>
-    private static SimHandCard? PlaysItselfOf(CardModel card, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner = Who.You)
-    {
-        if (FromPile(card, card, me, combat, ids, owner) is not { } built) return null;
-        foreach (var play in built.Plays)
-        {
-            play.HandCard = 0;
-            play.HandDelta = 0;
-            play.TurnEndLeaving = null;
-            play.FadingDelta = 0;
-            play.KeywordFadingLeaves = null;
-        }
-        return built;
-    }
+    private static SimHandCard? PlaysItselfOf(CardModel card, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner = Who.You) =>
+        FromPile(card, card, me, combat, ids, owner);
 
     /// <summary>The end-of-turn auto-plays a card in the hand gives as it plays (PowerCmd.Apply of StampedePower or SimpletonPower in its OnPlay).</summary>
     private static (bool Stampede, bool Simpleton) GivenFromHand(Player me)
@@ -1231,18 +1219,21 @@ public static partial class SimAdapter
 
 
     /// <summary>
-    /// How <paramref name="played"/> plays when a card auto-plays it from your draw pile (SimDrawCard.FromPile): as an auto-play of a
-    /// card that isn't in your hand (its hand delta its own, no hand card). <paramref name="pileCard"/> is the card in your pile (the
-    /// same, or the one an upgraded copy stands for). No plays for an Unplayable card (it goes to the discard pile unplayed). Null when
-    /// it can't be built. Where it goes after is its play's result location, worked out in the simulation (SimEngine.PlayFromPile).
+    /// How <paramref name="played"/> plays when a card auto-plays it from one of your piles (SimDrawCard.FromPile): as an auto-play of a
+    /// card that isn't in your hand (FromNoHand). <paramref name="pileCard"/> is the card in your pile (the same, or the one an upgraded
+    /// copy stands for). No plays for an Unplayable card (it goes to the discard pile unplayed). Null when it can't be built. Where it goes
+    /// after is its play's result location, worked out in the simulation (SimEngine.PlayFromPile).
     /// </summary>
+    /// <remarks>
+    /// A profile is shared by every card of its key, and the first card read with it may be in your hand (a card of yours only there, which a play sends
+    /// to a pile, or a Sly card a discard plays): its play from the pile is still from no hand.
+    /// </remarks>
     private static SimHandCard? FromPile(CardModel played, CardModel pileCard, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner = Who.You)
     {
         try
         {
             var plays = played.Keywords.Contains(CardKeyword.Unplayable) ? new List<SimPlay>() : AutoPlays(played, me, combat, ids, owner);
-            // Built for a card leaving your hand unless it's in your draw or exhaust pile (SimPlay's HandDelta): it isn't in your hand.
-            if (played.Pile?.Type is not (PileType.Draw or PileType.Exhaust)) foreach (var play in plays) play.HandDelta += 1;
+            foreach (var play in plays) FromNoHand(play);
             var cost = played.EnergyCost.CostsX ? 999999999 : played.EnergyCost.GetResolved();
             return new SimHandCard { Id = 0, Name = pileCard.GetType().Name, IsAttack = played.Type == CardType.Attack, Cost = cost, Plays = plays };
         }
@@ -1250,6 +1241,25 @@ public static partial class SimAdapter
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// A play of a card that isn't in your hand (decision #658): no hand card (SimPlay.HandCard, its card's SimCard.HandId: it takes no card out of your hand,
+    /// grows no hand card's numbers, and leaves every card there to a pick), no hand delta, no Ethereal card leaving your hand, nothing it does in hand as
+    /// your turn ends, and no pile it lands in as a hand card's play (SimEngine.PlayFromPile puts it where its play sends it). Built in your hand, the play
+    /// had all of those as the card's own there.
+    /// </summary>
+    private static void FromNoHand(SimPlay play)
+    {
+        play.HandCard = 0;
+        play.HandDelta = 0;
+        play.TurnEndLeaving = null;
+        play.FadingDelta = 0;
+        play.KeywordFadingLeaves = null;
+        play.PileProfile = null;
+        play.ExhaustProfile = null;
+        if (play.Card is { Card.HandId: not 0 } cardPlay) play.Card = cardPlay with { Card = cardPlay.Card with { HandId = 0 } };
+        if (play.Upgraded is { Card.HandId: not 0 } upgraded) play.Upgraded = upgraded with { Card = upgraded.Card with { HandId = 0 } };
     }
 
     /// <summary>
