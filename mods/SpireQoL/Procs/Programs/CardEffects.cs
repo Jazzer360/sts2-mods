@@ -687,6 +687,11 @@ public static class CardEffects
             if (presentTests is [{ Test: var presentTest }] && IsTarget(presentTest)
                 && Unstored(read) is QueryValue { Name: "GetPowerAmount", GenericArguments: [var power], Of: var holder } && IsTarget(holder))
                 return Counting(SpireQoL.Sim.SimCounted.TargetPower, power: power);
+            // The target's powers that are debuffs at their amount and aren't temporary (Rend: target?.Powers.Count(ShouldCountPower) ?? 0, decision #668).
+            if (presentTests is [{ Test: var countedOn }] && IsTarget(countedOn)
+                && Unstored(read) is QueryValue { Type: "Enumerable", Name: "Count", Arguments: [var powers, LambdaValue counts] }
+                && Unstored(powers) is QueryValue { Name: "Powers", Of: var powersOf } && IsTarget(powersOf) && CountsLastingDebuffs(counts))
+                return Counting(SpireQoL.Sim.SimCounted.TargetDebuffs);
             if (presentTests is [{ Test: var aliveTest }] && Unstored(aliveTest) is QueryValue { Name: "IsOstyAlive", Of: var alive } && IsCardsOwner(alive)
                 && Unstored(read) is ArithmeticValue { Op: "mul", Left: var maxHp, Right: var times }
                 && Unstored(maxHp) is QueryValue { Name: "MaxHp", Of: var ostyOf } && IsOsty(ostyOf)
@@ -710,6 +715,32 @@ public static class CardEffects
                 _ => null,
             };
         return null;
+    }
+
+    /// <summary>
+    /// A power filter that lets through exactly a power that's a debuff at its amount and isn't temporary (Rend's ShouldCountPower:
+    /// power.TypeForCurrentAmount == PowerType.Debuff &amp;&amp; !(power is ITemporaryPower)): SimCounted.TargetDebuffs's count (decision #668).
+    /// </summary>
+    private static bool CountsLastingDebuffs(LambdaValue filter)
+    {
+        bool IsItem(ProgramValue? value) => Unstored(value) is ParameterValue { Name: var parameter } && parameter == filter.Parameter
+                                            || Unstored(value) is NamedValue { Name: var named } && named == filter.Parameter;
+        // A comparison as it holds: == where it holds, != where it fails, and the other way round.
+        static bool Equal(ConditionLiteral test, out ProgramValue left, out ProgramValue right)
+        {
+            (left, right) = (NullValue.Instance, NullValue.Instance);
+            if (Unstored(test.Test) is not CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare) return false;
+            (left, right) = (Unstored(compare.Left)!, Unstored(compare.Right)!);
+            return compare.Op == Comparison.Equal == test.Holds;
+        }
+        if (filter.Body.Terms is not [{ Count: 2 } tests]) return false;
+        var debuff = tests.Any(test => Equal(test, out var left, out var right)
+                                       && left is QueryValue { Name: "TypeForCurrentAmount", Of: var typed } && IsItem(typed)
+                                       && right is ConstantValue { Value: var type } && HistoryQueryReader.LoadedEnumName("PowerType", type) == "Debuff");
+        var lasting = tests.Any(test => Equal(test, out var left, out var right)
+                                        && left is QueryValue { Name: "is", Type: SpireQoL.Sim.PowerRule.TemporaryInterface, Of: var tested } && IsItem(tested)
+                                        && right is NullValue);
+        return debuff && lasting;
     }
 
     /// <summary>A condition holds exactly where one of <paramref name="tests"/> fails: each of its ways one of those tests failing (not (a and b)).</summary>

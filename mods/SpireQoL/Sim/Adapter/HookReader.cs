@@ -675,6 +675,9 @@ public static class HookReader
     public static OrbKind? OrbKindOf(string orbClass) =>
         Enum.TryParse<OrbKind>(orbClass.EndsWith("Orb", StringComparison.Ordinal) ? orbClass[..^3] : orbClass, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random) ? kind : null;
 
+    /// <summary>The power class is a temporary power: it implements the game's ITemporaryPower (PowerRule.Temporary, decision #668).</summary>
+    private static bool IsTemporaryPower(Type type) => type.GetInterfaces().Any(implemented => implemented.Name == PowerRule.TemporaryInterface);
+
     /// <summary>
     /// What PowerCmd does with a power class's amounts, read from its code (PowerRule, decision #234): its AllowNegative, and, when its
     /// ShouldScaleInMultiplayer is true, the value its GetScaledAmountForMultiplayer returns (its own or PowerModel's), or why it can't be read.
@@ -686,14 +689,14 @@ public static class HookReader
         {
             var (debuff, counter) = reader.Kind();
             var (allowNegative, scaled) = reader.Rule();
-            return new PowerRule(type.Name) { Debuff = debuff, Counter = counter, AllowNegative = allowNegative, ScaledForPlayers = scaled, Visibility = reader.Visibility() };
+            return new PowerRule(type.Name) { Debuff = debuff, Counter = counter, AllowNegative = allowNegative, ScaledForPlayers = scaled, Visibility = reader.Visibility(), Temporary = IsTemporaryPower(type) };
         }
         catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException)
         {
             var (unreadDebuff, unreadCounter) = reader.Kind();
             return new PowerRule(type.Name)
             {
-                Debuff = unreadDebuff, Counter = unreadCounter, Visibility = reader.Visibility(),
+                Debuff = unreadDebuff, Counter = unreadCounter, Visibility = reader.Visibility(), Temporary = IsTemporaryPower(type),
                 Unread = $"{type.Name}'s scaling for the players couldn't be read from the game's code (a game update?): {exception.Message}",
             };
         }

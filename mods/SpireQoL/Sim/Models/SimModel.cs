@@ -918,7 +918,7 @@ public static class SimModels
     }
 
     /// <summary>A power class's rules as the engine asks them (PowerRule), its scaling compiled once.</summary>
-    private sealed record LoadedRule(bool AllowNegative, Func<SimState, int, decimal>? Scaled, string? Unread, bool Debuff, bool Counter, PowerVisibility Visibility);
+    private sealed record LoadedRule(bool AllowNegative, Func<SimState, int, decimal>? Scaled, string? Unread, bool Debuff, bool Counter, PowerVisibility Visibility, bool Temporary);
 
     private static readonly Lazy<LoadedModels> Models = new(() => _reading?.GetAwaiter().GetResult() ?? Load(), LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -988,7 +988,7 @@ public static class SimModels
             var unreadRule = rule.Unread;
             try { if (rule.ScaledForPlayers is { } value) scaled = ReadModel.CompileScaling(rule.Name, value); }
             catch (InvalidOperationException exception) { unreadRule = $"{rule.Name}'s scaling for the players couldn't be compiled ({exception.Message})"; }
-            rules[rule.Name] = new LoadedRule(rule.AllowNegative, scaled, unreadRule, rule.Debuff, rule.Counter, rule.Visibility);
+            rules[rule.Name] = new LoadedRule(rule.AllowNegative, scaled, unreadRule, rule.Debuff, rule.Counter, rule.Visibility, rule.Temporary);
         }
         var turnEndGaps = new Dictionary<string, TurnEndGap>(StringComparer.Ordinal);
         foreach (var gap in ReadTurnEndGaps?.Invoke() ?? Enumerable.Empty<TurnEndGap>())
@@ -1005,6 +1005,9 @@ public static class SimModels
 
     /// <summary>The power's class is a debuff (PowerModel.Type, read from its code), whatever its amount: what PowerCmd.Apply's tick skip tests.</summary>
     public static bool IsDebuffClass(PowerId power) => Models.Value.Rules.GetValueOrDefault(power.Name)?.Debuff == true;
+
+    /// <summary>The power's class is a temporary power (ITemporaryPower, read from its interfaces: PowerRule.Temporary, decision #668).</summary>
+    public static bool IsTemporary(PowerId power) => Models.Value.Rules.GetValueOrDefault(power.Name)?.Temporary == true;
 
     /// <summary>
     /// The power at <paramref name="amount"/> is a debuff (PowerModel.GetTypeForAmount, its Type, StackType and AllowNegative read from its code:

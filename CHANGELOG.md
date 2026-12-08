@@ -28,6 +28,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: an enemy's Poison stacks after a play are checked as well as the damage its next tick deals, which can't show a wrong number of stacks on an Intangible enemy (each tick capped at 1).
 
 #### Fixed
+- Predictions: Rend's damage counts the debuffs on its target as it hits (temporary ones like Piercing Wail's left out, as the game does), where it was the number as the board was read: a Rend played after a debuff landed earlier in the turn (a step of the same play, Stampede's or Simpleton's at your turn's end, auto-played from a pile) counts it.
 - Predictions: Unleash's damage is Osty's HP as it hits and Protector's his max HP, where each was the number as the board was read: replayed after Thorns hit Osty, or played later in a prediction after a summon, it counts his HP then.
 - Predictions: Precise Cut's damage is less for each card in your hand as it hits, where it was the number as the board was read: played later in a prediction (Stampede's or Simpleton's at your turn's end, auto-played from a pile) after cards were drawn or played, it counts your hand then.
 - Predictions: Sacrifice's block is Osty's max HP as it plays, where it was the number as the board was read: played later in a prediction after a summon raised his max HP, it gains three times the new max HP.

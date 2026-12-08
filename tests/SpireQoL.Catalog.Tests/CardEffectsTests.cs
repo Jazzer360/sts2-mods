@@ -103,6 +103,7 @@ public class CardEffectsTests
             "MindBlast.CalculatedDamage: DrawPile × 1",
             "PreciseCut.CalculatedDamage: HandCards × -1",
             "Protector.CalculatedDamage: OstyMaxHp × 1",
+            "Rend.CalculatedDamage: TargetDebuffs × 1",
             "Sacrifice.CalculatedBlock: OstyMaxHp × 3",
             "TimesUp.CalculatedDamage: TargetPower DoomPower × 1",
             "Unleash.CalculatedDamage: OstyHp × 1",

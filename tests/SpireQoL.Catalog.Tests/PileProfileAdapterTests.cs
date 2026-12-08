@@ -186,4 +186,32 @@ public class PileProfileAdapterTests
             Assert.All(outcome.Branches, branch => Assert.Equal(enemy.CurrentHp - dealt, branch.Enemy(ids[enemy])!.Hp));
         }
     }
+
+    /// <summary>
+    /// Rend's damage is 10 + 5 per power on its target that's a debuff at its amount and isn't temporary, asked as it hits (decision #668: its
+    /// multiplier's Powers.Count(ShouldCountPower), a cached method group, read from its code): with Weak, a Strength loss and Piercing Wail (an
+    /// ITemporaryPower) on its target it counts 2, the game's own Calculate as much: 20.
+    /// </summary>
+    [Fact]
+    public void RendCountsItsTargetsLastingDebuffsAsItHits()
+    {
+        var fight = new GameFight();
+        using var inProgress = fight.InProgress();
+        var rend = fight.Add<Rend>();
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        ModelDb.Power<WeakPower>().ToMutable().ApplyInternal(enemy, amount: 1);
+        ModelDb.Power<StrengthPower>().ToMutable().ApplyInternal(enemy, amount: -2);
+        ModelDb.Power<PiercingWailPower>().ToMutable().ApplyInternal(enemy, amount: 2);
+        Assert.Equal(20, ((MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)rend.DynamicVars["CalculatedDamage"]).Calculate(enemy));
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var play = SimAdapter.Play(rend, fight.Me, fight.Combat, ids, targetId: ids[enemy]);
+        var attack = Assert.Single(play.Body.OfType<AttackAction>());
+        Assert.Equal(SimCounted.TargetDebuffs, attack.Damage.Multiplied!.Count.Counted);
+        Assert.Equal(5, attack.Damage.Multiplied.Per);
+        Assert.Equal(10, attack.Damage.Base);
+        var outcome = SimEngine.Run(start, play);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.All(outcome.Branches, branch => Assert.Equal(enemy.CurrentHp - 20, branch.Enemy(ids[enemy])!.Hp));
+    }
 }

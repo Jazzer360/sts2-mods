@@ -1981,6 +1981,16 @@ public sealed record PowerRule(string Name)
     public bool AllowNegative { get; init; }
 
     /// <summary>
+    /// Its class is an ITemporaryPower (TemporaryStrengthPower's, TemporaryDexterityPower's, TemporaryFocusPower's and TemporaryThornsPower's
+    /// kinds), read from the class's interfaces: what Rend's count of the target's debuffs leaves out (decision #668).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Temporary { get; init; }
+
+    /// <summary>The game's interface a temporary power's class implements (Temporary).</summary>
+    public const string TemporaryInterface = "ITemporaryPower";
+
+    /// <summary>
     /// Its amount as PowerCmd.Apply scales a new one on an enemy in a fight of more than one player (GetScaledAmountForMultiplayer's returned value:
     /// HookFact.ScaledAmount, PlayerCount, EncounterScaling). Null: PowerCmd.Apply never scales it.
     /// </summary>

@@ -2196,9 +2196,12 @@ public static class ProgramReader
                 && at > 0 && Ops[at - 1].OpCode.FlowControl is FlowControl.Branch or FlowControl.Return or FlowControl.Throw)
                 return ReadBack(jumps[0] - 1, depth + 1);
             // A conditional jump carrying the value it tested a copy of (x ?? y: dup; brtrue) is a way with that value, on the test that made it
-            // jump. A cached lambda (ldsfld <>9__x; dup; brtrue) is the same lambda either way: read as before, and so is any other.
+            // jump. A cached lambda (ldsfld <>9__x; dup; brtrue) or method group (ldsfld <>O.<0>__M) is the same delegate either way: read as before,
+            // and so is any other.
             var carried = jumps.Where(jump => Ops[jump].OpCode.FlowControl != FlowControl.Branch).ToList();
-            if (carried.Any(jump => jump < 2 || Ops[jump - 1].OpCode != OpCodes.Dup || Ops[jump - 2].OpCode == OpCodes.Ldsfld && Ops[jump - 2].Member?.Name.StartsWith("<>9__", StringComparison.Ordinal) == true))
+            if (carried.Any(jump => jump < 2 || Ops[jump - 1].OpCode != OpCodes.Dup
+                                    || Ops[jump - 2].OpCode == OpCodes.Ldsfld && Ops[jump - 2].Member is { } cached
+                                    && (cached.Name.StartsWith("<>9__", StringComparison.Ordinal) || cached.DeclaringType == "<>O")))
                 return null;
             foreach (var jump in jumps)
             {
@@ -2836,11 +2839,16 @@ public static class ProgramReader
             }
             if (instruction.OpCode == OpCodes.Ldsfld && instruction.Member is { } staticField) return (new NamedValue(staticField.DeclaringType + "." + staticField.Name), at);
             // A cached lambda (ldsfld <>9__x; dup; brtrue; pop; ldsfld <>9; ldftn; newobj; dup; stsfld <>9__x): the lambda.
-            if (instruction.OpCode == OpCodes.Stsfld && instruction.Member is { } cache && cache.Name.StartsWith("<>9__", StringComparison.Ordinal))
+            // A cached method group, the same way (ldsfld <>O.<0>__M; dup; brtrue; pop; ldnull; ldftn M; newobj; dup; stsfld <>O.<0>__M: Rend's
+            // Powers.Count(ShouldCountPower), decision #668): the method, read as a lambda's is.
+            var cachedGroup = instruction.OpCode == OpCodes.Stsfld && instruction.Member is { DeclaringType: "<>O" };
+            if (instruction.OpCode == OpCodes.Stsfld && instruction.Member is { } cache && (cache.Name.StartsWith("<>9__", StringComparison.Ordinal) || cachedGroup))
             {
                 for (var back = at - 1; back >= 0 && back >= at - 12; back--)
                     if (Ops[back].OpCode == OpCodes.Ldsfld && Ops[back].Member?.Name == cache.Name)
-                        return (LambdaBetween(back, at), back);
+                        return cachedGroup && Ops.Skip(back).Take(at - back).LastOrDefault(pointer => pointer.OpCode == OpCodes.Ldftn)?.Member is { } grouped
+                            ? (MethodGroup(LambdaBetween(back, at), grouped, new NamedValue("null")), back)
+                            : (LambdaBetween(back, at), back);
                 return (new UnknownValue("lambda"), -1);
             }
             if ((instruction.OpCode == OpCodes.Ldfld || instruction.OpCode == OpCodes.Ldflda) && instruction.Member is { } field)

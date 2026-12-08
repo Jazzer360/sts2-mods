@@ -1457,10 +1457,13 @@ public static partial class SimEngine
         var spec = at.Damage;
         if (spec.Multiplied is not { } multiplied) return spec.BaseFor(target);
         int? count;
-        if (multiplied.Count.Counted == SimCounted.TargetPower)
+        if (multiplied.Count.Counted is SimCounted.TargetPower or SimCounted.TargetDebuffs)
         {
             var single = at.Mode != SimPlay.Target.All || state.Targetable.Count() == 1;
-            count = single && multiplied.Count.Power is { } power && state.Enemy(target) is { Alive: true } hit ? hit.Powers[power] : 0;
+            var hit = single ? state.Enemy(target) : null;
+            count = hit is not { Alive: true } ? 0
+                : multiplied.Count.Counted == SimCounted.TargetDebuffs ? LastingDebuffs(state, hit) // Rend (decision #668)
+                : multiplied.Count.Power is { } power ? hit.Powers[power] : 0;
         }
         else count = CountOf(state, multiplied.Count, state.CurrentPlay?.Owner ?? Who.You, monster: Who.None);
         return count is { } now ? spec.Base + multiplied.Per * now : spec.BaseFor(target);

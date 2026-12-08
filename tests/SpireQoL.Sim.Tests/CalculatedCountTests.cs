@@ -98,6 +98,38 @@ public class CalculatedCountTests
         Assert.Equal(50 - 12, after.Enemy(id: 0)!.Hp);
     }
 
+    /// <summary>
+    /// Rend: 10 + 5 per power on its target that's a debuff at its amount and isn't temporary (target?.Powers.Count(ShouldCountPower) ?? 0, decision
+    /// #668). The board's target has Weak and a Strength loss (both debuffs) and Piercing Wail (a debuff, but an ITemporaryPower: not counted), so the
+    /// read gave 20; Poison put on first is one more: 25. Without it, the board's 20.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 25)]
+    [InlineData(false, 20)]
+    public void RendCountsTheDebuffsOnItsTargetAsItHits(bool poisonFirst, int expected)
+    {
+        var target = Enemy(id: 0, hp: 60);
+        target.Powers = target.Powers.With(PowerId.Weak, amount: 1).With(PowerId.Strength, amount: -2).With(PowerId.PiercingWail, amount: 2);
+        var state = Fight(target);
+        var body = new List<SimAction>();
+        if (poisonFirst) body.Add(new ApplyPowerAction(PowerId.Poison, Amount: 3) { Debuff = true });
+        body.Add(Calculated(Counting(SimCounted.TargetDebuffs), calculationBase: 10, perCount: 5, atBoard: 20, targets: 0));
+        var after = Assert.Single(After(state, Played("Rend", target: 0, body.ToArray())));
+        Assert.Equal(60 - expected, after.Enemy(id: 0)!.Hp);
+    }
+
+    /// <summary>Strength above 0 is a buff at its amount (PowerModel.GetTypeForAmount: a counter that can go below 0 is a debuff only there): not counted.</summary>
+    [Fact]
+    public void RendLeavesOutBuffs()
+    {
+        var target = Enemy(id: 0, hp: 60);
+        target.Powers = target.Powers.With(PowerId.Strength, amount: 3);
+        var state = Fight(target);
+        var rend = Calculated(Counting(SimCounted.TargetDebuffs), calculationBase: 10, perCount: 5, atBoard: 99, targets: 0);
+        var after = Assert.Single(After(state, Played("Rend", target: 0, rend)));
+        Assert.Equal(60 - 10, after.Enemy(id: 0)!.Hp);
+    }
+
     [Fact]
     public void ATargetsPowerOnAnAttackOnSeveralEnemiesIsNone()
     {

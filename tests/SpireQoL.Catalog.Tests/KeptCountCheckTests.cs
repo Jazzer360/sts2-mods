@@ -31,9 +31,9 @@ public class KeptCountCheckTests
     private static readonly SimBlockBase[] AskedAsItRuns = { SimBlockBase.TargetBlock, SimBlockBase.OwnerBlock, SimBlockBase.EnemiesPower };
 
     /// <summary>
-    /// The board makes every count the simulator keeps nonzero: your block 7, the target's 2 Vulnerable, 3 Weak, 5 Doom and 4 Poison, 3 cards in
-    /// your draw pile, 2 in your discard and exhaust piles, 2 others in your hand, Osty at 5 of 12, and a teammate with 4 block where the card is
-    /// aimed at one. The enemy's HP is high enough that nothing dies. Each card unupgraded and upgraded.
+    /// The board makes every count the simulator keeps nonzero: your block 7, the target's 2 Vulnerable, 3 Weak, 5 Doom, 4 Poison, −2 Strength and
+    /// 2 Piercing Wail (a temporary debuff), 3 cards in your draw pile, 2 in your discard and exhaust piles, 2 others in your hand, Osty at 5 of 12,
+    /// and a teammate with 4 block where the card is aimed at one. The enemy's HP is high enough that nothing dies. Each card unupgraded and upgraded.
     /// </summary>
     [Fact]
     public void EveryCountAskedAsItRunsIsTheGamesCalculatedValueOnABoardInProgress()
@@ -99,6 +99,9 @@ public class KeptCountCheckTests
         ModelDb.Power<WeakPower>().ToMutable().ApplyInternal(enemy, amount: 3);
         ModelDb.Power<DoomPower>().ToMutable().ApplyInternal(enemy, amount: 5);
         ModelDb.Power<PoisonPower>().ToMutable().ApplyInternal(enemy, amount: 4);
+        // A Strength loss (a debuff below 0) and a temporary one (Piercing Wail's: a debuff, but an ITemporaryPower: Rend leaves it out).
+        ModelDb.Power<StrengthPower>().ToMutable().ApplyInternal(enemy, amount: -2);
+        ModelDb.Power<PiercingWailPower>().ToMutable().ApplyInternal(enemy, amount: 2);
         foreach (var player in fight.Teammates.Prepend(fight.Me))
         {
             player.Creature.SetMaxHpInternal(80);

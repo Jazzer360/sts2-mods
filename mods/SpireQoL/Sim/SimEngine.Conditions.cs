@@ -156,6 +156,8 @@ public static partial class SimEngine
             case SimCounted.TargetPower:
                 if (counted.Power is not { } power || state.Enemy(state.CurrentPlay?.Target ?? Who.None) is not { Alive: true } aimedAt) return 0;
                 return aimedAt.Powers[power];
+            case SimCounted.TargetDebuffs:
+                return state.Enemy(state.CurrentPlay?.Target ?? Who.None) is { Alive: true } debuffed ? LastingDebuffs(state, debuffed) : 0;
             case SimCounted.OwnerPower:
                 return counted.Power is { } owned ? PowerOn(state, owner, owned) : 0;
             case SimCounted.TargetHp:
@@ -203,6 +205,20 @@ public static partial class SimEngine
             default:
                 throw new NotSupportedException($"No count for {counted.Counted}");
         }
+    }
+
+    /// <summary>
+    /// The enemy's powers that are debuffs at their amount and aren't temporary (SimCounted.TargetDebuffs, decision #668: Rend's power.TypeForCurrentAmount
+    /// == PowerType.Debuff &amp;&amp; !(power is ITemporaryPower)), each instance the game holds (a power kept in copies, ReadModel.Instances: each
+    /// application of an instanced one, each applier's of one per applier).
+    /// </summary>
+    internal static int LastingDebuffs(SimState state, SimEnemy enemy)
+    {
+        var count = 0;
+        foreach (var entry in enemy.Powers.Items)
+            if (entry.Amount != 0 && SimModels.IsDebuffAt(entry.Name, entry.Amount) && !SimModels.IsTemporary(entry.Name))
+                count += SimModels.Get(entry.Name.Name) is ReadModel read ? read.Instances(state, enemy.Id) : 1;
+        return count;
     }
 
     private static bool Compares(int count, SimCompare compare, int than) => compare switch

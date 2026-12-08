@@ -1988,6 +1988,19 @@ public sealed class ReadModel : SimModel
 
     private string CopyKey(int copy) => _copyPrefix + copy.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The power's instances on its owner (the game's creature.Powers holds each copy: Rend's count, decision #668): its copies listed, or its entry
+    /// as one where none are; 0 where it isn't there. A power kept as one is one instance.
+    /// </summary>
+    public int Instances(SimState state, int owner)
+    {
+        if (!SimEngine.PowersOf(state, owner).Has(ThisPower)) return 0;
+        if (!HasCopies) return 1;
+        var listed = 0;
+        foreach (var copy in ListedCopies(SimEngine.FieldsOf(state, owner))) if (CopyOf(state, owner, copy).Amount != 0) listed++;
+        return Math.Max(1, listed);
+    }
+
     private bool HasCopy(SimState state, int owner, int copy) =>
         SimEngine.FieldsOf(state, owner).Has(CopyKey(copy)) || copy == 1 && ListedCopies(SimEngine.FieldsOf(state, owner)).Count == 0 && SimEngine.PowersOf(state, owner).Has(ThisPower);
 

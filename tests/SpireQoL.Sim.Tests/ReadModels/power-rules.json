@@ -9,6 +9,11 @@
     "Debuff": true
   },
   {
+    "Name": "AnticipatePower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
     "Name": "ArtifactPower",
     "Counter": true,
     "ScaledForPlayers": {
@@ -48,6 +53,11 @@
     "Counter": true
   },
   {
+    "Name": "ChoBarbsPower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
     "Name": "ConfusedPower",
     "Debuff": true
   },
@@ -60,6 +70,16 @@
     "Name": "ConstrictPower",
     "Debuff": true,
     "Counter": true
+  },
+  {
+    "Name": "CoordinatePower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
+    "Name": "CrushUnderPower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "CurlUpPower",
@@ -88,6 +108,11 @@
   {
     "Name": "DampenPower",
     "Debuff": true
+  },
+  {
+    "Name": "DarkShacklesPower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "DebilitatePower",
@@ -120,14 +145,39 @@
     "Counter": true
   },
   {
+    "Name": "DyingStarPower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
     "Name": "EncorePower",
     "Debuff": true,
     "Counter": true
   },
   {
+    "Name": "EnfeeblingTouchPower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
+    "Name": "FadePower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
+    "Name": "FeedingFrenzyPower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
     "Name": "FlankingPower",
     "Debuff": true,
     "Counter": true
+  },
+  {
+    "Name": "FlexPotionPower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "FlutterPower",
@@ -157,6 +207,11 @@
     "Name": "FocusPower",
     "Counter": true,
     "AllowNegative": true
+  },
+  {
+    "Name": "FocusedStrikePower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "FrailPower",
@@ -193,8 +248,23 @@
     }
   },
   {
+    "Name": "HelicalDartPower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
     "Name": "HexPower",
     "Debuff": true
+  },
+  {
+    "Name": "HotfixPower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
+    "Name": "HyperbeamFocusDownPower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "ImbalancedPower",
@@ -225,9 +295,19 @@
     "Counter": true
   },
   {
+    "Name": "ManglePower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
     "Name": "MindRotPower",
     "Debuff": true,
     "Counter": true
+  },
+  {
+    "Name": "MonarchsGazeStrengthDownPower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "NeurosurgePower",
@@ -251,6 +331,11 @@
     "Name": "OblivionPower",
     "Debuff": true,
     "Counter": true
+  },
+  {
+    "Name": "PiercingWailPower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "PlatingPower",
@@ -394,8 +479,23 @@
     }
   },
   {
+    "Name": "ReptileTrinketPower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
     "Name": "RingingPower",
     "Debuff": true
+  },
+  {
+    "Name": "SetupStrikePower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
+    "Name": "ShacklingPotionPower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "ShriekPower",
@@ -504,6 +604,11 @@
     "Debuff": true
   },
   {
+    "Name": "SpeedPotionPower",
+    "Counter": true,
+    "Temporary": true
+  },
+  {
     "Name": "StranglePower",
     "Debuff": true,
     "Counter": true
@@ -516,6 +621,11 @@
   {
     "Name": "SurroundedPower",
     "Debuff": true
+  },
+  {
+    "Name": "SynchronizePower",
+    "Counter": true,
+    "Temporary": true
   },
   {
     "Name": "TagTeamPower",

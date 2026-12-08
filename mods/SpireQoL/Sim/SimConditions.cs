@@ -103,6 +103,11 @@ public enum SimCounted
     OstyHp,
     /// <summary>The play's target's amount of a power (CountCondition.Power: HasPower, GetPowerAmount), 0 when it's dead or there's none.</summary>
     TargetPower,
+    /// <summary>
+    /// The play's target's powers that are debuffs at their amount and aren't temporary (Rend's power.TypeForCurrentAmount == PowerType.Debuff
+    /// &amp;&amp; !(power is ITemporaryPower): SimModels.IsDebuffAt, SimModels.IsTemporary, decision #668), 0 when it's dead or there's none.
+    /// </summary>
+    TargetDebuffs,
     /// <summary>The play's target's HP (Creature.CurrentHp; IsAlive is above 0, IsDead 0 or less), 0 when it's dead or gone.</summary>
     TargetHp,
     /// <summary>The play owner's amount of a power (CountCondition.Power: their HasPower, GetPowerAmount: Cho Ki's Stretch).</summary>
