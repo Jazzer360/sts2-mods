@@ -90,16 +90,18 @@ public class CardEffectsTests
         var code = BranchCode.Of(path);
         var found = code.Cards()
             .SelectMany(type => ProgramReader.CalculatedMultipliers(type, code.Read).Select(entry => (Card: type.Name, Value: entry.Key, Count: CardEffects.KeptCountOf(entry.Value))))
-            .Where(read => read.Count != null).Select(read => $"{read.Card}.{read.Value}: {read.Count!.Counted}{(read.Count.Power is { } power ? " " + power.Name : "")}")
+            .Where(read => read.Count != null)
+            .Select(read => $"{read.Card}.{read.Value}: {read.Count!.Count.Counted}{(read.Count.Count.Power is { } power ? " " + power.Name : "")} × {read.Count.Per}")
             .OrderBy(line => line, StringComparer.Ordinal).ToList();
         Assert.Equal(new[]
         {
-            "AshenStrike.CalculatedDamage: ExhaustPile",
-            "BodySlam.CalculatedDamage: OwnerBlock",
-            "Bully.CalculatedDamage: TargetPower VulnerablePower",
-            "DemonicShield.CalculatedBlock: OwnerBlock",
-            "MindBlast.CalculatedDamage: DrawPile",
-            "TimesUp.CalculatedDamage: TargetPower DoomPower",
+            "AshenStrike.CalculatedDamage: ExhaustPile × 1",
+            "BodySlam.CalculatedDamage: OwnerBlock × 1",
+            "Bully.CalculatedDamage: TargetPower VulnerablePower × 1",
+            "DemonicShield.CalculatedBlock: OwnerBlock × 1",
+            "MindBlast.CalculatedDamage: DrawPile × 1",
+            "Sacrifice.CalculatedBlock: OstyMaxHp × 3",
+            "TimesUp.CalculatedDamage: TargetPower DoomPower × 1",
         }, found);
     }
 

@@ -148,6 +148,8 @@ public static partial class SimAdapter
         public Dictionary<CommandStep, List<SimAction>> Takes { get; set; } = new(ReferenceEqualityComparer.Instance);
         /// <summary>The tests the code stores before its first command: asked at the play's start (AskAction).</summary>
         public List<SimCondition> Asks { get; } = new();
+        /// <summary>The calculated values the code stores before its first command and uses after another (KeptBeforeACommand): kept at the play's start.</summary>
+        public List<KeepAmountAction> Keeps { get; } = new();
         /// <summary>A spread of the target's debuffs onto the other enemies its code makes (Misery), or null.</summary>
         public DebuffSpread? Spread { get; set; }
         public Type Type => Model.GetType();
@@ -162,6 +164,8 @@ public static partial class SimAdapter
         var body = new List<SimAction>();
         Walk(play.Program.Steps, play, body, inner: false);
         var first = play.Asks.Where(condition => condition.At != null).DistinctBy(condition => condition.At).Select(condition => (SimAction)new AskAction(condition));
+        // A calculated value the code stores before its first command, for a step after another (Sacrifice's block, before Osty's kill: decision #663).
+        first = first.Concat(play.Keeps);
         // The target's debuffs a spread takes, where its code takes them: before its first command (Misery's, before its attack).
         if (play.Spread is { } spread)
             first = first.Append(play.Program.Commands.All(command => command.Offset > spread.TakenAt)
@@ -1330,7 +1334,7 @@ public static partial class SimAdapter
         // pile): its CalculationBase plus CalculationExtra times the count as each hit lands; the board's numbers stay for a count it can't tell then.
         var calculatedKey = calc != null ? key ?? "CalculatedDamage" : null;
         var multiplied = calculatedKey != null && !fixedNumbers && CardEffects.KeptCountOf(card.GetType(), calculatedKey) is { } kept
-            ? new SimMultiplier(kept, Sts2State.Var(card, "CalculationExtra", fallback: 1)) : null;
+            ? kept with { Per = kept.Per * Sts2State.Var(card, "CalculationExtra", fallback: 1) } : null;
         if (multiplied != null) baseDamage = Sts2State.Var(card, "CalculationBase");
         return new AttackAction(hits, mode, new DamageSpec(baseDamage, SimReaders.Props(props))
         {
@@ -1629,6 +1633,22 @@ public static partial class SimAdapter
                     { BaseFrom = SimBlockBase.EnemiesPower, PerBlock = perBlock, SummedPower = PowerId.Of(summed), Captured = SimReaders.Block(combat, card, gainer, atStart, props), To = to };
             }
         }
+        var growth = PlayGrowth.Of(card); // each later play's, Echo Form's replay included
+        // A calculated block its code works out into a local before its first command and gains after another (Sacrifice: before Osty's kill): its
+        // multiplier's count kept where the code stores it (decision #663), where it's a count the simulator keeps.
+        if (KeptBeforeACommand(found.Command, play) is { } keptKey && card.DynamicVars.TryGetValue(keptKey, out var keptVar) && keptVar is CalculatedVar keptCalc
+            && CardEffects.KeptCountOf(play.Type, keptKey) is { } keptCount)
+        {
+            var calculationBase = Sts2State.Var(card, "CalculationBase");
+            var atBoard = SafeDecimal(() => keptCalc.Calculate(null));
+            if (!play.Keeps.Exists(keep => keep.Value == keptKey))
+                play.Keeps.Add(new KeepAmountAction(keptKey, keptCount with { Per = keptCount.Per * Sts2State.Var(card, "CalculationExtra", fallback: 1) }, atBoard - calculationBase));
+            return new GainBlockAction(gains, calculationBase, SimReaders.Props(props))
+            {
+                BaseFrom = SimBlockBase.Kept, KeptValue = keptKey, Captured = SimReaders.Block(combat, card, gainer, atBoard, props), To = to,
+                GrowsEachPlay = growth.Block, EnchantFirstPlayOnly = growth.EnchantFirstPlayOnly,
+            };
+        }
         var toAlly = to != Who.You && to != play.Owner;
         decimal baseValue;
         var key = ValueKey(ValueAt(found.Command, 1));
@@ -1640,12 +1660,25 @@ public static partial class SimAdapter
             (baseValue, valueProps) = (SafeDecimal(() => calc.Calculate(toAlly ? gainer : null)), dynamicVar is CalculatedBlockVar calculatedBlock && OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? calculatedBlock.Props : props);
         else if (card.DynamicVars.TryGetValue("Block", out var otherDynamicVar)) (baseValue, valueProps) = (otherDynamicVar.BaseValue, OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? PropsOf(otherDynamicVar) : props);
         else return new GainBlockAction(gains, CardBlock(card, combat, me), SimProps.Move) { Fixed = true, To = to };
-        var growth = PlayGrowth.Of(card); // each later play's, Echo Form's replay included
         return new GainBlockAction(gains, baseValue, SimReaders.Props(valueProps))
         {
             Captured = SimReaders.Block(combat, card, gainer, baseValue, valueProps), To = to, GrowsEachPlay = growth.Block,
             EnchantFirstPlayOnly = growth.EnchantFirstPlayOnly,
         };
+    }
+
+    /// <summary>
+    /// The calculated value a step's amount is (its second argument) where the code stores it in a local before the play's first command and the step
+    /// comes after another command (Sacrifice's decimal blockGain = CalculatedBlock.Calculate(cardPlay.Target), before CreatureCmd.Kill of Osty): its
+    /// name, so it's kept where it's stored (KeepAmountAction, at the play's start: nothing of the play runs before it); null otherwise.
+    /// </summary>
+    private static string? KeptBeforeACommand(CommandStep command, StepPlay play)
+    {
+        if (command.Values.Count < 2 || command.Values[1] is not StoredValue { Offset: var storedAt } stored) return null;
+        // The reader gives Calculate(target) of a calculated value as the value itself (blockGain = CalculatedBlock).
+        if ((Unstored(stored) is QueryValue { Name: "Calculate", Of: var calculated } ? ValueKey(calculated) : ValueKey(stored)) is not { } key) return null;
+        var commands = play.Program.Commands.ToList();
+        return commands.TrueForAll(other => other.Offset > storedAt) && commands.Exists(other => other.Offset < command.Offset) ? key : null;
     }
 
     /// <summary>

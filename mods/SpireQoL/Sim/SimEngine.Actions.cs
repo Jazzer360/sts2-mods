@@ -1577,6 +1577,9 @@ public static partial class SimEngine
             // The play's owner's opponents: the living enemies.
             case SimBlockBase.EnemiesPower when gainBlockAction.SummedPower is { } summed:
                 return gainBlockAction.PerBlock * OpponentsPowerAmount(state, state.CurrentPlay?.Owner ?? Who.You, summed);
+            // What the play kept where its code stored it (Sacrifice's, before Osty's kill: decision #663).
+            case SimBlockBase.Kept when gainBlockAction.KeptValue is { } kept:
+                return state.PlayTests.Has(KeptAmountKey + kept) ? state.PlayTests[KeptAmountKey + kept] : 0;
             default:
                 return 0;
         }
@@ -1895,6 +1898,19 @@ public static partial class SimEngine
 
     /// <summary>Where a play keeps a debuff it took from its target (SimState.PlayTests: the power's name after it, its amount).</summary>
     private const string KeptDebuffKey = "kept debuff:";
+    private const string KeptAmountKey = "kept amount:";
+
+    /// <summary>
+    /// KeepAmountAction: a calculated value's multiplier part worked out where the card's code stores it (its count times Per, the board's where the count
+    /// can't be told), kept for the play under its value's name for the step that uses it after a command changed what it counts (decision #663:
+    /// Sacrifice's block, worked out before Osty's kill).
+    /// </summary>
+    private static void KeepAmount(SimState state, KeepAmountAction keep)
+    {
+        var count = CountOf(state, keep.Multiplied.Count, state.CurrentPlay?.Owner ?? Who.You, monster: Who.None);
+        var part = count is { } now ? keep.Multiplied.Per * now : keep.AtBoard;
+        state.PlayTests = state.PlayTests.With(KeptAmountKey + keep.Value, (int)part);
+    }
 
     /// <summary>
     /// KeepTargetDebuffsAction: each power on the play's target whose amount is a debuff (SimModels.IsDebuffAt: Misery's TypeForCurrentAmount

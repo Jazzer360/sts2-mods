@@ -818,6 +818,20 @@ public class PlayBehaviourTests
     }
 
     [Fact]
+    public void SacrificeGainsOstysMaxHpKeptBeforeItKillsHim()
+    {
+        // Sacrifice.OnPlay works its block out into a local (Osty's max HP × 3 while he lives) before CreatureCmd.Kill of Osty and gains it after
+        // (decision #663): the amount kept at the play's start, the gain adding it. Osty 5 of 12: he dies, you gain 36.
+        var gameFight = Fight();
+        Osty(gameFight, hp: 5, maxHp: 12);
+        Enemy(gameFight);
+        var card = gameFight.Add<Sacrifice>();
+        var after = Only(PlayOut(gameFight, card));
+        Assert.Equal(0, after.You.OstyHp);
+        Assert.Equal(36 * Sts2Mods.Core.Game.Sts2State.Var(card, "CalculationExtra", fallback: 1) + Sts2Mods.Core.Game.Sts2State.Var(card, "CalculationBase"), after.You.Block);
+    }
+
+    [Fact]
     public void SpurSummonsThenHealsOsty()
     {
         // Spur.OnPlay: OstyCmd.Summon(Summon), then CreatureCmd.Heal(base.Owner.Osty, Heal): up to his max HP.

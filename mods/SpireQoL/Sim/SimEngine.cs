@@ -2268,6 +2268,7 @@ public static partial class SimEngine
             case TakeFromHandAction takeFromHandAction: RunTakeFromHand(branches, takeFromHandAction); break;
             case NotModelledAction notModelledAction: branches.Do(branch => branch.Unmodelled ??= notModelledAction.Reason); break;
             case KeepTargetDebuffsAction: branches.Do(KeepTargetDebuffs); break;
+            case KeepAmountAction keepAmount: branches.Do(branch => KeepAmount(branch, keepAmount)); break;
             case StunTargetAction:
                 branches.Do(branch => { if (branch.CurrentPlay?.Target is { } aimed && Who.IsEnemy(aimed) && branch.Enemy(aimed) is { Alive: true }) Stun(branch.MutableEnemy(aimed)!); });
                 break;

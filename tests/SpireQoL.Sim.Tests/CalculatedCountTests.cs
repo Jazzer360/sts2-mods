@@ -133,6 +133,58 @@ public class CalculatedCountTests
         Assert.Equal(45, after.Enemy(id: 0)!.Hp);
     }
 
+    /// <summary>
+    /// Sacrifice as the adapter builds it (decision #663): its code works its block out before CreatureCmd.Kill of Osty (decimal blockGain =
+    /// CalculatedBlock.Calculate(...): Osty's max HP × 3 while he lives) and gains it after, so the amount is kept where the code stores it
+    /// (KeepAmountAction at the play's start) and the gain adds it (SimBlockBase.Kept); both steps only while Osty isn't missing.
+    /// </summary>
+    private static SimScript Sacrifice(decimal atBoard)
+    {
+        // The code's one test (Osty.CheckMissingWithAnim), asked once at the play's start and kept for both steps, as the adapter reads it.
+        var missing = new OstyMissingCondition { At = "OnPlay:missing" };
+        var alive = new NotCondition(missing);
+        return Played("Sacrifice", target: Who.None, new AskAction(missing),
+            new KeepAmountAction("CalculatedBlock", new SimMultiplier(Counting(SimCounted.OstyMaxHp), Per: 3), atBoard),
+            new WhenAction(alive, new SimAction[] { new KillOstyAction() }),
+            new WhenAction(alive, new SimAction[] { new GainBlockAction(Times: 1, Base: 0, SimProps.Move) { BaseFrom = SimBlockBase.Kept, KeptValue = "CalculatedBlock" } }));
+    }
+
+    [Fact]
+    public void SacrificeGainsOstysMaxHpAsItWasBeforeItKillsHim()
+    {
+        // Osty at 5 of 12: Sacrifice kills him and gains 36. A base asked as the gain runs would read him dead (0).
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.WithOsty(hp: 5);
+        state.You.OstyMaxHp = 12;
+        var after = Assert.Single(After(state, Sacrifice(atBoard: 36)));
+        Assert.Equal(0, after.You.OstyHp);
+        Assert.Equal(36, after.You.Block);
+    }
+
+    [Fact]
+    public void SacrificeAfterASummonGainsOstysNewMaxHp()
+    {
+        // A summon of 4 before it (an earlier step: Bodyguard's, or a play before an auto-play of Sacrifice) takes Osty's max HP to 16: 48 where the
+        // board's number was 36.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.WithOsty(hp: 5);
+        state.You.OstyMaxHp = 12;
+        var summoned = Assert.Single(After(state, Played("Bodyguard", target: Who.None, new SummonAction(Amount: 4))));
+        var after = Assert.Single(After(summoned, Sacrifice(atBoard: 36)));
+        Assert.Equal(48, after.You.Block);
+    }
+
+    [Fact]
+    public void SacrificeWithOstyDeadGainsNothing()
+    {
+        // Osty dead: CheckMissingWithAnim stops the play (no kill, no block); the kept amount is 0 (IsOstyAlive false) whatever the board gave.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.WithOsty(hp: 0);
+        state.You.OstyMaxHp = 12;
+        var after = Assert.Single(After(state, Sacrifice(atBoard: 36)));
+        Assert.Equal(0, after.You.Block);
+    }
+
     [Fact]
     public void AshenStrikeCountsYourExhaustPileAsItHits()
     {

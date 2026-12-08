@@ -104,8 +104,9 @@ public sealed record DamageSpec(decimal Base, SimProps Props)
 /// <summary>
 /// A calculated value's multiplier that is a count the simulator keeps, read from its code (decision #662), and what each one adds (its
 /// CalculationExtra): the play owner's block (Body Slam), the hit's target's amount of a power (Bully, Time's Up: 0 where the attack has no
-/// single target, as Calculate(null) gives), the cards in the play owner's draw or exhaust pile (Mind Blast, Ashen Strike). Count's comparison
-/// isn't used: only what it counts (SimEngine.CountOf).
+/// single target, as Calculate(null) gives), the cards in the play owner's draw or exhaust pile (Mind Blast, Ashen Strike), their Osty's max HP
+/// while he lives (Sacrifice's, times 3: kept where its code stores it, KeepAmountAction, decision #663). Count's comparison isn't used: only what
+/// it counts (SimEngine.CountOf).
 /// </summary>
 public sealed record SimMultiplier(CountCondition Count, decimal Per);
 
@@ -179,9 +180,18 @@ public sealed record DrawnCardAction(int Count) : SimAction
 /// What a block gain's amount adds to its Base as it runs (CreatureCmd.GainBlock's amount, read from the card's code: decision #194): nothing,
 /// what the play's last attack dealt (Fisticuffs: its results' TotalDamage + OverkillDamage), the gainer's own block (Entrench), or the play's
 /// target's block times PerBlock (Mimic's calculated block on its target), the card's owner's block times PerBlock (Demonic Shield's, given to a
-/// teammate: decision #655), or a power's amount summed over the living enemies times PerBlock (Mirage's Poison: decision #661).
+/// teammate: decision #655), a power's amount summed over the living enemies times PerBlock (Mirage's Poison: decision #661), or the amount the
+/// play kept where its code stores it (KeepAmountAction: Sacrifice's, worked out before Osty's kill and gained after it, decision #663).
 /// </summary>
-public enum SimBlockBase { Given, AttackDealt, OwnBlock, TargetBlock, OwnerBlock, EnemiesPower }
+public enum SimBlockBase { Given, AttackDealt, OwnBlock, TargetBlock, OwnerBlock, EnemiesPower, Kept }
+
+/// <summary>
+/// A calculated value the card's code works out into a local before a command that changes what it counts, and uses after it (Sacrifice: decimal
+/// blockGain = CalculatedBlock.Calculate(...) before CreatureCmd.Kill of Osty, then CreatureCmd.GainBlock(blockGain): decision #663): its
+/// multiplier's count times Per worked out here, where the code stores it, and kept for the play (SimState.PlayTests under Value) for the step that
+/// uses it (SimBlockBase.Kept). Where the count can't be told, the board's (AtBoard: what the read gave over the value's CalculationBase).
+/// </summary>
+public sealed record KeepAmountAction(string Value, SimMultiplier Multiplied, decimal AtBoard) : SimAction;
 
 /// <summary>Block (CreatureCmd.GainBlock) through the block pipeline, Times times; to you or the play's targeted teammate.</summary>
 public sealed record GainBlockAction(int Times, decimal Base, SimProps Props) : SimAction
@@ -194,6 +204,8 @@ public sealed record GainBlockAction(int Times, decimal Base, SimProps Props) : 
     public decimal PerBlock { get; init; }
     /// <summary>For SimBlockBase.EnemiesPower: the power whose amount on each living enemy is summed (Mirage's Poison).</summary>
     public PowerId? SummedPower { get; init; }
+    /// <summary>For SimBlockBase.Kept: the calculated value whose kept amount it adds (KeepAmountAction.Value: Sacrifice's CalculatedBlock).</summary>
+    public string? KeptValue { get; init; }
     public CapturedTerms? Captured { get; init; }
     /// <summary>Fixed: the amount is final (no modelled terms).</summary>
     public bool Fixed { get; init; }
