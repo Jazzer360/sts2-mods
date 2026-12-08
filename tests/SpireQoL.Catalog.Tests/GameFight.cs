@@ -53,6 +53,31 @@ internal sealed class GameFight
     }
 
     /// <summary>
+    /// This fight in progress for the game's code that asks (CombatManager.IsInProgress, until disposed): a turn state of this combat, in progress
+    /// and past its start, as CombatManager.StartCombatInternal leaves it. Outside one the game's CalculatedVar.Calculate gives its multiplier 0, so
+    /// a calculated value read in a test fight was its CalculationBase alone where a fight gives the count's (Mind Blast's draw pile, Perfected
+    /// Strike's Strikes), and a card put into a pile isn't added as in a fight (CardPile.AddInternal: a Shoot card gives a player with no arrow
+    /// slot one). The card snapshots' boards set it (CardPlaySnapshotTests); the manager is shared, so it's put back after.
+    /// </summary>
+    public IDisposable InProgress()
+    {
+        var manager = CombatManager.Instance;
+        var field = typeof(CombatManager).GetField("_turnState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("CombatManager._turnState not found");
+        var before = field.GetValue(manager);
+        var turnState = Activator.CreateInstance(field.FieldType, Combat)!;
+        field.FieldType.GetProperty("IsInProgress")!.SetValue(turnState, true);
+        field.FieldType.GetProperty("IsStarting")!.SetValue(turnState, false);
+        field.SetValue(manager, turnState);
+        return new PutBack(() => field.SetValue(manager, before));
+    }
+
+    private sealed class PutBack(Action putBack) : IDisposable
+    {
+        public void Dispose() => putBack();
+    }
+
+    /// <summary>
     /// Your Osty in the fight at <paramref name="hp"/> of <paramref name="maxHp"/>: created and added as PlayerCmd.AddPet does (CreateCreature on your
     /// side, the combat's creature, your pet), without the summon's hooks.
     /// </summary>

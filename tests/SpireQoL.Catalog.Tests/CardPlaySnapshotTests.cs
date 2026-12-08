@@ -167,6 +167,8 @@ public class CardPlaySnapshotTests
         try
         {
             var gameFight = new GameFight(teammates: board == Board.Teammate ? 1 : 0);
+            // A fight in progress, as every board the mod reads is (a calculated value's multiplier is 0 outside one).
+            using var inProgress = gameFight.InProgress();
             foreach (var teammate in gameFight.Teammates)
             {
                 teammate.Creature.SetMaxHpInternal(70);
