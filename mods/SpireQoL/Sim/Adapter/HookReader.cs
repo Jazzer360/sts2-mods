@@ -4129,16 +4129,66 @@ public static class HookReader
             var negative = amount is HookConstant { Value: < 0m };
             var allowNegative = Returned(powerType, "get_AllowNegative") is ConstantValue { Value: 1 };
             var counter = Returned(powerType, "get_StackType") is ConstantValue stack && EnumName(powerType.Assembly, "PowerStackType", stack.Value) == "Counter";
-            var debuff = Returned(powerType, "get_Type") is ConstantValue type && EnumName(powerType.Assembly, "PowerType", type.Value) == "Debuff";
+            var debuff = IsDebuffType(powerType);
             if (negative && counter && allowNegative) return true;
             if (negative && !allowNegative && debuff) return false;
             return debuff;
         }
 
-        /// <summary>The class's Type is PowerType.Debuff, and its StackType PowerStackType.Counter, read from their getters (its own or PowerModel's).</summary>
+        /// <summary>
+        /// The class's Type is PowerType.Debuff, and its StackType PowerStackType.Counter, read from their getters (its own or a base class's). A Type
+        /// worked out from the class's own true-or-false properties (the temporary stat powers': IsPositive ? Buff : Debuff, decision #670) is the
+        /// way those properties' getters take for this class (TypeWays).
+        /// </summary>
         public (bool Debuff, bool Counter) Kind() =>
-            (Returned(_type, "get_Type") is ConstantValue type && EnumName(_type.Assembly, "PowerType", type.Value) == "Debuff",
+            (IsDebuffType(_type),
              Returned(_type, "get_StackType") is ConstantValue stack && EnumName(_type.Assembly, "PowerStackType", stack.Value) == "Counter");
+
+        /// <summary>The power class's Type is PowerType.Debuff (PowerTypeOf).</summary>
+        private bool IsDebuffType(Type powerType) => PowerTypeOf(powerType) is { } type && EnumName(powerType.Assembly, "PowerType", type) == "Debuff";
+
+        /// <summary>
+        /// A power class's PowerType as a number: its Type getter's constant (its own or a base class's), or, where the getter tests the class's own
+        /// properties (TemporaryStrengthPower's !IsPositive ? Debuff : Buff), the constant of the first of its ways whose tests hold, each property's
+        /// value its getter's constant for this class (its own override or a base class's: Piercing Wail's IsPositive is false). Null where a way's
+        /// value or a test isn't a constant.
+        /// </summary>
+        private long? PowerTypeOf(Type powerType)
+        {
+            for (var current = powerType; current != null; current = current.BaseType)
+            {
+                if (current.GetMethods(Declared).FirstOrDefault(candidate => candidate.Name == "get_Type") is not { } getter) continue;
+                if (ProgramReader.ReadReturnedValue(current, getter, _read) is ConstantValue constant) return constant.Value;
+                foreach (var (when, value) in ProgramReader.ReadReturnedWays(powerType, getter, _read).Ways)
+                {
+                    if (HoldsForClass(powerType, when) is not { } holds) return null;
+                    if (holds) return value is ConstantValue wayConstant ? wayConstant.Value : null;
+                }
+                return null;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// A condition on a class's own true-or-false properties only, worked out for that class: each test's property's getter returns a constant
+        /// (its own or a base class's). Null where a test is anything else.
+        /// </summary>
+        private bool? HoldsForClass(Type powerType, ProgramCondition condition)
+        {
+            if (condition.IsAlways) return true;
+            foreach (var term in condition.Terms)
+            {
+                var all = true;
+                foreach (var literal in term)
+                {
+                    if (literal.Test is not QueryValue { Of: NamedValue { Name: "this" }, IsProperty: true, Name: var property }
+                        || Returned(powerType, "get_" + property) is not ConstantValue propertyValue) return null;
+                    if (propertyValue.Value != 0 != literal.Holds) all = false;
+                }
+                if (all) return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// The class's own PowerCmd rules (PowerRule): its AllowNegative, and its GetScaledAmountForMultiplayer's returned value (its own or

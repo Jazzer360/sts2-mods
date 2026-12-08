@@ -1914,8 +1914,9 @@ public static partial class SimAdapter
 
     /// <summary>
     /// The spread's actions: the kept debuffs onto every other enemy you can hit (SpreadKeptDebuffsAction), and an unknown for a debuff on the
-    /// target the simulator can't spread as the game does: a temporary one (ITemporaryPower: its amount is added to the power it applies before
-    /// the spread), one instanced (its stacking finds no one already there), or one another applied (the spread's applier is the debuff's own).
+    /// target the simulator can't spread as the game does: one instanced (its stacking finds no one already there), or one another applied (the
+    /// spread's applier is the debuff's own). A temporary one (ITemporaryPower) is the engine's unknown as it keeps the debuffs (SimEngine.
+    /// KeepTargetDebuffs, from its class's rule: decision #670), wherever the play runs.
     /// </summary>
     private static List<SimAction> SpreadFrom(StepPlay play)
     {
@@ -1923,7 +1924,7 @@ public static partial class SimAdapter
         foreach (var power in play.Aimed?.Powers ?? Enumerable.Empty<PowerModel>())
         {
             if (power.TypeForCurrentAmount != MegaCrit.Sts2.Core.Entities.Powers.PowerType.Debuff) continue;
-            var why = power is ITemporaryPower ? "a temporary debuff, added to the power it applies"
+            var why = power is ITemporaryPower ? null
                 : power.InstanceType != MegaCrit.Sts2.Core.Entities.Powers.PowerInstanceType.None ? "an instanced debuff"
                 : play.Owner != Who.You || !ReferenceEquals(power.Applier, play.Me.Creature) ? "a debuff another applied, spread as theirs"
                 : null;

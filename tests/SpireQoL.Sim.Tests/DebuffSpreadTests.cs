@@ -69,6 +69,26 @@ public class DebuffSpreadTests
     }
 
     [Fact]
+    public void APiercingWailedTargetsTemporaryLossIsUnknown()
+    {
+        // Piercing Wail's power is a debuff (TemporaryStrengthPower.Type: its class's IsPositive is false, decision #670), so Misery's
+        // TypeForCurrentAmount takes it, adds its 6 to the Strength it applies (-6 + 6: none spread) and spreads Piercing Wail itself: not followed.
+        // Flex Potion's (IsPositive true) is a buff, taken by nothing.
+        var state = new SimState { Enemies = { Enemy(id: 0), Enemy(id: 1) } };
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Vulnerable, amount: 1).With(PowerId.Strength, amount: -6).With(PowerId.PiercingWail, amount: 6);
+        Assert.True(SimModels.IsDebuffAt(PowerId.PiercingWail, amount: 6));
+        Assert.False(SimModels.IsDebuffAt(PowerId.FlexPotion, amount: 2));
+        var branch = Assert.Single(SimEngine.Run(state, Misery()).Branches);
+        Assert.Equal("Misery spreads a temporary debuff, added to the power it applies (PiercingWailPower)", branch.Unmodelled);
+        var flexed = new SimState { Enemies = { Enemy(id: 0), Enemy(id: 1) } };
+        flexed.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Vulnerable, amount: 1).With(PowerId.Strength, amount: 2).With(PowerId.FlexPotion, amount: 2);
+        var flexedBranch = AfterThePlay(flexed, Misery());
+        Assert.Null(flexedBranch.Unmodelled);
+        Assert.Equal(1, flexedBranch.Enemy(id: 1)!.Powers[PowerId.Vulnerable]);
+        Assert.False(flexedBranch.Enemy(id: 1)!.Powers.Has(PowerId.FlexPotion));
+    }
+
+    [Fact]
     public void NoDebuffsOnTheTargetSpreadsNothing()
     {
         var state = new SimState { Enemies = { Enemy(id: 0), Enemy(id: 1) } };

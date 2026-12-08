@@ -50,6 +50,40 @@ public class PowerRuleTests
         }
     }
 
+    /// <summary>
+    /// Every power class's rule is a debuff exactly where the game's own Type says so (decision #670): a Type getter on the class's own IsPositive (the
+    /// temporary stat powers: Piercing Wail's Strength loss a debuff, Flex Potion's gain a buff) read as the class's own IsPositive makes it.
+    /// </summary>
+    [Fact]
+    public void EveryPowersDebuffIsTheGamesOwnType()
+    {
+        GameModels.EnsureLoaded();
+        var rules = ReadModels.PowerRules(CoverageLedger.ModelTypes(), RuntimeCode.Read).ToDictionary(rule => rule.Name, StringComparer.Ordinal);
+        var wrong = MegaCrit.Sts2.Core.Models.ModelDb.AllPowers
+            .Where(power => power.GetType().Namespace == typeof(PiercingWailPower).Namespace) // the game's mocks aren't its powers
+            .Where(power => (power.Type == MegaCrit.Sts2.Core.Entities.Powers.PowerType.Debuff) != (rules.GetValueOrDefault(power.GetType().Name)?.Debuff == true))
+            .Select(power => $"{power.GetType().Name}: the game's {power.Type}").ToList();
+        Assert.Empty(wrong);
+        Assert.True(rules[nameof(PiercingWailPower)].Debuff);
+        Assert.True(rules[nameof(MonarchsGazeStrengthDownPower)].Debuff);
+        Assert.False(rules.GetValueOrDefault(nameof(FlexPotionPower))?.Debuff ?? false);
+    }
+
+    /// <summary>On each branch, the temporary stat losses read as debuffs and their gains as buffs, from each class's own IsPositive (decision #670).</summary>
+    [Theory]
+    [MemberData(nameof(HookProgramTests.Branches), MemberType = typeof(HookProgramTests))]
+    public void TemporaryStatLossesAreDebuffsOnEachBranch(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return; // no decompile here (docs/DEVELOPMENT.md "Decompiled game source")
+        var code = BranchCode.Of(path);
+        var rules = ReadModels.PowerRules(code.Assembly.GetTypes(), code.Read).ToDictionary(rule => rule.Name, StringComparer.Ordinal);
+        foreach (var name in new[] { nameof(PiercingWailPower), nameof(DarkShacklesPower), nameof(ManglePower), nameof(EnfeeblingTouchPower), nameof(ShacklingPotionPower) })
+            Assert.True(rules.GetValueOrDefault(name)?.Debuff == true, $"{name} on {branch}");
+        foreach (var name in new[] { nameof(FlexPotionPower), nameof(SpeedPotionPower) })
+            Assert.False(rules.GetValueOrDefault(name)?.Debuff == true, $"{name} on {branch}");
+    }
+
     [Fact]
     public void ScalingReadsAsTheGameScales()
     {

@@ -1932,14 +1932,23 @@ public static partial class SimEngine
 
     /// <summary>
     /// KeepTargetDebuffsAction: each power on the play's target whose amount is a debuff (SimModels.IsDebuffAt: Misery's TypeForCurrentAmount
-    /// test), in the target's order, with its amount, kept for the play. None with no enemy targeted.
+    /// test), in the target's order, with its amount, kept for the play. None with no enemy targeted. A temporary debuff there (ITemporaryPower: a
+    /// temporary Strength, Dexterity or Focus loss, a debuff by its class's own IsPositive, decision #670) is unknown: Misery adds its amount to the
+    /// power it applies before the spread and spreads the temporary power itself, which the simulator doesn't follow.
     /// </summary>
     private static void KeepTargetDebuffs(SimState state)
     {
         if (state.CurrentPlay?.Target is not { } target || !Who.IsEnemy(target) || state.Enemy(target) is null) return;
         foreach (var entry in PowersOf(state, target).Items)
-            if (entry.Amount != 0 && SimModels.IsDebuffAt(entry.Name, entry.Amount))
-                state.PlayTests = state.PlayTests.With(KeptDebuffKey + entry.Name.Name, entry.Amount);
+        {
+            if (entry.Amount == 0 || !SimModels.IsDebuffAt(entry.Name, entry.Amount)) continue;
+            if (SimModels.IsTemporary(entry.Name))
+            {
+                state.Unmodelled ??= $"{state.CurrentPlay.Card.Name} spreads a temporary debuff, added to the power it applies ({entry.Name.Name})";
+                continue;
+            }
+            state.PlayTests = state.PlayTests.With(KeptDebuffKey + entry.Name.Name, entry.Amount);
+        }
     }
 
     /// <summary>

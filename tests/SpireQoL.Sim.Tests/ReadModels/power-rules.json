@@ -78,6 +78,7 @@
   },
   {
     "Name": "CrushUnderPower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
@@ -111,6 +112,7 @@
   },
   {
     "Name": "DarkShacklesPower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
@@ -146,6 +148,7 @@
   },
   {
     "Name": "DyingStarPower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
@@ -156,6 +159,7 @@
   },
   {
     "Name": "EnfeeblingTouchPower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
@@ -263,6 +267,7 @@
   },
   {
     "Name": "HyperbeamFocusDownPower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
@@ -296,6 +301,7 @@
   },
   {
     "Name": "ManglePower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
@@ -306,6 +312,7 @@
   },
   {
     "Name": "MonarchsGazeStrengthDownPower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
@@ -334,6 +341,7 @@
   },
   {
     "Name": "PiercingWailPower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
@@ -494,6 +502,7 @@
   },
   {
     "Name": "ShacklingPotionPower",
+    "Debuff": true,
     "Counter": true,
     "Temporary": true
   },
