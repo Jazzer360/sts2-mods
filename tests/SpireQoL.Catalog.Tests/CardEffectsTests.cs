@@ -76,6 +76,33 @@ public class CardEffectsTests
         Assert.Equal(new[] { "Mirage.CalculatedBlock: PoisonPower" }, found);
     }
 
+    /// <summary>
+    /// The calculated values whose multiplier is a count the simulator keeps (decision #662), read from each multiplier's code on both branches: your
+    /// block, the target's amount of a power, your draw or exhaust pile's cards. Every other calculated value is read another way (the fight's log,
+    /// a take's count) or at the board (TRACKER).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void ACountTheSimulatorKeepsIsReadFromTheMultiplier(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return;
+        var code = BranchCode.Of(path);
+        var found = code.Cards()
+            .SelectMany(type => ProgramReader.CalculatedMultipliers(type, code.Read).Select(entry => (Card: type.Name, Value: entry.Key, Count: CardEffects.KeptCountOf(entry.Value))))
+            .Where(read => read.Count != null).Select(read => $"{read.Card}.{read.Value}: {read.Count!.Counted}{(read.Count.Power is { } power ? " " + power.Name : "")}")
+            .OrderBy(line => line, StringComparer.Ordinal).ToList();
+        Assert.Equal(new[]
+        {
+            "AshenStrike.CalculatedDamage: ExhaustPile",
+            "BodySlam.CalculatedDamage: OwnerBlock",
+            "Bully.CalculatedDamage: TargetPower VulnerablePower",
+            "DemonicShield.CalculatedBlock: OwnerBlock",
+            "MindBlast.CalculatedDamage: DrawPile",
+            "TimesUp.CalculatedDamage: TargetPower DoomPower",
+        }, found);
+    }
+
     [Theory]
     [MemberData(nameof(Branches))]
     public void EachRuleFindsExactlyTheTableItReplaced(string branch)

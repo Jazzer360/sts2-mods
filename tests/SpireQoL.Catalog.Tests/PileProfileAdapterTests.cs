@@ -91,4 +91,29 @@ public class PileProfileAdapterTests
         var outcome = SimEngine.Run(start, play);
         Assert.All(outcome.Branches, branch => Assert.Equal(8, branch.You.Block));
     }
+
+    /// <summary>
+    /// Body Slam's damage is your block as it hits (decision #662: SimMultiplier on SimCounted.OwnerBlock, read from its multiplier's code), its
+    /// CalculationBase and CalculationExtra read from the card: with 7 block it deals 7; Bully's is its target's Vulnerable (SimCounted.TargetPower).
+    /// </summary>
+    [Fact]
+    public void BodySlamsAndBullysDamageAreAskedAsTheyHit()
+    {
+        var fight = new GameFight();
+        var bodySlam = fight.Add<BodySlam>();
+        var bully = fight.Add<Bully>();
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        fight.Me.Creature.GainBlockInternal(7);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var slam = Assert.Single(SimAdapter.Play(bodySlam, fight.Me, fight.Combat, ids, targetId: ids[enemy]).Body.OfType<AttackAction>());
+        Assert.Equal(SimCounted.OwnerBlock, slam.Damage.Multiplied!.Count.Counted);
+        Assert.Equal(1, slam.Damage.Multiplied.Per);
+        Assert.Equal(0, slam.Damage.Base);
+        var outcome = SimEngine.Run(start, SimAdapter.Play(bodySlam, fight.Me, fight.Combat, ids, targetId: ids[enemy]));
+        Assert.All(outcome.Branches, branch => Assert.Equal(enemy.CurrentHp - 7, branch.Enemy(ids[enemy])!.Hp));
+        var bullied = Assert.Single(SimAdapter.Play(bully, fight.Me, fight.Combat, ids, targetId: ids[enemy]).Body.OfType<AttackAction>());
+        Assert.Equal(SimCounted.TargetPower, bullied.Damage.Multiplied!.Count.Counted);
+        Assert.Equal(PowerId.Vulnerable, bullied.Damage.Multiplied.Count.Power);
+    }
 }

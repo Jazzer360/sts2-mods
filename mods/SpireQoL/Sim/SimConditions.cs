@@ -84,6 +84,13 @@ public enum SimCounted
     History,
     /// <summary>The cards in the play owner's exhaust pile (CardPile.GetCards(Owner, Exhaust): Pact's End).</summary>
     ExhaustPile,
+    /// <summary>
+    /// The cards in the play owner's draw pile (GetPile(Draw, Owner).Cards.Count: Mind Blast's damage, decision #662): their draw pile followed by
+    /// card (SimPlayer.Draw); not known where it isn't (a teammate's).
+    /// </summary>
+    DrawPile,
+    /// <summary>The play owner's block (card.Owner.Creature.Block: Body Slam's damage, decision #662).</summary>
+    OwnerBlock,
     /// <summary>The play's target's amount of a power (CountCondition.Power: HasPower, GetPowerAmount), 0 when it's dead or there's none.</summary>
     TargetPower,
     /// <summary>The play's target's HP (Creature.CurrentHp; IsAlive is above 0, IsDead 0 or less), 0 when it's dead or gone.</summary>

@@ -1,0 +1,147 @@
+using Xunit;
+using static SpireQoL.Sim.Tests.ScriptBuilder;
+
+namespace SpireQoL.Sim.Tests;
+
+/// <summary>
+/// A card's calculated damage whose multiplier is a count the simulator keeps is asked as each hit lands (decision #662), as AttackCommand does
+/// (CreatureCmd.Damage's amount: CalculatedDamageVar.Calculate(singleTarget) at the hit): CalculationBase + CalculationExtra × the count then.
+/// The adapter worked it out once as the board was read, so a card played later in a simulation than the read, after a step that changed the
+/// count (Stampede's or Simpleton's play of it at your turn's end, a pile's auto-play of it, an earlier step of the same play), dealt the board's:
+/// - Body Slam: card.Owner.Creature.Block (the play owner's block);
+/// - Bully, Time's Up: target?.GetPowerAmount&lt;VulnerablePower or DoomPower&gt;() ?? 0 (the hit's single target; 0 with none);
+/// - Mind Blast: GetPile(Draw, card.Owner).Cards.Count; Ashen Strike: GetPile(Exhaust, card.Owner).Cards.Count.
+/// </summary>
+public class CalculatedCountTests
+{
+    private static CountCondition Counting(SimCounted counted, PowerId? power = null) => new(counted, SimCompare.Equal, Than: 0) { Power = power };
+
+    /// <summary>A calculated attack as the adapter builds it: the board's number on each target, and the count it multiplies, asked as it lands.</summary>
+    private static AttackAction Calculated(CountCondition count, decimal calculationBase, decimal perCount, decimal atBoard, SimPlay.Target mode = SimPlay.Target.Single, params int[] targets) =>
+        new(Hits: 1, mode, new DamageSpec(calculationBase, SimProps.Move)
+        {
+            BaseOn = targets.ToDictionary(target => target, _ => atBoard),
+            Multiplied = new SimMultiplier(count, perCount),
+        });
+
+    private static SimScript Played(string name, int target, params SimAction[] body) => new()
+    {
+        Name = name,
+        Actions = { new CardPlayAction(new SimCardPlay(Card(name), Who.You, target, PlayIndex: 0, PlayCount: 1, AutoPlay: false), body) },
+    };
+
+    private static SimState Fight(params SimEnemy[] enemies)
+    {
+        var state = new SimState();
+        state.You.Hp = 60;
+        state.You.MaxHp = 80;
+        state.Enemies.AddRange(enemies);
+        return state;
+    }
+
+    [Fact]
+    public void StampedesBodySlamDealsTheBlockYourTurnGained()
+    {
+        // The board: no block. You play a Defend of 8; Stampede plays Body Slam from your hand as your turn ends, with 8 block: 8 damage, where the
+        // board's number was 0.
+        var state = Fight(Enemy(id: 1, hp: 50));
+        state.You.Stampede = 1;
+        var bodySlam = new SimPlay
+        {
+            Name = "BodySlam", IsAttack = true, AutoPlay = true, HandCard = 11, HandDelta = -1, TargetId = 1,
+            Card = new SimCardPlay(new SimCard("BodySlam", SimCardType.Attack), Who.You, Target: 1, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+            Body = { Calculated(Counting(SimCounted.OwnerBlock), calculationBase: 0, perCount: 1, atBoard: 0, targets: 1) },
+        };
+        state.You.AutoHand = new() { new SimHandCard { Id = 11, Name = "BodySlam", IsAttack = true, Cost = 1, Plays = { bodySlam } } };
+        var defend = new SimPlay { Name = "Defend", BlockAmount = 8, BlockGains = 1, HandCard = 12, HandDelta = -1 };
+        var outcome = SimEngine.Run(state, defend);
+        Assert.All(outcome.Branches, branch => Assert.Equal(42, branch.Enemy(id: 1)!.Hp));
+        Assert.Empty(outcome.UnmodelledReasons);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 6)]
+    public void BodySlamCountsBlockAnEarlierStepGained(bool blockFirst, int expected)
+    {
+        var state = Fight(Enemy(id: 0, hp: 50));
+        var body = new List<SimAction>();
+        if (blockFirst) body.Add(Block(baseBlock: 6));
+        body.Add(Calculated(Counting(SimCounted.OwnerBlock), calculationBase: 0, perCount: 1, atBoard: 0, targets: 0));
+        var after = Assert.Single(After(state, Played("BodySlam", target: 0, body.ToArray())));
+        Assert.Equal(50 - expected, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void BullyCountsTheVulnerableOnItsTargetAsItHits()
+    {
+        // Bully: 4 + 2 per Vulnerable. The board's target has 1 (6 at the read); 2 more put on first: 4 + 2×3 = 10, ×1.5 for Vulnerable = 15.
+        var target = Enemy(id: 0, hp: 50);
+        target.Powers = target.Powers.With(PowerId.Vulnerable, amount: 1);
+        var state = Fight(target);
+        var applied = new ApplyPowerAction(PowerId.Vulnerable, Amount: 2) { Debuff = true };
+        var bully = Calculated(Counting(SimCounted.TargetPower, PowerId.Vulnerable), calculationBase: 4, perCount: 2, atBoard: 6, targets: 0);
+        var after = Assert.Single(After(state, Played("Bully", target: 0, applied, bully)));
+        Assert.Equal(50 - 15, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void TimesUpCountsTheDoomOnItsTargetAsItHits()
+    {
+        // Time's Up: its target's Doom. 5 at the read; 7 more applied first: 12.
+        var target = Enemy(id: 0, hp: 50);
+        target.Powers = target.Powers.With(PowerId.Doom, amount: 5);
+        var state = Fight(target);
+        var applied = new ApplyPowerAction(PowerId.Doom, Amount: 7) { Debuff = true };
+        var timesUp = Calculated(Counting(SimCounted.TargetPower, PowerId.Doom), calculationBase: 0, perCount: 1, atBoard: 5, targets: 0);
+        var after = Assert.Single(After(state, Played("TimesUp", target: 0, applied, timesUp)));
+        Assert.Equal(50 - 12, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void ATargetsPowerOnAnAttackOnSeveralEnemiesIsNone()
+    {
+        // AttackCommand calculates with Calculate(singleTarget), null while more than one target is left: the power counts for nothing then.
+        var first = Enemy(id: 0, hp: 50);
+        first.Powers = first.Powers.With(PowerId.Doom, amount: 5);
+        var state = Fight(first, Enemy(id: 1, hp: 50));
+        var allOfThem = Calculated(Counting(SimCounted.TargetPower, PowerId.Doom), calculationBase: 3, perCount: 1, atBoard: 8, mode: SimPlay.Target.All, targets: new[] { 0, 1 });
+        var after = Assert.Single(After(state, Played("Doomed", target: Who.None, allOfThem)));
+        Assert.Equal(47, after.Enemy(id: 0)!.Hp);
+        Assert.Equal(47, after.Enemy(id: 1)!.Hp);
+    }
+
+    [Fact]
+    public void MindBlastCountsYourDrawPileAsItHits()
+    {
+        // Mind Blast: the cards in your draw pile. 5 at the read; 2 drawn first: 3.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 5) } };
+        var drawn = new CardEventAction(CardEvent.Drawn, Count: 2);
+        var mindBlast = Calculated(Counting(SimCounted.DrawPile), calculationBase: 0, perCount: 1, atBoard: 5, targets: 0);
+        var after = Assert.Single(After(state, Played("MindBlast", target: 0, drawn, mindBlast)));
+        Assert.Equal(50 - 3, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void ADrawPileNotFollowedByCardKeepsTheBoardsNumber()
+    {
+        // A teammate's draw pile (or one no test sets) isn't followed by card: the board's number stays.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        var mindBlast = Calculated(Counting(SimCounted.DrawPile), calculationBase: 0, perCount: 1, atBoard: 5, targets: 0);
+        var after = Assert.Single(After(state, Played("MindBlast", target: 0, mindBlast)));
+        Assert.Equal(45, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void AshenStrikeCountsYourExhaustPileAsItHits()
+    {
+        // Ashen Strike: 6 + 3 per card in your exhaust pile. 2 at the read (12); 2 more exhausted first: 6 + 3×4 = 18.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.ExhaustPile = 2;
+        var exhausted = new CardEventAction(CardEvent.Exhausted, Count: 2) { Indirect = true };
+        var ashenStrike = Calculated(Counting(SimCounted.ExhaustPile), calculationBase: 6, perCount: 3, atBoard: 12, targets: 0);
+        var after = Assert.Single(After(state, Played("AshenStrike", target: 0, exhausted, ashenStrike)));
+        Assert.Equal(50 - 18, after.Enemy(id: 0)!.Hp);
+    }
+}

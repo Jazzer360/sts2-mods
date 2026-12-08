@@ -1447,6 +1447,26 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A hit's base damage on its target: a calculated value on a count the simulator keeps (DamageSpec.Multiplied, decision #662) as the hit lands
+    /// (its CalculationBase plus each one's extra), else the board's (or the given) number. The target's power is asked of the hit's single target:
+    /// an attack on several targets at once calculates with none (AttackCommand: Calculate(singleTarget), null unless one target is left), so 0.
+    /// A count that can't be told now keeps the board's number.
+    /// </summary>
+    private static decimal CalculatedBase(SimState state, AttackAction at, int target)
+    {
+        var spec = at.Damage;
+        if (spec.Multiplied is not { } multiplied) return spec.BaseFor(target);
+        int? count;
+        if (multiplied.Count.Counted == SimCounted.TargetPower)
+        {
+            var single = at.Mode != SimPlay.Target.All || state.Targetable.Count() == 1;
+            count = single && multiplied.Count.Power is { } power && state.Enemy(target) is { Alive: true } hit ? hit.Powers[power] : 0;
+        }
+        else count = CountOf(state, multiplied.Count, state.CurrentPlay?.Owner ?? Who.You, monster: Who.None);
+        return count is { } now ? spec.Base + multiplied.Per * now : spec.BaseFor(target);
+    }
+
+    /// <summary>
     /// One hit's damage on its target, worked out now and dealt (and its splash); its results' hooks wait in <paramref name="deferred"/> when it's one
     /// target among several of one damage (decision #402), and its deaths are the caller's.
     /// </summary>
@@ -1457,7 +1477,7 @@ public static partial class SimEngine
         var card = state.CurrentPlay?.Card;
         var ctx = new DamageCtx(dealer, target, spec.Props, card, state.CurrentPlay);
         // A replay's damage has what the card gained from its plays before it (decision #160), and from the card plays before this one (decision #609).
-        var baseDamage = spec.BaseFor(target) + spec.GrowsEachPlay * (state.CurrentPlay?.PlayIndex ?? 0) + (spec.GrowsEachPlay != 0 ? GrownBy(state) : 0m)
+        var baseDamage = CalculatedBase(state, at, target) + spec.GrowsEachPlay * (state.CurrentPlay?.PlayIndex ?? 0) + (spec.GrowsEachPlay != 0 ? GrownBy(state) : 0m)
             + (spec.Logged?.More(state, state.CurrentPlay?.Owner ?? Who.You) ?? 0m); // a calculated value on the fight's log (decision #191)
         var terms = spec.TermsFor(target);
         if (spec.EnchantFirstPlayOnly && state.CurrentPlay?.PlayIndex > 0) terms = WithoutEnchantment(terms);

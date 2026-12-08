@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 49 engine rules naming 258 game methods; 2 adapter rules; 7 hand-written models.
+# 49 engine rules naming 259 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -55,9 +55,9 @@ Cards' energy cost changed by a play (decision #435): a local modifier after the
 Damage to a creature: the damage math, its results worked out then applied (beta; main tells Before Damage Received first: BranchRules.DamageWorkedOutFirst), block, the HP-loss pipeline, a death held back, the hit's reactions, a player's max HP lost (HP above it lost first as a damage); on a player the same landing for every damage (an enemy's attack, a card's HP cost, a hook's): the creature the redirect hooks name before block and past it (Wuppy's Loyalty, Die For You: read from their code), and its own result told
   game: CreatureCmd.Damage, CreatureCmd.LoseMaxHp, CreatureCmd.SetMaxHp, Hook.ModifyDamage, Hook.AfterModifyingDamageAmount, Hook.BeforeDamageReceived, Hook.ModifyHpLost, Hook.AfterModifyingHpLostBeforeOsty, Hook.AfterModifyingHpLostAfterOsty, Hook.ModifyPreBlockDamageTarget (beta only), Hook.ModifyUnblockedDamageTarget, Hook.AfterBlockBroken, Hook.AfterDamageGiven, Hook.AfterDamageReceived, Hook.ShouldDie, Hook.AfterPreventingDeath, Creature.DamageBlockInternal, Creature.LoseHpInternal, CreatureCmd.GetDamageResults (beta only), CreatureCmd.ApplyDamageResults (beta only)
   simulator: SimEngine.Damage, SimEngine.ModifiedDamage, SimEngine.CalcDamage, SimEngine.ModifyDamage, SimEngine.PlainDamage, SimEngine.AnyListensToDamage, SimEngine.HpLossPipeline, SimEngine.HpLossAmount, SimEngine.HpLossPhase, SimEngine.HpLossFor, SimEngine.TellHpLoss, SimEngine.ReceivedFirst, SimEngine.TellReceived, SimEngine.HpLossOnPlayer, SimEngine.PlayerDamaged, SimEngine.Lands, SimEngine.LandBlockable, SimEngine.LoseHp, SimEngine.Lose, SimEngine.AtZero, SimEngine.PlayHp, SimEngine.HitOnce, SimEngine.HitDamage, SimEngine.GrownBy, SimEngine.AfterTheHit, SimEngine.TellDeferred, SimEngine.HitAll, SimEngine.HitRandom, SimEngine.RandomTarget, SimEngine.RandomTargets, SimEngine.LeastHp, SimEngine.ProcHitOn, SimEngine.ProcDamageAll, SimEngine.ProcDamageRandom, SimEngine.ProcHitRandom, SimEngine.ProcHitsRandom, SimEngine.ProcDamageOn, SimEngine.ProcDamagePlayer, SimEngine.LoseMaxHp, SimEngine.ProcDamageOsty, SimEngine.DamagePlayer, SimEngine.RunDamage, SimEngine.IntentDamage, SimEngine.WithoutEnchantment, SimEngine.DamageAllEnemies, SimEngine.RedirectTarget, SimEngine.PetDamaged, SimEngine.PetHp
-An attack: its hits, their targets (a random one a branch each), the attack's hooks
-  game: AttackCommand.Execute, DamageCmd.Attack, Hook.BeforeAttack, Hook.AfterAttack, Hook.ModifyAttackHitCount
-  simulator: SimEngine.RunAttack, SimEngine.HitCount, SimEngine.EnemyAttackHook
+An attack: its hits, their targets (a random one a branch each), the attack's hooks; a calculated damage on a count the simulator keeps worked out at each hit, on its single target (decision #662)
+  game: AttackCommand.Execute, DamageCmd.Attack, Hook.BeforeAttack, Hook.AfterAttack, Hook.ModifyAttackHitCount, CalculatedVar.Calculate
+  simulator: SimEngine.RunAttack, SimEngine.HitCount, SimEngine.EnemyAttackHook, SimEngine.CalculatedBase
 Block: the block math, its hooks, a power's or relic's block, block lost
   game: CreatureCmd.GainBlock, Hook.ModifyBlock, Hook.AfterModifyingBlockAmount, Hook.BeforeBlockGained, Hook.AfterBlockGained, CreatureCmd.LoseBlock, Creature.GainBlockInternal
   simulator: SimEngine.BlockOnce, SimEngine.BlockBaseNow, SimEngine.CalcBlock, SimEngine.GainBlock, SimEngine.ProcBlock, SimEngine.ProcBlockFor, SimEngine.ProcBlockOnce, SimEngine.ProcBlockTimes, SimEngine.EnemyBlock, SimEngine.RunBlock, SimEngine.StripBlock, SimEngine.LoseBlock

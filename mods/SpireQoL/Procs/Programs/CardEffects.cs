@@ -636,6 +636,52 @@ public static class CardEffects
         return amount.Returned(LambdaValue.Item) is QueryValue { Name: "GetPowerAmount", GenericArguments: [var power], Of: NamedValue { Name: LambdaValue.ItemName } } ? power : null;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string), SpireQoL.Sim.CountCondition?> KeptCounts = new();
+
+    /// <summary>The count the card's calculated value <paramref name="key"/> multiplies, where the simulator keeps it (KeptCountOf); null otherwise.</summary>
+    public static SpireQoL.Sim.CountCondition? KeptCountOf(Type cardType, string key) =>
+        KeptCounts.GetOrAdd((cardType, key), read => ProgramReader.CalculatedMultipliers(read.Item1, RuntimeCode.Read).TryGetValue(read.Item2, out var multiplier) ? KeptCountOf(multiplier) : null);
+
+    /// <summary>
+    /// A calculated value's multiplier that is a count the simulator keeps, asked as the action runs (decision #662; SimMultiplier): the card's
+    /// owner's block (card.Owner.Creature.Block: Body Slam), the target's amount of a power (target?.GetPowerAmount&lt;T&gt;() ?? 0: Bully, Time's Up),
+    /// the cards in its owner's draw or exhaust pile (GetPile(Draw or Exhaust, card.Owner).Cards.Count: Mind Blast, Ashen Strike); null for any
+    /// other value. Its comparison means nothing: only what it counts.
+    /// </summary>
+    public static SpireQoL.Sim.CountCondition? KeptCountOf(ProgramValue multiplier)
+    {
+        static SpireQoL.Sim.CountCondition Counting(SpireQoL.Sim.SimCounted counted) => new(counted, SpireQoL.Sim.SimCompare.Equal, Than: 0);
+        static bool IsCard(ProgramValue? value) => Unstored(value) is ParameterValue { Name: "card" } or NamedValue { Name: "card" };
+        static bool IsTarget(ProgramValue? value) => Unstored(value) is ParameterValue { Name: "target" } or NamedValue { Name: "target" };
+        static bool IsCardsOwner(ProgramValue? value) => Unstored(value) is QueryValue { Name: "Owner", Of: var card } && IsCard(card);
+        var value = Unstored(multiplier);
+        if (value is QueryValue { Name: "Block", Of: QueryValue { Name: "Creature", Of: var owner } } && IsCardsOwner(owner))
+            return Counting(SpireQoL.Sim.SimCounted.OwnerBlock);
+        // The target's amount of a power, 0 with no target (target?.GetPowerAmount<T>() ?? 0).
+        if (value is WaysValue { Ways: [var first, var second] })
+        {
+            var ways = new[] { first, second };
+            var none = ways.Where(way => Unstored(way.Value) is ConstantValue { Value: 0 }).ToList();
+            var amount = ways.Where(way => Unstored(way.Value) is QueryValue { Name: "GetPowerAmount", GenericArguments: [_], Of: var holder } && IsTarget(holder)).ToList();
+            if (none is [{ When: { } absent }] && amount is [{ When: { } present, Value: var read }]
+                && absent.Literals.ToList() is [{ Holds: false, Test: var absentTest }] && IsTarget(absentTest)
+                && present.Literals.ToList() is [{ Holds: true, Test: var presentTest }] && IsTarget(presentTest)
+                && Unstored(read) is QueryValue { GenericArguments: [var power] })
+                return Counting(SpireQoL.Sim.SimCounted.TargetPower) with { Power = SpireQoL.Sim.PowerId.Of(power) };
+            return null;
+        }
+        // The cards in one of its owner's piles.
+        if (value is QueryValue { Name: "Count", IsProperty: true, Of: QueryValue { Name: "Cards", Of: QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: var pile }, var player] } } }
+            && IsCardsOwner(player))
+            return HistoryQueryReader.LoadedEnumName("PileType", pile) switch
+            {
+                "Draw" => Counting(SpireQoL.Sim.SimCounted.DrawPile),
+                "Exhaust" => Counting(SpireQoL.Sim.SimCounted.ExhaustPile),
+                _ => null,
+            };
+        return null;
+    }
+
     /// <summary>The value sums what an attack of the play dealt (its results' TotalDamage and OverkillDamage: Fisticuffs' block, Blossom Shot's Stretch).</summary>
     public static bool ReadsAttackResults(ProgramValue value) =>
         value.Parts().Any(part => part is ResultValue { Command: var command } && command.StartsWith("AttackCommand.", StringComparison.Ordinal)

@@ -144,6 +144,10 @@ public static partial class SimEngine
                 return state.Player(owner)?.Arrows ?? 0;
             case SimCounted.ExhaustPile:
                 return state.Player(owner)?.ExhaustPile ?? 0;
+            case SimCounted.DrawPile:
+                return state.Player(owner) is { Draw: { } drawPile } ? drawPile.Count : null;
+            case SimCounted.OwnerBlock:
+                return state.Player(owner)?.Block ?? 0;
             case SimCounted.TargetPower:
                 if (counted.Power is not { } power || state.Enemy(state.CurrentPlay?.Target ?? Who.None) is not { Alive: true } aimedAt) return 0;
                 return aimedAt.Powers[power];

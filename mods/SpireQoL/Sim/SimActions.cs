@@ -90,9 +90,24 @@ public sealed record DamageSpec(decimal Base, SimProps Props)
     /// </summary>
     public LoggedAmount? Logged { get; init; }
 
+    /// <summary>
+    /// The base is a calculated value whose multiplier is a count the simulator keeps (decision #662: Body Slam's block, Bully's and Time's Up's
+    /// power on the target, Mind Blast's and Ashen Strike's piles): Base (its CalculationBase) plus Per times the count as each hit lands
+    /// (AttackCommand's CalculatedDamageVar.Calculate at the hit). Where the count can't be told then, the board's number (BaseOn).
+    /// </summary>
+    public SimMultiplier? Multiplied { get; init; }
+
     public decimal BaseFor(int target) => BaseOn != null && BaseOn.TryGetValue(target, out var baseOnTarget) ? baseOnTarget : Base;
     public CapturedTerms TermsFor(int target) => Captured != null && Captured.TryGetValue(target, out var terms) ? terms : CapturedTerms.None;
 }
+
+/// <summary>
+/// A calculated value's multiplier that is a count the simulator keeps, read from its code (decision #662), and what each one adds (its
+/// CalculationExtra): the play owner's block (Body Slam), the hit's target's amount of a power (Bully, Time's Up: 0 where the attack has no
+/// single target, as Calculate(null) gives), the cards in the play owner's draw or exhaust pile (Mind Blast, Ashen Strike). Count's comparison
+/// isn't used: only what it counts (SimEngine.CountOf).
+/// </summary>
+public sealed record SimMultiplier(CountCondition Count, decimal Per);
 
 /// <summary>
 /// An amount a calculated value gives (CalculatedVar: base + extra × its multiplier), its multiplier a count of the fight's log (decision

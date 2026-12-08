@@ -1326,10 +1326,17 @@ public static partial class SimAdapter
         }
         // Each later play's growth (decision #160), whatever the play count read now: a replay the simulator decides as the play starts (Echo Form's) has it too.
         var growth = !fixedNumbers ? PlayGrowth.Of(card) : PlayGrowth.Growth.None;
+        // A calculated value whose multiplier is a count the simulator keeps (decision #662: Body Slam's block, Bully's Vulnerable, Mind Blast's draw
+        // pile): its CalculationBase plus CalculationExtra times the count as each hit lands; the board's numbers stay for a count it can't tell then.
+        var calculatedKey = calc != null ? key ?? "CalculatedDamage" : null;
+        var multiplied = calculatedKey != null && !fixedNumbers && CardEffects.KeptCountOf(card.GetType(), calculatedKey) is { } kept
+            ? new SimMultiplier(kept, Sts2State.Var(card, "CalculationExtra", fallback: 1)) : null;
+        if (multiplied != null) baseDamage = Sts2State.Var(card, "CalculationBase");
         return new AttackAction(hits, mode, new DamageSpec(baseDamage, SimReaders.Props(props))
         {
             BaseOn = baseOn, Captured = captured, Fixed = fixedNumbers, GrowsEachPlay = growth.Damage, EnchantFirstPlayOnly = growth.EnchantFirstPlayOnly,
-            Logged = calc != null && !fixedNumbers ? HistoryLedger.LoggedOf(card, key ?? "CalculatedDamage", play.Combat) : null,
+            Logged = calculatedKey != null && !fixedNumbers && multiplied == null ? HistoryLedger.LoggedOf(card, calculatedKey, play.Combat) : null,
+            Multiplied = multiplied,
         })
         {
             ByOsty = byOsty,
