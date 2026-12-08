@@ -8,9 +8,20 @@
 // reports new, changed and unreviewed classes when they show up.
 //
 // Usage: node scripts/coverage-ledger.mjs   (after scripts/decompile.ps1 for a new game version)
+//        node scripts/coverage-ledger.mjs --check   (writes nothing: exits 1 when a file it writes would change; the catalog tests run it, decision #659)
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+
+// --check: each file it would write is compared with what's there (line endings aside), and the ones that would change are listed.
+const check = process.argv.includes("--check");
+const log = check ? () => {} : console.log;
+const wouldChange = [];
+const emit = (file, text) => {
+  if (!check) { fs.writeFileSync(file, text); return; }
+  const now = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+  if (now == null || now.replace(/\r\n/g, "\n") !== text.replace(/\r\n/g, "\n")) wouldChange.push(path.relative(root, file).replace(/\\/g, "/"));
+};
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const diag = path.join(root, "mods", "SpireQoL", "Diagnostics");
@@ -109,16 +120,16 @@ out.push("");
 out.push("    /// <summary>Hooks through which a relic changes a choice outside combat (Diagnostics/ChoiceHooks.txt): each such relic needs a reminder rule or a reviewed reason (RelicChoiceTracking).</summary>");
 out.push("    public static readonly string[] ChoiceHooks = { " + lines(path.join(diag, "ChoiceHooks.txt")).map(h => `"${h}"`).join(", ") + " };");
 out.push("}");
-fs.writeFileSync(path.join(diag, "CoverageLedger.Data.cs"), out.join("\n") + "\n");
+emit(path.join(diag, "CoverageLedger.Data.cs"), out.join("\n") + "\n");
 
 const keys = file => new Set([...fs.readFileSync(file, "utf8").matchAll(/^\s*\["(\w+)"\] = "/gm)].map(m => m[1]));
 const reviewed = keys(path.join(diag, "CoverageLedger.cs"));
 const missing = rows.filter(r => !reviewed.has(r.type)).map(r => r.type);
 const stale = [...reviewed].filter(t => !rows.some(r => r.type === t));
-console.log(`game ${version}: ${rows.length} classes with combat hooks; ${reviewed.size} reviewed entries`);
-console.log(missing.length ? `no reviewed entry (review their hooks, add to CoverageLedger.Reviewed): ${missing.join(", ")}` : "every class has a reviewed entry");
-if (stale.length) console.log(`entries for classes without combat hooks now (remove): ${stale.join(", ")}`);
-if (mainRows.length) console.log(`combat hooks that differ on main (review each entry for main's bodies too):\n${mainRows.map(r => `  ${r.type}: beta ${rows.find(b => b.type === r.type && b.folder === r.folder).hooks.join(",")} | main ${r.hooks.join(",") || "none"}`).join("\n")}`);
+log(`game ${version}: ${rows.length} classes with combat hooks; ${reviewed.size} reviewed entries`);
+log(missing.length ? `no reviewed entry (review their hooks, add to CoverageLedger.Reviewed): ${missing.join(", ")}` : "every class has a reviewed entry");
+if (stale.length) log(`entries for classes without combat hooks now (remove): ${stale.join(", ")}`);
+if (mainRows.length) log(`combat hooks that differ on main (review each entry for main's bodies too):\n${mainRows.map(r => `  ${r.type}: beta ${rows.find(b => b.type === r.type && b.folder === r.folder).hooks.join(",")} | main ${r.hooks.join(",") || "none"}`).join("\n")}`);
 
 const catalog = fs.readFileSync(path.join(root, "mods", "SpireQoL", "Menu", "SettingsCatalog.cs"), "utf8");
 const specs = fs.readFileSync(path.join(root, "mods", "SpireQoL", "Data", "RelicSpecs.cs"), "utf8");
@@ -127,8 +138,8 @@ const fightCatalog = catalog.split(/\r?\n/).filter(l => !l.includes(", null, Rem
 const shown = new Set([...(fightCatalog + specs).matchAll(/nameof\((\w+)\)|new\("(\w+)"/g)].map(m => m[1] || m[2]));
 const reasons = keys(path.join(diag, "RelicTracking.cs"));
 const untracked = relicRows.filter(r => !shown.has(r.type) && !reasons.has(r.type));
-console.log(`${relicRows.length} relics affect fights; ${relicRows.filter(r => shown.has(r.type)).length} have a tab or tracker row, ${reasons.size} a reviewed reason`);
-console.log(untracked.length ? `relics with no tab, tracker row or reason (review, add to RelicTracking.Reasons):\n${untracked.map(r => `  ${r.type}: ${r.hooks.join(",")}`).join("\n")}` : "every relic that affects fights is tracked or reviewed");
+log(`${relicRows.length} relics affect fights; ${relicRows.filter(r => shown.has(r.type)).length} have a tab or tracker row, ${reasons.size} a reviewed reason`);
+log(untracked.length ? `relics with no tab, tracker row or reason (review, add to RelicTracking.Reasons):\n${untracked.map(r => `  ${r.type}: ${r.hooks.join(",")}`).join("\n")}` : "every relic that affects fights is tracked or reviewed");
 
 // ---------------------------------------------------------------- goal 3 and docs/RELICS.md
 // Relics that change a choice outside combat (a hook in Diagnostics/ChoiceHooks.txt): each needs a
@@ -176,8 +187,8 @@ for (const f of fs.readdirSync(relicDir).filter(f => f.endsWith(".cs")).sort()) 
   allRelics.push({ type, rarity, choice: ov.filter(h => choiceHooks.has(h)).sort(), fight: (relicRows.find(r => r.type === type) || {}).hooks || [] });
 }
 const unreviewedChoice = allRelics.filter(r => r.choice.length && !reminderRules.has(r.type) && !choiceReasons.has(r.type));
-console.log(`${allRelics.filter(r => r.choice.length).length} relics change choices outside combat; ${reminderRules.size} have a reminder, ${choiceReasons.size} a reviewed reason`);
-console.log(unreviewedChoice.length ? `relics with no reminder or reason (review, add to RelicChoiceTracking.Reasons):\n${unreviewedChoice.map(r => `  ${r.type}: ${r.choice.join(",")}`).join("\n")}` : "every relic that changes a choice outside combat is covered or reviewed");
+log(`${allRelics.filter(r => r.choice.length).length} relics change choices outside combat; ${reminderRules.size} have a reminder, ${choiceReasons.size} a reviewed reason`);
+log(unreviewedChoice.length ? `relics with no reminder or reason (review, add to RelicChoiceTracking.Reasons):\n${unreviewedChoice.map(r => `  ${r.type}: ${r.choice.join(",")}`).join("\n")}` : "every relic that changes a choice outside combat is covered or reviewed");
 
 const esc = s => s.replace(/\|/g, "\\|");
 const reason = r => r.startsWith("gap:") ? `**Gap:** ${r.slice(4).trim()}` : r.startsWith("none:") ? `Nothing shown: ${r.slice(5).trim()}` : r;
@@ -212,8 +223,8 @@ for (const r of allRelics.sort((a, b) => display(a.type).localeCompare(display(b
 }
 md.splice(md.indexOf("| Relic | Rarity | In fights | Outside fights |"), 0,
   `${allRelics.length} relics: ${counts.fight} matter in fights (${counts.fightGap} with a gap or unreviewed), ${counts.choice} change a choice outside fights (${counts.choiceGap} with a gap or unreviewed).`, "");
-fs.writeFileSync(path.join(root, "docs", "RELICS.md"), md.join("\n") + "\n");
-console.log(`wrote docs/RELICS.md (${allRelics.length} relics)`);
+emit(path.join(root, "docs", "RELICS.md"), md.join("\n") + "\n");
+log(`wrote docs/RELICS.md (${allRelics.length} relics)`);
 
 // ---------------------------------------------------------------- docs/TRACKER.md known gaps
 // The open gaps of all three review files, between the markers in TRACKER.md, so the list never drifts from them.
@@ -228,6 +239,15 @@ const block = ["<!-- gaps:start (written by scripts/coverage-ledger.mjs from the
   `- Known gaps (${gapLines.length}; each is logged when present in a fight):`, ...gapLines, "<!-- gaps:end -->"].join(nl);
 const marked = /<!-- gaps:start[^\n]*-->[\s\S]*?<!-- gaps:end -->/;
 if (marked.test(tracker)) {
-  fs.writeFileSync(trackerPath, tracker.replace(marked, block));
-  console.log(`wrote docs/TRACKER.md known gaps (${gapLines.length})`);
-} else console.log("docs/TRACKER.md has no gaps markers: known gaps not written");
+  emit(trackerPath, tracker.replace(marked, block));
+  log(`wrote docs/TRACKER.md known gaps (${gapLines.length})`);
+} else if (check) wouldChange.push("docs/TRACKER.md (its gaps markers are gone)");
+else log("docs/TRACKER.md has no gaps markers: known gaps not written");
+
+if (check) {
+  if (wouldChange.length) {
+    console.log(`out of date with the review files and the decompile (run node scripts/coverage-ledger.mjs, review and commit): ${wouldChange.join(", ")}`);
+    process.exit(1);
+  }
+  console.log("CoverageLedger.Data.cs, docs/RELICS.md and TRACKER's known gaps are up to date");
+}

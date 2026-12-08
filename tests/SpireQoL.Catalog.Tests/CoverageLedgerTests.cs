@@ -25,6 +25,28 @@ public class CoverageLedgerTests
     }
 
     /// <summary>
+    /// What scripts/coverage-ledger.mjs writes from the review files and the beta and main decompiles (CoverageLedger.Data.cs, docs/RELICS.md and TRACKER's
+    /// known gaps) is what's committed (decision #659): a review entry changed without running it left TRACKER's known gaps stale (round 154: Zapbot covered
+    /// and still listed). Runs the script's own check (Node, well under a second), which writes nothing; without both decompiles it can't say, and passes.
+    /// </summary>
+    [Fact]
+    public async Task TheLedgersGeneratedFilesAreUpToDate()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!Directory.Exists(Path.Combine(home, "git", "sts2-decompiled")) || !Directory.Exists(Path.Combine(home, "git", "sts2-decompiled-main"))) return;
+        var root = HookProgramTests.RepoRoot();
+        var start = new System.Diagnostics.ProcessStartInfo("node")
+            { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        start.ArgumentList.Add(Path.Combine(root, "scripts", "coverage-ledger.mjs"));
+        start.ArgumentList.Add("--check");
+        using var node = System.Diagnostics.Process.Start(start)!;
+        var output = node.StandardOutput.ReadToEndAsync();
+        var errors = node.StandardError.ReadToEndAsync();
+        await node.WaitForExitAsync();
+        Assert.True(node.ExitCode == 0, await output + await errors);
+    }
+
+    /// <summary>
     /// The ledger's hooks for main (decision #323) are main's assembly's: each ledger class there overrides the hooks its main row names, or, with no
     /// main row, beta's. Otherwise a main player's game reports a reviewed class as changed (one DLL serves both branches: decision #163).
     /// </summary>
