@@ -1537,8 +1537,8 @@ public static partial class SimEngine
 
     /// <summary>
     /// What a block gain's amount reads as it runs (SimBlockBase): the play's last attack's dealt damage (Fisticuffs), the gainer's block
-    /// (Entrench), the play's target's block times its multiplier (Mimic), the card's owner's block times its multiplier (Demonic Shield); 0 for an
-    /// amount given whole.
+    /// (Entrench), the play's target's block times its multiplier (Mimic), the card's owner's block times its multiplier (Demonic Shield), a power summed
+    /// over the living enemies times its multiplier (Mirage's Poison: decision #661); 0 for an amount given whole.
     /// </summary>
     private static decimal BlockBaseNow(SimState state, GainBlockAction gainBlockAction)
     {
@@ -1554,6 +1554,9 @@ public static partial class SimEngine
                 return gainBlockAction.PerBlock * block;
             case SimBlockBase.OwnerBlock:
                 return gainBlockAction.PerBlock * (state.Player(state.CurrentPlay?.Owner ?? Who.You)?.Block ?? 0);
+            // The play's owner's opponents: the living enemies.
+            case SimBlockBase.EnemiesPower when gainBlockAction.SummedPower is { } summed:
+                return gainBlockAction.PerBlock * OpponentsPowerAmount(state, state.CurrentPlay?.Owner ?? Who.You, summed);
             default:
                 return 0;
         }

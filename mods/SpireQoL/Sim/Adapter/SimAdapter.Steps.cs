@@ -1612,6 +1612,15 @@ public static partial class SimAdapter
                 return new GainBlockAction(gains, Sts2State.Var(card, "CalculationBase"), SimReaders.Props(props))
                     { BaseFrom = SimBlockBase.OwnerBlock, PerBlock = perBlock, Captured = SimReaders.Block(combat, card, gainer, atStart, props), To = to };
             }
+            // Mirage: CalculationBase + CalculationExtra × a power's amount summed over the living enemies, as the gain runs (decision #661).
+            case SimBlockBase.EnemiesPower when CardEffects.EnemiesPowerSummedOf(found.Command, play.Type) is { } summed:
+            {
+                var perBlock = (decimal)Sts2State.Var(card, "CalculationExtra", fallback: 1);
+                var atStart = card.DynamicVars.TryGetValue("CalculatedBlock", out var calculated) && calculated is CalculatedVar calc
+                    ? SafeDecimal(() => calc.Calculate(null)) : Sts2State.Var(card, "CalculationBase");
+                return new GainBlockAction(gains, Sts2State.Var(card, "CalculationBase"), SimReaders.Props(props))
+                    { BaseFrom = SimBlockBase.EnemiesPower, PerBlock = perBlock, SummedPower = PowerId.Of(summed), Captured = SimReaders.Block(combat, card, gainer, atStart, props), To = to };
+            }
         }
         var toAlly = to != Who.You && to != play.Owner;
         decimal baseValue;

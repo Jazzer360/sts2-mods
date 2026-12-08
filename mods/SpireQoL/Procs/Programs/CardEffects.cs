@@ -603,8 +603,37 @@ public static class CardEffects
             // Demonic Shield: its owner's block (card.Owner.Creature.Block), whoever gains it (decision #655).
             if (multiplier is QueryValue { Name: "Block", Of: QueryValue { Name: "Creature", Of: QueryValue { Name: "Owner", Of: ParameterValue or NamedValue } } })
                 return SpireQoL.Sim.SimBlockBase.OwnerBlock;
+            // Mirage: a power's amount summed over the living enemies (decision #661).
+            if (EnemiesPowerSummed(multiplier) != null) return SpireQoL.Sim.SimBlockBase.EnemiesPower;
         }
         return SpireQoL.Sim.SimBlockBase.Given;
+    }
+
+    /// <summary>The power class a block gain's calculated multiplier sums over the living enemies (SimBlockBase.EnemiesPower: Mirage's Poison); null otherwise.</summary>
+    public static string? EnemiesPowerSummedOf(CommandStep gain, Type cardType) =>
+        gain.Values.Count > 1 && Unstored(gain.Values[1]) is CardValue { Key: var key } && ProgramReader.CalculatedMultipliers(cardType, RuntimeCode.Read).TryGetValue(key, out var multiplier)
+            ? EnemiesPowerSummed(multiplier) : null;
+
+    /// <summary>
+    /// The power class whose amount the value sums over the fight's living enemies (Mirage: card.CombatState?.Enemies.Where(c =&gt; c.IsAlive)
+    /// .Sum(c =&gt; c.GetPowerAmount&lt;PoisonPower&gt;()) ?? 0: 0 only out of a fight); null for any other value.
+    /// </summary>
+    public static string? EnemiesPowerSummed(ProgramValue multiplier)
+    {
+        var value = Unstored(multiplier);
+        // Out of a fight (no CombatState) it's 0: in one, the sum.
+        if (value is WaysValue { Ways: [var first, var second] })
+        {
+            var ways = new[] { first, second };
+            if (ways.Count(way => Unstored(way.Value) is ConstantValue { Value: 0 }) != 1) return null;
+            value = Unstored(ways.Single(way => Unstored(way.Value) is not ConstantValue { Value: 0 }).Value);
+        }
+        if (value is not QueryValue { Type: "Enumerable", Name: "Sum", Arguments: [var living, LambdaValue amount] }) return null;
+        if (Unstored(living) is not QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var enemies, LambdaValue alive] }
+            || Unstored(enemies) is not QueryValue { Name: "Enemies", Of: QueryValue { Name: "CombatState" } }
+            || alive.Returned(LambdaValue.Item) is not QueryValue { Name: "IsAlive", Of: NamedValue { Name: LambdaValue.ItemName } })
+            return null;
+        return amount.Returned(LambdaValue.Item) is QueryValue { Name: "GetPowerAmount", GenericArguments: [var power], Of: NamedValue { Name: LambdaValue.ItemName } } ? power : null;
     }
 
     /// <summary>The value sums what an attack of the play dealt (its results' TotalDamage and OverkillDamage: Fisticuffs' block, Blossom Shot's Stretch).</summary>

@@ -223,4 +223,34 @@ public class StaleCapturedTermsTests
         Assert.Equal(8, after.You.Block);
         Assert.Equal(expected, after.Teammates[0].Block);
     }
+
+    /// <summary>
+    /// Mirage (decision #661): CreatureCmd.GainBlock(you, CalculatedBlock.Calculate(target)), its multiplier the Poison summed over the living enemies
+    /// (card.CombatState?.Enemies.Where(c =&gt; c.IsAlive).Sum(c =&gt; c.GetPowerAmount&lt;PoisonPower&gt;())), asked as the gain runs. On a board of 4 and 6 Poison
+    /// (10 as the adapter reads it), Poison put on every enemy before the gain counts, and a poisoned enemy killed before it doesn't (an auto-play of
+    /// Mirage after another play's, or a play whose steps come before its gain). The adapter read the sum once, at the play's start.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 14)]
+    [InlineData(true, 6)]
+    public void MiragesBlockIsTheLivingEnemiesPoisonAsItRuns(bool killFirst, int expected)
+    {
+        var poisoned = Enemy(id: 0, hp: 50);
+        poisoned.Powers = poisoned.Powers.With(PowerId.Poison, amount: 4);
+        var dying = Enemy(id: 1, hp: 5);
+        dying.Powers = dying.Powers.With(PowerId.Poison, amount: 6);
+        var state = Fight(poisoned, dying);
+        var body = new List<SimAction>();
+        if (killFirst) body.Add(new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 10, SimProps.Move) { Fixed = true }));
+        body.Add(new ApplyPowerAction(PowerId.Poison, Amount: 2) { To = ApplyPowerAction.Where.AllEnemies, Debuff = true });
+        body.Add(new GainBlockAction(Times: 1, Base: 0, SimProps.Move) { BaseFrom = SimBlockBase.EnemiesPower, PerBlock = 1, SummedPower = PowerId.Poison });
+        var mirage = new SimScript
+        {
+            Name = "Mirage",
+            Actions = { new CardPlayAction(new SimCardPlay(Card("Mirage", SimCardType.Skill), Who.You, Target: 1, PlayIndex: 0, PlayCount: 1, AutoPlay: false), body.ToArray()) },
+        };
+        var after = Assert.Single(After(state, mirage));
+        Assert.Equal(killFirst, !after.Enemy(id: 1)!.Alive);
+        Assert.Equal(expected, after.You.Block);
+    }
 }

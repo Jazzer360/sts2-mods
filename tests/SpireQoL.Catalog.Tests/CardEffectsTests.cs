@@ -59,6 +59,23 @@ public class CardEffectsTests
         Assert.Equal(new[] { "IAmInvincible" }, found);
     }
 
+    /// <summary>
+    /// A calculated value whose multiplier sums a power over the living enemies (decision #661: SimBlockBase.EnemiesPower) is read from its code on both
+    /// branches: Mirage's Poison, and no other card's value.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void APowerSummedOverTheLivingEnemiesIsReadFromTheMultiplier(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return;
+        var code = BranchCode.Of(path);
+        var found = code.Cards()
+            .SelectMany(type => ProgramReader.CalculatedMultipliers(type, code.Read).Select(entry => (Card: type.Name, Value: entry.Key, Power: CardEffects.EnemiesPowerSummed(entry.Value))))
+            .Where(read => read.Power != null).Select(read => $"{read.Card}.{read.Value}: {read.Power}").ToList();
+        Assert.Equal(new[] { "Mirage.CalculatedBlock: PoisonPower" }, found);
+    }
+
     [Theory]
     [MemberData(nameof(Branches))]
     public void EachRuleFindsExactlyTheTableItReplaced(string branch)

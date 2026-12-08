@@ -66,4 +66,29 @@ public class PileProfileAdapterTests
             Assert.Equal(0, play.Card!.Card.HandId);
         });
     }
+
+    /// <summary>
+    /// Mirage's block is the Poison on the living enemies as its gain runs (decision #661: SimBlockBase.EnemiesPower, read from its multiplier's code),
+    /// not a number read at the board: on a board of 3 and 5 Poison it gains 8.
+    /// </summary>
+    [Fact]
+    public void MiragesBlockIsReadAsThePoisonOnTheLivingEnemies()
+    {
+        var fight = new GameFight();
+        var mirage = fight.Add<Mirage>();
+        foreach (var poison in new[] { 3, 5 })
+        {
+            var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+            fight.Combat.AddCreature(enemy);
+            ModelDb.Power<PoisonPower>().ToMutable().ApplyInternal(enemy, amount: poison);
+        }
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var play = SimAdapter.Play(mirage, fight.Me, fight.Combat, ids, targetId: Who.None);
+        var gain = Assert.Single(play.Body.OfType<GainBlockAction>());
+        Assert.Equal(SimBlockBase.EnemiesPower, gain.BaseFrom);
+        Assert.Equal(PowerId.Poison, gain.SummedPower);
+        Assert.Equal(1, gain.PerBlock);
+        var outcome = SimEngine.Run(start, play);
+        Assert.All(outcome.Branches, branch => Assert.Equal(8, branch.You.Block));
+    }
 }

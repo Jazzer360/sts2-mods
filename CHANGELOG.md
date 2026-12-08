@@ -28,6 +28,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: an enemy's Poison stacks after a play are checked as well as the damage its next tick deals, which can't show a wrong number of stacks on an Intangible enemy (each tick capped at 1).
 
 #### Fixed
+- Predictions: Mirage's block is the Poison on the living enemies as it gains, where it was the number as the board was read: Mirage played later in a prediction (auto-played from a pile or at your turn's end) counts the Poison put on before it and leaves out a poisoned enemy killed first.
 - Predictions: a card played from one of your piles (Havoc's, Cascade's, The Devil's, a Sly card you discard) no longer counts as a card leaving your hand: an Ethereal card in your hand still exhausts as your turn ends (with Feel No Pain, its block), and a Sly card playing itself from your discard pile no longer draws a card past your hand's 10.
 - Predictions: I Am Invincible playing itself off the top of your draw pile as your turn ends is a card play of it, so its block counts the Dexterity, Frail or Unmovable your turn changed before it, where its block was the number as the board was read.
 - Predictions: Osty's attacks take what the play changed before each hit (a debuff put on the enemy first, Osty's Strength, a replayed hit with Slow on the enemy), where his damage was the number as the play started; Demonic Shield's block to a teammate is your block as it gains, with your Dexterity and their Frail.
