@@ -1314,7 +1314,9 @@ public static partial class SimEngine
         }
         // Its hits, each branch its own when it reads them as it runs (decision #189: Fiend Fire's cards taken); none at all: no attack.
         // A count of the fight's log adds hits as the simulation goes (Finisher: decision #191).
-        int HitsOf(SimState state) => CountOf(state, at.HitsFrom, at.Hits) + (at.HitsLogged is { } logged ? (int)logged.More(state, state.CurrentPlay?.Owner ?? Who.You) : 0);
+        // A calculated hit count kept where its code works it out (Barrage's orbs: decision #669), through the game's hit-count hooks.
+        int HitsOf(SimState state) => (at.HitsKept is { } kept ? KeptHits(state, at, kept) : CountOf(state, at.HitsFrom, at.Hits))
+                                      + (at.HitsLogged is { } logged ? (int)logged.More(state, state.CurrentPlay?.Owner ?? Who.You) : 0);
         var mostHits = branches.States.Count == 0 ? 0 : branches.States.Max(HitsOf);
         if (mostHits <= 0) return;
         // AttackCommand's loop stops once its attacker is dead (an enemy's Thorns killing them with a hit: if (Attacker.IsDead) break): a player, or
@@ -1444,6 +1446,19 @@ public static partial class SimEngine
         HitDamage(state, dealer, target, at, deferred: null);
         AllyDeaths(state); // a death runs its hooks as it happens (AfterDeath: Impaled lets its arrows go, Crab Rage, Explosive)
         return DrainPending(state); // what the hit set off where hooks can't branch (an arrow knocked loose: Yah, Twine)
+    }
+
+    /// <summary>
+    /// A kept calculated hit count's hits (AttackAction.HitsKept, decision #669): its CalculationBase plus the part the play kept where its code works it
+    /// out, through the game's hit-count hooks taken on the board (HitsWithHooks; one past them adds the last one's change); the board's hits where
+    /// nothing was kept.
+    /// </summary>
+    private static int KeptHits(SimState state, AttackAction at, string kept)
+    {
+        if (!state.PlayTests.Has(KeptAmountKey + kept)) return at.Hits;
+        var raw = Math.Max(0, at.HitsBase + state.PlayTests[KeptAmountKey + kept]);
+        if (at.HitsWithHooks is not { Count: > 0 } hooked) return raw;
+        return raw < hooked.Count ? hooked[raw] : raw + hooked[^1] - (hooked.Count - 1);
     }
 
     /// <summary>

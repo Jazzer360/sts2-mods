@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Orbs;
 using MegaCrit.Sts2.Core.Models.Powers;
 using SpireQoL.Procs.Programs;
 using SpireQoL.Sim;
@@ -32,7 +33,7 @@ public class KeptCountCheckTests
 
     /// <summary>
     /// The board makes every count the simulator keeps nonzero: your block 7, the target's 2 Vulnerable, 3 Weak, 5 Doom, 4 Poison, −2 Strength and
-    /// 2 Piercing Wail (a temporary debuff), 3 cards in your draw pile, 2 in your discard and exhaust piles, 2 others in your hand, Osty at 5 of 12,
+    /// 2 Piercing Wail (a temporary debuff), 3 cards in your draw pile, 2 in your discard and exhaust piles, 2 others in your hand, 2 orbs, Osty at 5 of 12,
     /// and a teammate with 4 block where the card is aimed at one. The enemy's HP is high enough that nothing dies. Each card unupgraded and upgraded.
     /// </summary>
     [Fact]
@@ -111,6 +112,15 @@ public class KeptCountCheckTests
         fight.Me.Creature.GainBlockInternal(7);
         foreach (var teammate in fight.Teammates) teammate.Creature.GainBlockInternal(4);
         fight.AddOsty(hp: 5, maxHp: 12);
+        // 2 orbs in 3 slots (Barrage's hits).
+        var orbs = fight.Me.PlayerCombatState!.OrbQueue;
+        orbs.AddCapacity(3);
+        for (var i = 0; i < 2; i++)
+        {
+            var orb = ModelDb.Orb<LightningOrb>().ToMutable();
+            orb.Owner = fight.Me;
+            orbs.Insert(i, orb);
+        }
         var card = fight.Combat.CreateCard(canon, fight.Me);
         if (upgraded)
         {
@@ -144,7 +154,7 @@ public class KeptCountCheckTests
         };
         var play = SimAdapter.Play(card, fight.Me, fight.Combat, ids, targetId);
         decimal simulated;
-        if (calculated is CalculatedDamageVar)
+        if (calculated is CalculatedDamageVar or CalculatedHitCountVar)
         {
             // The attack carrying the count, its damage taken as the base alone (no damage terms: the board's Vulnerable and Weak are there for the
             // counts), and no board's number to fall back on: a count the simulator can't tell gives the CalculationBase, which shows.
@@ -155,6 +165,9 @@ public class KeptCountCheckTests
             var dealt = branches.Select(branch => enemy.CurrentHp - branch.Enemy(ids[enemy])!.Hp).Distinct().ToList();
             if (dealt.Count != 1) return $"the branches deal {string.Join(", ", dealt)}";
             simulated = dealt[0];
+            // A hit count: the hits its damage, each its base alone, made (no hit-count hook on the board: the game's count is its hits).
+            if (calculated is CalculatedHitCountVar)
+                simulated = Flattened(play.Body).OfType<AttackAction>().Single(attack => attack.HitsKept != null).Damage.Base is var each and > 0 ? dealt[0] / each : -1;
             // Damage below 0 deals nothing, as the game's does.
             game = Math.Max(0, game);
         }
@@ -171,14 +184,21 @@ public class KeptCountCheckTests
         return simulated == game ? null : $"the simulator gives {simulated}, the game {game}";
     }
 
-    /// <summary>The actions, each attack carrying a kept count (DamageSpec.Multiplied) dealing its base alone: Fixed, without the board's numbers.</summary>
+    /// <summary>The actions and those inside them.</summary>
+    private static IEnumerable<SimAction> Flattened(IEnumerable<SimAction> actions) =>
+        actions.SelectMany(action => action is WhenAction guarded ? Flattened(guarded.Then).Prepend(action) : new[] { action });
+
+    /// <summary>
+    /// The actions, each attack carrying a kept count (DamageSpec.Multiplied, or its hits: AttackAction.HitsKept) dealing its base alone: Fixed, without
+    /// the board's numbers.
+    /// </summary>
     private static List<SimAction> Probed(IReadOnlyList<SimAction> actions, ref int probed)
     {
         var result = new List<SimAction>();
         foreach (var action in actions)
             switch (action)
             {
-                case AttackAction { Damage.Multiplied: not null } attack:
+                case AttackAction attack when attack.Damage.Multiplied != null || attack.HitsKept != null:
                     probed++;
                     result.Add(attack with { Damage = attack.Damage with { Fixed = true, BaseOn = null, Captured = null } });
                     break;

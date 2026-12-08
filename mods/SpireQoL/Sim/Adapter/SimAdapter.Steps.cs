@@ -1217,15 +1217,29 @@ public static partial class SimAdapter
         if (mode == SimPlay.Target.None) return new List<SimAction> { new NotModelledAction($"{card.GetType().Name} attacks by a targeting its translation doesn't read ({command.Builder})") };
         var byOsty = command.Builder.Contains("FromOsty");
         var aimed = mode == SimPlay.Target.Single ? play.Aimed : null;
-        var hits = BoardCounts.HitsOf(command, play.Board with { Target = aimed }, play.Program) * RoundsOf(found, play);
-        hits = WithHitCountHooks(card, play.Combat, hits);
+        var rounds = RoundsOf(found, play);
+        var boardHits = BoardCounts.HitsOf(command, play.Board with { Target = aimed }, play.Program) * rounds;
+        var hits = WithHitCountHooks(card, play.Combat, boardHits);
         var takes = CardEffects.ExhaustsOfOthers(play.Type).Concat(CardEffects.Discards(play.Type)).ToList();
         var hitsTaken = takes.Any(take => CardEffects.CountsTaken(command.HitCountValue, take) || BoardCounts.CountsTakenByItsValue(card, command.HitCountValue, take));
-        var hitsLogged = command.HitCountValue?.Parts().Any(part => part is CardValue { Key: "CalculatedHits" }) == true
+        // A calculated hit count on a count the simulator keeps (Barrage's orbs: decision #669), worked out as the play's code builds the attack: its
+        // multiplier's part kept at the play's start (nothing of the play runs before its attack), its hits that plus its CalculationBase, through the
+        // game's hit-count hooks taken on the board for each count.
+        var keptHits = !hitsTaken && rounds == 1 && command.HitCountValue?.Parts().OfType<CardValue>().Select(value => value.Key).FirstOrDefault(key =>
+            card.DynamicVars.TryGetValue(key, out var hitCount) && hitCount is CalculatedVar) is { } hitsKey
+            && card.DynamicVars[hitsKey] is CalculatedVar hitsCalc && CardEffects.KeptCountOf(play.Type, hitsKey) is { } hitsCount && HistoryLedger.ExtraOf(hitsCalc) is { } hitsExtra
+            ? (Key: hitsKey, Count: hitsCount with { Per = hitsCount.Per * hitsExtra }, Base: (int)Sts2State.Var(card, "CalculationBase"))
+            : ((string Key, SimMultiplier Count, int Base)?)null;
+        var hitsLogged = keptHits == null && command.HitCountValue?.Parts().Any(part => part is CardValue { Key: "CalculatedHits" }) == true
             ? HistoryLedger.LoggedOf(card, "CalculatedHits", play.Combat) : null;
-        if (hits <= 0 && !hitsTaken && hitsLogged == null) return new List<SimAction>();
+        if (hits <= 0 && !hitsTaken && hitsLogged == null && keptHits == null) return new List<SimAction>();
+        if (keptHits is { } keeping && !play.Keeps.Exists(keep => keep.Value == keeping.Key))
+            play.Keeps.Add(new KeepAmountAction(keeping.Key, keeping.Count, boardHits - keeping.Base));
         var attack = AttackAction(card, ValueKey(ValueAt(command, 0)), mode, hits, byOsty, play) with
         {
+            HitsKept = keptHits?.Key,
+            HitsBase = keptHits?.Base ?? 0,
+            HitsWithHooks = keptHits != null ? Enumerable.Range(0, MaxHitsWithHooks).Select(count => WithHitCountHooks(card, play.Combat, count)).ToList() : null,
             HitsLogged = hitsLogged,
             HitsFrom = hitsTaken ? SimCount.CardsTaken : SimCount.Given,
             NeedsArrow = inShot,
@@ -1235,7 +1249,7 @@ public static partial class SimAdapter
         };
         // A hit count the code works out on a test the simulator asks (Spite: two hits when you lost HP this turn, else one): the attack with
         // each way's hits, on that way's condition, asked as it runs (decisions #190, #191).
-        if (attack.HitsFrom == SimCount.Given && HitWaysOf(card, command) is { } ways)
+        if (attack.HitsFrom == SimCount.Given && attack.HitsKept == null && HitWaysOf(card, command) is { } ways)
             return ways.Select(way => (SimAction)new WhenAction(way.Condition, new SimAction[] { attack with { Hits = WithHitCountHooks(card, play.Combat, way.Hits) } })).ToList();
         return new List<SimAction> { attack };
     }
@@ -1266,6 +1280,9 @@ public static partial class SimAdapter
         if (command.Builder.Contains("Targeting")) ways.Add(byCard == SimPlay.Target.Random ? SimPlay.Target.Random : SimPlay.Target.Single);
         return ways.Count == 1 ? ways[0] : byCard;
     }
+
+    /// <summary>The hit counts a kept hit count's hooks are taken on (0 to 10), a count past them adding the last one's change (Thumbscrew's one more).</summary>
+    private const int MaxHitsWithHooks = 11;
 
     /// <summary>The game's hit-count modifiers on an attack card's hits (Thumbscrew), the way its card preview applies them.</summary>
     private static int WithHitCountHooks(CardModel card, ICombatState combat, int hits)

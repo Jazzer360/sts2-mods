@@ -661,6 +661,10 @@ public static class CardEffects
         var value = Unstored(multiplier);
         if (value is QueryValue { Name: "Block", Of: QueryValue { Name: "Creature", Of: var owner } } && IsCardsOwner(owner))
             return Counting(SpireQoL.Sim.SimCounted.OwnerBlock);
+        // Its owner's orbs (card.Owner.PlayerCombatState.OrbQueue.Orbs.Count: Barrage's hits, decision #669).
+        if (value is QueryValue { Name: "Count", Of: QueryValue { Name: "Orbs", Of: QueryValue { Name: "OrbQueue", Of: QueryValue { Name: "PlayerCombatState", Of: var orbsOwner } } } }
+            && IsCardsOwner(orbsOwner))
+            return Counting(SpireQoL.Sim.SimCounted.Orbs);
         // A value on one way and 0 on the other, the 0 way where any of the value's tests fails: the target's amount of a power, 0 with no target
         // (target?.GetPowerAmount<T>() ?? 0); Osty's max HP times a number, 0 while he isn't alive (card.Owner.IsOstyAlive ? card.Owner.Osty.MaxHp
         // * 3 : 0); Osty's HP or max HP while he's there and alive (osty != null && osty.IsAlive ? osty.CurrentHp : 0: Unleash, Protector).

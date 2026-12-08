@@ -132,6 +132,19 @@ public sealed record AttackAction(int Hits, SimPlay.Target Mode, DamageSpec Dama
     public SimCount HitsFrom { get; init; }
     /// <summary>Its hits follow a count of the fight's log as the simulation goes (Finisher's Attacks this turn: decision #191).</summary>
     public LoggedAmount? HitsLogged { get; init; }
+    /// <summary>
+    /// Its hits are a calculated hit count whose multiplier the play kept where its code works it out (KeepAmountAction under this name: Barrage's
+    /// orbs, worked out as its OnPlay builds the attack, decision #669): HitsBase (its CalculationBase) plus the kept part, through the game's hit-count
+    /// hooks (HitsWithHooks). Null: Hits.
+    /// </summary>
+    public string? HitsKept { get; init; }
+    /// <summary>The calculated hit count's CalculationBase (HitsKept).</summary>
+    public int HitsBase { get; init; }
+    /// <summary>
+    /// The game's hit-count hooks (Hook.ModifyAttackHitCount: Thumbscrew's one more past one) on each hit count from 0, taken from the game on the board
+    /// (its hooks can't change in a turn): a kept hit count's hits (HitsKept); one past the list adds the last one's change.
+    /// </summary>
+    public IReadOnlyList<int>? HitsWithHooks { get; init; }
     /// <summary>The enemy aimed at (Mode Single; -1: the play's target).</summary>
     [JsonConverter(typeof(CreatureIdJson))]
     public int TargetId { get; init; } = Who.None;

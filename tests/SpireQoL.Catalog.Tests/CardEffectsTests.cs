@@ -97,6 +97,7 @@ public class CardEffectsTests
         Assert.Equal(new[]
         {
             "AshenStrike.CalculatedDamage: ExhaustPile × 1",
+            "Barrage.CalculatedHits: Orbs × 1",
             "BodySlam.CalculatedDamage: OwnerBlock × 1",
             "Bully.CalculatedDamage: TargetPower VulnerablePower × 1",
             "DemonicShield.CalculatedBlock: OwnerBlock × 1",

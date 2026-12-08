@@ -91,6 +91,8 @@ public enum SimCounted
     DrawPile,
     /// <summary>The play owner's block (card.Owner.Creature.Block: Body Slam's damage, decision #662).</summary>
     OwnerBlock,
+    /// <summary>The play owner's orbs (card.Owner.PlayerCombatState.OrbQueue.Orbs.Count: Barrage's hits, decision #669; SimPlayer.Orbs).</summary>
+    Orbs,
     /// <summary>
     /// The play owner's Osty's max HP while he's alive, 0 while he isn't (card.Owner.IsOstyAlive ? card.Owner.Osty.MaxHp : 0: Sacrifice's block,
     /// decision #663); not known where his max HP isn't read (SimPlayer.OstyMaxHp).

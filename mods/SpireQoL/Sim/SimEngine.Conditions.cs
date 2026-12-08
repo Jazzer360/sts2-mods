@@ -148,6 +148,8 @@ public static partial class SimEngine
                 return state.Player(owner) is { Draw: { } drawPile } ? drawPile.Count : null;
             case SimCounted.OwnerBlock:
                 return state.Player(owner)?.Block ?? 0;
+            case SimCounted.Orbs:
+                return state.Player(owner)?.Orbs.Count ?? 0;
             // Alive: his HP above 0 (OstyMissingCondition's test, Player.IsOstyAlive).
             case SimCounted.OstyMaxHp:
                 return state.Player(owner) is not { OstyHp: > 0 } summoner ? 0 : summoner.OstyMaxHp == int.MaxValue ? null : summoner.OstyMaxHp;

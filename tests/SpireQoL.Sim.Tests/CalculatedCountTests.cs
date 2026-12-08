@@ -298,4 +298,43 @@ public class CalculatedCountTests
         var after = Assert.Single(After(state, Played("AshenStrike", target: 0, exhausted, ashenStrike)));
         Assert.Equal(50 - 18, after.Enemy(id: 0)!.Hp);
     }
+
+    /// <summary>
+    /// Barrage: 5 damage, CalculationBase 0 + 1 hit per orb you have (card.Owner.PlayerCombatState.OrbQueue.Orbs.Count, decision #669), worked out as its
+    /// OnPlay builds the attack (kept at the play's start), then through the game's hit-count hooks taken on the board for each count.
+    /// </summary>
+    private static SimScript Barrage(int hitsAtBoard, IReadOnlyList<int>? hooked = null) =>
+        Played("Barrage", target: 0,
+            new KeepAmountAction("CalculatedHits", new SimMultiplier(Counting(SimCounted.Orbs), Per: 1), hitsAtBoard),
+            new AttackAction(Hits: hitsAtBoard, SimPlay.Target.Single, new DamageSpec(5, SimProps.Move))
+            {
+                HitsKept = "CalculatedHits", HitsBase = 0, HitsWithHooks = hooked ?? Enumerable.Range(0, 11).ToList(),
+            });
+
+    private static SimState WithOrbs(int orbs)
+    {
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.OrbCapacity = 3;
+        for (var i = 0; i < orbs; i++) state.You.Orbs.Add(new SimOrb { Kind = OrbKind.Lightning });
+        return state;
+    }
+
+    [Theory]
+    [InlineData(3, 15)]
+    [InlineData(0, 0)]
+    public void BarragesHitsAreYourOrbsAsItPlays(int orbs, int dealt)
+    {
+        // The board read 1 orb (1 hit); the orbs as it plays decide (3 channeled since: 3 hits; all evoked: none).
+        var after = Assert.Single(After(WithOrbs(orbs), Barrage(hitsAtBoard: 1)));
+        Assert.Equal(50 - dealt, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void BarragesHitsGoThroughTheHitCountHooks()
+    {
+        // Thumbscrew (one more hit past one), taken on the board for each count: 2 orbs, 3 hits.
+        var thumbscrew = Enumerable.Range(0, 11).Select(count => count > 1 ? count + 1 : count).ToList();
+        var after = Assert.Single(After(WithOrbs(orbs: 2), Barrage(hitsAtBoard: 1, thumbscrew)));
+        Assert.Equal(50 - 15, after.Enemy(id: 0)!.Hp);
+    }
 }
