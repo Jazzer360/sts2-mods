@@ -9180,9 +9180,67 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "CallOfTheVoidPower\u0027s BeforeHandDraw isn\u0027t read (gap: a keyword on First(GetDistinctForCombat(player, ToList(Where(this.Owner.Player.Character.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), c =\u003E (c.Rarity == 1 or c.Rarity == 5) == 0)), 1, this.Owner.Player.RunState.Rng.CombatCardGeneration)), not the card played)",
-            "ForecastIgnores": true
+            "$kind": "RepeatStep",
+            "Times": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Steps": [
+              {
+                "$kind": "MakeRandomInHandStep",
+                "Count": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                },
+                "Type": "None",
+                "Pool": "YourCharacter rarity None/Common/Uncommon/Rare/Event/Token/Status/Curse/Quest",
+                "UpToPool": true,
+                "Ethereal": true
+              }
+            ],
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0092",
+                "Test": {
+                  "$kind": "HookPoolHolds",
+                  "Pool": "YourCharacter rarity None/Common/Uncommon/Rare/Event/Token/Status/Curse/Quest"
+                }
+              }
+            }
+          },
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0092",
+                "Test": {
+                  "$kind": "HookPoolHolds",
+                  "Pool": "YourCharacter rarity None/Common/Uncommon/Rare/Event/Token/Status/Curse/Quest"
+                }
+              }
+            }
           }
         ]
       }

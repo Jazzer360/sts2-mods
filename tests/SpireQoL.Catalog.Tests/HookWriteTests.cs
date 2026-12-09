@@ -103,8 +103,12 @@ public class HookWriteTests
                 // Each card of a roll made free this turn before it's made (decision #690: Crossbow's loop of SetToFreeThisTurn) is that make's, its FreeThisTurn.
                 var freed = flat.OfType<MakeRandomInHandStep>().Any(step => step.FreeThisTurn)
                     ? steps.OfType<CardActionStep>().Count(step => step.Action.Name == "SetToFreeThisTurn" && StepValues.IsEach(step.Card is StoredValue stored ? stored.Value : step.Card)) : 0;
+                // An array filled with rolled cards each given Ethereal, then made into the hand (decision #691: Call of the Void's): each card is made by its
+                // keyword step, the array's add none of its own.
+                var filled = flat.OfType<MakeRandomInHandStep>().Any(step => step.Ethereal)
+                    ? steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardPileCmd.AddGeneratedCardsToCombat" && step.Values.Count > 0 && step.Values[0] is StoredValue { Value: ArrayValue }) : 0;
                 var commands = steps.OfType<CommandStep>().Count(step => step.Condition is not { IsNever: true } && !SimAdapter.CommandsOutsideTheFight.ContainsKey(step.Command.FullName))
-                    + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained - freed;
+                    + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained - freed - filled;
                 // A power kept in a list of its own (decision #494: KeepPowerStep) is its collection's change, as a binding is its data's: no command.
                 var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or RepeatStep or ForEachStep or LetStep or FlashStep));
                 if (commands != commandSteps) dropped.Add($"{type.Name}.{hook.Name}: {commands} commands, {commandSteps} translated");

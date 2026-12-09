@@ -1416,6 +1416,9 @@ public static class HookReader
         /// <summary>The condition of the counter loop whose body is being read (its steps run only where it holds); null outside one.</summary>
         private ProgramCondition? _loopCondition;
 
+        /// <summary>Whether the steps being read are in a counter loop's body (for i &lt; n), its rounds a RepeatStep's (Call of the Void's array filled round by round).</summary>
+        private bool _inCounterLoop;
+
         /// <summary>OrbModel's own values (its abstract decimal properties: PassiveVal, EvokeVal), read from the base class.</summary>
         private IReadOnlySet<string> OrbValueProperties()
         {
@@ -2942,10 +2945,12 @@ public static class HookReader
                     if (inclusive) times = new HookMath(HookOperation.Add, times, new HookConstant(1m));
                     // Its body's steps run only where the loop's own condition holds (Loop's player == base.Owner.Player around its passives: decision #587).
                     var outer = _loopCondition;
+                    var outerCounted = _inCounterLoop;
                     _loopCondition = step.Condition;
+                    _inCounterLoop = true;
                     List<HookStep> body;
                     try { body = loop.Body.SelectMany(Step).ToList(); }
-                    finally { _loopCondition = outer; }
+                    finally { _loopCondition = outer; _inCounterLoop = outerCounted; }
                     return body.Count == 0 ? Array.Empty<HookStep>() : new[] { new RepeatStep(times, body) { When = Condition(step.Condition) } };
                 }
                 // A card in the owner's hand made free this turn (Mummified Hand's SetToFreeThisTurn on its pick from the hand): on the card played's
@@ -3442,6 +3447,10 @@ public static class HookReader
                 // pool its code reads (decision #686). Any other list of cards made is a gap, as before.
                 case "CardPileCmd.AddGeneratedCardsToCombat" when RollMadeInHand(command) is { } rolled:
                     return rolled;
+                // An array the code filled element by element with the first cards of rolls, each given Ethereal (Call of the Void's, decision #691): each
+                // card is made in its round, its keyword step's (KeywordOnARollFilledIntoTheHand), so no step here; only where every fill of it was read so.
+                case "CardPileCmd.AddGeneratedCardsToCombat" when IsArrayMadeIntoTheHand(command) && FillsReadAsMade():
+                    return null;
                 // Cards of a class its code names made into a creature's player's hand (CardPileCmd.AddToCombatAndPreview<T>(target, PileType.Hand,
                 // count, creator): Withering Presence's Wither into the hand of the player who played the card), each through AddGeneratedCardToCombat.
                 // The overload over a list of creatures, another pile, or a creator other than its owner or no one, is a gap.
@@ -3709,6 +3718,9 @@ public static class HookReader
                         _copyKeywords[key] = (_copyKeywords.TryGetValue(key, out var earlier) ? earlier : new List<string>()).Concat(copyKeywords).ToList();
                         return null;
                     }
+                    // Ethereal on the first card of a roll the code fills into an array it makes into its owner's hand (Call of the Void's, decision #691): that
+                    // card made, Ethereal, in its round.
+                    if (KeywordOnARollFilledIntoTheHand(command) is { } filled) return filled;
                     if (values.Count < 2 || !IsPlayCard(values[0])) throw new Gap(ReaderCapability.CardChanged, $"gap: a keyword on {(values.Count > 0 ? values[0] : "nothing")}, not the card played");
                     var keywords = KeywordsOf(values[1]);
                     if (keywords is not [var keyword]) throw new Gap(ReaderCapability.CardChanged, $"gap: the keywords {values[1]}");
@@ -6558,15 +6570,66 @@ public static class HookReader
             var creatorAt = IndexOf(types, "Player");
             if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand"
                 || !IsOwner(values[creatorAt])) return null;
-            if (Unstored(values[0]) is not QueryValue { Type: "Enumerable", Name: "FirstOrDefault", Arguments: [var rolled] }) return null;
+            return Unstored(values[0]) is QueryValue { Name: "FirstOrDefault" } ? FirstOfRoll(values[0], add.Condition) : null;
+        }
+
+        /// <summary>
+        /// The first card of a card factory's roll for its owner (First or FirstOrDefault of CardFactory.GetDistinctForCombat or GetForCombat of a count of at
+        /// least one), whose pool MadePools reads, as one card made up to its pool (decision #688): its type the one every part of its pool keeps. Null for any other.
+        /// </summary>
+        private MakeRandomInHandStep? FirstOfRoll(ProgramValue card, ProgramCondition? condition)
+        {
+            if (Unstored(card) is not QueryValue { Type: "Enumerable", Name: "FirstOrDefault" or "First", Arguments: [var rolled] }) return null;
             if (Unstored(rolled) is not QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat", Arguments: [var player, _, ConstantValue count, _] }
                 || Convert.ToInt64(count.Value, System.Globalization.CultureInfo.InvariantCulture) < 1
                 // The hook's player, tested to be its owner on every way to the make, or around the loop it's in (Creative AI's early return before its loop).
-                || !IsOwner(Unstored(player)) && !(IsHookPlayer(player) && (TestsHookPlayerIsOwnerOnEveryWay(add.Condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition)))) return null;
-            if (_body == null || Procs.Programs.MadePools.Read(values[0], _body) is not { } shape) return null;
+                || !IsOwner(Unstored(player)) && !(IsHookPlayer(player) && (TestsHookPlayerIsOwnerOnEveryWay(condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition)))) return null;
+            if (_body == null || Procs.Programs.MadePools.Read(card, _body) is not { } shape) return null;
             var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
             var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
             return RandomMake(new HookConstant(1m), type, shape) with { UpToPool = true };
+        }
+
+        /// <summary>
+        /// A keyword on the first card of a roll that its code puts into an array it then makes into its owner's hand (Call of the Void's
+        /// CardCmd.ApplyKeyword(array[i] = First(GetDistinctForCombat(player, its pool, 1, rng)), Ethereal) for each of its Amount rounds, then
+        /// AddGeneratedCardsToCombat(array, Hand, owner), decision #691): that card made, the keyword on it (Ethereal only), each in its round, as the
+        /// array's cards are each added and heard in turn. Null for any other.
+        /// </summary>
+        private MakeRandomInHandStep? KeywordOnARollFilledIntoTheHand(CommandStep keyword)
+        {
+            if (keyword.Values.Count < 2 || KeywordsOf(keyword.Values[1]) is not ["Ethereal"] || _body == null || !_inCounterLoop) return null;
+            if (!_body.All().OfType<CommandStep>().Any(IsArrayMadeIntoTheHand)) return null;
+            return FirstOfRoll(keyword.Values[0], keyword.Condition) is { } made ? made with { Ethereal = true } : null;
+        }
+
+        /// <summary>
+        /// Every keyword the hook's code puts on a card is Ethereal on the first card of a factory roll in a counter loop's body (Call of the Void's), so each
+        /// card of the array it fills is made there (KeywordOnARollFilledIntoTheHand).
+        /// </summary>
+        private bool FillsReadAsMade()
+        {
+            if (_body == null) return false;
+            var inLoops = _body.All().OfType<LoopStep>().Where(loop => loop.Items == null).SelectMany(loop => loop.Body).OfType<CommandStep>().Where(step => step.Command.FullName == "CardCmd.ApplyKeyword").ToList();
+            var every = _body.All().OfType<CommandStep>().Where(step => step.Command.FullName == "CardCmd.ApplyKeyword").ToList();
+            return inLoops.Count > 0 && inLoops.Count == every.Count
+                && inLoops.All(step => step.Values.Count >= 2 && KeywordsOf(step.Values[1]) is ["Ethereal"] && Unstored(step.Values[0]) is QueryValue { Type: "Enumerable", Name: "First" or "FirstOrDefault", Arguments: [var rolled] }
+                    && Unstored(rolled) is QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat" });
+        }
+
+        /// <summary>
+        /// CardPileCmd.AddGeneratedCardsToCombat of an array the hook's code makes empty (new CardModel[n]) and fills element by element, into its owner's hand,
+        /// made by its owner (Call of the Void's): its cards are the ones its keyword steps made (KeywordOnARollFilledIntoTheHand), each in its round.
+        /// </summary>
+        private bool IsArrayMadeIntoTheHand(CommandStep add)
+        {
+            if (add.Command.FullName != "CardPileCmd.AddGeneratedCardsToCombat") return false;
+            var types = add.Command.ParameterTypes;
+            var values = add.Values;
+            var pileAt = IndexOf(types, "PileType");
+            var creatorAt = IndexOf(types, "Player");
+            return values.Count >= 3 && pileAt >= 0 && creatorAt >= 0 && values[pileAt] is ConstantValue pile && EnumName(_type.Assembly, "PileType", pile.Value) == "Hand"
+                && IsOwner(values[creatorAt]) && values[0] is StoredValue { Value: ArrayValue { Items.Count: 0 } };
         }
 
         /// <summary>

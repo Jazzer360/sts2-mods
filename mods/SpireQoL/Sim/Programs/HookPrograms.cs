@@ -1457,6 +1457,13 @@ public sealed record MakeRandomInHandStep(HookValue Count, SimCardType Type) : H
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool FreeThisTurn { get; init; }
+
+    /// <summary>
+    /// Each card is given Ethereal before it's made (Call of the Void's CardCmd.ApplyKeyword(card, Ethereal) on each roll's first card, decision #691): it joins
+    /// the hand Ethereal (it exhausts as its owner's turn ends) and is heard as an Ethereal card.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Ethereal { get; init; }
 }
 /// <summary>
 /// CardPileCmd.AddGeneratedCardToCombat(CombatState.CreateCard&lt;Card&gt;(player), PileType.Draw, creator, CardPilePosition.Random): a card of a class

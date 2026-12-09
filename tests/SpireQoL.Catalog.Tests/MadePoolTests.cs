@@ -155,7 +155,7 @@ public class MadePoolTests
         [nameof(MegaCrit.Sts2.Core.Models.Powers.NightmarePower)] = "a copy of the card its play picked (its data's selectedCard().CreateClone()): its class is that card's",
         [nameof(MegaCrit.Sts2.Core.Models.Relics.FuneraryMask)] = "a Soul (CombatState.CreateCard(ModelDb.Card<Soul>(), owner)): its class named through a value, not a type argument",
         ["MythicFormPower"] = "beta only: a roll of TarotCards.All (Rng.NextItem over a static list, then CreateCard(model, player)), no card pool: not read yet (TRACKER)",
-        [nameof(MegaCrit.Sts2.Core.Models.Powers.CallOfTheVoidPower)] = "a roll of your character's pool filtered by rarity, into an array the code fills element by element (array[i] = First(GetDistinctForCombat(...))): not read yet (TRACKER)",
+        [nameof(MegaCrit.Sts2.Core.Models.Powers.CallOfTheVoidPower)] = "an array the code fills element by element (array[i] = First(GetDistinctForCombat(...))), which this scan's make doesn't follow: the hook reader reads each element's roll, with its pool, where it's given Ethereal (decision #691: CallOfTheVoidsRollIsReadFromItsCode)",
     };
 
     [Theory]
@@ -274,6 +274,40 @@ public class MadePoolTests
         HookNot not => new[] { value }.Concat(Parts(not.Inner)),
         _ => new[] { value },
     };
+
+    [Theory]
+    [InlineData("beta")]
+    [InlineData("main")]
+    public void CallOfTheVoidsRollIsReadFromItsCode(string branch)
+    {
+        // Decision #691: Call of the Void's BeforeHandDraw lists its owner's character's cards but Basic and Ancient, and where the list holds one fills an array of
+        // its Amount with the first card of a roll of one of them each round, given Ethereal, then makes the array into its owner's hand: read on both branches as
+        // its Amount rounds of one Ethereal card made up to its pool, behind a test that the pool holds a card. Its rarity filter is read (every rarity but those).
+        var spec = Assert.Single(BranchCode.Of(branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath).Specs(), spec => spec.Name == nameof(MegaCrit.Sts2.Core.Models.Powers.CallOfTheVoidPower));
+        var hook = Assert.Single(spec.Hooks, hook => hook.Hook == HookName.BeforeHandDraw);
+        var repeat = Assert.Single(hook.Steps.OfType<RepeatStep>());
+        Assert.Equal(HookFact.Amount, Assert.IsType<HookFactValue>(repeat.Times).Fact);
+        Assert.Contains(Parts(repeat.When), value => value is HookPoolHolds);
+        var made = Assert.IsType<MakeRandomInHandStep>(Assert.Single(repeat.Steps));
+        Assert.True(made.UpToPool);
+        Assert.True(made.Ethereal);
+        Assert.Equal(1m, Assert.IsType<HookConstant>(made.Count).Value);
+        Assert.StartsWith("YourCharacter rarity ", made.Pool, StringComparison.Ordinal);
+        Assert.DoesNotContain("Basic", made.Pool, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ancient", made.Pool, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CallOfTheVoidsPoolKeepsACardInEveryRun()
+    {
+        // Decision #691: in the installed game, Call of the Void's pool (any character's cards but Basic and Ancient) keeps cards in every run: each round makes its card.
+        GameModels.EnsureLoaded();
+        var read = Assert.IsType<ReadModel>(SimModels.Get(nameof(MegaCrit.Sts2.Core.Models.Powers.CallOfTheVoidPower)));
+        var made = Assert.IsType<MakeRandomInHandStep>(Assert.Single(read.Spec.Hooks.SelectMany(hook => hook.Steps).OfType<RepeatStep>().Single().Steps));
+        var pool = Assert.IsType<SimCardPool>(made.Cards?.Value);
+        Assert.InRange(pool.Least, 1, pool.Cards.Count);
+        Assert.DoesNotContain(pool.Cards, card => ModelDb.AllCards.First(each => each.GetType().Name == card.Name).Rarity is MegaCrit.Sts2.Core.Entities.Cards.CardRarity.Basic or MegaCrit.Sts2.Core.Entities.Cards.CardRarity.Ancient);
+    }
 
     [Fact]
     public void CrossbowsPoolKeepsAnAttackInEveryRun()

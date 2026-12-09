@@ -757,7 +757,7 @@ public sealed class ReadModel : SimModel
             case MakeRandomInHandStep random:
             {
                 var count = Compile(random.Count);
-                var card = new SimCard("", random.Type) { RandomClass = true };
+                var card = new SimCard("", random.Type) { RandomClass = true, Ethereal = random.Ethereal };
                 var pool = random.Cards;
                 return args =>
                 {
@@ -3097,7 +3097,9 @@ public sealed class ReadModel : SimModel
             case MakeRandomInHandStep random:
             {
                 var count = Compile(random.Count);
-                var card = new SimCard("", random.Type) { RandomClass = true };
+                // Given Ethereal before it's made (Call of the Void's, decision #691): it joins the hand Ethereal and is heard as one.
+                var madeEthereal = random.Ethereal;
+                var card = new SimCard("", random.Type) { RandomClass = true, Ethereal = madeEthereal };
                 var pool = random.Cards;
                 // A roll that can give fewer cards than its count (decision #688: a first of it tested for null; #689: a roll of distinct cards) makes its
                 // count only where its pool is sure to hold that many; elsewhere how many it makes isn't known.
@@ -3119,7 +3121,7 @@ public sealed class ReadModel : SimModel
                     for (var i = 0; i < made; i++)
                         states = SimEngine.Then(states, branch =>
                         {
-                            SimEngine.AddToHand(branch, owner, count: 1, ethereal: false);
+                            SimEngine.AddToHand(branch, owner, count: 1, ethereal: madeEthereal);
                             return SimEngine.ProcCardEvent(branch, CardEvent.Generated, count: 1, owner, onEach: tally, card: card, pool: pool?.Value);
                         });
                     return states;

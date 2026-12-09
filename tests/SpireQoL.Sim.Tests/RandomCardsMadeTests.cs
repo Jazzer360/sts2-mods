@@ -234,6 +234,40 @@ public class PoolHoldsTests
         Assert.NotNull(TurnStarted(new SimCardPool(Attacks.Cards)).Unmodelled);
         Assert.NotNull(TurnStarted(pool: null).Unmodelled);
     }
+
+    /// <summary>
+    /// Call of the Void's BeforeHandDraw as its code reads (decision #691): where its pool holds a card, Amount rounds of the first card of a roll of one, given
+    /// Ethereal, made into your hand.
+    /// </summary>
+    private static ReadModel CallOfTheVoid(SimCardPool? pool)
+    {
+        var cards = pool == null ? null : new Lazy<SimCardPool?>(pool);
+        return new ReadModel(new ModelSpec("TestCallOfTheVoidPower", ModelKind.Power, new[]
+        {
+            new HookProgram(HookName.BeforeHandDraw, new HookStep[]
+            {
+                new RepeatStep(new HookFactValue(HookFact.Amount), new HookStep[]
+                {
+                    new MakeRandomInHandStep(new HookConstant(1m), SimCardType.None) { UpToPool = true, Ethereal = true, Cards = cards },
+                }) { When = new HookPoolHolds("YourCharacter") { Cards = cards } },
+            }),
+        }));
+    }
+
+    [Fact]
+    public void EachRoundsCardGivenEtherealJoinsYourHandEthereal()
+    {
+        // Two rounds: two cards made into your hand, each Ethereal (they exhaust as your turn ends), each a card made to the log.
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 50) } };
+        state.You.HandCount = 2;
+        state.You.Powers = state.You.Powers.With(new PowerId("TestCallOfTheVoidPower"), 2);
+        var made = Assert.Single(CallOfTheVoid(Attacks).BeforeHandDraw(state, Who.You, Who.You));
+        Assert.Null(made.Unmodelled);
+        Assert.Equal(4, made.You.HandCount);
+        Assert.Equal(2, made.You.Fading);
+        // A pool that can run short: unknown.
+        Assert.NotNull(Assert.Single(CallOfTheVoid(new SimCardPool(Attacks.Cards)).BeforeHandDraw(state, Who.You, Who.You)).Unmodelled);
+    }
 }
 
 internal static class RandomCardsMadeBoards

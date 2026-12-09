@@ -23,7 +23,7 @@ power BurrowedPower: AfterBlockBroken: read | AfterRemoved: read | ShouldClearBl
 power BurstPower: AfterModifyingCardPlayCount: read | AfterSideTurnEnd: read | ModifyCardPlayCount: read
 power CacophonyPower: AfterCardDrawn: read
 power CalamityPower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
-power CallOfTheVoidPower: BeforeHandDraw: unknown where it runs: gap: a keyword on First(GetDistinctForCombat(player, ToList(Where(this.Owner.Player.Character.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), c => (c.Rarity == 1 or c.Rarity == 5) == 0)), 1, this.Owner.Player.RunState.Rng.CombatCardGeneration)), not the card played
+power CallOfTheVoidPower: BeforeHandDraw: read
 power ChainsOfBindingPower: AfterCardDrawn: gap: CardCmd.AfflictAndPreview<Bound> isn't translated | BeforeCardPlayed: gap: tests cardPlay.Card.IsDupe | BeforeSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldPlay: read
 power ChildOfTheStarsPower: AfterStarsSpent: read
 power ClarityPower: AfterSideTurnStart: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
