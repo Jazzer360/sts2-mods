@@ -431,16 +431,35 @@ public class SimPerformanceTests
     /// was asked: past the cap by a quarter, 14.9 s. The chain and the auto-played card's own branch set ask the cap as they go now (SimWork.Room):
     /// held to a cap of its own here, it stops there, a few dozen states past it at most (one branch's results), long before the chain's end.
     /// Measured: with the game's caps, stopped at 150,002 states, 1,545,502 copies, 1,478 steps, about 10 s in a Debug test run (was 190,614 held,
-    /// 2,302,029 copies, 14 to 17 s); held to 20,000 here, 20,005 states and 116,694 copies (the limit about 25% over).
+    /// 2,302,029 copies, 14 to 17 s). Decision #684: the cards it auto-played (from a pile the board hadn't built plays for: The Devil was drawn into
+    /// the hand during the play) are one unknown branch, the pile not followed after it, where each was a branch of its own that differed from the
+    /// others only in the pile: the search finishes. Measured: 2,105 steps, 401 copies, 776 states held at most (Release, 145 ms; was 5.6 s at the
+    /// memory cap); its limits about 25% over.
     /// </summary>
     [Fact]
-    public void TheFoolsAutoPlaysStopAtTheMemoryCapAsTheyGo()
+    public void TheFoolsAutoPlayOfCardsNotBuiltFinishes()
     {
         var (state, play) = CapCase("the-fool-memory-cap.json");
-        var work = new SimWork { OwnCap = 20_000 };
         var stopwatch = Stopwatch.StartNew();
+        var outcome = SimEngine.Run(state, SimScript.Of(play), new SimWork());
+        _out.WriteLine($"The Fool: {outcome.CapHit ?? "finished"}, steps {outcome.Steps}, copies {outcome.Copies}, most held {outcome.PeakHeld}, {stopwatch.Elapsed.TotalMilliseconds:0} ms");
+        Assert.False(outcome.Truncated);
+        Assert.InRange(outcome.Steps, 1, 2_650);
+        Assert.InRange(outcome.Copies, 1, 500);
+        Assert.InRange(outcome.PeakHeld, 1, 970);
+    }
+
+    /// <summary>
+    /// The memory cap asked inside a chain as it goes (decision #676), on The Devil's report's search (its auto-play's states all made inside one
+    /// branch's step): held to a cap of its own, it stops there, a few dozen states past it at most (one branch's results), long before the chain's end.
+    /// </summary>
+    [Fact]
+    public void AChainsStatesStopAtTheMemoryCapAsTheyGo()
+    {
+        var (state, play) = CapCase("the-devil-work-cap.json");
+        var work = new SimWork { OwnCap = 20_000 };
         var outcome = SimEngine.Run(state, SimScript.Of(play), work);
-        _out.WriteLine($"The Fool: {outcome.CapHit}, steps {outcome.Steps}, copies {outcome.Copies}, most held {outcome.PeakHeld}, {stopwatch.Elapsed.TotalMilliseconds:0} ms");
+        _out.WriteLine($"The Devil at a 20,000 cap: {outcome.CapHit}, steps {outcome.Steps}, copies {outcome.Copies}, most held {outcome.PeakHeld}");
         Assert.True(outcome.Truncated);
         Assert.Equal("the memory cap", outcome.CapHit);
         Assert.InRange(outcome.PeakHeld, 20_001, 20_100);

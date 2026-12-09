@@ -281,14 +281,16 @@ public static partial class SimEngine
                 Left = listed.Left - 1,
             });
             var player = branch.MutablePlayer(owner);
-            var at = player.Draw!.Discard.FindIndex(discarded => discarded.Card.Key == group.Card.Key);
+            // A pile no longer followed by card (decision #684: a card auto-played off it whose play isn't built) doesn't say where the card is.
+            var at = player.Draw?.Discard.FindIndex(discarded => discarded.Card.Key == group.Card.Key) ?? -1;
             if (at < 0)
             {
-                branch.Unmodelled ??= $"{action.Key}: a card it listed in your discard pile left it before its turn";
+                branch.Unmodelled ??= player.Draw == null ? $"{action.Key}: your piles stopped being followed by card before its turn"
+                    : $"{action.Key}: a card it listed in your discard pile left it before its turn";
                 result.Add(branch);
                 continue;
             }
-            player.Draw = player.Draw.WithoutOneDiscarded(at);
+            player.Draw = player.Draw!.WithoutOneDiscarded(at);
             result.AddRange(PlayFromPile(branch, owner, group.Card, forceExhaust: false, action.Upgraded, action.AtTarget));
         }
         return result;

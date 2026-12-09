@@ -2026,9 +2026,10 @@ public static partial class SimEngine
         for (var i = 0; i < cardEventAction.Count; i++)
         {
             // A draw from your draw pile (decision #90): a branch per card that matters, with its reactions.
-            if (cardEventAction.Event == CardEvent.Drawn && branches.States.Count > 0 && DrawsFromPile(branches.States[0], cardEventAction.Player ?? branches.States[0].CurrentPlay?.Owner ?? Who.You))
+            // A branch whose pile stopped being followed (decision #684: SimEngine.UnbuiltFromPile) counts its draw, as one with no pile read does.
+            if (cardEventAction.Event == CardEvent.Drawn && branches.States.Any(branch => DrawsFromPile(branch, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You)))
             {
-                branches.Each(branch => DrawCards(branch, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You, count: 1, cardEventAction.Indirect));
+                branches.Each(branch => OneCardEvent(branch, cardEventAction, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You));
                 continue;
             }
             branches.Do(branch => { branch.EventCard = cardEventAction.Card; branch.EventPool = cardEventAction.Pool; CountEvent(branch, cardEventAction.Event, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You, cardEventAction.Amount); });

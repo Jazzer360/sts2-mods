@@ -572,20 +572,52 @@ public static partial class SimEngine
         }
         if (pile.Top.Count > 0)
         {
+            if (!Built(pile.Top[0])) return new[] { UnbuiltFromPile(state, player) };
             state.MutablePlayer(player).Draw = pile.WithoutTop();
             return PlayFromPile(state, player, pile.Top[0], forceExhaust, upgrade);
         }
         var total = pile.RestCount;
+        // The cards whose plays the board didn't build are one branch (decision #684): what each does isn't known, so neither is the pile after it.
+        var unbuilt = 0;
+        var groups = 0;
+        foreach (var group in pile.Rest)
+        {
+            if (Built(group.Card)) groups++;
+            else unbuilt += group.Count;
+        }
+        if (unbuilt > 0) groups++;
         var result = new List<SimState>();
         var weight = state.Weight;
         for (var i = 0; i < pile.Rest.Count; i++)
         {
-            var branch = pile.Rest.Count == 1 ? state : state.Clone();
+            if (!Built(pile.Rest[i].Card)) continue;
+            var branch = groups == 1 ? state : state.Clone();
             branch.Weight = weight * pile.Rest[i].Count / total;
             branch.MutablePlayer(player).Draw = pile.WithoutOneOf(i);
             result.AddRange(PlayFromPile(branch, player, pile.Rest[i].Card, forceExhaust, upgrade));
         }
+        if (unbuilt > 0)
+        {
+            state.Weight = weight * unbuilt / total;
+            result.Add(UnbuiltFromPile(state, player));
+        }
         return result;
+
+        bool Built(SimDrawCard card) => (upgrade ? card.FromPileUpgraded : card.FromPile) != null;
+    }
+
+    /// <summary>
+    /// A card auto-played off the draw pile whose play the board didn't build (decision #684): what it does isn't known, and so isn't what's in the pile
+    /// after it (it may draw, pick or shuffle), which isn't followed from there (SimPlayer.Draw: none). Every such card is this one branch: each was a
+    /// branch of its own that differed from the others only in the card it took off the pile, and an auto-play of ten off a pile of such cards kept every
+    /// set of them apart (The Fool's report: 150,000 states and the memory cap). Cards of a later auto-play or draw from the pile are unknown or counted.
+    /// </summary>
+    private static SimState UnbuiltFromPile(SimState state, int player)
+    {
+        state.AutoPlaysUnknown = true;
+        state.Unmodelled ??= "a card auto-played from your draw pile whose play isn't built";
+        state.MutablePlayer(player).Draw = null;
+        return state;
     }
 
     /// <summary>

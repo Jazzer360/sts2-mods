@@ -272,4 +272,67 @@ public class SimAutoPlayFromDrawTests
         var outcome = SimEngine.Run(You(new() { new SimDrawGroup(Unbuilt, 1) }), Havoc());
         Assert.NotNull(Assert.Single(outcome.Branches).Unmodelled);
     }
+
+    private static readonly SimDrawCard OtherUnbuilt = new("other unbuilt");
+
+    /// <summary>
+    /// Decision #684: the cards whose plays the board didn't build are one branch, their counts' share, unknown, and the pile isn't followed by card
+    /// after it (what the card did to it isn't known): Cascade at X 3 over a Strike, two kinds not built (three cards) and a Defend. The built cards
+    /// are a branch each as before; after an unknown card nothing more is taken off the pile, so the branch doesn't split on which card that was.
+    /// </summary>
+    [Fact]
+    public void TheCardsWhosePlaysArentBuiltAreOneBranchAndThePileIsntFollowedAfterThem()
+    {
+        var state = You(new() { new SimDrawGroup(Strike, 1), new SimDrawGroup(Unbuilt, 2), new SimDrawGroup(OtherUnbuilt, 1), new SimDrawGroup(Defend, 1) });
+        var outcome = SimEngine.Run(state, Havoc(count: 1, exhaust: false));
+        Assert.Equal(3, outcome.Branches.Count);
+        var unknown = Assert.Single(outcome.Branches, branch => branch.Unmodelled != null);
+        Assert.Equal(3.0 / 5, unknown.Weight, precision: 9);
+        Assert.True(unknown.AutoPlaysUnknown);
+        Assert.Null(unknown.You.Draw);
+        Assert.Equal(50, unknown.Enemy(id: 1)!.Hp);
+        Assert.All(outcome.Branches.Where(branch => branch.Unmodelled == null), branch => Assert.Equal(1.0 / 5, branch.Weight, precision: 9));
+    }
+
+    [Fact]
+    public void AfterAnUnknownCardTheRestOfTheAutoPlayIsntTakenOffThePile()
+    {
+        // Three off a pile of unbuilt cards of three kinds: one branch, where each card taken was one of its own (every set of them apart).
+        var state = You(new() { new SimDrawGroup(Unbuilt, 2), new SimDrawGroup(OtherUnbuilt, 2), new SimDrawGroup(new SimDrawCard("third unbuilt"), 2) });
+        var outcome = SimEngine.Run(state, Havoc(count: 3, exhaust: false));
+        var branch = Assert.Single(outcome.Branches);
+        Assert.Equal("a card auto-played from your draw pile whose play isn't built", branch.Unmodelled);
+        Assert.Equal(1, branch.Weight, precision: 9);
+        Assert.Equal(0, branch.AutoPlayed);
+    }
+
+    [Fact]
+    public void AKnownTopCardWhosePlayIsntBuiltLeavesThePileUnfollowed()
+    {
+        var state = You(new() { new SimDrawGroup(Strike, 2) });
+        state.You.Draw!.Top.Add(Unbuilt);
+        var branch = Assert.Single(SimEngine.Run(state, Havoc(count: 2, exhaust: false)).Branches);
+        Assert.NotNull(branch.Unmodelled);
+        Assert.Null(branch.You.Draw);
+        Assert.Equal(50, branch.Enemy(id: 1)!.Hp); // the Strikes under it aren't played: what's under the unknown card isn't known
+    }
+
+    [Fact]
+    public void ADrawAfterwardsOnABranchWhosePileIsntFollowedIsCounted()
+    {
+        // One branch's pile followed (a Strike played), the other's not (a card not built): the play's draw after the auto-play draws from the pile
+        // on the first, and is only counted on the second, as a draw with no pile read is (the hand's count is the play's own: HandDelta), in one step.
+        var state = You(new() { new SimDrawGroup(Strike, 2), new SimDrawGroup(Unbuilt, 2) });
+        var play = Havoc(count: 1, exhaust: false);
+        play.Body.Add(new CardEventAction(CardEvent.Drawn, Count: 1));
+        var outcome = SimEngine.Run(state, play);
+        var unknown = Assert.Single(outcome.Branches, branch => branch.Unmodelled != null);
+        Assert.Null(unknown.You.Draw);
+        Assert.Equal(4, unknown.You.HandCount); // Cascade left your hand
+        // After the Strike: a branch for each card the draw could give (the other Strike, a card not built), each joining the hand, from the pile.
+        var known = outcome.Branches.Where(branch => branch.Unmodelled == null).ToList();
+        Assert.Equal(2, known.Count);
+        Assert.All(known, branch => Assert.Equal(4 + 1, branch.You.HandCount));
+        Assert.All(known, branch => Assert.Equal(2, branch.You.Draw!.Count));
+    }
 }
