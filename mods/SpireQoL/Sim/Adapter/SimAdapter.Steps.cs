@@ -2660,10 +2660,33 @@ public static partial class SimAdapter
     /// ModelDb.AllCards), kept by the types and rarities its filter keeps. Every card the make can give is among them (the unlocked cards and the factory's own
     /// filter only take some away). Null where the pool isn't read or has no card. One per pool and character, shared.
     /// </summary>
-    internal static SimCardPool? MadePoolOf(Procs.Programs.MadePools.Shape? shape, AbstractModel? model)
+    internal static SimCardPool? MadePoolOf(Procs.Programs.MadePools.Shape? shape, AbstractModel? model) =>
+        MadePoolFor(shape, model == null ? null : BoardCounts.OwnerOf(model)?.Character);
+
+    /// <summary>
+    /// A read model's pool (decision #694): resolved for each owner's character the simulation asks with (SimPlayer.Character, a character's class name),
+    /// every character's for an owner not known (a read model serves every owner). See <see cref="MadePoolOf"/>.
+    /// </summary>
+    internal static SimPoolSource PoolSourceOf(Procs.Programs.MadePools.Shape shape) =>
+        new(character => MadePoolFor(shape, character == null ? null : CharacterNamed(character)));
+
+    /// <summary>The character whose class name is <paramref name="name"/>; null where none is (every character's pool then).</summary>
+    private static CharacterModel? CharacterNamed(string name)
+    {
+        try { return ModelDb.AllCharacters.FirstOrDefault(character => character.GetType().Name == name); }
+        catch { return null; }
+    }
+
+    /// <summary>A player's character's class name (Ironclad), for SimPlayer.Character (decision #694); null where it can't be read.</summary>
+    internal static string? CharacterNameOf(Player player)
+    {
+        try { return player.Character?.GetType().Name; }
+        catch { return null; }
+    }
+
+    private static SimCardPool? MadePoolFor(Procs.Programs.MadePools.Shape? shape, CharacterModel? character)
     {
         if (shape == null) return null;
-        var character = model == null ? null : BoardCounts.OwnerOf(model)?.Character;
         var yours = shape.Parts.Any(part => part.From == Procs.Programs.MadePools.From.YourCharacter) ? character?.GetType().Name ?? "" : "";
         var whole = string.Concat(shape.Parts.Select(part => part.Whole ? "w" : "p"));
         return MadePools.GetOrAdd(shape + "|" + yours + "|" + whole, _ =>

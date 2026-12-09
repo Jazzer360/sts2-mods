@@ -856,6 +856,13 @@ public sealed class SimPlayer
 {
     public int Block;
 
+    /// <summary>
+    /// Their character's class name (Ironclad, Silent...), fixed for the fight: a read model's roll of "your character's" pool is that character's
+    /// cards (SimPoolSource.For, decision #694). Null where it wasn't read (a test's, an older report's): every character's.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Character;
+
     private void Set(PowerId power, int amount) => Powers = amount == 0 ? Powers.Without(power) : Powers.With(power, amount);
     private void SetRelic(RelicId relic, int amount) => Relics = amount == 0 ? Relics.Without(relic) : Relics.With(relic, amount);
 

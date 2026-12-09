@@ -47,3 +47,33 @@ public sealed class SimCardPool
         && (query.CardTag is not { } tag || card.Tags.Contains(tag))
         && (query.Card is not { } named || card.Name == named.Name);
 }
+
+/// <summary>
+/// The pool a read model's roll is drawn from, by its owner's character (decision #694). A read model serves every owner, so a roll of "your
+/// character's" pool (MadePools.From.YourCharacter) is every character's cards where the owner's character isn't known (<see cref="Value"/>: a superset,
+/// so what it settles stays true), and the owner's character's own cards where it is (<see cref="For"/>: SimPlayer.Character), which can settle a type,
+/// tag or fewest-cards question every character's can't (its Least is that character's). A pool with no such part is the same for every owner. Worked
+/// out the first time a simulation asks, once per character; shared and safe across threads.
+/// </summary>
+public sealed class SimPoolSource
+{
+    private readonly Func<string?, SimCardPool?> _resolve;
+    private readonly Lazy<SimCardPool?> _everyOwner;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SimCardPool?> _byCharacter = new();
+
+    /// <param name="resolve">The pool for a character by its class name (Ironclad), null for every owner's.</param>
+    public SimPoolSource(Func<string?, SimCardPool?> resolve)
+    {
+        _resolve = resolve;
+        _everyOwner = new Lazy<SimCardPool?>(() => resolve(null));
+    }
+
+    /// <summary>One pool whoever the owner is (a test's; a pool with no character's part).</summary>
+    public SimPoolSource(SimCardPool? pool) : this(_ => pool) { }
+
+    /// <summary>Every owner's pool: what the roll can give whoever owns it.</summary>
+    public SimCardPool? Value => _everyOwner.Value;
+
+    /// <summary>The pool of an owner whose character is <paramref name="character"/> (null: not known, every owner's).</summary>
+    public SimCardPool? For(string? character) => character == null ? Value : _byCharacter.GetOrAdd(character, _resolve);
+}

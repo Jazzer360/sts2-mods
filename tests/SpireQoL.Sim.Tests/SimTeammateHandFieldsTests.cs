@@ -35,6 +35,7 @@ public class SimTeammateHandFieldsTests
     private static readonly HashSet<string> Known = new()
     {
         nameof(SimPlayer.Block),
+        nameof(SimPlayer.Character),       // their character: on screen
         nameof(SimPlayer.Fields),          // what their powers and relics read from code keep (a count, a flag): theirs, not their hand's
         nameof(SimPlayer.Drawn),           // cards drawn: you watch them draw (the simulation's own count)
         nameof(SimPlayer.TakenToHand),     // cards taken from their piles into their hand in the simulation: its own count

@@ -5043,7 +5043,7 @@ public static class HookReader
         {
             if (_body == null || compare.Right is not ConstantValue { Value: 0 } || Unstored(compare.Left) is not QueryValue { Name: "Count", Of: { } list }
                 || Unstored(list) is not QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray" } || Procs.Programs.MadePools.Read(list, _body) is not { } shape) return null;
-            HookValue holds = new HookPoolHolds(shape.ToString()) { Cards = new Lazy<SimCardPool?>(() => SimAdapter.MadePoolOf(shape, model: null)) };
+            HookValue holds = new HookPoolHolds(shape.ToString()) { Cards = SimAdapter.PoolSourceOf(shape) };
             return compare.Op switch
             {
                 Comparison.Greater or Comparison.NotEqual => holds,
@@ -6663,11 +6663,11 @@ public static class HookReader
 
         /// <summary>
         /// A roll made into its owner's hand with the pool its code reads (decision #686), its cards the running game's (SimAdapter.MadePoolOf), worked out the
-        /// first time a simulation asks: the game's models are loaded by then. A character's pool is every character's here (the read model is every owner's):
-        /// it holds every card the roll can give.
+        /// first time a simulation asks: the game's models are loaded by then. A character's pool is the owner's character's where the simulation knows it
+        /// (decision #694: SimPlayer.Character), every character's elsewhere (the read model is every owner's): it holds every card the roll can give.
         /// </summary>
         private static MakeRandomInHandStep RandomMake(HookValue count, SimCardType type, Procs.Programs.MadePools.Shape? shape) =>
-            new(count, type) { Pool = shape?.ToString(), Cards = shape == null ? null : new Lazy<SimCardPool?>(() => SimAdapter.MadePoolOf(shape, model: null)) };
+            new(count, type) { Pool = shape?.ToString(), Cards = shape == null ? null : SimAdapter.PoolSourceOf(shape) };
 
         /// <summary>What a foreach of the code goes over: the fight's players (CombatState.Players), its hittable enemies; null for anything else.</summary>
         private HookItems? ItemsOf(ProgramValue items) =>

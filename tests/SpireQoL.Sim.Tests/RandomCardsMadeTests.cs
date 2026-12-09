@@ -56,7 +56,7 @@ public class RandomCardsMadeTests
     /// <summary>A power that makes two random cards of its pool into its owner's hand before its hand draw (Spectrum Shift's roll, as its code reads).</summary>
     private static ReadModel Roller(SimCardType type, SimCardPool? pool) => new(new ModelSpec("TestRollPower", ModelKind.Power, new[]
     {
-        new HookProgram(HookName.BeforeHandDraw, new HookStep[] { new MakeRandomInHandStep(new HookConstant(2m), type) { Cards = pool == null ? null : new Lazy<SimCardPool?>(pool) } }),
+        new HookProgram(HookName.BeforeHandDraw, new HookStep[] { new MakeRandomInHandStep(new HookConstant(2m), type) { Cards = pool == null ? null : new SimPoolSource(pool) } }),
     }));
 
     private static readonly HistoryQuery MadeAttacks = new(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { CardType = SimCardType.Attack };
@@ -92,6 +92,57 @@ public class RandomCardsMadeTests
         Assert.NotNull(typed.Unmodelled); // All Is Well: whether an Attack of no pool read is a Sadness isn't known to it
         Assert.Null(SimEngine.HistoryCount(typed, Who.You, MadeAttacks));
     }
+
+    /// <summary>
+    /// "Your character's" pool as a read model reads it (decision #694): every character's cards for an owner whose character isn't known (a superset: a
+    /// Status among them, and a character who keeps none of a kind in some run, so its fewest is 0), the owner's character's own where the simulation
+    /// knows it (SimPlayer.Character): only Attacks here, two in every run.
+    /// </summary>
+    private static readonly SimPoolSource YourCharacters = new(character => character == "Ironclad"
+        ? new SimCardPool(Attacks.Cards) { Least = 2 }
+        : new SimCardPool(Attacks.Cards.Append(new SimPoolCard("Slimed", SimCardType.Status, Array.Empty<SimCardTag>())).ToList()));
+
+    private static SimState RolledFor(string? character, int count)
+    {
+        var model = new ReadModel(new ModelSpec("TestRollPower", ModelKind.Power, new[]
+        {
+            new HookProgram(HookName.BeforeHandDraw, new HookStep[] { new MakeRandomInHandStep(new HookConstant(count), SimCardType.None) { UpToPool = true, Cards = YourCharacters } }),
+        }));
+        var state = Board().WithPower(PowerId.Smokestack, amount: 3);
+        state.You.Character = character;
+        state.History = new[] { MadeAttacks };
+        return Assert.Single(model.BeforeHandDraw(state, Who.You, Who.You));
+    }
+
+    [Fact]
+    public void ARollOfYourCharactersPoolIsYourCharactersWhereTheSimulationKnowsIt()
+    {
+        // The owner's character known: its pool keeps two cards in every run, all Attacks: a roll of two is made, Smokestack (a Status made) settled as not
+        // acting, two Attacks to the log.
+        var known = RolledFor(character: "Ironclad", count: 2);
+        Assert.Null(known.Unmodelled);
+        Assert.Equal(4, known.You.HandCount);
+        Assert.Equal(50, known.Enemy(id: 0)!.Hp);
+        Assert.Equal(2, SimEngine.HistoryCount(known, Who.You, MadeAttacks));
+        // Its character not known: every character's pool, whose fewest cards can't be told, so how many the roll makes isn't known.
+        Assert.NotNull(RolledFor(character: null, count: 2).Unmodelled);
+        // Another character's pool is theirs, not Ironclad's (here one whose fewest can't be told): unknown.
+        Assert.NotNull(RolledFor(character: "Silent", count: 1).Unmodelled);
+        // A roll past the owner's pool's fewest is unknown even where it's known.
+        Assert.NotNull(RolledFor(character: "Ironclad", count: 3).Unmodelled);
+    }
+
+    [Fact]
+    public void APoolSourceResolvesEachCharacterOnceAndEveryOwnersWithoutOne()
+    {
+        var asked = new List<string?>();
+        var source = new SimPoolSource(character => { lock (asked) asked.Add(character); return character == null ? Colorless : Attacks; });
+        Assert.Same(Attacks, source.For(character: "Ironclad"));
+        Assert.Same(Attacks, source.For(character: "Ironclad"));
+        Assert.Same(Colorless, source.For(character: null));
+        Assert.Same(Colorless, source.Value);
+        Assert.Equal(new string?[] { "Ironclad", null }, asked);
+    }
 }
 
 public class RollThatMayFindNoCardTests
@@ -108,7 +159,7 @@ public class RollThatMayFindNoCardTests
         {
             new RepeatStep(new HookFactValue(HookFact.Amount), new HookStep[]
             {
-                new MakeRandomInHandStep(new HookConstant(1m), SimCardType.Power) { UpToPool = true, Cards = pool == null ? null : new Lazy<SimCardPool?>(pool) },
+                new MakeRandomInHandStep(new HookConstant(1m), SimCardType.Power) { UpToPool = true, Cards = pool == null ? null : new SimPoolSource(pool) },
             }),
         }),
     }));
@@ -155,7 +206,7 @@ public class RollThatMayFindNoCardTests
     {
         new HookProgram(HookName.BeforeHandDraw, new HookStep[]
         {
-            new MakeRandomInHandStep(new HookFactValue(HookFact.Amount), SimCardType.Power) { UpToPool = true, Cards = pool == null ? null : new Lazy<SimCardPool?>(pool) },
+            new MakeRandomInHandStep(new HookFactValue(HookFact.Amount), SimCardType.Power) { UpToPool = true, Cards = pool == null ? null : new SimPoolSource(pool) },
         }),
     }));
 
@@ -198,7 +249,7 @@ public class PoolHoldsTests
     /// </summary>
     private static ReadModel Crossbow(SimCardPool? pool)
     {
-        var cards = pool == null ? null : new Lazy<SimCardPool?>(pool);
+        var cards = pool == null ? null : new SimPoolSource(pool);
         return new ReadModel(new ModelSpec("TestCrossbowPower", ModelKind.Power, new[]
         {
             new HookProgram(HookName.AfterSideTurnStart, new HookStep[]
@@ -241,7 +292,7 @@ public class PoolHoldsTests
     /// </summary>
     private static ReadModel CallOfTheVoid(SimCardPool? pool)
     {
-        var cards = pool == null ? null : new Lazy<SimCardPool?>(pool);
+        var cards = pool == null ? null : new SimPoolSource(pool);
         return new ReadModel(new ModelSpec("TestCallOfTheVoidPower", ModelKind.Power, new[]
         {
             new HookProgram(HookName.BeforeHandDraw, new HookStep[]
@@ -276,7 +327,7 @@ public class PoolHoldsTests
         // each round up to the list. A list that keeps cards in every run: each round's card made, not Ethereal; one that may hold none: unknown.
         static ReadModel MythicForm(SimCardPool pool)
         {
-            var cards = new Lazy<SimCardPool?>(pool);
+            var cards = new SimPoolSource(pool);
             return new ReadModel(new ModelSpec("TestMythicFormPower", ModelKind.Power, new[]
             {
                 new HookProgram(HookName.BeforeHandDraw, new HookStep[]

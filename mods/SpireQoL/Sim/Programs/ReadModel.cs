@@ -761,7 +761,7 @@ public sealed class ReadModel : SimModel
                 var pool = random.Cards;
                 return args =>
                 {
-                    SimEngine.MadeAsTheFightEnds(args.State, creator: args.Owner, owner: args.Owner, count: Math.Max(0, (int)count(in args)), card, pool?.Value);
+                    SimEngine.MadeAsTheFightEnds(args.State, creator: args.Owner, owner: args.Owner, count: Math.Max(0, (int)count(in args)), card, OwnersPool(pool, in args));
                     return One(args.State);
                 };
             }
@@ -3109,7 +3109,9 @@ public sealed class ReadModel : SimModel
                 {
                     var made = (int)count(in args);
                     if (made <= 0) return One(args.State);
-                    if (upToPool && (pool?.Value is not { } rolled || rolled.Least < made))
+                    // Its owner's character's pool where the simulation knows it (decision #694), every character's elsewhere.
+                    var owners = OwnersPool(pool, in args);
+                    if (upToPool && (owners is not { } rolled || rolled.Least < made))
                     {
                         args.State.Unmodelled ??= runsShort;
                         return One(args.State);
@@ -3122,7 +3124,7 @@ public sealed class ReadModel : SimModel
                         states = SimEngine.Then(states, branch =>
                         {
                             SimEngine.AddToHand(branch, owner, count: 1, ethereal: madeEthereal);
-                            return SimEngine.ProcCardEvent(branch, CardEvent.Generated, count: 1, owner, onEach: tally, card: card, pool: pool?.Value);
+                            return SimEngine.ProcCardEvent(branch, CardEvent.Generated, count: 1, owner, onEach: tally, card: card, pool: owners);
                         });
                     return states;
                 };
@@ -3633,7 +3635,7 @@ public sealed class ReadModel : SimModel
                 var why = $"{Name} tests that its pool holds a card: how many cards its pool keeps in every run isn't read";
                 return (in HookArgs args) =>
                 {
-                    if (cards?.Value is not { Least: >= 1 }) args.State.Unmodelled ??= why;
+                    if (OwnersPool(cards, in args) is not { Least: >= 1 }) args.State.Unmodelled ??= why;
                     return 1m;
                 };
             }
@@ -4589,6 +4591,12 @@ public sealed class ReadModel : SimModel
     private static bool UnreadMadeCard(in HookArgs args) =>
         args.Event == CardEvent.Generated && !IsCostHook(args.Hook) && !IsPlayHook(args.Hook) && args.Hook is not (HookName.BeforeAttack or HookName.AfterAttack)
         && args.State.EventCard is null or { RandomClass: true };
+
+    /// <summary>
+    /// A roll's pool for the hook's owner (decision #694): their character's where the simulation knows it (SimPlayer.Character), every owner's where it
+    /// doesn't (an enemy's, a test's, an older report's); null where the pool isn't read.
+    /// </summary>
+    private static SimCardPool? OwnersPool(SimPoolSource? pool, in HookArgs args) => pool?.For(args.State.Player(args.Owner)?.Character);
 
     /// <summary>
     /// What a card made whose class isn't read answers to <paramref name="question"/> (decision #685): what every card of its pool answers, as the ledger

@@ -329,6 +329,29 @@ public class MadePoolTests
     }
 
     [Fact]
+    public void AReadModelsRollOfYourCharactersPoolIsTheOwnersCharacters()
+    {
+        // Decision #694: a read model serves every owner, so its roll of "your character's" pool is every character's where the owner isn't known, and the
+        // owner's character's own where the simulation knows it (SimPlayer.Character). In the installed game, Crossbow's Attacks for each character: only that
+        // character's cards, its fewest in any run its own (at least every character's fewest); a character's name the game doesn't have: every character's.
+        GameModels.EnsureLoaded();
+        var crossbow = Assert.IsType<ReadModel>(SimModels.Get(nameof(MegaCrit.Sts2.Core.Models.Relics.Crossbow)));
+        var source = Assert.IsType<SimPoolSource>(Assert.Single(crossbow.Spec.Hooks.SelectMany(hook => hook.Steps).OfType<MakeRandomInHandStep>()).Cards);
+        var everyOwner = Assert.IsType<SimCardPool>(source.Value);
+        foreach (var character in ModelDb.AllCharacters)
+        {
+            var name = character.GetType().Name;
+            var owners = Assert.IsType<SimCardPool>(source.For(name));
+            var own = character.CardPool.AllCards.Select(card => card.GetType().Name).ToHashSet();
+            Assert.All(owners.Cards, card => Assert.Contains(card.Name, own));
+            Assert.All(owners.Cards, card => Assert.Equal(SimCardType.Attack, card.Type));
+            Assert.True(owners.Cards.Count < everyOwner.Cards.Count, $"{name}: its Attacks are every character's");
+            Assert.InRange(owners.Least, Math.Max(1, everyOwner.Least), owners.Cards.Count);
+        }
+        Assert.Same(everyOwner, source.For(character: "NoSuchCharacter"));
+    }
+
+    [Fact]
     public void CrossbowsPoolKeepsAnAttackInEveryRun()
     {
         // Decision #690: in the installed game, Crossbow's pool (any character's Attacks, the read model being every owner's) keeps an Attack in every run, so

@@ -1089,9 +1089,12 @@ public sealed record HookUnknown(string Why) : HookValue;
 /// </summary>
 public sealed record HookPoolHolds(string? Pool) : HookValue
 {
-    /// <summary>The pool's cards in the running game (SimAdapter.MadePoolOf, as a roll's: MakeRandomInHandStep.Cards); null where they aren't read.</summary>
+    /// <summary>
+    /// The pool's cards in the running game (SimAdapter.MadePoolOf, as a roll's: MakeRandomInHandStep.Cards), the owner's character's where it's known
+    /// (decision #694); null where they aren't read.
+    /// </summary>
     [JsonIgnore]
-    public Lazy<SimCardPool?>? Cards { get; init; }
+    public SimPoolSource? Cards { get; init; }
 }
 
 /// <summary>CreatureCmd.Heal of the owner: its amount, up to its max HP (no modifiers: the game's heal has none).</summary>
@@ -1435,11 +1438,12 @@ public sealed record MakeRandomInHandStep(HookValue Count, SimCardType Type) : H
     public string? Pool { get; init; }
 
     /// <summary>
-    /// That pool's cards in the running game (decision #686: SimAdapter.MadePoolOf, a character's pool read as every character's, the read model being
-    /// every owner's), which a hook asking the card made and the fight's log ask; null where they aren't read (not written to the simulator tests' JSON).
+    /// That pool's cards in the running game (decision #686: SimAdapter.MadePoolOf), which a hook asking the card made and the fight's log ask: a
+    /// character's pool is the owner's character's where the simulation knows it (SimPlayer.Character, decision #694), every character's elsewhere, the
+    /// read model being every owner's; null where they aren't read (not written to the simulator tests' JSON).
     /// </summary>
     [JsonIgnore]
-    public Lazy<SimCardPool?>? Cards { get; init; }
+    public SimPoolSource? Cards { get; init; }
 
     /// <summary>
     /// The roll may give fewer cards than its count, as many as its pool holds (decision #688): a first of a roll tested for null before it's made (Creative

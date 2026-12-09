@@ -1387,6 +1387,7 @@ public static partial class SimAdapter
         var creature = me.Creature;
         var pcs = me.PlayerCombatState!;
         var hand = Sts2State.Hand(me);
+        player.Character = CharacterNameOf(me);
         player.Block = creature.Block;
         // every power and relic with the numbers its model keeps, and the turn's card plays (docs/SIMULATOR.md).
         player.Powers = SimReaders.Powers(creature, idOf);

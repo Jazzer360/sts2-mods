@@ -37,6 +37,7 @@ public class SimKeyCoverageTests
         ["SimEnemy._retired"] = "the test switch's mark of an enemy a state put a copy in place of (SimState.MutableEnemy, the Debug build only): never a branch's",
 #endif
         // Decision #313: only a potion's use changes it, on every branch at once as the use starts (RemoveBeforeUse), so no two branches differ in it.
+        ["SimPlayer.Character"] = "the same in every branch: the player's character is read from the board and fixed for the fight (decision #694)",
         ["SimPlayer.PotionSlots"] = "the same in every branch: the belt's slots are read from the board and nothing in a fight changes them",
         ["SimState.FollowsEnemyHp"] = "the same in every branch of a run: a projection sets it on its start and clears it on every branch at once (decision #571)",
         ["SimState.KeepsAutoPlaysApart"] = "the same in every branch of a run: a held projection sets it on its start and clears it on every branch it keeps at once (decision #588)",
