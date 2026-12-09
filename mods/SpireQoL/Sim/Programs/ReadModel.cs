@@ -3612,6 +3612,22 @@ public sealed class ReadModel : SimModel
                     return 1m;
                 };
             }
+            // A card's type tested (card.Type == CardType.Status): of a card made whose class isn't read, what every card of its pool answers (decision #685).
+            case HookMath { Operation: HookOperation.Equal or HookOperation.NotEqual, Left: HookFactValue { Fact: HookFact.CardType }, Right: HookConstant typed } typeTest:
+            {
+                var isType = TypeQuestion((SimCardType)(int)typed.Value);
+                var equal = typeTest.Operation == HookOperation.Equal;
+                var tested = (int)typed.Value;
+                return (in HookArgs args) =>
+                {
+                    if (UnreadMadeCard(in args))
+                    {
+                        var passes = MadeCardPasses(args.State, isType, MadeTypeUnread);
+                        return (passes != 0m) == equal ? 1m : 0m;
+                    }
+                    return ((int)CardTypeOf(in args) == tested) == equal ? 1m : 0m;
+                };
+            }
             case HookMath math:
                 return CompileMath(math.Operation, Compile(math.Left), Compile(math.Right));
             case HookWays ways when GuardChain(ways) is var (guards, guarded, rest) && guards.Length > 0:
@@ -3962,14 +3978,19 @@ public sealed class ReadModel : SimModel
                     : args.Play is { } play ? SimEngine.AfflictionOf(args.State, play.Owner, play.Card) : null) == affliction ? 1m : 0m;
             }
             case HookFact.CardIs:
-                // The card played (a play hook's: cardPlay.Card is Soul), or the event's card; a card made at random has a class only its roll knows.
+            {
+                // The card played (a play hook's: cardPlay.Card is Soul), or the event's card; a card made at random has a class only its roll knows, so
+                // a card made whose class isn't read asks the pool it's drawn from, as the ledger does (decision #685: no colorless card is a Sadness).
+                var isClass = ClassQuestion(named!);
                 return (in HookArgs args) =>
                 {
+                    if (UnreadMadeCard(in args)) return MadeCardPasses(args.State, isClass, $"{Name} tests the class of a card made at random");
                     var card = IsPlayHook(args.Hook) ? args.Play?.Card : args.State.EventCard;
                     if (card is { RandomClass: true }) args.State.Unmodelled ??= $"{Name} tests the class of a card made at random";
                     if (card is { Picked: true }) args.State.Unmodelled ??= PickedClassUnread;
                     return card?.Name == named ? 1m : 0m;
                 };
+            }
             case HookFact.SourceCardIs:
                 return (in HookArgs args) => (args.Damage?.Card ?? args.Block?.Card)?.Name == named ? 1m : 0m;
             case HookFact.SourceCardTag:
@@ -4528,12 +4549,50 @@ public sealed class ReadModel : SimModel
         return args.Event switch
         {
             CardEvent.Drawn => args.State.DrawnCard is { Status: true } ? SimCardType.Status : args.State.DrawnCard?.Type ?? args.State.EventCard?.Type ?? SimCardType.None,
-            CardEvent.Generated => args.State.EventCard?.Type ?? SimCardType.None,
+            CardEvent.Generated => UnreadMadeCard(in args) ? MadeType(args.State) : args.State.EventCard?.Type ?? SimCardType.None,
             // A card exhausted or discarded the event doesn't name (decision #445): never the card played's (True Grit's random exhaust isn't True Grit).
             CardEvent.Exhausted or CardEvent.Discarded when args.State.EventCard == null => TakenTypeNotRead(args.State),
             _ => args.State.EventCard is { Picked: true, Type: SimCardType.None } ? PickedTypeNotRead(args.State) : args.State.EventCard?.Type ?? args.Play?.Card.Type ?? SimCardType.None,
         };
     }
+
+    /// <summary>
+    /// Whether the hook's card is a card made whose class isn't read (decision #685): a created-card hook's card (Hook.AfterCardGeneratedForCombat) that
+    /// the code that made it doesn't name, a roll's, a pick's or a copy's of a card your pick took (SimState.EventCard null, its pool, where read,
+    /// SimState.EventPool), or a read model's roll known by its type alone (SimCard.RandomClass: Calamity's Attacks).
+    /// </summary>
+    private static bool UnreadMadeCard(in HookArgs args) =>
+        args.Event == CardEvent.Generated && !IsCostHook(args.Hook) && !IsPlayHook(args.Hook) && args.Hook is not (HookName.BeforeAttack or HookName.AfterAttack)
+        && args.State.EventCard is null or { RandomClass: true };
+
+    /// <summary>
+    /// What a card made whose class isn't read answers to <paramref name="question"/> (decision #685): what every card of its pool answers, as the ledger
+    /// asks it (SimCardPool.Passes); where they differ, or no pool is read, unknown (<paramref name="why"/>), and no as before. A read model's roll with no
+    /// pool read answers a type question by its type.
+    /// </summary>
+    private static decimal MadeCardPasses(SimState state, HistoryQuery question, string why)
+    {
+        if (state.EventPool?.Passes(question) is { } settled) return settled ? 1m : 0m;
+        if (state.EventPool == null && state.EventCard is { RandomClass: true } rolled && question.Card == null && question.CardType != SimCardType.None)
+            return rolled.Type == question.CardType ? 1m : 0m;
+        state.Unmodelled ??= why;
+        return 0m;
+    }
+
+    /// <summary>The type of a card made whose class isn't read: the one every card of its pool has (a read model's roll: its type), else unknown.</summary>
+    private static SimCardType MadeType(SimState state)
+    {
+        if (state.EventPool is { Cards: [var first, ..] } pool && pool.Cards.All(card => card.Type == first.Type)) return first.Type;
+        if (state.EventPool == null && state.EventCard is { RandomClass: true } rolled) return rolled.Type;
+        state.Unmodelled ??= MadeTypeUnread;
+        return SimCardType.None;
+    }
+
+    /// <summary>A question of a card made by its class (card is Sadness), as the ledger asks a pool (decision #685).</summary>
+    private static HistoryQuery ClassQuestion(string cardClass) => new(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { Card = new CardId(cardClass) };
+
+    /// <summary>A question of a card made by its type (card.Type == CardType.Status), as the ledger asks a pool (decision #685).</summary>
+    private static HistoryQuery TypeQuestion(SimCardType type) => new(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { CardType = type };
 
     /// <summary>A card exhausted or discarded whose card isn't known (decision #445): a listener testing its type is unknown.</summary>
     private static SimCardType TakenTypeNotRead(SimState state)
@@ -4552,6 +4611,7 @@ public sealed class ReadModel : SimModel
     internal const string PickedTypeUnread = "a listener tests the type of a card known by what the simulation follows of it, and its type isn't read";
     internal const string TakenTypeUnread = "a listener tests the type of a card exhausted or discarded, and which card it is isn't known";
     internal const string PickedClassUnread = "a listener tests which card you picked, and only what the simulation follows of it is known";
-    internal const string PickedEtherealUnread = "a listener tests whether a card you picked is Ethereal, and that isn't read";
+    internal const string MadeTypeUnread = "a listener tests the type of a card made at random, and the cards it can be differ in type or aren't read";
+    internal const string PickedEtherealUnread ="a listener tests whether a card you picked is Ethereal, and that isn't read";
     internal const string AmountOnTurnStartUnread = "a power's amount as its turn started, read outside the players' next turn's start";
 }

@@ -45,14 +45,40 @@ public class MadeCardEventTests
         Assert.Equal(3, after.PlayEvents[CardEvent.Generated]);
     }
 
+    private static readonly SimCardPool Colorless = new(new[] { new SimPoolCard("Finesse", SimCardType.Skill, Array.Empty<SimCardTag>()), new SimPoolCard("Panache", SimCardType.Power, Array.Empty<SimCardTag>()) });
+    private static readonly SimCardPool Statuses = new(new[] { new SimPoolCard(CardId.Dazed.Name, SimCardType.Status, Array.Empty<SimCardTag>()), new SimPoolCard(CardId.Sadness.Name, SimCardType.Status, Array.Empty<SimCardTag>()) });
+    private static readonly SimCardPool OnlySadness = new(new[] { new SimPoolCard(CardId.Sadness.Name, SimCardType.Status, Array.Empty<SimCardTag>()) });
+    private static readonly SimCardPool DazedAndSkills = new(Statuses.Cards.Take(1).Concat(Colorless.Cards).ToList());
+
+    private static SimState MadeFrom(SimCardPool? pool) =>
+        Assert.Single(ScriptBuilder.After(Power(Power(State(), PowerId.AllIsWell, amount: 4), PowerId.Smokestack, amount: 3),
+            Play(Card("Status maker", SimCardType.Status), target: Who.None, plays: 1, new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, Pool = pool })));
+
     [Fact]
-    public void AMadeCardOfAClassTheCodeDoesntNameIsNoneOfThem()
+    public void AMadeCardOfAClassTheCodeDoesntNameIsWhatEveryCardOfItsPoolIs()
     {
-        // A card made by a roll (no class read): not the played card, so neither a Sadness nor a Status, whatever was played.
-        var state = Power(Power(State(), PowerId.AllIsWell, amount: 4), PowerId.Smokestack, amount: 3);
-        var after = Assert.Single(ScriptBuilder.After(state, Play(Card("Status maker", SimCardType.Status), target: Who.None, plays: 1,
-            new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true })));
-        Assert.Equal(0, after.You.Block);
-        Assert.Equal(100, after.Enemy(id: 0)!.Hp);
+        // Decision #685: a card made by a roll (no class read) is never the played card. Its pool settles what every card of it answers: a colorless roll is
+        // neither a Sadness (All Is Well) nor a Status (Smokestack), whatever was played; a roll of Statuses is a Status, a Sadness only where every card is one.
+        var colorless = MadeFrom(Colorless);
+        Assert.Null(colorless.Unmodelled);
+        Assert.Equal(0, colorless.You.Block);
+        Assert.Equal(100, colorless.Enemy(id: 0)!.Hp);
+        var statuses = MadeFrom(Statuses);
+        Assert.Equal(97, statuses.Enemy(id: 0)!.Hp);
+        Assert.NotNull(statuses.Unmodelled); // Dazed or Sadness: All Is Well's question isn't settled
+        var sadness = MadeFrom(OnlySadness);
+        Assert.Null(sadness.Unmodelled);
+        Assert.Equal(4, sadness.You.Block);
+        Assert.Equal(97, sadness.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void AMadeCardWhosePoolDiffersOrIsntReadIsUnknown()
+    {
+        // A pool of a Dazed and Skills can't say whether Smokestack hits (All Is Well: no Sadness there, settled); no pool read can't say either (it was
+        // silently "not a Status").
+        var mixed = MadeFrom(DazedAndSkills);
+        Assert.Equal(ReadModel.MadeTypeUnread, mixed.Unmodelled);
+        Assert.NotNull(MadeFrom(pool: null).Unmodelled);
     }
 }

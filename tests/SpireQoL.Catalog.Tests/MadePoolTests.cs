@@ -84,6 +84,42 @@ public class MadePoolTests
         Assert.Null(quasar.Passes(SadnessMade with { Card = null, CardType = SimCardType.Attack }));
     }
 
+    [Theory]
+    [InlineData(nameof(MegaCrit.Sts2.Core.Models.Powers.SmokestackPower))]
+    [InlineData(nameof(MegaCrit.Sts2.Core.Models.Powers.TrashToTreasurePower))]
+    [InlineData(nameof(MegaCrit.Sts2.Core.Models.Powers.AllIsWellPower))]
+    [InlineData(nameof(MegaCrit.Sts2.Core.Models.Relics.Fertilizer))]
+    public void TheGamesCreatedCardHooksAskARolledCardsPool(string listener)
+    {
+        // Decision #685: the game's created-card hooks that test the card made (card.Type == CardType.Status: Smokestack, Trash to Treasure; card is Sadness:
+        // All Is Well, Fertilizer), read from the installed game's code, hear a card rolled from a pool as every card of the pool answers: Quasar's colorless
+        // pick and Infernal Blade's Attacks hold no Status and no Sadness, so none acts and nothing is unknown; with no pool read, the hook's answer is unknown.
+        GameModels.EnsureLoaded();
+        var model = Assert.IsType<ReadModel>(SimModels.Get(listener));
+        SimState Heard(SimCardPool? pool)
+        {
+            var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 60 } } };
+            if (listener == nameof(MegaCrit.Sts2.Core.Models.Relics.Fertilizer)) state.You.Relics = state.You.Relics.With(RelicId.Fertilizer, 1);
+            else state.You.Powers = state.You.Powers.With(listener switch
+            {
+                nameof(MegaCrit.Sts2.Core.Models.Powers.SmokestackPower) => PowerId.Smokestack,
+                nameof(MegaCrit.Sts2.Core.Models.Powers.TrashToTreasurePower) => PowerId.TrashToTreasure,
+                _ => PowerId.AllIsWell,
+            }, 3);
+            state.EventPool = pool;
+            return Assert.Single(model.AfterCardEvent(state, Who.You, CardEvent.Generated, Who.You));
+        }
+        foreach (var card in new CardModel[] { ModelDb.Card<Quasar>(), ModelDb.Card<InfernalBlade>() })
+        {
+            var heard = Heard(SimAdapter.MadePoolOf(Assert.Single(MadeCards.Of(card.GetType()), make => make.Card == null).Pool, card));
+            Assert.Null(heard.Unmodelled);
+            Assert.Equal(60, heard.Enemies[0].Hp);
+            Assert.Equal(0, heard.You.Block);
+            Assert.Empty(heard.You.Orbs);
+        }
+        Assert.NotNull(Heard(pool: null).Unmodelled);
+    }
+
     [Fact]
     public void EveryRolledCardButACopyOfAnyCardSettlesAnguishsSadness()
     {
