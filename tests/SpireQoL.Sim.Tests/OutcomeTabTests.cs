@@ -66,6 +66,7 @@ public class OutcomeTabTests
     private static SimState GivenRedSkull(int hp)
     {
         var state = You(hp, RelicId.RedSkull);
+        state.Enemies.Add(ScriptBuilder.Enemy(id: 0, hp: 50)); // a fight going on: with no enemy it's ending, and PowerCmd.Apply takes nothing back (IsEnding)
         state.You.MaxHp = 41;
         state.Vars[$"{Who.You}:{RelicId.RedSkull.Name}:HpThreshold"] = 50;
         state.Vars[$"{Who.You}:{RelicId.RedSkull.Name}:StrengthPower"] = 3;

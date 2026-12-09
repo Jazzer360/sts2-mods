@@ -72,6 +72,19 @@ public class PossessTests
     }
 
     [Fact]
+    public void ItsDeathAsTheFightEndsGivesNothingBack()
+    {
+        // The owner's Fool run (2026-12-08: Repeat Shot+ killed The Lost, the last enemy, predicted Strength 1 after the play, the game left -1):
+        // PowerCmd.Apply returns at its start once CombatManager.IsEnding, and the fight is ending as the last enemy dies, before its AfterDeath runs.
+        var state = Fight(stolenStrength: -2, stolenDexterity: -1);
+        state.Enemies.RemoveAt(1);
+        var after = Assert.Single(After(state, Play(Card("Hit"), target: 0, plays: 1, Hit(target: 0))));
+        Assert.False(after.Enemy(id: 0)!.Alive);
+        Assert.Equal(-2, after.You.Powers[PowerId.Strength]);
+        Assert.Equal(-1, after.You.Powers[PowerId.Dexterity]);
+    }
+
+    [Fact]
     public void AnotherEnemysDeathGivesNothingBack()
     {
         var after = Assert.Single(After(Fight(stolenStrength: -2), Play(Card("Hit"), target: 1, plays: 1, Hit(target: 1))));

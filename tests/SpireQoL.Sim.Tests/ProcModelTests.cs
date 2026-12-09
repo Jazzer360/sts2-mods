@@ -183,8 +183,8 @@ public class ProcModelTests
     public void BlossomShotGivesStretchForTheDamageItDealt()
     {
         // BlossomShot.OnPlay: PowerCmd.Apply<StretchPower>(the sum of TotalDamage + OverkillDamage) after the attack: 6 into 2 block and
-        // 3 HP is 6 (blocked, unblocked and overkill).
-        var state = new SimState { Enemies = { Enemy(id: 1, hp: 3, block: 2) } };
+        // 3 HP is 6 (blocked, unblocked and overkill). Another enemy lives: with the fight ending, PowerCmd.Apply would give nothing (IsEnding).
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 3, block: 2), Enemy(id: 2, hp: 20) } };
         var after = After(state, Play(Card("BlossomShot"), target: 1, plays: 1, Attack(baseDamage: 6) with { StretchFromDamage = true })).Single();
         Assert.Equal(6, after.You.Powers[PowerId.Stretch]);
     }

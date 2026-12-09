@@ -47,6 +47,11 @@ public class InstancedPowerTests
         // Each Monologue played applies a copy whose Strength the card sets (Monologue.OnPlay); each copy gives its own on every card
         // its owner plays (MonologuePower.BeforeCardPlayed binds it, AfterCardPlayed applies it).
         var gameFight = new GameFight();
+        // An enemy in the fight: with none, it's ending, and PowerCmd.Apply gives nothing (IsEnding).
+        var enemy = gameFight.Combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(enemy);
+        enemy.SetMaxHpInternal(100);
+        enemy.SetCurrentHpInternal(100);
         gameFight.Me.PlayerCombatState!.Energy = 3;
         foreach (var copy in new[] { Power<MonologuePower>(gameFight.Me.Creature, amount: 1), Power<MonologuePower>(gameFight.Me.Creature, amount: 1) })
             copy.DynamicVars.Strength.BaseValue = 1;

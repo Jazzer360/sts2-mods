@@ -53,8 +53,9 @@ public class StepActionTests
         var hasStretch = new CountCondition(SimCounted.OwnerPower, SimCompare.Greater, Than: 0) { Power = PowerId.Stretch };
         var choKi = Play(Card("ChoKi", SimCardType.Skill), target: Who.None, plays: 1,
             new WhenAction(hasStretch, new SimAction[] { new ApplyPowerAction(PowerId.Stretch, Amount: 0) { To = ApplyPowerAction.Where.You, CopiesOwn = true } }));
-        Assert.Equal(0, Assert.Single(After(new SimState(), choKi)).You.Powers[PowerId.Stretch]);
-        var state = new SimState();
+        // An enemy in the fight: with none, it's ending, and PowerCmd.Apply gives nothing (IsEnding).
+        Assert.Equal(0, Assert.Single(After(new SimState { Enemies = { Enemy(id: 0, hp: 50) } }, choKi)).You.Powers[PowerId.Stretch]);
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 50) } };
         state.You.Powers = state.You.Powers.With(PowerId.Stretch, amount: 3);
         Assert.Equal(6, Assert.Single(After(state, choKi)).You.Powers[PowerId.Stretch]);
     }

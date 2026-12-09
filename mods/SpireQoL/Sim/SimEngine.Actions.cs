@@ -1685,7 +1685,9 @@ public static partial class SimEngine
     internal static bool ApplyPower(SimState state, int applier, int target, PowerId power, int amount, bool debuff, out int landed, int cardSource, PowerId? temporary = null)
     {
         landed = 0;
-        if (amount == 0) return false;
+        // PowerCmd.Apply returns at its start once the fight is ending (CombatManager.IsEnding, both overloads): a death's hook applying a power as the last
+        // enemy dies applies nothing (Possess Strength giving back what it took, as The Lost dies the last: the owner's Fool run, 2026-12-08).
+        if (amount == 0 || FightEnding(state)) return false;
         // Creature.CanReceivePowers: every listener's ShouldAllowHitting of the target (Die For You and Wuppy's Loyalty, read from their code: a
         // dead creature receives none, as a pet killed by the hit Monarch's Gaze is told of).
         if (!CanReceivePowers(state, target)) return false;
