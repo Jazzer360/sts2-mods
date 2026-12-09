@@ -412,4 +412,57 @@ public class SimPerformanceTests
 
     /// <summary>The most states any fight above holds at once: measured, plus about 25%; far under SimWork.MinCapped.</summary>
     private const int MaxHeldInAnyFight = 22_000; // 17,640 (2026-11-19)
+
+    // ------------------------------------------------------------------ the caps hold (decision #676)
+
+    /// <summary>A search a cap stopped in a dev review (Cases/Caps): the report's start state and the card's play as the board built it.</summary>
+    private static (SimState State, SimPlay Play) CapCase(string file)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Cases", "Caps", file)));
+        var state = SimState.FromJson(doc.RootElement.GetProperty("state").GetRawText());
+        var play = System.Text.Json.JsonSerializer.Deserialize<SimPlay>(doc.RootElement.GetProperty("play").GetRawText(), SimJson.Options)!;
+        play.AutoPlay = false; // played from your hand
+        return (state, play);
+    }
+
+    /// <summary>
+    /// The Fool's report (2026-12-08, 20261209-041043-eaebcb): its second auto-play played a card that auto-plays ten cards off the draw pile (The
+    /// Devil's script), a chain inside one branch's step that made 190,614 states and 2.3 million copies before the step was over and the memory cap
+    /// was asked: past the cap by a quarter, 14.9 s. The chain and the auto-played card's own branch set ask the cap as they go now (SimWork.Room):
+    /// held to a cap of its own here, it stops there, a few dozen states past it at most (one branch's results), long before the chain's end.
+    /// Measured: with the game's caps, stopped at 150,002 states, 1,545,502 copies, 1,478 steps, about 10 s in a Debug test run (was 190,614 held,
+    /// 2,302,029 copies, 14 to 17 s); held to 20,000 here, 20,005 states and 116,694 copies (the limit about 25% over).
+    /// </summary>
+    [Fact]
+    public void TheFoolsAutoPlaysStopAtTheMemoryCapAsTheyGo()
+    {
+        var (state, play) = CapCase("the-fool-memory-cap.json");
+        var work = new SimWork { OwnCap = 20_000 };
+        var stopwatch = Stopwatch.StartNew();
+        var outcome = SimEngine.Run(state, SimScript.Of(play), work);
+        _out.WriteLine($"The Fool: {outcome.CapHit}, steps {outcome.Steps}, copies {outcome.Copies}, most held {outcome.PeakHeld}, {stopwatch.Elapsed.TotalMilliseconds:0} ms");
+        Assert.True(outcome.Truncated);
+        Assert.Equal("the memory cap", outcome.CapHit);
+        Assert.InRange(outcome.PeakHeld, 20_001, 20_100);
+        Assert.True(outcome.Copies <= 150_000, $"{outcome.Copies} copies before it stopped");
+    }
+
+    /// <summary>
+    /// The Devil's report (2026-12-08, 20261209-041325-c005b2): ten cards auto-played off an unordered draw pile, each order a card's play inside
+    /// another's, two states held by the search's own steps and three steps a copy: 9,020,660 steps and 117.5 s before the copies' cap (3,000,000)
+    /// stopped it. Steps count toward the work cap now (SimWork.StepCap): it stops at its cap's step. Measured: with the game's caps, stopped at
+    /// 1,000,001 steps, 337,873 copies, about 16 s in a Debug test run beside The Fool's (about 11 s alone); held to 20,000 steps here.
+    /// </summary>
+    [Fact]
+    public void TheDevilsAutoPlaysStopAtTheWorkCapsSteps()
+    {
+        var (state, play) = CapCase("the-devil-work-cap.json");
+        var work = new SimWork { StepCap = 20_000 };
+        var stopwatch = Stopwatch.StartNew();
+        var outcome = SimEngine.Run(state, SimScript.Of(play), work);
+        _out.WriteLine($"The Devil: {outcome.CapHit}, steps {outcome.Steps}, copies {outcome.Copies}, most held {outcome.PeakHeld}, {stopwatch.Elapsed.TotalMilliseconds:0} ms");
+        Assert.True(outcome.Truncated);
+        Assert.Equal("the work cap", outcome.CapHit);
+        Assert.Equal(20_001, outcome.Steps);
+    }
 }

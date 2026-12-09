@@ -16,6 +16,8 @@
   <ItemGroup>
     <None Include="Cases/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Cases/*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Start states and plays of searches a cap stopped (decision #676): not replays, so apart from ReplayTests' cases. -->
+    <None Include="Cases/Caps/*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The powers and relics modelled from their code, as the installed game's code reads them (the catalog tests write it: decision #195). -->
     <None Include="ReadModels/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

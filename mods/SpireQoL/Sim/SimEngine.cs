@@ -912,10 +912,28 @@ public static partial class SimEngine
         var next = new List<SimState>();
         var seen = new BranchMerge();
         if (states is IReadOnlyList<SimState> list)
-            for (var i = 0; i < list.Count; i++) MergeAll(next, ref seen, f(list[i]));
+            for (var i = 0; i < list.Count; i++)
+            {
+                MergeAll(next, ref seen, f(list[i]));
+                AskRoom(next, list.Count - i - 1);
+            }
         else
-            foreach (var state in states) MergeAll(next, ref seen, f(state));
+            foreach (var state in states)
+            {
+                MergeAll(next, ref seen, f(state));
+                AskRoom(next, left: 0);
+            }
         return next;
+    }
+
+    /// <summary>
+    /// A chain inside one step that has made many branches asks the memory cap as it goes (decision #676: SimWork.Room), with the ones it has still to
+    /// step: past it the search stops, its step's branch kept as far as it got (BranchSet.Each), as at the work cap.
+    /// </summary>
+    private static void AskRoom(List<SimState> next, int left)
+    {
+        if (next.Count + left < SimWork.RoomAskedFrom || next[0].Work is not { } work) return;
+        if (!work.Room(next.Count + left)) throw new SimCapped();
     }
 
     /// <summary>One branch's results merged, as Then merges them: Then on that one branch, with no closure.</summary>
@@ -1069,7 +1087,16 @@ public static partial class SimEngine
 
         private void Count()
         {
-            if (Work is { } work) { work.StartStep(); work.Steps++; work.Stepped += States.Count; }
+            if (Work is not { } work) return;
+            work.StartStep();
+            work.Steps++;
+            work.Stepped += States.Count;
+            // The work cap's steps (decision #676), nested steps too: the step isn't taken, and the search stops where it is (as at the copies' cap).
+            if (work.Steps > work.StepCap)
+            {
+                work.CapHit ??= "the work cap";
+                throw new SimCapped();
+            }
         }
 
         /// <summary>
@@ -1131,6 +1158,10 @@ public static partial class SimEngine
                         Merge(next, seen, state);
                     }
                     if (work != null && !work.Hold(next.Count + States.Count + Aside)) throw Stop(next, i + 1);
+                    // Inside another set's step (an auto-play's own play): what it makes is asked of the memory cap as it goes (decision #676); past it the
+                    // outer set keeps its branch as far as it got and stops, as at the work cap.
+                    if (_nested && next.Count + States.Count >= SimWork.RoomAskedFrom && Work is { } outer && !outer.Room(next.Count + States.Count + Aside))
+                        throw new SimCapped();
                 }
             }
             finally

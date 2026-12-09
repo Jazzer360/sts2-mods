@@ -2919,6 +2919,16 @@ internal sealed class SimWork
     public const long MaxCopies = 3_000_000;
     /// <summary>This search's work cap (MaxCopies; tests set their own).</summary>
     public long CopyCap = MaxCopies;
+    /// <summary>
+    /// Steps one search may take (decision #676), the work cap's other half: a search can run on and on with few copies, each step a card's play
+    /// inside another's (The Devil auto-playing ten cards off an unordered draw pile, every order of them a play after a play: about three steps a
+    /// copy, nine million steps and two minutes before the copies' cap stopped it, in the 2026-12-08 dev review). About 10 s of one core at that
+    /// rate; past it the search stops where it is, as at the copies' cap. The heaviest fights in the tests take under a hundred, The Fool's report's
+    /// play about 1,500.
+    /// </summary>
+    public const int MaxSteps = 1_000_000;
+    /// <summary>This search's step cap (MaxSteps; tests set their own).</summary>
+    public int StepCap = MaxSteps;
     /// <summary>Which cap stopped the search ("the memory cap", "the work cap"), or null.</summary>
     public string? CapHit;
     private static long _heldEverywhere;
@@ -2975,6 +2985,24 @@ internal sealed class SimWork
         if (!ok) CapHit ??= "the memory cap";
         return ok;
     }
+
+    /// <summary>
+    /// The memory cap asked part-way through a step (decision #676): false (the search stops) when <paramref name="more"/> states made inside the step
+    /// so far (a chain's results, a nested branch set's: an auto-played card's play), beside what the search held at its last count (Hold), would be
+    /// past the cap. Only the branch set of the search's own step counts what it holds (Hold); a step that branched inside one branch (The Fool's
+    /// auto-plays, one of them auto-playing ten cards off the draw pile: 190,614 states made inside one branch's step) was seen only once it was over.
+    /// </summary>
+    public bool Room(int more)
+    {
+        var states = _held + more;
+        PeakHeld = Math.Max(PeakHeld, (int)Math.Min(int.MaxValue, states));
+        var ok = OwnCap is { } own ? states <= own : HeldEverywhere + more <= MaxHeldStates || states < MinCapped;
+        if (!ok) CapHit ??= "the memory cap";
+        return ok;
+    }
+
+    /// <summary>The states a step makes inside one branch before the memory cap is asked part-way (Room): fewer cost nothing to hold, and most steps make one.</summary>
+    public const int RoomAskedFrom = 256;
 
     /// <summary>The search is over: what it held is free for the others.</summary>
     public void Release()

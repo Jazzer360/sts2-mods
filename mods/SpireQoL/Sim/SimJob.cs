@@ -200,7 +200,7 @@ public sealed class SimJob
             if (capHit is { } cap)
             {
                 Caps.AddOrUpdate(cap, 1, (_, index) => index + 1);
-                var line = $"[sim] cap: searching {_label} hit {cap} ({SimWork.MaxHeldStates:N0} states held by every search together, {SimWork.MaxCopies:N0} copies each): " +
+                var line = $"[sim] cap: searching {_label} hit {cap} ({SimWork.MaxHeldStates:N0} states held by every search together, {SimWork.MaxCopies:N0} copies and {SimWork.MaxSteps:N0} steps each): " +
                            $"stopped after {steps} steps, {copies} copies, holding at most {peakHeld} states, after {clock.Elapsed.TotalMilliseconds:F1} ms";
                 Pending.Enqueue((line, null));
                 CapsHit.Enqueue(new CapHit(_label, cap, line, StartState));
