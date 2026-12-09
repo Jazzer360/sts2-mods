@@ -142,6 +142,38 @@ public sealed class ReadModel : SimModel
         || Spec.Steps().Any(step => step is ForEachStep { Over: HookItems.AttackHits or HookItems.HitResults });
     private bool? _readsAttackHits;
 
+    /// <summary>
+    /// Its damage and block terms' code (decision #679) reads only constants, its own numbers and fields, and facts a set of plays in any order keeps
+    /// (<see cref="KeptFacts"/>): no count of the fight's log, no list, no HP or block. Its own fields can't change during such plays, as none of its
+    /// other hooks that run then may be overridden (SimEngine.ListenersBlindToOrder). Worked out once, on whichever thread asks first (the same answer).
+    /// </summary>
+    public override bool TermsReadOnlyWhatPlaysKeep => _termsReadOnlyWhatPlaysKeep ??= Spec.Unread == null
+        && (Spec with { Hooks = Spec.Hooks.Where(program => SimEngine.TermHooks.Contains(SimHookOf(program.Hook))).ToList(), Commands = null, Payouts = null, OrbValues = null })
+            .Values().All(value => value switch
+            {
+                HookConstant or HookVar or HookField or HookLocal or HookMath or HookNot or HookTest or HookWays => true,
+                HookFactValue fact => KeptFacts.Contains(fact.Fact),
+                _ => false,
+            });
+    private bool? _termsReadOnlyWhatPlaysKeep;
+
+    /// <summary>
+    /// The facts no play of a set in any order changes (decision #679): the power amounts on the creatures and who they are (no such play applies a
+    /// power, and a kill sends the set back to every order), the damage's or block's own card, props, dealer and target, the turn and the fight.
+    /// </summary>
+    internal static readonly IReadOnlySet<HookFact> KeptFacts = new HashSet<HookFact>
+    {
+        HookFact.Amount, HookFact.PlayIsOwners, HookFact.CardType, HookFact.CardEthereal, HookFact.CardDupe, HookFact.CardUpgradable, HookFact.CardAffliction,
+        HookFact.CardTag, HookFact.CardEnergy, HookFact.CardIs, HookFact.OwnersTurn, HookFact.ApplierIsOwner, HookFact.PowerIs, HookFact.PowerIsThis,
+        HookFact.PowerAmount, HookFact.PowerIsDebuff, HookFact.PowerOnEnemy, HookFact.DealerIsOwner, HookFact.DealerIsOwnersPet, HookFact.TargetIsOwner,
+        HookFact.PoweredAttack, HookFact.PoweredBlock, HookFact.CardOrMonsterMove, HookFact.FromCard, HookFact.CardIsOwners, HookFact.TurnNumber,
+        HookFact.RoundNumber, HookFact.HasApplier, HookFact.ApplierIsPlayer, HookFact.CreatureThere, HookFact.CreatureIsPlayer, HookFact.CreatureIsMonster, HookFact.CreatureHasPower,
+        HookFact.CreatureHasRelic, HookFact.CreaturePowerAmount, HookFact.SameCreature, HookFact.SameSide, HookFact.CreatureOnPlayersSide,
+        HookFact.SourceCardIs, HookFact.SourceCardTag, HookFact.PropsHave, HookFact.CreatureId, HookFact.CreatureIsPet, HookFact.PlayerCount,
+        HookFact.EncounterScaling, HookFact.CardGainsBlock, HookFact.CardEnchanted, HookFact.EnchantmentGainsBlock, HookFact.CreatureMonsterIs,
+        HookFact.CardCostsX, HookFact.CardStarCostX, HookFact.CardUpgraded, HookFact.SourceCardVar,
+    };
+
     /// <summary>The state its damage terms read (its Modify hooks' returns' fields: Slow's SlowAmount): a play that changes it acts on that play.</summary>
     private readonly HashSet<string> _termFields;
 

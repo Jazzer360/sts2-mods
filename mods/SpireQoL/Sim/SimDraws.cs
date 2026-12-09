@@ -407,28 +407,20 @@ public sealed class SimDrawPile
     private sealed record KeptKey(long Digest, int Top, int Rest, int Discard);
 
     /// <summary>
-    /// The pile's own key: its known top in order, the rest by profile in order, the discard pile's profiles in any order, and its followed copies' order
-    /// (decision #550).
+    /// The pile's own key: its known top in order, the rest's and the discard pile's profiles in any order (the rest's order is hidden: a list of its
+    /// profiles in another order is the same pile, decision #679), and its followed copies' order (decision #550).
     /// </summary>
     private long Digest()
     {
         var key = new BranchKey();
         key.Add(Top.Count);
         foreach (var drawn in Top) key.Add(drawn.Key.GetHashCode());
-        foreach (var group in Rest) { key.Add(group.Card.Key.GetHashCode()); key.Add(group.Count); }
+        key.Add(RestCount);
+        key.Add(InAnyOrder(Rest));
         var discarded = 0;
-        var profiles = 0L;
-        foreach (var group in Discard)
-        {
-            discarded += group.Count;
-            // Each group mixed on its own and summed: the sum is the same in any order.
-            var one = new BranchKey();
-            one.Add(group.Card.Key.GetHashCode());
-            one.Add(group.Count);
-            unchecked { profiles += one.Value; }
-        }
+        foreach (var group in Discard) discarded += group.Count;
         key.Add(discarded);
-        key.Add(profiles);
+        key.Add(InAnyOrder(Discard));
         // The followed copies' order there (decision #550), where the pile holds any: which comes back first in a pass over them depends on it.
         if (DiscardOrder != null || Discard.Exists(group => group.Card.Listens != null))
         {
@@ -440,5 +432,19 @@ public sealed class SimDrawPile
             }
         }
         return key.Value;
+    }
+
+    /// <summary>Profiles and their counts mixed into one number the same in any order: each group mixed on its own, and summed.</summary>
+    private static long InAnyOrder(List<SimDrawGroup> groups)
+    {
+        var profiles = 0L;
+        foreach (var group in groups)
+        {
+            var one = new BranchKey();
+            one.Add(group.Card.Key.GetHashCode());
+            one.Add(group.Count);
+            unchecked { profiles += one.Value; }
+        }
+        return profiles;
     }
 }

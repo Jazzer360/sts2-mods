@@ -219,5 +219,7 @@ public static class HandModelled
         "SimEngine.HasPower", "SimEngine.FieldsOf", "SimEngine.SetField", "SimEngine.SetFields", "SimEngine.TurnOf", "SimEngine.TallyFor", "SimEngine.HistoryUnknownWhy", "SimEngine.CountOf", "SimEngine.MostOf", "SimEngine.RunWhen",
         "SimEngine.RunAsk", "SimEngine.Prepend", "SimEngine.Holds", "SimEngine.HoldsNow", "SimEngine.Compares", "SimEngine.IsConditionFilter", "SimEngine.HandFilters", "SimEngine.Flattened", "SimEngine.ConditionParts",
         "SimEngine.InterchangeableInHpOrder", "SimEngine.KeepingSpawnOrders", "SimEngine.GivenToHand", "SimEngine.HpRollRead",
+        "SimEngine.AutoPlayInAnyOrder", "SimEngine.PlaysInAnyOrder", "SimEngine.PlainScript", "SimEngine.PlainAction", "SimEngine.ListenersBlindToOrder", "SimEngine.Attacks", "SimEngine.Killed",
+        "SimEngine.TakeInAnyOrder", "SimEngine.PlayCopies", "SimEngine.ComesBefore",
     };
 }

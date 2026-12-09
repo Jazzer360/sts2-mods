@@ -516,6 +516,13 @@ public abstract class SimModel
     /// <summary>It acts inside damage (SimEngine.Damage): without such a model, damage takes the plain path.</summary>
     public bool ListensToDamage { get; }
 
+    /// <summary>
+    /// Its damage and block terms read only what a set of plays in any order keeps as it was (decision #679, SimEngine.ListenersBlindToOrder): the
+    /// powers on the creatures, the damage's or block's own card, props, dealer and target, its own fields and numbers, never a count of the turn's
+    /// plays, a creature's HP or block, or the play's place. False for a hand-written model (none has a term); a read model's from its terms' code.
+    /// </summary>
+    public virtual bool TermsReadOnlyWhatPlaysKeep => false;
+
     // ---- pipelines (pure: read the state, change nothing)
 
     public virtual decimal ModifyDamageAdditive(SimState state, int owner, DamageCtx damage) => 0m;

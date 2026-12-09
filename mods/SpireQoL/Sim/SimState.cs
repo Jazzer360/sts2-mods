@@ -2931,6 +2931,11 @@ internal sealed class SimWork
     public int StepCap = MaxSteps;
     /// <summary>Which cap stopped the search ("the memory cap", "the work cap"), or null.</summary>
     public string? CapHit;
+    /// <summary>
+    /// Follow every order of an auto-play off a pile, even where the plays commute (decision #679: SimEngine.AutoPlayInAnyOrder): the other side of the
+    /// tests that hold the one branch per set of cards to every order's outcome. Never set in the game.
+    /// </summary>
+    public bool EveryOrder;
     private static long _heldEverywhere;
 
     /// <summary>The states every search holds now (the cap's count).</summary>

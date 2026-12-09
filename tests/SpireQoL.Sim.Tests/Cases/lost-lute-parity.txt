@@ -130,7 +130,7 @@
 129  then Your Wah and Cho Attack: | w 1 e0 297 block 0 draw 4 discard 1 auto 0; 
 130 Your Wah Attack then Your plain Attack: | w 1 e0 282 e1 300 block 0 draw 0 discard 4 auto 2; 
 131  then Your Ki Attack played twice: | w 1 e0 294 block 0 draw 0 discard 2 auto 0; 
-132 Your plain Attack then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 0.5 e0 285 e1 300 block 0 draw 3 discard 5 auto 1; w 0.5 e0 285 e1 300 block 0 draw 3 discard 5 auto 1; 
+132 Your plain Attack then Your Ki Attack played twice: proc:LostLutePower plain amount 0; | w 1 e0 285 e1 300 block 0 draw 3 discard 5 auto 1; 
 133 Your plain Attack then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 291 block 0 draw 2 discard 3 auto 1;  ?a card auto-played from your draw pile whose play isn't built
 134 Your plain Skill then Your Cho Skill: proc:LostLutePower plain amount 0; | w 1 e0 300 e1 300 block 7 draw 0 discard 4 auto 2; 
 135  then Teammate's Wah Attack: proc:LostLutePower plain amount 0; | w 1 e0 297 block 0 draw 0 discard 2 auto 0;  ?a card auto-played from a draw pile the simulator doesn't read

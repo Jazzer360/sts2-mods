@@ -541,8 +541,9 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> AutoPlayFromDraw(SimState state, int player, int count, bool forceExhaust, bool upgrade = false)
     {
-        IEnumerable<SimState> states = new[] { state };
-        for (var i = 0; i < count; i++) states = Then(states, branch => AutoPlayTop(branch, player, forceExhaust, upgrade));
+        // The pile's cards whose plays commute: one branch per set of cards (decision #679), the rest of the count from there as below.
+        IEnumerable<SimState> states = AutoPlayInAnyOrder(ref state, player, count, forceExhaust, upgrade, out var taken) ?? (IEnumerable<SimState>)new[] { state };
+        for (var i = taken; i < count; i++) states = Then(states, branch => AutoPlayTop(branch, player, forceExhaust, upgrade));
         return states;
     }
 
