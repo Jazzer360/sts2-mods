@@ -70,19 +70,43 @@ public static partial class SimEngine
     };
 
     /// <summary>
-    /// No listener on the board can tell the order of a set of plays that <see cref="PlaysInAnyOrder"/> lets through: none overrides a hook such a play
-    /// runs (<see cref="HooksInAPlay"/>), and each damage or block term it overrides reads only what the plays keep.
+    /// No listener on the board can tell the order of a set of at most <paramref name="cards"/> of the <paramref name="candidates"/>' plays, which
+    /// <see cref="PlaysInAnyOrder"/> lets through: one that overrides no hook such a play runs (<see cref="HooksInAPlay"/>) and whose damage and block
+    /// terms read only what the plays keep can't; any other only where it's a read model whose footprint on those plays says so (decision #681:
+    /// <see cref="PlayFootprint.BlindToOrder"/>: counters, effects that commute run at a counter's threshold, steps that never run in the set).
     /// </summary>
-    internal static bool ListenersBlindToOrder(SimState state)
+    internal static bool ListenersBlindToOrder(SimState state, IReadOnlyList<PlayFootprint.Candidate> candidates, int cards)
     {
-        foreach (var (model, _) in Listeners(state))
+        var enemiesHaveBlock = state.Enemies.Any(enemy => enemy.Alive && enemy.Block > 0);
+        foreach (var (model, owner) in Listeners(state))
         {
-            foreach (var hook in HooksInAPlay)
-                if (model.Overrides(hook)) return false;
-            foreach (var hook in TermHooks)
-                if (model.Overrides(hook) && !model.TermsReadOnlyWhatPlaysKeep) return false;
+            if (!ActsInAPlay(model)) continue;
+            if (model is not ReadModel read || !PlayFootprint.BlindToOrder(read, state, owner, candidates, cards, enemiesHaveBlock)) return false;
         }
         return true;
+    }
+
+    /// <summary>It overrides a hook a play runs, or a damage or block term reading what the plays may change.</summary>
+    private static bool ActsInAPlay(SimModel model)
+    {
+        foreach (var hook in HooksInAPlay)
+            if (model.Overrides(hook)) return true;
+        foreach (var hook in TermHooks)
+            if (model.Overrides(hook) && !model.TermsReadOnlyWhatPlaysKeep) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The pile's profiles a set of <paramref name="cards"/> cards may hold, each with a play of its card (its owner the auto-play's player) and the most
+    /// copies of it the set can hold; a profile with no play (unplayable) is played by no one.
+    /// </summary>
+    internal static List<PlayFootprint.Candidate> CandidatesOf(IEnumerable<SimDrawGroup> groups, int player, int cards, bool upgrade)
+    {
+        var candidates = new List<PlayFootprint.Candidate>();
+        foreach (var group in groups)
+            if ((upgrade ? group.Card.FromPileUpgraded : group.Card.FromPile) is { Plays: [{ Card: { } card }, ..] })
+                candidates.Add(new PlayFootprint.Candidate(card with { Owner = player }, Math.Min(group.Count, cards)));
+        return candidates;
     }
 
     /// <summary>
@@ -139,11 +163,11 @@ public static partial class SimEngine
         if (simPlayer.PilesUpgraded && pile.Rest.Any(group => group.Card.Upgradable)) return null;
         foreach (var group in pile.Rest)
             if (!PlaysInAnyOrder(group.Card, forceExhaust, upgrade)) return null;
-        if (!ListenersBlindToOrder(state)) return null;
         // A hit an enemy's block takes whole isn't one that got through (SimEnemy.UnblockedInstances, what waking rules count): which hits those are
         // depends on the order. With no block on any enemy every hit that deals damage gets through, in any order.
         if (state.Enemies.Any(enemy => enemy.Alive && enemy.Block > 0) && pile.Rest.Any(group => Attacks(group.Card, upgrade))) return null;
         var cards = Math.Min(count, pile.RestCount);
+        if (!ListenersBlindToOrder(state, CandidatesOf(pile.Rest, player, cards, upgrade), cards)) return null;
         // A kill changes which enemies the later plays can hit: followed in every order again, from the board as it was (a copy kept for it).
         var before = state.Clone();
         var groups = pile.Rest.ToList();

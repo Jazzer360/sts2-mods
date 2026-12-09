@@ -19,7 +19,7 @@ internal static class Program
     private const string Usage = """
         tools/SimProfile: profiles the simulator's Release build (run it with -c Release).
           --repeat N         best of N runs for each timing (default 5)
-          --only PARTS       a comma-separated list of: scenarios, golden, copy, reports (default: all but reports)
+          --only PARTS       a comma-separated list of: scenarios, golden, copy, caps, reports (default: all but caps and reports)
           --reports [DIR]    also your dev reports' start states (default DIR: %USERPROFILE%\SpireQoL-dev\reports)
           --scenario NAME    of the performance scenarios, only those whose name holds NAME (to trace one board's allocations)
           --forecasts-only   of your dev reports, only their forecasts, no key or copy timed (to trace the forecasts' allocations)
@@ -68,6 +68,7 @@ internal static class Program
         if (parts.Contains("scenarios")) Scenarios(repeat, scenario);
         if (parts.Contains("golden")) Golden(repeat);
         if (parts.Contains("copy")) CopyByPart();
+        if (parts.Contains("caps")) Caps();
         if (parts.Contains("reports"))
         {
             if (reports == null || !Directory.Exists(reports))
@@ -199,6 +200,27 @@ internal static class Program
         var list = BytesOf(() => new List<SimEnemy>(state.Enemies.Count));
         Console.WriteLine($"  {"the enemy list",-28} {1,2} x {list,5} B = {list,6} B");
         if (state.Log) Console.WriteLine("  the end-of-turn logs (Log on): four lists more");
+    }
+
+    /// <summary>
+    /// The searches a cap stopped in a dev review (the simulator tests' Cases/Caps: a report's start state and the card's play), once each with the
+    /// game's caps: whether it finished or which cap stopped it, its steps, copies, most states held and time. Each takes seconds: run once, not best of.
+    /// </summary>
+    private static void Caps()
+    {
+        Console.WriteLine();
+        Console.WriteLine("Capped searches (Cases/Caps), with the game's caps, one run each:");
+        Console.WriteLine($"  {"case",-28} {"ended",-16} {"steps",9} {"copies",9} {"held",8} {"branches",8} {"ms",8}");
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "Cases", "Caps"), "*.json").Order(StringComparer.Ordinal))
+        {
+            var file = Path.GetFileName(path);
+            var (state, play) = SimPerformanceTests.CapCase(file);
+            var stopwatch = Stopwatch.StartNew();
+            var outcome = SimEngine.Run(state, SimScript.Of(play), new SimWork());
+            stopwatch.Stop();
+            Console.WriteLine($"  {Path.GetFileNameWithoutExtension(file),-28} {(outcome.Truncated ? outcome.CapHit : "finished"),-16} {outcome.Steps,9} {outcome.Copies,9} {outcome.PeakHeld,8} "
+                + $"{outcome.Branches.Count,8} {Number(stopwatch.Elapsed.TotalMilliseconds, "0"),8}");
+        }
     }
 
     /// <summary>The bytes <paramref name="make"/> allocates on this thread (its result kept until then).</summary>

@@ -184,7 +184,7 @@ public class AnyOrderAutoPlayTests
         var state = Board(new() { new SimDrawGroup(Attack("five", damage: 5, hits: 1, ids), 1), new SimDrawGroup(Attack("eight", damage: 8, hits: 1, ids), 1) }, new[] { (1, 100, 0) });
         state.You.Relics = state.You.Relics.With(RelicId.PenNib, amount: 8);
         SimEngine.SetField(state, Who.You, RelicId.PenNib.Name + ".AttacksPlayed", 8);
-        Assert.False(SimEngine.ListenersBlindToOrder(state));
+        Assert.False(BlindToOrder(state, cards: 2));
         var (anyOrder, everyOrder) = BothWays(state, count: 2);
         SameOutcome(anyOrder, everyOrder, "Pen Nib");
         Assert.Equal(0.5, anyOrder.Chance(branch => branch.Enemy(id: 1)!.Hp == 100 - 5 - 16).Low, precision: 9);
@@ -230,7 +230,98 @@ public class AnyOrderAutoPlayTests
         {
             var state = Board(new(), new[] { (1, 50, 0) });
             state.You.Powers = state.You.Powers.With(power, amount: 2);
-            Assert.True(SimEngine.ListenersBlindToOrder(state), power.ToString());
+            Assert.True(BlindToOrder(state, cards: 2), power.ToString());
         }
+    }
+
+    /// <summary>The board's listeners can't tell the order of a set of <paramref name="cards"/> of its draw pile's cards (decision #681).</summary>
+    private static bool BlindToOrder(SimState state, int cards) =>
+        SimEngine.ListenersBlindToOrder(state, SimEngine.CandidatesOf(state.You.Draw!.Rest, Who.You, cards, upgrade: false), cards);
+
+    // ------------------------------------------------------------------ each listener's footprint on the plays (decision #681)
+
+    private static void Relic(SimState state, RelicId relic, string field, int value)
+    {
+        state.You.Relics = state.You.Relics.With(relic, amount: 1);
+        SimEngine.SetField(state, Who.You, relic.Name + "." + field, value);
+    }
+
+    [Fact]
+    public void ACounterThatOnlyAddsLetsTheSetThrough()
+    {
+        // Nunchaku one attack from its tenth: its count ends at the same number in any order, and its energy is gained once whichever attack is tenth.
+        // Kusarigama two from its third: its 6 damage is dealt once, whichever attack is third. Mummified Hand acts on a Power played, which no card of
+        // the set is.
+        var ids = new[] { 1 };
+        var rest = new List<SimDrawGroup> { new(Attack("five", damage: 5, hits: 1, ids), 1), new(Attack("eight", damage: 8, hits: 1, ids), 1), new(Block("block", block: 4), 1) };
+        var state = Board(rest, new[] { (1, 100, 0) });
+        Relic(state, RelicId.Nunchaku, "AttacksPlayed", 9);
+        Relic(state, RelicId.Kusarigama, "AttacksPlayedThisTurn", 1);
+        state.You.Relics = state.You.Relics.With(RelicId.MummifiedHand, amount: 1);
+        Assert.True(BlindToOrder(state, cards: 3));
+        var (anyOrder, everyOrder) = BothWays(state, count: 3);
+        SameOutcome(anyOrder, everyOrder, "Nunchaku, Kusarigama and Mummified Hand");
+        Assert.True(anyOrder.Steps < everyOrder.Steps);
+        Assert.Equal(1.0, anyOrder.Chance(branch => branch.Enemy(id: 1)!.Hp == 100 - 5 - 8 - 6).Low, precision: 9);
+    }
+
+    [Fact]
+    public void PenNibLetsTheSetThroughWhereNoPlayOfItIsTheTenthAttack()
+    {
+        // Pen Nib at 5 with two attacks: no play of the set reaches its tenth, so its term doubles none of them in any order. At 8 the second attack
+        // is the tenth, which one depends on the order: kept in every order. At 7 the set brings it to 9, where its term asks whether the damage's card
+        // is being played (a card in your hand shows its doubling then): a different term from the one at 7 and 8, so kept in every order too.
+        var ids = new[] { 1 };
+        foreach (var (played, blind) in new[] { (5, true), (0, true), (7, false), (8, false), (9, false) })
+        {
+            var rest = new List<SimDrawGroup> { new(Attack("five", damage: 5, hits: 1, ids), 1), new(Attack("eight", damage: 8, hits: 1, ids), 1), new(Block("block", block: 4), 1) };
+            var state = Board(rest, new[] { (1, 100, 0) });
+            Relic(state, RelicId.PenNib, "AttacksPlayed", played);
+            Assert.True(blind == BlindToOrder(state, cards: 3), $"Pen Nib at {played}");
+            var (anyOrder, everyOrder) = BothWays(state, count: 3);
+            SameOutcome(anyOrder, everyOrder, $"Pen Nib at {played}");
+        }
+    }
+
+    [Fact]
+    public void EveryOrderOfASetWithCountingRelicsReachesTheOneBranch()
+    {
+        // Generated piles of attacks, block and Status cards with Pen Nib, Nunchaku, Kusarigama and Mummified Hand at any count, one or two enemies (the
+        // two: Kusarigama's damage at a random one), some with block: every one the same branches and weights as every order.
+        var random = new Random(681);
+        var reduced = 0;
+        for (var run = 0; run < 120; run++)
+        {
+            var enemies = random.Next(2) == 0
+                ? new List<(int, int, int)> { (1, 500, EnemyBlock(random)) }
+                : new List<(int, int, int)> { (1, 500, EnemyBlock(random)), (2, 500, EnemyBlock(random)) };
+            var ids = enemies.Select(enemy => enemy.Item1).ToList();
+            var rest = new List<SimDrawGroup>();
+            var profiles = random.Next(2, 6);
+            for (var i = 0; i < profiles; i++)
+            {
+                var card = random.Next(5) switch
+                {
+                    0 or 1 => Attack($"attack{i}", damage: random.Next(3, 10), hits: random.Next(1, 3), ids),
+                    2 or 3 => Block($"block{i}", block: random.Next(3, 9)),
+                    _ => Unplayable($"status{i}"),
+                };
+                rest.Add(new SimDrawGroup(card, random.Next(1, 4)));
+            }
+            var state = Board(rest, enemies, discard: new() { new SimDrawGroup(Block("discarded", block: 4), 2) });
+            if (random.Next(2) == 0) Relic(state, RelicId.PenNib, "AttacksPlayed", random.Next(10));
+            if (random.Next(2) == 0) Relic(state, RelicId.Nunchaku, "AttacksPlayed", random.Next(10));
+            if (random.Next(2) == 0) Relic(state, RelicId.Kusarigama, "AttacksPlayedThisTurn", random.Next(3));
+            if (random.Next(2) == 0) state.You.Relics = state.You.Relics.With(RelicId.MummifiedHand, amount: 1);
+            if (random.Next(2) == 0) state.You.Powers = state.You.Powers.With(PowerId.Strength, amount: random.Next(1, 4));
+            if (random.Next(3) == 0) state.MutableEnemy(1)!.Powers = state.Enemy(1)!.Powers.With(PowerId.Vulnerable, amount: 2);
+            var count = random.Next(2, state.You.Draw!.RestCount + 3);
+            var (anyOrder, everyOrder) = BothWays(state, count);
+            Assert.False(everyOrder.Truncated);
+            SameOutcome(anyOrder, everyOrder, $"run {run}: {count} of {string.Join(", ", rest.Select(group => $"{group.Card.Key}×{group.Count}"))}");
+            if (anyOrder.Steps < everyOrder.Steps) reduced++;
+        }
+        _out.WriteLine($"{reduced} of 120 followed as sets");
+        Assert.True(reduced >= 60, $"only {reduced} of 120 boards were followed as sets"); // 68 (2026-12-08)
     }
 }

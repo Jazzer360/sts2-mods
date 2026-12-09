@@ -159,7 +159,8 @@ public sealed class ReadModel : SimModel
 
     /// <summary>
     /// The facts no play of a set in any order changes (decision #679): the power amounts on the creatures and who they are (no such play applies a
-    /// power, and a kill sends the set back to every order), the damage's or block's own card, props, dealer and target, the turn and the fight.
+    /// power, and a kill sends the set back to every order), the damage's or block's own card, props, dealer and target, whether its card is being
+    /// played (SourceInPlay: its own card play's, decision #681), the turn and the fight.
     /// </summary>
     internal static readonly IReadOnlySet<HookFact> KeptFacts = new HashSet<HookFact>
     {
@@ -171,7 +172,7 @@ public sealed class ReadModel : SimModel
         HookFact.CreatureHasRelic, HookFact.CreaturePowerAmount, HookFact.SameCreature, HookFact.SameSide, HookFact.CreatureOnPlayersSide,
         HookFact.SourceCardIs, HookFact.SourceCardTag, HookFact.PropsHave, HookFact.CreatureId, HookFact.CreatureIsPet, HookFact.PlayerCount,
         HookFact.EncounterScaling, HookFact.CardGainsBlock, HookFact.CardEnchanted, HookFact.EnchantmentGainsBlock, HookFact.CreatureMonsterIs,
-        HookFact.CardCostsX, HookFact.CardStarCostX, HookFact.CardUpgraded, HookFact.SourceCardVar,
+        HookFact.CardCostsX, HookFact.CardStarCostX, HookFact.CardUpgraded, HookFact.SourceCardVar, HookFact.SourceInPlay,
     };
 
     /// <summary>The state its damage terms read (its Modify hooks' returns' fields: Slow's SlowAmount): a play that changes it acts on that play.</summary>
