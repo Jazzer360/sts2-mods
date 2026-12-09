@@ -23,6 +23,11 @@ public static class MadePools
         EveryCharacter,
         /// <summary>Any card of the game (a copy of a card your pick took: any card your hand can hold).</summary>
         AnyCard,
+        /// <summary>
+        /// A static list of cards the game keeps, by its class and property (<see cref="Part.Pool"/>: "TarotCards.All", beta's Tarot cards that Mythic Form
+        /// picks among, decision #692); rolled with Rng.NextItem, not a card factory, so no combat filter of the factory's.
+        /// </summary>
+        Listed,
     }
 
     /// <summary>One pool the made card can come from, and the card types its code's filter keeps (null: every type).</summary>
@@ -82,8 +87,17 @@ public static class MadePools
                 return PartsOf(inner, program, depth + 1);
             case QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat", Arguments: [_, var cards, ..] }:
                 return PartsOf(cards, program, depth + 1);
-            case QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var inner, LambdaValue filter] }:
+            case QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var inner, var filtering] } when LambdaOf(filtering) is { } filter:
                 return PartsOf(inner, program, depth + 1)?.Select(part => Filtered(part, filter)).ToList();
+            // A card of a model the code picks (combatState.CreateCard(model, player): Mythic Form's), and an item a random pick takes from a list
+            // (Rng.NextItem(items)), decision #692.
+            case QueryValue { Name: "CreateCard", Arguments: [var model, _] } when model is not ParameterValue:
+                return PartsOf(model, program, depth + 1);
+            case QueryValue { Name: "NextItem", Arguments: [var items] }:
+                return PartsOf(items, program, depth + 1);
+            // A static list of cards the game keeps (TarotCards.All, beta's), decision #692.
+            case QueryValue { Type: "TarotCards", Name: "All" }:
+                return new List<Part> { new(From.Listed, "TarotCards.All", Types: null) };
             case QueryValue { Name: "GetUnlockedCards" or "AllCards", Of: { } pool }:
                 return PoolOf(pool) is { } part ? new List<Part> { part } : null;
             case QueryValue { Type: "Enumerable", Name: "SelectMany", Arguments: [var pools, LambdaValue] } when IsEveryCharactersPools(pools):
@@ -95,6 +109,18 @@ public static class MadePools
         }
     }
 
+    /// <summary>
+    /// A filter as the code passes it: a lambda, or the compiler's cached delegate (a way taking the cached static field &lt;&gt;9__N where it's set, the
+    /// lambda where it isn't: Mythic Form's, decision #692), the lambda then. Null for anything else.
+    /// </summary>
+    private static LambdaValue? LambdaOf(ProgramValue? value) => Unstored(value) switch
+    {
+        LambdaValue lambda => lambda,
+        WaysValue ways when ways.Ways.Select(way => Unstored(way.Value)).OfType<LambdaValue>().ToList() is [var only]
+            && ways.Ways.All(way => Unstored(way.Value) is LambdaValue || Unstored(way.Value)?.ToString()?.StartsWith("<>9__", StringComparison.Ordinal) == true) => only,
+        _ => null,
+    };
+
     /// <summary>Every list's parts, or null when any can't be read.</summary>
     private static List<Part>? Union(IReadOnlyList<List<Part>?> lists) =>
         lists.Count == 0 || lists.Any(list => list == null) ? null : lists.SelectMany(list => list!).ToList();
@@ -102,6 +128,9 @@ public static class MadePools
     /// <summary>A part with a Where's filter on it: the types or the rarities it keeps where it tests only those, else the part not read whole.</summary>
     private static Part Filtered(Part part, LambdaValue filter)
     {
+        // The run's own test of the card (c.IsAllowedInRun(runState): its multiplayer constraint and Blitz's, decision #692), which a pool's fewest cards
+        // already take out (SimAdapter.LeastOf asks both constraints and Blitz's test): the part as it is.
+        if (filter.Body.Terms is [[{ Holds: true, Test: QueryValue { Name: "IsAllowedInRun", Of: var tested } }]] && NameOf(Unstored(tested)) == filter.Parameter) return part;
         if (TypesKept(filter) is { } types) return part with { Types = part.Types == null ? types : part.Types.Intersect(types).ToList() };
         if (RaritiesKept(filter) is { } rarities) return part with { Rarities = part.Rarities == null ? rarities : part.Rarities.Intersect(rarities).ToList() };
         return part with { Whole = false };

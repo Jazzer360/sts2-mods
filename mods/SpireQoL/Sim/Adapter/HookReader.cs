@@ -6569,8 +6569,16 @@ public static class HookReader
             var pileAt = IndexOf(types, "PileType");
             var creatorAt = IndexOf(types, "Player");
             if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand"
-                || !IsOwner(values[creatorAt])) return null;
-            return Unstored(values[0]) is QueryValue { Name: "FirstOrDefault" } ? FirstOfRoll(values[0], add.Condition) : null;
+                // Made by its owner, or by the hook's player tested to be its owner on every way to the make or around its loop (Mythic Form's, decision #692).
+                || !IsOwner(values[creatorAt]) && !(IsHookPlayer(values[creatorAt]) && (TestsHookPlayerIsOwnerOnEveryWay(add.Condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition)))) return null;
+            if (Unstored(values[0]) is QueryValue { Name: "FirstOrDefault" }) return FirstOfRoll(values[0], add.Condition);
+            // A card of a model a random pick takes from a list of cards (combatState.CreateCard(Rng.NextItem(Where(TarotCards.All, ...)), player): Mythic Form's,
+            // decision #692), for its owner: one card of that list made, where the pick found one (NextItem of an empty list is null).
+            if (Unstored(values[0]) is QueryValue { Name: "CreateCard", Arguments: [var picked, var player] } && Unstored(picked) is QueryValue { Name: "NextItem", Arguments: [_] }
+                && (IsOwner(Unstored(player)) || IsHookPlayer(player) && (TestsHookPlayerIsOwnerOnEveryWay(add.Condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition)))
+                && _body != null && Procs.Programs.MadePools.Read(values[0], _body) is { } listed)
+                return RandomMake(new HookConstant(1m), SimCardType.None, listed) with { UpToPool = true };
+            return null;
         }
 
         /// <summary>
@@ -6640,12 +6648,14 @@ public static class HookReader
         {
             if (condition == null) return null;
             var card = Unstored(made).ToString();
+            // Or the model a card is made of (Mythic Form's if (cardModel != null) around CreateCard(cardModel, player), decision #692).
+            var model = Unstored(made) is QueryValue { Name: "CreateCard", Arguments: [var modelMade, _] } ? Unstored(modelMade).ToString() : card;
             foreach (var literal in condition.Literals)
             {
                 // card != null, or the card itself as the test (the compiler's branch on a reference that isn't null).
                 var notNull = literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: var tested, Right: NullValue } compare
-                    ? (compare.Op == Comparison.NotEqual) == literal.Holds && Unstored(tested).ToString() == card
-                    : literal.Holds && Unstored(literal.Test).ToString() == card;
+                    ? (compare.Op == Comparison.NotEqual) == literal.Holds && Unstored(tested).ToString() is var testedText && (testedText == card || testedText == model)
+                    : literal.Holds && Unstored(literal.Test).ToString() is var heldText && (heldText == card || heldText == model);
                 if (notNull) return condition.Without(ProgramCondition.Of(literal));
             }
             return condition;

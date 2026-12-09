@@ -2702,6 +2702,16 @@ public static partial class SimAdapter
             foreach (var part in shape.Parts)
             {
                 if (!part.Whole) return 0;
+                // A static list a random pick takes from (Rng.NextItem: Mythic Form's Tarot cards, decision #692), no factory's combat filter: the fewest of it
+                // the run's own test keeps (CardModel.IsAllowedInRun: the multiplayer constraint either way, beta's Blitz test).
+                if (part.From == Procs.Programs.MadePools.From.Listed)
+                {
+                    if (ListedCards(part.Pool) is not { } listed) return 0;
+                    var kept = listed.Where(card => Keeps(part, card) && AllowedInBlitz?.Invoke(card) != false).ToList();
+                    least = Math.Min(least, Math.Min(kept.Count(card => card.MultiplayerConstraint != CardMultiplayerConstraint.MultiplayerOnly),
+                        kept.Count(card => card.MultiplayerConstraint != CardMultiplayerConstraint.SingleplayerOnly)));
+                    continue;
+                }
                 IEnumerable<CardPoolModel> pools = part.From switch
                 {
                     Procs.Programs.MadePools.From.YourCharacter when character != null => new[] { character.CardPool },
@@ -2744,9 +2754,19 @@ public static partial class SimAdapter
             Procs.Programs.MadePools.From.YourCharacter => character?.CardPool.AllCards ?? EveryCharacters(),
             Procs.Programs.MadePools.From.EveryCharacter => EveryCharacters(),
             Procs.Programs.MadePools.From.AnyCard => ModelDb.AllCards,
+            Procs.Programs.MadePools.From.Listed => ListedCards(part.Pool),
             _ => ModelDb.AllCardPools.FirstOrDefault(pool => pool.GetType().Name == part.Pool)?.AllCards,
         };
     }
+
+    /// <summary>A static list of cards the game keeps, by its name (MadePools.From.Listed: beta's TarotCards.All, decision #692); null where it isn't one.</summary>
+    private static IReadOnlyList<CardModel>? ListedCards(string? list) => list == "TarotCards.All" ? TarotCardsOf?.Invoke() : null;
+
+    /// <summary>Beta's Tarot cards (TarotCards.All, which Mythic Form picks among; main has none).</summary>
+    [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static IReadOnlyList<CardModel> TarotCards() => MegaCrit.Sts2.Core.Entities.Cards.TarotCards.All;
+
+    private static readonly Func<IReadOnlyList<CardModel>>? TarotCardsOf = BetaOnly.Gate<Func<IReadOnlyList<CardModel>>>(TarotCards);
 
     /// <summary>
     /// How many cards one round of a make makes for each player: read as it runs when its count is your hand's room (The Moon, The Lovers, Crash

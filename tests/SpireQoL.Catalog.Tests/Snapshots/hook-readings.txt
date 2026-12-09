@@ -135,7 +135,7 @@ power MinionPower: ShouldOwnerDeathTriggerFatal: not run: read by the adapter fo
 power MonarchsGazePower: AfterDamageGiven: read
 power MonologuePower: AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power MotifPower: AfterCardPlayed: read
-power MythicFormPower: BeforeHandDraw: unknown where it runs: gap: makes combatState.CreateCard(player.RunState.Rng.CombatCardSelection.NextItem<CardModel>(Where(All, {player == this.Owner.Player and <>9__0: <>9__0; player == this.Owner.Player and not <>9__0: c => c.IsAllowedInRun(player.RunState)})), player)
+power MythicFormPower: BeforeHandDraw: read
 power NecroMasteryPower: AfterCurrentHpChanged: read
 power NemesisPower: AfterSideTurnEnd: read
 power NeurosurgePower: AfterSideTurnStart: read

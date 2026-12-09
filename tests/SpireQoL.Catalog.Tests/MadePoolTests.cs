@@ -154,7 +154,6 @@ public class MadePoolTests
         [nameof(MegaCrit.Sts2.Core.Models.Powers.JugglingPower)] = "a copy of the card played: its class is that card's",
         [nameof(MegaCrit.Sts2.Core.Models.Powers.NightmarePower)] = "a copy of the card its play picked (its data's selectedCard().CreateClone()): its class is that card's",
         [nameof(MegaCrit.Sts2.Core.Models.Relics.FuneraryMask)] = "a Soul (CombatState.CreateCard(ModelDb.Card<Soul>(), owner)): its class named through a value, not a type argument",
-        ["MythicFormPower"] = "beta only: a roll of TarotCards.All (Rng.NextItem over a static list, then CreateCard(model, player)), no card pool: not read yet (TRACKER)",
         [nameof(MegaCrit.Sts2.Core.Models.Powers.CallOfTheVoidPower)] = "an array the code fills element by element (array[i] = First(GetDistinctForCombat(...))), which this scan's make doesn't follow: the hook reader reads each element's roll, with its pool, where it's given Ethereal (decision #691: CallOfTheVoidsRollIsReadFromItsCode)",
     };
 
@@ -173,15 +172,15 @@ public class MadePoolTests
         // A character's pool (Big Hat's Ethereal cards, Vexing Puzzlebox's, Choices Paradox's pick among them), one filtered by type (Calamity's Attacks, Creative
         // AI's Powers, Crossbow's Attacks), every character's (Ocarina's), the colorless pool (Orange Dough's, Spectrum Shift's, Toolbox's pick). Hello World's
         // player is the hook's (player == base.Owner.Player tested first), read as any character's: a pool that holds every card it can give; its filter of the
-        // commons is read (decision #689).
+        // commons is read (decision #689). Mythic Form's (beta) is a random pick of a static list, TarotCards.All (decision #692).
         Assert.Equal(new Dictionary<string, string>
         {
             ["BigHat"] = "YourCharacter", ["CalamityPower"] = "YourCharacter of Attack", ["ChoicesParadox"] = "YourCharacter", ["CreativeAiPower"] = "EveryCharacter of Power",
             ["Crossbow"] = "YourCharacter of Attack", ["HelloWorldPower"] = "YourCharacter rarity Common", ["Ocarina"] = "EveryCharacter", ["OrangeDough"] = "Named ColorlessCardPool",
-            ["SpectrumShiftPower"] = "Named ColorlessCardPool", ["Toolbox"] = "Named ColorlessCardPool", ["VexingPuzzlebox"] = "YourCharacter",
-        }.Where(entry => branch == "beta" || entry.Key != "Ocarina").ToDictionary(), read);
+            ["MythicFormPower"] = "Listed TarotCards.All", ["SpectrumShiftPower"] = "Named ColorlessCardPool", ["Toolbox"] = "Named ColorlessCardPool", ["VexingPuzzlebox"] = "YourCharacter",
+        }.Where(entry => branch == "beta" || entry.Key is not ("Ocarina" or "MythicFormPower")).ToDictionary(), read);
         // Each reviewed one is still made and still unread (a reason that no longer applies is dropped).
-        Assert.All(PoolNotRead.Keys.Where(name => branch == "beta" || name != "MythicFormPower"), name => Assert.Contains(makes, made => made.Type.Name == name && made.Make.Pool == null));
+        Assert.All(PoolNotRead.Keys, name => Assert.Contains(makes, made => made.Type.Name == name && made.Make.Pool == null));
     }
 
     [Fact]
@@ -307,6 +306,26 @@ public class MadePoolTests
         var pool = Assert.IsType<SimCardPool>(made.Cards?.Value);
         Assert.InRange(pool.Least, 1, pool.Cards.Count);
         Assert.DoesNotContain(pool.Cards, card => ModelDb.AllCards.First(each => each.GetType().Name == card.Name).Rarity is MegaCrit.Sts2.Core.Entities.Cards.CardRarity.Basic or MegaCrit.Sts2.Core.Entities.Cards.CardRarity.Ancient);
+    }
+
+    [Fact]
+    public void MythicFormsPickIsReadFromItsCode()
+    {
+        // Decision #692: Mythic Form's BeforeHandDraw (beta only) makes, Amount times, a card of a random pick of the Tarot cards the run allows
+        // (Rng.NextItem(TarotCards.All.Where(c => c.IsAllowedInRun(...)))) into its owner's hand where the pick found one: read as a repeat of one card made
+        // up to its list, no condition left but its owner's hand draw. In the installed game (beta) the list keeps cards in every run, every one a Tarot card.
+        var spec = Assert.Single(BranchCode.Of(BranchCode.BetaPath).Specs(), spec => spec.Name == "MythicFormPower");
+        var repeat = Assert.Single(Assert.Single(spec.Hooks, hook => hook.Hook == HookName.BeforeHandDraw).Steps.OfType<RepeatStep>());
+        Assert.Equal(HookFact.Amount, Assert.IsType<HookFactValue>(repeat.Times).Fact);
+        var made = Assert.IsType<MakeRandomInHandStep>(Assert.Single(repeat.Steps));
+        Assert.True(made.UpToPool);
+        Assert.Equal("Listed TarotCards.All", made.Pool);
+        Assert.Null(made.When);
+        GameModels.EnsureLoaded();
+        var read = Assert.IsType<ReadModel>(SimModels.Get("MythicFormPower"));
+        var pool = Assert.IsType<SimCardPool>(Assert.IsType<MakeRandomInHandStep>(Assert.Single(read.Spec.Hooks.SelectMany(hook => hook.Steps).OfType<RepeatStep>().Single().Steps)).Cards?.Value);
+        Assert.Equal(MegaCrit.Sts2.Core.Entities.Cards.TarotCards.All.Select(card => card.GetType().Name).Distinct().Order(StringComparer.Ordinal), pool.Cards.Select(card => card.Name));
+        Assert.InRange(pool.Least, 1, pool.Cards.Count);
     }
 
     [Fact]

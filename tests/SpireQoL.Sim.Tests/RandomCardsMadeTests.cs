@@ -268,6 +268,32 @@ public class PoolHoldsTests
         // A pool that can run short: unknown.
         Assert.NotNull(Assert.Single(CallOfTheVoid(new SimCardPool(Attacks.Cards)).BeforeHandDraw(state, Who.You, Who.You)).Unmodelled);
     }
+
+    [Fact]
+    public void APickOfAListThatKeepsCardsMakesACardEachRound()
+    {
+        // Mythic Form's BeforeHandDraw as its code reads (decision #692): Amount rounds of a random pick of a list of cards (beta's Tarot cards), one card made
+        // each round up to the list. A list that keeps cards in every run: each round's card made, not Ethereal; one that may hold none: unknown.
+        static ReadModel MythicForm(SimCardPool pool)
+        {
+            var cards = new Lazy<SimCardPool?>(pool);
+            return new ReadModel(new ModelSpec("TestMythicFormPower", ModelKind.Power, new[]
+            {
+                new HookProgram(HookName.BeforeHandDraw, new HookStep[]
+                {
+                    new RepeatStep(new HookFactValue(HookFact.Amount), new HookStep[] { new MakeRandomInHandStep(new HookConstant(1m), SimCardType.None) { UpToPool = true, Cards = cards } }),
+                }),
+            }));
+        }
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 50) } };
+        state.You.HandCount = 1;
+        state.You.Powers = state.You.Powers.With(new PowerId("TestMythicFormPower"), 3);
+        var made = Assert.Single(MythicForm(Attacks).BeforeHandDraw(state, Who.You, Who.You));
+        Assert.Null(made.Unmodelled);
+        Assert.Equal(4, made.You.HandCount);
+        Assert.Equal(0, made.You.Fading);
+        Assert.NotNull(Assert.Single(MythicForm(new SimCardPool(Attacks.Cards)).BeforeHandDraw(state, Who.You, Who.You)).Unmodelled);
+    }
 }
 
 internal static class RandomCardsMadeBoards

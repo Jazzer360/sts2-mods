@@ -40139,9 +40139,42 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "MythicFormPower\u0027s BeforeHandDraw isn\u0027t read (gap: makes combatState.CreateCard(player.RunState.Rng.CombatCardSelection.NextItem\u003CCardModel\u003E(Where(All, {player == this.Owner.Player and \u003C\u003E9__0: \u003C\u003E9__0; player == this.Owner.Player and not \u003C\u003E9__0: c =\u003E c.IsAllowedInRun(player.RunState)})), player))",
-            "ForecastIgnores": true
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0046",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          },
+          {
+            "$kind": "RepeatStep",
+            "Times": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Steps": [
+              {
+                "$kind": "MakeRandomInHandStep",
+                "Count": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                },
+                "Type": "None",
+                "Pool": "Listed TarotCards.All",
+                "UpToPool": true
+              }
+            ],
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0046",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }
