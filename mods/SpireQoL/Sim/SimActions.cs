@@ -127,8 +127,24 @@ public sealed record LoggedAmount(HistoryQuery Query, decimal Per, int AtStart)
     /// </summary>
     public IReadOnlyList<LoggedTerm>? Also { get; init; }
 
+    /// <summary>
+    /// What the multiplier takes away while its own card is being played (decision #674: Helix Drill's energy spent this turn, less its own play's), asked
+    /// as that play runs (the play in progress, SimState.CurrentPlay, is its card's own): None where it takes nothing away. On the board no play of it is
+    /// under way, so <see cref="AtStart"/> takes nothing away.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public OwnPlayEnergy LessOwnPlay { get; init; }
+
     /// <summary>What the ledger counted since the board, for the play's owner; 0 when the start state has no seed for it (the board's amount).</summary>
-    public decimal More(SimState state, int owner) => Value(state, owner) is { } now ? Per * (now - AtStart) : 0m;
+    public decimal More(SimState state, int owner) => Value(state, owner) is { } now ? Per * (now - OwnPlay(state) - AtStart) : 0m;
+
+    /// <summary>What <see cref="LessOwnPlay"/> takes away for the play in progress: the energy it spent (none for an auto-play), or its card's cost.</summary>
+    private int OwnPlay(SimState state) => (LessOwnPlay, state.CurrentPlay) switch
+    {
+        (OwnPlayEnergy.Spent, { AutoPlay: false } play) => play.Card.Energy,
+        (OwnPlayEnergy.Cost, { } play) => play.Card.Energy,
+        _ => 0,
+    };
 
     /// <summary>The multiplier now, for the play's owner: each question's count (or, asked with Any, 1 when it has any), summed; null where one has no count.</summary>
     private int? Value(SimState state, int owner)
@@ -143,6 +159,14 @@ public sealed record LoggedAmount(HistoryQuery Query, decimal Per, int AtStart)
         return value;
     }
 }
+
+/// <summary>
+/// What a logged multiplier takes away while its own card is being played (LoggedAmount.LessOwnPlay, decision #674), as its code says it: nothing; the
+/// energy the play in progress spent (beta's Helix Drill: its own CardPlay, the last of its plays started this turn with none finished, its
+/// Resources.EnergySpent, none for an auto-play: CardCmd.AutoPlay spends nothing); or its card's cost while it's in the play pile (main's Helix Drill:
+/// card.Pile.Type == Play, card.EnergyCost.GetWithModifiers(All), an auto-play's too).
+/// </summary>
+public enum OwnPlayEnergy { None, Spent, Cost }
 
 /// <summary>One more question of a logged multiplier (<see cref="LoggedAmount.Also"/>): its count, or, asked with Any, 1 when it has any entry.</summary>
 public sealed record LoggedTerm(HistoryQuery Query, bool Any)

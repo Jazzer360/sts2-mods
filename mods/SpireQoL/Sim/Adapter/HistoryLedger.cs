@@ -82,7 +82,7 @@ internal static class HistoryLedger
         {
             if (!card.DynamicVars.TryGetValue(name, out var dynamicVar) || dynamicVar is not MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar calculated || card.Owner is not { } owner) return null;
             var multipliers = Multipliers.GetOrAdd(card.GetType(), type => ProgramReader.CalculatedMultipliers(type, RuntimeCode.Read));
-            if (!multipliers.TryGetValue(name, out var multiplier) || Linear(multiplier) is not var (questions, factor)) return null;
+            if (!multipliers.TryGetValue(name, out var multiplier) || Linear(multiplier, HistoryQueryReader.LoadedEnumName) is not var (questions, factor, lessOwnPlay)) return null;
             var terms = new List<LoggedTerm>();
             foreach (var (question, any) in questions)
             {
@@ -94,7 +94,7 @@ internal static class HistoryLedger
             var turn = NamedCounts.Empty;
             var fight = Seed(terms.Select(term => term.Query).Distinct().ToList(), owner, combat, ref turn);
             var atStart = terms.Sum(term => (term.Query.Scope == HistoryScope.ThisTurn ? turn : fight)[term.Query.Key] is var count && term.Any ? Math.Min(count, 1) : count);
-            return new LoggedAmount(terms[0].Query, extra * factor, atStart) { Any = terms[0].Any, Also = terms.Count > 1 ? terms.Skip(1).ToList() : null };
+            return new LoggedAmount(terms[0].Query, extra * factor, atStart) { Any = terms[0].Any, Also = terms.Count > 1 ? terms.Skip(1).ToList() : null, LessOwnPlay = lessOwnPlay };
         }
         catch
         {
@@ -119,23 +119,36 @@ internal static class HistoryLedger
     /// A multiplier that is a count of the log (Count(...)), plus a constant (1 + Count(...): Rattle, Tear Asunder): the count and its factor. Or a sum of
     /// such questions, each a count or whether one has any entry (Any(...) taken as 1 or 0: MelodyCmd.MelodiesThisTurn's PlayedWahThisTurn ? 1 : 0 for
     /// each melody, read through as Any(...) &gt; 0, decision #671), with a constant: the questions, each with whether it's asked with Any.
+    /// Or such a sum on two ways, the second lowered by its card's own play's energy while that play is in progress (Helix Drill's, decision #674:
+    /// <see cref="OwnPlayLowered"/>), with what it takes away. <paramref name="enumName"/>: an enum member's name on the code's branch (PileType).
     /// </summary>
-    private static (List<(QueryValue Code, bool Any)> Questions, decimal Factor)? Linear(ProgramValue value)
+    internal static (List<(QueryValue Code, bool Any)> Questions, decimal Factor, OwnPlayEnergy LessOwnPlay)? Linear(ProgramValue value, Func<string, long, string?> enumName)
     {
         var questions = new List<(QueryValue Code, bool Any)>();
-        return Terms(value, questions) && questions.Count > 0 ? (questions, 1m) : null;
+        var less = OwnPlayEnergy.None;
+        return Terms(value, questions, ref less, enumName) && questions.Count > 0 ? (questions, 1m, less) : null;
     }
 
-    /// <summary>A sum's terms: a count of the log, an Any of it compared above 0 (1 when it has any), or a constant; false for anything else.</summary>
-    private static bool Terms(ProgramValue value, List<(QueryValue Code, bool Any)> questions)
+    /// <summary>
+    /// A sum's terms: a count of the log, an Any of it compared above 0 (1 when it has any), or a constant; or the ways of a multiplier that asks
+    /// whether its card is in a pile, then lowers its sum by its own play's energy (<see cref="OwnPlayLowered"/>). False for anything else.
+    /// </summary>
+    private static bool Terms(ProgramValue value, List<(QueryValue Code, bool Any)> questions, ref OwnPlayEnergy less, Func<string, long, string?> enumName)
     {
         switch (value)
         {
+            // A way taken only where the card isn't in any pile (Helix Drill's card.Pile == null: 0): a card the simulator reads is always in one (in your
+            // hand, or in the play pile as it plays), so the multiplier is its other way's value.
+            case WaysValue { Ways: [var first, var second] } when NotInAPile(first.When) != NotInAPile(second.When):
+                return Terms(NotInAPile(first.When) ? second.Value : first.Value, questions, ref less, enumName);
+            case WaysValue ways when less == OwnPlayEnergy.None && OwnPlayLowered(ways, enumName) is var (whole, lowered):
+                less = lowered;
+                return Terms(whole, questions, ref less, enumName);
             case ConstantValue:
                 return true;
             // A sum kept in a local as it adds up (MelodiesThisTurn's num += ...).
             case StoredValue stored:
-                return Terms(stored.Value, questions);
+                return Terms(stored.Value, questions, ref less, enumName);
             case QueryValue { Type: "Enumerable", Name: "Count" } count when ProgramReader.ReadsHistory(count):
                 questions.Add((count, false));
                 return true;
@@ -147,11 +160,60 @@ internal static class HistoryLedger
                 questions.Add((any, true));
                 return true;
             case ArithmeticValue { Op: "add", Left: var left, Right: var right }:
-                return Terms(left, questions) && Terms(right, questions);
+                return Terms(left, questions, ref less, enumName) && Terms(right, questions, ref less, enumName);
             default:
                 return false;
         }
     }
+
+    /// <summary>A way's condition is that the multiplier's card isn't in a pile (card.Pile == null, read as not card.Pile): its one test.</summary>
+    private static bool NotInAPile(ProgramCondition when) =>
+        when.Terms is [[{ Holds: false, Test: QueryValue { Name: "Pile", Of: var pileOf } }]] && IsCard(pileOf);
+
+    /// <summary>The multiplier's own card (its lambda's parameter, card).</summary>
+    private static bool IsCard(ProgramValue? value) => value is ParameterValue { Name: "card" } or NamedValue { Name: "card" };
+
+    /// <summary>
+    /// Two ways of one sum, the second lowered by the energy of its card's own play while that play is in progress (decision #674), read from what the
+    /// code tests and takes away. Beta's Helix Drill: its play, the last of its card's plays started this turn (LastOrDefault of CardPlayStartedEntry,
+    /// e.CardPlay.Card == card) none of whose finished entries is logged (!Any(CardPlayFinishedEntry, e.CardPlay == it)), lowers it by its
+    /// Resources.EnergySpent: the energy that play spent. Main's: its card in the play pile (card.Pile.Type == PileType.Play) lowers it by the card's cost
+    /// (card.EnergyCost.GetWithModifiers). The sum, and which; null for any other shape.
+    /// </summary>
+    internal static (ProgramValue Whole, OwnPlayEnergy Less)? OwnPlayLowered(WaysValue ways, Func<string, long, string?> enumName)
+    {
+        if (ways.Ways is not [var plain, (var when, ArithmeticValue { Op: "sub", Left: var whole, Right: var taken })] || whole.ToString() != plain.Value.ToString()) return null;
+        var literals = when.Terms is [var term] ? term : null;
+        if (literals == null) return null;
+        // Beta: the play's own energy spent, its play found among its card's plays started this turn, tested as not finished.
+        if (Unstored(taken) is QueryValue { Name: "EnergySpent", Of: { } resources } && Unstored(resources) is QueryValue { Name: "Resources", Of: { } play }
+            && Unstored(play).Parts().Any(part => part is QueryValue { Name: "LastOrDefault", Arguments: [var started, LambdaValue ofCard] } && ReadsKind(started, "CardPlayStartedEntry")
+                && ofCard.Body.Literals.Any(literal => literal is { Holds: true, Test: CompareValue { Op: Comparison.Equal, Left: QueryValue { Name: "Card", Of: QueryValue { Name: "CardPlay" } }, Right: var playsCard } } && IsCard(playsCard)))
+            && literals.Any(NotFinished))
+            return (whole, OwnPlayEnergy.Spent);
+        // Main: the card's cost, while it's in the play pile.
+        if (Unstored(taken) is QueryValue { Name: "GetWithModifiers", Of: QueryValue { Name: "EnergyCost", Of: var costOf } } && IsCard(costOf)
+            && literals.Any(literal => Compared(literal) is (Comparison.Equal, QueryValue { Name: "Type", Of: QueryValue { Name: "Pile", Of: var pileOf } }, ConstantValue pile)
+                && IsCard(pileOf) && enumName("PileType", pile.Value) == "Play"))
+            return (whole, OwnPlayEnergy.Cost);
+        return null;
+    }
+
+    /// <summary>A literal's comparison as it holds (a comparison that doesn't hold, the opposite one), the locals it was kept in left out; null for any other.</summary>
+    private static (Comparison Op, ProgramValue Left, ProgramValue Right)? Compared(ConditionLiteral literal) => Unstored(literal.Test) is CompareValue compare
+        ? (literal.Holds ? compare.Op : CompareValue.Negated(compare.Op), Unstored(compare.Left), Unstored(compare.Right))
+        : null;
+
+    /// <summary>A test that no finished entry of a card play is logged (Any(OfType&lt;CardPlayFinishedEntry&gt;(...), ...) == 0, or not Any).</summary>
+    private static bool NotFinished(ConditionLiteral literal) =>
+        Compared(literal) is (Comparison.Equal, QueryValue { Name: "Any" } any, ConstantValue { Value: 0 }) && ReadsKind(any, "CardPlayFinishedEntry")
+        || literal is { Holds: false } && Unstored(literal.Test) is QueryValue { Name: "Any" } notAny && ReadsKind(notAny, "CardPlayFinishedEntry");
+
+    /// <summary>A query of the log's entries of one class (OfType&lt;CardPlayStartedEntry&gt;(History.Entries)) is among the value's parts.</summary>
+    private static bool ReadsKind(ProgramValue value, string entry) =>
+        ProgramReader.ReadsHistory(value) && value.Parts().Any(part => part is QueryValue { Name: "OfType", GenericArguments: [var kind] } && kind == entry);
+
+    private static ProgramValue Unstored(ProgramValue value) => value is StoredValue stored ? Unstored(stored.Value) : value;
 
     /// <summary>A player's counts of the questions, from the game's log now: this turn's into <paramref name="turn"/>, the fight's returned.</summary>
     internal static NamedCounts Seed(IReadOnlyList<HistoryQuery> queries, Player player, ICombatState combat, ref NamedCounts turn)
@@ -248,7 +310,13 @@ internal static class HistoryLedger
     };
 
     /// <summary>An entry's amount, for a query that sums or tests it (decision #673: StarsModifiedEntry.Amount, the stars changed), or null.</summary>
-    private static int? AmountOf(CombatHistoryEntry entry) => entry is StarsModifiedEntry stars ? stars.Amount : null;
+    private static int? AmountOf(CombatHistoryEntry entry) => entry switch
+    {
+        StarsModifiedEntry stars => stars.Amount,
+        // The energy a card's spend took (decision #674: Helix Drill's energy spent this turn).
+        EnergySpentEntry energy => energy.Amount,
+        _ => null,
+    };
 
     /// <summary>The card play an entry is of (a play's started and finished entries, a block gain's CardPlay), or null.</summary>
     private static CardPlay? PlayOf(CombatHistoryEntry entry) => entry switch

@@ -91,6 +91,27 @@ public class HistoryQuestionTests
         Assert.True(checkedModels > 5);
     }
 
+    /// <summary>
+    /// Helix Drill's multiplier on each branch (decision #674): the energy its owner spent this turn, a sum the ledger keeps, read through the way its card
+    /// isn't in a pile (never, for a card the simulator reads) and lowered while its own play is in progress: beta by that play's energy spent (its
+    /// started play with no finished entry, Resources.EnergySpent), main by its cost while it's in the play pile.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void HelixDrillsMultiplierIsTheEnergySpentLessItsOwnPlays(string branch)
+    {
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        var type = code.Cards().Single(card => card.Name == "HelixDrill");
+        var multiplier = ProgramReader.CalculatedMultipliers(type, code.Read)["CalculatedHits"];
+        var (questions, factor, less) = HistoryLedger.Linear(multiplier, code.EnumName) ?? throw new Xunit.Sdk.XunitException("not read: " + multiplier);
+        var (question, any) = Assert.Single(questions);
+        Assert.False(any);
+        Assert.Equal(1m, factor);
+        Assert.Equal(new HistoryQuery(HistoryKind.EnergySpent, HistoryScope.ThisTurn, HistoryWhose.Owner) { SumsAmount = true }, HistoryQueryReader.Read(question, code.EnumName).Query);
+        Assert.Equal(branch == "main" ? OwnPlayEnergy.Cost : OwnPlayEnergy.Spent, less);
+    }
+
     [Theory]
     [MemberData(nameof(Branches))]
     public void EachModelsQuestionsAreItsGameCodes(string branch)
@@ -213,6 +234,55 @@ public class HistoryLedgerTests
         }
     }
 
+    /// <summary>
+    /// Helix Drill's hits (decision #674): its multiplier, the energy its owner spent this turn (Sum of EnergySpentEntry.Amount) less its own play's while
+    /// that play is in progress, is a logged amount of one question summing the entries' amounts, lowered by its own play's energy spent (beta), its count
+    /// on the board the game's own: spends of 2 and 1 this turn, 3 last turn, a teammate's 2: 3 energy, the game's Calculate 0 + 3. With a play of it
+    /// started that spent 1 and hasn't finished, the game's Calculate takes that 1 away, what the simulator takes away for its own play; once it's
+    /// finished, nothing.
+    /// </summary>
+    [Fact]
+    public void TheEnergySpentThisTurnIsALoggedAmountOfTheGamesSumLessItsOwnPlays()
+    {
+        var gameFight = new GameFight(teammates: 1);
+        var me = gameFight.Me;
+        var mate = gameFight.Teammates[0];
+        var combat = gameFight.Combat;
+        var enemy = combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+        combat.AddCreature(enemy);
+        var (round, side, players, history, entries) = (combat.RoundNumber, combat.CurrentSide, combat.Players, CombatManager.Instance.History, GameFight.Log);
+        entries.Clear();
+        try
+        {
+            using var inProgress = gameFight.InProgress();
+            entries.Add(new EnergySpentEntry(2, me, round, side, history, players));
+            entries.Add(new EnergySpentEntry(1, me, round, side, history, players));
+            entries.Add(new EnergySpentEntry(3, me, round - 1, side, history, players));
+            entries.Add(new EnergySpentEntry(2, mate, round, side, history, players));
+            var card = gameFight.Add<HelixDrill>();
+            var calculated = (MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)card.DynamicVars["CalculatedHits"];
+            var logged = HistoryLedger.LoggedOf(card, "CalculatedHits", combat);
+            Assert.NotNull(logged);
+            Assert.Equal(new HistoryQuery(HistoryKind.EnergySpent, HistoryScope.ThisTurn, HistoryWhose.Owner) { SumsAmount = true }, logged.Query);
+            Assert.Equal(OwnPlayEnergy.Spent, logged.LessOwnPlay);
+            Assert.False(logged.Any);
+            Assert.Null(logged.Also);
+            Assert.Equal(3, logged.AtStart);
+            Assert.Equal(1m, logged.Per);
+            Assert.Equal(calculated.Calculate(enemy), logged.AtStart);
+            // Its own play in progress, having spent 1: the game's count leaves that out.
+            var play = PlayOf(card, me, energy: 1);
+            entries.Add(new CardPlayStartedEntry(play, round, side, history, players));
+            Assert.Equal(calculated.Calculate(enemy), logged.AtStart - 1);
+            entries.Add(new CardPlayFinishedEntry(play, round, side, history, players));
+            Assert.Equal(calculated.Calculate(enemy), logged.AtStart);
+        }
+        finally
+        {
+            entries.Clear();
+        }
+    }
+
     [Fact]
     public void TheSeedIsTheGamesOwnAnswerToEachQuestion()
     {
@@ -284,6 +354,11 @@ public class HistoryLedgerTests
             Now(new StarsModifiedEntry(1, me, round, side, history, players));
             entries.Add(new StarsModifiedEntry(3, me, round - 1, side, history, players));
             Now(new StarsModifiedEntry(2, mate, round, side, history, players));
+            // Energy: spends of 2 and 1 this turn, 3 earlier, a teammate's (a sum of the amounts: decision #674).
+            Now(new EnergySpentEntry(2, me, round, side, history, players));
+            Now(new EnergySpentEntry(1, me, round, side, history, players));
+            entries.Add(new EnergySpentEntry(3, me, round - 1, side, history, players));
+            Now(new EnergySpentEntry(2, mate, round, side, history, players));
 
             var compared = 0;
             var counted = 0;

@@ -309,6 +309,45 @@ public class SimHistoryTests
     }
 
     [Fact]
+    public void HelixDrillHitsOnceForEachEnergySpentBeforeItThisTurn()
+    {
+        // Helix Drill: CalculatedHits 0 + the energy its owner spent this turn (Sum of EnergySpentEntry.Amount: decision #674), less its own play's while it's
+        // in progress (beta: that play's Resources.EnergySpent; main: its cost while it's in the play pile). The simulation spends energy one event at a time,
+        // each adding 1. A card spending 2 energy, then one spending 1, before it: 3 hits where the board's 0 gave none.
+        var energySpent = new HistoryQuery(HistoryKind.EnergySpent, HistoryScope.ThisTurn, HistoryWhose.Owner) { SumsAmount = true };
+        SimPlay Spending(string name, int energy)
+        {
+            var play = Card(name);
+            play.Card = new SimCardPlay(new SimCard(name, SimCardType.Skill) { Energy = energy }, Who.You, Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+            play.Before.Add(new CardEventAction(CardEvent.EnergySpent, energy));
+            return play;
+        }
+        SimPlay HelixDrill(int cost, OwnPlayEnergy less, bool autoPlay = false)
+        {
+            var play = Card("HelixDrill", Hit(damage: 3, hits: 0) with { HitsLogged = new LoggedAmount(energySpent, Per: 1, AtStart: 0) { LessOwnPlay = less } });
+            play.Card = new SimCardPlay(new SimCard("HelixDrill", SimCardType.Attack) { Energy = cost }, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: autoPlay);
+            if (cost > 0 && !autoPlay) play.Before.Add(new CardEventAction(CardEvent.EnergySpent, cost));
+            return play;
+        }
+        int HpAfter(params SimPlay[] plays)
+        {
+            var board = Board(queries: energySpent);
+            board.You.Energy = 10;
+            SimEngine.RunScriptTo(board, Chain(plays), out var after, out _);
+            return Assert.Single(after).Enemies[0].Hp;
+        }
+        Assert.Equal(50 - 3 * 3, HpAfter(Spending("Two", energy: 2), Spending("One", energy: 1), HelixDrill(cost: 0, OwnPlayEnergy.Spent)));
+        // Its cost raised to 1: the energy it spent itself is left out on either branch's reading (3 + 1 spent, 3 hits).
+        Assert.Equal(50 - 3 * 3, HpAfter(Spending("Two", energy: 2), Spending("One", energy: 1), HelixDrill(cost: 1, OwnPlayEnergy.Spent)));
+        Assert.Equal(50 - 3 * 3, HpAfter(Spending("Two", energy: 2), Spending("One", energy: 1), HelixDrill(cost: 1, OwnPlayEnergy.Cost)));
+        // Auto-played at cost 1 (no energy spent): beta's leaves nothing out (3 hits); main's takes its cost off all the same (2 hits).
+        Assert.Equal(50 - 3 * 3, HpAfter(Spending("Two", energy: 2), Spending("One", energy: 1), HelixDrill(cost: 1, OwnPlayEnergy.Spent, autoPlay: true)));
+        Assert.Equal(50 - 2 * 3, HpAfter(Spending("Two", energy: 2), Spending("One", energy: 1), HelixDrill(cost: 1, OwnPlayEnergy.Cost, autoPlay: true)));
+        // Nothing spent before it: the board's none.
+        Assert.Equal(50, HpAfter(HelixDrill(cost: 0, OwnPlayEnergy.Spent)));
+    }
+
+    [Fact]
     public void TheLedgerKeepsThePlaysNamesAndReportsHoldIt()
     {
         // The plays of the turn by type keep the names replay cases already hold; the ledger and its queries go through a report's JSON.

@@ -1024,7 +1024,8 @@ public static class ProgramReader
 
         /// <summary>
         /// Each WithMultiplier call in a method's code (a card's CanonicalVars): the calculated value it's asked of, and what its lambda
-        /// returns, read from the lambda's own code (its own lambdas followed).
+        /// returns, read from the lambda's own code (its own lambdas followed): its one value, or where it returns on several ways, each way's
+        /// (Helix Drill's: decision #674).
         /// </summary>
         public List<(ProgramValue Created, ProgramValue Returned)> MultiplierValues(MethodBase method, List<CodeOp> ops)
         {
@@ -1040,7 +1041,8 @@ public static class ProgramReader
                     for (var back = i - 1; back >= 0 && back >= i - 8 && pointer == null; back--)
                         if (flow.Ops[back].OpCode == OpCodes.Ldftn) pointer = flow.Ops[back].Member;
                     if (pointer == null || Lambda(pointer) is not { } body) continue;
-                    if (Flow.Of(_read(body), body, LambdaOf, HelperValue, VarKeyOf).ReturnedValue() is { } returned) values.Add((created, returned));
+                    var bodyFlow = Flow.Of(_read(body), body, LambdaOf, HelperValue, VarKeyOf);
+                    if ((bodyFlow.ReturnedValue() ?? bodyFlow.ReturnedWays()) is { } returned) values.Add((created, returned));
                 }
                 catch
                 {

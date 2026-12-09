@@ -36,7 +36,7 @@ public static partial class SimEngine
                 counts = unknown ? counts.With(key, counts[key], data: 1) : counts.Add(key, delta: query.SumsAmount ? entry.Amount ?? 0 : 1);
                 if (query.Scope == HistoryScope.ThisTurn) player.Turn = counts;
                 else player.Fight = counts;
-                if (byPlay && !unknown) state.PlayLogged = state.PlayLogged.Add(query.Key, delta: 1);
+                if (byPlay && !unknown) state.PlayLogged = state.PlayLogged.Add(query.Key, delta: query.SumsAmount ? entry.Amount ?? 0 : 1);
             }
         }
     }
@@ -89,7 +89,8 @@ public static partial class SimEngine
             CardEvent.Generated => state.EventCard is { } made
                 ? new HistoryEvent(HistoryKind.CardGenerated, player) { CardType = made.Type, CardTags = made.Tags, Card = new CardId(made.Name), CardKnown = true }
                 : new HistoryEvent(HistoryKind.CardGenerated, player),
-            CardEvent.EnergySpent => new HistoryEvent(HistoryKind.EnergySpent, player),
+            // One event for each energy spent (CountEvent takes one energy each), so each adds 1 to a sum of the energy (Helix Drill's: decision #674).
+            CardEvent.EnergySpent => new HistoryEvent(HistoryKind.EnergySpent, player) { Amount = 1 },
             CardEvent.StarsGained => new HistoryEvent(HistoryKind.StarsModified, player) { Amount = amount },
             CardEvent.StarsSpent => new HistoryEvent(HistoryKind.StarsModified, player) { Amount = state.CurrentPlay is { } spending ? -spending.Card.Stars : null },
             _ => (HistoryEvent?)null,

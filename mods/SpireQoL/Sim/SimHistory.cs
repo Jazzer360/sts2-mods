@@ -87,7 +87,8 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
     public bool ExceptThisPlay { get; init; }
     /// <summary>
     /// The entries' amounts summed, not the entries counted (Sum(e =&gt; e.Amount): Radiate's stars gained this turn, StarsModifiedEntry.Amount;
-    /// decision #673): each entry adds its own amount (HistoryEvent.Amount), and one whose amount isn't known makes the count unknown.
+    /// decision #673; Helix Drill's energy spent this turn, EnergySpentEntry.Amount, decision #674): each entry adds its own amount (HistoryEvent.Amount),
+    /// and one whose amount isn't known makes the count unknown.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SumsAmount { get; init; }
@@ -160,8 +161,8 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
     /// <summary>The player whose card play logged it, the play in progress (BlockGainedEntry.CardPlay); null for an entry of no card play.</summary>
     public int? PlayOwner { get; init; }
     /// <summary>
-    /// The entry's amount, where it has one (StarsModifiedEntry.Amount: the stars a gain gave, a spend's taken away, decision #673); null where it
-    /// isn't known. What a query that sums the amounts adds (HistoryQuery.SumsAmount), and what its e.Amount &gt; 0 tests (AmountAboveZero).
+    /// The entry's amount, where it has one (StarsModifiedEntry.Amount: the stars a gain gave, a spend's taken away, decision #673; EnergySpentEntry.Amount:
+    /// 1, the simulation spending energy one event at a time, decision #674); null where it isn't known. What a query that sums the amounts adds (HistoryQuery.SumsAmount), and what its e.Amount &gt; 0 tests (AmountAboveZero).
     /// </summary>
     public int? Amount { get; init; }
 
