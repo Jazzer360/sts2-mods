@@ -11,7 +11,8 @@
   {
     "Name": "AnticipatePower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "DexterityPower"
   },
   {
     "Name": "ArtifactPower",
@@ -55,7 +56,8 @@
   {
     "Name": "ChoBarbsPower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "ThornsPower"
   },
   {
     "Name": "ConfusedPower",
@@ -74,13 +76,15 @@
   {
     "Name": "CoordinatePower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "CrushUnderPower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "CurlUpPower",
@@ -114,7 +118,8 @@
     "Name": "DarkShacklesPower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "DebilitatePower",
@@ -150,7 +155,8 @@
     "Name": "DyingStarPower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "EncorePower",
@@ -161,17 +167,20 @@
     "Name": "EnfeeblingTouchPower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "FadePower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "DexterityPower"
   },
   {
     "Name": "FeedingFrenzyPower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "FlankingPower",
@@ -181,7 +190,8 @@
   {
     "Name": "FlexPotionPower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "FlutterPower",
@@ -215,7 +225,8 @@
   {
     "Name": "FocusedStrikePower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "FocusPower"
   },
   {
     "Name": "FrailPower",
@@ -254,7 +265,8 @@
   {
     "Name": "HelicalDartPower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "DexterityPower"
   },
   {
     "Name": "HexPower",
@@ -263,13 +275,15 @@
   {
     "Name": "HotfixPower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "FocusPower"
   },
   {
     "Name": "HyperbeamFocusDownPower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "FocusPower"
   },
   {
     "Name": "ImbalancedPower",
@@ -303,7 +317,8 @@
     "Name": "ManglePower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "MindRotPower",
@@ -314,7 +329,8 @@
     "Name": "MonarchsGazeStrengthDownPower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "NeurosurgePower",
@@ -343,7 +359,8 @@
     "Name": "PiercingWailPower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "PlatingPower",
@@ -489,7 +506,8 @@
   {
     "Name": "ReptileTrinketPower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "RingingPower",
@@ -498,13 +516,15 @@
   {
     "Name": "SetupStrikePower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "ShacklingPotionPower",
     "Debuff": true,
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "StrengthPower"
   },
   {
     "Name": "ShriekPower",
@@ -615,7 +635,8 @@
   {
     "Name": "SpeedPotionPower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "DexterityPower"
   },
   {
     "Name": "StranglePower",
@@ -634,7 +655,8 @@
   {
     "Name": "SynchronizePower",
     "Counter": true,
-    "Temporary": true
+    "Temporary": true,
+    "AppliesInside": "FocusPower"
   },
   {
     "Name": "TagTeamPower",

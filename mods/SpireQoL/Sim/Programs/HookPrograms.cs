@@ -1991,6 +1991,14 @@ public sealed record PowerRule(string Name)
     public const string TemporaryInterface = "ITemporaryPower";
 
     /// <summary>
+    /// A temporary power's stat (decision #672): the power class its InternallyAppliedPower names (ModelDb.Power&lt;StrengthPower&gt;()), where its
+    /// BeforeApplied lands that class (TemporaryPowers), so the simulator lands it as that stat. What Misery's spread adds the temporary power's amount
+    /// to before it spreads the temporary power itself. Null for any other class, or a temporary one whose stat isn't read (a game update).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AppliesInside { get; init; }
+
+    /// <summary>
     /// Its amount as PowerCmd.Apply scales a new one on an enemy in a fight of more than one player (GetScaledAmountForMultiplayer's returned value:
     /// HookFact.ScaledAmount, PlayerCount, EncounterScaling). Null: PowerCmd.Apply never scales it.
     /// </summary>

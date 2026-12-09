@@ -1933,43 +1933,71 @@ public static partial class SimEngine
     /// <summary>
     /// KeepTargetDebuffsAction: each power on the play's target whose amount is a debuff (SimModels.IsDebuffAt: Misery's TypeForCurrentAmount
     /// test), in the target's order, with its amount, kept for the play. None with no enemy targeted. A temporary debuff there (ITemporaryPower: a
-    /// temporary Strength, Dexterity or Focus loss, a debuff by its class's own IsPositive, decision #670) is unknown: Misery adds its amount to the
-    /// power it applies before the spread and spreads the temporary power itself, which the simulator doesn't follow.
+    /// temporary Strength, Dexterity or Focus loss, a debuff by its class's own IsPositive, decision #670) is kept too, and then, as Misery's code
+    /// does (decision #672), each temporary one's amount is added to its stat's kept amount where its stat is kept (debuffAmounts[InternallyAppliedPower]
+    /// += amount: Strength -6 and Piercing Wail 6 keep Strength at 0, spread as nothing). One whose stat isn't read is unknown.
     /// </summary>
     private static void KeepTargetDebuffs(SimState state)
     {
         if (state.CurrentPlay?.Target is not { } target || !Who.IsEnemy(target) || state.Enemy(target) is null) return;
+        var temporaries = false;
         foreach (var entry in PowersOf(state, target).Items)
         {
             if (entry.Amount == 0 || !SimModels.IsDebuffAt(entry.Name, entry.Amount)) continue;
             if (SimModels.IsTemporary(entry.Name))
             {
-                state.Unmodelled ??= $"{state.CurrentPlay.Card.Name} spreads a temporary debuff, added to the power it applies ({entry.Name.Name})";
-                continue;
+                if (SimModels.AppliesInside(entry.Name) == null)
+                {
+                    state.Unmodelled ??= $"{state.CurrentPlay.Card.Name} spreads a temporary debuff whose stat isn't read ({entry.Name.Name})";
+                    continue;
+                }
+                temporaries = true;
             }
             state.PlayTests = state.PlayTests.With(KeptDebuffKey + entry.Name.Name, entry.Amount);
+        }
+        if (!temporaries) return;
+        // The fold, after every debuff is kept (its own loop over the kept ones, in their order): a temporary one's amount onto its stat's, where kept.
+        foreach (var entry in PowersOf(state, target).Items)
+        {
+            if (!SimModels.IsTemporary(entry.Name) || SimModels.AppliesInside(entry.Name) is not { } stat || !state.PlayTests.Has(KeptDebuffKey + entry.Name.Name)) continue;
+            var statKey = KeptDebuffKey + stat.Name;
+            if (state.PlayTests.Has(statKey)) state.PlayTests = state.PlayTests.With(statKey, state.PlayTests[statKey] + state.PlayTests[KeptDebuffKey + entry.Name.Name]);
         }
     }
 
     /// <summary>
     /// SpreadKeptDebuffsAction: the debuffs the play kept onto every hittable enemy but its target (CombatState.HittableEnemies as the loop starts),
-    /// enemy by enemy, each power in turn, applied by the play's owner as PowerCmd applies it (ApplyPower: the amount hooks, Artifact taking a
-    /// debuff, AfterPowerApplied for one that landed).
+    /// enemy by enemy, each power in turn (one kept at 0, Misery's item2.Value != 0, skipped), applied by the play's owner as PowerCmd applies it
+    /// (ApplyPower: the amount hooks, Artifact taking a debuff, AfterPowerApplied for one that landed), a debuff where its amount is one (a Strength
+    /// loss a temporary one's amount turned into a gain isn't: decision #672). A temporary one lands as a card's does (decision #496): the stat its
+    /// BeforeApplied gives (its class's sign × its amount), the power itself kept by what landed, so the enemy's turn's end gives the stat back.
     /// </summary>
     private static IEnumerable<SimState> SpreadKeptDebuffs(SimState branch)
     {
-        var kept = branch.PlayTests.Items.Where(entry => entry.Name.StartsWith(KeptDebuffKey, StringComparison.Ordinal))
-            .Select(entry => (Power: new PowerId(entry.Name[KeptDebuffKey.Length..]), entry.Amount)).ToList();
+        var kept = branch.PlayTests.Items.Where(entry => entry.Amount != 0 && entry.Name.StartsWith(KeptDebuffKey, StringComparison.Ordinal))
+            .Select(entry => SpreadOf(new PowerId(entry.Name[KeptDebuffKey.Length..]), entry.Amount)).ToList();
         if (kept.Count == 0) return new[] { branch };
         var applier = branch.CurrentPlay?.Owner ?? Who.You;
         var target = branch.CurrentPlay?.Target;
         IEnumerable<SimState> states = new[] { branch };
         foreach (var enemy in branch.Targetable.Select(enemy => enemy.Id).Where(id => id != target).ToList())
-            foreach (var (power, amount) in kept)
-                states = Then(states, copy => ApplyPower(copy, applier, enemy, power, amount, debuff: true, out var landed, CardSourceOf(copy))
-                    ? Hook(copy, nameof(SimModel.AfterPowerApplied), (model, owner, state) => model.AfterPowerApplied(state, owner, power, landed, applier, enemy, true))
+            foreach (var (power, amount, debuff, temporary) in kept)
+                states = Then(states, copy => ApplyPower(copy, applier, enemy, power, amount, debuff, out var landed, CardSourceOf(copy), temporary)
+                    ? Hook(copy, nameof(SimModel.AfterPowerApplied), (model, owner, state) => model.AfterPowerApplied(state, owner, power, landed, applier, enemy, debuff))
                     : new[] { copy });
         return states;
+    }
+
+    /// <summary>
+    /// How a kept debuff lands as it's spread: a plain one as itself, a debuff where its amount is one; a temporary one (its stat read: SimModels.
+    /// AppliesInside) as that stat by its class's sign (a debuff class's amount taken off), the temporary class kept beside it (decision #672).
+    /// </summary>
+    private static (PowerId Power, int Amount, bool Debuff, PowerId? Temporary) SpreadOf(PowerId kept, int amount)
+    {
+        var inside = SimModels.IsTemporary(kept) ? SimModels.AppliesInside(kept) : null;
+        var power = inside ?? kept;
+        var given = inside is not null && SimModels.IsDebuffClass(kept) ? -amount : amount;
+        return (power, given, SimModels.IsDebuffAt(power, given), inside is null ? null : kept);
     }
 
     /// <summary>A card play's card events on one branch (CardEvents), for a read enchantment's draws and energy (ReadModel: its card's).</summary>

@@ -679,6 +679,23 @@ public static class HookReader
     private static bool IsTemporaryPower(Type type) => type.GetInterfaces().Any(implemented => implemented.Name == PowerRule.TemporaryInterface);
 
     /// <summary>
+    /// A temporary power's stat (PowerRule.AppliesInside, decision #672): the class its InternallyAppliedPower getter names (ModelDb.Power&lt;T&gt;()),
+    /// where its BeforeApplied lands that same class (TemporaryPowers.StatOf: the simulator lands it so); null for any other class, or where the two
+    /// don't agree or either can't be read.
+    /// </summary>
+    private static string? AppliesInsideOf(Type type, Func<MethodBase, List<CodeOp>> read)
+    {
+        if (!IsTemporaryPower(type) || type.IsAbstract) return null;
+        try
+        {
+            var getter = type.GetProperty("InternallyAppliedPower", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod;
+            if (getter == null || ProgramReader.ReadReturnedValue(type, getter, read) is not QueryValue { Type: "ModelDb", Name: "Power", GenericArguments: [var inside] }) return null;
+            return TemporaryPowers.StatOf(type, read)?.Name == inside ? inside : null;
+        }
+        catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>
     /// What PowerCmd does with a power class's amounts, read from its code (PowerRule, decision #234): its AllowNegative, and, when its
     /// ShouldScaleInMultiplayer is true, the value its GetScaledAmountForMultiplayer returns (its own or PowerModel's), or why it can't be read.
     /// </summary>
@@ -689,7 +706,11 @@ public static class HookReader
         {
             var (debuff, counter) = reader.Kind();
             var (allowNegative, scaled) = reader.Rule();
-            return new PowerRule(type.Name) { Debuff = debuff, Counter = counter, AllowNegative = allowNegative, ScaledForPlayers = scaled, Visibility = reader.Visibility(), Temporary = IsTemporaryPower(type) };
+            return new PowerRule(type.Name)
+            {
+                Debuff = debuff, Counter = counter, AllowNegative = allowNegative, ScaledForPlayers = scaled, Visibility = reader.Visibility(), Temporary = IsTemporaryPower(type),
+                AppliesInside = AppliesInsideOf(type, read),
+            };
         }
         catch (Exception exception) when (exception is Gap or InvalidOperationException or NotSupportedException)
         {
@@ -697,6 +718,7 @@ public static class HookReader
             return new PowerRule(type.Name)
             {
                 Debuff = unreadDebuff, Counter = unreadCounter, Visibility = reader.Visibility(), Temporary = IsTemporaryPower(type),
+                AppliesInside = AppliesInsideOf(type, read),
                 Unread = $"{type.Name}'s scaling for the players couldn't be read from the game's code (a game update?): {exception.Message}",
             };
         }

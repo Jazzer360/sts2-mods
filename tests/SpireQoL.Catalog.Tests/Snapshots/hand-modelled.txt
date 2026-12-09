@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 49 engine rules naming 259 game methods; 2 adapter rules; 7 hand-written models.
+# 49 engine rules naming 260 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -70,9 +70,9 @@ A temporary stat power (one whose BeforeApplied is one PowerCmd.Apply of another
 A power's copies aimed at players (decision #321): one instance per player it's aimed at (its Target, or the Player its class keeps), each with its own amount; one copy changed (PowerCmd.ModifyAmount of that instance: Hook.BeforePowerAmountChanged with its card, the amount given, the listeners told: decision #497), gone at 0 with its own AfterRemoved; a play's test of the copy on a holder aimed at a player, its change, and a new copy aimed as it lands (decision #322)
   game: PowerModel.Target, PowerCmd.ModifyAmount, Hook.BeforePowerAmountChanged, PowerCmd.Remove, PowerModel.ShouldRemoveDueToAmount
   simulator: SimEngine.AimedAmount, SimEngine.AimedAt, SimEngine.AimNewCopy, SimEngine.ModifyAimedCopy, SimEngine.RemoveAimedCopy, SimEngine.AimHolderOf, SimEngine.AimedPlayerOf, SimEngine.RunModifyAimed
-A play's spread of its target's debuffs onto the other enemies (its loops read from the card's code, decision #293): each power whose amount is a debuff (its class's Type, StackType and AllowNegative read from its code), taken where the code takes them, onto every other hittable enemy as PowerCmd applies it
-  game: PowerModel.GetTypeForAmount
-  simulator: SimEngine.KeepTargetDebuffs, SimEngine.SpreadKeptDebuffs
+A play's spread of its target's debuffs onto the other enemies (its loops read from the card's code, decision #293): each power whose amount is a debuff (its class's Type, StackType and AllowNegative read from its code), taken where the code takes them, onto every other hittable enemy as PowerCmd applies it; a temporary one's amount added to its stat's (its InternallyAppliedPower, read from its code), and it spread as a temporary power lands (decision #672)
+  game: PowerModel.GetTypeForAmount, ITemporaryPower.InternallyAppliedPower
+  simulator: SimEngine.KeepTargetDebuffs, SimEngine.SpreadKeptDebuffs, SimEngine.SpreadOf
 Draws: a full hand, No Draw, the discard pile shuffled in (a card its enchantment puts on top, read from its code), the drawn card's reactions
   game: CardPileCmd.Draw, CardPileCmd.DrawInternal, CardPileCmd.Shuffle, CardPileCmd.ShuffleIfNecessary, Hook.ShouldDraw, Hook.AfterPreventingDraw, Hook.AfterCardDrawn, Hook.ModifyShuffleOrder, Hook.AfterShuffle
   simulator: SimEngine.DrawCards, SimEngine.DrawOne, SimEngine.DrawsStopped, SimEngine.DrawPrevented, SimEngine.Drawn, SimEngine.DrawReactions, SimEngine.DrawsFromPile, SimEngine.RoomIn, SimEngine.RoomFor, SimEngine.MaybeSkippedIn, SimEngine.ReadsHandSize, SimEngine.JoinHand, SimEngine.RunDrawnCard, SimDrawPile.Shuffled, SimDrawPile.ShuffledWithDiscard

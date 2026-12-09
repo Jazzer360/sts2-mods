@@ -60,6 +60,24 @@ public class DebuffSpreadReadTests
     }
 
     [Fact]
+    public void APiercingWailYouPutOnTheTargetSpreadsAsPiercingWail()
+    {
+        // Misery.OnPlay (decision #672): Piercing Wail 6 on the target with its Strength -8 (-2 of it lasting) keeps Strength -8 + 6 = -2 and Piercing
+        // Wail 6 (debuffAmounts[InternallyAppliedPower] += amount), then puts both on the other enemy: Strength -8 there, 6 of it Piercing Wail's.
+        var gameFight = new GameFight();
+        var target = Enemy(gameFight);
+        var other = Enemy(gameFight);
+        Give<StrengthPower>(target, amount: -8, gameFight.Me.Creature);
+        Give<PiercingWailPower>(target, amount: 6, gameFight.Me.Creature);
+        var (start, play, ids) = Misery(gameFight, target);
+        SimEngine.ApplyPlayTo(start, play, out var branches, out _);
+        var branch = Assert.Single(branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(-8, branch.Enemy(ids[other])!.Powers[PowerId.Strength]);
+        Assert.Equal(6, branch.Enemy(ids[other])!.Powers[PowerId.PiercingWail]);
+    }
+
+    [Fact]
     public void ADebuffAnotherAppliedIsUnknown()
     {
         // Its clone is applied by its own applier (item2.Key.Applier): the amount hooks of whoever that is, which the simulation's spread (yours) isn't.
