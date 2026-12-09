@@ -56,7 +56,7 @@ public sealed class CardPrediction
     /// <summary>
     /// For the play check's prediction whose simulation was still running as the play began (decision #298): reads it once its background run is
     /// done, from the start state it was given and the board it was made on, into this prediction (SimPending then false), and gives its tabs;
-    /// null while it's still running (given true: waits for it, two seconds at most). Null when nothing was left running.
+    /// null while it's still running, never waiting for it (given true, the last ask: stops it: decision #677). Null when nothing was left running.
     /// </summary>
     public Func<bool, List<SpireQoL.Cards.TabSpec>?>? FinishLater { get; set; }
 

@@ -46,6 +46,27 @@ public class SimBatchTests
     }
 
     [Fact]
+    public async Task ALateReaderNeverWaitsAndItsLastAskStopsTheSearch()
+    {
+        // The play check finishing a prediction whose search outlived the play (decision #677): it waited two seconds on the game's thread once 600
+        // frames had passed or as the fight's log went (the 2 s freezes after The Fool's and The Devil's plays, 2026-12-08 dev review). It asks without
+        // waiting, and its last ask stops the search, pinned or not. The Devil's report's search runs for seconds (SimPerformanceTests).
+        var (state, play) = SimPerformanceTests.CapCase("the-devil-work-cap.json");
+        var job = SimJob.Start(SimSearch.Of(state, play), "late reader test");
+        job.Pinned = true; // the shown-tabs check's searches are pinned past the board's change
+        var batch = new SimBatch(new[] { job });
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(batch.DoneOrStop(last: false));
+        Assert.False(job.Cancelled);
+        Assert.False(batch.DoneOrStop(last: true));
+        Assert.True(clock.ElapsedMilliseconds < 100, $"the asks took {clock.ElapsedMilliseconds} ms");
+        Assert.True(job.Cancelled);
+        Assert.False(job.Pinned);
+        // Stopped at its next step: it never finishes (nobody reads it).
+        Assert.NotSame(job.Ready, await Task.WhenAny(job.Ready, Task.Delay(millisecondsDelay: 500)));
+    }
+
+    [Fact]
     public void NotCompleteWhileAJobIsRunning()
     {
         var job = SimJob.Start(SimSearch.Of(Board(), Strike(target: 0)), "batch test cancelled");

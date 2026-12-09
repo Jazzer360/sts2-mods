@@ -69,11 +69,12 @@ public class ShownTabsWaitTests
         Assert.Null(differences);
         Assert.Same(SkipReason.ShownNotFinished, skip);
         Assert.Equal(new[] { true }, asked);
-        // The play's own still running at the last: nothing to compare with, the shown side isn't waited for.
-        var unasked = new ShownTabsWait(wait => { asked.Add(wait); return Side(); });
-        Assert.True(unasked.TryFinish(atPlay: null, last: true, out _, out var notFinished));
+        // The play's own still running at the last: nothing to compare with, but the shown side has its last ask, which stops its searches
+        // (decision #677: a pinned search left running ran on to its caps).
+        var lastAsked = new ShownTabsWait(last => { asked.Add(last); return Side(); });
+        Assert.True(lastAsked.TryFinish(atPlay: null, last: true, out _, out var notFinished));
         Assert.Same(SkipReason.ShownNotFinished, notFinished);
-        Assert.Single(asked);
+        Assert.Equal(new[] { true, true }, asked);
     }
 
     [Fact]

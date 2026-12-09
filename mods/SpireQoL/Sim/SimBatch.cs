@@ -23,6 +23,23 @@ public sealed class SimBatch
 
     public SimOutcome[] Latest => Jobs.Select(job => job.Latest!).ToArray();
     public bool Finished => Jobs.All(job => job.Finished);
+    /// <summary>
+    /// A late reader's ask (the play check finishing a prediction its play began with: decisions #298, #583): true once every search is over. Never
+    /// waits (decision #677: the game's thread waits for a search within the frame's budget only, SimWait). On the <paramref name="last"/> ask (the
+    /// fight's log going) a search still running is stopped, pinned or not: nobody reads it after.
+    /// </summary>
+    public bool DoneOrStop(bool last)
+    {
+        if (IsCompleted) return true;
+        if (!last) return false;
+        foreach (var job in Jobs)
+        {
+            job.Pinned = false;
+            job.Cancel();
+        }
+        return false;
+    }
+
     /// <summary>Stops its searches, but for one pinned (the shown-tabs check finishing the frame's tabs past the board's change: decision #583).</summary>
     public void Cancel()
     {

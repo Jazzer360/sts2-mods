@@ -16,7 +16,7 @@ internal sealed class ShownTabsWait
     private readonly Func<bool, ShownSide?> _shown;
 
     /// <param name="shown">
-    /// The shown side: its tabs once its simulations are done, null before; called with true it waits (two seconds at most) and gives its last answer.
+    /// The shown side: its tabs once its simulations are done, null before, never waiting; called with true (the last ask) it gives its last answer.
     /// </param>
     public ShownTabsWait(Func<bool, ShownSide?> shown) => _shown = shown;
 
@@ -29,8 +29,9 @@ internal sealed class ShownTabsWait
     {
         differences = null;
         skip = null;
-        // The play's own prediction first: the shown side isn't waited for while there's nothing to compare it with.
-        var shown = atPlay == null ? null : _shown(last);
+        // The play's own prediction first: the shown side isn't waited for while there's nothing to compare it with. Its last ask is made
+        // whatever the play's side: it stops the shown side's searches still running (decision #677).
+        var shown = atPlay == null && !last ? null : _shown(last);
         if (shown == null && !last) return false;
         if (shown is not { } shownSide || atPlay is not { } atPlaySide) skip = SkipReason.ShownNotFinished;
         else if (shownSide.Capped || atPlaySide.Capped) skip = SkipReason.ShownCapped;

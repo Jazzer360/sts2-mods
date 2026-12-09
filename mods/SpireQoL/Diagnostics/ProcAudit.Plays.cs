@@ -164,6 +164,12 @@ public sealed partial class ProcAudit
     /// end clears it) and the frames waited: checked once it's done, as any other.
     /// </summary>
     private readonly List<(PlayRecord Record, List<CombatHistoryEntry> Entries, int Frames)> _waiting = new();
+
+    /// <summary>
+    /// The frames a play waits for its searches before it's checked as pending (decision #677): about a minute, past what a search stopped at its caps takes
+    /// (decision #676: The Fool's and The Devil's, about ten seconds), so it's there for one cancelled meanwhile, which never finishes.
+    /// </summary>
+    private const int FramesWaited = 3600;
     private int _attributed;
 
     public void OnFrame(OverlayHost host)
@@ -173,7 +179,7 @@ public sealed partial class ProcAudit
         var combat = Sts2State.Combat;
         if (me == null || combat == null)
         {
-            if (_waiting.Count > 0 && Sts2State.Me is { } leaving) CheckWaiting(leaving, wait: true);
+            if (_waiting.Count > 0 && Sts2State.Me is { } leaving) CheckWaiting(leaving, last: true);
             _waiting.Clear();
             _finished.Clear();
             _running.Clear();
@@ -199,7 +205,7 @@ public sealed partial class ProcAudit
         var history = CombatManager.Instance.History;
         if (!ReferenceEquals(history, _history))
         {
-            CheckWaiting(me, wait: true);
+            CheckWaiting(me, last: true);
             Summarize();
             DetachHistory();
             _history = history;
@@ -236,20 +242,21 @@ public sealed partial class ProcAudit
             if (rec.ShownWaiting != null) (rec.ShownSkip, rec.ShownWaiting) = (SkipReason.ShownNotFinished, null);
             Check(rec, me);
         }
-        CheckWaiting(me, wait: false);
+        CheckWaiting(me, last: false);
     }
 
     /// <summary>
     /// The plays waiting on their prediction's simulation (decision #298) or the shown-tabs check's (decision #583): each one done is checked with its
-    /// own log; one still running after 600 frames, or (<paramref name="wait"/>) as the fight's log goes, is waited for (two seconds at most), then
-    /// checked: still running then, as a pending one (its simulator checks counted as not checked, the shown tabs as not finished).
+    /// own log; one still running after FramesWaited, or as the fight's log goes (<paramref name="last"/>), has its searches stopped and is checked as a
+    /// pending one (its simulator checks counted as not checked, the shown tabs as not finished). Never waited for (decision #677): it waited two seconds
+    /// once 600 frames had passed or as the fight's log went, a 2 s freeze on the game's thread after The Fool's and The Devil's plays (2026-12-08 dev review).
     /// </summary>
-    private void CheckWaiting(Player me, bool wait)
+    private void CheckWaiting(Player me, bool last)
     {
         for (var i = 0; i < _waiting.Count; i++)
         {
             var (rec, entries, frames) = _waiting[i];
-            if (!ReadyToCheck(rec, last: wait || frames >= 600))
+            if (!ReadyToCheck(rec, last: last || frames >= FramesWaited))
             {
                 _waiting[i] = (rec, entries, frames + 1);
                 continue;

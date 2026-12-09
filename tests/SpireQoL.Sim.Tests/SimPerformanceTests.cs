@@ -416,7 +416,7 @@ public class SimPerformanceTests
     // ------------------------------------------------------------------ the caps hold (decision #676)
 
     /// <summary>A search a cap stopped in a dev review (Cases/Caps): the report's start state and the card's play as the board built it.</summary>
-    private static (SimState State, SimPlay Play) CapCase(string file)
+    internal static (SimState State, SimPlay Play) CapCase(string file)
     {
         using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Cases", "Caps", file)));
         var state = SimState.FromJson(doc.RootElement.GetProperty("state").GetRawText());
