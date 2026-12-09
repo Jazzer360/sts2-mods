@@ -2255,6 +2255,9 @@ public static partial class SimEngine
                 branches.Do(branch => { if (branch.Player(branch.CurrentPlay?.Owner ?? Who.You) != null) branch.MutablePlayer(branch.CurrentPlay?.Owner ?? Who.You).Arrows += gainArrowSlotsAction.Count; });
                 break;
             case EtherealInHandAction: branches.Do(branch => EtherealInHand(branch, branch.CurrentPlay?.Owner ?? Who.You)); break;
+            // A roll of the discard pile's upgradable cards whose population is read: each way it goes a branch (decision #683).
+            case UpgradeCardsAction { RandomCount: { } rolled, Piles: UpgradedPiles.Discard, Picked: false } upgradeRoll:
+                branches.Each(branch => UpgradeRandomDiscarded(branch, branch.CurrentPlay?.Owner ?? Who.You, rolled, upgradeRoll.Source)); break;
             case UpgradeCardsAction upgradeCardsAction: branches.Do(branch => UpgradeCards(branch, branch.CurrentPlay?.Owner ?? Who.You, upgradeCardsAction.Piles, upgradeCardsAction.Source, upgradeCardsAction.Random, upgradeCardsAction.Picked)); break;
             case SummonAction summonAction: RunSummon(branches, summonAction); break;
             case HealAction healAction: RunHeal(branches, healAction); break;

@@ -774,6 +774,9 @@ public static partial class SimAdapter
             // A card of yours that upgrades every card of your hand, draw or discard pile (decision #363): each profile an upgrade could change gets its upgraded
             // one (SimDrawCard.UpgradedTo), read from the card's upgraded copy.
             var everyUpgraded = PilesYourCardsUpgrade(me);
+            // A card of yours that upgrades random cards of your discard pile that can be upgraded (decision #683: Drain Power): the plain cards there that can
+            // be are a profile of their own, and each one an upgrade could change gets its upgraded one, so the roll is followed as branches.
+            var randomUpgraded = UpgradesRandomDiscardedCards(me);
             var fromPileByKey = new Dictionary<string, (SimHandCard? Plain, SimHandCard? Upgraded)>();
             var itselfByKey = new Dictionary<string, SimHandCard?>();
             // The filtered takes of the cards in your hand (decision #189): a card drawn or taken into your hand during a play counts for
@@ -879,9 +882,16 @@ public static partial class SimAdapter
                 };
                 // One an upgrade could change (something about it is followed): an upgrade of its pile or its hand makes what it does unknown, unless its upgraded
                 // profile is read (decision #363: a card of yours upgrades every card there).
-                if (drawCard.Plain || !Safe(() => card.IsUpgradable)) return drawCard;
+                if (!Safe(() => card.IsUpgradable)) return drawCard;
+                if (drawCard.Plain)
+                {
+                    if (!randomUpgraded || original != null) return drawCard;
+                    // Plain, and it can be upgraded (decision #683): upgraded, it's its upgraded copy's profile (plain, where nothing about that is followed either).
+                    try { return drawCard with { Key = key + "|plain upgradable", PlainUpgradable = true, UpgradedTo = Profile(SpireQoL.Cards.UpgradedCopy.Of(card), exhausted, original: card) }; }
+                    catch { return drawCard with { Key = key + "|plain upgradable", PlainUpgradable = true }; }
+                }
                 drawCard = drawCard with { Key = key + "|upgradable", Upgradable = true };
-                if (original != null || everyUpgraded == UpgradedPiles.None) return drawCard;
+                if (original != null || everyUpgraded == UpgradedPiles.None && !randomUpgraded) return drawCard;
                 try
                 {
                     var upgraded = Profile(SpireQoL.Cards.UpgradedCopy.Of(card), exhausted, original: card);
@@ -1113,6 +1123,26 @@ public static partial class SimAdapter
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, UpgradedPiles> EveryCardUpgraded = new();
+
+    /// <summary>
+    /// Some card of yours in the fight (any pile, your hand included) or potion upgrades random cards of your discard pile among those that can be (decision
+    /// #683: Drain Power's TakeRandom of the pile's IsUpgradable cards, UpgradeRollOf): the profiles split the pile's plain cards by whether they can be upgraded.
+    /// </summary>
+    internal static bool UpgradesRandomDiscardedCards(Player me)
+    {
+        try
+        {
+            var models = (me.PlayerCombatState?.AllCards ?? Enumerable.Empty<CardModel>()).Cast<AbstractModel>().Concat(me.Potions);
+            return models.Select(model => model.GetType()).Distinct().Any(type => RandomDiscardUpgrades.GetOrAdd(type, modelType =>
+            {
+                var program = Procs.Programs.CardPrograms.Of(modelType);
+                return program.All().OfType<Procs.Programs.CommandStep>().Any(command => command.Command.FullName == "CardCmd.Upgrade" && UpgradeRollOf(command, program) != null);
+            }));
+        }
+        catch { return false; }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> RandomDiscardUpgrades = new();
 
     /// <summary>The piles a card's or potion's code upgrades every card of (UpgradeTargetOf's piles, not a roll's: UpgradesRandomCards).</summary>
     internal static UpgradedPiles PilesEveryCardUpgraded(Type type) => EveryCardUpgraded.GetOrAdd(type, modelType =>

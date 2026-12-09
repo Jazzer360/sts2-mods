@@ -59,6 +59,13 @@ public sealed record SimDrawCard(string Key)
     /// </summary>
     public bool Upgradable { get; init; }
     /// <summary>
+    /// Nothing about it is followed, and it can be upgraded (decision #683), while a card of yours upgrades random cards of your discard pile among those
+    /// that can be (Drain Power): a roll of those takes it, never a plain card that can't be. It's still <see cref="Plain"/>; upgraded, it's its
+    /// <see cref="UpgradedTo"/> (its upgraded copy's profile).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PlainUpgradable { get; init; }
+    /// <summary>
     /// I Am Invincible (IAmInvincible.AfterAutoPostPlayPhaseEntered): it plays itself when it's the top card of its owner's draw pile as their turn ends
     /// (CardPileCmd.AutoPlayFromDrawPile, then CardCmd.AutoPlay of it: decision #657), as <see cref="FromPile"/> builds it, a card play with its block through
     /// the block math as it lands and its card's own hooks (a listener's ShouldPlay asks its card, its type and affliction: decision #476).
@@ -136,7 +143,7 @@ public sealed record SimDrawCard(string Key)
     /// Nothing about it is followed (every field but its key at its default: the adapter's plain profile): moving it changes only a
     /// pile's count. A choice inside a play takes such a card when it can (decision #167).
     /// </summary>
-    public bool Plain => this == new SimDrawCard(Key);
+    public bool Plain => this == new SimDrawCard(Key) { PlainUpgradable = PlainUpgradable, UpgradedTo = PlainUpgradable ? UpgradedTo : null };
 }
 
 /// <summary>Cards of one profile in a pile, and how many.</summary>

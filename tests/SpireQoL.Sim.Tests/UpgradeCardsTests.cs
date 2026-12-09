@@ -77,6 +77,59 @@ public class UpgradeCardsTests
     }
 
     [Fact]
+    public void ARollOfTheDiscardPilesUpgradableCardsIsABranchForEachWayItGoes()
+    {
+        // Drain Power (decision #683): TakeRandom(count) of the discard pile's IsUpgradable cards. The pile: a Burn that can be upgraded (its upgraded profile
+        // read), two plain cards that can be, a plain card that can't. One card: the Burn 1 in 3, a plain one 2 in 3; the plain card that can't is never taken.
+        var burnUpgraded = new SimDrawCard("burn+") { TurnEnd = new TurnEndCard("Burn", "Burn", Amount: 4) };
+        var burn = UpgradableBurn with { UpgradedTo = burnUpgraded };
+        var plainUpgradable = new SimDrawCard("plain|plain upgradable") { PlainUpgradable = true, UpgradedTo = Plain };
+        Assert.True(plainUpgradable.Plain);
+        SimState Board(SimDrawCard upgradable)
+        {
+            var state = You();
+            state.You.Draw = new SimDrawPile { Discard = new() { new SimDrawGroup(upgradable, 1), new SimDrawGroup(plainUpgradable, 2), new SimDrawGroup(Plain, 1) } };
+            return state;
+        }
+        SimPlay DrainPower(int? count, params SimAction[] after)
+        {
+            var play = new SimPlay { Name = "DrainPower", HandCard = 7, HandDelta = -1, Body = { new UpgradeCardsAction(UpgradedPiles.Discard, Source: "DrainPower") { Random = true, RandomCount = count } } };
+            play.Body.AddRange(after);
+            return play;
+        }
+        int Count(SimState branch, SimDrawCard card) => branch.You.Draw!.Discard.Where(group => group.Card.Key == card.Key).Sum(group => group.Count);
+        var one = SimEngine.Run(Board(burn), DrainPower(count: 1)).Branches;
+        Assert.Equal(2, one.Count);
+        var burnTaken = Assert.Single(one, branch => Count(branch, burnUpgraded) == 1);
+        Assert.Equal(1.0 / 3, burnTaken.Weight, precision: 9);
+        Assert.Equal((2, 1, 0), (Count(burnTaken, plainUpgradable), Count(burnTaken, Plain), Count(burnTaken, burn)));
+        var plainTaken = Assert.Single(one, branch => Count(branch, burnUpgraded) == 0);
+        Assert.Equal(2.0 / 3, plainTaken.Weight, precision: 9);
+        Assert.Equal((1, 2, 1), (Count(plainTaken, plainUpgradable), Count(plainTaken, Plain), Count(plainTaken, burn)));
+        Assert.All(one, branch => Assert.False(branch.You.PilesUpgraded));
+        // Two cards, without replacement: the Burn and a plain one 2 in 3, both plain ones 1 in 3.
+        var two = SimEngine.Run(Board(burn), DrainPower(count: 2)).Branches;
+        Assert.Equal(2, two.Count);
+        Assert.Equal(2.0 / 3, Assert.Single(two, branch => Count(branch, burnUpgraded) == 1).Weight, precision: 9);
+        Assert.Equal(1.0 / 3, Assert.Single(two, branch => Count(branch, burnUpgraded) == 0 && Count(branch, plainUpgradable) == 0).Weight, precision: 9);
+        // More than there are: every one, one branch.
+        var all = Assert.Single(SimEngine.Run(Board(burn), DrainPower(count: 5)).Branches);
+        Assert.Equal((1, 0, 3), (Count(all, burnUpgraded), Count(all, plainUpgradable), Count(all, Plain)));
+        // Shuffled in and drawn after it: the Burn is known whichever way the roll went, where a roll not followed made drawing it unknown.
+        var drawn = SimEngine.Run(Board(burn), DrainPower(count: 1, new CardEventAction(CardEvent.Drawn, Count: 1)));
+        Assert.Empty(drawn.UnmodelledReasons);
+        var unfollowed = SimEngine.Run(Board(burn), DrainPower(count: null, new CardEventAction(CardEvent.Drawn, Count: 1)));
+        Assert.NotEmpty(unfollowed.UnmodelledReasons);
+        // The Burn's upgraded profile not read: the way that takes it is as before (the piles' upgrade unknown), the others followed.
+        var unread = SimEngine.Run(Board(UpgradableBurn), DrainPower(count: 1)).Branches;
+        Assert.Equal(1.0 / 3, Assert.Single(unread, branch => branch.You.PilesUpgraded).Weight, precision: 9);
+        // A card of unknown kind there: the roll's cards aren't known, as before.
+        var unknownKind = Board(burn);
+        unknownKind.You.Draw = unknownKind.You.Draw!.WithDiscarded(new SimDrawCard("?") { Unread = "not read" });
+        Assert.True(Assert.Single(SimEngine.Run(unknownKind, DrainPower(count: 1)).Branches).You.PilesUpgraded);
+    }
+
+    [Fact]
     public void ADrawWithNoUpgradeBeforeItIsKnown()
     {
         var state = You();

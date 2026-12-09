@@ -33,6 +33,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Predictions take less work for cards auto-played off your draw pile with relics and powers that count your plays: a relic or power whose reaction to a play can't depend on the order (Nunchaku's and Kusarigama's counts and what they set off every tenth or third attack, Mummified Hand on Skills and Attacks, Pen Nib where none of the cards is its tenth attack, Lost Lute on cards without a melody) no longer makes every order of the cards a branch of its own. Nothing shown changes.
 
 #### Fixed
+- Predictions: Drain Power's random upgrades of your discard pile are followed, each way the roll can go with its chance, where a card upgraded there that something reads later (drawn after a shuffle and acting as your turn ends, auto-played from your draw pile) made the prediction `?`.
 - Predictions: killing The Lost as the last enemy no longer predicts your stolen Strength or Dexterity back: the fight is over before it gives them back (Play Preview, the play audit).
 - Performance: while a card's prediction is a long search, the other cards' tags and Shuffle Tags are no longer worked out again on every frame (up to 116 KB of garbage a frame through The Devil's searches).
 - Predictions: no crash when your Thorns kill the Test Subject in the middle of its multi-hit attack (its predictions went missing on those boards).

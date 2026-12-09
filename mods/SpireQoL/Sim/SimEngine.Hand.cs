@@ -98,6 +98,101 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// CardCmd.Upgrade of <paramref name="count"/> random cards of a player's discard pile among those that can be upgraded (decision #683: Drain Power's
+    /// TakeRandom of the pile's IsUpgradable cards), each way the roll can go a branch: a draw of that many without replacement over the pile's groups that can
+    /// be upgraded (a followed card that can, SimDrawCard.Upgradable; a plain one that can, PlainUpgradable), each with its multivariate hypergeometric chance,
+    /// the cards it takes their upgraded profile (UpgradedTo); fewer such cards than the count, all of them. A followed copy upgraded leaves the pile's order of
+    /// followed copies unknown (which copy isn't known). Where the roll's population isn't read (a card there of unknown kind, the piles already upgraded
+    /// unknown) or a card it takes has no upgraded profile read, that branch is as an upgrade of random cards was before (UpgradeCards: what's taken from the
+    /// pile that could have been upgraded is unknown).
+    /// </summary>
+    internal static IEnumerable<SimState> UpgradeRandomDiscarded(SimState state, int player, int count, string source)
+    {
+        if (count <= 0 || state.Player(player) is not { } simPlayer) return new[] { state };
+        if (simPlayer.Draw is not { } pile || simPlayer.PilesUpgraded || pile.Discard.Exists(group => group.Card.Unread != null))
+        {
+            UpgradeCards(state, player, UpgradedPiles.Discard, source, random: true);
+            return new[] { state };
+        }
+        var rolled = new List<int>();
+        var total = 0;
+        for (var i = 0; i < pile.Discard.Count; i++)
+        {
+            if (!pile.Discard[i].Card.Upgradable && !pile.Discard[i].Card.PlainUpgradable) continue;
+            rolled.Add(i);
+            total += pile.Discard[i].Count;
+        }
+        var taken = Math.Min(count, total);
+        if (taken == 0) return new[] { state };
+        var ways = WaysToTake(total, taken);
+        var weight = state.Weight;
+        var allocations = new List<int[]>();
+        void Allocate(int at, int left, int[] each)
+        {
+            if (at == rolled.Count)
+            {
+                if (left == 0) allocations.Add((int[])each.Clone());
+                return;
+            }
+            for (var take = Math.Min(left, pile.Discard[rolled[at]].Count); take >= 0; take--)
+            {
+                each[at] = take;
+                Allocate(at + 1, left - take, each);
+            }
+        }
+        Allocate(at: 0, taken, new int[rolled.Count]);
+        var result = new List<SimState>(allocations.Count);
+        for (var way = 0; way < allocations.Count; way++)
+        {
+            var each = allocations[way];
+            var branch = way == allocations.Count - 1 ? state : state.Clone();
+            var chance = 1.0;
+            for (var i = 0; i < rolled.Count; i++) chance *= WaysToTake(pile.Discard[rolled[i]].Count, each[i]);
+            branch.Weight = weight * chance / ways;
+            branch.MutablePlayer(player).Draw = UpgradedDiscards(pile, rolled, each) ?? pile;
+            if (ReferenceEquals(branch.Player(player)!.Draw, pile)) branch.MutablePlayer(player).PilesUpgraded = true;
+            result.Add(branch);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The pile with <paramref name="each"/> cards of each rolled discard group upgraded (their UpgradedTo, merged into a group of that profile where there is
+    /// one); null where one taken has no upgraded profile read.
+    /// </summary>
+    private static SimDrawPile? UpgradedDiscards(SimDrawPile pile, List<int> rolled, int[] each)
+    {
+        var groups = new List<SimDrawGroup>(pile.Discard);
+        var orderKept = true;
+        var upgraded = new List<SimDrawGroup>();
+        for (var i = 0; i < rolled.Count; i++)
+        {
+            if (each[i] == 0) continue;
+            var group = pile.Discard[rolled[i]];
+            if (group.Card.UpgradedTo is not { } to) return null;
+            groups[rolled[i]] = group with { Count = group.Count - each[i] };
+            upgraded.Add(new SimDrawGroup(to, each[i]));
+            if (group.Card.Listens != null && FollowsCopies(group.Card.Listens)) orderKept = false;
+        }
+        groups.RemoveAll(group => group.Count == 0);
+        foreach (var added in upgraded)
+        {
+            var at = groups.FindIndex(group => group.Card.Key == added.Card.Key);
+            if (at >= 0) groups[at] = groups[at] with { Count = groups[at].Count + added.Count };
+            else groups.Add(added);
+        }
+        return new SimDrawPile { Top = pile.Top, Rest = pile.Rest, Discard = groups, DiscardOrder = orderKept ? pile.DiscardOrder : null };
+    }
+
+    /// <summary>The ways to choose <paramref name="taken"/> of <paramref name="cards"/> (a binomial coefficient, as a double).</summary>
+    private static double WaysToTake(int cards, int taken)
+    {
+        var ways = 1.0;
+        for (var i = 0; i < taken; i++) ways = ways * (cards - i) / (i + 1);
+        return ways;
+    }
+
+    /// <summary>
     /// A card of a player's hand they pick made Ethereal (EtherealInHandAction; decision #348): one there that isn't Ethereal on its own (the pick's filter,
     /// Sculpting Strike's), none when there's none (the pick finds nothing). It exhausts as the turn ends (SimPlayer.Fading); a card already fading only
     /// through a keyword pass (Hex's Hexed cards, not Ethereal of their own: KeywordSources.Local), is picked only when no other is left, and then fades on

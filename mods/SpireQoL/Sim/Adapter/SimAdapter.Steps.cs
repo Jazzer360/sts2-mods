@@ -587,7 +587,7 @@ public static partial class SimAdapter
                 if (UpgradeTargetOf(command, play.Program) is not { Target: UpgradeTarget.Piles, Piles: var piles }) return none;
                 // A card's upgrade of the piles of the teammate it's aimed at: their piles aren't simulated.
                 if (play.Card != null && UpgradesTargetsPiles(command, play.Program)) return (Unknown(play, "CardCmd.Upgrade of a teammate's cards: not followed"), null);
-                return (new List<SimAction> { new UpgradeCardsAction(piles, play.Name) { Random = UpgradesRandomCards(command, play.Program) } }, Without(found.Condition, literal => literal.Test.Parts().Any(part => part is NamedValue { Name: "each" })));
+                return (new List<SimAction> { new UpgradeCardsAction(piles, play.Name) { Random = UpgradesRandomCards(command, play.Program), RandomCount = RandomUpgradeCount(command, play) } }, Without(found.Condition, literal => literal.Test.Parts().Any(part => part is NamedValue { Name: "each" })));
             case ("CardPileCmd", "AddGeneratedCardToCombat" or "AddGeneratedCardsToCombat" or "AddToCombatAndPreview"):
             case ("ForgeCmd", "Forge"):
                 return (MadeFrom(found, play), null);
@@ -978,6 +978,31 @@ public static partial class SimAdapter
     /// </summary>
     internal static bool UpgradesRandomCards(CommandStep command, ModelProgram program) =>
         UpgradedValue(command, program)?.Parts().Any(part => part is QueryValue { Name: "TakeRandom" or "NextItem" or "StableShuffle" or "UnstableShuffle" }) == true;
+
+    /// <summary>
+    /// A CardCmd.Upgrade of a roll of your discard pile's cards that can be upgraded (decision #683): its card argument a TakeRandom of the discard pile's
+    /// cards filtered on IsUpgradable alone (Drain Power's GetPile(Discard).Cards.Where(c =&gt; c.IsUpgradable).TakeRandom(Cards, rng)); the roll's count, as
+    /// its code gives it. Null for any other shape (a roll of another pile, of other cards, a shuffle). Pure on the step's code.
+    /// </summary>
+    internal static ProgramValue? UpgradeRollOf(CommandStep command, ModelProgram program)
+    {
+        if (UpgradeTargetOf(command, program) is not { Target: UpgradeTarget.Piles, Piles: UpgradedPiles.Discard }) return null;
+        if (UpgradedValue(command, program) is not { } upgraded) return null;
+        var roll = upgraded.Parts().OfType<QueryValue>().FirstOrDefault(part => part.Name == "TakeRandom");
+        if (roll is not { Arguments: [var cards, var count, ..] }) return null;
+        return Unstored(cards) is QueryValue { Name: "Where", Arguments: [_, LambdaValue { Body.Terms: [[{ Holds: true, Test: QueryValue { Name: "IsUpgradable", Of: ParameterValue tested } }]] } filter] }
+               && tested.Name == filter.Parameter ? count : null;
+    }
+
+    /// <summary>
+    /// How many cards a roll of your discard pile's upgradable cards upgrades (UpgradeRollOf's count on the board), where its owner's piles split their plain
+    /// cards by whether they can be upgraded (UpgradesRandomDiscardedCards: the roll's whole population is read); null otherwise (the roll stays unknown).
+    /// </summary>
+    private static int? RandomUpgradeCount(CommandStep command, StepPlay play)
+    {
+        if (UpgradeRollOf(command, play.Program) is not { } count || BoardCounts.OwnerOf(play.Model) is not { } owner || !UpgradesRandomDiscardedCards(owner)) return null;
+        return ProgramEvaluator.Number(count, play.Aiming, play.Program) is { } number and >= 0 ? (int)number : null;
+    }
 
     /// <summary>The value names a card the play makes: a maker's query (CreateCard, a card factory, Soul.Create) or a making command's result (Shiv.CreateInHand, a transform).</summary>
     private static bool MakesCards(List<ProgramValue> parts) => parts.Any(part => part is QueryValue { Name: var maker, Type: var makerType } && (CardMakers.Contains(maker) || maker == "Create" && makerType != "CombatState")
