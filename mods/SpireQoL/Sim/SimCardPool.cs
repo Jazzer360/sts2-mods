@@ -17,6 +17,13 @@ public sealed class SimCardPool
     /// <summary>Every card it can be, each class once.</summary>
     public IReadOnlyList<SimPoolCard> Cards { get; }
 
+    /// <summary>
+    /// How many cards a roll of it is sure to draw from in any run (decision #688): the fewest its pool keeps for combat generation in any unlock state,
+    /// single-player or multiplayer, of the types its read filter keeps (a character's pool: the fewest of any character's). 0 where that can't be told
+    /// (a filter left out, any card). A roll of up to this many distinct cards (CardFactory.GetDistinctForCombat) gives that many; a first of it is never null.
+    /// </summary>
+    public int Least { get; init; }
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<HistoryQuery, bool?> _answers = new();
 
     /// <summary>

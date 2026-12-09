@@ -204,6 +204,47 @@ public class MadePoolTests
         }
     }
 
+    [Theory]
+    [InlineData("beta")]
+    [InlineData("main")]
+    public void CreativeAisRollIsReadFromItsCode(string branch)
+    {
+        // Decision #688: Creative AI's BeforeHandDraw makes, Amount times, the first of a roll of one Power of its owner's character's pool into their hand, where
+        // it isn't null (FirstOrDefault, if (cardModel != null)): read on both branches as a repeat of one card made that may find none, of its pool's Powers.
+        var spec = Assert.Single(BranchCode.Of(branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath).Specs(), spec => spec.Name == nameof(MegaCrit.Sts2.Core.Models.Powers.CreativeAiPower));
+        var hook = Assert.Single(spec.Hooks, hook => hook.Hook == HookName.BeforeHandDraw);
+        var repeat = Assert.IsType<RepeatStep>(Assert.Single(hook.Steps));
+        Assert.Equal(HookFact.Amount, Assert.IsType<HookFactValue>(repeat.Times).Fact);
+        var made = Assert.IsType<MakeRandomInHandStep>(Assert.Single(repeat.Steps));
+        Assert.True(made.UpToPool);
+        Assert.Equal(1m, Assert.IsType<HookConstant>(made.Count).Value);
+        Assert.Equal(SimCardType.Power, made.Type);
+        Assert.Equal("EveryCharacter of Power", made.Pool);
+        Assert.Null(made.When); // its null test is the step's own; only its owner's hand draw, tested around the loop, runs it
+    }
+
+    [Fact]
+    public void ARollThatMayFindNoCardKnowsTheFewestCardsItsPoolKeeps()
+    {
+        // Decision #688: in the installed game, Creative AI's pool (any character's Powers) keeps at least one card in every run (no epoch revealed, single-player or
+        // multiplayer), so its roll always makes its card; each character's own Powers are fewer than the pool's every card. A pool whose filter isn't read whole
+        // (Hello World's commons: its rarity test left out) can't say: 0.
+        GameModels.EnsureLoaded();
+        var creativeAi = Assert.IsType<ReadModel>(SimModels.Get(nameof(MegaCrit.Sts2.Core.Models.Powers.CreativeAiPower)));
+        var made = Assert.IsType<MakeRandomInHandStep>(Assert.Single(Assert.IsType<RepeatStep>(Assert.Single(creativeAi.Spec.Hooks.Single().Steps)).Steps));
+        var pool = Assert.IsType<SimCardPool>(made.Cards?.Value);
+        Assert.All(pool.Cards, card => Assert.Equal(SimCardType.Power, card.Type));
+        Assert.InRange(pool.Least, 1, pool.Cards.Count - 1);
+        foreach (var character in ModelDb.AllCharacters)
+        {
+            var powers = MegaCrit.Sts2.Core.Factories.CardFactory.FilterForCombat(character.CardPool.GetUnlockedCards(MegaCrit.Sts2.Core.Unlocks.UnlockState.none,
+                MegaCrit.Sts2.Core.Entities.Cards.CardMultiplayerConstraint.SingleplayerOnly)).Count(card => card.Type == MegaCrit.Sts2.Core.Entities.Cards.CardType.Power);
+            Assert.True(powers >= pool.Least, $"{character.GetType().Name}: {powers} Powers in every run, fewer than {pool.Least}");
+        }
+        var helloWorld = Assert.IsType<ReadModel>(SimModels.Get(nameof(MegaCrit.Sts2.Core.Models.Powers.HelloWorldPower)));
+        Assert.Equal(0, Assert.IsType<SimCardPool>(helloWorld.Spec.Hooks.SelectMany(hook => hook.Steps).OfType<MakeRandomInHandStep>().Single().Cards?.Value).Least);
+    }
+
     [Fact]
     public void EveryRolledCardButACopyOfAnyCardSettlesAnguishsSadness()
     {

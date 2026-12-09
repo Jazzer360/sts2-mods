@@ -13511,9 +13511,31 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "CreativeAiPower\u0027s BeforeHandDraw isn\u0027t read (gap: makes FirstOrDefault(GetDistinctForCombat(player, Where(player.Character.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), c =\u003E c.Type == Power), 1, player.RunState.Rng.CombatCardGeneration)))",
-            "ForecastIgnores": true
+            "$kind": "RepeatStep",
+            "Times": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Steps": [
+              {
+                "$kind": "MakeRandomInHandStep",
+                "Count": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                },
+                "Type": "Power",
+                "Pool": "EveryCharacter of Power",
+                "UpToPool": true
+              }
+            ],
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0025",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }

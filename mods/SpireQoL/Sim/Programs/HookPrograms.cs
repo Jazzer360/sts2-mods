@@ -1428,6 +1428,14 @@ public sealed record MakeRandomInHandStep(HookValue Count, SimCardType Type) : H
     /// </summary>
     [JsonIgnore]
     public Lazy<SimCardPool?>? Cards { get; init; }
+
+    /// <summary>
+    /// The roll may give fewer cards than its count, as many as its pool holds (decision #688): a first of a roll tested for null before it's made (Creative
+    /// AI's FirstOrDefault(GetDistinctForCombat(..., 1, ...)), if (card != null)). Its count is made where the pool's <see cref="SimCardPool.Least"/> is at
+    /// least that; elsewhere (no pool read, or one that can run short) the simulation is unknown there.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UpToPool { get; init; }
 }
 /// <summary>
 /// CardPileCmd.AddGeneratedCardToCombat(CombatState.CreateCard&lt;Card&gt;(player), PileType.Draw, creator, CardPilePosition.Random): a card of a class

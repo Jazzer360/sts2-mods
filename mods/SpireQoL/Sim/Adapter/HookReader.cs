@@ -2774,7 +2774,9 @@ public static class HookReader
                     return OtherPowerSteps(call, Condition(step.Condition));
                 case CommandStep command:
                     var translated = Command(command);
-                    return translated == null ? Array.Empty<HookStep>() : new[] { translated with { When = Condition(step.Condition) } };
+                    // A make of a roll's first card that may be none tests it itself (decision #688): its null test isn't the step's condition.
+                    var madeWhen = translated is MakeRandomInHandStep { UpToPool: true } ? WithoutNullTestOf(step.Condition, command.Values[0]) : step.Condition;
+                    return translated == null ? Array.Empty<HookStep>() : new[] { translated with { When = Condition(madeWhen) } };
                 // A card its code keeps in a field of its own (MusicBox's CardBeingPlayed): the card played kept binds the play in progress (BindStep),
                 // null lets it go (UnbindStep), as a power's own data's Add(cardPlay.Card, ...) and Remove do; any other card is a gap.
                 // A card play its code keeps (Stretch's data's cardPlay = cardPlay, Pael's Legion's AffectedCardPlay): the play's identity and its player,
@@ -3422,6 +3424,9 @@ public static class HookReader
                     var ofEventCard = values.Count > 0 && Unstored(values[0]) is QueryValue { Name: "CreateClone", Of: { } eventCloned } && IsEventCard(eventCloned) && _hook != "AfterCardPlayed";
                     // A card of a class its code names (CombatState.CreateCard<T>(player)) into a draw pile at a random spot: Biiig Hug's Soot, Personal Hive's Dazed.
                     if (values.Count > 0 && MadeOfAClass(values[0]) is { } created) return MakeIntoDraw(created, values, types);
+                    // The first card of a factory's roll made into its owner's hand where it isn't null (Creative AI's FirstOrDefault(GetDistinctForCombat(player,
+                    // its character's Powers, 1, rng)), if (cardModel != null)): one card of the pool, made where the pool is sure to hold one (decision #688).
+                    if (FirstOfRollMadeInHand(command) is { } first) return first;
                     if (values.Count == 0 || !IsCopyOfPlayCard(values[0]) && !ofEventCard) throw new Gap(ReaderCapability.CardMade, $"gap: makes {(values.Count > 0 ? values[0] : "nothing")}");
                     if (pileAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand") throw new Gap(ReaderCapability.CardMade, "gap: a card made into another pile");
                     if (creatorAt < 0 || !IsOwner(values[creatorAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: a card made for someone else");
@@ -6489,6 +6494,50 @@ public static class HookReader
             var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
             var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
             return RandomMake(Value(count), type, shape);
+        }
+
+        /// <summary>
+        /// CardPileCmd.AddGeneratedCardToCombat of the first card of a card factory's roll for its owner (FirstOrDefault of CardFactory.GetDistinctForCombat or
+        /// GetForCombat of a count of at least one, kept in a local or not) into its owner's hand, made by its owner, whose pool MadePools reads (decision #688):
+        /// a MakeRandomInHandStep of one card that may find none (UpToPool), its type the one every part of its pool keeps. The test of that card against null
+        /// around the make is the step's own (<see cref="WithoutNullTestOf"/>). Null for any other.
+        /// </summary>
+        private MakeRandomInHandStep? FirstOfRollMadeInHand(CommandStep add)
+        {
+            var types = add.Command.ParameterTypes;
+            var values = add.Values;
+            var pileAt = IndexOf(types, "PileType");
+            var creatorAt = IndexOf(types, "Player");
+            if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand"
+                || !IsOwner(values[creatorAt])) return null;
+            if (Unstored(values[0]) is not QueryValue { Type: "Enumerable", Name: "FirstOrDefault", Arguments: [var rolled] }) return null;
+            if (Unstored(rolled) is not QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat", Arguments: [var player, _, ConstantValue count, _] }
+                || Convert.ToInt64(count.Value, System.Globalization.CultureInfo.InvariantCulture) < 1
+                // The hook's player, tested to be its owner on every way to the make, or around the loop it's in (Creative AI's early return before its loop).
+                || !IsOwner(Unstored(player)) && !(IsHookPlayer(player) && (TestsHookPlayerIsOwnerOnEveryWay(add.Condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition)))) return null;
+            if (_body == null || Procs.Programs.MadePools.Read(values[0], _body) is not { } shape) return null;
+            var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
+            var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
+            return RandomMake(new HookConstant(1m), type, shape) with { UpToPool = true };
+        }
+
+        /// <summary>
+        /// A make's condition without its test of the card made against null (Creative AI's if (cardModel != null) around its make of the first card of a roll):
+        /// the step makes that card only where it isn't null (MakeRandomInHandStep.UpToPool, decision #688). The condition as it was where it has no such test.
+        /// </summary>
+        private static ProgramCondition? WithoutNullTestOf(ProgramCondition? condition, ProgramValue made)
+        {
+            if (condition == null) return null;
+            var card = Unstored(made).ToString();
+            foreach (var literal in condition.Literals)
+            {
+                // card != null, or the card itself as the test (the compiler's branch on a reference that isn't null).
+                var notNull = literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: var tested, Right: NullValue } compare
+                    ? (compare.Op == Comparison.NotEqual) == literal.Holds && Unstored(tested).ToString() == card
+                    : literal.Holds && Unstored(literal.Test).ToString() == card;
+                if (notNull) return condition.Without(ProgramCondition.Of(literal));
+            }
+            return condition;
         }
 
         /// <summary>

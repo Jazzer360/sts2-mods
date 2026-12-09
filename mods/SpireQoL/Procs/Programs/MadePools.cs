@@ -28,6 +28,12 @@ public static class MadePools
     /// <summary>One pool the made card can come from, and the card types its code's filter keeps (null: every type).</summary>
     public sealed record Part(From From, string? Pool, IReadOnlyList<CardType>? Types)
     {
+        /// <summary>
+        /// Every filter its code puts on the pool is read (a type's: <see cref="Types"/>); false where one was left out (a rarity's, a keyword's), so the
+        /// pool read holds more cards than the make can give: how many it's sure to have to draw from can't be told (SimCardPool.Least, decision #688).
+        /// </summary>
+        public bool Whole { get; init; } = true;
+
         public override string ToString() => From + (Pool != null ? " " + Pool : "") + (Types != null ? " of " + string.Join("/", Types) : "");
     }
 
@@ -86,7 +92,7 @@ public static class MadePools
         lists.Count == 0 || lists.Any(list => list == null) ? null : lists.SelectMany(list => list!).ToList();
 
     private static Part Filtered(Part part, IReadOnlyList<CardType>? kept) =>
-        kept == null ? part : part with { Types = part.Types == null ? kept : part.Types.Intersect(kept).ToList() };
+        kept == null ? part with { Whole = false } : part with { Types = part.Types == null ? kept : part.Types.Intersect(kept).ToList() };
 
     /// <summary>
     /// The card types a filter keeps where it's only tests of its card's type (c.Type == Attack; c.Type == Attack || c.Type == Power); null for any

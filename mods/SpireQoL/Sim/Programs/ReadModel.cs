@@ -3099,10 +3099,19 @@ public sealed class ReadModel : SimModel
                 var count = Compile(random.Count);
                 var card = new SimCard("", random.Type) { RandomClass = true };
                 var pool = random.Cards;
+                // A roll that can give fewer cards than its count (decision #688: a first of it tested for null) makes its count only where its pool is sure
+                // to hold that many; elsewhere how many it makes isn't known.
+                var upToPool = random.UpToPool;
+                var runsShort = $"{Name}'s roll may find no card: how many cards its pool keeps in every run isn't read";
                 return args =>
                 {
                     var made = (int)count(in args);
                     if (made <= 0) return One(args.State);
+                    if (upToPool && (pool?.Value is not { } rolled || rolled.Least < made))
+                    {
+                        args.State.Unmodelled ??= runsShort;
+                        return One(args.State);
+                    }
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     IEnumerable<SimState> states = new[] { args.State };
                     var owner = args.Owner;

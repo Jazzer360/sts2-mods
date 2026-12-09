@@ -42,7 +42,7 @@ power CountdownPower: AfterSideTurnStart: read
 power CoveredPower: AfterApplied: read | AfterDeath: read | AfterRemoved: read | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power CoveringFirePower: AfterArrowShot: read
 power CrabRagePower: AfterDeath: read
-power CreativeAiPower: BeforeHandDraw: unknown where it runs: gap: makes FirstOrDefault(GetDistinctForCombat(player, Where(player.Character.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), c => c.Type == Power), 1, player.RunState.Rng.CombatCardGeneration))
+power CreativeAiPower: BeforeHandDraw: read
 power CrimsonMantlePower: AfterPlayerTurnStart: read
 power CuriousPower: TryModifyEnergyCostInCombat: read
 power CurlUpPower: AfterCardPlayed: read | AfterDamageReceived: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them

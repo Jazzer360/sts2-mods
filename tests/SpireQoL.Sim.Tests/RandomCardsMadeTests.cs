@@ -94,6 +94,60 @@ public class RandomCardsMadeTests
     }
 }
 
+public class RollThatMayFindNoCardTests
+{
+    private static readonly SimCardPool Powers = new(new[] { new SimPoolCard("Inflame", SimCardType.Power, Array.Empty<SimCardTag>()), new SimPoolCard("Barricade", SimCardType.Power, Array.Empty<SimCardTag>()) }) { Least = 1 };
+
+    /// <summary>
+    /// Creative AI's BeforeHandDraw as its code reads (decision #688): Amount times, the first of a roll of one Power of its owner's pool made into their hand
+    /// where it isn't null.
+    /// </summary>
+    private static ReadModel CreativeAi(SimCardPool? pool) => new(new ModelSpec("TestCreativeAiPower", ModelKind.Power, new[]
+    {
+        new HookProgram(HookName.BeforeHandDraw, new HookStep[]
+        {
+            new RepeatStep(new HookFactValue(HookFact.Amount), new HookStep[]
+            {
+                new MakeRandomInHandStep(new HookConstant(1m), SimCardType.Power) { UpToPool = true, Cards = pool == null ? null : new Lazy<SimCardPool?>(pool) },
+            }),
+        }),
+    }));
+
+    private static readonly HistoryQuery MadePowers = new(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { CardType = SimCardType.Power };
+
+    private static SimState Drawn(SimCardPool? pool, int amount)
+    {
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 50) } };
+        state.You.HandCount = 2;
+        state.You.Powers = state.You.Powers.With(new PowerId("TestCreativeAiPower"), amount);
+        state.History = new[] { MadePowers };
+        return Assert.Single(CreativeAi(pool).BeforeHandDraw(state, Who.You, Who.You));
+    }
+
+    [Fact]
+    public void ARollsFirstCardIsMadeEachTimeWherePoolIsSureToHoldOne()
+    {
+        // Its pool keeps a Power in every run: each of its Amount rounds makes one into your hand, a Power to the log.
+        var made = Drawn(Powers, amount: 2);
+        Assert.Null(made.Unmodelled);
+        Assert.Equal(4, made.You.HandCount);
+        Assert.Equal(2, SimEngine.HistoryCount(made, Who.You, MadePowers));
+    }
+
+    [Fact]
+    public void ARollsFirstCardIsUnknownWhereItsPoolCanRunShortOrIsntRead()
+    {
+        // A pool that may keep no card in some run (Least 0), or no pool read: whether the card is made isn't known, never "made".
+        var shortPool = new SimCardPool(Powers.Cards);
+        Assert.NotNull(Drawn(shortPool, amount: 1).Unmodelled);
+        Assert.NotNull(Drawn(pool: null, amount: 1).Unmodelled);
+        // No rounds: nothing made, nothing unknown.
+        var none = Drawn(pool: null, amount: 0);
+        Assert.Null(none.Unmodelled);
+        Assert.Equal(2, none.You.HandCount);
+    }
+}
+
 internal static class RandomCardsMadeBoards
 {
     public static SimState WithPower(this SimState state, PowerId power, int amount)

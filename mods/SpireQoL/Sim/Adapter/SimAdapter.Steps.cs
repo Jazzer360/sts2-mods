@@ -2665,7 +2665,8 @@ public static partial class SimAdapter
         if (shape == null) return null;
         var character = model == null ? null : BoardCounts.OwnerOf(model)?.Character;
         var yours = shape.Parts.Any(part => part.From == Procs.Programs.MadePools.From.YourCharacter) ? character?.GetType().Name ?? "" : "";
-        return MadePools.GetOrAdd(shape + "|" + yours, _ =>
+        var whole = string.Concat(shape.Parts.Select(part => part.Whole ? "w" : "p"));
+        return MadePools.GetOrAdd(shape + "|" + yours + "|" + whole, _ =>
         {
             try
             {
@@ -2677,7 +2678,7 @@ public static partial class SimAdapter
                         if ((part.Types == null || part.Types.Contains(card.Type)) && !cards.ContainsKey(card.GetType().Name))
                             cards[card.GetType().Name] = new SimPoolCard(card.GetType().Name, SimReaders.TypeOf(card), SimReaders.TagsOf(card).ToList());
                 }
-                return cards.Count > 0 ? new SimCardPool(cards.Values.OrderBy(card => card.Name, StringComparer.Ordinal).ToList()) : null;
+                return cards.Count > 0 ? new SimCardPool(cards.Values.OrderBy(card => card.Name, StringComparer.Ordinal).ToList()) { Least = LeastOf(shape, character) } : null;
             }
             catch
             {
@@ -2685,6 +2686,50 @@ public static partial class SimAdapter
             }
         });
     }
+
+    /// <summary>
+    /// How many cards a roll of the pool is sure to draw from in any run (SimCardPool.Least, decision #688): for each part, the fewest cards any of the
+    /// pools it can be (the owner's character's, or any character's where the owner isn't known; the named one) keeps for a roll in combat
+    /// (CardFactory.FilterForCombat of GetUnlockedCards with no epoch revealed, the most an unlock state takes away, single-player and multiplayer, and
+    /// beta's Blitz test: CardFactory.FilterForRun), of the types its filter keeps; the fewest over the parts. 0 where a part's filter was left out
+    /// (MadePools.Part.Whole), for any card, or where it can't be read.
+    /// </summary>
+    private static int LeastOf(Procs.Programs.MadePools.Shape shape, CharacterModel? character)
+    {
+        try
+        {
+            var least = int.MaxValue;
+            foreach (var part in shape.Parts)
+            {
+                if (!part.Whole) return 0;
+                IEnumerable<CardPoolModel> pools = part.From switch
+                {
+                    Procs.Programs.MadePools.From.YourCharacter when character != null => new[] { character.CardPool },
+                    Procs.Programs.MadePools.From.YourCharacter or Procs.Programs.MadePools.From.EveryCharacter => ModelDb.AllCharacterCardPools,
+                    Procs.Programs.MadePools.From.Named => ModelDb.AllCardPools.Where(pool => pool.GetType().Name == part.Pool),
+                    _ => Array.Empty<CardPoolModel>(),
+                };
+                var fewest = int.MaxValue;
+                foreach (var pool in pools)
+                    foreach (var constraint in new[] { CardMultiplayerConstraint.SingleplayerOnly, CardMultiplayerConstraint.MultiplayerOnly })
+                        fewest = Math.Min(fewest, MegaCrit.Sts2.Core.Factories.CardFactory.FilterForCombat(pool.GetUnlockedCards(MegaCrit.Sts2.Core.Unlocks.UnlockState.none, constraint))
+                            .Count(card => (part.Types == null || part.Types.Contains(card.Type)) && AllowedInBlitz?.Invoke(card) != false));
+                if (fewest == int.MaxValue) return 0;
+                least = Math.Min(least, fewest);
+            }
+            return least == int.MaxValue ? 0 : least;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>Whether a card is allowed in a Blitz run on beta (CardModel.IsAllowedInBlitz, which CardFactory.FilterForRun asks there; main has no Blitz).</summary>
+    [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsAllowedInBlitz(CardModel card) => card.IsAllowedInBlitz;
+
+    private static readonly Func<CardModel, bool>? AllowedInBlitz = BetaOnly.Gate<Func<CardModel, bool>>(IsAllowedInBlitz);
 
     /// <summary>A pool part's cards in the running game; null where it can't be told.</summary>
     private static IEnumerable<CardModel>? CardsOf(Procs.Programs.MadePools.Part part, CharacterModel? character)
