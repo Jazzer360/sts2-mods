@@ -61,7 +61,8 @@ public static class MadePools
             case WaysValue ways:
                 // Each way the code takes, but one giving a card the model itself holds that only the game's tests set (Discovery's _mockSelectedCard).
                 return Union(ways.Ways.Where(way => !IsStandIn(way)).Select(way => PartsOf(way.Value, program, depth + 1)).ToList());
-            case ResultValue { Command: "CardSelectCmd.FromChooseACardScreen", Arguments: [_, var offered, ..] }:
+            // A pick among the cards offered (a choose-a-card screen; a simple grid of them: Choices Paradox's, decision #686).
+            case ResultValue { Command: "CardSelectCmd.FromChooseACardScreen" or "CardSelectCmd.FromSimpleGrid", Arguments: [_, var offered, ..] }:
                 return PartsOf(offered, program, depth + 1);
             case QueryValue { Type: "Enumerable", Name: "FirstOrDefault" or "First" or "ToList" or "ToArray", Arguments: [var inner] }:
                 return PartsOf(inner, program, depth + 1);
@@ -121,9 +122,13 @@ public static class MadePools
     {
         QueryValue { Type: "ModelDb", Name: "CardPool", GenericArguments: [var named] } => new Part(From.Named, named, Types: null),
         QueryValue { Name: "CardPool", Of: QueryValue { Name: "Character", Of: var player } } =>
-            new Part(StepValues.IsOwner(player) ? From.YourCharacter : From.EveryCharacter, Pool: null, Types: null),
+            new Part(IsOwnersPlayer(player) ? From.YourCharacter : From.EveryCharacter, Pool: null, Types: null),
         _ => null,
     };
+
+    /// <summary>The player who owns the card, relic or power (a card's or relic's Owner; a power's Owner.Player: Calamity's, Creative AI's, decision #686).</summary>
+    private static bool IsOwnersPlayer(ProgramValue? player) =>
+        StepValues.IsOwner(player) || Unstored(player) is QueryValue { Name: "Player", Of: var creature } && StepValues.IsOwner(creature);
 
     /// <summary>A list of every character's pools (UnlockState.CharacterCardPools, listed: The Lovers', Splash's, yours taken out or not).</summary>
     private static bool IsEveryCharactersPools(ProgramValue pools) => Unstored(pools) switch

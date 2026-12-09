@@ -1413,9 +1413,22 @@ public sealed record MakeCopyStep(bool Ethereal, bool OfEventCard = false) : Hoo
 /// <summary>
 /// CardPileCmd.AddGeneratedCardToCombat of each card of CardFactory.GetForCombat(player, its character's card pool's cards of one type, Count, rng)
 /// into its owner's hand (Calamity's random Attacks): Count cards made, one after another, each joining the hand and told to
-/// Hook.AfterCardGeneratedForCombat as a card of that type whose class is the roll's (SimCard.RandomClass: never read).
+/// Hook.AfterCardGeneratedForCombat as a card of that type whose class is the roll's (SimCard.RandomClass: never read). Also
+/// CardPileCmd.AddGeneratedCardsToCombat of a factory's roll of a pool into its owner's hand (Spectrum Shift's colorless cards, Hello World's, Orange
+/// Dough's: decision #686), its type None where the pool's cards differ.
 /// </summary>
-public sealed record MakeRandomInHandStep(HookValue Count, SimCardType Type) : HookStep;
+public sealed record MakeRandomInHandStep(HookValue Count, SimCardType Type) : HookStep
+{
+    /// <summary>The pool the roll is drawn from as its code reads (MadePools.Shape's text: "YourCharacter of Attack"); null where it isn't read.</summary>
+    public string? Pool { get; init; }
+
+    /// <summary>
+    /// That pool's cards in the running game (decision #686: SimAdapter.MadePoolOf, a character's pool read as every character's, the read model being
+    /// every owner's), which a hook asking the card made and the fight's log ask; null where they aren't read (not written to the simulator tests' JSON).
+    /// </summary>
+    [JsonIgnore]
+    public Lazy<SimCardPool?>? Cards { get; init; }
+}
 /// <summary>
 /// CardPileCmd.AddGeneratedCardToCombat(CombatState.CreateCard&lt;Card&gt;(player), PileType.Draw, creator, CardPilePosition.Random): a card of a class
 /// its code names made into <paramref name="For"/>'s draw pile at a random spot (SimEngine.IntoDrawPile: a later draw can find it), then

@@ -2921,7 +2921,7 @@ public static class HookReader
                     // A loop making each of a few random cards of a type into its owner's hand (foreach over CardFactory.GetForCombat(owner, the
                     // character's pool of that type, n, rng): Calamity's): MakeRandomInHandStep, n its count. Which cards is a roll, never read.
                     if (loop.Items is { } made && RandomCardsMadeInHand(made, loop.Body) is { } madeRandom)
-                        return new HookStep[] { new MakeRandomInHandStep(Value(madeRandom.Count), madeRandom.Type) { When = Condition(step.Condition) } };
+                        return new HookStep[] { RandomMake(Value(madeRandom.Count), madeRandom.Type, _body == null ? null : Procs.Programs.MadePools.Read(made, _body)) with { When = Condition(step.Condition) } };
                     // A loop pulling every arrow out of this power (decision #477: ImpaledPower.DislodgeAllArrows' while (Arrows.Count > 0) ArrowCmd.DislodgeArrow of
                     // itself): each round takes one off the count it tests, so its body runs that count's times, the count worked out as the loop starts.
                     if (loop.Items == null && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Greater, Left: var drained, Right: ConstantValue { Value: 0 } } }]] }
@@ -3429,6 +3429,11 @@ public static class HookReader
                     if (keywords.Any(keyword => keyword != "Ethereal")) throw new Gap(ReaderCapability.CardChanged, $"gap: the keywords {string.Join(", ", keywords)} on a card made");
                     return new MakeCopyStep(Ethereal: keywords.Contains("Ethereal"), OfEventCard: ofEventCard);
                 }
+                // A factory's roll of a pool made into its owner's hand (CardPileCmd.AddGeneratedCardsToCombat(CardFactory.GetDistinctForCombat(owner, the pool,
+                // n, rng), PileType.Hand, owner): Spectrum Shift's colorless cards, Hello World's commons, Orange Dough's): MakeRandomInHandStep with the
+                // pool its code reads (decision #686). Any other list of cards made is a gap, as before.
+                case "CardPileCmd.AddGeneratedCardsToCombat" when RollMadeInHand(command) is { } rolled:
+                    return rolled;
                 // Cards of a class its code names made into a creature's player's hand (CardPileCmd.AddToCombatAndPreview<T>(target, PileType.Hand,
                 // count, creator): Withering Presence's Wither into the hand of the player who played the card), each through AddGeneratedCardToCombat.
                 // The overload over a list of creatures, another pile, or a creator other than its owner or no one, is a gap.
@@ -6462,6 +6467,37 @@ public static class HookReader
                 || tested != ofType.Parameter) return null;
             return EnumName(_type.Assembly, "CardType", type.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType) ? (count, simType) : null;
         }
+
+        /// <summary>
+        /// CardPileCmd.AddGeneratedCardsToCombat of a card factory's roll for its owner (CardFactory.GetDistinctForCombat or GetForCombat, listed or not,
+        /// kept in a local or not) into its owner's hand, made by its owner, whose pool MadePools reads (decision #686): a MakeRandomInHandStep of the roll's
+        /// count, its type the one every part of its pool keeps (None where they keep several or any), its pool read. Null for any other.
+        /// </summary>
+        private MakeRandomInHandStep? RollMadeInHand(CommandStep add)
+        {
+            var types = add.Command.ParameterTypes;
+            var values = add.Values;
+            var pileAt = IndexOf(types, "PileType");
+            var creatorAt = IndexOf(types, "Player");
+            if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand"
+                || !IsOwner(values[creatorAt])) return null;
+            var source = Unstored(values[0]);
+            if (source is QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray", Arguments: [var listed] }) source = Unstored(listed);
+            if (source is not QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat", Arguments: [var player, _, var count, _] }
+                || !IsOwner(Unstored(player)) && !(IsHookPlayer(player) && TestsHookPlayerIsOwnerOnEveryWay(add.Condition))) return null;
+            if (_body == null || Procs.Programs.MadePools.Read(values[0], _body) is not { } shape) return null;
+            var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
+            var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
+            return RandomMake(Value(count), type, shape);
+        }
+
+        /// <summary>
+        /// A roll made into its owner's hand with the pool its code reads (decision #686), its cards the running game's (SimAdapter.MadePoolOf), worked out the
+        /// first time a simulation asks: the game's models are loaded by then. A character's pool is every character's here (the read model is every owner's):
+        /// it holds every card the roll can give.
+        /// </summary>
+        private static MakeRandomInHandStep RandomMake(HookValue count, SimCardType type, Procs.Programs.MadePools.Shape? shape) =>
+            new(count, type) { Pool = shape?.ToString(), Cards = shape == null ? null : new Lazy<SimCardPool?>(() => SimAdapter.MadePoolOf(shape, model: null)) };
 
         /// <summary>What a foreach of the code goes over: the fight's players (CombatState.Players), its hittable enemies; null for anything else.</summary>
         private HookItems? ItemsOf(ProgramValue items) =>

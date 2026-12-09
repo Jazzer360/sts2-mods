@@ -261,7 +261,8 @@ public static partial class SimEngine
     /// <param name="onEach">Called for each event that happens (each card drawn: a full hand or empty piles give fewer), before
     /// its listeners: a draw or energy tab counting its source's (decision #132).</param>
     /// <param name="card">The card each event is about, when known (a made card's class and type: Hook.AfterCardGeneratedForCombat's card).</param>
-    public static IEnumerable<SimState> ProcCardEvent(SimState state, CardEvent cardEvent, int count, int player, bool indirect = true, Action<SimState>? onEach = null, SimCard? card = null, bool causedByEthereal = false, int? amount = null)
+    public static IEnumerable<SimState> ProcCardEvent(SimState state, CardEvent cardEvent, int count, int player, bool indirect = true, Action<SimState>? onEach = null, SimCard? card = null, bool causedByEthereal = false, int? amount = null,
+        SimCardPool? pool = null)
     {
         // A projection's later turn leaves your hand out (decision #304): a draw there gives nothing it follows, as the turn's own hand draw.
         if (cardEvent == CardEvent.Drawn && state.HandLeftOut) return new[] { state };
@@ -269,7 +270,7 @@ public static partial class SimEngine
         if (cardEvent == CardEvent.Drawn && DrawsStopped(state, player)) return DrawPrevented(state, player);
         if (cardEvent == CardEvent.Drawn && DrawsFromPile(state, player)) return DrawCards(state, player, count, indirect, onEach);
         IEnumerable<SimState> states = new[] { state };
-        for (var i = 0; i < count; i++) states = Then(states, branch => { onEach?.Invoke(branch); return FireCardEvent(branch, cardEvent, player, indirect, card, causedByEthereal: causedByEthereal, amount: amount); });
+        for (var i = 0; i < count; i++) states = Then(states, branch => { onEach?.Invoke(branch); return FireCardEvent(branch, cardEvent, player, indirect, card, causedByEthereal: causedByEthereal, amount: amount, pool: pool); });
         return states;
     }
 

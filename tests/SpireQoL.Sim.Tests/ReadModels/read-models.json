@@ -4291,7 +4291,7 @@
         "Steps": [
           {
             "$kind": "UnknownStep",
-            "Why": "BigHat\u0027s AfterSideTurnStart isn\u0027t read (gap: CardPileCmd.AddGeneratedCardsToCombat isn\u0027t translated)",
+            "Why": "BigHat\u0027s AfterSideTurnStart isn\u0027t read (gap: the value ToList(Where(this.Owner.Character.CardPool.GetUnlockedCards(this.Owner.UnlockState, this.Owner.RunState.CardMultiplayerConstraint), c =\u003E c.Keywords.Contains(2))).Count)",
             "ForecastIgnores": true,
             "When": {
               "$kind": "HookFactValue",
@@ -8271,6 +8271,7 @@
               "Fact": "Amount"
             },
             "Type": "Attack",
+            "Pool": "YourCharacter of Attack",
             "When": {
               "$kind": "HookTest",
               "At": "\u003CAfterCardPlayed\u003Ed__7.MoveNext:0031",
@@ -26886,9 +26887,72 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "HelloWorldPower\u0027s BeforeHandDraw isn\u0027t read (gap: CardPileCmd.AddGeneratedCardsToCombat isn\u0027t translated)",
-            "ForecastIgnores": true
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0033",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "GreaterOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "AmountOnTurnStart"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "MakeRandomInHandStep",
+            "Count": {
+              "$kind": "HookFactValue",
+              "Fact": "AmountOnTurnStart"
+            },
+            "Type": "None",
+            "Pool": "YourCharacter",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0025",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0033",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "GreaterOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "AmountOnTurnStart"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -41441,7 +41505,7 @@
         "Steps": [
           {
             "$kind": "UnknownStep",
-            "Why": "Ocarina\u0027s BeforeHandDraw isn\u0027t read (gap: CardPileCmd.AddGeneratedCardsToCombat isn\u0027t translated)",
+            "Why": "Ocarina\u0027s BeforeHandDraw isn\u0027t read (gap: the value ToList(Where(SelectMany(this.Owner.UnlockState.CharacterCardPools, p =\u003E p.GetUnlockedCards(this.Owner.UnlockState, this.Owner.RunState.CardMultiplayerConstraint)), c =\u003E Any(c.Tags, ?Contains))).Count)",
             "ForecastIgnores": true
           }
         ]
@@ -43262,12 +43326,103 @@
         "Hook": "AfterSideTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "OrangeDough\u0027s AfterSideTurnStart isn\u0027t read (gap: CardPileCmd.AddGeneratedCardsToCombat isn\u0027t translated)",
-            "ForecastIgnores": true,
+            "$kind": "FlashStep",
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__4.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__4.MoveNext:0042",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__4.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__4.MoveNext:0042",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "MakeRandomInHandStep",
+            "Count": {
+              "$kind": "HookVar",
+              "Key": "Cards",
+              "Canonical": 2
+            },
+            "Type": "None",
+            "Pool": "Named ColorlessCardPool",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__4.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__4.MoveNext:0042",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
             }
           }
         ]
@@ -60633,9 +60788,32 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "SpectrumShiftPower\u0027s BeforeHandDraw isn\u0027t read (gap: CardPileCmd.AddGeneratedCardsToCombat isn\u0027t translated)",
-            "ForecastIgnores": true
+            "$kind": "MakeRandomInHandStep",
+            "Count": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Type": "None",
+            "Pool": "Named ColorlessCardPool",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0025",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          },
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0025",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }

@@ -758,9 +758,10 @@ public sealed class ReadModel : SimModel
             {
                 var count = Compile(random.Count);
                 var card = new SimCard("", random.Type) { RandomClass = true };
+                var pool = random.Cards;
                 return args =>
                 {
-                    SimEngine.MadeAsTheFightEnds(args.State, creator: args.Owner, owner: args.Owner, count: Math.Max(0, (int)count(in args)), card);
+                    SimEngine.MadeAsTheFightEnds(args.State, creator: args.Owner, owner: args.Owner, count: Math.Max(0, (int)count(in args)), card, pool?.Value);
                     return One(args.State);
                 };
             }
@@ -3097,6 +3098,7 @@ public sealed class ReadModel : SimModel
             {
                 var count = Compile(random.Count);
                 var card = new SimCard("", random.Type) { RandomClass = true };
+                var pool = random.Cards;
                 return args =>
                 {
                     var made = (int)count(in args);
@@ -3109,7 +3111,7 @@ public sealed class ReadModel : SimModel
                         states = SimEngine.Then(states, branch =>
                         {
                             SimEngine.AddToHand(branch, owner, count: 1, ethereal: false);
-                            return SimEngine.ProcCardEvent(branch, CardEvent.Generated, count: 1, owner, onEach: tally, card: card);
+                            return SimEngine.ProcCardEvent(branch, CardEvent.Generated, count: 1, owner, onEach: tally, card: card, pool: pool?.Value);
                         });
                     return states;
                 };
@@ -4573,7 +4575,7 @@ public sealed class ReadModel : SimModel
     private static decimal MadeCardPasses(SimState state, HistoryQuery question, string why)
     {
         if (state.EventPool?.Passes(question) is { } settled) return settled ? 1m : 0m;
-        if (state.EventPool == null && state.EventCard is { RandomClass: true } rolled && question.Card == null && question.CardType != SimCardType.None)
+        if (state.EventPool == null && state.EventCard is { RandomClass: true } rolled && rolled.Type != SimCardType.None && question.Card == null && question.CardType != SimCardType.None)
             return rolled.Type == question.CardType ? 1m : 0m;
         state.Unmodelled ??= why;
         return 0m;
@@ -4583,7 +4585,7 @@ public sealed class ReadModel : SimModel
     private static SimCardType MadeType(SimState state)
     {
         if (state.EventPool is { Cards: [var first, ..] } pool && pool.Cards.All(card => card.Type == first.Type)) return first.Type;
-        if (state.EventPool == null && state.EventCard is { RandomClass: true } rolled) return rolled.Type;
+        if (state.EventPool == null && state.EventCard is { RandomClass: true, Type: not SimCardType.None } rolled) return rolled.Type;
         state.Unmodelled ??= MadeTypeUnread;
         return SimCardType.None;
     }

@@ -120,6 +120,90 @@ public class MadePoolTests
         Assert.NotNull(Heard(pool: null).Unmodelled);
     }
 
+    /// <summary>Every relic's and power's make in its own methods' code on a branch (the game's test mocks aside), with the method it's in.</summary>
+    private static IEnumerable<(Type Type, string Method, MadeCards.Make Make)> RelicAndPowerMakes(string branch)
+    {
+        var code = BranchCode.Of(branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath);
+        var bases = new[] { "RelicModel", "PowerModel" }.Select(name => code.Assembly.GetType("MegaCrit.Sts2.Core.Models." + name)!).ToList();
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
+        foreach (var type in code.Assembly.GetTypes().Where(type => !type.IsAbstract && bases.Any(model => model.IsAssignableFrom(type)) && type.Namespace?.EndsWith(".Mocks", StringComparison.Ordinal) != true)
+                     .OrderBy(type => type.Name, StringComparer.Ordinal))
+            foreach (var method in type.GetMethods(own).Where(method => method.IsVirtual && !method.Attributes.HasFlag(System.Reflection.MethodAttributes.NewSlot)).Select(method => method.Name).Distinct().Order(StringComparer.Ordinal))
+            {
+                ModelProgram program;
+                try
+                {
+                    program = ProgramReader.Read(type, code.Read, method);
+                }
+                catch (Exception)
+                {
+                    continue; // a method that isn't code the reader follows (an override that only returns a value)
+                }
+                foreach (var make in MadeCards.Of(program, type)) yield return (type, method, make);
+            }
+    }
+
+    /// <summary>
+    /// The relic and power makes of a class their code doesn't name whose pool isn't read, and why (decision #686): a copy of a card the fight knows (its class
+    /// is that card's, never a roll's), a card its code names through a value, or a roll whose pool isn't read yet (a TRACKER item).
+    /// </summary>
+    private static readonly Dictionary<string, string> PoolNotRead = new(StringComparer.Ordinal)
+    {
+        [nameof(MegaCrit.Sts2.Core.Models.Relics.BurningSticks)] = "a copy of the card exhausted (card.CreateClone()): its class is that card's",
+        [nameof(MegaCrit.Sts2.Core.Models.Relics.MusicBox)] = "a copy of the card played (cardPlay.Card.CreateClone()): its class is that card's",
+        [nameof(MegaCrit.Sts2.Core.Models.Powers.JugglingPower)] = "a copy of the card played: its class is that card's",
+        [nameof(MegaCrit.Sts2.Core.Models.Powers.NightmarePower)] = "a copy of the card its play picked (its data's selectedCard().CreateClone()): its class is that card's",
+        [nameof(MegaCrit.Sts2.Core.Models.Relics.FuneraryMask)] = "a Soul (CombatState.CreateCard(ModelDb.Card<Soul>(), owner)): its class named through a value, not a type argument",
+        ["MythicFormPower"] = "beta only: a roll of TarotCards.All (Rng.NextItem over a static list, then CreateCard(model, player)), no card pool: not read yet (TRACKER)",
+        [nameof(MegaCrit.Sts2.Core.Models.Powers.CallOfTheVoidPower)] = "a roll of your character's pool filtered by rarity, into an array the code fills element by element (array[i] = First(GetDistinctForCombat(...))): not read yet (TRACKER)",
+    };
+
+    [Theory]
+    [InlineData("beta")]
+    [InlineData("main")]
+    public void EveryRelicAndPowerMakeOfAnUnnamedClassHasItsPoolRead(string branch)
+    {
+        // Decision #686: a scan of every relic's and power's make (CardPileCmd.AddGeneratedCardToCombat, AddGeneratedCardsToCombat, AddToCombatAndPreview) whose
+        // class its code doesn't name: each has its pool read from its code with the shapes a card's make has (decision #682), or a reviewed reason it isn't read.
+        // A new one in a game update fails here until it's read or reviewed.
+        var makes = RelicAndPowerMakes(branch).Where(made => made.Make.By == MadeCards.Way.Added && made.Make.Card == null).ToList();
+        var unread = makes.Where(made => made.Make.Pool == null && !PoolNotRead.ContainsKey(made.Type.Name)).Select(made => $"{made.Type.Name}.{made.Method}").ToList();
+        Assert.True(unread.Count == 0, "relic and power makes whose pool isn't read: " + string.Join(", ", unread));
+        var read = makes.Where(made => made.Make.Pool != null).ToDictionary(made => made.Type.Name, made => made.Make.Pool!.ToString());
+        // A character's pool (Big Hat's Ethereal cards, Vexing Puzzlebox's, Choices Paradox's pick among them), one filtered by type (Calamity's Attacks, Creative
+        // AI's Powers, Crossbow's Attacks), every character's (Ocarina's), the colorless pool (Orange Dough's, Spectrum Shift's, Toolbox's pick). Hello World's
+        // player is the hook's (player == base.Owner.Player tested first), read as any character's: a pool that holds every card it can give.
+        Assert.Equal(new Dictionary<string, string>
+        {
+            ["BigHat"] = "YourCharacter", ["CalamityPower"] = "YourCharacter of Attack", ["ChoicesParadox"] = "YourCharacter", ["CreativeAiPower"] = "EveryCharacter of Power",
+            ["Crossbow"] = "YourCharacter of Attack", ["HelloWorldPower"] = "YourCharacter", ["Ocarina"] = "EveryCharacter", ["OrangeDough"] = "Named ColorlessCardPool",
+            ["SpectrumShiftPower"] = "Named ColorlessCardPool", ["Toolbox"] = "Named ColorlessCardPool", ["VexingPuzzlebox"] = "YourCharacter",
+        }.Where(entry => branch == "beta" || entry.Key != "Ocarina").ToDictionary(), read);
+        // Each reviewed one is still made and still unread (a reason that no longer applies is dropped).
+        Assert.All(PoolNotRead.Keys.Where(name => branch == "beta" || name != "MythicFormPower"), name => Assert.Contains(makes, made => made.Type.Name == name && made.Make.Pool == null));
+    }
+
+    [Fact]
+    public void TheReadModelsRollsCarryTheGamesPools()
+    {
+        // Decision #686: in the installed game, Spectrum Shift's and Orange Dough's rolls into your hand are the colorless pool's cards, Calamity's every
+        // character's Attacks (the read model is every owner's), Hello World's every character's cards: none a Status or a Sadness.
+        GameModels.EnsureLoaded();
+        SimCardPool Rolled(string model) => Assert.IsType<SimCardPool>(Assert.Single(Assert.IsType<ReadModel>(SimModels.Get(model)).Spec.Hooks.SelectMany(hook => hook.Steps).OfType<MakeRandomInHandStep>()).Cards?.Value);
+        var colorless = ModelDb.CardPool<MegaCrit.Sts2.Core.Models.CardPools.ColorlessCardPool>().AllCards.Select(card => card.GetType().Name).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(colorless, Rolled(nameof(MegaCrit.Sts2.Core.Models.Powers.SpectrumShiftPower)).Cards.Select(card => card.Name));
+        Assert.Equal(colorless, Rolled(nameof(MegaCrit.Sts2.Core.Models.Relics.OrangeDough)).Cards.Select(card => card.Name));
+        var calamity = Rolled(nameof(MegaCrit.Sts2.Core.Models.Powers.CalamityPower));
+        Assert.All(calamity.Cards, card => Assert.Equal(SimCardType.Attack, card.Type));
+        Assert.Contains(calamity.Cards, card => card.Name == nameof(Bash));
+        var helloWorld = Rolled(nameof(MegaCrit.Sts2.Core.Models.Powers.HelloWorldPower));
+        foreach (var pool in new[] { calamity, helloWorld })
+        {
+            Assert.False(pool.Passes(SadnessMade));
+            Assert.False(pool.Passes(SadnessMade with { Card = null, CardType = SimCardType.Status }));
+        }
+    }
+
     [Fact]
     public void EveryRolledCardButACopyOfAnyCardSettlesAnguishsSadness()
     {

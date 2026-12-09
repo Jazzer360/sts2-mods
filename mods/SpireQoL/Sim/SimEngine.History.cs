@@ -107,8 +107,9 @@ public static partial class SimEngine
             CardEvent.Exhausted => new HistoryEvent(HistoryKind.CardExhausted, player),
             CardEvent.Discarded => new HistoryEvent(HistoryKind.CardDiscarded, player),
             // A made card's class and type when the code that made it names it (the event's card); otherwise the pool it was drawn from, where that's
-            // read (decision #682: what its cards all answer is settled), else unknown.
-            CardEvent.Generated => state.EventCard is { } made
+            // read (decision #682: what its cards all answer is settled), else unknown. A read model's roll (SimCard.RandomClass: Calamity's Attacks, Spectrum
+            // Shift's colorless cards) is its pool's too (decision #686), never a known card of no class, no tag and no name.
+            CardEvent.Generated => state.EventCard is { RandomClass: false } made
                 ? new HistoryEvent(HistoryKind.CardGenerated, player) { CardType = made.Type, CardTags = made.Tags, Card = new CardId(made.Name), CardKnown = true }
                 : new HistoryEvent(HistoryKind.CardGenerated, player) { Pool = state.EventPool },
             // One event for each energy spent (CountEvent takes one energy each), so each adds 1 to a sum of the energy (Helix Drill's: decision #674).

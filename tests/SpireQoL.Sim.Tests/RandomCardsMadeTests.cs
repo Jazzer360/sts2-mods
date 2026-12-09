@@ -49,6 +49,49 @@ public class RandomCardsMadeTests
         known.EventCard = new SimCard(CardId.Shiv.Name, SimCardType.Attack);
         Assert.Null(Assert.Single(model.AfterCardEvent(known, Who.You, CardEvent.Generated, Who.You)).Unmodelled);
     }
+
+    private static readonly SimCardPool Colorless = new(new[] { new SimPoolCard("Finesse", SimCardType.Skill, Array.Empty<SimCardTag>()), new SimPoolCard("Panache", SimCardType.Power, Array.Empty<SimCardTag>()) });
+    private static readonly SimCardPool Attacks = new(new[] { new SimPoolCard("Bash", SimCardType.Attack, new[] { SimCardTag.Strike }), new SimPoolCard("Clash", SimCardType.Attack, Array.Empty<SimCardTag>()) });
+
+    /// <summary>A power that makes two random cards of its pool into its owner's hand before its hand draw (Spectrum Shift's roll, as its code reads).</summary>
+    private static ReadModel Roller(SimCardType type, SimCardPool? pool) => new(new ModelSpec("TestRollPower", ModelKind.Power, new[]
+    {
+        new HookProgram(HookName.BeforeHandDraw, new HookStep[] { new MakeRandomInHandStep(new HookConstant(2m), type) { Cards = pool == null ? null : new Lazy<SimCardPool?>(pool) } }),
+    }));
+
+    private static readonly HistoryQuery MadeAttacks = new(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { CardType = SimCardType.Attack };
+    private static readonly HistoryQuery MadeStrikes = MadeAttacks with { CardType = SimCardType.None, CardTag = SimCardTag.Strike };
+
+    private static SimState Rolled(SimCardType type, SimCardPool? pool)
+    {
+        var state = Board().WithPower(PowerId.Smokestack, amount: 3).WithPower(PowerId.AllIsWell, amount: 4);
+        state.History = new[] { MadeAttacks, MadeStrikes };
+        return Assert.Single(Roller(type, pool).BeforeHandDraw(state, Who.You, Who.You));
+    }
+
+    [Fact]
+    public void ARelicOrPowersRollCarriesItsPoolToTheHooksAndTheLog()
+    {
+        // Decision #686: a relic's or power's roll (Spectrum Shift's colorless cards, Calamity's Attacks) carries the pool its code reads: a created-card hook
+        // asking its type or class (Smokestack's Status, All Is Well's Sadness) is what every card of it answers, and so is the fight's log.
+        var colorless = Rolled(SimCardType.None, Colorless);
+        Assert.Null(colorless.Unmodelled);
+        Assert.Equal(4, colorless.You.HandCount);
+        Assert.Equal(50, colorless.Enemy(id: 0)!.Hp); // no Status
+        Assert.Equal(0, colorless.You.Block);          // no Sadness
+        Assert.Equal(0, SimEngine.HistoryCount(colorless, Who.You, MadeAttacks));
+        // An Attack pool (Calamity's): every card made is an Attack to the log; whether it's a Strike, the roll decides.
+        var attacks = Rolled(SimCardType.Attack, Attacks);
+        Assert.Equal(2, SimEngine.HistoryCount(attacks, Who.You, MadeAttacks));
+        Assert.Null(SimEngine.HistoryCount(attacks, Who.You, MadeStrikes));
+        // No pool read: a roll of no one type is unknown to a hook asking its type, never "no"; one of a type (Calamity's Attacks as the simulator tests read
+        // them) answers by its type, and is unknown to the log.
+        Assert.Equal(ReadModel.MadeTypeUnread, Rolled(SimCardType.None, pool: null).Unmodelled);
+        var typed = Rolled(SimCardType.Attack, pool: null);
+        Assert.Equal(50, typed.Enemy(id: 0)!.Hp);
+        Assert.NotNull(typed.Unmodelled); // All Is Well: whether an Attack of no pool read is a Sadness isn't known to it
+        Assert.Null(SimEngine.HistoryCount(typed, Who.You, MadeAttacks));
+    }
 }
 
 internal static class RandomCardsMadeBoards
