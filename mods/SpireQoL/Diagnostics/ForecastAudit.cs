@@ -186,7 +186,11 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         var frozen = Frozen();
         if (youDied) StopWatchingBonuses();
         else BonusesDue(frozen);
-        if (frozen is { } forecast) Compare(forecast, history, _frozenAt, me, youDied);
+        if (frozen is { } forecast)
+        {
+            try { Compare(forecast, history, _frozenAt, me, youDied); }
+            finally { _unknown = null; }
+        }
         else
         {
             Skip(SkipReason.ForecastNoResult);
@@ -789,6 +793,12 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// <summary>What the frozen forecast said of each watched relic's bonus (paid in every branch, in some), or why it can't say; held as your next turn's play starts.</summary>
     private List<(MegaCrit.Sts2.Core.Models.RelicModel Relic, bool Every, bool Some, SkipReason? NotChecked)>? _bonusDue;
 
+    /// <summary>Why the frozen forecast whose bonuses are held was unknown, for their stream lines (decision #687); null where it was known.</summary>
+    private IReadOnlyList<string>? _bonusUnknown;
+
+    /// <summary>Why the forecast being checked (<see cref="Compare"/>) was unknown, for its stream lines (decision #687); null outside it, or where it was known.</summary>
+    private IReadOnlyList<string>? _unknown;
+
     private void OnBonusFlashed(MegaCrit.Sts2.Core.Models.RelicModel relic, IEnumerable<MegaCrit.Sts2.Core.Entities.Creatures.Creature> _) => _bonusFlashed.Add(relic);
 
     /// <summary>As your turn ends: your relics with a bonus your next turn's start pays, watched for their flash.</summary>
@@ -809,6 +819,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         _bonusRelics.Clear();
         _bonusFlashed.Clear();
         _bonusDue = null;
+        _bonusUnknown = null;
     }
 
     /// <summary>As the frozen turn is checked: what its forecast said of each watched relic's bonus, held once your next turn's play starts (CheckBonuses).</summary>
@@ -816,6 +827,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     {
         if (_bonusRelics.Count == 0) return;
         _bonusDue = new();
+        _bonusUnknown = forecast is { Outcome.AnyUnmodelled: true } ? Telemetry.CheckSkipped.UnknownOf(forecast.Outcome.UnmodelledReasons) : null;
         foreach (var relic in _bonusRelics)
         {
             var name = relic.GetType().Name;
@@ -837,14 +849,14 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         foreach (var (relic, every, some, notChecked) in _bonusDue ?? new())
         {
             var name = relic.GetType().Name;
-            if (notChecked != null) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, notChecked.Under(BonusCheck), name)); continue; }
+            if (notChecked != null) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, notChecked.Under(BonusCheck), name) { Unknown = _bonusUnknown }); continue; }
             var flashed = _bonusFlashed.Contains(relic);
-            if (some && !every) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, SkipReason.PaidInSomeOutcomes.Under(BonusCheck), name)); continue; }
+            if (some && !every) { Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, SkipReason.PaidInSomeOutcomes.Under(BonusCheck), name) { Unknown = _bonusUnknown }); continue; }
             var matched = every == flashed;
             var details = $"{name}: the forecast at your turn {_frozenTurn}'s end had it {(every ? "paid" : "not paid")} as your next turn starts; it {(flashed ? "flashed" : "didn't flash")}";
             ModEntry.Log.Detail($"[audit] [bonus] {details}{(matched ? ", matched" : "")}");
             // The turn whose forecast it was (_frozenTurn), not the turn just begun.
-            Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, matched, name));
+            Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, matched, name) { Unknown = _bonusUnknown });
             if (!matched) Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("forecast", $"Forecast audit: next turn's bonus: {name} {(every ? "not paid" : "paid")}",
                 new[] { "next turn's bonus", name }, details);
         }
@@ -855,7 +867,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private void Skip(SkipReason reason, int? turn = null)
     {
         CountIn(Skips, reason.Text);
-        Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, turn ?? _frozenTurn, reason, Detail: null));
+        Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, turn ?? _frozenTurn, reason, Detail: null) { Unknown = _unknown });
     }
 
     public void OnFrame(OverlayHost host)
@@ -1048,8 +1060,10 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // The frozen forecast's search result; it isn't needed after this.
         forecast = forecast.Refreshed();
         var shownChances = forecast.Outcome; // the chances as they stood when you ended your turn, before the history narrows them
-        // What it didn't model (rule 2): logged and counted, whatever the check finds.
-        foreach (var reason in forecast.Outcome.UnmodelledReasons) CountIn(Gaps, reason);
+        // What it didn't model (rule 2): logged and counted, whatever the check finds, and on each of its stream lines (decision #687).
+        var unmodelled = forecast.Outcome.UnmodelledReasons;
+        _unknown = Telemetry.CheckSkipped.UnknownOf(unmodelled);
+        foreach (var reason in unmodelled) CountIn(Gaps, reason);
         if (forecast.Outcome.AnyUnmodelled) ModEntry.Log.Detail($"[audit] [gaps] turn {_frozenTurn}: the forecast didn't model: {string.Join("; ", forecast.Outcome.UnmodelledReasons)}");
         // A count of the fight's log the forecast took at the board's number, without a ? (decision #675): counted and logged, nothing shown.
         if (forecast.Outcome.BoardCountsUsed is { Count: > 0 } boardCounts)
@@ -1240,7 +1254,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}:{(youDied ? " you died;" : deadOnTheBoard ? " you dead all turn;" : "")} HP lost {actualTaken} (predicted {(forecast.TakenMin == forecast.Taken ? $"{forecast.Taken}" : $"{forecast.TakenMin}-{forecast.Taken}")}); {outcomeLine}{teamLine}");
 
         _checked++;
-        Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, issues.Count == 0, issues.Count == 0 ? null : issues[0].Split(':')[0]));
+        Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, issues.Count == 0, issues.Count == 0 ? null : issues[0].Split(':')[0]) { Unknown = _unknown });
         if (issues.Count == 0)
         {
             _matched++;
@@ -1284,7 +1298,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private void ReportExtraTurn(TurnEndModel forecast, string issue)
     {
         _checked++;
-        Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, false, "extra turn"));
+        Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, false, "extra turn") { Unknown = _unknown });
         ModEntry.Log.Detail($"[audit] turn {_frozenTurn} enemy turn: extra turn: {issue}.");
         var reporter = Sts2Mods.Core.Diagnostics.ErrorReporter.Instance;
         if (reporter is not { Enabled: true }) return;

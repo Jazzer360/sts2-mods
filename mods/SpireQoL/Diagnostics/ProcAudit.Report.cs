@@ -96,18 +96,20 @@ public sealed partial class ProcAudit
             // what happened, not about what was shown; this check has its own (ShownCheck).
             if (window.ShownDiff != null) issues.AddRange(window.ShownDiff);
             var turn = Sts2State.TurnNumber;
+            // Why its prediction was unknown, on each of its stream lines (decision #687: diagnostics only, ranked across the streams).
+            var unknown = Telemetry.CheckSkipped.UnknownOf(window.Prediction?.Unmodelled);
             if (window.ShownSkip != null)
             {
                 var shownSkip = window.ShownSkip.Text;
                 _skipCounts[shownSkip] = (_skipCounts.TryGetValue(shownSkip, out var skn) ? skn : 0) + 1;
-                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, window.ShownSkip, window.CardName));
+                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, window.ShownSkip, window.CardName) { Unknown = unknown });
             }
             foreach (var skip in model.Skips)
             {
                 var reason = skip.Reason;
                 _skipCounts[reason] = (_skipCounts.TryGetValue(reason, out var skipCount) ? skipCount : 0) + 1;
                 // Its group (a gap, nothing to check, or held by the enemy turn's check) is its reason's own (decisions #577, #578).
-                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, skip.Counted, window.CardName));
+                Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, turn, skip.Counted, window.CardName) { Unknown = unknown });
             }
             foreach (var reason in window.Prediction?.Unmodelled ?? Array.Empty<string>())
                 _gapCounts[reason] = (_gapCounts.TryGetValue(reason, out var gapCount) ? gapCount : 0) + 1;
@@ -119,7 +121,7 @@ public sealed partial class ProcAudit
             }
             _checked++;
             if (issues.Count == 0) _matched++;
-            Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Play, turn, issues.Count == 0, issues.Count == 0 ? window.CardName : issues[0].Split(':')[0]));
+            Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Play, turn, issues.Count == 0, issues.Count == 0 ? window.CardName : issues[0].Split(':')[0]) { Unknown = unknown });
             foreach (var issue in issues)
             {
                 var kind = issue.Split(':')[0];

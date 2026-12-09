@@ -37,7 +37,12 @@ public sealed record TurnStarted(int Turn) : DevEvent;
 /// your turn, for the per-turn audits (0 for the others). <paramref name="Detail"/>: what was checked (the card, the potion), or the
 /// first issue's kind when it didn't match.
 /// </summary>
-public sealed record CheckDone(string Audit, int Turn, bool Matched, string? Detail) : DevEvent;
+public sealed record CheckDone(string Audit, int Turn, bool Matched, string? Detail) : DevEvent
+{
+    /// <inheritdoc cref="CheckSkipped.Unknown"/>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Unknown { get; init; }
+}
 
 /// <summary>
 /// An audit left a check (or part of one) undone, with why (decision #92: a skipped check is a gap, not a pass). A whole forecast
@@ -61,6 +66,18 @@ public sealed record CheckSkipped(string Audit, int Turn, [property: System.Text
 
     /// <summary>The reason's group.</summary>
     internal SkipGroup Sorted => Why.Group;
+
+    /// <summary>
+    /// Why the prediction this check is about was unknown, where it was (decision #687): its simulation's <c>SimState.Unmodelled</c> reasons over
+    /// every branch (a hook the reader stops before is one: its UnknownStep's reason), the play's every target for a play check, the forecast's for
+    /// the enemy turn's; null (left out of the line) where it was known. Diagnostics only: <c>scripts/unknown-reasons.mjs</c> ranks them across the
+    /// streams, so the gaps players meet most are the next to close.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Unknown { get; init; }
+
+    /// <summary>The reasons a prediction was unknown, for <see cref="Unknown"/>: null where there are none.</summary>
+    public static IReadOnlyList<string>? UnknownOf(IReadOnlyList<string>? reasons) => reasons is { Count: > 0 } ? reasons : null;
 }
 
 /// <summary>
