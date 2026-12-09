@@ -261,7 +261,7 @@ relic BathTowel: AfterPlayerTurnStartLate: read
 relic BeatingRemnant: AfterDamageReceived: read | AfterModifyingHpLostAfterOsty: read | BeforeSideTurnStart: read | ModifyHpLostAfterOsty: read
 relic Bellows: AfterPlayerTurnStart: unknown where it runs: gap: upgrades GetPile(2, this.Owner).Cards, not the card played
 relic BeltBuckle: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterCombatVictory: not run: after the fight: no prediction reaches it | AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterPotionDiscarded: not run: a potion discarded: no simulated decision discards one | AfterPotionProcured: read | AfterPotionUsed: read | BeforeCombatStart: not run: before the fight: the state is read after it
-relic BigHat: AfterSideTurnStart: unknown where it runs: gap: the value ToList(Where(this.Owner.Character.CardPool.GetUnlockedCards(this.Owner.UnlockState, this.Owner.RunState.CardMultiplayerConstraint), c => c.Keywords.Contains(2))).Count
+relic BigHat: AfterSideTurnStart: read
 relic BigMushroom: AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterRoomEntered: not run: entering a room: outside the fight's turns | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic BiiigHug: AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterShuffle: read
 relic BingBong: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
@@ -291,7 +291,7 @@ relic ChoicesParadox: AfterPlayerTurnStart: unknown where it runs: gap: a loop
 relic CloakClasp: BeforeSideTurnEnd: read
 relic ConductorsBaton: AfterCardPlayed: read | BeforeSideTurnStart: read
 relic CrackedCore: BeforeSideTurnStart: read
-relic Crossbow: AfterSideTurnStart: unknown where it runs: gap: a loop
+relic Crossbow: AfterSideTurnStart: read
 relic DarkstonePeriapt: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic DaughterOfTheWind: AfterCardPlayed: read
 relic DemonTongue: AfterDamageReceived: read | BeforeSideTurnStart: read
@@ -350,7 +350,7 @@ relic MusicBox: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight
 relic NinjaScroll: BeforeHandDraw: unknown where it runs: gap: makes a Shiv
 relic Nunchaku: AfterCardPlayed: read
 relic ObsidianVice: BeforeSideTurnEnd: read
-relic Ocarina: BeforeHandDraw: unknown where it runs: gap: the value ToList(Where(SelectMany(this.Owner.UnlockState.CharacterCardPools, p => p.GetUnlockedCards(this.Owner.UnlockState, this.Owner.RunState.CardMultiplayerConstraint)), c => Any(c.Tags, ?Contains))).Count
+relic Ocarina: BeforeHandDraw: read
 relic OrangeDough: AfterSideTurnStart: read
 relic Orichalcum: BeforeSideTurnEnd: read | BeforeSideTurnEndVeryEarly: read | BeforeSideTurnStart: read
 relic OrnamentalFan: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read

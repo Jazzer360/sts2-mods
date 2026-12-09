@@ -100,8 +100,11 @@ public class HookWriteTests
                 // Retain given to its owner's cards (decision #492: main's Phantom Blades' loop over its Shivs): only the hand's flush as the turn ends reads it,
                 // which no simulation follows: no step.
                 var retained = steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardCmd.ApplyKeyword" && step.Values.Count == 2 && GivesRetainOnly(step.Values[1], code));
+                // Each card of a roll made free this turn before it's made (decision #690: Crossbow's loop of SetToFreeThisTurn) is that make's, its FreeThisTurn.
+                var freed = flat.OfType<MakeRandomInHandStep>().Any(step => step.FreeThisTurn)
+                    ? steps.OfType<CardActionStep>().Count(step => step.Action.Name == "SetToFreeThisTurn" && StepValues.IsEach(step.Card is StoredValue stored ? stored.Value : step.Card)) : 0;
                 var commands = steps.OfType<CommandStep>().Count(step => step.Condition is not { IsNever: true } && !SimAdapter.CommandsOutsideTheFight.ContainsKey(step.Command.FullName))
-                    + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained;
+                    + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained - freed;
                 // A power kept in a list of its own (decision #494: KeepPowerStep) is its collection's change, as a binding is its data's: no command.
                 var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or RepeatStep or ForEachStep or LetStep or FlashStep));
                 if (commands != commandSteps) dropped.Add($"{type.Name}.{hook.Name}: {commands} commands, {commandSteps} translated");

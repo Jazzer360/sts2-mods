@@ -186,6 +186,56 @@ public class RollThatMayFindNoCardTests
     }
 }
 
+public class PoolHoldsTests
+{
+    private static readonly SimCardPool Attacks = new(new[] { new SimPoolCard("Bash", SimCardType.Attack, Array.Empty<SimCardTag>()), new SimPoolCard("Clash", SimCardType.Attack, Array.Empty<SimCardTag>()) }) { Least = 2 };
+
+    private static readonly HistoryQuery MadeAttacks = new(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { CardType = SimCardType.Attack };
+
+    /// <summary>
+    /// Crossbow's AfterSideTurnStart as its code reads (decision #690): if its pool of your character's Attacks is empty, nothing; else one Attack of a roll
+    /// of distinct cards of it, free this turn, made into your hand.
+    /// </summary>
+    private static ReadModel Crossbow(SimCardPool? pool)
+    {
+        var cards = pool == null ? null : new Lazy<SimCardPool?>(pool);
+        return new ReadModel(new ModelSpec("TestCrossbowPower", ModelKind.Power, new[]
+        {
+            new HookProgram(HookName.AfterSideTurnStart, new HookStep[]
+            {
+                new MakeRandomInHandStep(new HookConstant(1m), SimCardType.Attack) { UpToPool = true, FreeThisTurn = true, Cards = cards, When = new HookPoolHolds("YourCharacter of Attack") { Cards = cards } },
+            }),
+        }));
+    }
+
+    private static SimState TurnStarted(SimCardPool? pool)
+    {
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 50) } };
+        state.You.HandCount = 2;
+        state.You.Powers = state.You.Powers.With(new PowerId("TestCrossbowPower"), 1);
+        state.History = new[] { MadeAttacks };
+        return Assert.Single(Crossbow(pool).AfterSideTurnStart(state, Who.You));
+    }
+
+    [Fact]
+    public void ATestThatAPoolHoldsACardHoldsWhereItKeepsOneInEveryRun()
+    {
+        // Its pool keeps Attacks in every run: the test holds and its Attack joins your hand, an Attack made to the log.
+        var made = TurnStarted(Attacks);
+        Assert.Null(made.Unmodelled);
+        Assert.Equal(3, made.You.HandCount);
+        Assert.Equal(1, SimEngine.HistoryCount(made, Who.You, MadeAttacks));
+    }
+
+    [Fact]
+    public void ATestThatAPoolHoldsACardIsUnknownWhereItCanRunShortOrIsntRead()
+    {
+        // A pool whose fewest cards can't be told (Least 0), or none read: whether it holds one isn't known, never "it does".
+        Assert.NotNull(TurnStarted(new SimCardPool(Attacks.Cards)).Unmodelled);
+        Assert.NotNull(TurnStarted(pool: null).Unmodelled);
+    }
+}
+
 internal static class RandomCardsMadeBoards
 {
     public static SimState WithPower(this SimState state, PowerId power, int amount)

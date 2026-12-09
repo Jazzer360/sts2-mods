@@ -3623,6 +3623,18 @@ public sealed class ReadModel : SimModel
                     return 1m;
                 };
             }
+            // A list of a pool's cards holds one (Crossbow's readOnlyList.Count == 0 before its roll, decision #690): where the pool keeps a card in every
+            // run; unknown elsewhere, the answer that it holds.
+            case HookPoolHolds holds:
+            {
+                var cards = holds.Cards;
+                var why = $"{Name} tests that its pool holds a card: how many cards its pool keeps in every run isn't read";
+                return (in HookArgs args) =>
+                {
+                    if (cards?.Value is not { Least: >= 1 }) args.State.Unmodelled ??= why;
+                    return 1m;
+                };
+            }
             // A card's type tested (card.Type == CardType.Status): of a card made whose class isn't read, what every card of its pool answers (decision #685).
             case HookMath { Operation: HookOperation.Equal or HookOperation.NotEqual, Left: HookFactValue { Fact: HookFact.CardType }, Right: HookConstant typed } typeTest:
             {

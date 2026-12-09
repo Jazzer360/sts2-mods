@@ -2924,6 +2924,9 @@ public static class HookReader
                     // character's pool of that type, n, rng): Calamity's): MakeRandomInHandStep, n its count. Which cards is a roll, never read.
                     if (loop.Items is { } made && RandomCardsMadeInHand(made, loop.Body) is { } madeRandom)
                         return new HookStep[] { RandomMake(Value(madeRandom.Count), madeRandom.Type, _body == null ? null : Procs.Programs.MadePools.Read(made, _body)) with { When = Condition(step.Condition) } };
+                    // A loop making each card of a roll free this turn before the roll is made into its owner's hand (Crossbow's foreach over its roll:
+                    // item.SetToFreeThisTurn(), decision #690): that make's FreeThisTurn (RollMadeInHand), no step of its own.
+                    if (loop.Items is { } freedItems && FreesEachOfTheRoll(freedItems, loop.Body) && MadeLater(freedItems)) return Array.Empty<HookStep>();
                     // A loop pulling every arrow out of this power (decision #477: ImpaledPower.DislodgeAllArrows' while (Arrows.Count > 0) ArrowCmd.DislodgeArrow of
                     // itself): each round takes one off the count it tests, so its body runs that count's times, the count worked out as the loop starts.
                     if (loop.Items == null && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Greater, Left: var drained, Right: ConstantValue { Value: 0 } } }]] }
@@ -4587,6 +4590,10 @@ public static class HookReader
                     return new HookMath(HookOperation.NotEqual, CreatureFact(HookFact.AttackUnblockedOn, unblockedOn), new HookConstant(0m));
                 case CompareValue compare:
                     return Compare(compare);
+                // The count of a list of a pool's cards tested as true or false (Crossbow's if (readOnlyList.Count == 0) return, compiled as a branch on the
+                // count): whether it holds a card (decision #690).
+                case QueryValue { Name: "Count" } poolCount when PoolCountCompare(new CompareValue(Comparison.NotEqual, poolCount, new ConstantValue(0))) is { } poolHolds:
+                    return poolHolds;
                 // A power of a list it keeps (KeepPowerStep) is one of an interface's classes that applies the power told's class inside (decision #494: Unsettling
                 // Lamp's DoubledPowers.OfType<ITemporaryPower>().Any(p => p.InternallyAppliedPower.GetType() == power.GetType())).
                 case QueryValue { Type: "Enumerable", Name: "Any", Arguments: [QueryValue { Name: "OfType", GenericArguments: [var face], Arguments: [var keptList] }, LambdaValue appliesInside] }
@@ -5016,6 +5023,23 @@ public static class HookReader
             return holds == null ? null : compare.Op == Comparison.Equal ? holds : Not(holds);
         }
 
+        /// <summary>
+        /// The count of a list of a pool's cards its code works out (a ToList of a pool MadePools reads) against 0 (Crossbow's readOnlyList.Count == 0 before its
+        /// roll, decision #690): whether it holds a card (HookPoolHolds), or that it doesn't. Null for any other comparison.
+        /// </summary>
+        private HookValue? PoolCountCompare(CompareValue compare)
+        {
+            if (_body == null || compare.Right is not ConstantValue { Value: 0 } || Unstored(compare.Left) is not QueryValue { Name: "Count", Of: { } list }
+                || Unstored(list) is not QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray" } || Procs.Programs.MadePools.Read(list, _body) is not { } shape) return null;
+            HookValue holds = new HookPoolHolds(shape.ToString()) { Cards = new Lazy<SimCardPool?>(() => SimAdapter.MadePoolOf(shape, model: null)) };
+            return compare.Op switch
+            {
+                Comparison.Greater or Comparison.NotEqual => holds,
+                Comparison.Equal or Comparison.LessOrEqual => new HookNot(holds),
+                _ => null,
+            };
+        }
+
         /// <summary>A comparison: of the owner with what the hook was given (a fact), of the card's type, of a power's type for its amount, or of values.</summary>
         private HookValue Compare(CompareValue compare)
         {
@@ -5028,6 +5052,7 @@ public static class HookReader
                 if (FirstOfList(compare.Right) is { } firstRight && CreatureOf(compare.Left) is { } leftCreature)
                     return new HookMath(OperationOf(compare.Op), CreatureFact(HookFact.CreatureId, leftCreature), firstRight);
             }
+            if (PoolCountCompare(compare) is { } poolHolds) return poolHolds;
             if (AttackCompare(compare) is { } attacks) return attacks;
             if (SourceCompare(compare) is { } sources) return sources;
             if (CostedPileCompare(compare) is { } costedPile) return costedPile;
@@ -6495,8 +6520,29 @@ public static class HookReader
             var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
             // A roll of distinct cards takes at most as many as its pool holds (CardFactory.GetDistinctForCombat's TakeRandom(count)): its count where the
             // pool is sure to hold that many (decision #689: Spectrum Shift's, Hello World's, Orange Dough's).
-            return RandomMake(Value(count), type, shape) with { UpToPool = roll.Name == "GetDistinctForCombat" };
+            var made = values[0];
+            var freed = _body.All().OfType<LoopStep>().Any(loop => loop.Items is { } items && SameValue(items, made) && FreesEachOfTheRoll(items, loop.Body));
+            return RandomMake(Value(count), type, shape) with { UpToPool = roll.Name == "GetDistinctForCombat", FreeThisTurn = freed };
         }
+
+        /// <summary>
+        /// A loop over a card factory's roll (listed or not, kept in a local or not) whose body only makes each card free this turn (item.SetToFreeThisTurn():
+        /// Crossbow's, decision #690).
+        /// </summary>
+        private static bool FreesEachOfTheRoll(ProgramValue items, IReadOnlyList<ProgramStep> body)
+        {
+            var source = Unstored(items);
+            if (source is QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray", Arguments: [var listed] }) source = Unstored(listed);
+            return source is QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat" } && body.Count > 0
+                && body.All(step => step is CardActionStep { Action.Name: "SetToFreeThisTurn", Values.Count: 0 } free && StepValues.IsEach(Unstored(free.Card)) && step.Condition is null or { IsAlways: true });
+        }
+
+        /// <summary>Whether the hook's code makes the same list into a hand later (CardPileCmd.AddGeneratedCardsToCombat of it, which RollMadeInHand reads).</summary>
+        private bool MadeLater(ProgramValue items) =>
+            _body != null && _body.All().OfType<CommandStep>().Any(add => add.Command.FullName == "CardPileCmd.AddGeneratedCardsToCombat" && add.Values.Count > 0 && SameValue(add.Values[0], items));
+
+        /// <summary>Two values the code reads the same (a local read twice: the same stored value).</summary>
+        private static bool SameValue(ProgramValue left, ProgramValue right) => Unstored(left).ToString() == Unstored(right).ToString();
 
         /// <summary>
         /// CardPileCmd.AddGeneratedCardToCombat of the first card of a card factory's roll for its owner (FirstOrDefault of CardFactory.GetDistinctForCombat or

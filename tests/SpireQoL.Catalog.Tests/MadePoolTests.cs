@@ -247,6 +247,47 @@ public class MadePoolTests
     }
 
     [Theory]
+    [InlineData("beta")]
+    [InlineData("main")]
+    public void CrossbowsRollIsReadFromItsCode(string branch)
+    {
+        // Decision #690: Crossbow's AfterSideTurnStart lists its owner's character's Attacks, returns where the list is empty (readOnlyList.Count == 0), then makes
+        // a roll of one distinct card of it, each free this turn (a loop of SetToFreeThisTurn), into its owner's hand: read on both branches as a test that its
+        // pool holds a card and a make of one Attack up to its pool, free this turn.
+        var spec = Assert.Single(BranchCode.Of(branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath).Specs(), spec => spec.Name == nameof(MegaCrit.Sts2.Core.Models.Relics.Crossbow));
+        var hook = Assert.Single(spec.Hooks, hook => hook.Hook == HookName.AfterSideTurnStart);
+        var made = Assert.Single(hook.Steps.OfType<MakeRandomInHandStep>());
+        Assert.True(made.UpToPool);
+        Assert.True(made.FreeThisTurn);
+        Assert.Equal(1m, Assert.IsType<HookConstant>(made.Count).Value);
+        Assert.Equal(SimCardType.Attack, made.Type);
+        Assert.Equal("YourCharacter of Attack", made.Pool);
+        Assert.Contains(Parts(made.When), value => value is HookPoolHolds { Pool: "YourCharacter of Attack" });
+    }
+
+    /// <summary>A value and every value inside it (a condition's tests).</summary>
+    private static IEnumerable<HookValue> Parts(HookValue? value) => value switch
+    {
+        null => Array.Empty<HookValue>(),
+        HookMath math => new[] { value }.Concat(Parts(math.Left)).Concat(Parts(math.Right)),
+        HookTest test => new[] { value }.Concat(Parts(test.Test)),
+        HookNot not => new[] { value }.Concat(Parts(not.Inner)),
+        _ => new[] { value },
+    };
+
+    [Fact]
+    public void CrossbowsPoolKeepsAnAttackInEveryRun()
+    {
+        // Decision #690: in the installed game, Crossbow's pool (any character's Attacks, the read model being every owner's) keeps an Attack in every run, so
+        // its test that the pool holds one holds and its roll of one makes its card.
+        GameModels.EnsureLoaded();
+        var crossbow = Assert.IsType<ReadModel>(SimModels.Get(nameof(MegaCrit.Sts2.Core.Models.Relics.Crossbow)));
+        var made = Assert.Single(crossbow.Spec.Hooks.SelectMany(hook => hook.Steps).OfType<MakeRandomInHandStep>());
+        Assert.InRange(Assert.IsType<SimCardPool>(made.Cards?.Value).Least, 1, int.MaxValue);
+        Assert.InRange(Assert.IsType<SimCardPool>(Parts(made.When).OfType<HookPoolHolds>().Single().Cards?.Value).Least, 1, int.MaxValue);
+    }
+
+    [Theory]
     [InlineData(nameof(MegaCrit.Sts2.Core.Models.Powers.SpectrumShiftPower), "Named ColorlessCardPool")]
     [InlineData(nameof(MegaCrit.Sts2.Core.Models.Powers.HelloWorldPower), "YourCharacter rarity Common")]
     [InlineData(nameof(MegaCrit.Sts2.Core.Models.Relics.OrangeDough), "Named ColorlessCardPool")]

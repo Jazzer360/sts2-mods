@@ -1082,6 +1082,18 @@ public enum UnknownScope { All, Costs, AutoPlays }
 /// </summary>
 public sealed record HookUnknown(string Why) : HookValue;
 
+/// <summary>
+/// A test that a list of a pool's cards its code works out holds a card (Crossbow's readOnlyList.Count == 0 before its roll, decision #690): 1 where the
+/// pool keeps a card for a roll in combat in every run (<see cref="SimCardPool.Least"/> at least 1; the list, the pool's unlocked cards before the factory's
+/// own filter, holds at least as many); elsewhere (no pool read, or one that can run short) unknown from where it's asked, the answer that it holds.
+/// </summary>
+public sealed record HookPoolHolds(string? Pool) : HookValue
+{
+    /// <summary>The pool's cards in the running game (SimAdapter.MadePoolOf, as a roll's: MakeRandomInHandStep.Cards); null where they aren't read.</summary>
+    [JsonIgnore]
+    public Lazy<SimCardPool?>? Cards { get; init; }
+}
+
 /// <summary>CreatureCmd.Heal of the owner: its amount, up to its max HP (no modifiers: the game's heal has none).</summary>
 public sealed record HealStep(HookValue Amount) : HookStep;
 
@@ -1437,6 +1449,14 @@ public sealed record MakeRandomInHandStep(HookValue Count, SimCardType Type) : H
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool UpToPool { get; init; }
+
+    /// <summary>
+    /// Each card of the roll is made free this turn before it's made (Crossbow's foreach over its roll: SetToFreeThisTurn, decision #690). A made card of a
+    /// class the simulation doesn't read isn't followed by its cost in your hand (an end-of-turn pick's hand after it is unknown: SimEngine.AddToHand), so
+    /// nothing a simulation reads changes with it; kept so a reading that follows such a card has it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FreeThisTurn { get; init; }
 }
 /// <summary>
 /// CardPileCmd.AddGeneratedCardToCombat(CombatState.CreateCard&lt;Card&gt;(player), PileType.Draw, creator, CardPilePosition.Random): a card of a class
