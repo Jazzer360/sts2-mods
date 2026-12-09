@@ -287,11 +287,14 @@ public static partial class SimEngine
     /// while they run; a card event inside a listener's sets its own and gives the outer one back). A draw's card is its profile
     /// (<paramref name="drawn"/>, SimState.DrawnCard: from the draw pile; null, a draw whose card isn't read), never an outer draw's.
     /// </summary>
-    internal static List<SimState> FireCardEvent(SimState state, CardEvent cardEvent, int player, bool indirect, SimCard? card = null, SimDrawCard? drawn = null, bool causedByEthereal = false, int? amount = null)
+    internal static List<SimState> FireCardEvent(SimState state, CardEvent cardEvent, int player, bool indirect, SimCard? card = null, SimDrawCard? drawn = null, bool causedByEthereal = false, int? amount = null,
+        SimCardPool? pool = null)
     {
         var outerCard = state.EventCard;
+        var outerPool = state.EventPool;
         var outerDrawn = state.DrawnCard;
         state.EventCard = card;
+        state.EventPool = pool;
         if (cardEvent == CardEvent.Drawn) state.DrawnCard = drawn;
         CountEvent(state, cardEvent, player, amount);
         var was = state.IndirectNow;
@@ -304,6 +307,7 @@ public static partial class SimEngine
             branch.IndirectNow = was;
             branch.EtherealNow = outerEthereal;
             branch.EventCard = outerCard;
+            branch.EventPool = outerPool;
             branch.DrawnCard = outerDrawn;
         }
         return after;

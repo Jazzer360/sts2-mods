@@ -2607,7 +2607,7 @@ public static partial class SimAdapter
             var yours = player == play.Owner;
             actions.Add(new CardEventAction(CardEvent.Generated, count)
             {
-                Card = MadeSimCard(make.Card), Indirect = true, CountFrom = from, Player = creator == play.Owner ? null : creator, JoinsHand = intoHand,
+                Card = MadeSimCard(make.Card), Pool = make.Card == null ? MadePoolOf(make.Pool, play.Model) : null, Indirect = true, CountFrom = from, Player = creator == play.Owner ? null : creator, JoinsHand = intoHand,
                 YouMaySkip = intoHand && MadeCards.YouMaySkip(make),
                 IntoHandOf = intoHand && player != creator ? player : null,
                 TakenBy = yours ? takenBy : Array.Empty<string>(), MadeCard = intoHand && yours ? madeCard : null,
@@ -2626,6 +2626,53 @@ public static partial class SimAdapter
     /// </summary>
     private static SimCard? MadeSimCard(string? cardClass) => cardClass is not { } name ? null : MadeSimCards.GetOrAdd(name, cardName =>
         MadeCards.CanonicalOf(cardName) is { } canonical ? new SimCard(cardName, SimReaders.TypeOf(canonical)) { Tags = SimReaders.TagsOf(canonical).ToHashSet() } : null);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SimCardPool?> MadePools = new();
+
+    /// <summary>
+    /// The cards a made card whose class its code doesn't name can be (decision #682): its pool as its code reads (MadePools.Shape), each part's cards
+    /// from the running game's own pools (a character's CardPool.AllCards: the owner's, or every character's; ModelDb.CardPool&lt;T&gt;'s; any card,
+    /// ModelDb.AllCards), kept by the types its filter keeps. Every card the make can give is among them (the unlocked cards and the factory's own
+    /// filter only take some away). Null where the pool isn't read or has no card. One per pool and character, shared.
+    /// </summary>
+    internal static SimCardPool? MadePoolOf(Procs.Programs.MadePools.Shape? shape, AbstractModel? model)
+    {
+        if (shape == null) return null;
+        var character = model == null ? null : BoardCounts.OwnerOf(model)?.Character;
+        var yours = shape.Parts.Any(part => part.From == Procs.Programs.MadePools.From.YourCharacter) ? character?.GetType().Name ?? "" : "";
+        return MadePools.GetOrAdd(shape + "|" + yours, _ =>
+        {
+            try
+            {
+                var cards = new Dictionary<string, SimPoolCard>();
+                foreach (var part in shape.Parts)
+                {
+                    if (CardsOf(part, character) is not { } partCards) return null;
+                    foreach (var card in partCards)
+                        if ((part.Types == null || part.Types.Contains(card.Type)) && !cards.ContainsKey(card.GetType().Name))
+                            cards[card.GetType().Name] = new SimPoolCard(card.GetType().Name, SimReaders.TypeOf(card), SimReaders.TagsOf(card).ToList());
+                }
+                return cards.Count > 0 ? new SimCardPool(cards.Values.OrderBy(card => card.Name, StringComparer.Ordinal).ToList()) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        });
+    }
+
+    /// <summary>A pool part's cards in the running game; null where it can't be told.</summary>
+    private static IEnumerable<CardModel>? CardsOf(Procs.Programs.MadePools.Part part, CharacterModel? character)
+    {
+        IEnumerable<CardModel> EveryCharacters() => ModelDb.AllCharacterCardPools.SelectMany(pool => pool.AllCards);
+        return part.From switch
+        {
+            Procs.Programs.MadePools.From.YourCharacter => character?.CardPool.AllCards ?? EveryCharacters(),
+            Procs.Programs.MadePools.From.EveryCharacter => EveryCharacters(),
+            Procs.Programs.MadePools.From.AnyCard => ModelDb.AllCards,
+            _ => ModelDb.AllCardPools.FirstOrDefault(pool => pool.GetType().Name == part.Pool)?.AllCards,
+        };
+    }
 
     /// <summary>
     /// How many cards one round of a make makes for each player: read as it runs when its count is your hand's room (The Moon, The Lovers, Crash

@@ -165,6 +165,11 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
     /// 1, the simulation spending energy one event at a time, decision #674); null where it isn't known. What a query that sums the amounts adds (HistoryQuery.SumsAmount), and what its e.Amount &gt; 0 tests (AmountAboveZero).
     /// </summary>
     public int? Amount { get; init; }
+    /// <summary>
+    /// The cards a made card whose class isn't read can be (CardGeneratedEntry of a roll or a pick: decision #682), where its pool is read; null where it
+    /// isn't. A question by class, type or tag that every card of it answers the same way is settled for the event (SimCardPool.Passes).
+    /// </summary>
+    public SimCardPool? Pool { get; init; }
 
     /// <summary>Whether <paramref name="query"/> counts this event for the player <paramref name="player"/> (whose ledger it is).</summary>
     public bool CountsFor(HistoryQuery query, int player)
@@ -179,6 +184,8 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
             _ => Whose == Who.OstyOf(player),
         };
         if (!whose) return false;
+        // A card not read whose pool settles the question: what its pool's cards all answer.
+        if (!CardKnown && TestsCard(query) && Pool is { } pool) return pool.Passes(query) == true;
         if (query.CardType != SimCardType.None && CardType != query.CardType) return false;
         if (query.CardTag is { } tag && CardTags?.Contains(tag) != true) return false;
         if (query.Power is { } power && Power != power) return false;
@@ -188,12 +195,15 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
     }
 
     /// <summary>
-    /// A query that tests a detail this event can't say (its card wasn't read; its amount, where the query sums it or tests it: decision #673):
-    /// whether it counts, or what it adds, isn't known.
+    /// A query that tests a detail this event can't say (its card wasn't read, and its pool, where read, doesn't settle it: decision #682; its amount,
+    /// where the query sums it or tests it: decision #673): whether it counts, or what it adds, isn't known.
     /// </summary>
     public bool Unknown(HistoryQuery query) =>
-        !CardKnown && (query.CardType != SimCardType.None || query.CardTag != null || query.Card != null)
+        !CardKnown && TestsCard(query) && Pool?.Passes(query) == null
         || Amount == null && (query.SumsAmount || (query.Details & HistoryDetail.AmountAboveZero) != 0);
+
+    /// <summary>The query tests the entry's card: its type, a tag or its class.</summary>
+    private static bool TestsCard(HistoryQuery query) => query.CardType != SimCardType.None || query.CardTag != null || query.Card != null;
 
     /// <summary>The query without the tests <see cref="Unknown"/> can't answer: whether the event would count for it otherwise.</summary>
     public static HistoryQuery WithoutUnknownTests(HistoryQuery query) =>

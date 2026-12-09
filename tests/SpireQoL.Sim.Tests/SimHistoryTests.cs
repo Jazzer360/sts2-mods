@@ -340,6 +340,48 @@ public class SimHistoryTests
     }
 
     [Fact]
+    public void AMadeCardsPoolSettlesWhatEveryCardOfItAnswersTheSameWay()
+    {
+        // A card made whose class its code doesn't name (a roll, a pick among rolled cards: decision #682) carries the pool it's drawn from. Anguish's
+        // count of the Sadness made: after a card of a pool with no Sadness (a colorless pool), none more and nothing noted; of a pool holding a Sadness
+        // and other cards, unknown as before (the board's number, noted); of a pool that's only Sadness, one more.
+        var sadnessMade = new HistoryQuery(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { Card = new CardId("Sadness") };
+        var attacksMade = new HistoryQuery(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { CardType = SimCardType.Attack };
+        var anguish = Card("Anguish", new AttackAction(1, SimPlay.Target.Single, new DamageSpec(Base: 0m, SimProps.Move) { BaseOn = new Dictionary<int, decimal> { [0] = 5 }, Fixed = true,
+            Logged = new LoggedAmount(sadnessMade, Per: 3, AtStart: 0) }));
+        var colorless = new SimCardPool(new[] { new SimPoolCard("Finesse", SimCardType.Skill, Array.Empty<SimCardTag>()), new SimPoolCard("Panache", SimCardType.Power, Array.Empty<SimCardTag>()) });
+        var attacks = new SimCardPool(new[] { new SimPoolCard("Bash", SimCardType.Attack, new[] { SimCardTag.Strike }), new SimPoolCard("Clash", SimCardType.Attack, Array.Empty<SimCardTag>()) });
+        var withSadness = new SimCardPool(new[] { new SimPoolCard("Sadness", SimCardType.Status, Array.Empty<SimCardTag>()), new SimPoolCard("Dazed", SimCardType.Status, Array.Empty<SimCardTag>()) });
+        var onlySadness = new SimCardPool(new[] { new SimPoolCard("Sadness", SimCardType.Status, Array.Empty<SimCardTag>()) });
+        SimPlay Making(SimCardPool pool, bool youMaySkip = false) =>
+            Card("Making", new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true, Pool = pool, YouMaySkip = youMaySkip });
+        SimState Run(SimState board, params SimPlay[] plays)
+        {
+            SimEngine.RunScriptTo(board, Chain(plays), out var after, out _);
+            return Assert.Single(after);
+        }
+        var none = Run(Board(queries: sadnessMade), Making(colorless), anguish);
+        Assert.Null(none.BoardCountUsed);
+        Assert.Equal(45, none.Enemies[0].Hp);
+        // A pick you may skip (Discovery's, Quasar's) settles it the same way, and isn't taken for one a listener acted on.
+        var picked = Run(Board(queries: sadnessMade), Making(colorless, youMaySkip: true), anguish);
+        Assert.Null(picked.BoardCountUsed);
+        Assert.Null(picked.Unmodelled);
+        Assert.Equal(45, picked.Enemies[0].Hp);
+        var mixed = Run(Board(queries: sadnessMade), Making(withSadness), anguish);
+        Assert.Equal(SimEngine.BoardCountMadeCardUnread, mixed.BoardCountUsed);
+        Assert.Equal(45, mixed.Enemies[0].Hp);
+        var sadness = Run(Board(queries: sadnessMade), Making(onlySadness), anguish);
+        Assert.Null(sadness.BoardCountUsed);
+        Assert.Equal(42, sadness.Enemies[0].Hp);
+        // A question by type: every card of an Attack pool is an Attack (one counted); a pool of Skills and Powers has none; a mixed one is unknown.
+        Assert.Equal(1, SimEngine.HistoryCount(Run(Board(queries: attacksMade), Making(attacks)), Who.You, attacksMade));
+        Assert.Equal(0, SimEngine.HistoryCount(Run(Board(queries: attacksMade), Making(colorless)), Who.You, attacksMade));
+        var mixedTypes = new SimCardPool(colorless.Cards.Concat(attacks.Cards).ToList());
+        Assert.Null(SimEngine.HistoryCount(Run(Board(queries: attacksMade), Making(mixedTypes)), Who.You, attacksMade));
+    }
+
+    [Fact]
     public void HelixDrillHitsOnceForEachEnergySpentBeforeItThisTurn()
     {
         // Helix Drill: CalculatedHits 0 + the energy its owner spent this turn (Sum of EnergySpentEntry.Amount: decision #674), less its own play's while it's

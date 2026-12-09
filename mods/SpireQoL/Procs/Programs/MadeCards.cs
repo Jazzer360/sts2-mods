@@ -34,6 +34,12 @@ public static class MadeCards
     /// <param name="Pile">The pile it goes to; null when the code doesn't write it as a constant there.</param>
     public sealed record Make(CardEffects.Found? Found, Way By, ProgramValue? PerCall, LoopStep? FilledBy, string? Card, ProgramValue? For, ProgramValue? Creator, PileType? Pile)
     {
+        /// <summary>
+        /// The pool its card is drawn from where its code doesn't name its class (<see cref="Card"/> null: a roll, a pick among rolled cards, a copy of a card
+        /// your pick took), as MadePools reads it (decision #682); null where it isn't read, or its class is named.
+        /// </summary>
+        public MadePools.Shape? Pool { get; init; }
+
         /// <summary>The value its count reads (its own count, or the bound of the loop that filled its list): your hand's room, the cards a take took.</summary>
         public ProgramValue? CountValue => PerCall ?? (FilledBy?.While is { Terms: [[{ Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] } ? bound.Right : null);
     }
@@ -116,7 +122,7 @@ public static class MadeCards
             // melody tags): what its fills add up to (decision #339).
             if (perCall == null && filledBy == null && command.Values.Count > 0 && command.Values[0] is StoredValue list) perCall = FillsOf(list, program, command.Offset);
         }
-        return new Make(found, Way.Added, perCall, filledBy, card, whose, Value(2), PileOf(Value(1)));
+        return new Make(found, Way.Added, perCall, filledBy, card, whose, Value(2), PileOf(Value(1))) { Pool = card == null ? MadePools.Read(ReferenceEquals(source, made) && command.Values.Count > 0 ? command.Values[0] : source, program) : null };
     }
 
     /// <summary>

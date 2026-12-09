@@ -2031,7 +2031,7 @@ public static partial class SimEngine
                 branches.Each(branch => DrawCards(branch, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You, count: 1, cardEventAction.Indirect));
                 continue;
             }
-            branches.Do(branch => { branch.EventCard = cardEventAction.Card; CountEvent(branch, cardEventAction.Event, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You, cardEventAction.Amount); });
+            branches.Do(branch => { branch.EventCard = cardEventAction.Card; branch.EventPool = cardEventAction.Pool; CountEvent(branch, cardEventAction.Event, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You, cardEventAction.Amount); });
             HookStep(branches, nameof(SimModel.AfterCardEvent), (model, owner, branch) =>
             {
                 branch.IndirectNow = cardEventAction.Indirect;
@@ -2039,7 +2039,7 @@ public static partial class SimEngine
                 foreach (var state in states) state.IndirectNow = false;
                 return states;
             });
-            branches.Do(branch => branch.EventCard = null);
+            branches.Do(branch => { branch.EventCard = null; branch.EventPool = null; });
         }
     }
 
@@ -2078,7 +2078,7 @@ public static partial class SimEngine
             {
                 AddToHand(state, handOf, count: 1, takenBy: made ? cardEventAction.TakenBy : null, known: made && cardEventAction.TakenBy != null, made: made ? cardEventAction.MadeCard : null,
                     mayBeSkipped: cardEventAction.YouMaySkip);
-                if (!made || !cardEventAction.YouMaySkip) return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card);
+                if (!made || !cardEventAction.YouMaySkip) return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, pool: cardEventAction.Pool);
                 return MadeYouMaySkip(state, handOf, cardEventAction, player);
             }
             // Made into a full hand: it goes to the discard pile instead (CardPileCmd.Add), for a shuffle later in the turn.
@@ -2089,7 +2089,7 @@ public static partial class SimEngine
         // A made card outside the hand (or into a full one: the discard pile) still counts for a take of every pile.
         if (cardEvent == CardEvent.Generated)
             JoinsTakes(state, cardEventAction.TakenBy, known: cardEventAction.TakenBy != null, intoHand: false, made: true);
-        return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, amount: cardEventAction.Amount);
+        return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, amount: cardEventAction.Amount, pool: cardEventAction.Pool);
     }
 
     /// <summary>
@@ -2100,8 +2100,11 @@ public static partial class SimEngine
     {
         state.MutablePlayer(handOf).MaybeSkipped++;
         var bare = state.Clone();
+        // Logged as the fired one is (its card or pool: decision #682), so the two differ only by what heard it.
+        (bare.EventCard, bare.EventPool) = (cardEventAction.Card, cardEventAction.Pool);
         CountEvent(bare, cardEventAction.Event, player);
-        var fired = FireCardEvent(state, cardEventAction.Event, player, cardEventAction.Indirect, cardEventAction.Card);
+        (bare.EventCard, bare.EventPool) = (state.EventCard, state.EventPool);
+        var fired = FireCardEvent(state, cardEventAction.Event, player, cardEventAction.Indirect, cardEventAction.Card, pool: cardEventAction.Pool);
         if (fired.Count != 1 || fired[0].Key() != bare.Key())
             foreach (var branch in fired) branch.Unmodelled ??= SkippedPickActedOn;
         return fired;

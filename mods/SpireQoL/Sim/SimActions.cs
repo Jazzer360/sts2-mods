@@ -849,6 +849,12 @@ public sealed record CardEventAction(CardEvent Event, int Count) : SimAction
     /// <summary>The card the event is about, when known (the played card exhausting itself: Burning Sticks reads its type).</summary>
     public SimCard? Card { get; init; }
     /// <summary>
+    /// The pool a made card whose class isn't named (<see cref="Card"/> null: a roll, a pick among rolled cards, a copy of a card your pick took) is
+    /// drawn from, as its code reads (decision #682): the ledger's questions every card of it answers the same way are settled. Null: not read.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SimCardPool? Pool { get; init; }
+    /// <summary>
     /// The player it happens to (who draws, who created the card: Who.Teammate(k) for Huddle Up's draws and Blade Symphony's
     /// Shivs); null: the play's owner.
     /// </summary>

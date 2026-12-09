@@ -89,16 +89,19 @@ public static partial class SimEngine
     /// play audit holds to the game's log). <paramref name="owner"/>: whose pile it was for; one made by someone else into the pile of the player whose
     /// play is under way is that play's too.
     /// </summary>
-    internal static void MadeAsTheFightEnds(SimState state, int creator, int owner, int count, SimCard? card)
+    internal static void MadeAsTheFightEnds(SimState state, int creator, int owner, int count, SimCard? card, SimCardPool? pool = null)
     {
         var outerCard = state.EventCard;
+        var outerPool = state.EventPool;
         state.EventCard = card;
+        state.EventPool = pool;
         for (var i = 0; i < count; i++)
         {
             CountEvent(state, CardEvent.Generated, creator);
             if (creator != owner && owner == (state.CurrentPlay?.Owner ?? Who.You)) state.LogFired(SimKeys.PlayEvent(CardEvent.Generated));
         }
         state.EventCard = outerCard;
+        state.EventPool = outerPool;
     }
 
     /// <summary>
@@ -115,14 +118,14 @@ public static partial class SimEngine
         _ => false,
     };
 
-    /// <summary>A play's cards made, on its branches whose fight is ending: logged only (<see cref="MadeAsTheFightEnds(SimState, int, int, int, SimCard?)"/>).</summary>
+    /// <summary>A play's cards made, on its branches whose fight is ending: logged only (<see cref="MadeAsTheFightEnds(SimState, int, int, int, SimCard?, SimCardPool?)"/>).</summary>
     private static void MadeAsTheFightEnds(BranchSet branches, CardEventAction made)
     {
         foreach (var branch in branches.States)
         {
             if (!FightOver(branch) || made.FirstPlayOnly && branch.CurrentPlay is { PlayIndex: > 0 }) continue;
             var creator = made.Player ?? branch.CurrentPlay?.Owner ?? Who.You;
-            MadeAsTheFightEnds(branch, creator, made.IntoHandOf ?? creator, CountOf(branch, made.CountFrom, made.Count), made.Card);
+            MadeAsTheFightEnds(branch, creator, made.IntoHandOf ?? creator, CountOf(branch, made.CountFrom, made.Count), made.Card, made.Pool);
         }
     }
 

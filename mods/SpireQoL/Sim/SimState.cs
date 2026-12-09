@@ -2168,6 +2168,11 @@ public sealed class SimState
     /// <summary>The card a card event is about, when known (the played card exhausting itself: Burning Sticks).</summary>
     internal SimCard? EventCard;
     /// <summary>
+    /// The pool a made card the event is about was drawn from, where its class isn't read but its pool is (decision #682: CardEventAction.Pool), for the
+    /// ledger's questions of it; null otherwise. Set and given back with <see cref="EventCard"/>.
+    /// </summary>
+    internal SimCardPool? EventPool;
+    /// <summary>
     /// The card whose draw the AfterCardDrawn listeners are answering (from the draw pile: SimEngine.Drawn), null otherwise: Iteration
     /// reads that it's a Status, Pagestorm that it's Ethereal, Void's own hook that it's itself. A draw inside a listener's sets its own
     /// card and gives the outer one back.
