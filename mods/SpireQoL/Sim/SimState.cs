@@ -1645,6 +1645,15 @@ public sealed class SimState
     public string? UnmodelledAtTheirTurnEnd;
 
     /// <summary>
+    /// A count of the fight's log a calculated value asked as it ran that this branch couldn't follow (decision #675: an earlier event of the prediction the
+    /// ledger can't count, a card made whose class isn't read, a stars gain whose amount isn't read), so the value was the board's number (LoggedAmount.More):
+    /// what, or null. Diagnostics only: nothing shown reads it (whether a <c>?</c> shows there is the owner's call); the audits count it. Not in the branch
+    /// key, so a merge keeps either branch's (SimState.MergeResults).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BoardCountUsed;
+
+    /// <summary>
     /// Why a hand card's live cost isn't known in this simulation (decision #334): a listener of the game's cost passes on the board whose pass the
     /// simulator doesn't run (a class not read whole), its energy passes or its star cost pass, or null. A read of a
     /// cost (SimEngine.HandCost, HandStarCost) is unknown then, and so is the branch that asks it (Unmodelled). Also set part-way, where a card's own hook
@@ -2437,6 +2446,7 @@ public sealed class SimState
         FiredAny = MergeLog(FiredAny, state.FiredAny, every: false);
         Flashed = MergeLog(Flashed, state.Flashed, every: true);
         FlashedAny = MergeLog(FlashedAny, state.FlashedAny, every: false);
+        BoardCountUsed ??= state.BoardCountUsed; // diagnostics only (decision #675): either branch's
     }
 
     /// <summary>Two play logs as one: every (the smaller of each, gone when either lacks it) or any (the larger).</summary>

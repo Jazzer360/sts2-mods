@@ -136,6 +136,9 @@ public sealed class SimOutcome
     /// <summary>Why, over the branches: the gaps to model.</summary>
     public IReadOnlyList<string> UnmodelledReasons => Branches.Where(branch => branch.Unmodelled != null).Select(branch => branch.Unmodelled!).Distinct().ToList();
 
+    /// <summary>The counts of the fight's log the branches couldn't follow and took at the board's number (SimState.BoardCountUsed, decision #675): diagnostics only.</summary>
+    public IReadOnlyList<string> BoardCountsUsed => Branches.Where(branch => branch.BoardCountUsed != null).Select(branch => branch.BoardCountUsed!).Distinct().ToList();
+
     /// <summary>The chance the enemy dies before it acts.</summary>
     /// <remarks>A search stopped at a cap before the enemy turn (decision #107): an enemy already dead there counts (no revive comes
     /// before it acts), so the range's floor is the deaths already settled.</remarks>

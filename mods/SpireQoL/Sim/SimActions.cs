@@ -135,8 +135,24 @@ public sealed record LoggedAmount(HistoryQuery Query, decimal Per, int AtStart)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public OwnPlayEnergy LessOwnPlay { get; init; }
 
-    /// <summary>What the ledger counted since the board, for the play's owner; 0 when the start state has no seed for it (the board's amount).</summary>
-    public decimal More(SimState state, int owner) => Value(state, owner) is { } now ? Per * (now - OwnPlay(state) - AtStart) : 0m;
+    /// <summary>
+    /// What the ledger counted since the board, for the play's owner; 0 (the board's amount) where a question has no count: the start state has no seed for
+    /// it, or an event of the prediction it may count wasn't read. That falls back without a <c>?</c> (the owner's call), and is noted for the audits to
+    /// count (SimState.BoardCountUsed, decision #675).
+    /// </summary>
+    public decimal More(SimState state, int owner)
+    {
+        if (Value(state, owner) is { } now) return Per * (now - OwnPlay(state) - AtStart);
+        state.BoardCountUsed ??= WhyUnknown(state, owner);
+        return 0m;
+    }
+
+    /// <summary>Why a question of the multiplier has no count (its first that hasn't), for the audits' count of the board's numbers used.</summary>
+    private string WhyUnknown(SimState state, int owner)
+    {
+        var query = LoggedTerm.Of(state, owner, Query, Any) == null ? Query : Also?.FirstOrDefault(term => LoggedTerm.Of(state, owner, term.Query, term.Any) == null)?.Query ?? Query;
+        return SimEngine.HistoryUnknownWhy(state, owner, query);
+    }
 
     /// <summary>What <see cref="LessOwnPlay"/> takes away for the play in progress: the energy it spent (none for an auto-play), or its card's cost.</summary>
     private int OwnPlay(SimState state) => (LessOwnPlay, state.CurrentPlay) switch

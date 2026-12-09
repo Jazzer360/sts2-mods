@@ -742,6 +742,8 @@ public sealed class CardPredictions
         if (outcomes.Any(outcome => outcome.Truncated || outcome.Branches.Count > 1)) prediction.RandomOutcome = true;
         prediction.SimIncomplete = outcomes.Any(outcome => outcome.Truncated);
         prediction.Unmodelled = outcomes.SelectMany(outcome => outcome.UnmodelledReasons).Distinct().ToList();
+        prediction.BoardCountsUsed = outcomes.Any(outcome => outcome.Branches.Any(branch => branch.BoardCountUsed != null))
+            ? outcomes.SelectMany(outcome => outcome.BoardCountsUsed).Distinct().ToList() : Array.Empty<string>();
         if (!_noCache) Diagnostics.DamageFormulaAudit.Check(prediction.Card, prediction, forecast.Ids, outcomes);
         DrawnTab(prediction, outcomes, tabs);
 

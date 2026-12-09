@@ -605,7 +605,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// Decision #92, rule 1: turns not checked, by reason (a gap, not a pass), and what the forecasts didn't model, by reason
     /// (rule 2): both in the combat summary, so the logs show which gaps come up and how often.
     /// </summary>
-    private static readonly Dictionary<string, int> Skips = new(), Gaps = new();
+    private static readonly Dictionary<string, int> Skips = new(), Gaps = new(), BoardCounts = new();
 
     private static readonly OddsTally FightOdds = new();
     private static readonly OddsTally _sessionOdds = new();
@@ -962,12 +962,14 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (_checked > 0) ModEntry.Log.Detail($"[audit] combat summary: {_checked} enemy turns forecast, {_matched} matched.");
         if (Skips.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: enemy turns not checked: {List(Skips)}.");
         if (Gaps.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: not modelled in the forecast: {List(Gaps)}.");
+        if (BoardCounts.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: the board's number used in the forecast: {List(BoardCounts)}.");
         if (FightOdds.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: chances: {FightOdds.Text()} (this session: {_sessionOdds.Text()}).");
         FightOdds.Count = FightOdds.Happened = 0;
         FightOdds.Low = FightOdds.High = FightOdds.Variance = 0;
         _checked = _matched = 0;
         Skips.Clear();
         Gaps.Clear();
+        BoardCounts.Clear();
     }
 
     /// <summary>The side whose turn an entry happened on (CombatHistoryEntry.CurrentSide is private).</summary>
@@ -1049,6 +1051,12 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // What it didn't model (rule 2): logged and counted, whatever the check finds.
         foreach (var reason in forecast.Outcome.UnmodelledReasons) CountIn(Gaps, reason);
         if (forecast.Outcome.AnyUnmodelled) ModEntry.Log.Detail($"[audit] [gaps] turn {_frozenTurn}: the forecast didn't model: {string.Join("; ", forecast.Outcome.UnmodelledReasons)}");
+        // A count of the fight's log the forecast took at the board's number, without a ? (decision #675): counted and logged, nothing shown.
+        if (forecast.Outcome.BoardCountsUsed is { Count: > 0 } boardCounts)
+        {
+            foreach (var reason in boardCounts) CountIn(BoardCounts, reason);
+            ModEntry.Log.Detail($"[audit] [board count] turn {_frozenTurn}: the forecast used the board's number for: {string.Join("; ", boardCounts)}");
+        }
         if (forecast.Job is { } job)
         {
             job.Pinned = false;

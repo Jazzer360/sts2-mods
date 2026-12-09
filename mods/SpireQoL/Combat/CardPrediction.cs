@@ -105,6 +105,9 @@ public sealed class CardPrediction
     /// <summary>What its simulations didn't model (decision #92, rule 2): gaps the play audit counts.</summary>
     public IReadOnlyList<string> Unmodelled { get; set; } = Array.Empty<string>();
 
+    /// <summary>The counts of the fight's log its simulations took at the board's number (decision #675): the play audit counts them; nothing shows them.</summary>
+    public IReadOnlyList<string> BoardCountsUsed { get; set; } = Array.Empty<string>();
+
     /// <summary>
     /// The card's own prediction when this one is the play of a card it auto-played after (Decisions, Decisions' pick: Then): the play
     /// check's counts add the two.
@@ -180,6 +183,7 @@ public sealed class CardPrediction
         FiresEveryByAim = next.FiresEveryByAim, FiresAnyByAim = next.FiresAnyByAim, AfterThePlayByAim = next.AfterThePlayByAim, FlashUnknown = next.FlashUnknown.Count == 0 ? FlashUnknown : FlashUnknown.Count == 0 ? next.FlashUnknown : FlashUnknown.Union(next.FlashUnknown).ToList(),
         RandomOutcome = RandomOutcome || next.RandomOutcome, SimPending = SimPending || next.SimPending, SimIncomplete = SimIncomplete || next.SimIncomplete,
         Unmodelled = Unmodelled.Concat(next.Unmodelled).Distinct().ToList(),
+        BoardCountsUsed = BoardCountsUsed.Concat(next.BoardCountsUsed).Distinct().ToList(),
         Before = this,
     };
 }

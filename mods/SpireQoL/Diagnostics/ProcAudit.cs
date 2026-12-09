@@ -282,7 +282,7 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
     private int _matched;
     private readonly Dictionary<string, int> _issueCounts = new();
     /// <summary>Decision #92: checks skipped, by reason (rule 1), and what the played card's simulations didn't model (rule 2).</summary>
-    private readonly Dictionary<string, int> _skipCounts = new(), _gapCounts = new();
+    private readonly Dictionary<string, int> _skipCounts = new(), _gapCounts = new(), _boardCountCounts = new();
 
     // Every play this turn (card, its tabs, result), sent with each report: the turn is the unit
     // that explains most mismatches (counters, "first this turn" relics, queued plays).

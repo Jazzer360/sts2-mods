@@ -60,6 +60,27 @@ public static partial class SimEngine
         return play.Owner == player ? count - state.PlayLogged[query.Key] : count;
     }
 
+    /// <summary>
+    /// Why a player's count of a query is unknown (HistoryCount gave null), in words the audits count (decision #675): the start state has no seed for it, an
+    /// event of the prediction it may count whose card's class or kind isn't read (a card made by a roll, a pick or a copy), one whose amount isn't read, or
+    /// another play's own entries.
+    /// </summary>
+    internal static string HistoryUnknownWhy(SimState state, int player, HistoryQuery query)
+    {
+        if (!query.IsTurnPlayCount && !state.History.Contains(query)) return BoardCountNotSeeded;
+        var counts = state.Player(player) is { } simPlayer ? query.Scope == HistoryScope.ThisTurn ? simPlayer.Turn : simPlayer.Fight : NamedCounts.Empty;
+        if (counts.DataOf(query.Key) == 0) return BoardCountOtherPlay;
+        if (query.SumsAmount || (query.Details & HistoryDetail.AmountAboveZero) != 0) return query.Kind == HistoryKind.StarsModified ? BoardCountStarsUnread : BoardCountAmountUnread;
+        return query.Kind == HistoryKind.CardGenerated ? BoardCountMadeCardUnread : BoardCountCardUnread;
+    }
+
+    internal const string BoardCountNotSeeded = "a count of the fight's log the start state has no seed for";
+    internal const string BoardCountOtherPlay = "a count of the fight's log leaving out another play's entries";
+    internal const string BoardCountStarsUnread = "a count of the stars gained after a gain whose amount isn't read";
+    internal const string BoardCountAmountUnread = "a sum of the fight's log after an entry whose amount isn't read";
+    internal const string BoardCountMadeCardUnread = "a count of the cards made by class, type or tag after a card made whose class isn't read";
+    internal const string BoardCountCardUnread = "a count of the fight's log by card after an entry whose card isn't read";
+
     /// <summary>A card play's entry (CardPlayStartedEntry, CardPlayFinishedEntry) for the ledger's queries of plays.</summary>
     private static void RecordPlay(SimState state, SimCardPlay play, PlayStage stage)
     {

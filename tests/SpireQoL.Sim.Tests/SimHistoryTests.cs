@@ -306,6 +306,37 @@ public class SimHistoryTests
         SimEngine.RunScriptTo(Board(queries: starsGained), Chain(Gain("Gain2", stars: 2), Gain("Unread", stars: null), Radiate()), out var unread, out _);
         Assert.Null(SimEngine.HistoryCount(Assert.Single(unread), Who.You, starsGained));
         Assert.Equal(50, Assert.Single(unread).Enemies[0].Hp);
+        // That fallback is noted for the audits to count (decision #675), nothing shown: no ? on the branch. A count it followed notes nothing.
+        Assert.Equal(SimEngine.BoardCountStarsUnread, Assert.Single(unread).BoardCountUsed);
+        Assert.Null(Assert.Single(unread).Unmodelled);
+        Assert.Null(branch.BoardCountUsed);
+    }
+
+    [Fact]
+    public void ALoggedCountAfterACardMadeWhoseClassIsntReadNotesTheBoardsNumber()
+    {
+        // Anguish's damage: the Sadness cards its owner made this fight (CardGeneratedEntry, card is Sadness: a logged amount). A card made whose class isn't
+        // read (a roll, a pick, a copy) may be one: the count is unknown and the damage the board's, noted for the audits (decision #675); one whose class is
+        // read and isn't Sadness isn't counted, and notes nothing. A question the start state has no seed for notes that.
+        var sadnessMade = new HistoryQuery(HistoryKind.CardGenerated, HistoryScope.ThisFight, HistoryWhose.Owner) { Card = new CardId("Sadness") };
+        var anguish = Card("Anguish", new AttackAction(1, SimPlay.Target.Single, new DamageSpec(Base: 0m, SimProps.Move) { BaseOn = new Dictionary<int, decimal> { [0] = 5 }, Fixed = true,
+            Logged = new LoggedAmount(sadnessMade, Per: 3, AtStart: 0) }));
+        SimPlay Making(SimCard? made) => Card("Making", new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true, Card = made });
+        SimState Run(SimState board, params SimPlay[] plays)
+        {
+            SimEngine.RunScriptTo(board, Chain(plays), out var after, out _);
+            return Assert.Single(after);
+        }
+        var unread = Run(Board(queries: sadnessMade), Making(made: null), anguish);
+        Assert.Equal(SimEngine.BoardCountMadeCardUnread, unread.BoardCountUsed);
+        Assert.Equal(45, unread.Enemies[0].Hp);
+        var read = Run(Board(queries: sadnessMade), Making(new SimCard("Strike", SimCardType.Attack)), anguish);
+        Assert.Null(read.BoardCountUsed);
+        Assert.Equal(45, read.Enemies[0].Hp);
+        var sadness = Run(Board(queries: sadnessMade), Making(new SimCard("Sadness", SimCardType.Status)), anguish);
+        Assert.Null(sadness.BoardCountUsed);
+        Assert.Equal(42, sadness.Enemies[0].Hp);
+        Assert.Equal(SimEngine.BoardCountNotSeeded, Run(Board(), anguish).BoardCountUsed);
     }
 
     [Fact]

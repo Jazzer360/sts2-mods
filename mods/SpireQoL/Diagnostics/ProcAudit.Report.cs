@@ -111,6 +111,12 @@ public sealed partial class ProcAudit
             }
             foreach (var reason in window.Prediction?.Unmodelled ?? Array.Empty<string>())
                 _gapCounts[reason] = (_gapCounts.TryGetValue(reason, out var gapCount) ? gapCount : 0) + 1;
+            // A count of the fight's log its simulation took at the board's number, without a ? (decision #675): counted and logged, nothing shown.
+            foreach (var reason in window.Prediction?.BoardCountsUsed ?? Array.Empty<string>())
+            {
+                _boardCountCounts[reason] = (_boardCountCounts.TryGetValue(reason, out var usedCount) ? usedCount : 0) + 1;
+                ModEntry.Log.Detail($"[audit] [board count] {window.CardName}: {reason}, the board's number used");
+            }
             _checked++;
             if (issues.Count == 0) _matched++;
             Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Play, turn, issues.Count == 0, issues.Count == 0 ? window.CardName : issues[0].Split(':')[0]));
@@ -243,9 +249,11 @@ public sealed partial class ProcAudit
         static string List(Dictionary<string, int> counts) => string.Join(", ", counts.OrderByDescending(entry => entry.Value).Select(entry => $"{entry.Key} ×{entry.Value}"));
         if (_skipCounts.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: card play checks skipped: {List(_skipCounts)}.");
         if (_gapCounts.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: not modelled in played cards' simulations: {List(_gapCounts)}.");
+        if (_boardCountCounts.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: the board's number used in played cards' simulations: {List(_boardCountCounts)}.");
         _checked = _matched = _fromHand = _interleaved = 0;
         _issueCounts.Clear();
         _skipCounts.Clear();
         _gapCounts.Clear();
+        _boardCountCounts.Clear();
     }
 }
