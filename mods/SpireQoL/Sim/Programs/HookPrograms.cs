@@ -1431,8 +1431,9 @@ public sealed record MakeRandomInHandStep(HookValue Count, SimCardType Type) : H
 
     /// <summary>
     /// The roll may give fewer cards than its count, as many as its pool holds (decision #688): a first of a roll tested for null before it's made (Creative
-    /// AI's FirstOrDefault(GetDistinctForCombat(..., 1, ...)), if (card != null)). Its count is made where the pool's <see cref="SimCardPool.Least"/> is at
-    /// least that; elsewhere (no pool read, or one that can run short) the simulation is unknown there.
+    /// AI's FirstOrDefault(GetDistinctForCombat(..., 1, ...)), if (card != null)), and a roll of distinct cards, which takes no more than its pool holds
+    /// (GetDistinctForCombat's TakeRandom(count): Spectrum Shift's, Hello World's, Orange Dough's, decision #689). Its count is made where the pool's
+    /// <see cref="SimCardPool.Least"/> is at least that; elsewhere (no pool read, or one that can run short) the simulation is unknown there.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool UpToPool { get; init; }

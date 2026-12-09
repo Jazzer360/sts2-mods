@@ -172,11 +172,12 @@ public class MadePoolTests
         var read = makes.Where(made => made.Make.Pool != null).ToDictionary(made => made.Type.Name, made => made.Make.Pool!.ToString());
         // A character's pool (Big Hat's Ethereal cards, Vexing Puzzlebox's, Choices Paradox's pick among them), one filtered by type (Calamity's Attacks, Creative
         // AI's Powers, Crossbow's Attacks), every character's (Ocarina's), the colorless pool (Orange Dough's, Spectrum Shift's, Toolbox's pick). Hello World's
-        // player is the hook's (player == base.Owner.Player tested first), read as any character's: a pool that holds every card it can give.
+        // player is the hook's (player == base.Owner.Player tested first), read as any character's: a pool that holds every card it can give; its filter of the
+        // commons is read (decision #689).
         Assert.Equal(new Dictionary<string, string>
         {
             ["BigHat"] = "YourCharacter", ["CalamityPower"] = "YourCharacter of Attack", ["ChoicesParadox"] = "YourCharacter", ["CreativeAiPower"] = "EveryCharacter of Power",
-            ["Crossbow"] = "YourCharacter of Attack", ["HelloWorldPower"] = "YourCharacter", ["Ocarina"] = "EveryCharacter", ["OrangeDough"] = "Named ColorlessCardPool",
+            ["Crossbow"] = "YourCharacter of Attack", ["HelloWorldPower"] = "YourCharacter rarity Common", ["Ocarina"] = "EveryCharacter", ["OrangeDough"] = "Named ColorlessCardPool",
             ["SpectrumShiftPower"] = "Named ColorlessCardPool", ["Toolbox"] = "Named ColorlessCardPool", ["VexingPuzzlebox"] = "YourCharacter",
         }.Where(entry => branch == "beta" || entry.Key != "Ocarina").ToDictionary(), read);
         // Each reviewed one is still made and still unread (a reason that no longer applies is dropped).
@@ -187,7 +188,7 @@ public class MadePoolTests
     public void TheReadModelsRollsCarryTheGamesPools()
     {
         // Decision #686: in the installed game, Spectrum Shift's and Orange Dough's rolls into your hand are the colorless pool's cards, Calamity's every
-        // character's Attacks (the read model is every owner's), Hello World's every character's cards: none a Status or a Sadness.
+        // character's Attacks (the read model is every owner's), Hello World's every character's commons (decision #689): none a Status or a Sadness.
         GameModels.EnsureLoaded();
         SimCardPool Rolled(string model) => Assert.IsType<SimCardPool>(Assert.Single(Assert.IsType<ReadModel>(SimModels.Get(model)).Spec.Hooks.SelectMany(hook => hook.Steps).OfType<MakeRandomInHandStep>()).Cards?.Value);
         var colorless = ModelDb.CardPool<MegaCrit.Sts2.Core.Models.CardPools.ColorlessCardPool>().AllCards.Select(card => card.GetType().Name).Order(StringComparer.Ordinal).ToList();
@@ -228,7 +229,7 @@ public class MadePoolTests
     {
         // Decision #688: in the installed game, Creative AI's pool (any character's Powers) keeps at least one card in every run (no epoch revealed, single-player or
         // multiplayer), so its roll always makes its card; each character's own Powers are fewer than the pool's every card. A pool whose filter isn't read whole
-        // (Hello World's commons: its rarity test left out) can't say: 0.
+        // (a keyword's test left out, as Big Hat's) can't say: 0.
         GameModels.EnsureLoaded();
         var creativeAi = Assert.IsType<ReadModel>(SimModels.Get(nameof(MegaCrit.Sts2.Core.Models.Powers.CreativeAiPower)));
         var made = Assert.IsType<MakeRandomInHandStep>(Assert.Single(Assert.IsType<RepeatStep>(Assert.Single(creativeAi.Spec.Hooks.Single().Steps)).Steps));
@@ -241,8 +242,34 @@ public class MadePoolTests
                 MegaCrit.Sts2.Core.Entities.Cards.CardMultiplayerConstraint.SingleplayerOnly)).Count(card => card.Type == MegaCrit.Sts2.Core.Entities.Cards.CardType.Power);
             Assert.True(powers >= pool.Least, $"{character.GetType().Name}: {powers} Powers in every run, fewer than {pool.Least}");
         }
-        var helloWorld = Assert.IsType<ReadModel>(SimModels.Get(nameof(MegaCrit.Sts2.Core.Models.Powers.HelloWorldPower)));
-        Assert.Equal(0, Assert.IsType<SimCardPool>(helloWorld.Spec.Hooks.SelectMany(hook => hook.Steps).OfType<MakeRandomInHandStep>().Single().Cards?.Value).Least);
+        var notWhole = new MadePools.Shape(new[] { new MadePools.Part(MadePools.From.Named, "ColorlessCardPool", Types: null) { Whole = false } });
+        Assert.Equal(0, Assert.IsType<SimCardPool>(SimAdapter.MadePoolOf(notWhole, model: null)).Least);
+    }
+
+    [Theory]
+    [InlineData(nameof(MegaCrit.Sts2.Core.Models.Powers.SpectrumShiftPower), "Named ColorlessCardPool")]
+    [InlineData(nameof(MegaCrit.Sts2.Core.Models.Powers.HelloWorldPower), "YourCharacter rarity Common")]
+    [InlineData(nameof(MegaCrit.Sts2.Core.Models.Relics.OrangeDough), "Named ColorlessCardPool")]
+    public void ARollOfDistinctCardsGivesNoMoreThanItsPoolKeeps(string model, string pool)
+    {
+        // Decision #689: GetDistinctForCombat's TakeRandom(count) gives no more cards than its pool holds, so Spectrum Shift's, Hello World's and Orange Dough's
+        // rolls are made up to their pool (UpToPool): their count where the pool's fewest cards in any run hold it. Hello World's rarity filter is read
+        // (c.Rarity == Common), so its pool is every character's commons and its fewest cards are told: each character keeps at least that many in every run.
+        GameModels.EnsureLoaded();
+        var read = Assert.IsType<ReadModel>(SimModels.Get(model));
+        var made = Assert.Single(read.Spec.Hooks.SelectMany(hook => hook.Steps).OfType<MakeRandomInHandStep>());
+        Assert.True(made.UpToPool);
+        Assert.Equal(pool, made.Pool);
+        var cards = Assert.IsType<SimCardPool>(made.Cards?.Value);
+        Assert.InRange(cards.Least, 2, cards.Cards.Count);
+        if (model != nameof(MegaCrit.Sts2.Core.Models.Powers.HelloWorldPower)) return;
+        Assert.All(cards.Cards, card => Assert.Equal(MegaCrit.Sts2.Core.Entities.Cards.CardRarity.Common, ModelDb.AllCards.First(each => each.GetType().Name == card.Name).Rarity));
+        foreach (var character in ModelDb.AllCharacters)
+        {
+            var commons = MegaCrit.Sts2.Core.Factories.CardFactory.FilterForCombat(character.CardPool.GetUnlockedCards(MegaCrit.Sts2.Core.Unlocks.UnlockState.none,
+                MegaCrit.Sts2.Core.Entities.Cards.CardMultiplayerConstraint.SingleplayerOnly)).Count(card => card.Rarity == MegaCrit.Sts2.Core.Entities.Cards.CardRarity.Common);
+            Assert.True(commons >= cards.Least, $"{character.GetType().Name}: {commons} commons in every run, fewer than {cards.Least}");
+        }
     }
 
     [Fact]

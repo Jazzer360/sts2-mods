@@ -26946,7 +26946,8 @@
               "Fact": "AmountOnTurnStart"
             },
             "Type": "None",
-            "Pool": "YourCharacter",
+            "Pool": "YourCharacter rarity Common",
+            "UpToPool": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -43418,6 +43419,7 @@
             },
             "Type": "None",
             "Pool": "Named ColorlessCardPool",
+            "UpToPool": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -60817,6 +60819,7 @@
             },
             "Type": "None",
             "Pool": "Named ColorlessCardPool",
+            "UpToPool": true,
             "When": {
               "$kind": "HookTest",
               "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0025",

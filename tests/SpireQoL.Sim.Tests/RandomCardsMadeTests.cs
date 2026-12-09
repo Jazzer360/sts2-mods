@@ -146,6 +146,44 @@ public class RollThatMayFindNoCardTests
         Assert.Null(none.Unmodelled);
         Assert.Equal(2, none.You.HandCount);
     }
+
+    /// <summary>
+    /// Spectrum Shift's BeforeHandDraw as its code reads (decision #689): CardPileCmd.AddGeneratedCardsToCombat of GetDistinctForCombat(its pool, Amount),
+    /// whose TakeRandom(count) gives no more cards than the pool holds.
+    /// </summary>
+    private static ReadModel DistinctRoll(SimCardPool? pool) => new(new ModelSpec("TestSpectrumShiftPower", ModelKind.Power, new[]
+    {
+        new HookProgram(HookName.BeforeHandDraw, new HookStep[]
+        {
+            new MakeRandomInHandStep(new HookFactValue(HookFact.Amount), SimCardType.Power) { UpToPool = true, Cards = pool == null ? null : new Lazy<SimCardPool?>(pool) },
+        }),
+    }));
+
+    private static SimState Rolled(SimCardPool? pool, int amount)
+    {
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 50) } };
+        state.You.HandCount = 2;
+        state.You.Powers = state.You.Powers.With(new PowerId("TestSpectrumShiftPower"), amount);
+        state.History = new[] { MadePowers };
+        return Assert.Single(DistinctRoll(pool).BeforeHandDraw(state, Who.You, Who.You));
+    }
+
+    [Fact]
+    public void ARollOfDistinctCardsMakesItsCountWherePoolIsSureToHoldThatMany()
+    {
+        // A pool keeping two cards in every run: a roll of two makes both (each heard as a Power made), a roll of three can find only two in some run, so
+        // how many it makes is unknown, never three.
+        var two = Rolled(new SimCardPool(Powers.Cards) { Least = 2 }, amount: 2);
+        Assert.Null(two.Unmodelled);
+        Assert.Equal(4, two.You.HandCount);
+        Assert.Equal(2, SimEngine.HistoryCount(two, Who.You, MadePowers));
+        var three = Rolled(new SimCardPool(Powers.Cards) { Least = 2 }, amount: 3);
+        Assert.NotNull(three.Unmodelled);
+        Assert.Equal(2, three.You.HandCount);
+        // A pool whose fewest cards can't be told (a filter left out: Least 0), or none read: unknown.
+        Assert.NotNull(Rolled(new SimCardPool(Powers.Cards), amount: 1).Unmodelled);
+        Assert.NotNull(Rolled(pool: null, amount: 1).Unmodelled);
+    }
 }
 
 internal static class RandomCardsMadeBoards

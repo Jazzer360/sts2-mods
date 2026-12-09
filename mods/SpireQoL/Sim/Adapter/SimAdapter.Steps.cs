@@ -2657,7 +2657,7 @@ public static partial class SimAdapter
     /// <summary>
     /// The cards a made card whose class its code doesn't name can be (decision #682): its pool as its code reads (MadePools.Shape), each part's cards
     /// from the running game's own pools (a character's CardPool.AllCards: the owner's, or every character's; ModelDb.CardPool&lt;T&gt;'s; any card,
-    /// ModelDb.AllCards), kept by the types its filter keeps. Every card the make can give is among them (the unlocked cards and the factory's own
+    /// ModelDb.AllCards), kept by the types and rarities its filter keeps. Every card the make can give is among them (the unlocked cards and the factory's own
     /// filter only take some away). Null where the pool isn't read or has no card. One per pool and character, shared.
     /// </summary>
     internal static SimCardPool? MadePoolOf(Procs.Programs.MadePools.Shape? shape, AbstractModel? model)
@@ -2675,7 +2675,7 @@ public static partial class SimAdapter
                 {
                     if (CardsOf(part, character) is not { } partCards) return null;
                     foreach (var card in partCards)
-                        if ((part.Types == null || part.Types.Contains(card.Type)) && !cards.ContainsKey(card.GetType().Name))
+                        if (Keeps(part, card) && !cards.ContainsKey(card.GetType().Name))
                             cards[card.GetType().Name] = new SimPoolCard(card.GetType().Name, SimReaders.TypeOf(card), SimReaders.TagsOf(card).ToList());
                 }
                 return cards.Count > 0 ? new SimCardPool(cards.Values.OrderBy(card => card.Name, StringComparer.Ordinal).ToList()) { Least = LeastOf(shape, character) } : null;
@@ -2691,7 +2691,7 @@ public static partial class SimAdapter
     /// How many cards a roll of the pool is sure to draw from in any run (SimCardPool.Least, decision #688): for each part, the fewest cards any of the
     /// pools it can be (the owner's character's, or any character's where the owner isn't known; the named one) keeps for a roll in combat
     /// (CardFactory.FilterForCombat of GetUnlockedCards with no epoch revealed, the most an unlock state takes away, single-player and multiplayer, and
-    /// beta's Blitz test: CardFactory.FilterForRun), of the types its filter keeps; the fewest over the parts. 0 where a part's filter was left out
+    /// beta's Blitz test: CardFactory.FilterForRun), of the types and rarities its filter keeps; the fewest over the parts. 0 where a part's filter was left out
     /// (MadePools.Part.Whole), for any card, or where it can't be read.
     /// </summary>
     private static int LeastOf(Procs.Programs.MadePools.Shape shape, CharacterModel? character)
@@ -2713,7 +2713,7 @@ public static partial class SimAdapter
                 foreach (var pool in pools)
                     foreach (var constraint in new[] { CardMultiplayerConstraint.SingleplayerOnly, CardMultiplayerConstraint.MultiplayerOnly })
                         fewest = Math.Min(fewest, MegaCrit.Sts2.Core.Factories.CardFactory.FilterForCombat(pool.GetUnlockedCards(MegaCrit.Sts2.Core.Unlocks.UnlockState.none, constraint))
-                            .Count(card => (part.Types == null || part.Types.Contains(card.Type)) && AllowedInBlitz?.Invoke(card) != false));
+                            .Count(card => Keeps(part, card) && AllowedInBlitz?.Invoke(card) != false));
                 if (fewest == int.MaxValue) return 0;
                 least = Math.Min(least, fewest);
             }
@@ -2724,6 +2724,10 @@ public static partial class SimAdapter
             return 0;
         }
     }
+
+    /// <summary>A card a pool part's filter keeps: of a type and a rarity it keeps (decision #689: Hello World's commons).</summary>
+    private static bool Keeps(Procs.Programs.MadePools.Part part, CardModel card) =>
+        (part.Types == null || part.Types.Contains(card.Type)) && (part.Rarities == null || part.Rarities.Contains(card.Rarity));
 
     /// <summary>Whether a card is allowed in a Blitz run on beta (CardModel.IsAllowedInBlitz, which CardFactory.FilterForRun asks there; main has no Blitz).</summary>
     [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

@@ -6488,12 +6488,14 @@ public static class HookReader
                 || !IsOwner(values[creatorAt])) return null;
             var source = Unstored(values[0]);
             if (source is QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray", Arguments: [var listed] }) source = Unstored(listed);
-            if (source is not QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat", Arguments: [var player, _, var count, _] }
+            if (source is not QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat", Arguments: [var player, _, var count, _] } roll
                 || !IsOwner(Unstored(player)) && !(IsHookPlayer(player) && TestsHookPlayerIsOwnerOnEveryWay(add.Condition))) return null;
             if (_body == null || Procs.Programs.MadePools.Read(values[0], _body) is not { } shape) return null;
             var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
             var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
-            return RandomMake(Value(count), type, shape);
+            // A roll of distinct cards takes at most as many as its pool holds (CardFactory.GetDistinctForCombat's TakeRandom(count)): its count where the
+            // pool is sure to hold that many (decision #689: Spectrum Shift's, Hello World's, Orange Dough's).
+            return RandomMake(Value(count), type, shape) with { UpToPool = roll.Name == "GetDistinctForCombat" };
         }
 
         /// <summary>

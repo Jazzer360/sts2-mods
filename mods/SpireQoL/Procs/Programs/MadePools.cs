@@ -7,7 +7,7 @@ namespace SpireQoL.Procs.Programs;
 /// card factory's roll (CardFactory.GetDistinctForCombat, GetForCombat) of a pool's cards (GetUnlockedCards of a character's CardPool or a
 /// ModelDb.CardPool&lt;T&gt;, or every character's pools through a SelectMany), a pick among those (CardSelectCmd.FromChooseACardScreen), their first,
 /// a list the code fills with them, or a copy of a card your pick from your hand took (CreateClone). A filter on the cards' type (Where(c =&gt; c.Type ==
-/// Attack), a pick's filter) is kept; any other filter is left out, so the pool read holds every card the make can give, and maybe more: a question
+/// Attack), a pick's filter) or their rarity (Where(c =&gt; c.Rarity == Common), decision #689) is kept; any other filter is left out, so the pool read holds every card the make can give, and maybe more: a question
 /// every card of it answers the same way is settled, never one they don't. No card is named.
 /// </summary>
 public static class MadePools
@@ -29,12 +29,20 @@ public static class MadePools
     public sealed record Part(From From, string? Pool, IReadOnlyList<CardType>? Types)
     {
         /// <summary>
-        /// Every filter its code puts on the pool is read (a type's: <see cref="Types"/>); false where one was left out (a rarity's, a keyword's), so the
-        /// pool read holds more cards than the make can give: how many it's sure to have to draw from can't be told (SimCardPool.Least, decision #688).
+        /// The card rarities its code's filter keeps (null: every rarity): a filter testing only the card's rarity (Hello World's c.Rarity == Common;
+        /// Call of the Void's every rarity but Basic and Ancient), decision #689.
+        /// </summary>
+        public IReadOnlyList<CardRarity>? Rarities { get; init; }
+
+        /// <summary>
+        /// Every filter its code puts on the pool is read (a type's: <see cref="Types"/>; a rarity's: <see cref="Rarities"/>); false where one was left out
+        /// (a keyword's, a tag's), so the pool read holds more cards than the make can give: how many it's sure to have to draw from can't be told
+        /// (SimCardPool.Least, decision #688).
         /// </summary>
         public bool Whole { get; init; } = true;
 
-        public override string ToString() => From + (Pool != null ? " " + Pool : "") + (Types != null ? " of " + string.Join("/", Types) : "");
+        public override string ToString() => From + (Pool != null ? " " + Pool : "") + (Types != null ? " of " + string.Join("/", Types) : "")
+            + (Rarities != null ? " rarity " + string.Join("/", Rarities) : "");
     }
 
     /// <summary>The pools a made card can come from (it's a card of one of them).</summary>
@@ -75,7 +83,7 @@ public static class MadePools
             case QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat", Arguments: [_, var cards, ..] }:
                 return PartsOf(cards, program, depth + 1);
             case QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var inner, LambdaValue filter] }:
-                return PartsOf(inner, program, depth + 1)?.Select(part => Filtered(part, TypesKept(filter))).ToList();
+                return PartsOf(inner, program, depth + 1)?.Select(part => Filtered(part, filter)).ToList();
             case QueryValue { Name: "GetUnlockedCards" or "AllCards", Of: { } pool }:
                 return PoolOf(pool) is { } part ? new List<Part> { part } : null;
             case QueryValue { Type: "Enumerable", Name: "SelectMany", Arguments: [var pools, LambdaValue] } when IsEveryCharactersPools(pools):
@@ -91,34 +99,60 @@ public static class MadePools
     private static List<Part>? Union(IReadOnlyList<List<Part>?> lists) =>
         lists.Count == 0 || lists.Any(list => list == null) ? null : lists.SelectMany(list => list!).ToList();
 
-    private static Part Filtered(Part part, IReadOnlyList<CardType>? kept) =>
-        kept == null ? part with { Whole = false } : part with { Types = part.Types == null ? kept : part.Types.Intersect(kept).ToList() };
+    /// <summary>A part with a Where's filter on it: the types or the rarities it keeps where it tests only those, else the part not read whole.</summary>
+    private static Part Filtered(Part part, LambdaValue filter)
+    {
+        if (TypesKept(filter) is { } types) return part with { Types = part.Types == null ? types : part.Types.Intersect(types).ToList() };
+        if (RaritiesKept(filter) is { } rarities) return part with { Rarities = part.Rarities == null ? rarities : part.Rarities.Intersect(rarities).ToList() };
+        return part with { Whole = false };
+    }
 
     /// <summary>
     /// The card types a filter keeps where it's only tests of its card's type (c.Type == Attack; c.Type == Attack || c.Type == Power); null for any
     /// other filter, which this leaves out (the pool read is then every card the unfiltered one holds).
     /// </summary>
-    private static IReadOnlyList<CardType>? TypesKept(LambdaValue filter) => TypesKept(filter.Body, filter.Parameter, depth: 0);
+    private static IReadOnlyList<CardType>? TypesKept(LambdaValue filter) =>
+        Kept(filter.Body, filter.Parameter, "Type", typeof(CardType), depth: 0)?.Select(type => (CardType)type).ToList();
 
-    private static IReadOnlyList<CardType>? TypesKept(ProgramCondition condition, string parameter, int depth)
+    /// <summary>
+    /// The card rarities a filter keeps where it's only tests of its card's rarity (decision #689): Hello World's c.Rarity == Common, or Call of the Void's
+    /// test that the rarity is neither Basic nor Ancient (every other rarity kept). Null for any other filter.
+    /// </summary>
+    private static IReadOnlyList<CardRarity>? RaritiesKept(LambdaValue filter) =>
+        Kept(filter.Body, filter.Parameter, "Rarity", typeof(CardRarity), depth: 0)?.Select(rarity => (CardRarity)rarity).ToList();
+
+    /// <summary>
+    /// The values of the card's <paramref name="property"/> (an enum's) a filter keeps where it's only tests of that property: an or of equalities, or a
+    /// test that it's none of an or's (its negation: the rarity neither Basic nor Ancient, every other value kept). Null for any other test.
+    /// </summary>
+    private static IReadOnlyList<int>? Kept(ProgramCondition condition, string parameter, string property, Type values, int depth)
     {
         if (depth > 4) return null;
-        var kept = new List<CardType>();
+        var kept = new List<int>();
         foreach (var term in condition.Terms)
         {
             // A delegate's returned test, held whole (Dual Wield's (c.Type == Attack || c.Type == Power) ? true : false).
             if (term is [{ Holds: true, Test: ConditionValue inner }])
             {
-                if (TypesKept(inner.Condition, parameter, depth + 1) is not { } innerKept) return null;
+                if (Kept(inner.Condition, parameter, property, values, depth + 1) is not { } innerKept) return null;
                 kept.AddRange(innerKept);
                 continue;
             }
-            // The card's type, read where it's tested or kept in a local first (Dual Wield's CardType type = c.Type).
+            // A test that the value is none of an or's (Call of the Void's (rarity == Basic || rarity == Ancient) == false): every other value kept.
+            if (term is [{ Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: ConditionValue negated, Right: ConstantValue { Value: var flag } } negation } held]
+                && (flag == 0) == ((negation.Op == Comparison.Equal) == held.Holds))
+            {
+                if (Kept(negated.Condition, parameter, property, values, depth + 1) is not { } excluded) return null;
+                kept.AddRange(Enum.GetValues(values).Cast<object>().Select(value => Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture)).Where(value => !excluded.Contains(value)));
+                continue;
+            }
+            // The card's property, read where it's tested or kept in a local first (Dual Wield's CardType type = c.Type, Call of the Void's rarity).
             // c.Type == T holding, or c.Type != T not holding (the compiler's jump past it).
-            if (term is not [{ Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: var left, Right: ConstantValue { Value: var type } } compare } literal]
+            if (term is not [{ Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: var left, Right: ConstantValue { Value: var value } } compare } literal]
                 || (compare.Op == Comparison.Equal) != literal.Holds
-                || Unstored(left) is not QueryValue { Name: "Type", Of: var typeOf } || NameOf(Unstored(typeOf)) != parameter || !Enum.IsDefined(typeof(CardType), (int)type)) return null;
-            kept.Add((CardType)(int)type);
+                || Unstored(left) is not QueryValue { Name: var name, Of: var tested } || name != property || NameOf(Unstored(tested)) != parameter
+                || value is < int.MinValue or > int.MaxValue || !Enum.IsDefined(values, (int)value)) return null;
+            kept.Add((int)value);
         }
         return kept.Count > 0 ? kept.Distinct().ToList() : null;
     }

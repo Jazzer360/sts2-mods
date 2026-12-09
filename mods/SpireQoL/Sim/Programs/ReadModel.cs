@@ -3099,10 +3099,10 @@ public sealed class ReadModel : SimModel
                 var count = Compile(random.Count);
                 var card = new SimCard("", random.Type) { RandomClass = true };
                 var pool = random.Cards;
-                // A roll that can give fewer cards than its count (decision #688: a first of it tested for null) makes its count only where its pool is sure
-                // to hold that many; elsewhere how many it makes isn't known.
+                // A roll that can give fewer cards than its count (decision #688: a first of it tested for null; #689: a roll of distinct cards) makes its
+                // count only where its pool is sure to hold that many; elsewhere how many it makes isn't known.
                 var upToPool = random.UpToPool;
-                var runsShort = $"{Name}'s roll may find no card: how many cards its pool keeps in every run isn't read";
+                var runsShort = $"{Name}'s roll may find fewer cards than it asks for: how many cards its pool keeps in every run isn't read";
                 return args =>
                 {
                     var made = (int)count(in args);
