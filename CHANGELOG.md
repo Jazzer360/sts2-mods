@@ -29,6 +29,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: an enemy's Poison stacks after a play are checked as well as the damage its next tick deals, which can't show a wrong number of stacks on an Intangible enemy (each tick capped at 1).
 
 #### Fixed
+- Predictions: no crash when your Thorns kill the Test Subject in the middle of its multi-hit attack (its predictions went missing on those boards).
 - Audits: no 2-second freeze after a card whose prediction is a long search (The Fool, The Devil): the play check no longer waits for the search on the game's thread; it checks the play once the search is over, or counts it as pending when the fight ends first.
 - Predictions: a search no longer runs past its caps: The Fool and The Devil auto-playing many cards off your draw pile ran for 15 s and for two minutes in the background (the second past the fight's end) before they stopped; they now stop at the memory cap as it's reached and after a million steps, about 10 s, and show `?` as before.
 - Predictions: Helix Drill hits once for each energy you spent this turn as it plays (its own play's energy left out), where it was the number as the board was read: played later in a prediction (Stampede's or Simpleton's at your turn's end, auto-played from a pile) after cards spent energy, it counts them.

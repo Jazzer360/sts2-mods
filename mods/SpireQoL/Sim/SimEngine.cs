@@ -3245,6 +3245,8 @@ public static partial class SimEngine
         // card (no ModelSource) and its props are a Move. It goes on from hit fromHit of an attack under way (-1: it starts), inside that hit when
         // it stopped there (inside). True: it stopped after its BeforeAttack, a hit, or a player's part of a hit, for what that set off (stoppedHit
         // the next, or the one it's inside: stoppedInsideTheHit).
+        // The hit on you: the intent through the damage pipeline as it lands, or the final number.
+        int HitOnYou(SimEnemy attacker, int hit) => attacker.Intent != null ? IntentDamage(state, attacker, hit, Who.You) : attacker.Hits[hit];
         bool Attack(int firstHit, int hits, int fromHit, MovePlace? inside)
         {
             AttackInfo? attack = null;
@@ -3270,12 +3272,18 @@ public static partial class SimEngine
             var end = Math.Min(firstHit + hits, HitCount(state.Enemy(id)!));
             for (var hit = start; hit < end; hit++)
             {
-                // The hit on you: the intent through the damage pipeline as it lands, or the final number.
                 var attacker = state.Enemy(id)!;
-                var perHit = attacker.Intent != null ? IntentDamage(state, attacker, hit, Who.You) : attacker.Hits[hit];
-                int outerDeaths, firstPlayer;
+                int outerDeaths, firstPlayer, perHit;
                 if (hit == start && inside != null)
                 {
+                    // Its move changed inside the hit (its death set its next move to one with fewer hits: the Test Subject's Respawn, none), so the
+                    // hit's number on the players it hasn't reached isn't read from it any more.
+                    if (hit >= HitCount(attacker))
+                    {
+                        if (inside.NextPlayer < players.Length) state.Unmodelled ??= "an enemy's move changed inside its hit: the hit on the players it hasn't reached isn't followed";
+                        break;
+                    }
+                    perHit = HitOnYou(attacker, hit);
                     // Back inside the hit it stopped in: the players it hasn't reached yet, its deaths still held (CreatureCmd.Damage's loop goes on
                     // through its targets whoever died meanwhile, the attacker too).
                     (outerDeaths, firstPlayer) = (inside.OuterDeaths, inside.NextPlayer);
@@ -3284,11 +3292,14 @@ public static partial class SimEngine
                 }
                 else
                 {
+                    // A dead attacker's hits deal nothing (AttackCommand's loop stops at Attacker.IsDead), asked before its hit's number: its death
+                    // may have set its next move, with no hits (the Test Subject's Respawn, its Thorns kill in the owner's Fool run: 2026-12-08).
                     if (!attacker.Alive)
                     {
                         state.CancelledHits++;
                         continue;
                     }
+                    perHit = HitOnYou(attacker, hit);
                     state.CurrentHit = hit;
                     if (attacker.ProjectedMove != null) LandsOnYou(state, id, perHit); // a projected turn's hit, for the forecast (decision #304)
                     outerDeaths = DamageOnEveryPlayerStarts(state);

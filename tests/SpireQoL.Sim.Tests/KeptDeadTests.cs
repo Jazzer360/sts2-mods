@@ -120,6 +120,39 @@ public class KeptDeadTests
         }
     }
 
+    /// <summary>
+    /// The Test Subject killed by your Thorns in the middle of its Multi Claw (the owner's Fool run, 2026-12-08: 18 HP, eleven hits of 6, Thorns 3; a
+    /// crash in two searches): its Adaptable keeps it in the fight and its death sets its next move to its Respawn, which has no hits. The game's
+    /// attack stops at a dead attacker (AttackCommand's loop: Attacker.IsDead, break), so the hits after its sixth deal nothing; the simulator read
+    /// the next hit's number off the Respawn's empty hits before asking whether it was alive.
+    /// </summary>
+    [Fact]
+    public void ATestSubjectYourThornsKillMidAttackStopsAttackingAndWaitsToRespawn()
+    {
+        foreach (var intent in new[] { false, true })
+        {
+            var state = Fight();
+            state.You.Thorns = 3;
+            var subject = new SimEnemy
+            {
+                Id = 0, Name = "Test Subject", Monster = "TestSubject", Hp = 18, MaxHp = 212, Hits = Enumerable.Repeat(6, 11).ToList(), IntendsToAttack = true,
+                NextMoveId = "MULTI_CLAW_MOVE",
+                Intent = intent ? Enumerable.Repeat(new IntentHit(Base: 6), 11).ToList() : null,
+            };
+            subject.Powers = subject.Powers.With(PowerId.Adaptable, amount: 1);
+            subject.SetMoves = new Dictionary<string, SimMove?> { ["DeadState"] = new SimMove(Array.Empty<int>(), Actions: null) { Id = "RESPAWN_MOVE" } };
+            state.Enemies.Add(subject);
+            var branch = Assert.Single(SimEngine.Run(state).Branches);
+            Assert.Null(branch.Unmodelled);
+            var killed = branch.Enemy(0)!;
+            Assert.False(killed.Alive);
+            Assert.True(killed.KeptDead);
+            Assert.Equal("RESPAWN_MOVE", killed.NextMoveId);
+            // Six hits of 6 landed, the sixth's Thorns killing it; the other five never came.
+            Assert.Equal(80 - 36, branch.You.Hp);
+        }
+    }
+
     [Fact]
     public void TheLastSegmentKilledEndsTheFightWithNothingUnknown()
     {
