@@ -167,7 +167,8 @@ public sealed partial class ProcAudit
 
     /// <summary>
     /// The frames a play waits for its searches before it's checked as pending (decision #677): about a minute, past what a search stopped at its caps takes
-    /// (decision #676: The Fool's and The Devil's, about ten seconds), so it's there for one cancelled meanwhile, which never finishes.
+    /// (decision #676: The Fool's and The Devil's, about ten seconds). A search cancelled meanwhile, which never finishes, is said at once (SimBatch.Ask:
+    /// decision #680), so this is there only for a search that runs past it.
     /// </summary>
     private const int FramesWaited = 3600;
     private int _attributed;
@@ -268,21 +269,32 @@ public sealed partial class ProcAudit
 
     /// <summary>
     /// The play's prediction finished where its simulation was still running as the play began (decision #298), then the shown-tabs check decided once
-    /// both its sides are (decision #583). False while one is still running, unless <paramref name="last"/>: then what isn't done stays pending.
+    /// both its sides are (decision #583). False while one is still running, unless <paramref name="last"/>: then what isn't done stays pending. A
+    /// search stopped before it was over never finishes: its finisher is gone once it says so, and the play is checked as pending at once (decision #680).
     /// </summary>
     private static bool ReadyToCheck(PlayRecord rec, bool last)
     {
         if (rec.Prediction?.FinishLater is { } finish)
         {
             if (finish(last) is { } finished) rec.Predicted = finished;
-            else if (!last) return false;
+            else if (!last && rec.Prediction.FinishLater != null) return false;
         }
         if (rec.ShownWaiting is not { } shown) return true;
-        var atPlay = rec.Prediction is { SimPending: false } prediction && rec.Predicted is { } predicted ? new ShownSide(predicted, prediction.SimIncomplete) : (ShownSide?)null;
-        if (!shown.TryFinish(atPlay, last, out var differences, out var skip)) return false;
+        if (!shown.TryFinish(AtPlay(rec.Prediction, rec.Predicted), last, out var differences, out var skip)) return false;
         (rec.ShownDiff, rec.ShownSkip, rec.ShownWaiting) = (differences, skip, null);
         return true;
     }
+
+    /// <summary>
+    /// The play's side of the shown-tabs check: its tabs once its prediction is finished, null while it's still to be finished later, never finished
+    /// where it's pending with nothing left to finish it (its search stopped before it was over, or nothing kept running: decision #680).
+    /// </summary>
+    private static ShownSide? AtPlay(CardPrediction? prediction, IReadOnlyList<TabSpec>? predicted) => prediction switch
+    {
+        { SimPending: false } when predicted != null => new ShownSide(predicted, prediction.SimIncomplete),
+        { SimPending: true, FinishLater: null } => ShownSide.NeverFinished,
+        _ => null,
+    };
 
     private void DetachHistory()
     {
@@ -535,7 +547,8 @@ public sealed partial class ProcAudit
         if (shownPrediction.SimPending)
         {
             if (_ctx.Predictions.FinishShownLater(card, shownPrediction, last.Tabs, forecastNow) is not { } later) return (null, SkipReason.ShownNotFinished, null);
-            shownSide = wait => later(wait) is { } finished ? new ShownSide(finished.Tabs, finished.Prediction.SimIncomplete) : null;
+            // A copy still pending: a search stopped before it was over, never finished (decision #680).
+            shownSide = wait => later(wait) is { } finished ? finished.Prediction.SimPending ? ShownSide.NeverFinished : new ShownSide(finished.Tabs, finished.Prediction.SimIncomplete) : null;
         }
         else
         {
@@ -543,8 +556,7 @@ public sealed partial class ProcAudit
             shownSide = _ => drawn;
         }
         var waiting = new ShownTabsWait(shownSide);
-        var atPlay = nowPrediction.SimPending ? (ShownSide?)null : new ShownSide(now, nowPrediction.SimIncomplete);
-        return waiting.TryFinish(atPlay, last: false, out var differences, out var skip) ? (differences, skip, null) : (null, null, waiting);
+        return waiting.TryFinish(AtPlay(nowPrediction, now), last: false, out var differences, out var skip) ? (differences, skip, null) : (null, null, waiting);
     }
 
     // History size at each frame, to tell when a card's tabs were computed relative to other plays.

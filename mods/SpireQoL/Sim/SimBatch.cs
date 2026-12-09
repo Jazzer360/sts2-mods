@@ -23,21 +23,33 @@ public sealed class SimBatch
 
     public SimOutcome[] Latest => Jobs.Select(job => job.Latest!).ToArray();
     public bool Finished => Jobs.All(job => job.Finished);
-    /// <summary>
-    /// A late reader's ask (the play check finishing a prediction its play began with: decisions #298, #583): true once every search is over. Never
-    /// waits (decision #677: the game's thread waits for a search within the frame's budget only, SimWait). On the <paramref name="last"/> ask (the
-    /// fight's log going) a search still running is stopped, pinned or not: nobody reads it after.
-    /// </summary>
-    public bool DoneOrStop(bool last)
+    /// <summary>What a late reader's ask finds (<see cref="Ask"/>).</summary>
+    public enum LateAsk
     {
-        if (IsCompleted) return true;
-        if (!last) return false;
+        /// <summary>A search is still running: ask again later.</summary>
+        Running,
+        /// <summary>Every search is over (or failed: Fault): Latest is read.</summary>
+        Done,
+        /// <summary>A search was stopped before it was over (by this last ask, or cancelled before it): it never will be, and nothing reads the others.</summary>
+        Stopped,
+    }
+
+    /// <summary>
+    /// A late reader's ask (the play check finishing a prediction its play began with: decisions #298, #583). Never waits (decision #677: the game's
+    /// thread waits for a search within the frame's budget only, SimWait). On the <paramref name="last"/> ask (the fight's log going) a search still
+    /// running is stopped, pinned or not: nobody reads it after. A search cancelled before it was over never completes (SimJob.Ready): the batch says
+    /// so at once (decision #680), its other searches stopped, so its reader counts the play as pending then rather than at its last ask.
+    /// </summary>
+    public LateAsk Ask(bool last)
+    {
+        if (IsCompleted) return LateAsk.Done;
+        if (!last && !Jobs.Any(job => job.Cancelled && !job.Ready.IsCompleted)) return LateAsk.Running;
         foreach (var job in Jobs)
         {
             job.Pinned = false;
             job.Cancel();
         }
-        return false;
+        return LateAsk.Stopped;
     }
 
     /// <summary>Stops its searches, but for one pinned (the shown-tabs check finishing the frame's tabs past the board's change: decision #583).</summary>

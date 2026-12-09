@@ -3,8 +3,15 @@ using SkipReason = SpireQoL.Telemetry.SkipReason;
 
 namespace SpireQoL.Diagnostics;
 
-/// <summary>A side of the shown-tabs check once its simulations are over: its tabs, and whether a search behind them stopped at a cap.</summary>
-internal readonly record struct ShownSide(IReadOnlyList<TabSpec> Tabs, bool Capped);
+/// <summary>
+/// A side of the shown-tabs check once its simulations are over: its tabs, and whether a search behind them stopped at a cap. <see cref="Stopped"/>:
+/// one of its searches was stopped before it was over (cancelled: SimBatch.Ask), so it never will be, and there's nothing to compare (decision #680).
+/// </summary>
+internal readonly record struct ShownSide(IReadOnlyList<TabSpec> Tabs, bool Capped, bool Stopped = false)
+{
+    /// <summary>A side whose searches were stopped before they were over: never finished.</summary>
+    public static ShownSide NeverFinished => new(Array.Empty<TabSpec>(), Capped: false, Stopped: true);
+}
 
 /// <summary>
 /// The shown-tabs check (decision #103) waiting for what it compares (decision #583): the tabs a card showed on its last frame in hand and the
@@ -23,7 +30,9 @@ internal sealed class ShownTabsWait
     /// <summary>
     /// Asks both sides (<paramref name="atPlay"/> the prediction as the play began, finished as the play check finishes it: null while it isn't).
     /// Not <paramref name="last"/>: false while either side is still running. Then the differences (null when none) or why it wasn't compared:
-    /// a side still running at last (ShownNotFinished), or a search stopped at a cap (ShownCapped).
+    /// a side still running at last, or one stopped before it was over (ShownNotFinished), or a search stopped at a cap (ShownCapped). A side stopped
+    /// before it was over ends the wait at once (decision #680): it never finishes, so nothing waits for it to the last ask; the play's side stopped,
+    /// the shown side is asked its last answer then, which stops its searches.
     /// </summary>
     public bool TryFinish(ShownSide? atPlay, bool last, out List<string>? differences, out SkipReason? skip)
     {
@@ -31,9 +40,10 @@ internal sealed class ShownTabsWait
         skip = null;
         // The play's own prediction first: the shown side isn't waited for while there's nothing to compare it with. Its last ask is made
         // whatever the play's side: it stops the shown side's searches still running (decision #677).
-        var shown = atPlay == null && !last ? null : _shown(last);
-        if (shown == null && !last) return false;
-        if (shown is not { } shownSide || atPlay is not { } atPlaySide) skip = SkipReason.ShownNotFinished;
+        var over = last || atPlay is { Stopped: true };
+        var shown = atPlay == null && !over ? null : _shown(over);
+        if (shown == null && !over) return false;
+        if (shown is not { Stopped: false } shownSide || atPlay is not { Stopped: false } atPlaySide) skip = SkipReason.ShownNotFinished;
         else if (shownSide.Capped || atPlaySide.Capped) skip = SkipReason.ShownCapped;
         else differences = Differences(shownSide.Tabs, atPlaySide.Tabs);
         return true;

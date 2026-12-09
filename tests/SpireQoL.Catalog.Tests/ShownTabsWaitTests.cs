@@ -61,6 +61,31 @@ public class ShownTabsWaitTests
     }
 
     [Fact]
+    public void AShownSideStoppedBeforeItWasOverIsNotFinishedAtOnce()
+    {
+        // Decision #680: a search of the shown side cancelled meanwhile never finishes; it's said at once, not at the last ask a minute on.
+        var asked = new List<bool>();
+        var waiting = new ShownTabsWait(wait => { asked.Add(wait); return ShownSide.NeverFinished; });
+        Assert.True(waiting.TryFinish(Side(Tab("proc:Thorns", crossed: true)), last: false, out var differences, out var skip));
+        Assert.Null(differences);
+        Assert.Same(SkipReason.ShownNotFinished, skip);
+        Assert.Equal(new[] { false }, asked);
+    }
+
+    [Fact]
+    public void ThePlaysSideStoppedBeforeItWasOverStopsTheShownSide()
+    {
+        // Decision #680: the play's own prediction never finishes (its search stopped, or nothing kept running): there's nothing to compare, so the
+        // shown side is asked its last answer at once, which stops its searches, rather than waited for until the play check's last ask.
+        var asked = new List<bool>();
+        var waiting = new ShownTabsWait(wait => { asked.Add(wait); return null; });
+        Assert.True(waiting.TryFinish(ShownSide.NeverFinished, last: false, out var differences, out var skip));
+        Assert.Null(differences);
+        Assert.Same(SkipReason.ShownNotFinished, skip);
+        Assert.Equal(new[] { true }, asked);
+    }
+
+    [Fact]
     public void StillRunningAtTheLastWaitIsNotFinished()
     {
         var asked = new List<bool>();

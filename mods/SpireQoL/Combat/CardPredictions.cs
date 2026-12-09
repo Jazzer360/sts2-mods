@@ -485,8 +485,16 @@ public sealed class CardPredictions
                 prepared.F.FinishLater = last =>
                 {
                     // Never waited for on the game's thread (decision #677): it waited two seconds 600 frames after the play, a 2 s freeze after The
-                    // Fool's and The Devil's plays (2026-12-08 dev review). Still running at the last ask, it's stopped and checked as pending.
-                    if (!running.DoneOrStop(last)) return null;
+                    // Fool's and The Devil's plays (2026-12-08 dev review). Still running at the last ask, it's stopped and checked as pending; one
+                    // stopped before it was over (cancelled: it never finishes) leaves nothing to finish later, and is checked as pending at once
+                    // (decision #680), rather than at the last ask.
+                    switch (running.Ask(last))
+                    {
+                        case SimBatch.LateAsk.Running: return null;
+                        case SimBatch.LateAsk.Stopped:
+                            prepared.F.FinishLater = null;
+                            return null;
+                    }
                     var saved = (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame);
                     (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame) = (board.Me, board.Combat, board.Model, board.Start, self._ctx.Decor.Frame, self._ctx.Decor.Frame);
                     self._noCache = true;
@@ -560,7 +568,7 @@ public sealed class CardPredictions
     /// from <paramref name="shown"/>), as that frame would have shown them once its searches were over: its searches kept running past the board's
     /// change (SimJob.Pinned) and its prediction finished into a copy, on that frame's forecast, or the play's own (<paramref name="forecastNow"/>) where
     /// that frame had none yet and the board is the same (its key). The finisher answers null while a search runs, and never waits; called with true (the
-    /// last ask) it stops a search still running (decision #677). Null when that frame's prediction isn't <paramref name="shown"/>, it had no searches, a search of its was stopped before the play began,
+    /// last ask) it stops a search still running (decision #677); a search stopped before it was over, by that or before, gives a copy still pending with no tabs, at once (decision #680). Null when that frame's prediction isn't <paramref name="shown"/>, it had no searches, a search of its was stopped before the play began,
     /// or its board isn't the play's.
     /// </summary>
     internal Func<bool, (List<TabSpec> Tabs, CardPrediction Prediction)?>? FinishShownLater(CardModel card, CardPrediction shown, IReadOnlyList<TabSpec> shownTabs,
@@ -578,7 +586,15 @@ public sealed class CardPredictions
         return last =>
         {
             // Never waited for on the game's thread (decision #677); still running at the last ask, it's stopped and the check not finished.
-            if (!batch.DoneOrStop(last)) return null;
+            switch (batch.Ask(last))
+            {
+                case SimBatch.LateAsk.Running: return null;
+                case SimBatch.LateAsk.Stopped:
+                    // Stopped before it was over (decision #680): never finished, said at once (its prediction still pending, no tabs).
+                    var stopped = shown.Copy();
+                    stopped.SimPending = true;
+                    return (new List<TabSpec>(), stopped);
+            }
             foreach (var job in batch.Jobs) job.Pinned = false;
             var saved = (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame);
             (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame) = (me, combat, forecast, start, self._ctx.Decor.Frame, self._ctx.Decor.Frame);

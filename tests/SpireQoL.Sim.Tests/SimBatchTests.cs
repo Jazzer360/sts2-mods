@@ -56,14 +56,50 @@ public class SimBatchTests
         job.Pinned = true; // the shown-tabs check's searches are pinned past the board's change
         var batch = new SimBatch(new[] { job });
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        Assert.False(batch.DoneOrStop(last: false));
+        Assert.Equal(SimBatch.LateAsk.Running, batch.Ask(last: false));
         Assert.False(job.Cancelled);
-        Assert.False(batch.DoneOrStop(last: true));
+        Assert.Equal(SimBatch.LateAsk.Stopped, batch.Ask(last: true));
         Assert.True(clock.ElapsedMilliseconds < 100, $"the asks took {clock.ElapsedMilliseconds} ms");
         Assert.True(job.Cancelled);
         Assert.False(job.Pinned);
         // Stopped at its next step: it never finishes (nobody reads it).
         Assert.NotSame(job.Ready, await Task.WhenAny(job.Ready, Task.Delay(millisecondsDelay: 500)));
+    }
+
+    [Fact]
+    public async Task ASearchStoppedBeforeItWasOverIsSaidAtOnce()
+    {
+        // Round 162's concern (decision #680): a search cancelled meanwhile never finishes (its Ready never completes), and the play check asked about
+        // it on every frame until its last ask, 3,600 frames on (about a minute), before counting the play as pending. The batch says it at once, and
+        // stops its other searches, pinned or not: nobody reads them.
+        var (state, play) = SimPerformanceTests.CapCase("the-devil-work-cap.json");
+        var stopped = SimJob.Start(SimSearch.Of(state, play), "stopped search test");
+        var other = SimJob.Start(SimSearch.Of(state, play), "stopped search test, other");
+        other.Pinned = true;
+        var batch = new SimBatch(new[] { stopped, other });
+        Assert.Equal(SimBatch.LateAsk.Running, batch.Ask(last: false));
+        stopped.Cancel();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(SimBatch.LateAsk.Stopped, batch.Ask(last: false));
+        Assert.True(clock.ElapsedMilliseconds < 100, $"the ask took {clock.ElapsedMilliseconds} ms");
+        Assert.True(other.Cancelled);
+        Assert.False(other.Pinned);
+        Assert.Equal(SimBatch.LateAsk.Stopped, batch.Ask(last: false));
+        Assert.NotSame(other.Ready, await Task.WhenAny(other.Ready, Task.Delay(millisecondsDelay: 500)));
+    }
+
+    [Fact]
+    public async Task ASearchOverIsDoneWhateverTheAsk()
+    {
+        // Over before it was asked: read, never stopped, the last ask included (a cancel after it's over changes nothing).
+        var job = SimJob.Start(SimSearch.Of(Board(), Strike(target: 0)), "done search test");
+        await job.Ready.WaitAsync(TimeSpan.FromSeconds(10));
+        var batch = new SimBatch(new[] { job });
+        Assert.Equal(SimBatch.LateAsk.Done, batch.Ask(last: false));
+        Assert.Equal(SimBatch.LateAsk.Done, batch.Ask(last: true));
+        Assert.False(job.Cancelled);
+        job.Cancel();
+        Assert.Equal(SimBatch.LateAsk.Done, batch.Ask(last: false));
     }
 
     [Fact]
