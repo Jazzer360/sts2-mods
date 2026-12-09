@@ -62,7 +62,9 @@ public sealed class ShuffleWarningFeature : IFeature, IFrameFeature
         if (_kept.Count > 64) _kept.Clear();
         foreach (var card in hand)
         {
-            if (_kept.TryGetValue(card, out var kept) && kept.Probe == probe)
+            // Kept while the board is the same: an answer from the card's finished simulation, or the card's own draws' while its simulation still
+            // runs (worked out again only once it has outcomes: a long search left it to every frame, 20 KB each, in the 2026-12-08 dev review).
+            if (_kept.TryGetValue(card, out var kept) && kept.Probe == probe && (kept.Final || !HasOutcomes(card)))
             {
                 if (kept.Shuffles) _ctx.Decor.For(card).AddTab(ShuffleTab());
                 continue;
@@ -70,7 +72,7 @@ public sealed class ShuffleWarningFeature : IFeature, IFrameFeature
             // A card you can't play draws nothing (a Dazed, a curse); one whose own code shuffles (Reboot, Ki Chant) says so in its text.
             if (!CardPlays.CanPlayThisTurn(card) || Procs.Programs.CardEffects.ShufflesDiscardPileIn(card.GetType()) || Procs.Programs.CardEffects.ShufflesWhenShort(card.GetType()))
             {
-                _kept[card] = (probe, false);
+                _kept[card] = (probe, false, true);
                 continue;
             }
             // Every draw the play causes, the ones it sets off included (Dark Embrace per card exhausted, Game Piece, Iron Club...), up to a
@@ -84,7 +86,9 @@ public sealed class ShuffleWarningFeature : IFeature, IFrameFeature
                 {
                     // No finished simulation yet (it's still running, or Proc Tags is off): the card's own draws against the draw pile, not
                     // kept, so the simulation's answer replaces it when it's there.
-                    if (CardDrawsPastTheDrawPile(card, hand.Count, me)) _ctx.Decor.For(card).AddTab(ShuffleTab());
+                    var ownDraws = CardDrawsPastTheDrawPile(card, hand.Count, me);
+                    _kept[card] = (probe, ownDraws, false);
+                    if (ownDraws) _ctx.Decor.For(card).AddTab(ShuffleTab());
                     continue;
                 }
                 shuffles = outcomes.Values.All(outcome => outcome.PlayFiredEvery[SpireQoL.Sim.SimKeys.PlayEvent(SpireQoL.Sim.CardEvent.Shuffled)] > 0);
@@ -93,12 +97,16 @@ public sealed class ShuffleWarningFeature : IFeature, IFrameFeature
             {
                 shuffles = CardDrawsPastTheDrawPile(card, hand.Count, me);
             }
-            _kept[card] = (probe, shuffles);
+            _kept[card] = (probe, shuffles, true);
             if (shuffles) _ctx.Decor.For(card).AddTab(ShuffleTab());
         }
     }
 
-    private readonly Dictionary<CardModel, (int Probe, bool Shuffles)> _kept = new(ReferenceEqualityComparer.Instance);
+    /// <summary>Each card's answer on the board it was worked out on; not Final: the card's own draws', its simulation still running.</summary>
+    private readonly Dictionary<CardModel, (int Probe, bool Shuffles, bool Final)> _kept = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Proc Indicators' prediction for the card this frame has its simulation's outcomes.</summary>
+    private bool HasOutcomes(CardModel card) => _ctx.Predictions.PredictionThisFrame(card) is { OutcomeByAim.Count: > 0 };
 
     /// <summary>The card's own draws, every play's, run past your draw pile (with a discard pile to shuffle in): before its simulation's answer.</summary>
     private static bool CardDrawsPastTheDrawPile(CardModel card, int handCount, MegaCrit.Sts2.Core.Entities.Players.Player me) =>

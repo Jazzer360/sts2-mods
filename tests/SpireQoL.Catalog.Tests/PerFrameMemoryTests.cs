@@ -41,6 +41,21 @@ public class PerFrameMemoryTests
     }
 
     [Fact]
+    public void TheFramesWaitWithNothingNewToWaitForMakesNothing()
+    {
+        // The 2026-12-08 dev review (decision #678): through a long search every frame asks for the same searches, each already waited for once;
+        // listing the ones to wait for made a list every frame.
+        var state = new SpireQoL.Sim.SimState { TurnNumber = 1 };
+        state.You.Hp = 80;
+        var job = SpireQoL.Sim.SimJob.Start(SpireQoL.Sim.SimSearch.Of(state), "frame wait test");
+        Assert.True(SpireQoL.Sim.SimJob.WaitAll(new[] { job.Ready }, milliseconds: 5000));
+        var jobs = new List<SpireQoL.Sim.SimJob> { job };
+        SpireQoL.Combat.SimWait.All(jobs, ownBudget: true);
+        var perCall = BytesPerCall(() => SpireQoL.Combat.SimWait.All(jobs, ownBudget: true));
+        Assert.True(perCall == 0, $"{perCall} bytes a frame");
+    }
+
+    [Fact]
     public void TheRestSitesBossCheckAsksWhatChangedWithoutGarbage()
     {
         // A dev review: at the fire, the boss start's prediction (Pantograph, Bath Robes) was worked out again every frame, 1.7 KB each; it's

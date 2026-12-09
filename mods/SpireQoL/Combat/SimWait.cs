@@ -32,9 +32,12 @@ internal static class SimWait
     /// </summary>
     public static bool All(IReadOnlyList<SimJob> jobs, bool ownBudget = false)
     {
-        var fresh = jobs.Where(job => !job.Ready.IsCompleted && !job.Waited).ToList();
-        if (fresh.Count > 0)
+        // Asked by a loop first: a frame with nothing new to wait for (a long search's frames) makes no list (decision #678).
+        var anyFresh = false;
+        for (var i = 0; i < jobs.Count && !anyFresh; i++) anyFresh = !jobs[i].Ready.IsCompleted && !jobs[i].Waited;
+        if (anyFresh)
         {
+            var fresh = jobs.Where(job => !job.Ready.IsCompleted && !job.Waited).ToList();
             foreach (var job in fresh) job.Waited = true;
             var milliseconds = ownBudget ? FrameMs : Left();
             var clock = Stopwatch.StartNew();
@@ -48,7 +51,9 @@ internal static class SimWait
             if (missed) _missed++;
             Telemetry.DevEvents.Post(new Telemetry.FrameWait(waited, missed));
         }
-        return jobs.All(job => job.Ready.IsCompleted);
+        for (var i = 0; i < jobs.Count; i++)
+            if (!jobs[i].Ready.IsCompleted) return false;
+        return true;
     }
 
     private static bool _modelsSeen;

@@ -107,11 +107,9 @@ public sealed class CardPredictions
         var checkReuse = reuse == FrameReuse.WorkOutAndCheck;
         if (checkReuse && probeSame) _reuse.Compare(FrameKey(begun!, hand) == key, "its frame key changed while the board probe didn't");
 
-        // Sources: your powers, your relics, and powers on enemies (theirs, or ones you applied).
-        var sources = Sources(me, combat);
-
         List<(CardModel Card, Prepared Prepared)> pending;
-        if (key != 0 && key == _preparedKey && !checkReuse)
+        var onPrepared = key != 0 && key == _preparedKey && !checkReuse;
+        if (onPrepared)
         {
             // The board and hand last frame had, with searches of theirs still running (decision #405): last frame's predictions and searches
             // again, each card's play not read again, each prediction kept for this frame as Prepare keeps it (its pending mark set again by Finish).
@@ -126,7 +124,10 @@ public sealed class CardPredictions
         }
         else
         {
+            // Sources: your powers, your relics, and powers on enemies (theirs, or ones you applied).
+            var sources = Sources(me, combat);
             pending = new List<(CardModel Card, Prepared Prepared)>();
+            _finishedOnPrepared.Clear();
             foreach (var card in hand)
             {
                 // Nothing happens on play for a card that can't be played (Unplayable statuses and
@@ -144,16 +145,19 @@ public sealed class CardPredictions
         // (decision #166); the frame waits for them together within its few milliseconds (SimWait, decision #104), so tabs usually
         // appear on the frame they belong to. What isn't ready by then shows when it is, a frame or a few later (SimPending); a
         // simulation that missed its frame never makes a later one wait.
-        var jobs = pending.Where(cardPrepared => cardPrepared.Prepared.Sim != null).SelectMany(cardPrepared => cardPrepared.Prepared.Sim!.Jobs).ToList();
-        if (begun != null) jobs.Add(begun.Job);
-        SimWait.All(jobs);
+        if (!onPrepared)
+        {
+            _preparedJobs = pending.Where(cardPrepared => cardPrepared.Prepared.Sim != null).SelectMany(cardPrepared => cardPrepared.Prepared.Sim!.Jobs).ToList();
+            if (begun != null) _preparedJobs.Add(begun.Job);
+        }
+        SimWait.All(_preparedJobs);
 
         // Held (decision #105): a card whose simulation, or the turn forecast it compares with, has no result for this board yet keeps
         // the tabs it showed this turn until it has one, instead of losing them for a few frames (flicker on every hit of a busy
         // play). Each card switches as soon as its own result is in. A card with nothing to hold shows what it has.
         var forecastPending = TurnEnd() == null;
         foreach (var card in hand)
-            if (!pending.Any(cardPrepared => ReferenceEquals(cardPrepared.Card, card)))
+            if (!IsPrepared(pending, card))
             {
                 _lastTabs.Remove(card);
                 _lastShown.Remove(card);
@@ -171,7 +175,16 @@ public sealed class CardPredictions
                 continue;
             }
             if (otherPrepared.Sim is { IsCompleted: false }) final = false;
-            var tabs = Finish(card, otherPrepared);
+            // A card whose searches and forecast are over keeps its tabs while the board is the one it was prepared on and another card's search
+            // still runs: finished again on every such frame, 70 KB a frame through a long search in the 2026-12-08 dev review (decision #678).
+            List<TabSpec> tabs;
+            if (onPrepared && !forecastPending && otherPrepared.Sim is not { IsCompleted: false } && _finishedOnPrepared.TryGetValue(card, out var finished))
+                tabs = finished;
+            else
+            {
+                tabs = Finish(card, otherPrepared);
+                if (!forecastPending && otherPrepared.Sim is not { IsCompleted: false }) _finishedOnPrepared[card] = tabs;
+            }
             _lastTabs[card] = (_ctx.Decor.Frame, tabs, combat, Sts2State.TurnNumber);
             _lastShown[card] = (otherPrepared, begun, TurnEnd());
             if (_lastTabs.Count > 300)
@@ -186,7 +199,11 @@ public sealed class CardPredictions
         if (checkReuse) CheckReuse(shown);
         // Reusable only once every result is final: a pending simulation or forecast changes the tabs with nothing else changing.
         _reuseKey = final ? key : 0;
-        if (final) _preparedKey = 0;
+        if (final)
+        {
+            _preparedKey = 0;
+            _finishedOnPrepared.Clear();
+        }
         _reuseTabs = shown;
         return result;
     }
@@ -197,6 +214,18 @@ public sealed class CardPredictions
     /// <summary>The frame key the cards were last prepared for, while a search of theirs ran (0: none), and what they were prepared as.</summary>
     private long _preparedKey;
     private List<(CardModel Card, Prepared Prepared)> _prepared = new();
+    /// <summary>The searches of the cards prepared, and the forecast's, waited for on each frame on that board.</summary>
+    private List<SimJob> _preparedJobs = new();
+    /// <summary>The tabs of each card prepared whose searches and forecast were over as it was finished (decision #678): kept for the frames on that board.</summary>
+    private readonly Dictionary<CardModel, List<TabSpec>> _finishedOnPrepared = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The card is one of those prepared (by a loop: a lambda over it was a closure a card a frame).</summary>
+    private static bool IsPrepared(List<(CardModel Card, Prepared Prepared)> pending, CardModel card)
+    {
+        foreach (var (preparedCard, _) in pending)
+            if (ReferenceEquals(preparedCard, card)) return true;
+        return false;
+    }
     private List<(CardModel Card, List<TabSpec> Tabs)> _reuseTabs = new();
     private readonly ReuseCheck _reuse = new("the card predictions");
 

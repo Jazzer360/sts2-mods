@@ -29,6 +29,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: an enemy's Poison stacks after a play are checked as well as the damage its next tick deals, which can't show a wrong number of stacks on an Intangible enemy (each tick capped at 1).
 
 #### Fixed
+- Performance: while a card's prediction is a long search, the other cards' tags and Shuffle Tags are no longer worked out again on every frame (up to 116 KB of garbage a frame through The Devil's searches).
 - Predictions: no crash when your Thorns kill the Test Subject in the middle of its multi-hit attack (its predictions went missing on those boards).
 - Audits: no 2-second freeze after a card whose prediction is a long search (The Fool, The Devil): the play check no longer waits for the search on the game's thread; it checks the play once the search is over, or counts it as pending when the fight ends first.
 - Predictions: a search no longer runs past its caps: The Fool and The Devil auto-playing many cards off your draw pile ran for 15 s and for two minutes in the background (the second past the fight's end) before they stopped; they now stop at the memory cap as it's reached and after a million steps, about 10 s, and show `?` as before.
