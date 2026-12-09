@@ -139,6 +139,10 @@ internal static class HistoryLedger
             case QueryValue { Type: "Enumerable", Name: "Count" } count when ProgramReader.ReadsHistory(count):
                 questions.Add((count, false));
                 return true;
+            // A sum of the entries' amounts (decision #673: Radiate's stars gained this turn), the ledger summing them (HistoryQuery.SumsAmount).
+            case QueryValue { Type: "Enumerable", Name: "Sum" } sum when ProgramReader.ReadsHistory(sum):
+                questions.Add((sum, false));
+                return true;
             case CompareValue { Op: Comparison.Greater, Left: QueryValue { Type: "Enumerable", Name: "Any" } any, Right: ConstantValue { Value: 0 } } when ProgramReader.ReadsHistory(any):
                 questions.Add((any, true));
                 return true;
@@ -164,7 +168,7 @@ internal static class HistoryLedger
             // simulation's is under way when the board is read.
             HashSet<CardPlay>? plays = query.PerCardPlay ? new() : null;
             foreach (var entry in history.Entries)
-                if (Counts(query, entry, player, combat) && (plays == null || PlayOf(entry) is { } play && plays.Add(play))) count++;
+                if (Counts(query, entry, player, combat) && (plays == null || PlayOf(entry) is { } play && plays.Add(play))) count += query.SumsAmount ? AmountOf(entry) ?? 0 : 1;
             if (query.Scope == HistoryScope.ThisTurn) turn = turn.With(query.Key, count);
             else fight = fight.With(query.Key, count);
             // A last-player-turn query also counts the player turn going on (the entries of the player's turn number now), which the simulator
@@ -175,7 +179,7 @@ internal static class HistoryLedger
                 HashSet<CardPlay>? playsSoFar = query.PerCardPlay ? new() : null;
                 var whole = query with { Scope = HistoryScope.ThisFight };
                 foreach (var entry in history.Entries)
-                    if (Counts(whole, entry, player, combat) && OfPlayerTurn(entry, player, player.PlayerCombatState?.TurnNumber) && (playsSoFar == null || PlayOf(entry) is { } play && playsSoFar.Add(play))) soFar++;
+                    if (Counts(whole, entry, player, combat) && OfPlayerTurn(entry, player, player.PlayerCombatState?.TurnNumber) && (playsSoFar == null || PlayOf(entry) is { } play && playsSoFar.Add(play))) soFar += whole.SumsAmount ? AmountOf(entry) ?? 0 : 1;
                 fight = fight.With(query.ThisPlayerTurnKey, soFar);
             }
         }
@@ -216,6 +220,7 @@ internal static class HistoryLedger
         if (details.HasFlag(HistoryDetail.Unblocked) && entry is not DamageReceivedEntry { Result.UnblockedDamage: > 0 }) return false;
         if (details.HasFlag(HistoryDetail.NotFullyBlocked) && entry is not DamageReceivedEntry { Result.WasFullyBlocked: false }) return false;
         if (details.HasFlag(HistoryDetail.PoweredAttack) && !(entry is DamageReceivedEntry damage && damage.Result.Props.IsPoweredAttack())) return false;
+        if (details.HasFlag(HistoryDetail.AmountAboveZero) && !(AmountOf(entry) > 0)) return false;
         var card = play?.Card ?? entry switch
         {
             CardDrawnEntry drawn => drawn.Card,
@@ -241,6 +246,9 @@ internal static class HistoryLedger
         PowerReceivedEntry received => received.Applier == player.Creature,
         _ => entry.Actor == player.Creature,
     };
+
+    /// <summary>An entry's amount, for a query that sums or tests it (decision #673: StarsModifiedEntry.Amount, the stars changed), or null.</summary>
+    private static int? AmountOf(CombatHistoryEntry entry) => entry is StarsModifiedEntry stars ? stars.Amount : null;
 
     /// <summary>The card play an entry is of (a play's started and finished entries, a block gain's CardPlay), or null.</summary>
     private static CardPlay? PlayOf(CombatHistoryEntry entry) => entry switch

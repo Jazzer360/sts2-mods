@@ -26,13 +26,14 @@ public static partial class SimEngine
             foreach (var id in state.PlayerIds)
             {
                 if (state.Player(id) == null) continue;
-                var unknown = entry.Unknown(query) && entry.CountsFor(query with { CardType = SimCardType.None, CardTag = null, Card = null }, id);
+                var unknown = entry.Unknown(query) && entry.CountsFor(HistoryEvent.WithoutUnknownTests(query), id);
                 if (!unknown && !entry.CountsFor(query, id)) continue;
                 var player = state.MutablePlayer(id);
                 var counts = query.Scope == HistoryScope.ThisTurn ? player.Turn : player.Fight;
                 // A last-player-turn query counts the player turn going on under a name of its own (its count is the last one's until their next turn starts).
                 var key = query.Scope == HistoryScope.LastPlayerTurn ? query.ThisPlayerTurnKey : query.Key;
-                counts = unknown ? counts.With(key, counts[key], data: 1) : counts.Add(key, delta: 1);
+                // A query summing the entries' amounts adds this one's (decision #673: Radiate's stars gained); any other counts it.
+                counts = unknown ? counts.With(key, counts[key], data: 1) : counts.Add(key, delta: query.SumsAmount ? entry.Amount ?? 0 : 1);
                 if (query.Scope == HistoryScope.ThisTurn) player.Turn = counts;
                 else player.Fight = counts;
                 if (byPlay && !unknown) state.PlayLogged = state.PlayLogged.Add(query.Key, delta: 1);
@@ -73,9 +74,10 @@ public static partial class SimEngine
 
     /// <summary>
     /// The entry the game logs for a card event (CardDrawn, CardExhausted, CardDiscarded, CardGenerated, EnergySpent, StarsModified), its
-    /// card's kind when the event knows it.
+    /// card's kind when the event knows it. A stars event's amount (decision #673): a gain's <paramref name="amount"/> (PlayerCmd.GainStars' amount, the
+    /// change PlayerCombatState.Stars logs; null where it isn't known), a spend's the card's stars taken away.
     /// </summary>
-    private static void RecordCardEvent(SimState state, CardEvent cardEvent, int player)
+    private static void RecordCardEvent(SimState state, CardEvent cardEvent, int player, int? amount)
     {
         if (state.History.Count == 0 || !Who.IsPlayer(player)) return;
         var entry = cardEvent switch
@@ -88,7 +90,8 @@ public static partial class SimEngine
                 ? new HistoryEvent(HistoryKind.CardGenerated, player) { CardType = made.Type, CardTags = made.Tags, Card = new CardId(made.Name), CardKnown = true }
                 : new HistoryEvent(HistoryKind.CardGenerated, player),
             CardEvent.EnergySpent => new HistoryEvent(HistoryKind.EnergySpent, player),
-            CardEvent.StarsGained or CardEvent.StarsSpent => new HistoryEvent(HistoryKind.StarsModified, player),
+            CardEvent.StarsGained => new HistoryEvent(HistoryKind.StarsModified, player) { Amount = amount },
+            CardEvent.StarsSpent => new HistoryEvent(HistoryKind.StarsModified, player) { Amount = state.CurrentPlay is { } spending ? -spending.Card.Stars : null },
             _ => (HistoryEvent?)null,
         };
         if (entry is { } logged) Record(state, logged);

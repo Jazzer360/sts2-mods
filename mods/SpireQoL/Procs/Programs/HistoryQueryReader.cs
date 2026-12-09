@@ -45,7 +45,7 @@ public static class HistoryQueryReader
         ["one card play"] = "a test of one card play (e.CardPlay == cardPlay or !=) other than a block gain's leaving the hook's play out (Unmovable's, read: HistoryQuery.ExceptThisPlay): Helix Drill's energy is read before the play",
         ["the target's"] = "the damage the card's target took (e.Receiver == target: Gang Up, Beat Into Shape): a calculated value on the target, worked out by the adapter for each target before the play",
         ["an affliction"] = "cards afflicted (CardAfflictedEntry: Chains of Binding): the simulator doesn't afflict cards; the power's hook is reviewed in the CoverageLedger",
-        ["not a count"] = "a value that isn't a count of entries (Sum of an amount, LastOrDefault: Helix Drill's energy spent, Radiate's stars, History Course's card): read before the play",
+        ["not a count"] = "a value that isn't a count of entries (a Sum of an amount the simulation doesn't log, LastOrDefault: Helix Drill's energy spent, History Course's card; a sum of the stars changed is read, decision #673): read before the play",
     };
 
     /// <summary>The kinds of entry, by their class name.</summary>
@@ -59,6 +59,20 @@ public static class HistoryQueryReader
     {
         enumName ??= LoadedEnumName;
         HistoryReading Gap(string kind, string why) => new(code) { Gap = kind, Why = why };
+        // The entries' amounts summed (decision #673: Radiate's Sum(Where(OfType<StarsModifiedEntry>(...), its tests), e => e.Amount)): the entries the
+        // Where counts, each adding its amount (HistoryQuery.SumsAmount), for an entry kind whose amount the simulation logs.
+        if (code.Name == "Sum")
+        {
+            if (code.Arguments is not [var summed, LambdaValue { Body.Terms: [[{ Holds: true, Test: var selected }]] } selector]
+                || Unstored(selected) is not QueryValue amountOf || PathOf(amountOf, selector.Parameter) is not ["Amount"])
+                return Gap("not a count", "a sum of " + code);
+            var counted = summed is QueryValue { Name: "Where", Arguments: [var entries, LambdaValue entryTest] }
+                ? Read(code with { Name = "Count", Arguments = new ProgramValue[] { entries, entryTest } }, enumName)
+                : Read(code with { Name = "Count", Arguments = new ProgramValue[] { summed } }, enumName);
+            if (counted.Query is not { } countedQuery) return counted.Gap != null ? counted with { Code = code } : Gap("not a count", "a sum of several: " + code);
+            return countedQuery.Kind != HistoryKind.StarsModified ? Gap("not a count", $"a sum of an amount the simulation doesn't log ({countedQuery.Kind}): {code}")
+                : new HistoryReading(code) { Query = countedQuery with { SumsAmount = true } };
+        }
         if (code.Name is not ("Count" or "Any")) return Gap("not a count", code.Name);
         if (code.Arguments.Count == 0) return Gap("unknown", "no source");
         // Entries counted once per card play (Unmovable on beta: DistinctBy(Where(the entries, its tests), e => e.CardPlay)): the Where's question, each
@@ -228,6 +242,9 @@ public static class HistoryQueryReader
                     ? With(query with { CardType = simType }) : Unknown();
             case (Comparison.Greater, ["Result", "UnblockedDamage"]) when compare.Right is ConstantValue { Value: 0 }:
                 return With(query with { Details = query.Details | HistoryDetail.Unblocked });
+            // A stars change that's a gain (StarsModifiedEntry: e.Amount > 0, Radiate's; decision #673), the simulation logging each one's amount.
+            case (Comparison.Greater, ["Amount"]) when compare.Right is ConstantValue { Value: 0 } && query.Kind == HistoryKind.StarsModified:
+                return With(query with { Details = query.Details | HistoryDetail.AmountAboveZero });
             case (Comparison.Equal or Comparison.NotEqual, ["CardPlay", "Card"]):
                 return (query, "this card's plays", literal.ToString());
             // The hook's own card play left out of a block gain's (e.CardPlay != cardPlay: Unmovable's), its whose its owner's play (Read holds it to that).

@@ -479,7 +479,7 @@ public static class ProgramEvaluator
 
     /// <summary>The LINQ queries over a collection the evaluator follows (Linq); any other is unknown.</summary>
     private static readonly HashSet<string> LinqKnown = new(StringComparer.Ordinal)
-        { "ToList", "ToArray", "AsEnumerable", "Distinct", "DistinctBy", "Any", "All", "Count", "Where", "FirstOrDefault", "LastOrDefault", "Except", "Contains", "OfType", "Take" };
+        { "ToList", "ToArray", "AsEnumerable", "Distinct", "DistinctBy", "Any", "All", "Count", "Where", "FirstOrDefault", "LastOrDefault", "Except", "Contains", "OfType", "Take", "Sum" };
 
     /// <summary>
     /// The LINQ queries in <paramref name="value"/> the evaluator doesn't follow (none: it can count the collection on the board). The card scan
@@ -520,6 +520,21 @@ public static class ProgramEvaluator
                 return Filtered() is { } counted ? (decimal)counted.Count : Unknown;
             case "Where":
                 return Filtered() is { } where ? where : Unknown;
+            // Each item's value its selector gives, summed (decision #673: Radiate's Sum(..., e => e.Amount)); unknown where one isn't a number.
+            case "Sum" when predicate != null:
+            {
+                if (predicate.Lambda.Body.Literals.ToList() is not [{ Holds: true } summed]) return Unknown;
+                var total = 0m;
+                foreach (var item in items)
+                {
+                    if (ToNumber(Evaluate(summed.Test, predicate.Context with
+                        {
+                            Parameters = new Dictionary<string, object?>(predicate.Context.Parameters) { [predicate.Lambda.Parameter] = item },
+                        })) is not { } part) return Unknown;
+                    total += part;
+                }
+                return total;
+            }
             // The first item of each key its selector gives (Unmovable's DistinctBy(..., e => e.CardPlay)), in order.
             case "DistinctBy" when predicate != null:
             {

@@ -800,6 +800,12 @@ public sealed record CardEventAction(CardEvent Event, int Count) : SimAction
     public bool Indirect { get; init; }
     /// <summary>Only on a card play's first play (stars a card spends: a replay doesn't spend them again).</summary>
     public bool FirstPlayOnly { get; init; }
+    /// <summary>
+    /// The stars each stars-gained event gives (PlayerCmd.GainStars' amount, the change the game's log has: decision #673); null where it isn't read,
+    /// or for any other event. What the ledger sums for a question of the stars gained (Radiate's).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Amount { get; init; }
     /// <summary>The card the event is about, when known (the played card exhausting itself: Burning Sticks reads its type).</summary>
     public SimCard? Card { get; init; }
     /// <summary>

@@ -2029,7 +2029,7 @@ public static partial class SimEngine
                 branches.Each(branch => DrawCards(branch, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You, count: 1, cardEventAction.Indirect));
                 continue;
             }
-            branches.Do(branch => { branch.EventCard = cardEventAction.Card; CountEvent(branch, cardEventAction.Event, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You); });
+            branches.Do(branch => { branch.EventCard = cardEventAction.Card; CountEvent(branch, cardEventAction.Event, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You, cardEventAction.Amount); });
             HookStep(branches, nameof(SimModel.AfterCardEvent), (model, owner, branch) =>
             {
                 branch.IndirectNow = cardEventAction.Indirect;
@@ -2087,7 +2087,7 @@ public static partial class SimEngine
         // A made card outside the hand (or into a full one: the discard pile) still counts for a take of every pile.
         if (cardEvent == CardEvent.Generated)
             JoinsTakes(state, cardEventAction.TakenBy, known: cardEventAction.TakenBy != null, intoHand: false, made: true);
-        return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card);
+        return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, amount: cardEventAction.Amount);
     }
 
     /// <summary>

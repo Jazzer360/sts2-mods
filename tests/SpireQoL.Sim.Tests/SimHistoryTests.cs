@@ -289,6 +289,26 @@ public class SimHistoryTests
     }
 
     [Fact]
+    public void RadiateHitsOnceForEachStarGainedBeforeItThisTurn()
+    {
+        // Radiate: CalculatedHits 0 + the stars its owner gained this turn (Sum of StarsModifiedEntry.Amount where e.Amount > 0: decision #673), the
+        // ledger summing each gain's amount. A gain of 2, a card spending 1 star (a change below 0: not counted) and a gain of 1 before it: 3 hits,
+        // where the board's none gave none. A gain whose amount isn't read leaves the count unknown: the board's number.
+        var starsGained = new HistoryQuery(HistoryKind.StarsModified, HistoryScope.ThisTurn, HistoryWhose.Owner) { Details = HistoryDetail.AmountAboveZero, SumsAmount = true };
+        SimPlay Radiate() => Card("Radiate", Hit(damage: 3, hits: 0) with { HitsLogged = new LoggedAmount(starsGained, Per: 1, AtStart: 0) });
+        SimPlay Gain(string name, int? stars) => Card(name, new CardEventAction(CardEvent.StarsGained, Count: 1) { Amount = stars });
+        var spend = Card("Spend", new CardEventAction(CardEvent.StarsSpent, Count: 1) { FirstPlayOnly = true });
+        spend.Card = new SimCardPlay(new SimCard("Spend", SimCardType.Skill) { Stars = 1 }, Who.You, Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        SimEngine.RunScriptTo(Board(queries: starsGained), Chain(Gain("Gain2", stars: 2), spend, Gain("Gain1", stars: 1), Radiate()), out var after, out _);
+        var branch = Assert.Single(after);
+        Assert.Equal(3, branch.You.Turn[starsGained.Key]);
+        Assert.Equal(50 - 3 * 3, branch.Enemies[0].Hp);
+        SimEngine.RunScriptTo(Board(queries: starsGained), Chain(Gain("Gain2", stars: 2), Gain("Unread", stars: null), Radiate()), out var unread, out _);
+        Assert.Null(SimEngine.HistoryCount(Assert.Single(unread), Who.You, starsGained));
+        Assert.Equal(50, Assert.Single(unread).Enemies[0].Hp);
+    }
+
+    [Fact]
     public void TheLedgerKeepsThePlaysNamesAndReportsHoldIt()
     {
         // The plays of the turn by type keep the names replay cases already hold; the ledger and its queries go through a report's JSON.

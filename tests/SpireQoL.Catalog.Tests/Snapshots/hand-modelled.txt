@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 49 engine rules naming 260 game methods; 2 adapter rules; 7 hand-written models.
+# 49 engine rules naming 261 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -145,8 +145,8 @@ A heal: up to max HP
 An HP change told to its listeners (decision #424): a damage result's HP lost, a kill's, a heal's amount asked, an HP set, each where the game tells it
   game: Hook.AfterCurrentHpChanged, CreatureCmd.Damage, CreatureCmd.KillWithoutCheckingWinCondition, CreatureCmd.Heal, CreatureCmd.SetCurrentHp
   simulator: SimEngine.TellHpChanged
-The fight's log: what each event adds, the counts the questions to it read
-  game: CombatHistory.Add
+The fight's log: what each event adds, the counts the questions to it read; a stars change's amount, summed where a question sums it (decision #673)
+  game: CombatHistory.Add, CombatHistory.StarsModified
   simulator: SimEngine.Record, SimEngine.HistoryCount, SimEngine.RecordCardEvent, SimEngine.RecordPlay, SimEngine.DrawnType, SimEngine.RecordDamageReceived, SimEngine.TurnCountsStartOver, SimEngine.PlayerTurnCountsMoveOn
 The listeners: who hears a hook, in the game's order, a dead enemy's powers left out
   game: CombatState.IterateHookListeners

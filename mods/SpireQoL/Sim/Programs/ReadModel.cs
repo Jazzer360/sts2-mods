@@ -2704,9 +2704,13 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
-            case GainStarsStep:
-                // One stars-gained event, as the game calls AfterStarsGained once (the simulator keeps no count of stars).
-                return args => Cause(args, CardEvent.StarsGained, 1, fires);
+            case GainStarsStep gainStars:
+            {
+                // One stars-gained event, as the game calls AfterStarsGained once (the simulator keeps no count of stars), carrying the stars it gives
+                // for the game's log (decision #673: StarsModifiedEntry.Amount, what Radiate sums).
+                var stars = Compile(gainStars.Amount);
+                return args => Cause(args, CardEvent.StarsGained, 1, fires, amount: (int)stars(in args));
+            }
             case ApplyPowerStep apply:
             {
                 var amount = Compile(apply.Amount);
@@ -3508,7 +3512,7 @@ public sealed class ReadModel : SimModel
     /// Card events it causes (draws, energy), each through every listener; a draw or energy tab counts what they gave (decision #132), under its owner.
     /// <paramref name="player"/>: whose they are (a loop's player: Compost's energy for each), its owner by default.
     /// </summary>
-    private IEnumerable<SimState> Cause(HookArgs args, CardEvent cardEvent, int count, bool fires, int? player = null)
+    private IEnumerable<SimState> Cause(HookArgs args, CardEvent cardEvent, int count, bool fires, int? player = null, int? amount = null)
     {
         // None to draw or gain (Dark Embrace's amount × an Ethereal count of 0 as the turn ends): CardPileCmd.Draw and PlayerCmd.GainEnergy do nothing.
         if (count <= 0) return One(args.State);
@@ -3524,10 +3528,10 @@ public sealed class ReadModel : SimModel
         // counts them as they come.
         if (InHit(args.Hook))
         {
-            SimEngine.Raise(args.State, cardEvent, whose, count, source: SimEngine.TallyFor(Name, Tab, cardEvent, args.Owner) != null ? Name : null);
+            SimEngine.Raise(args.State, cardEvent, whose, count, source: SimEngine.TallyFor(Name, Tab, cardEvent, args.Owner) != null ? Name : null, amount: amount);
             return One(args.State);
         }
-        return SimEngine.ProcCardEvent(args.State, cardEvent, count, whose, onEach: SimEngine.TallyFor(Name, Tab, cardEvent, args.Owner));
+        return SimEngine.ProcCardEvent(args.State, cardEvent, count, whose, onEach: SimEngine.TallyFor(Name, Tab, cardEvent, args.Owner), amount: amount);
     }
 
     // ---- values

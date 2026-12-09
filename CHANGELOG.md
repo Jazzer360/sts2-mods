@@ -28,6 +28,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Play audit: an enemy's Poison stacks after a play are checked as well as the damage its next tick deals, which can't show a wrong number of stacks on an Intangible enemy (each tick capped at 1).
 
 #### Fixed
+- Predictions: Radiate hits once for each star you gained this turn as it plays, where it was the number as the board was read: played later in a prediction (Stampede's or Simpleton's at your turn's end, auto-played from a pile) after a card gained stars, it counts them.
 - Predictions: Misery at a target with a temporary Strength, Dexterity or Focus loss (Piercing Wail, Dark Shackles, Shackling Potion...) spreads it as the game does: the loss is taken out of the Strength (or Dexterity, Focus) it spreads and put on the other enemies as the temporary loss it is, given back as their turn ends, where the prediction was `?`.
 - Predictions: Rhythm Strike and Melodic Shot hit once more for each melody (Wah, Cho, Ki) you've played this turn as they play, where it was the number as the board was read: played later in a prediction (Stampede's or Simpleton's at your turn's end, auto-played from a pile) after a melody card, they count it.
 - Predictions: a temporary Strength, Dexterity or Focus loss (Piercing Wail, Dark Shackles, Mangle, Enfeebling Touch, Crush Under, Monarch's Gaze, Hyperbeam, Dying Star, Shackling Potion) counts as a debuff, as the game's own type for it says, where it counted as none.

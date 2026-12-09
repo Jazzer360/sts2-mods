@@ -521,9 +521,13 @@ public static partial class SimAdapter
             case ("PlayerCmd", "GainEnergy"):
                 return (EnergyFrom(found, play), null);
             case ("PlayerCmd", "GainStars"):
-                return (Argument(command, 1) != "cardPlay.Target.Player" ? new List<SimAction> { new CardEventAction(CardEvent.StarsGained, Count: 1) }
+            {
+                // The stars it gives, for the game's log (decision #673: StarsModifiedEntry.Amount, what Radiate sums); null where its value isn't read.
+                var stars = ValueAt(command, 0) is { } starsValue && ProgramEvaluator.Number(starsValue, play.Board with { Target = play.BoardTarget }, play.Program) is { } read ? (int)read : (int?)null;
+                return (Argument(command, 1) != "cardPlay.Target.Player" ? new List<SimAction> { new CardEventAction(CardEvent.StarsGained, Count: 1) { Amount = stars } }
                     // The player it's aimed at (a potion used on you or thrown at a teammate: Star Potion's target.Player); none with no player to aim at.
-                    : Who.IsPlayer(play.AllyId) ? new List<SimAction> { new CardEventAction(CardEvent.StarsGained, Count: 1) { Player = play.AllyId == Who.You ? null : play.AllyId } } : new List<SimAction>(), null);
+                    : Who.IsPlayer(play.AllyId) ? new List<SimAction> { new CardEventAction(CardEvent.StarsGained, Count: 1) { Player = play.AllyId == Who.You ? null : play.AllyId, Amount = stars } } : new List<SimAction>(), null);
+            }
             case ("OrbCmd", "Channel" or "EvokeNext" or "AddSlots" or "RemoveSlots"):
                 return OrbsFrom(found, play);
             case ("CardCmd", "Exhaust" or "Discard" or "Transform" or "TransformTo"):

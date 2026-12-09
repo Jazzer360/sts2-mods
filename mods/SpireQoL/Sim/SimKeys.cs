@@ -212,7 +212,11 @@ public static class SimKeys
 
 /// <summary>A card event raised inside a hit or a death, run once it's over (SimEngine.Raise, DrainPending).</summary>
 /// <param name="Source">The model that raised it, when its tab counts what it gives (a draw or energy tab: decision #132).</param>
-public sealed record PendingEvent(CardEvent Event, int Player, string? Source, int Count);
+public sealed record PendingEvent(CardEvent Event, int Player, string? Source, int Count)
+{
+    /// <summary>The amount each event carries for the game's log (a stars gain's stars: CardEventAction.Amount, decision #673); null: none, or not known.</summary>
+    public int? Amount { get; init; }
+}
 
 /// <summary>A power that landed where hooks can't branch (inside a hit or a death), its AfterPowerApplied listeners told once that's over.</summary>
 public sealed record PendingPower(PowerId Power, int Amount, int Applier, int Target, bool Debuff);

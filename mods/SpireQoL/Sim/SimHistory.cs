@@ -51,6 +51,8 @@ public enum HistoryDetail
     CardOrMove = 128,
     /// <summary>DamageReceivedEntry: !Result.WasFullyBlocked (Emotion Chip): not every point of it taken by block (an Unblockable hit, or one with no block to take it, included).</summary>
     NotFullyBlocked = 256,
+    /// <summary>The entry's amount is above 0 (StarsModifiedEntry: e.Amount &gt; 0, a gain and not a spend: Radiate's, decision #673).</summary>
+    AmountAboveZero = 512,
 }
 
 /// <summary>
@@ -83,6 +85,12 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
     /// in progress logged (SimState.PlayLogged), as the play's player's ledger has them.
     /// </summary>
     public bool ExceptThisPlay { get; init; }
+    /// <summary>
+    /// The entries' amounts summed, not the entries counted (Sum(e =&gt; e.Amount): Radiate's stars gained this turn, StarsModifiedEntry.Amount;
+    /// decision #673): each entry adds its own amount (HistoryEvent.Amount), and one whose amount isn't known makes the count unknown.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SumsAmount { get; init; }
 
     /// <summary>
     /// Its name in the ledger. The plays of the turn a player started or finished, by type or by one tag, keep the names their counts
@@ -110,7 +118,7 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
     [JsonIgnore]
     public bool IsTurnPlayCount =>
         Kind is HistoryKind.CardPlayStarted or HistoryKind.CardPlayFinished && Scope == HistoryScope.ThisTurn && Whose == HistoryWhose.Owner
-        && Details == HistoryDetail.None && Power == null && Card == null && Orb == null && (CardType == SimCardType.None || CardTag == null);
+        && Details == HistoryDetail.None && Power == null && Card == null && Orb == null && !SumsAmount && (CardType == SimCardType.None || CardTag == null);
 
     private string Name()
     {
@@ -128,6 +136,7 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
         if (Orb is { } orb) parts.Add("orb " + orb);
         if (PerCardPlay) parts.Add("once per play");
         if (ExceptThisPlay) parts.Add("not this play");
+        if (SumsAmount) parts.Add("amount summed");
         return string.Join("/", parts);
     }
 
@@ -150,11 +159,17 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
     public bool CardKnown { get; init; }
     /// <summary>The player whose card play logged it, the play in progress (BlockGainedEntry.CardPlay); null for an entry of no card play.</summary>
     public int? PlayOwner { get; init; }
+    /// <summary>
+    /// The entry's amount, where it has one (StarsModifiedEntry.Amount: the stars a gain gave, a spend's taken away, decision #673); null where it
+    /// isn't known. What a query that sums the amounts adds (HistoryQuery.SumsAmount), and what its e.Amount &gt; 0 tests (AmountAboveZero).
+    /// </summary>
+    public int? Amount { get; init; }
 
     /// <summary>Whether <paramref name="query"/> counts this event for the player <paramref name="player"/> (whose ledger it is).</summary>
     public bool CountsFor(HistoryQuery query, int player)
     {
-        if (query.Kind != Kind || (query.Details & ~Details) != 0) return false;
+        var details = Amount > 0 ? Details | HistoryDetail.AmountAboveZero : Details;
+        if (query.Kind != Kind || (query.Details & ~details) != 0) return false;
         var whose = query.Whose switch
         {
             HistoryWhose.Anyone => true,
@@ -171,6 +186,15 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
         return true;
     }
 
-    /// <summary>A query that tests a detail this event can't say (its card wasn't read): whether it counts isn't known.</summary>
-    public bool Unknown(HistoryQuery query) => !CardKnown && (query.CardType != SimCardType.None || query.CardTag != null || query.Card != null);
+    /// <summary>
+    /// A query that tests a detail this event can't say (its card wasn't read; its amount, where the query sums it or tests it: decision #673):
+    /// whether it counts, or what it adds, isn't known.
+    /// </summary>
+    public bool Unknown(HistoryQuery query) =>
+        !CardKnown && (query.CardType != SimCardType.None || query.CardTag != null || query.Card != null)
+        || Amount == null && (query.SumsAmount || (query.Details & HistoryDetail.AmountAboveZero) != 0);
+
+    /// <summary>The query without the tests <see cref="Unknown"/> can't answer: whether the event would count for it otherwise.</summary>
+    public static HistoryQuery WithoutUnknownTests(HistoryQuery query) =>
+        query with { CardType = SimCardType.None, CardTag = null, Card = null, Details = query.Details & ~HistoryDetail.AmountAboveZero };
 }

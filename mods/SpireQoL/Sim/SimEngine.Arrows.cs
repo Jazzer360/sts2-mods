@@ -189,17 +189,17 @@ public static partial class SimEngine
     /// is over (DrainPending).
     /// </summary>
     /// <param name="source">The model raising it, when its tab counts what it gives (a draw or energy tab: decision #132).</param>
-    internal static void Raise(SimState state, CardEvent cardEvent, int player, int count = 1, string? source = null)
+    internal static void Raise(SimState state, CardEvent cardEvent, int player, int count = 1, string? source = null, int? amount = null)
     {
         // The same event for the same player from the same source adds up (one entry, in the order first raised).
         for (var i = 0; i < state.Pending.Length; i++)
         {
             var pending = state.Pending[i];
-            if (pending.Event != cardEvent || pending.Player != player || pending.Source != source) continue;
+            if (pending.Event != cardEvent || pending.Player != player || pending.Source != source || pending.Amount != amount) continue;
             state.Pending = state.Pending.SetItem(i, pending with { Count = pending.Count + count });
             return;
         }
-        state.Pending = state.Pending.Add(new PendingEvent(cardEvent, player, source, count));
+        state.Pending = state.Pending.Add(new PendingEvent(cardEvent, player, source, count) { Amount = amount });
     }
 
     /// <summary>
@@ -414,12 +414,13 @@ public static partial class SimEngine
         // The powers that landed: each one's listeners told in the order they landed (Hook.AfterPowerAmountChanged).
         foreach (var (power, amount, applier, target, debuff) in powers) states = Then(states.ToList(), branch => Tell(branch, power, amount, applier, target, debuff));
         foreach (var made in intoDraw) states = Then(states.ToList(), branch => MadeIntoDrawPile(branch, made));
-        foreach (var (cardEvent, player, source, count) in pending)
+        foreach (var raised in pending)
         {
+            var (cardEvent, player, source, count) = raised;
             var tally = source != null && SimModels.Get(source) is { } model ? TallyFor(model.Name, model.Tab, cardEvent, player) : null;
             // An arrow knocked loose is heard with the play in progress as its source (Epic Retrieval's energy, read from its code as a card listener:
             // decision #529).
-            states = Then(states.ToList(), branch => ProcCardEvent(branch, cardEvent, count, player, indirect: false, tally));
+            states = Then(states.ToList(), branch => ProcCardEvent(branch, cardEvent, count, player, indirect: false, tally, amount: raised.Amount));
         }
         return Then(states.ToList(), DrainPending);
     }

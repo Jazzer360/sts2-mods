@@ -172,6 +172,47 @@ public class HistoryLedgerTests
         }
     }
 
+    /// <summary>
+    /// Radiate's hits (decision #673): its multiplier, the stars its owner gained this turn (Sum of StarsModifiedEntry.Amount where e.Amount &gt; 0), is a
+    /// logged amount of one question summing the entries' amounts, its count on the board the game's own: gains of 2 and 1 this turn, a spend of 1, a
+    /// gain of 3 last turn, a teammate's gain of 2: 3 stars, the game's Calculate 0 + 3.
+    /// </summary>
+    [Fact]
+    public void TheStarsGainedThisTurnAreALoggedAmountOfTheGamesSum()
+    {
+        var gameFight = new GameFight(teammates: 1);
+        var me = gameFight.Me;
+        var mate = gameFight.Teammates[0];
+        var combat = gameFight.Combat;
+        var enemy = combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+        combat.AddCreature(enemy);
+        var (round, side, players, history, entries) = (combat.RoundNumber, combat.CurrentSide, combat.Players, CombatManager.Instance.History, GameFight.Log);
+        entries.Clear();
+        try
+        {
+            using var inProgress = gameFight.InProgress();
+            entries.Add(new StarsModifiedEntry(2, me, round, side, history, players));
+            entries.Add(new StarsModifiedEntry(-1, me, round, side, history, players));
+            entries.Add(new StarsModifiedEntry(1, me, round, side, history, players));
+            entries.Add(new StarsModifiedEntry(3, me, round - 1, side, history, players));
+            entries.Add(new StarsModifiedEntry(2, mate, round, side, history, players));
+            var card = gameFight.Add<Radiate>();
+            var calculated = (MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)card.DynamicVars["CalculatedHits"];
+            var logged = HistoryLedger.LoggedOf(card, "CalculatedHits", combat);
+            Assert.NotNull(logged);
+            Assert.Equal(new HistoryQuery(HistoryKind.StarsModified, HistoryScope.ThisTurn, HistoryWhose.Owner) { Details = HistoryDetail.AmountAboveZero, SumsAmount = true }, logged.Query);
+            Assert.False(logged.Any);
+            Assert.Null(logged.Also);
+            Assert.Equal(3, logged.AtStart);
+            Assert.Equal(1m, logged.Per);
+            Assert.Equal(calculated.Calculate(enemy), logged.AtStart);
+        }
+        finally
+        {
+            entries.Clear();
+        }
+    }
+
     [Fact]
     public void TheSeedIsTheGamesOwnAnswerToEachQuestion()
     {
@@ -237,6 +278,12 @@ public class HistoryLedgerTests
             Now(new BlockGainedEntry(4, ValueProp.Unpowered, null, me.Creature, round, side, history, players));
             Now(new BlockGainedEntry(6, ValueProp.Move, PlayOf(theirs, mate), mate.Creature, round, side, history, players));
             entries.Add(new BlockGainedEntry(5, ValueProp.Move, PlayOf(defend, me), me.Creature, round - 1, side, history, players));
+            // Stars: gains of 2 and 1 and a spend of 1 this turn, a gain of 3 earlier, a teammate's gain (a sum of the amounts: decision #673).
+            Now(new StarsModifiedEntry(2, me, round, side, history, players));
+            Now(new StarsModifiedEntry(-1, me, round, side, history, players));
+            Now(new StarsModifiedEntry(1, me, round, side, history, players));
+            entries.Add(new StarsModifiedEntry(3, me, round - 1, side, history, players));
+            Now(new StarsModifiedEntry(2, mate, round, side, history, players));
 
             var compared = 0;
             var counted = 0;
