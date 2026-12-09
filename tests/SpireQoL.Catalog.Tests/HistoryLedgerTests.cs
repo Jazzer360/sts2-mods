@@ -123,6 +123,55 @@ public class HistoryLedgerTests
         Resources = new ResourceInfo { EnergySpent = energy, EnergyValue = energy, StarsSpent = 0, StarValue = 0 },
     };
 
+    /// <summary>
+    /// Rhythm Strike's and Melodic Shot's hits (decision #671): their multiplier, MelodyCmd.MelodiesThisTurn read through as one Any of the turn's plays
+    /// per melody tag, is a logged amount of the three questions asked with Any, its count on the board the game's own: two Wah plays and a Ki play
+    /// this turn, a Cho play last turn, a teammate's Cho play: 2 melodies, the game's Calculate 1 + 2.
+    /// </summary>
+    [Fact]
+    public void TheMelodiesPlayedThisTurnAreALoggedAmountOfTheGamesCount()
+    {
+        var gameFight = new GameFight(teammates: 1);
+        var me = gameFight.Me;
+        var mate = gameFight.Teammates[0];
+        var combat = gameFight.Combat;
+        var enemy = combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+        combat.AddCreature(enemy);
+        var wahCard = gameFight.Add<WahTouch>();
+        var kiCard = gameFight.Add<KiChant>();
+        var choCard = gameFight.Add<ChoFirm>();
+        var theirs = gameFight.AddFor<ChoFirm>(mate, PileType.Hand);
+        var round = combat.RoundNumber;
+        var side = combat.CurrentSide;
+        var players = combat.Players;
+        var history = CombatManager.Instance.History;
+        var entries = GameFight.Log;
+        entries.Clear();
+        try
+        {
+            using var inProgress = gameFight.InProgress();
+            foreach (var play in new[] { PlayOf(wahCard, me), PlayOf(wahCard, me), PlayOf(kiCard, me), PlayOf(theirs, mate) })
+                entries.Add(new CardPlayStartedEntry(play, round, side, history, players));
+            entries.Add(new CardPlayStartedEntry(PlayOf(choCard, me), round - 1, side, history, players));
+            foreach (var card in new CardModel[] { gameFight.Add<RhythmStrike>(), gameFight.Add<MelodicShot>() })
+            {
+                var calculated = (MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)card.DynamicVars["CalculatedHits"];
+                var logged = HistoryLedger.LoggedOf(card, "CalculatedHits", combat);
+                Assert.NotNull(logged);
+                Assert.True(logged.Any);
+                Assert.Equal(new[] { SimCardTag.Wah, SimCardTag.Cho, SimCardTag.Ki }, new[] { logged.Query }.Concat(logged.Also!.Select(term => term.Query)).Select(query => query.CardTag!.Value));
+                Assert.All(logged.Also!, term => Assert.True(term.Any));
+                Assert.Equal(2, logged.AtStart);
+                Assert.Equal(1m, logged.Per);
+                Assert.Equal(calculated.Calculate(enemy), 1 + logged.AtStart);
+            }
+        }
+        finally
+        {
+            entries.Clear();
+        }
+    }
+
     [Fact]
     public void TheSeedIsTheGamesOwnAnswerToEachQuestion()
     {

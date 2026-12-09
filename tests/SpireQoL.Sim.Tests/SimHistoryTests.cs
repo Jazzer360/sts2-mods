@@ -253,6 +253,42 @@ public class SimHistoryTests
     }
 
     [Fact]
+    public void RhythmStrikeHitsOnceMoreForEachMelodyPlayedBeforeItThisTurn()
+    {
+        // Rhythm Strike and Melodic Shot (beta): CalculatedHits 1 + MelodyCmd.MelodiesThisTurn(owner), read through as one Any of the turn's plays
+        // started per melody tag (decision #671): whether a Wah, a Cho and a Ki card were played this turn, 1 each, however many times. A Wah card
+        // played twice and a Ki card before it in the chain: 1 + 2 hits, where the board's none gave 1.
+        HistoryQuery Started(SimCardTag tag) => new(HistoryKind.CardPlayStarted, HistoryScope.ThisTurn, HistoryWhose.Owner) { CardTag = tag };
+        var melodies = new LoggedAmount(Started(SimCardTag.Wah), Per: 1, AtStart: 0)
+        {
+            Any = true, Also = new[] { new LoggedTerm(Started(SimCardTag.Cho), Any: true), new LoggedTerm(Started(SimCardTag.Ki), Any: true) },
+        };
+        SimPlay Melody(string name, SimCardTag tag)
+        {
+            var play = Card(name);
+            play.Card = new SimCardPlay(new SimCard(name, SimCardType.Skill) { Tags = { tag } }, Who.You, Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+            return play;
+        }
+        SimPlay Rhythm()
+        {
+            var play = Card("RhythmStrike", Hit(damage: 4, hits: 1) with { HitsLogged = melodies });
+            play.Card = new SimCardPlay(new SimCard("RhythmStrike", SimCardType.Attack) { Tags = { SimCardTag.Strike } }, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+            return play;
+        }
+        SimEngine.RunScriptTo(Board(), Chain(Melody("Wah1", SimCardTag.Wah), Melody("Wah2", SimCardTag.Wah), Melody("Ki", SimCardTag.Ki), Rhythm()), out var after, out _);
+        Assert.Equal(50 - 4 * 3, Assert.Single(after).Enemies[0].Hp);
+        SimEngine.RunScriptTo(Board(), SimScript.Of(Rhythm()), out var alone, out _);
+        Assert.Equal(50 - 4, Assert.Single(alone).Enemies[0].Hp);
+        // A Wah card played before the board counts on it (AtStart 1): a second Wah in the chain adds nothing.
+        var seeded = Board();
+        seeded.You.Turn = seeded.You.Turn.With(Started(SimCardTag.Wah).Key, amount: 1);
+        var onTheBoard = Card("RhythmStrike", Hit(damage: 4, hits: 2) with { HitsLogged = melodies with { AtStart = 1 } });
+        onTheBoard.Card = Rhythm().Card;
+        SimEngine.RunScriptTo(seeded, Chain(Melody("Wah", SimCardTag.Wah), onTheBoard), out var seededAfter, out _);
+        Assert.Equal(50 - 4 * 2, Assert.Single(seededAfter).Enemies[0].Hp);
+    }
+
+    [Fact]
     public void TheLedgerKeepsThePlaysNamesAndReportsHoldIt()
     {
         // The plays of the turn by type keep the names replay cases already hold; the ledger and its queries go through a report's JSON.

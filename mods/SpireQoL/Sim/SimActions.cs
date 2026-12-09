@@ -118,8 +118,38 @@ public sealed record SimMultiplier(CountCondition Count, decimal Per);
 /// </summary>
 public sealed record LoggedAmount(HistoryQuery Query, decimal Per, int AtStart)
 {
+    /// <summary>The multiplier asks whether <see cref="Query"/> has any entry (Any: 1 when it has, 0 when not), not its count.</summary>
+    public bool Any { get; init; }
+
+    /// <summary>
+    /// The multiplier's other questions, each added to <see cref="Query"/>'s (decision #671: MelodyCmd.MelodiesThisTurn, whether a Wah, a Cho and a Ki
+    /// card were played this turn, one each); null: Query's alone. <see cref="AtStart"/> is then their sum on the board.
+    /// </summary>
+    public IReadOnlyList<LoggedTerm>? Also { get; init; }
+
     /// <summary>What the ledger counted since the board, for the play's owner; 0 when the start state has no seed for it (the board's amount).</summary>
-    public decimal More(SimState state, int owner) => SimEngine.HistoryCount(state, owner, Query) is { } now ? Per * (now - AtStart) : 0m;
+    public decimal More(SimState state, int owner) => Value(state, owner) is { } now ? Per * (now - AtStart) : 0m;
+
+    /// <summary>The multiplier now, for the play's owner: each question's count (or, asked with Any, 1 when it has any), summed; null where one has no count.</summary>
+    private int? Value(SimState state, int owner)
+    {
+        if (LoggedTerm.Of(state, owner, Query, Any) is not { } value) return null;
+        if (Also == null) return value;
+        foreach (var term in Also)
+        {
+            if (LoggedTerm.Of(state, owner, term.Query, term.Any) is not { } part) return null;
+            value += part;
+        }
+        return value;
+    }
+}
+
+/// <summary>One more question of a logged multiplier (<see cref="LoggedAmount.Also"/>): its count, or, asked with Any, 1 when it has any entry.</summary>
+public sealed record LoggedTerm(HistoryQuery Query, bool Any)
+{
+    /// <summary>A question's part of the multiplier for the player: its count, or 1 or 0 asked with Any; null where it has no count.</summary>
+    internal static int? Of(SimState state, int owner, HistoryQuery query, bool any) =>
+        SimEngine.HistoryCount(state, owner, query) is { } count ? any ? (count > 0 ? 1 : 0) : count : null;
 }
 
 /// <summary>

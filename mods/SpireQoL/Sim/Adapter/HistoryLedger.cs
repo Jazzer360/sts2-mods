@@ -82,11 +82,19 @@ internal static class HistoryLedger
         {
             if (!card.DynamicVars.TryGetValue(name, out var dynamicVar) || dynamicVar is not MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar calculated || card.Owner is not { } owner) return null;
             var multipliers = Multipliers.GetOrAdd(card.GetType(), type => ProgramReader.CalculatedMultipliers(type, RuntimeCode.Read));
-            if (!multipliers.TryGetValue(name, out var multiplier) || Linear(multiplier) is not var (question, factor) || HistoryQueryReader.Read(question).Query is not { } query) return null;
+            if (!multipliers.TryGetValue(name, out var multiplier) || Linear(multiplier) is not var (questions, factor)) return null;
+            var terms = new List<LoggedTerm>();
+            foreach (var (question, any) in questions)
+            {
+                // A question asked with Any is read as one: whether it has any entry (Read's AsksAny); a count asked of an Any isn't read.
+                if (HistoryQueryReader.Read(question) is not { Query: { } query } reading || reading.AsksAny != any) return null;
+                terms.Add(new LoggedTerm(query, any));
+            }
             if (ExtraOf(calculated) is not { } extra) return null;
             var turn = NamedCounts.Empty;
-            var fight = Seed(new[] { query }, owner, combat, ref turn);
-            return new LoggedAmount(query, extra * factor, (query.Scope == HistoryScope.ThisTurn ? turn : fight)[query.Key]);
+            var fight = Seed(terms.Select(term => term.Query).Distinct().ToList(), owner, combat, ref turn);
+            var atStart = terms.Sum(term => (term.Query.Scope == HistoryScope.ThisTurn ? turn : fight)[term.Query.Key] is var count && term.Any ? Math.Min(count, 1) : count);
+            return new LoggedAmount(terms[0].Query, extra * factor, atStart) { Any = terms[0].Any, Also = terms.Count > 1 ? terms.Skip(1).ToList() : null };
         }
         catch
         {
@@ -107,14 +115,39 @@ internal static class HistoryLedger
         catch { return null; }
     }
 
-    /// <summary>A multiplier that is a count of the log (Count(...)), plus a constant (1 + Count(...): Rattle, Tear Asunder): the count and its factor.</summary>
-    private static (QueryValue Count, decimal Factor)? Linear(ProgramValue value) => value switch
+    /// <summary>
+    /// A multiplier that is a count of the log (Count(...)), plus a constant (1 + Count(...): Rattle, Tear Asunder): the count and its factor. Or a sum of
+    /// such questions, each a count or whether one has any entry (Any(...) taken as 1 or 0: MelodyCmd.MelodiesThisTurn's PlayedWahThisTurn ? 1 : 0 for
+    /// each melody, read through as Any(...) &gt; 0, decision #671), with a constant: the questions, each with whether it's asked with Any.
+    /// </summary>
+    private static (List<(QueryValue Code, bool Any)> Questions, decimal Factor)? Linear(ProgramValue value)
     {
-        QueryValue { Type: "Enumerable", Name: "Count" } count when ProgramReader.ReadsHistory(count) => (count, 1m),
-        ArithmeticValue { Op: "add", Left: ConstantValue, Right: var counted } => Linear(counted),
-        ArithmeticValue { Op: "add", Left: var counted, Right: ConstantValue } => Linear(counted),
-        _ => null,
-    };
+        var questions = new List<(QueryValue Code, bool Any)>();
+        return Terms(value, questions) && questions.Count > 0 ? (questions, 1m) : null;
+    }
+
+    /// <summary>A sum's terms: a count of the log, an Any of it compared above 0 (1 when it has any), or a constant; false for anything else.</summary>
+    private static bool Terms(ProgramValue value, List<(QueryValue Code, bool Any)> questions)
+    {
+        switch (value)
+        {
+            case ConstantValue:
+                return true;
+            // A sum kept in a local as it adds up (MelodiesThisTurn's num += ...).
+            case StoredValue stored:
+                return Terms(stored.Value, questions);
+            case QueryValue { Type: "Enumerable", Name: "Count" } count when ProgramReader.ReadsHistory(count):
+                questions.Add((count, false));
+                return true;
+            case CompareValue { Op: Comparison.Greater, Left: QueryValue { Type: "Enumerable", Name: "Any" } any, Right: ConstantValue { Value: 0 } } when ProgramReader.ReadsHistory(any):
+                questions.Add((any, true));
+                return true;
+            case ArithmeticValue { Op: "add", Left: var left, Right: var right }:
+                return Terms(left, questions) && Terms(right, questions);
+            default:
+                return false;
+        }
+    }
 
     /// <summary>A player's counts of the questions, from the game's log now: this turn's into <paramref name="turn"/>, the fight's returned.</summary>
     internal static NamedCounts Seed(IReadOnlyList<HistoryQuery> queries, Player player, ICombatState combat, ref NamedCounts turn)
