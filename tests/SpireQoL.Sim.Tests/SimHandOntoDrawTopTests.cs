@@ -55,7 +55,9 @@ public class SimHandOntoDrawTopTests
         var outcome = SimEngine.Run(state, PutBackThenDraw(drawsAfter: 0, hand: new[] { new SimDrawGroup(Burn, Count: 1), new SimDrawGroup(Plain, Count: 1) }));
         Assert.Equal(new[] { "burn", "plain" }, outcome.Branches.Select(branch => Assert.Single(branch.You.Draw!.Top).Key).Order());
         Assert.All(outcome.Branches, branch => Assert.Equal(3, branch.You.Draw!.Count));
-        Assert.All(outcome.Branches, branch => Assert.Equal(1, branch.You.HandCount));
+        // The card left in your hand: the plain card stays, the Burn goes to the play pile as it acts at the turn's end.
+        Assert.Equal(new[] { (Top: "burn", Hand: 1), (Top: "plain", Hand: 0) },
+            outcome.Branches.Select(branch => (Top: branch.You.Draw!.Top[0].Key, Hand: branch.You.HandCount)).Order());
     }
 
     [Fact]

@@ -2540,7 +2540,8 @@ public static partial class SimEngine
     /// <summary>
     /// A player's Ethereal cards exhaust as their turn ends (CombatManager.DoTurnEnd: each Ethereal card left in hand, CardCmd.Exhaust, causedByEthereal),
     /// each event about its card (decision #445): Ethereal, of its type where the hand's types are kept (SimPlayer.FadingTypes, every one of them exhausting),
-    /// of no known type otherwise (a listener testing it is unknown). Its class isn't known (SimCard.Picked). DoTurnEnd lists the cards that act in hand and the
+    /// of no known type otherwise (a listener testing it is unknown). Its class isn't known (SimCard.Picked). Each leaves the hand as it exhausts (decision
+    /// #704: LeavesHand). DoTurnEnd lists the cards that act in hand and the
     /// Ethereal ones before either goes (decision #508): an Ethereal card that acts in hand isn't among these, it exhausts once it has acted (CardsActInHand).
     /// </summary>
     private static IEnumerable<SimState> EtherealExhausts(SimState state, int player)
@@ -2573,7 +2574,7 @@ public static partial class SimEngine
             // CardCmd.Exhaust returns at its start once the fight is ending (IsOverOrEnding): an exhaust that won it leaves the rest in hand.
             states = Then(states, branch => FightOver(branch)
                 ? new[] { branch }
-                : ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: card, causedByEthereal: true));
+                : ProcCardEvent(LeavesHand(branch, player), CardEvent.Exhausted, count: 1, player, indirect: false, card: card, causedByEthereal: true));
         }
         return states;
     }

@@ -121,7 +121,8 @@ public class SimListenerOrderTests
     public void RegretCountsTheHandAsTheTurnEnds()
     {
         // Regret.BeforeSideTurnEnd counts the hand (3: itself, an Ethereal card, another). The Ethereal card exhausts after that
-        // (DoTurnEnd) and Dark Embrace draws on it; Regret's OnTurnEndInHand deals the count it took: 3, not the 4 the hand holds then.
+        // (DoTurnEnd), Regret goes to the play pile as it acts (DoTurnEndCards: AddTurnEndCardToPlayPileWithDelay) and Dark Embrace draws on the exhaust
+        // at AfterSideTurnEnd; Regret's OnTurnEndInHand deals the count it took: 3, not the 1 the hand holds as it acts.
         var state = Board();
         state.You.HandCount = 3;
         state.You.Fading = 1;
@@ -130,7 +131,7 @@ public class SimListenerOrderTests
         state.You.TurnEndCards.Add(new TurnEndCard(CardId.Regret.Name, "Regret", Amount: 0));
         state.You.Cards = CardSet.Empty.With(CardId.Regret, amount: 1);
         var after = SimEngine.Run(state).Worst;
-        Assert.Equal(4, after.You.HandCount);
+        Assert.Equal(2, after.You.HandCount); // the other card and Dark Embrace's draw
         Assert.Equal(3, after.UnblockableTaken);
         Assert.Equal(3, after.Taken);
     }

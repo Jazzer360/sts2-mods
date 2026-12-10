@@ -98,7 +98,8 @@ public class ReplayedPickTests
         {
             Assert.True(DiscardedOf(branch, "burn") <= 1);
             Assert.Equal(2, DiscardedOf(branch, "plain") + DiscardedOf(branch, "burn"));
-            Assert.Equal(1 + 3 - 1 + 3 - 1, branch.You.HandCount);
+            // A Burn left in your hand goes to the play pile as it acts at your turn's end (decision #704).
+            Assert.Equal(1 + 3 - 1 + 3 - 1 - (DiscardedOf(branch, "burn") == 0 ? 1 : 0), branch.You.HandCount);
             Assert.Equal(DiscardedOf(branch, "burn") == 0 ? 1 : 0, branch.You.TurnEndCards.Count);
             // Two discards' block, less the Burn's 2 as your turn ends where it stayed in your hand.
             Assert.Equal(2 * 3 - (DiscardedOf(branch, "burn") == 0 ? 2 : 0), branch.You.Block);
@@ -122,7 +123,7 @@ public class ReplayedPickTests
         {
             Assert.True(DiscardedOf(branch, "burn") <= 1);
             Assert.Equal(4, DiscardedOf(branch, "plain") + DiscardedOf(branch, "burn"));
-            Assert.Equal(2, branch.You.HandCount);
+            Assert.Equal(DiscardedOf(branch, "burn") == 0 ? 1 : 2, branch.You.HandCount); // a Burn left acts and leaves (decision #704)
             Assert.Equal(4 * 3 - (DiscardedOf(branch, "burn") == 0 ? 2 : 0), branch.You.Block);
         });
     }

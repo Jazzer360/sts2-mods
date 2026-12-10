@@ -40,6 +40,25 @@ public class EndOfTurnModelTests
     }
 
     [Fact]
+    public void TheHandShrinksAsItsCardsLeaveItAtTheTurnsEnd()
+    {
+        // CombatManager.DoTurnEnd exhausts each Ethereal card (CardCmd.Exhaust takes it out of the hand), and DoTurnEndCards moves each card acting in hand
+        // to the play pile before it acts (AddTurnEndCardToPlayPileWithDelay, awaited by ResolveTurnEndCardEffects). A full hand of ten with an Ethereal card
+        // and a Burn has room for Dark Embrace's draw at AfterSideTurnEnd: the draw the full hand used to stop.
+        var state = new SimState { Enemies = { Attacker(id: 0, hp: 50) } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 80;
+        state.You.HandCount = 10;
+        state.You.Fading = 1;
+        state.You.TurnEndCards.Add(new TurnEndCard("Burn", "Burn", Amount: 2));
+        state.You.Powers = state.You.Powers.With(PowerId.DarkEmbrace, amount: 1);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 5) } };
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Equal(1, branch.You.Drawn);
+        Assert.Equal(48, branch.You.Hp);
+    }
+
+    [Fact]
     public void FiddleStopsDarkEmbracesDrawsAsTheTurnEnds()
     {
         // DarkEmbracePower.AfterSideTurnEnd draws for the Ethereal cards exhausted as the turn ends; CardPileCmd.Draw asks Hook.ShouldDraw first.

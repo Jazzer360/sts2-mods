@@ -134,7 +134,7 @@ public class SimMadeInHandTests
         state.You.Relics = state.You.Relics.With(RelicId.MusicBox, amount: 0, data: 1);
         var after = After(state, Played("StrikeSilent", SimCardType.Attack));
         Assert.True(after.Fired.Has("MusicBox"));
-        Assert.Equal(5, after.You.HandCount);
+        Assert.Equal(4, after.You.HandCount); // the copy exhausted as the turn ended
         Assert.Equal(1, after.You.Fading);
     }
 

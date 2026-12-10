@@ -157,7 +157,8 @@ public class SimAutoPlayFromDrawTests
         state.You.Powers = state.You.Powers.With(PowerId.Rebound, amount: 1);
         var branch = Assert.Single(SimEngine.Run(state, HandDefend(new SimDrawCard("defend") { Fading = true })).Branches);
         Assert.True(branch.Fired.Has("UnceasingTop"));
-        Assert.Equal(1, branch.You.HandCount);
+        Assert.Equal(1, branch.You.Drawn);
+        Assert.Equal(0, branch.You.HandCount); // drawn, then exhausted as the turn ends
         Assert.Equal(0, branch.You.Draw!.Count);
         Assert.Equal(1, branch.You.Fading); // drawn as itself: Ethereal in your hand
         Assert.Null(branch.Unmodelled);
@@ -179,7 +180,8 @@ public class SimAutoPlayFromDrawTests
         state.You.Relics = state.You.Relics.With(RelicId.UnceasingTop, amount: 0, data: 1);
         var branch = Assert.Single(SimEngine.Run(state, HandDefend(new SimDrawCard("defend") { Fading = true })).Branches);
         Assert.True(branch.Fired.Has("UnceasingTop"));
-        Assert.Equal(1, branch.You.HandCount);
+        Assert.Equal(1, branch.You.Drawn);
+        Assert.Equal(0, branch.You.HandCount); // drawn, then exhausted as the turn ends
         Assert.Equal(0, branch.You.Draw!.Count);
         Assert.Equal(0, branch.You.Draw.DiscardCount);
         Assert.Equal(1, branch.You.Fading); // drawn as itself: Ethereal in your hand

@@ -16,8 +16,10 @@ public static partial class SimEngine
     /// A player's cards in hand act, in hand order (DoTurnEndCards: OnTurnEndInHand), the ones in hand as they start: a card a reaction to one of them draws
     /// doesn't act. DoTurnEnd lists them, and the Ethereal cards that don't act, before the Ethereal ones exhaust (EtherealExhausts); the simulator takes them
     /// after, the same list, since nothing an Ethereal card's exhaust sets off puts a card that acts in hand into it (Dark Embrace and Joss Paper keep their
-    /// draws for AfterSideTurnEnd, Burning Sticks copies a Skill: decision #508). Each runs its OnTurnEndInHand read from its code, for its copy there
-    /// (decision #503); one that's Ethereal then exhausts at once (ResolveTurnEndCardEffects: CardCmd.Exhaust, causedByEthereal, before the next one acts:
+    /// draws for AfterSideTurnEnd, Burning Sticks copies a Skill: decision #508). Each goes to the play pile, leaving the hand (decision #704: the game moves
+    /// each with a growing delay, so a later card may leave before an earlier one has acted: a draw while one acts, Centennial Puzzle's on a Burn's damage,
+    /// finds the later ones still in hand here, where the game's timing decides; TRACKER), then runs its
+    /// OnTurnEndInHand read from its code, for its copy there (decision #503); one that's Ethereal then exhausts at once (ResolveTurnEndCardEffects: CardCmd.Exhaust, causedByEthereal, before the next one acts:
     /// decision #508), its card the event's, Ethereal. One that isn't goes to the discard pile, which nothing the simulator follows hears. They act whether or
     /// not the Ethereal exhausts before them won the fight: DoTurnEndCards asks nothing of the fight's end (both branches, decision #509), and a damage goes
     /// on then (decision #469); only an exhaust returns (CardCmd.Exhaust's IsOverOrEnding).
@@ -32,7 +34,7 @@ public static partial class SimEngine
             if (SimModels.Get(cards[i].Card) is not ReadModel { ActsInHand: true } read) continue;
             var at = i;
             var card = cards[i];
-            states = Then(states, branch => read.RunInHand(branch, player, at));
+            states = Then(states, branch => read.RunInHand(LeavesHand(branch, player), player, at));
             if (!card.Ethereal && card.EtherealByPasses == null) continue;
             var exhausted = (card.Source ?? new SimCard(card.Card, SimCardType.None)) with { Ethereal = true };
             // Its exhaust returns at its start once the fight is ending (CardCmd.Exhaust: IsOverOrEnding), as the next card still acts (decision #509).
@@ -41,6 +43,19 @@ public static partial class SimEngine
                 : new[] { branch });
         }
         return states;
+    }
+
+    /// <summary>
+    /// A card leaves <paramref name="player"/>'s hand as their turn ends (decision #704): an Ethereal card as it exhausts (CardCmd.Exhaust moves it to the
+    /// exhaust pile first), a card acting in hand as it goes to the play pile before it acts (DoTurnEndCards: AddTurnEndCardToPlayPileWithDelay, which
+    /// ResolveTurnEndCardEffects awaits). What reads the hand after (a draw's room at AfterSideTurnEnd) finds it smaller; a count taken before (Regret's at
+    /// its BeforeSideTurnEnd, a field of its copy: decision #503) keeps what it took. The state given, changed.
+    /// </summary>
+    internal static SimState LeavesHand(SimState state, int player)
+    {
+        if (state.Player(player) is not { HandCount: > 0 }) return state;
+        state.MutablePlayer(player).HandCount--;
+        return state;
     }
 
     /// <summary>
