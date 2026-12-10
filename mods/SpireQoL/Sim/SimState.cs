@@ -1065,6 +1065,12 @@ public sealed class SimPlayer
     /// Soot), by the card's class name, as the adapter reads them for this board: SimEngine.IntoDrawPile. Null: none.
     /// </summary>
     public IReadOnlyDictionary<string, SimDrawCard>? MadeCards;
+    /// <summary>
+    /// The affliction every card of theirs made into the fight takes as it enters, whatever card it is (decision #740: Hex's Hexed, a listener's
+    /// AfterCardEnteredCombat whose tests hold for any card of theirs with none, its affliction one that afflicts any card), as the adapter reads it for this
+    /// board: a made card with no profile read (MadeCards) has it (SimEngine.AddToHand). None: none, or one that depends on which card it is.
+    /// </summary>
+    public SimAffliction MadeAfflicted;
     /// <summary>The cards in their exhaust pile (Pact's End's test): read from the game, one more for each card exhausted (CardEvent.Exhausted).</summary>
     public int ExhaustPile;
     /// <summary>

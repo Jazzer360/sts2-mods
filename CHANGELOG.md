@@ -42,6 +42,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Eidolon and Knife Trap played after Burning Pact, True Grit, Fiend Fire, Cleanse or Havoc exhausted a card in the same prediction (a replay, Stampede's pick at the end of your turn) play that card from your exhaust pile, where they showed `?`.
 - The Fool or Cho Chorus playing a Make It So, Right Hand Hand or Whistling Arrows from your hand: the card's own return to your hand later in the prediction is followed from where its play sent it, where it showed `?`.
 - A card made into your hand that gives energy as it's exhausted (Drum of Battle) gives it when your hand is exhausted later in the prediction.
+- With Hex on you, a card made during the prediction (Blade Dance's Shivs, a random card a play makes) is Hexed as it enters the fight, as in the game: it's Ethereal, so it exhausts as your turn ends, with what that sets off (Feel No Pain's block, Dark Embrace's draws, Charon's Ashes' damage), where the prediction kept it in your hand. A Power made with Galvanic on, a Skill made with Vital Spark on, plays afflicted in the prediction the same way.
 
 #### Changed
 - The play check holds a play that auto-played cards at random (Havoc, The Devil, Uproar, Catastrophe, Beat Down, The Fool, a Sly card a discard took) to the cards the game played, each at the enemy it was aimed at, where it had skipped such plays: their tags, block, damage, lethal chance, Play Preview and the state after the play are checked. Nothing shown changes.

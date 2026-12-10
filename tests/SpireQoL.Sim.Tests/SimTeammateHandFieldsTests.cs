@@ -43,6 +43,7 @@ public class SimTeammateHandFieldsTests
     private static readonly HashSet<string> Known = new()
     {
         nameof(SimPlayer.Block),
+        nameof(SimPlayer.MadeAfflicted), // what a card made into the fight takes as it enters (decision #740): their powers' (Hex), on screen
         nameof(SimPlayer.Character),       // their character: on screen
         nameof(SimPlayer.Fields),          // what their powers and relics read from code keep (a count, a flag): theirs, not their hand's
         nameof(SimPlayer.Drawn),           // cards drawn: you watch them draw (the simulation's own count)
@@ -128,6 +129,7 @@ public class SimTeammateHandFieldsTests
         if (type == typeof(int) || type == typeof(int?)) field.SetValue(player, 7);
         else if (type == typeof(string)) field.SetValue(player, "X");
         else if (type == typeof(bool)) field.SetValue(player, true);
+        else if (type == typeof(SimAffliction)) field.SetValue(player, SimAffliction.Hexed);
         else if (type == typeof(List<(string, int)>)) field.SetValue(player, new List<(string, int)> { ("X", 3) });
         else if (type == typeof(List<TurnEndCard>)) field.SetValue(player, new List<TurnEndCard> { new("Burn", "Burn", Amount: 2) });
         else if (type == typeof(List<ExhaustingCard>)) field.SetValue(player, new List<ExhaustingCard> { new(HandCard: 7, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount) });

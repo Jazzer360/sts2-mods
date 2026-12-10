@@ -2267,7 +2267,7 @@ public static partial class SimEngine
             if (RoomFor(state, simPlayer, wanted: 1) > 0)
             {
                 AddToHand(state, handOf, count: 1, takenBy: made ? cardEventAction.TakenBy : null, known: made && cardEventAction.TakenBy != null, made: made ? cardEventAction.MadeCard : null,
-                    mayBeSkipped: cardEventAction.YouMaySkip);
+                    mayBeSkipped: cardEventAction.YouMaySkip, entersTheFight: cardEvent == CardEvent.Generated);
                 if (!made || !cardEventAction.YouMaySkip) return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, pool: cardEventAction.Pool);
                 return MadeYouMaySkip(state, handOf, cardEventAction, player);
             }

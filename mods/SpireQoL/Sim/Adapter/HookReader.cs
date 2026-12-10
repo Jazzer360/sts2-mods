@@ -58,7 +58,7 @@ public sealed record ModelReading(ModelSpec Spec, IReadOnlyList<HookReading> Hoo
 /// (base.Amount, DynamicVars, constants, arithmetic) as expressions, and a Modify hook's returns as the value of the first way that holds.
 /// Works on any branch's types (the loaded game's, or an assembly file's in the tests): types and members are matched by name.
 /// </summary>
-public static class HookReader
+public static partial class HookReader
 {
     private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
@@ -1739,10 +1739,11 @@ public static class HookReader
                         ? (null, null, "PowerCmd.Apply never calls it: the power's ShouldScaleInMultiplayer is false")
                         : (null, null, "PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234)");
                 // A card entering the fight afflicted (Galvanic's Galvanized, Vital Spark's Tainted on a Power or Skill made or added): every command an
-                // affliction on the entering card. An affliction is a fact of its card the adapter reads; no simulated play plays a card that
-                // entered the fight during the simulation. Any other change to the entering card (a keyword: Ghost Seed) stays a gap.
+                // affliction on the entering card. An affliction is a fact of its card the adapter reads, and a card made during the simulation has its
+                // profile built as it enters the fight (decision #739: EnteringAfflictionOf, SimAdapter.AsItEntersTheFight). Any other change to the
+                // entering card (a keyword: Ghost Seed) stays a gap.
                 if (hook.Name == "AfterCardEnteredCombat" && AfflictsTheEnteringCardOnly(hook))
-                    return (null, null, "it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and no simulated play plays a card that entered the fight during the simulation");
+                    return (null, null, "it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and a card made in a simulation is profiled as it enters the fight, its tests read from this hook (decision #739: SimAdapter.AsItEntersTheFight)");
                 // One that gives the entering card Retain and nothing else (main's Phantom Blades, decision #492): only the hand's flush reads it, as the range of
                 // the cards that may keep Retain (decision #709: a card joining its owner's hand may while it's on, ModelSpec.GivesRetain).
                 if (hook.Name == "AfterCardEnteredCombat" && RetainsTheEnteringCardOnly(hook))

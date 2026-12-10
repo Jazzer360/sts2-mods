@@ -1077,13 +1077,21 @@ public static partial class SimAdapter
             // Cards something on this board makes into a draw pile (its code's MakeIntoDrawStep: Personal Hive's Dazed, Biiig Hug's Soot): their
             // profiles, from the game's own card, for a draw later in the same simulation.
             var made = new Dictionary<string, SimDrawCard>();
+            // Each as it enters the fight (decision #739: a listener's AfterCardEnteredCombat afflicting it, Hex's Hexed), then as the board's monsters make
+            // it on its generation where its creator's make runs that (decision #402).
+            SimDrawCard Entered(CardModel card, bool generated = false)
+            {
+                var (entered, unread) = AsItEntersTheFight(card, me, combat);
+                var profile = Profile(generated ? AsGenerated(entered, combat, me) : entered);
+                return unread == null ? profile : profile with { Key = profile.Key + "|unread", Unread = unread };
+            }
             void Made(string cardClass)
             {
                 if (made.ContainsKey(cardClass)) return;
                 try
                 {
                     if (Procs.Programs.MadeCards.CanonicalOf(cardClass) is not { } card) return;
-                    made[cardClass] = Profile(card);
+                    made[cardClass] = Entered(card);
                     // It listens from your piles once made (none of it there yet).
                     if (SimReaders.CardListenerOf(card) is { } listener) player.Cards = player.Cards.Add(listener, delta: 0);
                 }
@@ -1098,7 +1106,7 @@ public static partial class SimAdapter
                     {
                         // As the board's monsters make it on its generation (decision #402: Aeonglass gives a Wither the upgrades it has given).
                         if (made.ContainsKey(cardClass) || Procs.Programs.MadeCards.CanonicalOf(cardClass) is not { } canonical) continue;
-                        try { made[cardClass] = Profile(AsGenerated(canonical, combat, me)); }
+                        try { made[cardClass] = Entered(canonical, generated: true); }
                         catch { Made(cardClass); }
                     }
             }
@@ -1112,7 +1120,7 @@ public static partial class SimAdapter
                 foreach (var cardClass in MadeClassesOf(maker))
                 {
                     if (made.ContainsKey(cardClass) || ModelDb.AllCards.FirstOrDefault(canonical => canonical.GetType().Name == cardClass) is not { } madeByPlay) continue;
-                    try { made[cardClass] = Profile(madeByPlay); }
+                    try { made[cardClass] = Entered(madeByPlay); }
                     catch { /* not built: it isn't followed into the pile */ }
                 }
             player.MadeCards = made.Count > 0 ? made : null;
@@ -1274,11 +1282,120 @@ public static partial class SimAdapter
         foreach (var enemy in combat.Enemies)
         {
             if (enemy.Monster is not { } monster || !GenerationTouchesOnlyTheCard(monster.GetType())) continue;
-            copy ??= canonical.ToMutable();
+            // A card already copied as it entered the fight (AsItEntersTheFight) is run on as it is.
+            copy ??= canonical.IsCanonical ? canonical.ToMutable() : canonical;
             if (!monster.AfterCardGeneratedForCombat(copy, me).IsCompleted) return canonical; // it waits on something: not run here
         }
         return copy ?? canonical;
     }
+
+    /// <summary>
+    /// A made card as it enters the fight (decision #739): CardPileCmd.Add of a card in no pile into a combat pile runs Hook.AfterCardEnteredCombat
+    /// before the make's AfterCardGeneratedForCombat, and a listener whose hook only afflicts the entering card (HookReader.EnteringAfflictionOf:
+    /// Hex's Hexed, Galvanic's Galvanized, Vital Spark's Tainted) afflicts it where its tests of the card hold. Each such listener of the board, in the
+    /// game's order, is asked of a copy of the card owned by <paramref name="me"/> and read as in the fight (CardUpgradePreviewType.Combat, the game's
+    /// own way of reading a card in no pile with the fight's keyword passes): its tests read from its code, then CardCmd.Afflict's own (Hook.ShouldAfflict,
+    /// the affliction's CanAfflict), and the copy afflicted (AfflictInternal at the affliction's own amount, so the player's card values aren't
+    /// recalculated). The card's profile is then the copy's: Hex's keyword pass makes it Ethereal (Fading, KeywordFading), a Stampede pick of it plays
+    /// it afflicted. The card itself where no listener afflicts it, so a board with none reads as before. <c>Unread</c>: a listener whose tests hold as
+    /// far as they're read but asks something more (Smoggy's question to the fight's log), so what the card is isn't known.
+    /// </summary>
+    internal static (CardModel Card, string? Unread) AsItEntersTheFight(CardModel made, Player me, ICombatState combat)
+    {
+        CardModel? copy = null;
+        string? unread = null;
+        foreach (var listener in combat.IterateHookListeners())
+        {
+            if (HookReader.EnteringAfflictionOf(listener.GetType()) is not { } entering) continue;
+            if (copy == null)
+            {
+                copy = made.IsCanonical ? made.ToMutable() : (CardModel)made.MutableClone();
+                copy.Owner = me;
+                copy.UpgradePreviewType = CardUpgradePreviewType.Combat;
+            }
+            var holds = true;
+            foreach (var test in entering.Tests)
+            {
+                bool? passes = test.Kind switch
+                {
+                    EnteringTestKind.NoAffliction => copy.Affliction == null,
+                    EnteringTestKind.CardType => copy.Type.ToString() == test.CardType,
+                    EnteringTestKind.OwnersCard => ListenersPlayer(listener) is { Known: true } owner ? owner.Player == me : null,
+                    _ => null,
+                };
+                if (passes == null) { unread ??= $"{listener.GetType().Name}'s AfterCardEnteredCombat asks a card made into the fight about its owner, which isn't read"; holds = false; break; }
+                if (passes != test.Holds) { holds = false; break; }
+            }
+            if (!holds) continue;
+            if (entering.UnreadTests.Count > 0 || entering.Affliction.Length == 0)
+            {
+                unread ??= $"whether {listener.GetType().Name} afflicts a card made into the fight isn't read ({string.Join(", ", entering.UnreadTests)})";
+                continue;
+            }
+            if (ModelDb.All.OfType<AfflictionModel>().FirstOrDefault(affliction => affliction.GetType().Name == entering.Affliction) is not { } canonical)
+            {
+                unread ??= $"{entering.Affliction}, which {listener.GetType().Name} afflicts a card made into the fight with, isn't found";
+                continue;
+            }
+            // CardCmd.Afflict: a card already afflicted with a stackable one of its class only gains its amount, which nothing the simulation follows reads.
+            var affliction = canonical.ToMutable();
+            if (copy.Affliction != null || !Hook.ShouldAfflict(combat, copy, affliction) || !affliction.CanAfflict(copy)) continue;
+            copy.AfflictInternal(affliction, affliction.Amount);
+        }
+        return (copy?.Affliction != null ? copy : made, unread);
+    }
+
+    /// <summary>
+    /// The affliction every card of <paramref name="me"/>'s made into the fight takes as it enters, whatever card it is (decision #740: SimPlayer.MadeAfflicted,
+    /// for a made card whose profile isn't read): the first listener of the board, in the game's order, whose AfterCardEnteredCombat afflicts the entering card
+    /// with tests that hold for any card of mine with none (its owner's, none yet: Hex's), its affliction one that limits no card (no CanAfflict,
+    /// CanAfflictCardType or CanAfflictUnplayableCards of its own). None where none does, or where which card it is decides it (a type test, a test not read,
+    /// an affliction that limits its cards), as before.
+    /// </summary>
+    internal static SimAffliction MadeAfflictionOf(Player me, ICombatState combat)
+    {
+        try
+        {
+            foreach (var listener in combat.IterateHookListeners())
+            {
+                if (HookReader.EnteringAfflictionOf(listener.GetType()) is not { } entering) continue;
+                if (entering.UnreadTests.Count > 0 || entering.Affliction.Length == 0) return SimAffliction.None;
+                var afflictsMine = true;
+                foreach (var test in entering.Tests)
+                    switch (test.Kind)
+                    {
+                        case EnteringTestKind.OwnersCard when ListenersPlayer(listener) is { Known: true } owner:
+                            if ((owner.Player == me) != test.Holds) afflictsMine = false;
+                            break;
+                        // A made card has none as it enters, before this first listener that afflicts it.
+                        case EnteringTestKind.NoAffliction:
+                            if (!test.Holds) afflictsMine = false;
+                            break;
+                        default:
+                            return SimAffliction.None;
+                    }
+                if (!afflictsMine) continue;
+                const System.Reflection.BindingFlags declared = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+                if (ModelDb.All.OfType<AfflictionModel>().FirstOrDefault(affliction => affliction.GetType().Name == entering.Affliction)?.GetType() is not { } afflictionType
+                    || afflictionType.GetMethods(declared).Any(method => method.Name is "CanAfflict" or "CanAfflictCardType" or "get_CanAfflictUnplayableCards")
+                    || !Enum.TryParse<SimAffliction>(entering.Affliction, out var affliction) || affliction == SimAffliction.Other)
+                    return SimAffliction.None;
+                return affliction;
+            }
+        }
+        catch { /* not read: as before */ }
+        return SimAffliction.None;
+    }
+
+    /// <summary>
+    /// The player a listener's base.Owner.Player is: a power's creature's (none for an enemy's), a relic's own. Not known for any other listener.
+    /// </summary>
+    private static (bool Known, Player? Player) ListenersPlayer(AbstractModel listener) => listener switch
+    {
+        PowerModel power => (true, power.Owner?.Player),
+        RelicModel relic => (true, relic.Owner),
+        _ => (false, null),
+    };
 
     /// <summary>Read once a monster class, at load for every one (ReadFightCode, decision #635): the board read only looks the answer up.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> GenerationHooks = new();
@@ -1506,6 +1623,8 @@ public static partial class SimAdapter
         // asked again as the turn ends, so their Ethereal goes with Hex as its caster dies (HexPower.AfterDeath).
         var keywordFading = hand.Where(card => IsFading(card, combat) && EtherealOnlyFromKeywordPasses(card, combat)).Select(card => SimReaders.CostedFacts(card) with { Name = "" }).ToList();
         if (keywordFading.Count > 0) player.KeywordFading = keywordFading;
+        // What a card made into the fight takes as it enters whatever card it is (decision #740: Hex's Hexed), for a made card whose profile isn't read.
+        player.MadeAfflicted = MadeAfflictionOf(me, combat);
         // Cards that act in hand at the end of the turn (the simulator's list): their Damage or HpLoss as the card shows it.
         foreach (var card in hand)
             if (TurnEndOf(card) is { } turnEnd)

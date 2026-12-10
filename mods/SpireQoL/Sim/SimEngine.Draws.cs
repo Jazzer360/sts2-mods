@@ -390,8 +390,10 @@ public static partial class SimEngine
     /// <param name="mayBeSkipped">A card you pick from cards offered and may skip taking (decision #408): whether it joins is your later decision.</param>
     /// <param name="returned">The played card a power sends back (Feral), as it was in the hand an end-of-turn pick takes from (decision #606): it joins
     /// that hand again as itself, its id and its plays.</param>
+    /// <param name="entersTheFight">A card made into the fight (CardPileCmd.Add of a card in no pile: Hook.AfterCardEnteredCombat runs), not one moved
+    /// from a pile: with no profile read, it takes the affliction every card made takes (decision #740: SimPlayer.MadeAfflicted).</param>
     internal static void AddToHand(SimState state, int player, int count, bool ethereal = false, IReadOnlyList<string>? takenBy = null, bool known = false, string? made = null,
-        bool mayBeSkipped = false, SimHandCard? returned = null)
+        bool mayBeSkipped = false, SimHandCard? returned = null, bool entersTheFight = false)
     {
         if (count <= 0 || state.Player(player) == null) return;
         var simPlayer = state.MutablePlayer(player);
@@ -407,6 +409,15 @@ public static partial class SimEngine
         {
             simPlayer.Fading += added;
             simPlayer.FadingJoins(profile?.Type ?? SimCardType.None, added);
+        }
+        // A made card with no profile read, afflicted as it enters the fight whatever card it is (decision #740: Hex's Hexed): Ethereal where a keyword pass
+        // makes a card of that affliction so now, held by those facts for the pass to be asked again as the turn ends, as a profiled one is (KeywordFading).
+        else if (added > 0 && profile == null && entersTheFight && simPlayer.MadeAfflicted != SimAffliction.None
+                 && new SimCard("", SimCardType.None) { Affliction = simPlayer.MadeAfflicted } is var afflicted && KeywordAdded(state, player, afflicted, SimKeyword.Ethereal))
+        {
+            simPlayer.Fading += added;
+            simPlayer.FadingJoins(SimCardType.None, added);
+            for (var i = 0; i < added; i++) simPlayer.KeywordFadingJoins(afflicted with { Ethereal = true });
         }
         // The ids in your hand of the cards that joined, where something follows them by id (their act when exhausted): one each, the picks' too (0: none yet).
         var firstTaken = 0;

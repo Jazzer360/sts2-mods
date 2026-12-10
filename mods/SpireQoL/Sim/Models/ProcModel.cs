@@ -77,7 +77,7 @@ public abstract class ProcModel : SimModel
     protected IEnumerable<SimState> MakeInHand(IEnumerable<SimState> states, SimCard? card, int count, int player, bool ethereal = false, int? creator = null) =>
         Cause(states.Select(branch =>
         {
-            SimEngine.AddToHand(branch, player, count, ethereal, made: card?.Name);
+            SimEngine.AddToHand(branch, player, count, ethereal, made: card?.Name, entersTheFight: true);
             if (creator is { } other && other != player && player == (branch.CurrentPlay?.Owner ?? Who.You))
                 for (var i = 0; i < count; i++) branch.LogFired(SimKeys.PlayEvent(CardEvent.Generated));
             return branch;

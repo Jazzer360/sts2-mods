@@ -3217,7 +3217,7 @@ public sealed class ReadModel : SimModel
                     for (var i = 0; i < made; i++)
                         states = SimEngine.Then(states, branch =>
                         {
-                            SimEngine.AddToHand(branch, owner, count: 1, ethereal: madeEthereal);
+                            SimEngine.AddToHand(branch, owner, count: 1, ethereal: madeEthereal, entersTheFight: true);
                             return SimEngine.ProcCardEvent(branch, CardEvent.Generated, count: 1, owner, onEach: tally, card: card, pool: owners);
                         });
                     return states;
@@ -3332,7 +3332,7 @@ public sealed class ReadModel : SimModel
                     for (var i = 0; i < made; i++)
                         states = SimEngine.Then(states, branch =>
                         {
-                            SimEngine.AddToHand(branch, player, count: 1, ethereal: false, made: name);
+                            SimEngine.AddToHand(branch, player, count: 1, ethereal: false, made: name, entersTheFight: true);
                             if (creator != player && player == (branch.CurrentPlay?.Owner ?? Who.You)) branch.LogFired(SimKeys.PlayEvent(CardEvent.Generated));
                             return SimEngine.ProcCardEvent(branch, CardEvent.Generated, count: 1, creator, onEach: tally, card: card);
                         });

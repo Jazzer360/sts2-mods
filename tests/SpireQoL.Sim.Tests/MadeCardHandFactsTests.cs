@@ -66,6 +66,34 @@ public class MadeCardHandFactsTests
     }
 
     [Fact]
+    public void ACardMadeWithNoProfileTakesTheAfflictionEveryMadeCardTakes()
+    {
+        // Hex on you (decision #740): every card of yours made into the fight enters Hexed whatever card it is (SimPlayer.MadeAfflicted), so one with no
+        // profile read is Ethereal through Hex's pass, held by those facts for the pass to be asked again as the turn ends. Before: it joined your hand as a
+        // card that stays there.
+        var state = Board(new SimDrawCard("other"));
+        SimHexTests.Hexed(state, caster: 1, cards: 0);
+        state.You.MadeAfflicted = SimAffliction.Hexed;
+        var unread = new CardEventAction(CardEvent.Generated, 2) { Indirect = true, JoinsHand = true, MadeCard = "NotRead" };
+        var branch = Assert.Single(ThePlay.Leaves(state, Plays(unread)));
+        Assert.Equal(2, branch.You.Fading);
+        Assert.Equal(2, branch.You.KeywordFading.Count);
+        Assert.All(branch.You.KeywordFading, facts => Assert.Equal(SimAffliction.Hexed, facts.Affliction));
+    }
+
+    [Fact]
+    public void ACardMadeWithNoProfileIsEtherealOnlyWhileAPassMakesItSo()
+    {
+        // The affliction read, but no Hex on you any more (its caster died earlier in the simulation): no pass makes the made card Ethereal, so it stays.
+        var state = Board(new SimDrawCard("other"));
+        state.You.MadeAfflicted = SimAffliction.Hexed;
+        var unread = new CardEventAction(CardEvent.Generated, 1) { Indirect = true, JoinsHand = true, MadeCard = "NotRead" };
+        var branch = Assert.Single(ThePlay.Leaves(state, Plays(unread)));
+        Assert.Equal(0, branch.You.Fading);
+        Assert.Empty(branch.You.KeywordFading);
+    }
+
+    [Fact]
     public void ACardMadeEtherealOnlyThroughAKeywordPassIsAskedItAgainAsTheTurnEnds()
     {
         // Hex's pass makes its owner's Hexed cards Ethereal (decision #481): the made card joins the cards the pass is asked of again as the turn ends.
