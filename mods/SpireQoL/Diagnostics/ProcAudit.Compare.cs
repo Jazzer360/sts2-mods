@@ -153,9 +153,15 @@ public sealed partial class ProcAudit
             }
             // A source that flashes as it stops a draw (No Draw's ShouldDraw: its tab since decision #710) has its tab where every outcome of some aim
             // stops one; fired with none, the play stopped one only in some outcomes at the target played at (SimEngine.DrawPrevented logs it there):
-            // a roll decided it (decision #95). Every outcome there stopping one with no tab is reported.
+            // a roll decided it (decision #95). Every outcome there stopping one with no tab is reported. Each flash is held to the outcome of the part of
+            // the play it came in (decision #721): a hand choice's pick to its own simulation, the card's play before it to the card's.
             if (SimModels.Get(otherModel.GetType().Name) is { Tab: not null } drawStopper && drawStopper.Overrides(nameof(SimModel.ShouldDraw))
-                && StoppedADrawByARoll(window.Prediction?.Logged(otherModel.GetType().Name, window.Target)))
+                && window.Prediction is { } stopPrediction
+                && StoppedADrawByARoll(
+                    window.Flashes.Where(flash => flash.Model.GetType() == otherModel.GetType()).Select(flash => flash.At).ToList(),
+                    stopPrediction.Before != null ? window.ChosenFrom : null,
+                    stopPrediction.OwnLogged(otherModel.GetType().Name, window.Target),
+                    stopPrediction.Before?.Logged(otherModel.GetType().Name, target: null)))
             {
                 modelLines.Add($"{otherModel.GetType().Name} stopped a draw in some outcomes of the play (a roll decided it: its tab needs every outcome)");
                 continue;

@@ -80,6 +80,8 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
     {
         /// <summary>The card a hand choice auto-played (Decisions, Decisions' pick): its plays are predicted, not random.</summary>
         public CardModel? Chosen;
+        /// <summary>The history index of the chosen card's first auto-play (null with no <see cref="Chosen"/>): the play's parts split there.</summary>
+        public int? ChosenFrom;
         /// <summary>The played card's upgrade level as the play began; -1 when not captured.</summary>
         public int UpgradeBefore = -1;
         public required CardModel Card;
@@ -204,6 +206,22 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
     /// stopped had a tab due; one none stopped is a draw the simulation missed.
     /// </summary>
     internal static bool StoppedADrawByARoll((int Least, int Most)? stoppedAtTarget) => stoppedAtTarget is { Least: 0, Most: > 0 };
+
+    /// <summary>
+    /// StoppedADrawByARoll held to each part of the play the source flashed in (decision #721): a play with a hand choice's pick auto-played after it
+    /// (Decisions, Decisions: CardPrediction.Then) is two predictions, the card's own before the pick (<paramref name="before"/>) and the pick's
+    /// (<paramref name="own"/>, worked out from the board the choice left). A flash once the pick's play began (<paramref name="flashesAt"/> past
+    /// <paramref name="pickFrom"/>, the history index of its first play) is held to the pick's outcome alone, one before it to the card's own, so a draw
+    /// a roll stopped in one part never excuses a stop the other part's simulation didn't have. With no pick, every flash is the play's own.
+    /// </summary>
+    internal static bool StoppedADrawByARoll(IReadOnlyCollection<int> flashesAt, int? pickFrom, (int Least, int Most)? own, (int Least, int Most)? before)
+    {
+        if (flashesAt.Count == 0) return false;
+        if (pickFrom is not { } from) return StoppedADrawByARoll(own);
+        var inThePick = flashesAt.Any(flashedAt => flashedAt > from);
+        var beforeThePick = flashesAt.Any(flashedAt => flashedAt <= from);
+        return (!inThePick || StoppedADrawByARoll(own)) && (!beforeThePick || StoppedADrawByARoll(before));
+    }
 
     /// <summary>
     /// Sources whose tabs come from the outcome simulator (missing while its run was pending): asked the first time a play is checked, never as

@@ -691,11 +691,13 @@ public sealed partial class ProcAudit
         // A hand choice's pick, auto-played: its tabs and prediction from the choice join the card's own.
         var autoPlays = indices.Select(index => hist[index]).OfType<CardPlayStartedEntry>().Where(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && cardPlayStartedEntry.CardPlay.Card.Owner == me).ToList();
         CardModel? chosen = null;
+        int? chosenFrom = null;
         var target = rec.Target;
         if (rec.Choice != null && autoPlays.Count > 0 && autoPlays.All(cardPlayStartedEntry => ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, autoPlays[0].CardPlay.Card))
             && rec.Choice.TryGetValue(autoPlays[0].CardPlay.Card, out var pick))
         {
             chosen = autoPlays[0].CardPlay.Card;
+            chosenFrom = indices.First(index => ReferenceEquals(hist[index], autoPlays[0]));
             predicted = predicted.Concat(pick.Tabs).ToList();
             prediction = prediction != null && pick.Prediction != null ? prediction.Then(pick.Prediction) : pick.Prediction ?? prediction;
             // Its simulated plays share one target; a single-target pick gets a random one each time.
@@ -714,7 +716,7 @@ public sealed partial class ProcAudit
         }
         var window = new Window
         {
-            Chosen = chosen,
+            Chosen = chosen, ChosenFrom = chosenFrom,
             Card = card, CardName = SafeTitle(card), Predicted = predicted, Prediction = prediction,
             Start = start, From = indices.Min(), To = indices.Max() + 1, Indices = indices,
             Flashes = rec.Flashes, Shuffles = rec.Shuffles,

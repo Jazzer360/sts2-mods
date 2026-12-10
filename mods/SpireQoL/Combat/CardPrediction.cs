@@ -162,6 +162,12 @@ public sealed class CardPrediction
         return Before.Logged(key, target: null) is { } earlier ? (earlier.Least + own.Item1, earlier.Most + own.Item2) : null;
     }
 
+    /// <summary>
+    /// Logged for this prediction's own outcomes alone, without the card's own play before it (Then): the pick's where it's one (decision #721).
+    /// </summary>
+    public (int Least, int Most)? OwnLogged(string key, Creature? target) =>
+        OutcomeAt(target) is { } outcome ? (outcome.PlayFiredEvery[key], outcome.PlayFiredAny[key]) : null;
+
     /// <summary>The amount a play-log entry gave over the play's outcomes at the target it was played at (Frost block, evoke damage), as Logged.</summary>
     public (int Least, int Most)? LoggedAmount(string key, Creature? target)
     {
