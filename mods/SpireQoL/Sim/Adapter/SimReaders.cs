@@ -122,8 +122,26 @@ public static class SimReaders
     {
         var set = CardSet.Empty;
         foreach (var card in player.PlayerCombatState?.AllCards ?? Enumerable.Empty<CardModel>())
+        {
             if (CardListenerOf(card) is { } listener) set = set.Add(listener, delta: 1);
+            // Its enchantment right after it (CombatState.IterateHookListeners: the card, its affliction, its enchantment), where it listens (decision #725).
+            if (EnchantmentListenerOf(card) is { } enchantment) set = set.Add(enchantment, delta: 1);
+        }
         return set;
+    }
+
+    /// <summary>
+    /// The name a card's enchantment listens by from its card's place (decision #725: Slither's AfterCardDrawn, ReadModel.ListensAsAnEnchantment), among its
+    /// owner's piles' listeners (SimPlayer.Cards); null for none. One whose class read whole at the reviewed builds and doesn't now, and overrides a hook the
+    /// engine runs an enchantment's program on as a listener (HookReader.EnchantmentListens), listens too: a simulation with it is unknown (SimModels.UnreadReason).
+    /// </summary>
+    public static CardId? EnchantmentListenerOf(CardModel card)
+    {
+        if (card.Enchantment is not { } enchantment) return null;
+        var name = enchantment.GetType().Name;
+        if (SimModels.Enchantment(name) is { ListensAsAnEnchantment: true }) return new CardId(name);
+        return SimModels.UnreadReason(name) != null && HookReader.EnchantmentListens.Any(hook =>
+            enchantment.GetType().GetMethod(hook, BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly) != null) ? new CardId(name) : null;
     }
 
     /// <summary>

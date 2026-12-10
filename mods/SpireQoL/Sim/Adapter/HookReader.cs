@@ -775,6 +775,13 @@ public static class HookReader
     /// </summary>
     private static readonly HashSet<string> EnchantmentRuns = new(StringComparer.Ordinal) { "OnPlay", "AfterCardPlayed" };
 
+    /// <summary>
+    /// The hooks the engine runs a read enchantment's program on as a listener (decision #725): at its card's place among its owner's piles' listeners
+    /// (CombatState.IterateHookListeners lists each card's enchantment right after the card), its `card == base.Card` the event's card enchanted by its class
+    /// (HookFact.EventIsThisCard: the drawn profile's SimDrawCard.Enchantment). A draw's (AfterCardDrawn: Slither's roll of its card's cost).
+    /// </summary>
+    internal static readonly IReadOnlySet<string> EnchantmentListens = new HashSet<string>(StringComparer.Ordinal) { "AfterCardDrawn" };
+
     /// <summary>An enchantment's hooks that act where the simulator never runs a read program, each with where it acts instead.</summary>
     private static readonly IReadOnlyDictionary<string, string> EnchantmentNotRun = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -823,7 +830,7 @@ public static class HookReader
                 readings.Add(new HookReading(hook.Name, null));
                 continue;
             }
-            if (!EnchantmentRuns.Contains(hook.Name))
+            if (!EnchantmentRuns.Contains(hook.Name) && !EnchantmentListens.Contains(hook.Name))
             {
                 readings.Add(new HookReading(hook.Name, $"gap: the engine runs no read EnchantmentModel's {hook.Name}") { Capability = ReaderCapability.EffectNotRun });
                 continue;
@@ -2089,7 +2096,9 @@ public static class HookReader
             List<CodeOp> ops;
             try { program = ProgramReader.Read(_type, _read, hook.Name); ops = _read(ProgramReader.BodyOf(hook)); }
             catch (InvalidOperationException) { return false; }
-            if (program.Unknowns.Any() || program.All().Any(step => step is not (LoopStep or FlashCall))) return false;
+            // A card cost's own method is a card action step since enchantments read card actions (decision #725: Slither's SetThisCombat): SlumberingEssence's
+            // AddUntilPlayed(-1), held to the cost's methods below.
+            if (program.Unknowns.Any() || program.All().Any(step => step is not (LoopStep or FlashCall or CardActionStep { Action.DeclaringType: "CardEnergyCost" }))) return false;
             var costs = 0;
             foreach (var instruction in ops)
             {
@@ -3093,8 +3102,11 @@ public static class HookReader
                 // card.EnergyCost.SetThisCombat(NextEnergyCost()), Rng.CombatEnergyCosts.NextInt(4), its test-only override never set in a fight: SimAdapter.CostsRolledBy,
                 // as Snecko Oil's, decision #533). Its test of the card's canonical cost (below 0: no roll) is the step's own (Test: SimEngine.RollDrawnCost
                 // keeps an X cost or one below 0), as a cost change's own test of the card's cost is.
+                // An enchantment's roll of its own card's cost (Slither's base.Card.EnergyCost.SetThisCombat(NextEnergyCost()), decision #725) is the drawn card's
+                // where its code first returns for any card but its own (card != base.Card: HookFact.EventIsThisCard).
                 case CardActionStep { Action.Name: "SetThisCombat", Values: [var rolled, ..] } roll when IsDrawHook(_hook) && NotReduceOnly(roll.Values)
-                    && Unstored(roll.Card) is QueryValue { Name: "EnergyCost", Of: { } rolledOn } && IsEventCard(Unstored(rolledOn))
+                    && Unstored(roll.Card) is QueryValue { Name: "EnergyCost", Of: { } rolledOn }
+                    && (IsEventCard(Unstored(rolledOn)) || _kind == ModelKind.Enchantment && IsModelCard(rolledOn) && HoldsForItsOwnCard(step.Condition))
                     && Unstored(rolled) is QueryValue { Of: NamedValue { Name: "this" }, Arguments.Count: 0 } own && CostsRolledBy(own.Name) is { } choices:
                 {
                     _drawnCostTestHolds = true;
@@ -4787,6 +4799,12 @@ public static class HookReader
                 case CompareValue { Op: Comparison.Less or Comparison.GreaterOrEqual, Left: QueryValue { Name: "Canonical", Of: { } canonicalOf }, Right: ConstantValue { Value: 0 } } canonical
                     when _drawnCostTestHolds && Unstored(canonicalOf) is QueryValue { Name: "EnergyCost", Of: { } costOf } && IsEventCard(Unstored(costOf)):
                     return new HookConstant(canonical.Op == Comparison.Less ? 0m : 1m);
+                // The drawn card's pile tested against the hand before its roll (Slither's base.Card.Pile.Type != PileType.Hand, decision #725): the roll's own
+                // (SimEngine.RollDrawnCost rolls no card that left its owner's hand in the draw's early pass).
+                case CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue pile } inHand
+                    when _drawnCostTestHolds && Unstored(inHand.Left) is QueryValue { Name: "Type", Of: { } pileOf } && Unstored(pileOf) is QueryValue { Name: "Pile", Of: { } pileCard }
+                         && (IsEventCard(Unstored(pileCard)) || _kind == ModelKind.Enchantment && IsModelCard(pileCard)) && EnumName(_game, "PileType", pile.Value) == "Hand":
+                    return new HookConstant(inHand.Op == Comparison.Equal ? 1m : 0m);
                 // A monster's next move compared with a move a property of its own holds (Queen's base.NextMove == BurnBrightForMeState: decision #427).
                 case CompareValue { Op: Comparison.Equal or Comparison.NotEqual } sameMove when _kind == ModelKind.Monster && NextMoveProperty(sameMove.Left, sameMove.Right) is { } moveProperty:
                 {
@@ -5561,6 +5579,14 @@ public static class HookReader
             {
                 HookValue isThisCard = new HookFactValue(HookFact.EventIsThisCard);
                 return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
+            }
+            // An enchantment's card-event hook (decision #725): the event's card is the enchantment's own (Slither's AfterCardDrawn: card != base.Card), one
+            // enchanted by its class in its owner's piles, as a card's own hook asks of its class.
+            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Enchantment && IsDrawHook(_hook)
+                && (IsEventCard(Unstored(compare.Left)) && IsModelCard(compare.Right) || IsEventCard(Unstored(compare.Right)) && IsModelCard(compare.Left)))
+            {
+                HookValue isItsCard = new HookFactValue(HookFact.EventIsThisCard);
+                return compare.Op == Comparison.Equal ? isItsCard : Not(isItsCard);
             }
             // A card's own damage or block pass (decision #537): the card the damage or block comes from is this card (Wah Hammer's cardSource == this), one of its
             // class played by its owner.
@@ -7424,6 +7450,15 @@ public static class HookReader
 
         /// <summary>An enchantment's own card (base.Card).</summary>
         private static bool IsModelCard(ProgramValue value) => Unstored(value) is QueryValue { Name: "Card", Of: NamedValue { Name: "this" }, Type: "EnchantmentModel" or "AfflictionModel" };
+
+        /// <summary>
+        /// A step of an enchantment's card-event hook runs only for its own card (decision #725): its condition holds that the event's card is base.Card (Slither's
+        /// early return on card != base.Card), so base.Card there is the event's card.
+        /// </summary>
+        private bool HoldsForItsOwnCard(ProgramCondition? condition) =>
+            condition is { IsNever: false } && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
+                && (compare.Op == Comparison.Equal) == literal.Holds
+                && (IsEventCard(Unstored(compare.Left)) && IsModelCard(compare.Right) || IsEventCard(Unstored(compare.Right)) && IsModelCard(compare.Left))));
 
         /// <summary>Whom an enchantment's own card is aimed at (base.Card.TargetType).</summary>
         private static bool IsModelCardTargets(ProgramValue value) => Unstored(value) is QueryValue { Name: "TargetType", Of: { } card } && IsModelCard(card);

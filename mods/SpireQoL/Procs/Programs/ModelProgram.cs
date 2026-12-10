@@ -1399,7 +1399,8 @@ public static class ProgramReader
                     continue;
                 }
                 // A card's own action a power's or relic's code calls (SetToFreeThisTurn on a card in the hand): a step, with the card it's on.
-                if (IsPowerOrRelic && IsCardAction(member))
+                // An enchantment's too (decision #725: Slither's base.Card.EnergyCost.SetThisCombat), its hooks read as a power's are.
+                if ((IsPowerOrRelic || IsEnchantment) && IsCardAction(member))
                 {
                     into.Add(new CardActionStep(instruction.Offset, member, flow.ReceiverValue(i, member.ParameterCount)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
                     continue;
@@ -2044,6 +2045,17 @@ public static class ProgramReader
             {
                 for (var type = _card.BaseType; type != null; type = type.BaseType)
                     if (type.Name is "PowerModel" or "RelicModel") return true;
+                return false;
+            }
+        }
+
+        /// <summary>The model read is an enchantment (its hooks read as a power's are: decision #217).</summary>
+        private bool IsEnchantment
+        {
+            get
+            {
+                for (var type = _card.BaseType; type != null; type = type.BaseType)
+                    if (type.Name == "EnchantmentModel") return true;
                 return false;
             }
         }

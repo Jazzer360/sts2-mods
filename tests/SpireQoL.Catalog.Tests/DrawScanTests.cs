@@ -24,7 +24,8 @@ public class DrawScanTests
     }
 
     /// <summary>A class read from its code (decision #195): its reading says what it asks of the drawn card (SimAdapter.DrawnCardNotKept).</summary>
-    private static ReadModel? Read(string name) => SimModels.Get(name) as ReadModel;
+    // A power's, relic's or card's read model, or an enchantment's that listens from its card's place (decision #725: Slither's).
+    private static ReadModel? Read(string name) => SimModels.CardListener(name) as ReadModel;
 
     [Fact]
     public void EveryDrawReactionIsReviewed()
@@ -90,21 +91,18 @@ public class DrawScanTests
     }
 
     /// <summary>
-    /// A draw reaction that sets the drawn card's cost at random (decision #525: Confused's, Slither's) is one the simulator branches on
-    /// (SimAdapter.RandomDrawnCosts), with the number of costs it rolls (SimEngine.DrawnCostChoices: NextInt(4), 0 to 3). A new one, or a change to
-    /// how many costs they roll, fails here.
+    /// A draw reaction that sets the drawn card's cost at random (decision #525: Confused's, Slither's) is read from its code, rolling through its own step
+    /// (RollDrawnCostStep: decisions #719, #725) the number of costs its code rolls (NextInt(4), 0 to 3). A new one the reader stops in, or a change to how
+    /// many costs they roll, fails here.
     /// </summary>
     [Fact]
     public void EveryDrawReactionThatRollsACostIsBranchedOn()
     {
         var rolling = DrawReactors().Select(name => typeof(AbstractModel).Assembly.GetTypes().First(type => type.Name == name && typeof(AbstractModel).IsAssignableFrom(type)))
             .Where(type => CostsRolled(type) != null).ToDictionary(type => type.Name, type => CostsRolled(type)!.Value);
-        // One read from its code rolls through its own step (decision #719: Confused's RollDrawnCostStep), with the costs its code rolls.
-        var read = rolling.Where(entry => Read(entry.Key) != null).ToList();
-        Assert.All(read, entry => Assert.Contains(Read(entry.Key)!.Spec.Steps(), step => step is RollDrawnCostStep roll && roll.Choices == entry.Value));
-        Assert.Contains(PowerId.Confused.Name, read.Select(entry => entry.Key));
-        Assert.Equal(SimAdapter.RandomDrawnCosts.Keys.Order(), rolling.Keys.Where(name => Read(name) == null).Order());
-        Assert.All(rolling, entry => Assert.Equal(SimEngine.DrawnCostChoices, entry.Value));
+        Assert.Equal(new[] { PowerId.Confused.Name, nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither) }.Order(), rolling.Keys.Order());
+        Assert.All(rolling, entry => Assert.Contains(Read(entry.Key)?.Spec.Steps() ?? Array.Empty<HookStep>(), step => step is RollDrawnCostStep roll && roll.Choices == entry.Value));
+        Assert.All(rolling, entry => Assert.Equal(4, entry.Value));
     }
 
     /// <summary>

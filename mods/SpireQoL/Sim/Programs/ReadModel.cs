@@ -408,7 +408,21 @@ public sealed class ReadModel : SimModel
     /// A card's own hooks read from its code (decision #500): a listener from its owner's piles. One that overrides no hook (Bad Luck: only its OnTurnEndInHand,
     /// decision #505) hears nothing, so it isn't one.
     /// </summary>
-    public override bool ListensAsACard => Spec.Kind == ModelKind.Card && Spec.Hooks.Count > 0;
+    public override bool ListensAsACard => Spec.Kind == ModelKind.Card && Spec.Hooks.Count > 0 || ListensAsAnEnchantment;
+
+    /// <summary>
+    /// An enchantment with a program the engine runs as a listener (decision #725: HookReader.EnchantmentListens, Slither's AfterCardDrawn): it listens from its
+    /// card's place in its owner's piles (SimPlayer.Cards, by its class's name), as a card class does. Its OnPlay and AfterCardPlayed run on its card's plays
+    /// alone (SimEngine.RunEnchantment), never as a listener's.
+    /// </summary>
+    public bool ListensAsAnEnchantment => Spec.Kind == ModelKind.Enchantment && Spec.Hooks.Any(program => program.Hook is HookName.AfterCardDrawn);
+
+    /// <summary>
+    /// What it does as a listener is only a roll of its card's cost as it's drawn (decision #725: Slither's RollDrawnCostStep, with its flash): nothing a
+    /// simulation reads of it but where its card's cost is read, so a drawn profile carries it only there (SimAdapter's profile).
+    /// </summary>
+    public bool OnlyRollsItsDrawnCost => ListensAsAnEnchantment && Spec.Hooks.Where(program => program.Hook is HookName.AfterCardDrawn)
+        .All(program => program.Steps.All(step => step is RollDrawnCostStep or FlashStep));
 
     /// <summary>
     /// A card's hook asks whether a card event's card is this one (HookFact.EventIsThisCard: Void's energy as it's drawn), so a drawn profile names the class it
@@ -920,8 +934,9 @@ public sealed class ReadModel : SimModel
     public override IEnumerable<SimState> BeforeCardPlayed(SimState state, int owner, SimCardPlay play) =>
         Run(HookName.BeforeCardPlayed, new HookArgs { State = state, Owner = owner, Play = play });
 
+    // An enchantment's AfterCardPlayed runs on its own card's plays (SimEngine.RunEnchantment), never as a listener's (decision #725).
     public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play) =>
-        Run(HookName.AfterCardPlayed, new HookArgs { State = state, Owner = owner, Play = play });
+        Spec.Kind == ModelKind.Enchantment ? One(state) : Run(HookName.AfterCardPlayed, new HookArgs { State = state, Owner = owner, Play = play });
 
     public override IEnumerable<SimState> AfterCardPlayedLate(SimState state, int owner, SimCardPlay play) =>
         Run(HookName.AfterCardPlayedLate, new HookArgs { State = state, Owner = owner, Play = play });
@@ -4268,6 +4283,19 @@ public sealed class ReadModel : SimModel
                 // progress the engine raises the hook in (SimEngine.DrainPending), a card of its class played by its owner. The arrow's owner is its own
                 // test (power.Applier: EventIsOwners).
                 var own = Name;
+                // An enchantment's own card (decision #725: Slither's card == base.Card): the card drawn is enchanted by its class (the drawn profile's
+                // SimDrawCard.Enchantment), drawn by its owner. One listener per class answers for every enchanted copy, as a card class's does.
+                if (Spec.Kind == ModelKind.Enchantment)
+                    return (in HookArgs args) =>
+                    {
+                        if (args.Player != args.Owner) return 0m;
+                        if (args.Event != CardEvent.Drawn)
+                        {
+                            args.State.Unmodelled ??= $"{own}'s hook asks whether a card event's card is its own, which the simulator follows only for a draw";
+                            return 0m;
+                        }
+                        return args.State.DrawnCard?.Enchantment == own ? 1m : 0m;
+                    };
                 return (in HookArgs args) =>
                 {
                     if (args.Event == CardEvent.ArrowDislodged) return args.Play is { } play && play.Owner == args.Owner && play.Card.Name == own ? 1m : 0m;

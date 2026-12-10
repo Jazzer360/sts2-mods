@@ -955,38 +955,23 @@ public static partial class SimEngine
         if (record && state.DrawRecord != null) state.DrawRecord = new List<(SimDrawCard, int)>(state.DrawRecord) { (card, -1000 - simPlayer.Drawn) };
         var id = -1000 - simPlayer.Drawn;
         JoinHand(state, simPlayer, card, id);
-        // Hook.AfterCardDrawn's early pass (an AfterCardDrawnEarly may auto-play it: Hellraiser's Strike, decision #718), then a cost set at random on a
-        // card still in your hand (Confused, Slither: RandomDrawnCost), then the AfterCardDrawn pass (SimEngine.FireCardEvent).
-        var rolls = card.CostRolledWhenDrawn;
-        return FireCardEvent(state, CardEvent.Drawn, player, indirect, drawn: card, drawnId: id,
-            afterEarly: rolls ? branch => branch.DrawnCardLeftHand ? new[] { branch } : RandomDrawnCost(branch, player, card, id) : null);
+        // Hook.AfterCardDrawn's early pass (an AfterCardDrawnEarly may auto-play it: Hellraiser's Strike, decision #718), then the AfterCardDrawn pass
+        // (SimEngine.FireCardEvent): Confused's and the card's own Slither's rolls of its cost among them, read from their code (decisions #719, #725).
+        return FireCardEvent(state, CardEvent.Drawn, player, indirect, drawn: card, drawnId: id);
     }
-
-    /// <summary>The costs a draw-time roll sets: ConfusedPower's and Slither's NextEnergyCost, Rng.CombatEnergyCosts.NextInt(4), 0 to 3, each as likely.</summary>
-    internal const int DrawnCostChoices = 4;
 
     internal const string DrawnCostUnread = "a cost set at random as a card was drawn, on a card whose cost before global modifiers isn't read";
 
     /// <summary>
-    /// A cost set at random as a card is drawn (decision #525): Confused on the player drawing (ConfusedPower.AfterCardDrawn: any card of theirs whose
-    /// cost isn't below 0) and the card's own Slither (SimDrawCard.CostRolledWhenDrawn; Slither.AfterCardDrawn: the card in your hand) set it for the
-    /// combat (CardEnergyCost.SetThisCombat: an absolute local modifier after its others, so its cost before global modifiers is the roll; an X cost
-    /// keeps its own). Where something reads the card's cost later this turn, a branch per cost, each a quarter of the weight: Simpleton's pick and
-    /// Mummified Hand's from your hand (its SimPlayer.AutoHand entry, <paramref name="id"/>, while Simpleton is on you), and Scrape's test of what it
-    /// drew (its SimState.DrawRecord entry, while its profile keeps its cost: SimDrawCard.Free). Elsewhere nothing the simulation follows reads it.
-    /// The other draw reactions run after it on each branch; none reads the drawn card's cost (one read from its code that did would be flagged:
-    /// SimAdapter.DrawnCardNotKept). A card an early draw hook played as it was drawn (Hellraiser's Strike) has left your hand: not called for it (SimEngine.Drawn).
-    /// </summary>
-    internal static IEnumerable<SimState> RandomDrawnCost(SimState state, int player, SimDrawCard card, int id)
-    {
-        if (!card.CostRolledWhenDrawn) return new[] { state };
-        return RollDrawnCost(state, player, card, id, DrawnCostChoices);
-    }
-
-    /// <summary>
-    /// The cost of the card being drawn set to a roll by a draw hook read from its code (decision #719: RollDrawnCostStep, Confused's): as
-    /// RandomDrawnCost, of <paramref name="choices"/> costs. A card that left its owner's hand in the draw's early pass (Hellraiser's Strike) isn't read
-    /// this turn; a draw whose card isn't read (no profile) has no cost the simulation reads.
+    /// The cost of the card being drawn set for the combat to a roll by a draw hook read from its code (RollDrawnCostStep: Confused's on any card its owner
+    /// draws whose cost isn't below 0, decision #719; the card's own Slither's on its card in its owner's hand, decision #725), each of
+    /// <paramref name="choices"/> costs as likely (CardEnergyCost.SetThisCombat: an absolute local modifier after its others, so its cost before global
+    /// modifiers is the roll; an X cost keeps its own). Where something reads the card's cost later this turn, a branch per cost: Simpleton's pick and
+    /// Mummified Hand's from your hand (its SimPlayer.AutoHand entry, while Simpleton is on you), and Scrape's test of what it drew (its SimState.DrawRecord
+    /// entry, while its profile keeps its cost: SimDrawCard.Free). Elsewhere nothing the simulation follows reads it, and nothing branches. A card that left
+    /// its owner's hand in the draw's early pass (Hellraiser's Strike) isn't read this turn; a draw whose card isn't read (no profile) has no cost the
+    /// simulation reads. None of the other draw reactions reads the drawn card's cost (one read from its code that did would be flagged:
+    /// SimAdapter.DrawnCardNotKept).
     /// </summary>
     internal static IEnumerable<SimState> RollDrawnCost(SimState state, int player, int choices)
     {

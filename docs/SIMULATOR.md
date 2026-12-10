@@ -94,6 +94,10 @@ Non-goals:
     (its order isn't kept) or a discard pile whose order isn't kept, copies that differ are in an order not known (`SimListedCopy.OrderUnknown`):
     a full hand leaving out one of them after another came back is `?`. Every other card class's hook runs once at its class's place: each acts
     only on its own card's event, so another card's turn can't change it (`CardListenerOrderTests` holds every card class read to it).
+  - A card's enchantment comes right after its card (decision #725): one read from its code with a program for a hook the engine runs an enchantment on as a
+    listener (`HookReader.EnchantmentListens`: AfterCardDrawn, Slither's roll of its card's cost) is an entry of its owner's `SimPlayer.Cards` by its class's
+    name, after its card's own, one per class as a card class is (`SimModels.CardListener`), its `card == base.Card` the drawn profile's `SimDrawCard.Enchantment`.
+    Its OnPlay and AfterCardPlayed run on its own card's plays alone (`SimEngine.RunEnchantment`).
   - No potion, orb or monster is a listener: no orb class overrides a hook (passives run from `DoTurnEnd`, `OrbQueue`; each orb's own
     Passive, Evoke and values are read from its code and run there: decision #214, `ReadModel.RunOrb`), the
     one potion with combat hooks (Fairy in a Bottle: `ShouldDie`) has no power or relic answering the same hook before it

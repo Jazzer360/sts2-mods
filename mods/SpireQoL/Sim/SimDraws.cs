@@ -94,10 +94,12 @@ public sealed record SimDrawCard(string Key)
     /// <summary>Its cost before global modifiers (SimHandCard.LocalCost), while <see cref="Free"/> is asked of it; null for an X cost or otherwise.</summary>
     public int? LocalCost { get; init; }
     /// <summary>
-    /// Its enchantment sets its cost at random as it's drawn into your hand (Slither's AfterCardDrawn: decision #525, SimEngine.RandomDrawnCost), while
-    /// its cost is read once drawn (<see cref="Auto"/> for Simpleton's pick, <see cref="LocalCost"/> for Scrape's test); false otherwise.
+    /// Its enchantment's class where it listens from its card's place (decision #725: ReadModel.ListensAsAnEnchantment), as its hooks ask whether the card
+    /// drawn is its own (HookFact.EventIsThisCard): Slither's roll of its cost as it's drawn into your hand, carried only while its cost is read once drawn
+    /// (<see cref="Auto"/> for Simpleton's pick, <see cref="LocalCost"/> for Scrape's test: ReadModel.OnlyRollsItsDrawnCost). Null otherwise.
     /// </summary>
-    public bool CostRolledWhenDrawn { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Enchantment { get; init; }
     /// <summary>What the cost passes test of it (SimHandCard.Card), with <see cref="LocalCost"/>.</summary>
     public SimCard? Costed { get; init; }
     /// <summary>

@@ -377,6 +377,7 @@ public static partial class ReadModels
         PowerId.Skittish.Name,
         PowerId.SleightOfFlesh.Name,
         PowerId.Slippery.Name,
+        nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither),
         PowerId.Sloth.Name,
         PowerId.Slow.Name,
         PowerId.Slumber.Name,

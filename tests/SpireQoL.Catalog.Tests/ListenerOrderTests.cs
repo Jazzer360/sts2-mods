@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Enchantments;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -37,7 +38,8 @@ public class ListenerOrderTests
         gameFight.Me.AddPotionInternal(ModelDb.Potion<FairyInABottle>().ToMutable());
         gameFight.Add<StrikeIronclad>();
         gameFight.Add<Regret>();
-        gameFight.Add<DefendIronclad>(PileType.Draw);
+        // A Slither on a card in your draw pile listens from its card's place, after Regret and before Void (decision #725).
+        gameFight.Add<DefendIronclad>(PileType.Draw).EnchantInternal(ModelDb.Enchantment<Slither>().ToMutable(), 1m);
         gameFight.Add<MegaCrit.Sts2.Core.Models.Cards.Void>(PileType.Draw);
         gameFight.Add<MegaCrit.Sts2.Core.Models.Cards.Void>(PileType.Discard);
         return gameFight;
@@ -59,7 +61,9 @@ public class ListenerOrderTests
                 OrbModel orb => (ListenerKind.Orb, Modelled(orb), orb.Owner.Creature),
                 CardModel card => (ListenerKind.Card, SimReaders.CardListenerOf(card)?.Name, card.Owner.Creature),
                 MonsterModel monster => (ListenerKind.Monster, Modelled(monster), monster.Creature),
-                // A card's affliction and enchantment come right after it: its owner's.
+                // A card's enchantment comes right after it (its affliction between), its owner's: a listener where it listens from there (decision #725).
+                EnchantmentModel enchantment => (ListenerKind.Card, SimReaders.EnchantmentListenerOf(enchantment.Card)?.Name, enchantment.Card.Owner.Creature),
+                // A card's affliction: its owner's.
                 _ => (ListenerKind.Card, null, listeners[^1].Item3),
             };
             listeners.Add(listener);
@@ -86,8 +90,28 @@ public class ListenerOrderTests
         Assert.Contains((ListenerKind.Relic, nameof(PenNib), Who.You), game);
         Assert.Contains((ListenerKind.Card, nameof(Regret), Who.You), game);
         Assert.Contains((ListenerKind.Card, CardId.Void.Name, Who.You), game);
+        Assert.Contains((ListenerKind.Card, nameof(Slither), Who.You), game);
         Assert.Contains(game, listener => listener.Kind == ListenerKind.Power && listener.Item3 >= 0);
         Assert.Equal(2, start.You.Cards[CardId.Void]);
+    }
+
+    [Fact]
+    public void ASlitherCardsDrawProfileCarriesItsEnchantmentOnlyWhereItsCostIsRead()
+    {
+        // Slither's only listening effect is its card's cost roll (ReadModel.OnlyRollsItsDrawnCost, decision #725): its card's profile names it where the drawn
+        // card's cost is read (Scrape in your hand), and is the plain card's elsewhere, so piles don't split for nothing.
+        foreach (var scrape in new[] { false, true })
+        {
+            var gameFight = new GameFight();
+            if (scrape) gameFight.Add<Scrape>();
+            var enchanted = gameFight.Add<DefendIronclad>(PileType.Draw);
+            enchanted.EnchantInternal(ModelDb.Enchantment<Slither>().ToMutable(), 1m);
+            gameFight.Add<DefendIronclad>(PileType.Draw);
+            var start = SimAdapter.Build(gameFight.Me, gameFight.Combat, out _);
+            Assert.Equal(1, start.You.Cards[new CardId(nameof(Slither))]);
+            var profiles = start.You.Draw!.Rest.Select(group => group.Card.Enchantment).ToList();
+            Assert.Equal(scrape ? new[] { null, nameof(Slither) } : new string?[] { null }, profiles.OrderBy(name => name, StringComparer.Ordinal));
+        }
     }
 
     [Fact]

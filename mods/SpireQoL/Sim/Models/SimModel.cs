@@ -1111,6 +1111,13 @@ public static class SimModels
     /// <summary>An enchantment's programs read from its class's code (ModelKind.Enchantment), or null: none to run, or not read (UnreadReason).</summary>
     public static ReadModel? Enchantment(string name) => Models.Value.Enchantments.GetValueOrDefault(name);
 
+    /// <summary>
+    /// The model a name in a player's piles' listeners stands for (SimPlayer.Cards): a card class's, or an enchantment's that listens from its card's place
+    /// (decision #725: ReadModel.ListensAsAnEnchantment, Slither's); null for neither.
+    /// </summary>
+    public static SimModel? CardListener(string name) =>
+        ByName.GetValueOrDefault(name) ?? (Models.Value.Enchantments.GetValueOrDefault(name) is { ListensAsAnEnchantment: true } enchantment ? enchantment : null);
+
     /// <summary>An orb kind's programs read from its class's code (ModelKind.Orb), or null: not read (an unread class: <see cref="OrbUnreadReason"/>).</summary>
     public static ReadModel? Orb(OrbKind kind) => Models.Value.Orbs.GetValueOrDefault(kind);
 

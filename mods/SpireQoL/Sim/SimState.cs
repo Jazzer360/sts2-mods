@@ -2774,7 +2774,7 @@ public sealed class SimState
         if (DrawRecord != null)
         {
             key.Add(DrawRecord.Count);
-            // Its cost with it: a profile keeps the one its key names, unless a roll set it as it was drawn (decision #525: SimEngine.RandomDrawnCost).
+            // Its cost with it: a profile keeps the one its key names, unless a roll set it as it was drawn (decision #525: SimEngine.RollDrawnCost).
             KeyOrder.HashDrawRecord(DrawRecord, ref key);
             if (DrawRecord.Count > 0) key.Add((int)DrawRecord[^1].Card.Type); // Pillage reads the last one's type
         }

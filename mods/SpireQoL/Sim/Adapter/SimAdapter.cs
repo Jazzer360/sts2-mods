@@ -866,10 +866,11 @@ public static partial class SimAdapter
                 // decision #540), so cards that cost alike stay one profile.
                 var localCost = readsCost ? LocalCostOf(card) : null;
                 var costed = localCost != null ? SimReaders.CostedFacts(card) with { Name = listens ?? "" } : null;
-                // Its enchantment sets its cost at random as it's drawn (decision #525: Slither's), where its cost is read once drawn: Simpleton's pick
-                // reads its play's (Auto), Scrape its LocalCost.
-                var costRolled = (pickable && player.Simpleton > 0 || localCost != null) && card.Enchantment is { } enchantment
-                                 && RandomDrawnCosts.TryGetValue(enchantment.GetType().Name, out var rolledOn) && rolledOn == DrawnCostRolledOn.ItsCard;
+                // Its enchantment's class where it listens from its card's place (decision #725), as its hooks ask whether the card drawn is its own; one that only
+                // rolls its card's cost as it's drawn (Slither's) only where its cost is read once drawn: Simpleton's pick reads its play's (Auto), Scrape its LocalCost.
+                var enchantmentListens = SimReaders.EnchantmentListenerOf(card)?.Name is { } listening
+                                         && (SimModels.Enchantment(listening) is not { OnlyRollsItsDrawnCost: true } || pickable && player.Simpleton > 0 || localCost != null)
+                    ? listening : null;
                 // It acts when it's exhausted (Drum of Battle): its type goes with it, for an exhaust of a kind.
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
@@ -880,7 +881,7 @@ public static partial class SimAdapter
                 try { retains = card.ShouldRetainThisTurn; }
                 catch { retains = true; }
                 var retainsUpgraded = !retains && RetainsOnceUpgraded(card);
-                var key =$"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{(tags == null ? "" : string.Join(",", tags))}{autoPlayedWhenDrawn}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}{(retains ? "|retains" : "")}{(retainsUpgraded ? "|retains upgraded" : "")}";
+                var key =$"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{(tags == null ? "" : string.Join(",", tags))}{autoPlayedWhenDrawn}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(enchantmentListens != null ? "|enchantment " + enchantmentListens : "")}{(retains ? "|retains" : "")}{(retainsUpgraded ? "|retains upgraded" : "")}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || autoPlayedWhenDrawn) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -916,7 +917,7 @@ public static partial class SimAdapter
                     Listens = listens,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) : null,
                     TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Tags = tags,
-                    Pickable = pickable, Auto = auto, ActsFromTop = actsFromTop, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, CostRolledWhenDrawn = costRolled, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
+                    Pickable = pickable, Auto = auto, ActsFromTop = actsFromTop, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, Enchantment = enchantmentListens, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                     Retains = retains, RetainsUpgraded = retainsUpgraded,
                 };
                 // One an upgrade could change (something about it is followed): an upgrade of its pile or its hand makes what it does unknown, unless its upgraded
@@ -1126,24 +1127,7 @@ public static partial class SimAdapter
     internal static readonly IReadOnlyDictionary<string, string> DrawReactions = new Dictionary<string, string>
     {
         [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live); its BeforeSideTurnEnd clears Bound as its owner's turn ends, read from its code (nothing as the enemies' turn ends)",
-        [nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither)] = "a random cost, 0 to 3, on the card it enchants as it's drawn into your hand (RandomDrawnCosts: its profile's CostRolledWhenDrawn)",
         ["MockRemoveDrawnCardsFromCombatPower"] = "the game's test mock: never in a real fight",
-    };
-
-    /// <summary>Whose drawn cards a draw reaction sets the cost of at random (RandomDrawnCosts): the card it enchants (one read from its code, Confused's
-    /// on its owner's cards, rolls through its RollDrawnCostStep: decision #719).</summary>
-    internal enum DrawnCostRolledOn { ItsCard }
-
-    /// <summary>
-    /// The draw reactions that set a drawn card's cost at random (decision #525: CardEnergyCost.SetThisCombat of Rng.CombatEnergyCosts.NextInt(4), each
-    /// cost from 0 to 3 as likely: SimEngine.DrawnCostChoices), followed as a branch per cost where the card's cost is read (SimEngine.RandomDrawnCost):
-    /// Slither on the card it enchants (the card's profile: SimDrawCard.CostRolledWhenDrawn). Confused's, on any card its owner draws, is read from its
-    /// code (decision #719: RollDrawnCostStep). DrawScanTests (catalog tests) finds every draw reaction not read from its code whose code rolls a cost and
-    /// holds it to this list and its number of costs.
-    /// </summary>
-    internal static readonly IReadOnlyDictionary<string, DrawnCostRolledOn> RandomDrawnCosts = new Dictionary<string, DrawnCostRolledOn>
-    {
-        [nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither)] = DrawnCostRolledOn.ItsCard,
     };
 
     /// <summary>

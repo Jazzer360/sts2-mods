@@ -6,7 +6,7 @@ namespace SpireQoL.Sim.Tests;
 /// <summary>
 /// A drawn card's cost set at random (decision #525, decompile, beta and main alike): ConfusedPower.AfterCardDrawn sets each card its owner draws whose
 /// cost isn't below 0 to Rng.CombatEnergyCosts.NextInt(4) for the combat (CardEnergyCost.SetThisCombat: an absolute local modifier after its others),
-/// and Slither.AfterCardDrawn does the same to its own card as it's drawn into your hand. Where the simulation reads the drawn card's cost later
+/// and Slither.AfterCardDrawn does the same to its own card as it's drawn into your hand (both read from their code: decisions #719, #725). Where the simulation reads the drawn card's cost later
 /// (Simpleton's cheapest card at the turn's end, Scrape's test of what it drew), each cost from 0 to 3 is a branch, a quarter each; an X cost keeps
 /// its own; where nothing reads it, nothing branches.
 /// </summary>
@@ -40,15 +40,20 @@ public class RandomDrawnCostTests
 
     /// <summary>A card of 2 in your draw pile as Scrape's profile keeps it (decision #381: its cost before global modifiers, its facts).</summary>
     private static SimDrawCard CostsTwo(bool slither = false) =>
-        new(slither ? "slither attack 2" : "attack 2") { Free = false, LocalCost = 2, Costed = new SimCard("Strike", SimCardType.Attack), CostRolledWhenDrawn = slither };
+        new(slither ? "slither attack 2" : "attack 2") { Free = false, LocalCost = 2, Costed = new SimCard("Strike", SimCardType.Attack), Enchantment = slither ? Slither : null };
 
-    private static SimState Board(SimDrawPile pile, bool confused, int hand = 2)
+    /// <summary>The enchantment's class, read from its code (decision #725): it listens from its card's place in your piles.</summary>
+    private const string Slither = "Slither";
+
+    private static SimState Board(SimDrawPile pile, bool confused, int hand = 2, int slithered = 0)
     {
         var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "E1", Hp = 50 } } };
         state.You.Hp = 50;
         state.You.HandCount = hand;
         state.You.Draw = pile;
         if (confused) state.You.Powers = state.You.Powers.With(PowerId.Confused, 1);
+        // Your cards' Slithers listen from their cards' places (SimReaders.Cards), as many as there are enchanted copies.
+        if (slithered > 0) state.You.Cards = state.You.Cards.Add(new CardId(Slither), delta: slithered);
         return state;
     }
 
@@ -83,9 +88,34 @@ public class RandomDrawnCostTests
     public void SlitherMakesItsOwnCardScrapeDrawsFreeAQuarterOfTheTime()
     {
         // Slither's card rolls its own cost as it's drawn into your hand, without Confused; another card keeps its cost.
-        var outcome = SimEngine.Run(Board(Pile((CostsTwo(slither: true), 1)), confused: false), Scrape(count: 1));
+        var outcome = SimEngine.Run(Board(Pile((CostsTwo(slither: true), 1)), confused: false, slithered: 1), Scrape(count: 1));
         Assert.False(outcome.AnyUnmodelled);
         Assert.Equal(0.75, Discarded(outcome), precision: 9);
+        // With another card of 2 beside it: the Slither card is drawn half the time (kept a quarter of that), the other never kept.
+        var mixed = SimEngine.Run(Board(Pile((CostsTwo(slither: true), 1), (CostsTwo(), 1)), confused: false, slithered: 1), Scrape(count: 1));
+        Assert.False(mixed.AnyUnmodelled);
+        Assert.Equal(7.0 / 8, Discarded(mixed), precision: 9);
+    }
+
+    [Fact]
+    public void SlitherRollsAfterConfusedSoItsRollStandsAndTheCostsStayFour()
+    {
+        // Both roll the drawn Slither card's cost (Confused among your powers, Slither from its card's place after them: CombatState.IterateHookListeners);
+        // the last roll stands, each cost a quarter as before, the branches merged back to one per cost.
+        var outcome = SimEngine.Run(Board(Pile((CostsTwo(slither: true), 1)), confused: true, slithered: 1), Scrape(count: 1));
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(0.75, Discarded(outcome), precision: 9);
+        Assert.Equal(1, outcome.Branches.Sum(branch => branch.Weight), precision: 9);
+        Assert.True(outcome.Branches.Count <= 4, $"{outcome.Branches.Count} branches");
+    }
+
+    [Fact]
+    public void ASlitherWithNoListenerOnTheBoardRollsNothing()
+    {
+        // A profile naming Slither with no Slither among your piles' listeners: nothing listens, nothing rolls (the listener is what acts, not the profile).
+        var outcome = SimEngine.Run(Board(Pile((CostsTwo(slither: true), 1)), confused: false), Scrape(count: 1));
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(1, Discarded(outcome), precision: 9);
     }
 
     [Fact]

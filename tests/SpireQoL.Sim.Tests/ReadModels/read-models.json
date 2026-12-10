@@ -61473,6 +61473,30 @@
     "Outcome": "ReactsToHpLoss"
   },
   {
+    "Name": "Slither",
+    "Kind": "Enchantment",
+    "Hooks": [
+      {
+        "Hook": "AfterCardDrawn",
+        "Steps": [
+          {
+            "$kind": "RollDrawnCostStep",
+            "Choices": 4,
+            "When": {
+              "$kind": "HookTest",
+              "At": "Slither.AfterCardDrawn:0007",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsThisCard"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "SlothPower",
     "Kind": "Power",
     "Hooks": [

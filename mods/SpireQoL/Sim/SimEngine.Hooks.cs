@@ -155,8 +155,9 @@ public static partial class SimEngine
         {
             foreach (var entry in names.Items)
             {
-                // A card's model listens only from a player's piles, and a power's or relic's never from there.
-                if (SimModels.Get(entry.Name.Name) is not { } model || model.ListensAsACard != (kind == ListenerKind.Card)) continue;
+                // A card's model listens only from a player's piles, and a power's or relic's never from there; so does an enchantment's that listens (decision #725).
+                if ((kind == ListenerKind.Card ? SimModels.CardListener(entry.Name.Name) : SimModels.Get(entry.Name.Name)) is not { } model
+                    || model.ListensAsACard != (kind == ListenerKind.Card)) continue;
                 list.Add((model, owner));
                 kinds?.Add(kind);
             }
@@ -205,7 +206,12 @@ public static partial class SimEngine
             foreach (var entry in named.Items) if (SimModels.Has(entry.Name.Name)) return true;
             return false;
         }
-        static bool AnyOf(SimPlayer player) => Any(player.Powers) || Any(player.Relics) || Any(player.Cards) || Any(player.OstyPowers) || Any(player.WuppyPowers);
+        static bool AnyCard(CardSet cards)
+        {
+            foreach (var entry in cards.Items) if (SimModels.CardListener(entry.Name.Name) != null) return true;
+            return false;
+        }
+        static bool AnyOf(SimPlayer player) => Any(player.Powers) || Any(player.Relics) || AnyCard(player.Cards) || Any(player.OstyPowers) || Any(player.WuppyPowers);
         if (AnyOf(state.You)) return true;
         foreach (var player in state.Teammates) if (AnyOf(player)) return true;
         foreach (var enemy in state.Enemies) if (Any(enemy.Powers) || SimModels.Monster(enemy.Monster) != null) return true;

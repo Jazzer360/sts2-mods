@@ -288,11 +288,9 @@ public static partial class SimEngine
     /// while they run; a card event inside a listener's sets its own and gives the outer one back). A draw's card is its profile
     /// (<paramref name="drawn"/>, SimState.DrawnCard: from the draw pile; null, a draw whose card isn't read), never an outer draw's.
     /// </summary>
-    /// <param name="afterEarly">For a draw: what runs between Hook.AfterCardDrawn's two passes, on each branch the early one left (SimEngine.Drawn: a
-    /// drawn card's cost set at random, unless the early pass played it).</param>
     /// <param name="drawnId">For a draw: the drawn card's id in its owner's hand (SimState.DrawnCardId).</param>
     internal static List<SimState> FireCardEvent(SimState state, CardEvent cardEvent, int player, bool indirect, SimCard? card = null, SimDrawCard? drawn = null, bool causedByEthereal = false, int? amount = null,
-        SimCardPool? pool = null, Func<SimState, IEnumerable<SimState>>? afterEarly = null, int drawnId = 0)
+        SimCardPool? pool = null, int drawnId = 0)
     {
         var outerCard = state.EventCard;
         var outerPool = state.EventPool;
@@ -314,14 +312,10 @@ public static partial class SimEngine
         state.EtherealNow = causedByEthereal;
         List<SimState> after;
         // Hook.AfterCardDrawn: every listener's AfterCardDrawnEarly (Hellraiser's auto-play of a drawn Strike), then every listener's AfterCardDrawn. With
-        // no early listener and nothing between, the one pass as any card event's.
-        var earlyListens = cardEvent == CardEvent.Drawn && Listens(state, nameof(SimModel.AfterCardDrawnEarly));
-        if (earlyListens || cardEvent == CardEvent.Drawn && afterEarly != null)
+        // no early listener, the one pass as any card event's.
+        if (cardEvent == CardEvent.Drawn && Listens(state, nameof(SimModel.AfterCardDrawnEarly)))
         {
-            IEnumerable<SimState> early = earlyListens
-                ? Hook(state, nameof(SimModel.AfterCardDrawnEarly), (model, owner, branch) => model.AfterCardDrawnEarly(branch, owner, player))
-                : new[] { state };
-            if (afterEarly != null) early = Then(early, afterEarly);
+            var early = Hook(state, nameof(SimModel.AfterCardDrawnEarly), (model, owner, branch) => model.AfterCardDrawnEarly(branch, owner, player));
             after = Then(early, branch => Hook(branch, nameof(SimModel.AfterCardEvent), (model, owner, listening) => model.AfterCardEvent(listening, owner, cardEvent, player)));
         }
         else after = Hook(state, nameof(SimModel.AfterCardEvent), (model, owner, branch) => model.AfterCardEvent(branch, owner, cardEvent, player)).ToList();

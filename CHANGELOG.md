@@ -31,6 +31,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Against Magi Knight, a play that kills the last one that cast Dampen on you no longer shows `?` just because Dampen gives your cards their upgrades back as it goes: the prediction follows it, and stays `?` only where the card being played is one it gives an upgrade back to, or where something later in the turn reads a card it may have upgraded (an Ethereal card or a Burn in your hand, a card Stampede could play, a card drawn from your piles).
 
 #### Changed
+- Slither is read from the game's code: its random cost, 0 to 3, on its card as you draw it, rolled where the game rolls it (after Snecko Eye's Confused). The predictions show the same chances as before.
 - Lizard Tail is read from the game's code: whether it saves you at 0 HP, its heal of half your max HP and its use, as the game asks it after Fairy in a Bottle. Incoming Damage shows the same revive as before.
 
 ### Spire QoL 2.2.0
