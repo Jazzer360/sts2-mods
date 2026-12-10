@@ -690,6 +690,16 @@ public abstract class SimModel
     /// that says no keeping the whole hand: SimEngine.FlushHands, decision #707). Pure.
     /// </summary>
     public virtual bool ShouldFlush(SimState state, int owner, int player) => true;
+    /// <summary>
+    /// Hook.ShouldDie's late pass: whether <paramref name="creature"/>, a player at 0 HP, dies (CreatureCmd.Kill unless forced, every listener asked after
+    /// Fairy in a Bottle's ShouldDie, the first that says no holding the death back: SimEngine.AtZero, decision #715; Lizard Tail's). Pure.
+    /// </summary>
+    public virtual bool ShouldDieLate(SimState state, int owner, int creature) => true;
+    /// <summary>
+    /// It held back <paramref name="creature"/>'s death (its ShouldDieLate said no): Hook.AfterPreventingDeath, told to it alone once the death is told
+    /// (SimEngine.HeldBackDeaths, decision #715: Lizard Tail's use and heal from 0). Deterministic, on the state given.
+    /// </summary>
+    public virtual void AfterPreventingDeath(SimState state, int owner, int creature) { }
     /// <summary>The HP-loss pipeline (Hook.ModifyHpLost*): BeforeOsty, BeforeOstyLate, AfterOsty, AfterOstyLate.</summary>
     public virtual decimal ModifyHpLostBeforeOsty(SimState state, int owner, DamageCtx damage, decimal amount) => amount;
     public virtual decimal ModifyHpLostBeforeOstyLate(SimState state, int owner, DamageCtx damage, decimal amount) => amount;

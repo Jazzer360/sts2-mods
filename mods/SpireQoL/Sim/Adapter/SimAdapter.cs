@@ -9,7 +9,6 @@ using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
 using Sts2Mods.Core.Game;
 using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Relics;
 
 namespace SpireQoL.Sim;
 
@@ -323,8 +322,8 @@ public static partial class SimAdapter
     }
 
     /// <summary>
-    /// A player's HP, and what keeps them alive at 0 (the Death Skull, Fairy in a Bottle and Lizard Tail), the same for every
-    /// player (decision #93): the heal brings them from 0 to that much (CreatureCmd.Heal; the HP setter drops the fraction).
+    /// A player's HP, and what keeps them alive at 0 (the Death Skull, Fairy in a Bottle), the same for every player (decision #93): the heal brings
+    /// them from 0 to that much (CreatureCmd.Heal; the HP setter drops the fraction).
     /// </summary>
     private static void FillSurvival(SimPlayer simPlayer, Player player)
     {
@@ -340,9 +339,7 @@ public static partial class SimAdapter
         simPlayer.Potions = SafeInt(() => player.Potions.Count());
         simPlayer.PotionSlots = SafeInt(() => player.MaxPotionCount);
         simPlayer.FairyHeal = Math.Max(1, (int)(maxHp * 0.3m));
-        simPlayer.LizardTailHeal = player.Relics.FirstOrDefault(relic => relic is LizardTail) is { IsUsedUp: false } tail
-            ? Math.Max(1, (int)(maxHp * (Sts2State.Var(tail, "Heal", fallback: 50) / 100m)))
-            : 0;
+        // Lizard Tail is a read model (decision #715): its ShouldDieLate and AfterPreventingDeath run as hooks, its use its own data.
     }
 
     /// <summary>

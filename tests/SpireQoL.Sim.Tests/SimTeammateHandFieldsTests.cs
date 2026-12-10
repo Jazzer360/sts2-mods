@@ -58,9 +58,9 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.Orbs), nameof(SimPlayer.OrbCapacity), nameof(SimPlayer.SlotOnFirstChannel),
         nameof(SimPlayer.BlockGains), 
         nameof(SimPlayer.OstyHp), nameof(SimPlayer.OstyMaxHp), nameof(SimPlayer.OstyShields), nameof(SimPlayer.WuppyHp), nameof(SimPlayer.Hp), nameof(SimPlayer.MaxHp),
-        nameof(SimPlayer.Fairies), nameof(SimPlayer.FairyHeal), nameof(SimPlayer.LizardTailHeal), nameof(SimPlayer.Potions), nameof(SimPlayer.PotionSlots), // their potions and relics are on screen
+        nameof(SimPlayer.Fairies), nameof(SimPlayer.FairyHeal), nameof(SimPlayer.Potions), nameof(SimPlayer.PotionSlots), // their potions and relics are on screen
         nameof(SimPlayer.Taken), nameof(SimPlayer.Through), nameof(SimPlayer.OstyTaken), nameof(SimPlayer.Incoming),
-        nameof(SimPlayer.UnblockableTaken), nameof(SimPlayer.WuppyTaken), nameof(SimPlayer.Died), nameof(SimPlayer.DeathTold), nameof(SimPlayer.HeldBackDeathsToTell), nameof(SimPlayer.HeldBackHeal), nameof(SimPlayer.HooksDeactivated), nameof(SimPlayer.LizardTailUsed), nameof(SimPlayer.FairiesUsed), // results
+        nameof(SimPlayer.UnblockableTaken), nameof(SimPlayer.WuppyTaken), nameof(SimPlayer.Died), nameof(SimPlayer.DeathTold), nameof(SimPlayer.HeldBackDeathsToTell), nameof(SimPlayer.HeldBackHeal), nameof(SimPlayer.HooksDeactivated), nameof(SimPlayer.RevivedBy), nameof(SimPlayer.HeldBackBy), nameof(SimPlayer.HeldBackByOwner), nameof(SimPlayer.FairiesUsed), // results
         nameof(SimPlayer.BlockGained),
         nameof(SimPlayer.ExtraTurnFrom), // a result: what gives them an extra turn (their powers and relics, on screen; decision #319)
         nameof(SimPlayer.Powers), nameof(SimPlayer.Relics), nameof(SimPlayer.OstyPowers), nameof(SimPlayer.WuppyPowers), // their powers and relics, and their pets', are on screen

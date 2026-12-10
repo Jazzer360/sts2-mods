@@ -411,6 +411,7 @@ public class ReadModelParityTests
         nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldPowerBeRemovedOnDeath), nameof(SimModel.ShouldStopCombatFromEnding),
         nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockCleared), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
         nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw), nameof(SimModel.AfterPreventingBlockClear), nameof(SimModel.ShouldFlush),
+        nameof(SimModel.ShouldDieLate), nameof(SimModel.AfterPreventingDeath),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
         nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative), nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.AfterModifyingPowerAmountGiven),
         nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.AfterModifyingPowerAmountReceived),
@@ -913,6 +914,18 @@ public class ReadModelParityTests
                             if (!draws) model.AfterPreventingDraw(state, owner, player);
                             return $"{draws} {Branches(new[] { state })}";
                         });
+                break;
+            case nameof(SimModel.ShouldDieLate) or nameof(SimModel.AfterPreventingDeath):
+                // Asked of each player at 0 HP (SimEngine.AtZero, decision #715); one whose death it holds back told AfterPreventingDeath (SimEngine.HeldBackDeaths).
+                foreach (var player in new[] { Who.You, Who.Teammate(0) })
+                    yield return ($"{player} at 0", (model, state) =>
+                    {
+                        var dying = state.MutablePlayer(player);
+                        (dying.Hp, dying.MaxHp) = (0, 60);
+                        var dies = model.ShouldDieLate(state, owner, player);
+                        if (!dies) model.AfterPreventingDeath(state, owner, player);
+                        return $"{dies} {Branches(new[] { state })}";
+                    });
                 break;
             case nameof(SimModel.ShouldFlush):
                 // Asked of every player's hand as the players' turn ends (SimEngine.FlushHands, decision #707).

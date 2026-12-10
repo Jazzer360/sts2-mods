@@ -1906,13 +1906,14 @@ public static partial class SimEngine
         if (simPlayer.HeldBackDeathsToTell > 0) return;
         simPlayer.Hp -= lost;
         if (simPlayer.Hp > 0) return;
-        AtZero(simPlayer, forced: false);
+        AtZero(state, player, forced: false);
     }
 
     /// <summary>
     /// The deaths held back of <paramref name="player"/>, as CreatureCmd.Kill takes each after the damage: Hook.AfterDeath with wasRemovalPrevented
-    /// true, every listener in the game's order, then the preventer heals them (Fairy in a Bottle's and Lizard Tail's AfterPreventingDeath:
-    /// CreatureCmd.Heal from 0), Hook.AfterCurrentHpChanged told the HP it gave them.
+    /// true, every listener in the game's order, then Hook.AfterPreventingDeath told to the preventer alone: Fairy in a Bottle's heals them from 0
+    /// (CreatureCmd.Heal, Hook.AfterCurrentHpChanged told the HP it gave them), a listener whose ShouldDieLate held it back runs its own code (Lizard
+    /// Tail's flash, its use and its heal from 0: decision #715).
     /// </summary>
     private static void HeldBackDeaths(SimState state, int player)
     {
@@ -1924,10 +1925,17 @@ public static partial class SimEngine
         }
         var saved = state.MutablePlayer(player);
         var heal = saved.HeldBackHeal;
+        var preventer = saved.HeldBackBy;
+        var preventerOwner = saved.HeldBackByOwner;
         saved.HeldBackHeal = 0;
-        if (saved.Died || heal <= 0) return;
-        saved.Hp = heal;
-        TellHpChanged(state, player, heal);
+        saved.HeldBackBy = null;
+        if (saved.Died) return;
+        if (heal > 0)
+        {
+            saved.Hp = heal;
+            TellHpChanged(state, player, heal);
+        }
+        if (preventer != null && SimModels.Get(preventer) is { } model) model.AfterPreventingDeath(state, preventerOwner, player);
     }
 
     /// <summary>
@@ -1945,7 +1953,7 @@ public static partial class SimEngine
         simPlayer.Hp = 0;
         // Creature.LoseHpInternal of all their HP, told (decision #424), before the death's check.
         if (hp != int.MaxValue && hp > 0) TellHpChanged(state, player, -hp);
-        AtZero(state.MutablePlayer(player), forced);
+        AtZero(state, player, forced);
         // Their death told as the kill runs it (Hook.AfterDeath inside CreatureCmd.Kill: decision #454), a held-back one healed after.
         PlayerDeaths(state);
     }
@@ -2031,37 +2039,50 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// A player at 0 HP: what prevents their death if it can (Fairy in a Bottle, then Lizard Tail), unless forced, the death held back to be told
-    /// (SimPlayer.HeldBackDeathsToTell: PlayerDeaths tells it once the damage is over); else they die.
+    /// A player at 0 HP: what prevents their death if it can, unless forced (Hook.ShouldDie: Fairy in a Bottle's ShouldDie first, then every listener's
+    /// ShouldDieLate in the game's order, the first that says no the preventer: Lizard Tail's, read from its code, decision #715), the death held back to
+    /// be told (SimPlayer.HeldBackDeathsToTell: PlayerDeaths tells it once the damage is over, then its preventer's AfterPreventingDeath); else they die.
     /// </summary>
-    private static void AtZero(SimPlayer simPlayer, bool forced)
+    private static void AtZero(SimState state, int player, bool forced)
     {
+        var simPlayer = state.MutablePlayer(player);
+        simPlayer.Hp = 0;
         if (forced)
         {
-            simPlayer.Hp = 0;
             simPlayer.Died = true;
         }
         else if (simPlayer.Fairies > 0)
         {
             simPlayer.Fairies--;
             simPlayer.FairiesUsed++;
-            simPlayer.Hp = 0;
             simPlayer.HeldBackHeal = simPlayer.FairyHeal;
             simPlayer.HeldBackDeathsToTell++;
         }
-        else if (simPlayer.LizardTailHeal > 0)
+        else if (DeathPreventer(state, player) is { } preventer)
         {
-            simPlayer.Hp = 0;
-            simPlayer.HeldBackHeal = simPlayer.LizardTailHeal;
-            simPlayer.LizardTailHeal = 0;
-            simPlayer.LizardTailUsed = true;
+            simPlayer = state.MutablePlayer(player);
+            simPlayer.HeldBackBy = preventer.Model.Name;
+            simPlayer.HeldBackByOwner = preventer.Owner;
+            simPlayer.RevivedBy = preventer.Model.Name;
             simPlayer.HeldBackDeathsToTell++;
         }
         else
         {
-            simPlayer.Hp = 0;
             simPlayer.Died = true;
         }
+    }
+
+    /// <summary>
+    /// Hook.ShouldDie's late pass of <paramref name="player"/> at 0 HP (decision #715): the first listener in the game's order whose ShouldDieLate says no
+    /// (Lizard Tail, unused), or null. A listener already holding back a death of theirs isn't asked again: the game heals them before anything else
+    /// could kill them (its AfterPreventingDeath runs inside the kill), where the simulator tells it once the damage is over.
+    /// </summary>
+    private static (SimModel Model, int Owner)? DeathPreventer(SimState state, int player)
+    {
+        var holding = state.Player(player)?.HeldBackBy;
+        foreach (var (model, owner) in Listeners(state))
+            if (model.Overrides(nameof(SimModel.ShouldDieLate)) && model.Name != holding && !model.ShouldDieLate(state, owner, player)) return (model, owner);
+        return null;
     }
 
     /// <summary>

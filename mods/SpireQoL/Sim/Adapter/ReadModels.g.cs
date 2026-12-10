@@ -245,6 +245,7 @@ public static partial class ReadModels
         RelicId.LetterOpener.Name,
         nameof(MegaCrit.Sts2.Core.Models.Orbs.LightningOrb),
         PowerId.LightningRod.Name,
+        RelicId.LizardTail.Name,
         PowerId.Loop.Name,
         PowerId.LostLute.Name,
         RelicId.LostWisp.Name,

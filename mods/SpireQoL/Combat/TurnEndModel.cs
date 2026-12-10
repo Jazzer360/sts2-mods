@@ -55,7 +55,8 @@ public sealed class TurnEndModel
     public string? ShownMark => ProgressMark ?? (Waiting ? "?" : null);
     /// <summary>In the worst branch you'd die, but Fairy in a Bottle (potions used) or Lizard Tail heals you instead.</summary>
     public int FairiesUsed { get; private set; }
-    public bool LizardTailUsed { get; private set; }
+    /// <summary>The listener whose ShouldDieLate holds your death back in the worst branch (Lizard Tail: decision #715), null none.</summary>
+    public string? RevivedBy { get; private set; }
     /// <summary>Your HP once the enemy turn is over (worst branch).</summary>
     public int HpAfter { get; private set; }
     /// <summary>
@@ -81,7 +82,7 @@ public sealed class TurnEndModel
     public TurnOutcome? MostLikely => Outcomes.Count > 0 ? Outcomes[0] : null;
 
     /// <summary>The chance Fairy in a Bottle or Lizard Tail brings you back (and nothing kills you after).</summary>
-    public SimChance ReviveChance => Outcome.Chance(branch => !branch.Died && (branch.FairiesUsed > 0 || branch.LizardTailUsed));
+    public SimChance ReviveChance => Outcome.Chance(branch => !branch.Died && (branch.FairiesUsed > 0 || branch.RevivedBy != null));
 
     /// <summary>What an outcome shows on the sum: incoming, your block at end of turn, Osty, what gets through, and the HP no block stops.</summary>
     public (int Incoming, int Block, (int Taken, bool Dies)? Osty, int Through, int? Unblockable) Sum(TurnOutcome outcome)
@@ -531,7 +532,7 @@ public sealed class TurnEndModel
             UnblockableTaken = Math.Min(branch.UnblockableTaken, outcome.TakenMax),
             DeathChance = outcome.YouDieChance(),
             FairiesUsed = branch.FairiesUsed,
-            LizardTailUsed = branch.LizardTailUsed,
+            RevivedBy = branch.RevivedBy,
             HpAfter = branch.You.Hp == int.MaxValue ? myHp : branch.You.Hp,
             _breakdown = branch.Log,
             _incoming = branch.You.Incoming,

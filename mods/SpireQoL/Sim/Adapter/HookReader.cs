@@ -1764,6 +1764,7 @@ public static class HookReader
                 if (name is HookName.ShouldAllowHitting or HookName.ShouldCreatureBeRemovedFromCombatAfterDeath or HookName.ShouldPowerBeRemovedAfterOwnerDeath or HookName.ShouldPowerBeRemovedOnDeath
                         or HookName.ShouldStopCombatFromEnding
                         or HookName.ShouldClearBlock or HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn or HookName.ShouldPlay or HookName.ShouldFlush
+                        or HookName.ShouldDieLate
                     && hook.ReturnType.Name == "Boolean")
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(WaysToTheGap(ProgramReader.ReadReturnedWays(_type, hook, _read), TestWay)) }, null, null);
                 // Whether a player draws (decision #702): its answer, and its code's Flash() as its steps (No Draw flashes as it says no), run where it stops a
@@ -3611,8 +3612,12 @@ public static class HookReader
                     return new AutoPlayFromDrawStep(Value(values[countAt]), ForceExhaust: Convert.ToInt64(exhaust.Value, System.Globalization.CultureInfo.InvariantCulture) != 0);
                 }
                 case "CreatureCmd.Heal":
-                    if (!IsOwner(values[0])) throw new Gap(Other(values[0]), $"gap: a heal for {values[0]}");
-                    return new HealStep(Value(values[1]));
+                {
+                    // The creature whose death it held back (AfterPreventingDeath's creature: Lizard Tail's heal from 0, decision #715).
+                    var ofTarget = _hook == nameof(HookName.AfterPreventingDeath) && Unstored(values[0]) is NamedValue { Name: "creature" } or ParameterValue { Name: "creature" };
+                    if (!ofTarget && !IsOwner(values[0])) throw new Gap(Other(values[0]), $"gap: a heal for {values[0]}");
+                    return new HealStep(Value(values[1])) { OfTarget = ofTarget };
+                }
                 case "CreatureCmd.GainMaxHp":
                     if (!IsOwner(values[0])) throw new Gap(Other(values[0]), $"gap: max HP for {values[0]}");
                     return new GainMaxHpStep(Value(values[1]));
@@ -5177,7 +5182,7 @@ public static class HookReader
             // The creature a Should hook asks about.
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" }
                 && _hook is nameof(HookName.ShouldAllowHitting) or nameof(HookName.ShouldCreatureBeRemovedFromCombatAfterDeath) or nameof(HookName.ShouldClearBlock) or nameof(HookName.AfterCreatureAddedToCombat)
-                    or nameof(HookName.AfterPreventingBlockClear))
+                    or nameof(HookName.AfterPreventingBlockClear) or nameof(HookName.ShouldDieLate) or nameof(HookName.AfterPreventingDeath))
                 return new HookCreature(HookWho.Asked);
             if (IsApplier(value)) return new HookCreature(HookWho.Applier);
             if (value is QueryValue { Name: "Owner", Of: NamedValue { Name: "power" } } && _hook == "AfterPowerAmountChanged") return new HookCreature(HookWho.PowerOwner);

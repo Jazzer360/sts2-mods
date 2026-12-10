@@ -335,7 +335,7 @@ relic Kusarigama: AfterCardPlayed: read | AfterCombatEnd: not run: after the fig
 relic Lantern: AfterSideTurnStart: read
 relic LavaLamp: AfterDamageReceived: gap: tests this.Owner.RunState.CurrentRoom is CombatRoom | AfterRoomEntered: not run: entering a room: outside the fight's turns | TryModifyCardRewardOptionsLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic LetterOpener: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterSideTurnStart: read | BeforeCombatStart: not run: before the fight: the state is read after it
-relic LizardTail: AfterPreventingDeath: gap: the simulator runs no read model's AfterPreventingDeath | ShouldDieLate: gap: the simulator runs no read model's ShouldDieLate
+relic LizardTail: AfterPreventingDeath: read | ShouldDieLate: read
 relic LostWisp: AfterCardPlayed: read
 relic LuckyFysh: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic LunarPastry: AfterSideTurnEnd: read

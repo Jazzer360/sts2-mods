@@ -91,7 +91,7 @@ internal static partial class CoverageLedger
         ["Kusarigama"] = "covered: read from its code (ReadModel, decision #195): AfterCardPlayed damages a random enemy every N attacks (proc damage, tracker)",
         ["LavaLamp"] = "ignore: AfterDamageReceived only notes you took damage (end-of-combat upgrades)",
         ["LetterOpener"] = "covered: read from its code (ReadModel, decision #195): AfterCardPlayed damages all enemies every N skills (proc damage, tracker)",
-        ["LizardTail"] = "covered: ShouldDieLate/AfterPreventingDeath heals you from 0 to 50% of max HP once (simulator: SimPlayer.LizardTailHeal; Incoming Damage's revive row)",
+        ["LizardTail"] = "covered: read from its code (ReadModel, decision #715): ShouldDieLate holds back its owner's death while not WasUsed (SimEngine.AtZero asks every listener after Fairy in a Bottle), then AfterPreventingDeath, told to it alone once the death is told, flashes, sets WasUsed and heals them from 0 by Max(1, MaxHp × 50%) (SimEngine.HeldBackDeaths); Incoming Damage's revive row shows its icon (SimPlayer.RevivedBy)",
         ["LostWisp"] = "covered: read from its code (ReadModel, decision #195): AfterCardPlayed damages all enemies on a Power (proc damage)",
         ["LuckyFysh"] = "ignore: AfterCardChangedPiles gold when cards join your deck (deck, not combat)",
         ["LunarPastry"] = "covered: read from its code (ReadModel, decision #195): AfterSideTurnEnd gives you stars (one stars-gained event); Black Hole's model reacts, in relic order with Parrying Shield",

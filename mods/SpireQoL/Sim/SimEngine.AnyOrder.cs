@@ -68,6 +68,7 @@ public static partial class SimEngine
         nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative),
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifySummonAmount), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldClearBlock),
         nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw), nameof(SimModel.AfterPreventingBlockClear), nameof(SimModel.ShouldFlush),
+        nameof(SimModel.ShouldDieLate), nameof(SimModel.AfterPreventingDeath), // a player's death (decision #715): no play of the set damages a player
         nameof(SimModel.ShouldTakeExtraTurn), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.TryModifyEnergyCostInCombat),
         nameof(SimModel.TryModifyEnergyCostInCombatLate), nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.TryModifyStarCost),
     };

@@ -7,10 +7,10 @@ namespace SpireQoL.Sim;
 /// them the most any way of picking gives it (decision #446: Chance.High, never the picks' equal shares); Chance is a SimChance (a range
 /// while the search isn't done, or over your picks).
 /// </summary>
-public sealed record TurnOutcome(int Taken, int UnblockableTaken, bool Dies, int FairiesUsed, bool LizardTailUsed, int HpAfter, SimChance Chance, double Share, SimState Branch)
+public sealed record TurnOutcome(int Taken, int UnblockableTaken, bool Dies, int FairiesUsed, string? RevivedBy, int HpAfter, SimChance Chance, double Share, SimState Branch)
 {
-    /// <summary>Fairy in a Bottle or Lizard Tail brought you back, and nothing killed you after.</summary>
-    public bool Revived => !Dies && (FairiesUsed > 0 || LizardTailUsed);
+    /// <summary>Fairy in a Bottle or a listener whose ShouldDieLate held your death back (Lizard Tail) brought you back, and nothing killed you after.</summary>
+    public bool Revived => !Dies && (FairiesUsed > 0 || RevivedBy != null);
 }
 
 /// <summary>The ways an enemy turn's outcome can go for you, from the simulator's branches (decision #155).</summary>
@@ -30,7 +30,7 @@ public static class TurnOutcomes
         var picks = SimOutcome.AnyChoices(branches);
         double Share(IEnumerable<SimState> group) => total > 0 ? group.Sum(branch => branch.Weight) / total : (double)group.Count() / branches.Count;
         return branches
-            .GroupBy(branch => (branch.Taken, branch.Died, branch.FairiesUsed, branch.LizardTailUsed))
+            .GroupBy(branch => (branch.Taken, branch.Died, branch.FairiesUsed, branch.RevivedBy))
             .Where(group => total <= 0 || Share(group) > 0) // a branch with no chance (an empty group of cards) isn't an outcome
             .Select(group =>
             {
@@ -38,7 +38,7 @@ public static class TurnOutcomes
                 // The likeliest branch of its way of picking (decision #449: its share of its way's rolls, the first on a tie), never one an equal share of a
                 // pick made heavier; with no pick, the heaviest.
                 var branch = group.OrderByDescending(SimEngine.ShareOfItsWay).First();
-                var chance = outcome.Chance(member => (member.Taken, member.Died, member.FairiesUsed, member.LizardTailUsed) == group.Key);
+                var chance = outcome.Chance(member => (member.Taken, member.Died, member.FairiesUsed, member.RevivedBy) == group.Key);
                 return new TurnOutcome(taken, Math.Min(branch.UnblockableTaken, taken), died, fairies, tail, branch.You.Hp == int.MaxValue ? hpIfUnknown : branch.You.Hp,
                     chance, picks ? chance.High : Share(group), branch);
             })
@@ -58,7 +58,7 @@ public static class TurnOutcomes
             var share = ways.Sum(way => way.Share);
             return new SimChance(share, share, Seen: true);
         }
-        return outcome.Chance(member => ways.Any(way => (way.Taken, way.Dies, way.FairiesUsed, way.LizardTailUsed) == (member.Taken, member.Died, member.FairiesUsed, member.LizardTailUsed)));
+        return outcome.Chance(member => ways.Any(way => (way.Taken, way.Dies, way.FairiesUsed, way.RevivedBy) == (member.Taken, member.Died, member.FairiesUsed, member.RevivedBy)));
     }
 
     /// <summary>

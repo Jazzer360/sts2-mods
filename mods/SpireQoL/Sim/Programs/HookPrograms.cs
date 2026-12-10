@@ -292,6 +292,17 @@ public enum HookName
     /// the one whose hand it is (HookFact.EventIsOwners).
     /// </summary>
     ShouldFlush,
+    /// <summary>
+    /// Hook.ShouldDie's second pass (CreatureCmd.Kill of a player at 0 HP, unless forced, decision #715): whether the creature dies, every listener asked
+    /// in the game's order until one says no, after every listener's ShouldDie (Fairy in a Bottle's, the engine's) said yes; the creature HookWho.Asked.
+    /// Lizard Tail's: no for its owner while it's unused.
+    /// </summary>
+    ShouldDieLate,
+    /// <summary>
+    /// Hook.AfterPreventingDeath (CreatureCmd.Kill, after Hook.AfterDeath with wasRemovalPrevented true, decision #715): told to the listener whose
+    /// ShouldDieLate held the death back, and to it alone, the creature the hook's target: Lizard Tail's flash, its use and its heal from 0.
+    /// </summary>
+    AfterPreventingDeath,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>
@@ -1133,7 +1144,12 @@ public sealed record HookPoolHolds(string? Pool) : HookValue
 }
 
 /// <summary>CreatureCmd.Heal of the owner: its amount, up to its max HP (no modifiers: the game's heal has none).</summary>
-public sealed record HealStep(HookValue Amount) : HookStep;
+public sealed record HealStep(HookValue Amount) : HookStep
+{
+    /// <summary>Of the hook's creature instead of the owner (AfterPreventingDeath's creature: Lizard Tail's heal from 0, decision #715).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OfTarget { get; init; }
+}
 
 /// <summary>CreatureCmd.GainMaxHp for the owner (decision #362: Dragon Fruit's): its max HP raised by the amount, then healed by it (SimEngine.GainMaxHp).</summary>
 public sealed record GainMaxHpStep(HookValue Amount) : HookStep;

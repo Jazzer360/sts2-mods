@@ -25,6 +25,9 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - No Draw's tag (Battle Trance) comes from its prediction like every other proc tag: it shows the aim marker where only some targets would draw, and the play check holds the play to it.
 - Phantom Blades' Retain on your Shivs, and the Retain an upgrade gives Dredge, Scrawl and the other cards whose upgrade adds it, count as cards that may stay in your hand at the end of your turn in the prediction: a draw there that the room they leave decides shows `?` where it counted them gone.
 
+#### Changed
+- Lizard Tail is read from the game's code: whether it saves you at 0 HP, its heal of half your max HP and its use, as the game asks it after Fairy in a Bottle. Incoming Damage shows the same revive as before.
+
 ### Spire QoL 2.2.0
 More of the game is read from its own code: cards that count the board as they play, the random cards relics and powers make, and the creatures that join a fight. Long searches (The Fool, The Devil) no longer freeze the game.
 

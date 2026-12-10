@@ -1,4 +1,3 @@
-using MegaCrit.Sts2.Core.Models.Relics;
 using HarmonyLib;
 using SpireQoL.Combat;
 using Sts2Mods.Core.Features;
@@ -108,15 +107,16 @@ public sealed class IncomingDamageFeature : IFeature, IFrameFeature
         string? reviveChance = null;
         var revived = likely == null ? null : forecast.Outcomes.FirstOrDefault(outcome => outcome.Revived);
         var fairies = likely == null ? forecast.FairiesUsed : revived?.FairiesUsed ?? 0;
-        var tailUsed = likely == null ? forecast.LizardTailUsed : revived?.LizardTailUsed ?? false;
+        // The listener whose ShouldDieLate held your death back (Lizard Tail, read from its code: decision #715): its relic's icon.
+        var revivedBy = likely == null ? forecast.RevivedBy : revived?.RevivedBy;
         // Some outcomes give you another turn first, not all: its icon above the sum.
         var someExtraTurn = forecast.ExtraTurnInSome is { } some && Sts2State.Me is { } you ? ExtraTurnIcon(you, some) : null;
-        if (fairies > 0 || tailUsed)
+        if (fairies > 0 || revivedBy != null)
         {
             var me = Sts2State.Me;
             var icon = fairies > 0
                 ? me?.Potions.FirstOrDefault(potion => potion.GetType().Name == "FairyInABottle") is { } fairy ? Cards.GameIcons.Potion(fairy) : null
-                : me?.Relics.FirstOrDefault(relic => relic is LizardTail) is { } tail ? Cards.GameIcons.Relic(tail) : null;
+                : RelicNamed(me, revivedBy) is { } preventer ? Cards.GameIcons.Relic(preventer) : null;
             revive = (icon, revived?.HpAfter ?? forecast.HpAfter);
             if (revived != null && forecast.ReviveChance is { Certain: false } saved) reviveChance = saved.Text();
         }
@@ -139,6 +139,16 @@ public sealed class IncomingDamageFeature : IFeature, IFrameFeature
 
     /// <summary>The icons of the power classes an extra turn came from, by name (a play's or a potion's power, not on the board yet).</summary>
     private static readonly Dictionary<string, Godot.Texture2D?> ExtraTurnPowerIcons = new(StringComparer.Ordinal);
+
+    /// <summary>The relic of <paramref name="player"/> by its class's name (the simulator's model name: RevivedBy, decision #715), by index; null for none.</summary>
+    private static MegaCrit.Sts2.Core.Models.RelicModel? RelicNamed(MegaCrit.Sts2.Core.Entities.Players.Player? player, string? name)
+    {
+        if (player == null || name == null) return null;
+        var relics = player.Relics;
+        for (var i = 0; i < relics.Count; i++)
+            if (relics[i].GetType().Name == name) return relics[i];
+        return null;
+    }
 
     /// <summary>
     /// The icon of what gives <paramref name="player"/> an extra turn (decision #319: the simulator's source, its model's name): their relic

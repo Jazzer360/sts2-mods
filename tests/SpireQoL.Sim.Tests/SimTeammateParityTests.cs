@@ -128,7 +128,7 @@ public class SimTeammateParityTests
                 case "Tungsten Rod": player.TungstenRod = 1; break;
                 case "Regret": player.HandCount = 3; player.TurnEndCards.Add(new TurnEndCard("Regret", "Regret", Amount: 0)); player.Cards = player.Cards.With(CardId.Regret, amount: 1); break;
                 case "Fairy in a Bottle": player.Hp = 15; player.Fairies = 1; player.FairyHeal = 20; break;
-                case "Lizard Tail": player.Hp = 15; player.LizardTailHeal = 25; break;
+                case "Lizard Tail": player.Hp = 15; player.MaxHp = 50; player.Relics = player.Relics.With(RelicId.LizardTail, amount: 0); break; // heals 25 (50% of 50: read from its code, decision #715)
                 case "death": player.Hp = 15; break;
             }
             if (name != "Osty") player.OstyShields = false;
@@ -144,8 +144,8 @@ public class SimTeammateParityTests
         var you = SimEngine.Run(asYou).Worst.You;
         var them = SimEngine.Run(asMate).Worst.Teammates[0];
         Assert.Equal(
-            (you.Taken, you.Through, you.Incoming, you.UnblockableTaken, you.WuppyTaken, you.OstyTaken, you.Died, you.FairiesUsed, you.LizardTailUsed, you.Hp),
-            (them.Taken, them.Through, them.Incoming, them.UnblockableTaken, them.WuppyTaken, them.OstyTaken, them.Died, them.FairiesUsed, them.LizardTailUsed, them.Hp));
+            (you.Taken, you.Through, you.Incoming, you.UnblockableTaken, you.WuppyTaken, you.OstyTaken, you.Died, you.FairiesUsed, you.RevivedBy, you.Hp),
+            (them.Taken, them.Through, them.Incoming, them.UnblockableTaken, them.WuppyTaken, them.OstyTaken, them.Died, them.FairiesUsed, them.RevivedBy, them.Hp));
     }
 
     [Fact]

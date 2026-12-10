@@ -1177,9 +1177,9 @@ public sealed class SimPlayer
     public int MaxHp = int.MaxValue;
     /// <summary>
     /// Fairy in a Bottle potions you hold (FairyInABottle.ShouldDie, checked before ShouldDieLate) and the HP each heals
-    /// you to (30% of max HP, at least 1); then Lizard Tail's (50%, once: LizardTail.ShouldDieLate), 0 when used or none.
+    /// you to (30% of max HP, at least 1). Lizard Tail's ShouldDieLate is read from its code (decision #715: SimEngine.AtZero asks the listeners).
     /// </summary>
-    public int Fairies, FairyHeal, LizardTailHeal;
+    public int Fairies, FairyHeal;
     /// <summary>
     /// The potions in their belt (Player.Potions: on screen), which a potion's use takes one from as it starts (PotionModel.RemoveBeforeUse) and
     /// Belt Buckle's code counts (decision #313), and a procure adds one to while there's room (decision #362).
@@ -1197,8 +1197,19 @@ public sealed class SimPlayer
     public int Incoming, BlockGained;
     /// <summary>Damage Wuppy took for the player (hits it redirected: never reaches them).</summary>
     public int WuppyTaken;
-    /// <summary>Reached 0 HP with nothing left to prevent it; what kept them alive (Fairy in a Bottle potions used, Lizard Tail).</summary>
-    public bool Died, LizardTailUsed;
+    /// <summary>Reached 0 HP with nothing left to prevent it.</summary>
+    public bool Died;
+    /// <summary>
+    /// The listener whose ShouldDieLate held back a death of theirs (decision #715: Lizard Tail), null none: what kept them alive, beside the Fairy in a
+    /// Bottle potions used (FairiesUsed). Incoming Damage's revive row shows its icon.
+    /// </summary>
+    public string? RevivedBy;
+    /// <summary>
+    /// The listener whose ShouldDieLate is holding back a death not told yet, and its owner (decision #715): told AfterPreventingDeath once the death is
+    /// (SimEngine.HeldBackDeaths), null after.
+    /// </summary>
+    public string? HeldBackBy;
+    public int HeldBackByOwner;
     /// <summary>Their death told to the AfterDeath listeners (SimEngine.PlayerDeaths: CreatureCmd.Kill's Hook.AfterDeath, once the damage is over).</summary>
     public bool DeathTold;
     /// <summary>
@@ -1306,7 +1317,7 @@ public sealed class SimPlayer
     internal void Hash(ref BranchKey key)
     {
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
-        key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
+        key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(RevivedBy?.GetHashCode() ?? 0); key.Add(HeldBackBy?.GetHashCode() ?? 0); key.Add(HeldBackByOwner); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
         key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(MayRetain); key.Add(RetainIfUpgraded); key.Add(MaybeFlushed); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
         key.Add(OrbCapacity); key.Add(InvincibleTop == null ? 0 : 1); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
@@ -1780,9 +1791,9 @@ public sealed class SimState
     /// tabs read Fired, so a model that acts without flashing keeps its tab. Not in the branch key.
     /// </summary>
     public PlayLog Flashed = PlayLog.Empty, FlashedAny = PlayLog.Empty;
-    /// <summary>What kept you alive this turn: Fairy in a Bottle potions used, and Lizard Tail.</summary>
+    /// <summary>What kept you alive this turn: Fairy in a Bottle potions used, and the listener whose ShouldDieLate held your death back (Lizard Tail).</summary>
     [JsonIgnore] public int FairiesUsed { get => You.FairiesUsed; set => You.FairiesUsed = value; }
-    [JsonIgnore] public bool LizardTailUsed { get => You.LizardTailUsed; set => You.LizardTailUsed = value; }
+    [JsonIgnore] public string? RevivedBy { get => You.RevivedBy; set => You.RevivedBy = value; }
 
     /// <summary>Damage your pet Wuppy took for you (enemy attacks it redirected).</summary>
     [JsonIgnore] public int WuppyTaken { get => You.WuppyTaken; set => You.WuppyTaken = value; }

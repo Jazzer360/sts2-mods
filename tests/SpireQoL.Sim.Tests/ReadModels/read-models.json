@@ -33346,6 +33346,147 @@
     "HelpsOwner": false
   },
   {
+    "Name": "LizardTail",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterPreventingDeath",
+        "Steps": [
+          {
+            "$kind": "FlashStep"
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "WasUsed",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            }
+          },
+          {
+            "$kind": "HealStep",
+            "Amount": {
+              "$kind": "HookMath",
+              "Operation": "Max",
+              "Left": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "Multiply",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureMaxHp",
+                  "Creature": {
+                    "Who": "Asked",
+                    "PetOwner": false
+                  }
+                },
+                "Right": {
+                  "$kind": "HookMath",
+                  "Operation": "Divide",
+                  "Left": {
+                    "$kind": "HookVar",
+                    "Key": "Heal",
+                    "Canonical": 50
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 100
+                  }
+                }
+              }
+            },
+            "OfTarget": true
+          }
+        ]
+      },
+      {
+        "Hook": "ShouldDieLate",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "LizardTail.ShouldDieLate:000C",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Asked",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "LizardTail.ShouldDieLate:0016",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "WasUsed"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "LizardTail.ShouldDieLate:0016",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "WasUsed"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "LoopPower",
     "Kind": "Power",
     "Hooks": [

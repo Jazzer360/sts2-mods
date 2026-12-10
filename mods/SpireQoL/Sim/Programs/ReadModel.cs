@@ -874,6 +874,8 @@ public sealed class ReadModel : SimModel
         HookName.AfterPreventingDraw => nameof(AfterPreventingDraw),
         HookName.AfterPreventingBlockClear => nameof(AfterPreventingBlockClear),
         HookName.ShouldFlush => nameof(ShouldFlush),
+        HookName.ShouldDieLate => nameof(ShouldDieLate),
+        HookName.AfterPreventingDeath => nameof(AfterPreventingDeath),
         HookName.ShouldTakeExtraTurnEarly => nameof(ShouldTakeExtraTurnEarly),
         HookName.ShouldTakeExtraTurn => nameof(ShouldTakeExtraTurn),
         HookName.ModifyCardPlayResultLocation => nameof(ModifyCardPlayResultLocation),
@@ -1623,6 +1625,17 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override void AfterPreventingBlockClear(SimState state, int owner, int creature) =>
         RunHere(HookName.AfterPreventingBlockClear, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hook = HookName.AfterPreventingBlockClear, Target = creature });
+
+    /// <summary>Hook.ShouldDie's late pass of <paramref name="creature"/> at 0 HP (decision #715): its code's answer (Lizard Tail's: no for its owner while unused).</summary>
+    public override bool ShouldDieLate(SimState state, int owner, int creature) =>
+        _returns[(int)HookName.ShouldDieLate] is not { } returns || returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldDieLate, Target = creature }) != 0m;
+
+    /// <summary>
+    /// It held back <paramref name="creature"/>'s death (decision #715): its AfterPreventingDeath's steps (Lizard Tail's flash, its use, its heal from 0),
+    /// deterministic, on the state given.
+    /// </summary>
+    public override void AfterPreventingDeath(SimState state, int owner, int creature) =>
+        RunHere(HookName.AfterPreventingDeath, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hook = HookName.AfterPreventingDeath, Target = creature });
 
     /// <summary>Hook.ShouldCreatureBeRemovedFromCombatAfterDeath of <paramref name="creature"/>: its code's answer (Die For You keeps its own Osty).</summary>
     public override bool ShouldCreatureBeRemovedFromCombatAfterDeath(SimState state, int owner, int creature) =>
@@ -2672,9 +2685,10 @@ public sealed class ReadModel : SimModel
             case HealStep heal:
             {
                 var amount = Compile(heal.Amount);
+                var ofTarget = heal.OfTarget;
                 return args =>
                 {
-                    SimEngine.Heal(args.State, args.Owner, (int)amount(in args));
+                    SimEngine.Heal(args.State, ofTarget ? args.Target : args.Owner, (int)amount(in args));
                     return One(args.State);
                 };
             }
