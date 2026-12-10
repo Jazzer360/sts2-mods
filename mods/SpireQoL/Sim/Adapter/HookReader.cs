@@ -5195,7 +5195,8 @@ public static partial class HookReader
                 // The play tested as there (cardPlay != null: Void Form's): a play hook is always given one.
                 case NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } when IsPlayHook(_hook):
                     return new HookConstant(1m);
-                // The card played is a copy a replay made (Feral's card.IsDupe, decision #455).
+                // The card played is a copy a replay made (Feral's card.IsDupe, decision #455; Chains of Binding's through a local holding cardPlay.Card,
+                // decision #754).
                 case QueryValue { Name: "IsDupe", Of: { } dupeOf } when IsPlayCard(dupeOf):
                     return new HookFactValue(HookFact.CardDupe);
                 // The card played can still be upgraded (Razor Tooth's cardPlay.Card.IsUpgradable).
@@ -7591,9 +7592,12 @@ public static partial class HookReader
         private bool IsPlayTarget(ProgramValue value) =>
             _kind == ModelKind.Enchantment && Unstored(value) is QueryValue { Name: "Target", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } };
 
-        /// <summary>The card played: cardPlay.Card, or a play-shape hook's card (ModifyCardPlayCount's card: the card whose play it decides).</summary>
+        /// <summary>
+        /// The card played: cardPlay.Card, also through a local the code keeps it in (decision #754: Chains of Binding's CardModel card = cardPlay.Card in its
+        /// BeforeCardPlayed), or a play-shape hook's card (ModifyCardPlayCount's card: the card whose play it decides).
+        /// </summary>
         private bool IsPlayCard(ProgramValue value) =>
-            value is QueryValue { Type: "CardPlay", Name: "Card", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } }
+            Unstored(value) is QueryValue { Type: "CardPlay", Name: "Card", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } }
             || value is NamedValue { Name: "card" } or ParameterValue { Name: "card" } && (PlayShapeHooks.Contains(_hook) || _hook is nameof(HookName.ShouldPlay) or nameof(HookName.ModifyXValue));
 
         /// <summary>The hooks that decide a card play's shape before its plays, their card the one played (decision #192).</summary>
