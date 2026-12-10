@@ -106,7 +106,7 @@ power HexPower: AfterApplied: read | AfterCardEnteredCombat: not run: it afflict
 power HibernatePower: AfterPlayerTurnStart: unknown where it runs: gap: compares the owner with player.Creature
 power HiddenRootsPower: AfterSideTurnStart: read
 power HighVoltagePower: AfterSideTurnEnd: read
-power IllusionPower: AfterApplied: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterDeath: gap: the reader can't follow it: commands in a callback | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedOnDeath: gap: the simulator runs no read model's ShouldPowerBeRemovedOnDeath
+power IllusionPower: AfterApplied: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterDeath: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedOnDeath: read
 power ImbalancedPower: AfterDamageGiven: read
 power ImitationLearningPower: AfterCardPlayed: gap: changes a collection (List`1.FindIndex) where the reader reads no step | BeforeCardPlayed: gap: uses its own field (_playerTarget) directly: what a call on it changes isn't read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power ImpaledPower: AfterApplied: read | AfterDamageReceived: read | AfterDeath: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them

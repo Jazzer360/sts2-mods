@@ -612,13 +612,13 @@ public static partial class SimAdapter
     }
 
     /// <summary>
-    /// What a starting power's own AfterApplied gives its owner as it lands (Illusion's Minion, when its owner has none), for a power the simulator runs
-    /// no model for (a modelled one's AfterApplied is the engine's): each PowerCmd.Apply&lt;T&gt;(base.Owner, amount), unconditional or on its owner
-    /// having (or not having) a power, asked of the powers given so far. Any other of its steps that applies a power is a gap the spawn scan lists.
+    /// What a starting power's own AfterApplied gives its owner as it lands (Illusion's Minion, when its owner has none), modelled or not: a creature joins
+    /// with its starting powers on it (SimEngine.SpawnPowers), no PowerCmd.Apply run, so nothing runs a read model's AfterApplied there. Each
+    /// PowerCmd.Apply&lt;T&gt;(base.Owner, amount), unconditional or on its owner having (or not having) a power, asked of the powers given so far. Any other
+    /// of its steps that applies a power is a gap the spawn scan lists.
     /// </summary>
     private static PowerSet AfterAppliedOnItsOwner(Type powerType, PowerSet powers, List<string>? gaps)
     {
-        if (SimModels.Has(powerType.Name)) return powers;
         var program = ModelPrograms.Of(powerType, "AfterApplied");
         foreach (var apply in program.All().OfType<CommandStep>().Where(command => command.Command.FullName == "PowerCmd.Apply"))
         {

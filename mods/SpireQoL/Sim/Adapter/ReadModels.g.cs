@@ -211,6 +211,7 @@ public static partial class ReadModels
         PowerId.Hotfix.Name,
         CardId.HowlFromBeyond.Name,
         PowerId.HyperbeamFocusDown.Name,
+        PowerId.Illusion.Name,
         PowerId.Imbalanced.Name,
         PowerId.Impaled.Name,
         CardId.Infection.Name,

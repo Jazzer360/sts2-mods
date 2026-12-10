@@ -2729,8 +2729,26 @@ public static partial class SimEngine
         enemy.Revived = true;
         var powers = enemy.Powers;
         foreach (var entry in powers.Items)
-            if (SimModels.Get(entry.Name.Name)?.StaysOnDeadOwner(state, enemy.Id) != true) powers = powers.Without(entry.Name);
+            if (ComesOffAtDeath(state, enemy.Id, entry.Name)) powers = powers.Without(entry.Name);
         enemy.Powers = powers;
+    }
+
+    /// <summary>
+    /// An enemy its death keeps in the fight dead (SimEnemy.KeptDead: Illusion's, Reattach's, Adaptable's), as CreatureCmd.Kill goes on after AfterDeath:
+    /// its powers come off but the ones that stay (Creature.RemoveAllPowersAfterDeath: ComesOffAtDeath), each told its AfterRemoved; the ones that stay
+    /// come back with it when it's healed.
+    /// </summary>
+    private static void KeptDeadLosesPowers(SimState state, int id)
+    {
+        var powers = PowersOf(state, id);
+        List<(PowerId Power, int Amount, int Data)>? removed = null;
+        foreach (var entry in powers.Items)
+            if (ComesOffAtDeath(state, id, entry.Name)) (removed ??= new()).Add((entry.Name, entry.Amount, entry.Data));
+        if (removed == null) return;
+        var staying = powers;
+        foreach (var (power, _, _) in removed) staying = staying.Without(power);
+        SetPowers(state, id, staying);
+        foreach (var (power, amount, data) in removed) TellRemoved(state, id, power, amount, data);
     }
 
     /// <summary>
@@ -2892,21 +2910,28 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Creature.RemoveAllPowersAfterDeath of a player: every power, each copy of a power kept in copies, off at once, then each one's AfterRemoved in
-    /// the order they were on, told the amount and Data it had.
+    /// Creature.RemoveAllPowersAfterDeath of a player: every power that doesn't stay (ComesOffAtDeath: a buff or a temporary debuff stays while an
+    /// Illusion is in the fight), each copy of a power kept in copies, off at once, then each one's AfterRemoved in the order they were on, told the
+    /// amount and Data it had. What stays goes on listening on the dead player (InTheFight, BuildListeners), as the game's listeners hold it.
     /// </summary>
     private static void RemovePowersAtDeath(SimState state, int player)
     {
         var powers = PowersOf(state, player);
         if (powers.Count == 0) return;
         var removed = new List<(PowerId Power, int Amount, int Data)>();
+        var staying = PowerSet.Empty;
         foreach (var entry in powers.Items)
         {
+            if (!ComesOffAtDeath(state, player, entry.Name))
+            {
+                staying = staying.With(entry.Name, entry.Amount, entry.Data);
+                continue;
+            }
             if (SimModels.Get(entry.Name.Name) is ReadModel { HasCopies: true } read)
                 foreach (var (amount, data) in read.TakeCopies(state, player)) removed.Add((entry.Name, amount, data));
             else removed.Add((entry.Name, entry.Amount, entry.Data));
         }
-        SetPowers(state, player, PowerSet.Empty);
+        SetPowers(state, player, staying);
         foreach (var (power, amount, data) in removed) TellRemoved(state, player, power, amount, data);
     }
 
@@ -2957,7 +2982,11 @@ public static partial class SimEngine
                 // comes (SimEnemy.KeptDead); the powers that stay on it don't listen while it's dead (Reattach's hooks there answer only for its owner)
                 // but answer whether the fight ends (Adaptable's ShouldStopCombatFromEnding: FightEnding). Any other kept dead enemy isn't followed.
                 else if (keeper != null && (dead.Move != null && !ReferenceEquals(dead.Move, moveBefore) || dead.NextMoveId != null && dead.NextMoveId != moveIdBefore))
+                {
                     state.MutableEnemyAt(i).KeptDead = true;
+                    // Its powers that don't stay come off (Illusion's revive comes back with its buffs, without its Weak).
+                    KeptDeadLosesPowers(state, dead.Id);
+                }
                 // Kept as the fight ends (Reattach's last segment: every other one dead), it does nothing more.
                 else if (keeper != null && !FightEnding(state)) state.Unmodelled ??= $"{keeper} keeps a dead enemy in the fight: what it does there isn't followed";
             }
@@ -3437,7 +3466,9 @@ public static partial class SimEngine
                         // One with an HP among several (Two-Tailed Rat's rat, Ovicopter's eggs) joins with its HP a roll (decision #593).
                         case MoveSpawnAction moveSpawnAction: MoveSpawn(state, enemy, moveSpawnAction.Spawn, moveSpawnAction.AfterJoin); break;
                         // HP, deaths, escapes and powers taken away, read from its code (decision #417).
-                        case MoveHealAction moveHealAction: foreach (var healed in moveHealAction.To) Heal(state, healed, moveHealAction.Amount); break;
+                        case MoveHealAction moveHealAction:
+                            foreach (var healed in moveHealAction.To) Heal(state, healed, moveHealAction.ToMax ? LacksOfMax(state, healed) : moveHealAction.Amount);
+                            break;
                         case MoveSetHpAction moveSetHpAction: MoveSetHp(state, moveSetHpAction); break;
                         case MoveKillAction moveKillAction: KillEach(state, moveKillAction.To); break;
                         case MoveEscapeAction moveEscapeAction: Escape(state, moveEscapeAction.To); break;

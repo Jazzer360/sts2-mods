@@ -470,7 +470,15 @@ public sealed record MoveSpawnAction(SimSpawn Spawn) : SimAction
 /// CreatureCmd.Heal of a monster's move (decision #417: Knowledge Demon's Ponder, Waterfall Giant's Siphon): each creature of <paramref name="To"/> heals
 /// <paramref name="Amount"/>, up to its max HP (SimEngine.Heal: AfterCurrentHpChanged told after). A projection follows no one's HP.
 /// </summary>
-public sealed record MoveHealAction(int Amount, IReadOnlyList<int> To) : SimAction;
+public sealed record MoveHealAction(int Amount, IReadOnlyList<int> To) : SimAction
+{
+    /// <summary>
+    /// The amount is what each creature healed lacks of its max HP as the step runs (CreatureCmd.Heal(c, c.MaxHp - c.CurrentHp): Illusion's revive),
+    /// not <see cref="Amount"/>: the HP it has then, which a play before it may have changed.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ToMax { get; init; }
+}
 
 /// <summary>
 /// CreatureCmd.SetMaxHp (<paramref name="Current"/> false) or SetMaxAndCurrentHp (true) of a monster's move (decision #417: Test Subject's revive, Tough Egg's

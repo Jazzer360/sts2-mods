@@ -126,6 +126,11 @@ public enum HookName
     /// <summary>PowerModel.ShouldPowerBeRemovedAfterOwnerDeath: whether the power comes off its owner as it dies (Creature.RemoveAllPowersAfterDeath).</summary>
     ShouldPowerBeRemovedAfterOwnerDeath,
     /// <summary>
+    /// Hook.ShouldPowerBeRemovedOnDeath: asked of every listener in the fight for each power on a creature as it dies (Creature.RemoveAllPowersAfterDeath):
+    /// 1 it comes off; any listener's 0 keeps it on the dead creature (Illusion's: every buff and every temporary debuff).
+    /// </summary>
+    ShouldPowerBeRemovedOnDeath,
+    /// <summary>
     /// Hook.AfterBlockBroken: a creature's block went to 0 under a damage or a block loss (CreatureCmd.Damage's results, CreatureCmd.LoseBlock): its
     /// target, and who broke it (the damage's dealer, the loss's card's player).
     /// </summary>
@@ -1372,6 +1377,29 @@ public sealed record SetMoveStep(string Move) : HookStep
     /// current move can transition away (MoveState.CanTransitionAway, read on the board: SimEnemy.CanTransitionAway), unknown where that isn't known.
     /// </summary>
     public bool Forced { get; init; } = true;
+
+    /// <summary>
+    /// A move the model's code makes itself rather than one its monster holds (Illusion's AfterDeath: new MoveState("REVIVE_MOVE", ReviveMove, new
+    /// HealIntent()) { MustPerformOnceBeforeTransitioning = true }), <see cref="Move"/> its id: made by the adapter on the board's model as the code makes it
+    /// (SimAdapter.SetMovesOf), its code the model's own method. Null: the monster's property named <see cref="Move"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MadeMove? Made { get; init; }
+}
+
+/// <summary>
+/// A move a model's code makes (new MoveState(id, onPerform, intents)): its code, the model's own method <paramref name="Performer"/> it's given; its intents,
+/// each a class of the game's made with nothing given (HealIntent); and whether it must be made once before its monster moves on
+/// (MoveState.MustPerformOnceBeforeTransitioning).
+/// </summary>
+public sealed record MadeMove(string Performer, IReadOnlyList<string> Intents)
+{
+    public bool MustPerformOnce { get; init; }
+
+    public bool Equals(MadeMove? other) =>
+        other is not null && Performer == other.Performer && MustPerformOnce == other.MustPerformOnce && Intents.SequenceEqual(other.Intents);
+
+    public override int GetHashCode() => HashCode.Combine(Performer, MustPerformOnce, Intents.Count);
 }
 
 /// <summary>

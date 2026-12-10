@@ -1754,7 +1754,8 @@ public static class HookReader
                 if (name is HookName.ModifyCardPlayResultLocation)
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(LocationWays(ProgramReader.ReadReturnedWays(_type, hook, _read))) }, null, null);
                 // A Should hook the engine asks (a true-or-false: 1 or 0).
-                if (name is HookName.ShouldAllowHitting or HookName.ShouldCreatureBeRemovedFromCombatAfterDeath or HookName.ShouldPowerBeRemovedAfterOwnerDeath or HookName.ShouldStopCombatFromEnding
+                if (name is HookName.ShouldAllowHitting or HookName.ShouldCreatureBeRemovedFromCombatAfterDeath or HookName.ShouldPowerBeRemovedAfterOwnerDeath or HookName.ShouldPowerBeRemovedOnDeath
+                        or HookName.ShouldStopCombatFromEnding
                         or HookName.ShouldClearBlock or HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn or HookName.ShouldPlay or HookName.ShouldFlush
                     && hook.ReturnType.Name == "Boolean")
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(WaysToTheGap(ProgramReader.ReadReturnedWays(_type, hook, _read), TestWay)) }, null, null);
@@ -2031,7 +2032,10 @@ public static class HookReader
                 // A text set (a StringVar's StringValue: words its tooltip shows) is what's shown, never a number anything reads.
                 if (instruction.IsCall && instruction.Member is { Kind: CodeMemberKind.Method, HasThis: true } setter && setter.Name.StartsWith("set_", StringComparison.Ordinal)
                     && setter.Namespace.StartsWith("MegaCrit", StringComparison.Ordinal) && !setter.Namespace.Contains(".Nodes", StringComparison.Ordinal) && !stepsAt.Contains(instruction.Offset)
-                    && setter.ParameterTypes is not ["String"] && !ShownOnly.Contains(setter.DeclaringType + "." + setter.Name))
+                    && setter.ParameterTypes is not ["String"] && !ShownOnly.Contains(setter.DeclaringType + "." + setter.Name)
+                    // The set-up of a move the code makes and sets (its initializer's MustPerformOnceBeforeTransitioning and FollowUpStateId: Illusion's
+                    // revive move), read into that SetMoveImmediate's step (MadeMoveOf).
+                    && !(setter.DeclaringType == "MoveState" && SetsAMadeMove(program)))
                     return new GapOf(SetOn(setter.DeclaringType, call: false), $"gap: sets {setter.DeclaringType}.{setter.Name[4..]} where the reader reads no store");
                 // A field stored on one of the game's objects (not the hook's own locals) the reader reads no store for.
                 if (instruction.OpCode == System.Reflection.Emit.OpCodes.Stfld && instruction.Member is { } storedField && !storedField.DeclaringType.StartsWith('<') && !storedField.Name.StartsWith('<')
@@ -3835,6 +3839,17 @@ public static class HookReader
                 {
                     // A monster's own code sets its own move (this.SetMoveImmediate(EnragedState): Queen's, decision #427), from a property of its own.
                     var ownMove = _kind == ModelKind.Monster && values.Count >= 2 && Unstored(values[0]) is QueryValue { IsProperty: true, Name: var ownProperty, Of: NamedValue { Name: "this" } } ? ownProperty : null;
+                    // A move a power's code makes itself, set on its owner's monster (Illusion's AfterDeath: base.Owner.Monster.SetMoveImmediate(new
+                    // MoveState("REVIVE_MOVE", ReviveMove, new HealIntent()) { ..., MustPerformOnceBeforeTransitioning = true })): by its id, made by the
+                    // adapter on the board's power (SimAdapter.SetMovesOf), its code the power's own method.
+                    if (ownMove == null && values.Count >= 2 && command.On is { } setOnMonster && MonsterOf(setOnMonster) is { } madeFor && IsOwner(Unstored(madeFor))
+                        && MadeMoveOf(values[0]) is var (madeId, made))
+                        return values[1] switch
+                        {
+                            ConstantValue { Value: not 0 } => new SetMoveStep(madeId) { Made = made },
+                            ConstantValue { Value: 0 } or NamedValue { Name: "false" } => new SetMoveStep(madeId) { Forced = false, Made = made },
+                            _ => throw new Gap(ReaderCapability.MonsterStateSet, $"gap: a move set forced on {values[1]}"),
+                        };
                     // Its owner's monster's (Steam Eruption's), or the dying creature's where every way to the step says it's its owner (Reattach's
                     // decimillipedeSegment.DeadState, creature.Monster tested as its class under base.Owner == creature: decision #431).
                     if (ownMove == null && (values.Count < 2 || Unstored(values[0]) is not QueryValue { IsProperty: true, Of: { } setOn } || MonsterOf(setOn) is not { } monsterOf
@@ -3991,6 +4006,49 @@ public static class HookReader
             }
             return any;
         }
+
+        /// <summary>
+        /// A move the model's code makes itself (new MoveState("REVIVE_MOVE", ReviveMove, new HealIntent()), with its initializer's properties): its id, its
+        /// code (a method of the model's own class, given as a method group), its intents (each a class of the game's made with nothing given) and whether
+        /// it must be made once before its monster moves on. A FollowUpStateId set is the move after it, which only the forecast's later turns read (the
+        /// board's own MoveState holds it there). Null for anything else.
+        /// </summary>
+        private (string Id, MadeMove Made)? MadeMoveOf(ProgramValue value)
+        {
+            var mustPerformOnce = false;
+            var made = Unstored(value);
+            while (made is QueryValue { Name: var setter, Of: { } initialized, Arguments: [var set] } && setter.StartsWith("set_", StringComparison.Ordinal))
+            {
+                switch (setter)
+                {
+                    case "set_MustPerformOnceBeforeTransitioning" when Unstored(set) is ConstantValue { Value: var must }:
+                        mustPerformOnce = must != 0;
+                        break;
+                    case "set_FollowUpStateId":
+                        break;
+                    default:
+                        return null;
+                }
+                made = Unstored(initialized);
+            }
+            if (made is not QueryValue { Name: ".ctor", Type: "MoveState", Arguments: [NamedValue { Name: var quoted }, LambdaValue { Method: { } performer }, ArrayValue { Items: var intents }] }
+                || quoted.Length < 2 || quoted[0] != '"' || quoted[^1] != '"')
+                return null;
+            if (_type.GetMethod(performer, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is not { } method
+                || method.ReturnType.Name != nameof(Task) || method.GetParameters().Length != 1)
+                return null;
+            var intentClasses = new List<string>();
+            foreach (var intent in intents)
+            {
+                if (Unstored(intent) is not QueryValue { Name: ".ctor", Type: var intentClass, Arguments.Count: 0 }) return null;
+                intentClasses.Add(intentClass);
+            }
+            return (quoted[1..^1], new MadeMove(performer, intentClasses) { MustPerformOnce = mustPerformOnce });
+        }
+
+        /// <summary>The program sets a monster's move to one its code makes (MadeMoveOf): its MoveState's setters are that move's set-up.</summary>
+        private bool SetsAMadeMove(ModelProgram program) =>
+            program.All().OfType<CommandStep>().Any(step => step.Command.FullName == "MonsterModel.SetMoveImmediate" && step.Values.Count > 0 && MadeMoveOf(step.Values[0]) != null);
 
         /// <summary>The creature whose monster a value is (X.Monster, tested as its class and kept or not: creature.Monster is DecimillipedeSegment d), or null.</summary>
         private static ProgramValue? MonsterOf(ProgramValue value) => Unstored(value) switch
@@ -5424,6 +5482,20 @@ public static class HookReader
                     var other => throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: a power type {other}"),
                 };
                 return compare.Op == Comparison.Equal ? debuff : Not(debuff);
+            }
+            // The class's Type of the power a death asks about, against a power type (Illusion's ShouldPowerBeRemovedOnDeath: power.Type == PowerType.Debuff):
+            // its class's, which the engine tells as the power's debuff where it asks the hook (SimModels.IsDebuffClass: ReadModel.ShouldPowerBeRemovedOnDeath).
+            if (_hook == nameof(HookName.ShouldPowerBeRemovedOnDeath) && compare.Left is QueryValue { IsProperty: true, Name: "Type", Of: { } classTyped } && IsPowerTold(classTyped)
+                && compare.Right is ConstantValue classType && compare.Op is Comparison.Equal or Comparison.NotEqual)
+            {
+                var isDebuffClass = new HookFactValue(HookFact.PowerIsDebuff);
+                var debuffClass = EnumName(_game, "PowerType", classType.Value) switch
+                {
+                    "Debuff" => (HookValue)isDebuffClass,
+                    "Buff" => Not(isDebuffClass),
+                    var other => throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: a power type {other}"),
+                };
+                return compare.Op == Comparison.Equal ? debuffClass : Not(debuffClass);
             }
             // The side whose turn is ending against a side named (Weak's side == CombatSide.Enemy): the side whose turn it is (CombatManager passes
             // CurrentSide), the enemies' as their turn ends, a fact of the turn's end it runs at; the side whose turn is starting, a fact of the turn's

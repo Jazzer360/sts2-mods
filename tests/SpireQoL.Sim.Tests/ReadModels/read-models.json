@@ -28168,6 +28168,293 @@
     "HelpsOwner": false
   },
   {
+    "Name": "IllusionPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterApplied",
+        "Steps": [
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "MinionPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "By": {
+              "Who": "NoOne",
+              "PetOwner": false
+            },
+            "When": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "IllusionPower.AfterApplied:000B",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CreatureHasPower",
+                  "Of": "MinionPower",
+                  "Creature": {
+                    "Who": "Owner",
+                    "PetOwner": false
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "AfterDeath",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.isReviving",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__18.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__18.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              }
+            }
+          },
+          {
+            "$kind": "SetMoveStep",
+            "Move": "REVIVE_MOVE",
+            "Forced": false,
+            "Made": {
+              "Performer": "ReviveMove",
+              "Intents": [
+                "HealIntent"
+              ],
+              "MustPerformOnce": true
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__18.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__18.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ShouldAllowHitting",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "IllusionPower.ShouldAllowHitting:0007",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Asked",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "IllusionPower.ShouldAllowHitting:0011",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "Data.isReviving"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "IllusionPower.ShouldAllowHitting:0011",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Data.isReviving"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Hook": "ShouldCreatureBeRemovedFromCombatAfterDeath",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "IllusionPower.ShouldCreatureBeRemovedFromCombatAfterDeath:0007",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "SameCreature",
+                    "Creature": {
+                      "Who": "Asked",
+                      "PetOwner": false
+                    },
+                    "Other": {
+                      "Who": "Owner",
+                      "PetOwner": false
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Hook": "ShouldPowerBeRemovedOnDeath",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "IllusionPower.ShouldPowerBeRemovedOnDeath:0007",
+                  "Test": {
+                    "$kind": "HookNot",
+                    "Inner": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PowerIsDebuff"
+                    }
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookMath",
+                "Operation": "Equal",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "PowerIn",
+                  "Of": "AnticipatePower,ChoBarbsPower,CoordinatePower,CrushUnderPower,DarkShacklesPower,DyingStarPower,EnfeeblingTouchPower,FadePower,FeedingFrenzyPower,FlexPotionPower,FocusedStrikePower,HelicalDartPower,HotfixPower,HyperbeamFocusDownPower,ManglePower,MonarchsGazeStrengthDownPower,PiercingWailPower,ReptileTrinketPower,SetupStrikePower,ShacklingPotionPower,SpeedPotionPower,SynchronizePower"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 0
+                }
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 0
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "ImbalancedPower",
     "Kind": "Power",
     "Hooks": [

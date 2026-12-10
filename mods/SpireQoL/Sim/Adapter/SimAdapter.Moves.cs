@@ -91,7 +91,9 @@ public static partial class SimAdapter
             var program = ModelPrograms.Of(owner, perform.Name);
             if (program.Unknowns.Any() || AttackPlacementGap(program, hitsPerAttack.Count) != null) return null;
             var players = combat.Players.Select(player => player.Creature).Where(creature => creature.IsAlive).ToList();
-            var context = new MoveContext(program, ProgramBoard.Of(monster), idOf, combat, players, gaps ?? new List<string>(), move);
+            // Its code's "this": the monster, or the power whose own method the move runs (Illusion's ReviveMove: its base.Owner the creature).
+            var self = Performer(move)?.Target is PowerModel performingPower ? (object)performingPower : monster;
+            var context = new MoveContext(program, ProgramBoard.Of(self), idOf, combat, players, gaps ?? new List<string>(), move);
             var actions = new List<SimAction>();
             var attacks = 0;
             var firstHit = 0;
@@ -169,17 +171,19 @@ public static partial class SimAdapter
         var models = creature.Powers.Select(power => SimModels.Get(power.GetType().Name) as ReadModel).Append(SimModels.Monster(monster.GetType().Name)).OfType<ReadModel>();
         foreach (var read in models)
         {
-            var named = read.Spec.Steps().OfType<SetMoveStep>().Select(step => step.Move)
-                .Concat(read.Spec.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.NextMoveIs && fact.Of != null).Select(fact => fact.Of!));
-            foreach (var setMove in named.Select(move => new SetMoveStep(move)))
+            var named = read.Spec.Steps().OfType<SetMoveStep>()
+                .Concat(read.Spec.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.NextMoveIs && fact.Of != null).Select(fact => new SetMoveStep(fact.Of!)));
+            foreach (var setMove in named)
             {
                 moves ??= new Dictionary<string, SimMove?>(StringComparer.Ordinal);
                 if (moves.ContainsKey(setMove.Move)) continue;
                 moves[setMove.Move] = null; // not read unless read below: setting it is unknown
                 try
                 {
-                    var property = monster.GetType().GetProperty(setMove.Move, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                    if (property?.GetValue(monster) is not MoveState move) continue;
+                    // One the power's code makes itself (Illusion's revive move): made here as its code makes it, on the power the creature holds.
+                    var move = setMove.Made is { } made ? MadeMove(creature, read.Name, setMove.Move, made)
+                        : monster.GetType().GetProperty(setMove.Move, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.GetValue(monster) as MoveState;
+                    if (move == null) continue;
                     // Its id and whether it can transition away, for what compares a next move with it or sets it unforced (decision #427); a move that
                     // can't be read whole is only that (setting it is unknown).
                     moves[setMove.Move] = new SimMove(Array.Empty<int>(), Actions: null) { Id = move.Id, CanTransitionAway = CanTransitionAway(move), IdOnly = true };
@@ -203,6 +207,28 @@ public static partial class SimAdapter
             }
         }
         return moves;
+    }
+
+    /// <summary>
+    /// A move a power's code makes itself (SetMoveStep.Made: Illusion's AfterDeath, new MoveState("REVIVE_MOVE", ReviveMove, new HealIntent())), made the
+    /// way its code makes it: its code the power's own method on the power <paramref name="creature"/> holds (a delegate made, never run), its intents
+    /// each made with nothing given. Null where the creature holds no such power or a piece isn't found (setting it is unknown).
+    /// </summary>
+    private static MoveState? MadeMove(Creature creature, string powerClass, string id, MadeMove made)
+    {
+        if (creature.Powers.FirstOrDefault(power => power.GetType().Name == powerClass) is not { } power) return null;
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.DeclaredOnly;
+        if (power.GetType().GetMethod(made.Performer, own) is not { } performer) return null;
+        var perform = (Func<IReadOnlyList<Creature>, Task>)Delegate.CreateDelegate(typeof(Func<IReadOnlyList<Creature>, Task>), power, performer);
+        var intents = new List<AbstractIntent>();
+        foreach (var intentClass in made.Intents)
+        {
+            if (typeof(AbstractIntent).Assembly.GetType("MegaCrit.Sts2.Core.MonsterMoves.Intents." + intentClass) is not { } intentType
+                || intentType.GetConstructor(Type.EmptyTypes) == null || Activator.CreateInstance(intentType) is not AbstractIntent intent) return null;
+            intents.Add(intent);
+        }
+        return new MoveState(id, perform, intents.ToArray()) { MustPerformOnceBeforeTransitioning = made.MustPerformOnce };
     }
 
     /// <summary>MoveState.CanTransitionAway as the game has it (decision #427), or null where it can't be read.</summary>
@@ -562,6 +588,12 @@ public static partial class SimAdapter
             return MoveKill(guardedKill with { Condition = null }, context, each);
         // A store to one of its own powers' state a read model keeps (decision #607: Adaptable's DoRevive, isReviving false), through the power's method,
         // on its condition as the step runs; one that can't be built is a gap (PowerStoreGap), never dropped.
+        // A store to its own data in the code of a move a power makes (Illusion's ReviveMove: isReviving = false), a field its read model keeps: that
+        // power's state on the creature making the move.
+        if (step is StoreStep ownStore && each == null && ownStore.Condition == null && context.Board.Self is PowerModel performing
+            && ownStore.Field.StartsWith(ProgramReader.OwnDataPrefix, StringComparison.Ordinal) && SimModels.Get(performing.GetType().Name) is ReadModel performer
+            && performer.OwnFields.Any(own => own.Field == ownStore.Field) && StepValues.Unstored(ownStore.Value) is ConstantValue { Value: var ownValue })
+            return new SimAction[] { new MovePowerFieldAction(PowerId.Of(performing.GetType().Name), performer.FieldKey(ownStore.Field), (int)ownValue) };
         if (step is StoreStep powerStore && PowerStoreTarget(powerStore) != null)
         {
             if (each != null || context.Board.Self is not MonsterModel storer || PowerStore(powerStore, storer) is not { } stored)
@@ -649,6 +681,10 @@ public static partial class SimAdapter
     /// <summary>CreatureCmd.Heal(creature, amount): MoveHealAction, the amount worked out on the board (Knowledge Demon's 30 for each player).</summary>
     private static IEnumerable<SimAction> MoveHeal(CommandStep command, MoveContext context, Creature? each)
     {
+        // A heal of what the creature healed lacks of its max HP (Illusion's revive: CreatureCmd.Heal(base.Owner, base.Owner.MaxHp - base.Owner.CurrentHp)): worked
+        // out as the step runs, on the HP it has then (MoveHealAction.ToMax), not on the board's.
+        if (TargetIds(command, context, each) is { Count: > 0 } healedIds && command.Values.Count >= 2 && HealsToMax(command))
+            return new SimAction[] { new MoveHealAction(Amount: 0, healedIds) { ToMax = true } };
         if (TargetIds(command, context, each) is not { } ids || command.Values.Count < 2 || HpNumber(command.Values[1], context, each) is not { } amount)
         {
             context.Gaps.Add("unread value");
@@ -656,6 +692,11 @@ public static partial class SimAdapter
         }
         return ids.Count == 0 ? Array.Empty<SimAction>() : new SimAction[] { new MoveHealAction((int)amount, ids) };
     }
+
+    /// <summary>A heal whose amount is its creature's MaxHp less its CurrentHp (the creature the heal names, read the same way both times).</summary>
+    private static bool HealsToMax(CommandStep command) =>
+        StepValues.Unstored(command.Values[1]) is ArithmeticValue { Op: "sub", Left: QueryValue { Name: "MaxHp", Of: { } maxOf }, Right: QueryValue { Name: "CurrentHp", Of: { } currentOf } }
+        && StepValues.Unstored(command.Values[0]) is { } healed && maxOf.ToString() == healed.ToString() && currentOf.ToString() == healed.ToString();
 
     /// <summary>CreatureCmd.SetMaxHp(creature, amount) and SetMaxAndCurrentHp: MoveSetHpAction, the amount worked out on the board.</summary>
     private static IEnumerable<SimAction> MoveSetHp(CommandStep command, MoveContext context, Creature? each)

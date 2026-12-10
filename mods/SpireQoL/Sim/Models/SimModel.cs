@@ -639,6 +639,12 @@ public abstract class SimModel
     /// and Wuppy's Loyalty), so a pet that dies keeps it listening (SimEngine.PetDied). Pure.
     /// </summary>
     public virtual bool StaysOnDeadOwner(SimState state, int owner) => false;
+
+    /// <summary>
+    /// Hook.ShouldPowerBeRemovedOnDeath: whether <paramref name="power"/>, on <paramref name="dying"/> as it dies, comes off (Creature.RemoveAllPowersAfterDeath
+    /// asks every listener in the fight; one false keeps it: Illusion's). Pure.
+    /// </summary>
+    public virtual bool ShouldPowerBeRemovedOnDeath(SimState state, int owner, PowerId power, int dying) => true;
     /// <summary>
     /// Hook.ShouldCreatureBeRemovedFromCombatAfterDeath: whether <paramref name="creature"/>, dying, leaves the fight (false keeps it: a pet's own Die
     /// For You keeps Osty, dead, for a summon to revive). A dead enemy kept so isn't followed (SimEngine.AllyDeaths: unknown). Pure.

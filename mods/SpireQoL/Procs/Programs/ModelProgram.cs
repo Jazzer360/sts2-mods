@@ -57,7 +57,7 @@ public sealed record CommandStep(int Offset, CodeMember Command, IReadOnlyList<s
 
     /// <summary>
     /// What another power's own method is called on (Covered's InterceptPower.AddCoveredCreature on its applier's Intercept: the power found or applied
-    /// there); null for a command.
+    /// there), or the monster a monster's base-class action is called on (base.Owner.Monster.SetMoveImmediate); null for a command.
     /// </summary>
     public ProgramValue? On { get; init; }
 
@@ -1247,6 +1247,13 @@ public static class ProgramReader
                     if (Equals(callbackFrom, eachLambda)) (callback, callbackFrom) = (null, null);
                     continue;
                 }
+                // A move the code makes (new MoveState(id, onPerform, intents): Illusion's revive move): the delegate it's given is that move's code, run when its
+                // monster makes the move (MoveState.PerformMove), and read where the move is (SimAdapter.MoveOf: its performer's own code), not a callback left over.
+                if (instruction.OpCode == OpCodes.Newobj && member is { DeclaringType: "MoveState", Name: ".ctor" })
+                {
+                    (callback, callbackFrom, callbackCondition) = (null, null, null);
+                    continue;
+                }
                 // A property set on a ForEach's item (r.CallForBackupCount = max): a store, "Item.TwoTailedRat.CallForBackupCount".
                 if (ItemParameter != null && member is { Kind: CodeMemberKind.Method, HasThis: true, ParameterCount: 1 } && member.Name.StartsWith("set_", StringComparison.Ordinal)
                     && flow.ReceiverValue(i, arguments: 1) is ParameterValue { Name: var itemName } && itemName == ItemParameter)
@@ -1428,7 +1435,9 @@ public static class ProgramReader
                 }
                 if (IsModelAction(member))
                 {
-                    into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
+                    // On the monster it's called on (base.Owner.Monster.SetMoveImmediate: Illusion's on its owner's), for what reads whose move it sets.
+                    into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member))
+                        { Condition = condition, Values = flow.ArgumentValues(i, member), On = flow.ReceiverValue(i, member.ParameterCount) });
                     continue;
                 }
                 if (member.Namespace == "MegaCrit.Sts2.Core.Commands" && member.DeclaringType == "CardSelectCmd")

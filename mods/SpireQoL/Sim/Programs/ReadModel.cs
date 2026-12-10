@@ -889,6 +889,7 @@ public sealed class ReadModel : SimModel
         HookName.TryModifyKeywordsInCombat => nameof(TryModifyKeywordsInCombat),
         // Its power's own question as its owner dies (Creature.RemoveAllPowersAfterDeath): asked of it, never of every listener.
         HookName.ShouldPowerBeRemovedAfterOwnerDeath => nameof(StaysOnDeadOwner),
+        HookName.ShouldPowerBeRemovedOnDeath => nameof(ShouldPowerBeRemovedOnDeath),
         // An orb's own programs: the engine runs them where OrbCmd and OrbQueue do (RunOrb), never as a listener's hook; an enchantment's OnPlay
         // where its card plays (RunEnchantment).
         HookName.Passive or HookName.Evoke or HookName.OnPlay => "",
@@ -1741,6 +1742,14 @@ public sealed class ReadModel : SimModel
     /// <summary>Its ShouldPowerBeRemovedAfterOwnerDeath says no: it stays on its dead owner (Die For You, Wuppy's Loyalty).</summary>
     public override bool StaysOnDeadOwner(SimState state, int owner) =>
         _returns[(int)HookName.ShouldPowerBeRemovedAfterOwnerDeath] is { } returns && returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldPowerBeRemovedAfterOwnerDeath }) == 0m;
+
+    /// <summary>
+    /// Hook.ShouldPowerBeRemovedOnDeath of <paramref name="power"/> on <paramref name="dying"/>: its code's answer (Illusion's: no for a buff or a temporary
+    /// debuff), the power told by its class (its Type a debuff: SimModels.IsDebuffClass, as power.Type reads).
+    /// </summary>
+    public override bool ShouldPowerBeRemovedOnDeath(SimState state, int owner, PowerId power, int dying) =>
+        _returns[(int)HookName.ShouldPowerBeRemovedOnDeath] is not { } returns
+        || returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldPowerBeRemovedOnDeath, Power = power, Debuff = SimModels.IsDebuffClass(power), Target = dying }) != 0m;
     public override decimal ModifyBlockMultiplicative(SimState state, int owner, BlockCtx block) => Returned(HookName.ModifyBlockMultiplicative, state, owner, block, otherwise: 1m);
 
     /// <summary>

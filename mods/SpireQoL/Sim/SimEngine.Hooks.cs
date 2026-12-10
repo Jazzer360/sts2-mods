@@ -37,7 +37,7 @@ public static partial class SimEngine
     /// (Creature.RemoveAllPowersAfterDeath, in CreatureCmd.Kill), for every model, so no model asks whether its owner lives. The hit that
     /// killed it and its own death are told to them still (<see cref="ListenersWith"/>): the game runs both before the removal; on beta, so is the
     /// rest of a move it died during (SimState.PerformingMove). A player out of the fight (SimPlayer.HooksDeactivated: Player.DeactivateHooks as
-    /// CreatureCmd.Kill puts them out) isn't listening either: neither their powers nor their relics and cards. A power
+    /// CreatureCmd.Kill puts them out) isn't listening either, but for the powers that stayed on them (an Illusion in the fight keeps buffs). A power
     /// that stays past its owner's death (it overrides ShouldPowerBeRemovedAfterOwnerDeath) is never modelled (DeathListenerTests).
     /// </summary>
     internal static List<(SimModel Model, int Owner)> Listeners(SimState state)
@@ -165,9 +165,11 @@ public static partial class SimEngine
         foreach (var id in playerIds)
         {
             var player = state.Player(id)!;
-            // A player out of the fight (Player.IsActiveForHooks false): CombatState.Contains drops their powers, relics, potions, orbs and cards.
-            if (player.HooksDeactivated) continue;
+            // A player out of the fight (Player.IsActiveForHooks false): their relics, potions, orbs and cards listen no more; their creature is still in the
+            // fight, so the powers that stayed on it as they died (an Illusion's answer: ComesOffAtDeath) still do (CombatState.IterateHookListeners adds
+            // every creature's powers first). None stays but where an Illusion is in the fight.
             Add(player.Powers, id, ListenerKind.Power);
+            if (player.HooksDeactivated) continue;
             Add(player.Relics, id, ListenerKind.Relic);
             // Their potions and orbs come here: none has a model (no potion's or orb's hook changes with its place in the order).
             Add(player.Cards, id, ListenerKind.Card);
@@ -452,9 +454,55 @@ public static partial class SimEngine
             if (model.Overrides(nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath)) && !model.ShouldCreatureBeRemovedFromCombatAfterDeath(state, owner, pet)) kept = true;
         var staying = powers;
         foreach (var entry in powers.Items)
-            if (!kept || SimModels.Get(entry.Name.Name)?.StaysOnDeadOwner(state, pet) != true) staying = staying.Without(entry.Name);
+            if (!kept || ComesOffAtDeath(state, pet, entry.Name)) staying = staying.Without(entry.Name);
         if (!ReferenceEquals(staying, powers)) SetPowers(state, pet, staying);
         if (!kept && Who.PetKindOf(pet) == PetKind.Osty && state.Player(Who.PetOwnerOf(pet)) is { OstyShields: true }) state.MutablePlayer(Who.PetOwnerOf(pet)).OstyShields = false;
+    }
+
+    /// <summary>
+    /// Creature.RemoveAllPowersAfterDeath's test of <paramref name="power"/> on <paramref name="dying"/> as it dies: it comes off unless its own
+    /// ShouldPowerBeRemovedAfterOwnerDeath says no (StaysOnDeadOwner: Adaptable, Reattach, Die For You) or a listener in the fight answers
+    /// Hook.ShouldPowerBeRemovedOnDeath no (Illusion's, for every buff and temporary debuff, whoever dies). The hook asks CombatState.IterateHookListeners:
+    /// every creature the fight holds, its powers whether it lives or not (a dead player's that stayed, an enemy kept dead, the dying one), then a player's
+    /// relics and cards while their hooks are on, or the monster (<see cref="InTheFight"/>).
+    /// </summary>
+    internal static bool ComesOffAtDeath(SimState state, int dying, PowerId power)
+    {
+        if (SimModels.Get(power.Name)?.StaysOnDeadOwner(state, dying) == true) return false;
+        foreach (var (model, owner) in InTheFight(state, dying))
+            if (model.Overrides(nameof(SimModel.ShouldPowerBeRemovedOnDeath)) && !model.ShouldPowerBeRemovedOnDeath(state, owner, power, dying)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Every listener the fight holds, in CombatState.IterateHookListeners' order (the players', their pets', the enemies'), the dead it still holds
+    /// included: a player out of the fight keeps the powers that stayed on them listening (their relics and cards don't); an enemy kept dead
+    /// (SimEnemy.KeptDead) and <paramref name="dying"/> keep theirs. An enemy dead and gone is out of the fight.
+    /// </summary>
+    private static IEnumerable<(SimModel Model, int Owner)> InTheFight(SimState state, int dying)
+    {
+        foreach (var id in state.PlayerIds)
+        {
+            var player = state.Player(id)!;
+            foreach (var entry in player.Powers.Items)
+                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } power) yield return (power, id);
+            if (player.HooksDeactivated) continue;
+            foreach (var entry in player.Relics.Items)
+                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } relic) yield return (relic, id);
+            foreach (var entry in player.Cards.Items)
+                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: true } card) yield return (card, id);
+        }
+        foreach (var id in state.PlayerIds)
+            foreach (var kind in PetKinds)
+                foreach (var entry in state.Player(id)!.PetPowers(kind).Items)
+                    if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } power) yield return (power, Who.PetOf(id, kind));
+        foreach (var enemy in state.Enemies)
+        {
+            if (!(enemy.Alive || enemy.KeptDead || enemy.Id == dying || Listening(state, enemy, alsoDead: dying))) continue;
+            foreach (var entry in enemy.Powers.Items)
+                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } power) yield return (power, enemy.Id);
+            if (SimModels.Monster(enemy.Monster) is { } monster) yield return (monster, enemy.Id);
+        }
     }
 
     /// <summary>A player's relic counters by id.</summary>
@@ -542,9 +590,20 @@ public static partial class SimEngine
         if (HpRollRead(state, enemy, "a heal changes it")) return;
         var wasDead = !enemy.Alive;
         enemy = state.MutableEnemy(creature)!;
-        enemy.Hp = (int)Math.Min(max, (long)enemy.Hp + amount);
+        // A dead one's HP is 0 in the game whatever killed it (Creature.LoseHpInternal stops at 0), where the simulator keeps the overkill.
+        enemy.Hp = (int)Math.Min(max, (long)Math.Max(0, enemy.Hp) + amount);
         if (wasDead && enemy.Alive) (enemy.KeptDead, enemy.StartedAlive, enemy.DeathHandled) = (false, true, false);
         TellHpChanged(state, creature, amount);
+    }
+
+    /// <summary>
+    /// What <paramref name="creature"/> lacks of its max HP now (its MaxHp less its CurrentHp, a dead one's 0: MoveHealAction.ToMax); an enemy whose max HP
+    /// isn't read lacks 1, so the heal is asked and makes the simulation unknown, with why (Heal).
+    /// </summary>
+    internal static int LacksOfMax(SimState state, int creature)
+    {
+        if (state.Player(creature) is { } player) return Math.Max(0, player.MaxHp - Math.Max(0, player.Hp));
+        return state.Enemy(creature) is { MaxHp: { } max } enemy ? Math.Max(0, max - Math.Max(0, enemy.Hp)) : 1;
     }
 
     /// <summary>

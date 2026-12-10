@@ -331,6 +331,10 @@ public class HookWriteTests
             || step.Field.StartsWith(ProgramReader.OwnPowerPrefix, StringComparison.Ordinal) && step.Field.EndsWith("." + write.Name, StringComparison.Ordinal))
             // The amount a power's own SetAmount stores (decision #574: Rolling Boulder's): its SetAmount step.
             || write.Name == "_amount" && steps.OfType<CommandStep>().Any(step => step.Command.FullName == "PowerModel.SetAmount")
+            // A property of a move the code makes and sets (Illusion's new MoveState(...) { MustPerformOnceBeforeTransitioning = true }): that move's set-up, read
+            // into its SetMoveImmediate step (decision #712).
+            || write.Name is "MustPerformOnceBeforeTransitioning" or "FollowUpStateId" && steps.OfType<CommandStep>().Any(step => step.Command.FullName == "MonsterModel.SetMoveImmediate"
+                && step.Values.Count > 0 && step.Values[0] is StoredValue { Value: var made } && made.ToString().StartsWith("new MoveState(", StringComparison.Ordinal))
             // A store on another of the game's objects: an unknown step naming it (decision #429: Test Subject's run count read where Adaptable calls it).
             || steps.OfType<SpireQoL.Procs.Programs.UnknownStep>().Any(step => step.Reason.StartsWith(ProgramReader.OtherStoreReason, StringComparison.Ordinal) && step.Reason.EndsWith("." + write.Name, StringComparison.Ordinal)),
         // A list's ForEach with a lambda the code makes is a loop over it, its body the lambda's steps (decision #416: Call for Backup's).

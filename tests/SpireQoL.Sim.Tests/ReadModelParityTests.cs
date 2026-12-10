@@ -408,7 +408,7 @@ public class ReadModelParityTests
         nameof(SimModel.BeforeAttack), nameof(SimModel.AfterAttack), nameof(SimModel.ModifyDamageCap), nameof(SimModel.AfterModifyingDamageAmount),
         nameof(SimModel.BeforeDamageReceived), nameof(SimModel.AfterArrowShot), nameof(SimModel.AfterArrowImpaled),
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting), nameof(SimModel.ShouldPlay),
-        nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldStopCombatFromEnding),
+        nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldPowerBeRemovedOnDeath), nameof(SimModel.ShouldStopCombatFromEnding),
         nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockCleared), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
         nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw), nameof(SimModel.AfterPreventingBlockClear), nameof(SimModel.ShouldFlush),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
@@ -770,6 +770,13 @@ public class ReadModelParityTests
                 break;
             case nameof(SimModel.StaysOnDeadOwner):
                 yield return ("as its owner dies", (model, state) => model.StaysOnDeadOwner(state, owner).ToString());
+                break;
+            case nameof(SimModel.ShouldPowerBeRemovedOnDeath):
+                // Asked of every listener for each power of a dying creature (SimEngine.ComesOffAtDeath, decision #712): a buff, a debuff, a temporary one,
+                // on its owner and on another creature.
+                foreach (var dying in new[] { owner, Who.You, Who.Teammate(0), 1 }.Distinct())
+                    foreach (var power in new[] { PowerId.Strength, PowerId.Thorns, PowerId.Weak, PowerId.Vulnerable, PowerId.PiercingWail })
+                        yield return ($"{power} as {dying} dies", (model, state) => model.ShouldPowerBeRemovedOnDeath(state, owner, power, dying).ToString());
                 break;
             case nameof(SimModel.ShouldPlay):
                 // Every play auto-played, its card afflicted as read (a Smog card) or not, and again once its owner's Skills were afflicted with Smog.

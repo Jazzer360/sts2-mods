@@ -19,7 +19,9 @@ public class ListenerCacheTests
         state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Strength, amount: 2);
         state.Enemies[1].Powers = state.Enemies[1].Powers.With(PowerId.Strength, amount: 1);
         state.You.Thorns = 3;
-        state.Teammates.Add(new SimPlayer { Hp = 30, Thorns = 1 });
+        // Relics too: a player out of the fight keeps the powers that stayed on them listening, their relics not (decision #712).
+        state.You.Relics = state.You.Relics.With(RelicId.Kunai, amount: 0);
+        state.Teammates.Add(new SimPlayer { Hp = 30, Thorns = 1, Relics = RelicSet.Empty.With(RelicId.Shuriken, amount: 0) });
         return state;
     }
 
