@@ -154,7 +154,9 @@ public class HookGapTests
                     }
                 }
                 // An enchantment is read from its code too (decision #217): read whole with a program, the engine runs it on its card's plays.
-                if (kind == "enchantment" && HookReader.ReadEnchantment(type, code.Read) is { Whole: true } enchantmentReading && (enchantmentReading.Spec.Hooks.Count > 0 || enchantmentReading.Spec.OnTopWhenShuffled))
+                // One the simulator can't compile is left out of the read models (ReadModels.Specs), so it isn't read here either.
+                if (kind == "enchantment" && HookReader.ReadEnchantment(type, code.Read) is { Whole: true } enchantmentReading && (enchantmentReading.Spec.Hooks.Count > 0 || enchantmentReading.Spec.OnTopWhenShuffled)
+                    && Compiles(enchantmentReading.Spec))
                 {
                     handled["read from its code"] = handled.GetValueOrDefault("read from its code") + 1;
                     lines.Add($"{name} ({branches}; read from its code (ReadModel); {how}): {string.Join(" | ", enchantmentReading.Hooks.Select(hook => CalledLive(hook.Hook, sources) ? $"{hook.Hook}: called live (the adapter runs the game's own code)" : hook.NotRun != null ? $"{hook.Hook}: not run ({hook.NotRun})" : $"{hook.Hook}: read"))}");
@@ -248,7 +250,10 @@ public class HookGapTests
             how.Add("named in " + string.Join(", ", named));
             if (category == "not modelled by name") category = "a per-name rule";
         }
-        var review = CoverageLedger.ReviewedEntries.TryGetValue(name, out var note) ? note.Split(':')[0] : "no review";
+        // A class with no combat hook the ledger lists has no entry by design (scripts/coverage-ledger.mjs asks to remove one): a potion's use, or an
+        // enchantment acting out of fights or already shown on its card (Clone's rest site, Steady's Retain), each hook's reason in its line.
+        var review = CoverageLedger.ReviewedEntries.TryGetValue(name, out var note) ? note.Split(':')[0]
+            : CoverageLedger.BetaHooks.Any(row => row.Type == name) ? "no review" : "none (none of its hooks is a combat hook the ledger lists)";
         return (category, $"{(how.Count == 0 ? category : string.Join(" and ", how))}; ledger: {review}");
     }
 
@@ -391,6 +396,13 @@ public class HookGapTests
     }
 
     /// <summary>A gap's text cut short (a Modify hook's whole ways can run to pages: Vulnerable's).</summary>
+    /// <summary>The simulator compiles a read spec (ReadModels.Specs keeps only such).</summary>
+    private static bool Compiles(ModelSpec spec)
+    {
+        try { _ = new ReadModel(spec); return true; }
+        catch (InvalidOperationException) { return false; }
+    }
+
     private static string Shortened(string gap) => gap.Length <= 160 ? gap : gap[..157] + "...";
 
 }

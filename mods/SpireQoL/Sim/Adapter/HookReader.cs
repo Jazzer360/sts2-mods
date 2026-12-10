@@ -823,6 +823,9 @@ public static class HookReader
                 continue;
             }
             if (reader.ChangesCostsAtFlushOnly(hook)) { readings.Add(new HookReading(hook.Name, null) { NotRun = CostsAtFlush }); continue; }
+            if (reader.ActsOnTheFirstTurnOnly(hook)) { readings.Add(new HookReading(hook.Name, null) { NotRun = FirstTurnOnly }); continue; }
+            // One out of fights (Clone's rest-site option), as a power's or relic's is (Diagnostics/OutOfCombatHooks.txt, decision #726).
+            if (reader.OutsideFights(hook.Name)) { readings.Add(new HookReading(hook.Name, null) { NotRun = "it acts outside fights (Diagnostics/OutOfCombatHooks.txt)" }); continue; }
             // Its card moved to the front of what a shuffle puts into the draw pile (Perfect Fit's): a fact of its card the engine's shuffle reads.
             if (hook.Name == "ModifyShuffleOrder" && reader.PutsItsCardOnTop(hook))
             {
@@ -862,6 +865,9 @@ public static class HookReader
 
     /// <summary>Why a hook that only changes card costs as the hand is flushed isn't run (Translation.ChangesCostsAtFlushOnly).</summary>
     private const string CostsAtFlush = "it only changes card costs as the hand is flushed (Hook.BeforeFlush: after the turn's auto-plays and its end steps), which nothing a simulation reads after it";
+
+    /// <summary>Why a turn-start hook that acts on the fight's first turn alone isn't run (Translation.ActsOnTheFirstTurnOnly, decision #726).</summary>
+    private const string FirstTurnOnly = "it acts only as the fight's first turn starts (its every step waits on a turn number of 1 at most): before any board a simulation starts from, and a projection's next turn is the second at the earliest";
 
     /// <summary>The prefix of one of a model's own values kept as its state ("Var.CardsLeft"), where its code stores it.</summary>
     public const string VarFieldPrefix = HookField.VarPrefix;
@@ -1654,7 +1660,7 @@ public static class HookReader
         /// PowerCmd.Remove runs it in the fight (RemoveInternal, then AfterRemoved(power.Owner)), as CreatureCmd.Kill does for the powers a death takes
         /// off; a relic's (RelicCmd.Remove: events, the console) is.
         /// </summary>
-        private bool OutsideFights(string hook) =>
+        internal bool OutsideFights(string hook) =>
             Diagnostics.CoverageLedger.OutOfCombatHooks.Contains(OutOfCombatTemplates.GetValueOrDefault(hook, hook)) && !(hook == nameof(HookName.AfterRemoved) && _kind == ModelKind.Power);
 
         /// <summary>
@@ -2111,6 +2117,40 @@ public static class HookReader
             }
             return costs > 0;
         }
+
+        /// <summary>
+        /// A player's turn-start hook whose every step waits on a player's turn number being one at most (Imbued's AfterAutoPrePlayPhaseEntered:
+        /// <c>player.PlayerCombatState.TurnNumber &lt;= 1</c>): it acts only as the fight's first turn starts, before any board a simulation starts from,
+        /// and a projection's next turn is the second at the earliest (decision #726). Read whole to tell; what its steps do isn't read.
+        /// </summary>
+        internal bool ActsOnTheFirstTurnOnly(MethodInfo hook)
+        {
+            if (!PlayersTurnStartHooks.Contains(hook.Name)) return false;
+            ModelProgram program;
+            try { program = ProgramReader.Read(_type, _read, hook.Name); }
+            catch (InvalidOperationException) { return false; }
+            if (program.Unknowns.Any() || program.Steps.Count == 0) return false;
+            return program.Steps.All(step => step.Condition is { IsNever: false } condition
+                && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Left: var left, Right: ConstantValue bound } compare
+                    && Unstored(left) is QueryValue { Name: "TurnNumber", Of: { } turnOf } && Unstored(turnOf) is QueryValue { Name: "PlayerCombatState" }
+                    && !LaterTurns(bound.Value).Any(turn => Compared(compare.Op, turn, bound.Value) == literal.Holds))));
+        }
+
+        /// <summary>Turn numbers past the first, up to past <paramref name="bound"/>: enough to tell whether a test against it holds on a later turn.</summary>
+        private static IEnumerable<long> LaterTurns(long bound)
+        {
+            for (var turn = 2L; turn <= Math.Clamp(bound + 1, 3, 100); turn++) yield return turn;
+        }
+
+        private static bool Compared(Comparison comparison, long left, long right) => comparison switch
+        {
+            Comparison.Equal => left == right,
+            Comparison.NotEqual => left != right,
+            Comparison.Less => left < right,
+            Comparison.LessOrEqual => left <= right,
+            Comparison.Greater => left > right,
+            _ => left >= right,
+        };
 
         /// <summary>
         /// What a card's hook the engine doesn't run changes, from its instructions alone (decision #515), its own class's methods it calls followed: only card

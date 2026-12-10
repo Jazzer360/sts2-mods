@@ -110,6 +110,6 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 
 **On hold:** your hand by card for the whole turn, and everything waiting on it (an exhaust's card still not known, Pael's Eye without a pick, Apotheosis with an Ethereal card whose upgrade takes Ethereal away, which card a random discard or exhaust takes, Flechettes, Tune's hand).
 
-**Round 188's area:** enchantments read from their code ("Enchantments left"); "`CardCmd.Enchant` in a shape not followed" follows it.
+**Round 188's area:** enchantments read from their code ("Enchantments left"): done in round 188 but for Goopy's AfterCardPlayed (Slither read, listening from its card's place, decision #725; Imbued's first-turn auto-play and Clone's rest-site option told not run from their code, decision #726; Goopy's left with its TRACKER note, nothing shown missing it); "`CardCmd.Enchant` in a shape not followed" follows it.
 
 **In-game checks, play tests and play-data reads** (every "Test in game", "Verify in game", "Play test", "Check in game" item, the per-frame and dashboard follow-ups, the Sentry quota, the black-screen watch, Decision #107's numbers from the `[sim]` logs, the Necrobinder report and the capture failures waiting on a report): they need the game or the owner's sessions, not a round.

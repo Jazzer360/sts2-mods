@@ -601,7 +601,7 @@ internal static partial class CoverageLedger
         ["Momentum"] = "covered: OnPlay raises the card's damage by its Amount for its later plays; its EnchantDamageAdditive is the game's math, called live, which reads it on later turns, and a replay in the same play gets it (PlayGrowth, decision #160)",
         ["Glam"] = "covered: EnchantPlayCount plays its card Times more while it isn't Disabled: the game's play count, called live (CardModel.GetEnchantedReplayCount: replay tab); AfterCardPlayed only marks it used",
         ["Goopy"] = "covered: AfterCardPlayed grows its amount, so its EnchantBlockAdditive (Amount - 1, the game's math, called live) is read through the game on later turns and a replay in the same play gets 1 more (PlayGrowth, decision #160)",
-        ["Imbued"] = "ignore: auto-plays at the start of your turn",
+        ["Imbued"] = "ignore: AfterAutoPrePlayPhaseEntered auto-plays its card as its owner's turn starts, only while their turn number is 1 at most: the fight's first turn, before any board a simulation starts from, and a projection's next turn is the second at the earliest (HookReader: not run, decision #726)",
         ["Instinct"] = "covered: EnchantDamageMultiplicative doubles its card's powered attack damage: the game's damage math, called live",
         ["Nimble"] = "covered: EnchantBlockAdditive adds its Amount to its card's block: the game's block math, called live",
         ["Sharp"] = "covered: EnchantDamageAdditive adds its Amount to its card's powered attack damage: the game's damage math, called live",
