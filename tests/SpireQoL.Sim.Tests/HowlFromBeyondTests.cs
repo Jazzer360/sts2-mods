@@ -75,7 +75,7 @@ public class HowlFromBeyondTests
     private static void UpgradedReadAs(SimState state, int damage)
     {
         var player = state.MutablePlayer(Who.You);
-        player.Copies = player.Copies!.Select(copy => copy with { Card = copy.Card with { UpgradedTo = HowlCopy(state, Who.You, damage) } }).ToList();
+        MapCopies(player, card => card with { UpgradedTo = HowlCopy(state, Who.You, damage) });
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public class HowlFromBeyondTests
         var branch = Assert.Single(SimEngine.Run(state, Strike(target: 1, damage: 6)).Branches);
         Assert.Equal(0, branch.AutoPlayed);
         Assert.Equal(1, branch.You.ExhaustPile);
-        Assert.Equal(SimCopyPile.Exhaust, Assert.Single(branch.You.Copies!).Pile);
+        Assert.NotNull(Assert.Single(branch.You.ExhaustCards!.Cards).Pile);
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class HowlFromBeyondTests
         var state = Board(hp: 50);
         GiveHowl(state, Who.You, damage: 10);
         var player = state.MutablePlayer(Who.You);
-        player.Copies = player.Copies!.Select(copy => copy with { Card = copy.Card with { PlaysItself = null } }).ToList();
+        MapCopies(player, card => card with { PlaysItself = null });
         var outcome = SimEngine.Run(state);
         Assert.Contains(outcome.UnmodelledReasons, reason => reason.Contains("isn't built", StringComparison.Ordinal));
     }

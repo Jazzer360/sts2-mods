@@ -127,7 +127,7 @@ public class ReturnToHandParityTests
         foreach (var (card, copies) in new[] { (CardId.MakeItSo, makeItSo), (CardId.RightHandHand, rightHandHand), (CardId.WhistlingArrows, whistlingArrows) })
             for (var i = 0; i < copies.Hand; i++) held.Add(new SimFollowedCopy(Copy(card), SimCopyPile.Hand));
         for (var i = 0; i < makeItSo.Exhaust; i++) held.Add(new SimFollowedCopy(Copy(CardId.MakeItSo), SimCopyPile.Exhaust));
-        state.You.Copies = held.Count > 0 ? held : null;
+        state.You.HoldCopies(held);
         state.You.ExhaustPile = makeItSo.Exhaust;
         if (regret)
         {

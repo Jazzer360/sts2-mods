@@ -29,11 +29,11 @@ public class ReturnToHandTests
         state.You.Draw = new SimDrawPile { DiscardOrder = discardOrder?.ToList() };
         state.You.Draw.Rest.AddRange(draw ?? Array.Empty<SimDrawGroup>());
         state.You.Draw.Discard.AddRange(discard ?? Array.Empty<SimDrawGroup>());
-        state.You.Copies = held?.ToList() is { Count: > 0 } copies ? copies : null;
-        state.You.ExhaustPile = state.You.Copies?.Count(copy => copy.Pile == SimCopyPile.Exhaust) ?? 0;
+        state.You.HoldCopies(held);
+        state.You.ExhaustPile = held?.Count(copy => copy.Pile == SimCopyPile.Exhaust) ?? 0;
         foreach (var group in state.You.Draw.Rest.Concat(state.You.Draw.Discard))
             if (group.Card.Listens is { } listens) state.You.Cards = state.You.Cards.Add(new CardId(listens), delta: group.Count);
-        foreach (var copy in state.You.Copies ?? Array.Empty<SimFollowedCopy>())
+        foreach (var copy in held ?? Array.Empty<SimFollowedCopy>())
             state.You.Cards = state.You.Cards.Add(new CardId(copy.Card.Listens!), delta: 1);
         return state;
     }
@@ -90,6 +90,34 @@ public class ReturnToHandTests
         Assert.Equal(0, after.You.ExhaustPile);
         Assert.Equal(0, after.You.Draw!.Count);
         Assert.Equal(3, after.You.Copies!.Count(copy => copy.Pile == SimCopyPile.Hand));
+    }
+
+    [Fact]
+    public void CopiesYourWholeHandExhaustedComeBackInAnOrderNotHeld()
+    {
+        // Your whole hand exhausted (Fiend Fire's loop over it, in the hand's order, which the simulation doesn't hold) with a Make It So and an enchanted one
+        // in it, then the play draws 9: on your third Skill both come back from your exhaust pile with room for one. Which is first there is the hand's order:
+        // unknown. Before: the one held first came back, as if that order were known (TRACKER "kept twice", part (d)).
+        var enchanted = Copy(CardId.MakeItSo) with { Key = CardId.MakeItSo.Name + "/enchanted" };
+        var differ = Played(WholeHandExhaustBoard(Copy(CardId.MakeItSo), enchanted), WholeHandExhaustedThenDraws());
+        Assert.Contains(differ, branch => branch.Unmodelled != null);
+        // Two alike: whichever is first, the same card comes back.
+        var alike = Assert.Single(Played(WholeHandExhaustBoard(Copy(CardId.MakeItSo), Copy(CardId.MakeItSo)), WholeHandExhaustedThenDraws()));
+        Assert.Null(alike.Unmodelled);
+        Assert.True(Returned(alike, CardId.MakeItSo));
+        Assert.Equal(10, alike.You.HandCount);
+        Assert.Equal(1, Discarded(alike, CardId.MakeItSo));
+    }
+
+    private static SimState WholeHandExhaustBoard(SimDrawCard first, SimDrawCard second) =>
+        Board(hand: 3, skills: 2, draw: new[] { new SimDrawGroup(Plain, Count: 9) },
+            held: new[] { new SimFollowedCopy(first, SimCopyPile.Hand), new SimFollowedCopy(second, SimCopyPile.Hand) });
+
+    private static SimPlay WholeHandExhaustedThenDraws()
+    {
+        var play = Skill(draws: 9);
+        play.Body.Insert(0, new TakeFromHandAction(HandTakeWay.Each) { Event = CardEvent.Exhausted });
+        return play;
     }
 
     [Fact]

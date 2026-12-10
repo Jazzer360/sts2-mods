@@ -473,7 +473,7 @@ public static partial class SimAdapter
             }
             // A teammate's copies of the classes whose own hooks act wherever a copy is (decision #553: Howl from Beyond playing itself from their exhaust pile);
             // yours are followed through your piles (FillDrawPile).
-            if (owner != Who.You) player.Copies = TeammateCopies(me, combat, ids, owner);
+            if (owner != Who.You) player.HoldCopies(TeammateCopies(me, combat, ids, owner));
             var drawPile = PileType.Draw.GetPile(me).Cards;
             if (drawPile.Count > 0 && drawPile.All(ActsFromTopOfDrawPile))
             {
@@ -1057,7 +1057,11 @@ public static partial class SimAdapter
                 // copy held there (SimPlayer.Copies) is found in the list by what its own profile says it is there (TRACKER "kept twice").
                 foreach (var card in exhaustCards)
                     listedProfiles[card] = AutoPlayedBy(card, exhaustSources) == null ? SimDrawCard.UnlistedExhausted : Profile(card, exhausted: true);
-                player.ExhaustCards = new SimExhaustList(exhaustCards.Select(card => new SimExhaustedCard(listedProfiles[card])).ToList()) { Whole = true };
+                // Each with its profile in your other piles where it's a followed copy or a card those plays may list (decision #746).
+                player.ExhaustCards = new SimExhaustList(exhaustCards.Select(card => new SimExhaustedCard(listedProfiles[card])
+                {
+                    Pile = SimEngine.FollowsCopies(card.GetType().Name) || !ReferenceEquals(listedProfiles[card], SimDrawCard.UnlistedExhausted) ? profiles.GetValueOrDefault(card) ?? Profile(card) : null,
+                }).ToList()) { Whole = true };
                 exhaustProfiles = listedProfiles;
             }
             ids.DrawProfiles = profiles;
@@ -1074,9 +1078,10 @@ public static partial class SimAdapter
                     if (SimEngine.FollowsCopies(card.GetType().Name)) followed.Add(new SimFollowedCopy(profiles.GetValueOrDefault(card) ?? Profile(card), pile));
             }
             Follow(handCards, SimCopyPile.Hand);
-            Follow(PileType.Exhaust.GetPile(me).Cards, SimCopyPile.Exhaust);
+            // Your exhaust pile's are cards of its list (decision #746), already there where it's read whole.
+            if (!exhaustListed) Follow(PileType.Exhaust.GetPile(me).Cards, SimCopyPile.Exhaust);
             Follow(PileType.Play.GetPile(me).Cards, SimCopyPile.Play);
-            player.Copies = followed.Count > 0 ? followed : null;
+            player.HoldCopies(followed);
             // Cards something on this board makes into a draw pile (its code's MakeIntoDrawStep: Personal Hive's Dazed, Biiig Hug's Soot): their
             // profiles, from the game's own card, for a draw later in the same simulation.
             var made = new Dictionary<string, SimDrawCard>();

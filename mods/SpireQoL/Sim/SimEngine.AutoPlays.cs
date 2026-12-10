@@ -329,14 +329,32 @@ public static partial class SimEngine
                     return;
                 }
                 var listed = new List<SimDrawGroup>();
+                // The cards it lists of a group that went there in an order not held (decision #746: SimExhaustedCard.AfterUnordered) must be alike.
+                string? groupKey = null;
                 foreach (var exhaustedCard in exhausted.Cards)
+                {
+                    if (exhaustedCard.Listed.Unread != null)
+                    {
+                        state.Unmodelled ??= $"{action.Key}: a card in your exhaust pile whose profile there isn't read";
+                        return;
+                    }
+                    if (!exhaustedCard.AfterUnordered) groupKey = null;
                     switch (Lists(exhaustedCard.Listed.AutoPlayedBy, action.Key))
                     {
                         case null:
                             state.Unmodelled ??= $"{action.Key}: a card in your exhaust pile its filter can't be asked of";
                             return;
-                        case true: listed.Add(new SimDrawGroup(exhaustedCard.Listed, Count: 1)); break;
+                        case true:
+                            if (groupKey != null && groupKey != exhaustedCard.Listed.Key)
+                            {
+                                state.Unmodelled ??= $"{action.Key}: cards that went into your exhaust pile together, in an order not held, differ";
+                                return;
+                            }
+                            groupKey = exhaustedCard.Listed.Key;
+                            listed.Add(new SimDrawGroup(exhaustedCard.Listed, Count: 1));
+                            break;
                     }
+                }
                 Listed(state, owner, new SimListedCards(Array.Empty<int>(), listed, listed.Count));
                 return;
             }
@@ -425,16 +443,17 @@ public static partial class SimEngine
             return new[] { state };
         }
         if (card.Upgradable && exhausted.Upgraded) state.Unmodelled ??= $"{action.Key}: a card that could have been upgraded in your exhaust pile played from there";
+        var taken = exhausted.Cards[at];
         player.ExhaustCards = exhausted.Without(at);
         player.ExhaustPile--;
-        // Upgraded first (Knife Trap+): what goes back is the upgraded card.
-        var back = action.Upgraded && card.FromPileUpgraded != null ? card with { Key = card.Key + "|upgraded", FromPile = card.FromPileUpgraded } : card;
+        // Upgraded first (Knife Trap+): what goes back is the upgraded card, in your other piles its upgraded profile where that's read (a followed copy's own
+        // profile where it isn't: it's still followed).
+        var upgraded = action.Upgraded && card.FromPileUpgraded != null;
+        var back = upgraded ? card with { Key = card.Key + "|upgraded", FromPile = card.FromPileUpgraded } : card;
+        var pile = upgraded && taken.Pile is { Upgradable: true } own ? own.UpgradedTo ?? (taken.IsCopy ? own : null) : taken.Pile;
+        // It lands in another pile as its profile there (decision #746), where the list holds it.
         return PlayFromPile(state, owner, card, forceExhaust: false, action.Upgraded, action.AtTarget,
-            exhaustedBack: branch =>
-            {
-                var exhausting = branch.MutablePlayer(owner);
-                if (exhausting.ExhaustCards is { } now) exhausting.ExhaustCards = now.Appended(new SimExhaustedCard(back));
-            });
+            exhaustedBack: branch => ExhaustedBack(branch, owner, new SimExhaustedCard(back) { Pile = pile }), landsAs: upgraded ? pile : taken.Pile);
     }
 
     /// <summary>The owner's auto-play under way listing <paramref name="listed"/> (SimPileAutoPlays.Listed).</summary>

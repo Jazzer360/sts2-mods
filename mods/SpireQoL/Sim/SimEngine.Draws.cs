@@ -916,11 +916,13 @@ public static partial class SimEngine
     /// A card off the top of the draw pile plays itself (AutoPlayFromDraw), then goes where it goes; or a card a card's auto-play takes from a pile
     /// (AutoPlayCardsAction: decision #360), at the play's target when <paramref name="atPlayTarget"/> (CardCmd.AutoPlay given it: Knife Trap's), and
     /// back to its exhaust pile with <paramref name="exhaustedBack"/> when its play exhausts it (one taken from there); or a copy its own hook plays
-    /// (decision #553: SimEngine.CopyPlaysItself), as <paramref name="playsAs"/>.
+    /// (decision #553: SimEngine.CopyPlaysItself), as <paramref name="playsAs"/>. It lands in another pile as <paramref name="landsAs"/> where that's given
+    /// (a card of your exhaust pile's list: its profile in your other piles, decision #746), else as <paramref name="card"/>.
     /// </summary>
     private static IEnumerable<SimState> PlayFromPile(SimState state, int player, SimDrawCard card, bool forceExhaust, bool upgrade, bool atPlayTarget = false,
-        Action<SimState>? exhaustedBack = null, SimHandCard? playsAs = null)
+        Action<SimState>? exhaustedBack = null, SimHandCard? playsAs = null, SimDrawCard? landsAs = null)
     {
+        var lands = landsAs ?? card;
         if (playsAs == null && card.Upgradable && state.Player(player) is { PilesUpgraded: true }) state.Unmodelled ??= "a card that could have been upgraded in your draw pile played itself from there";
         if ((playsAs ?? (upgrade ? card.FromPileUpgraded : card.FromPile)) is not { } built)
         {
@@ -931,8 +933,8 @@ public static partial class SimEngine
         // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to the discard pile unplayed (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying).
         if (RefusesToPlay(state, built.Plays))
         {
-            PileCopyUnplayed(state, player, card, fromExhaust: exhaustedBack != null);
-            Discarded(state, player, card);
+            PileCopyUnplayed(state, player, lands);
+            Discarded(state, player, lands);
             return new[] { state };
         }
         if (player == Who.You) state.AutoPlayed++;
@@ -950,15 +952,15 @@ public static partial class SimEngine
         if (plays.Count == 0)
         {
             // Unplayable, or no enemy to hit: to the discard pile unplayed (CardCmd.MoveToResultPileWithoutPlaying).
-            PileCopyUnplayed(state, player, card, fromExhaust: exhaustedBack != null);
-            Discarded(state, player, card);
+            PileCopyUnplayed(state, player, lands);
+            Discarded(state, player, lands);
             return new[] { state };
         }
         // Held to the game's auto-plays (decision #738): the card it played next, at the enemy it aimed it at.
         if (HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true) is not { } heldPlays) return new[] { state };
         plays = heldPlays;
         // A copy whose own hooks act wherever it is (decision #549) is in the play pile while it plays.
-        var followed = PileCopyPlays(state, player, card, fromExhaust: exhaustedBack != null);
+        var followed = PileCopyPlays(state, player, lands);
         var frame = state.SaveFrame();
         var result = new List<SimState>();
         var weight = state.Weight / plays.Count;
@@ -973,7 +975,7 @@ public static partial class SimEngine
                 // Where its play left it (CardModel.OnPlayWrapper's result location, through every listener: Corruption's Skills to the exhaust
                 // pile, Rebound's to the top of the draw pile, Feral's to your hand), its exhaust already counted by its card play.
                 var location = copy.PlayResultLocation;
-                if (followed) PileCopyResolves(copy, player, card, location);
+                if (followed) PileCopyResolves(copy, player, lands, location);
                 copy.RestoreFrame(frame);
                 switch (location)
                 {
@@ -981,8 +983,10 @@ public static partial class SimEngine
                     // (decision #735), not upgraded first (its upgraded profile there isn't carried: the list falls behind its count, unknown as before).
                     case SimResultLocation.Exhaust when exhaustedBack != null: exhaustedBack(copy); break;
                     case SimResultLocation.Exhaust when playsAs == null && !upgrade: ExhaustedIntoPile(copy, player, new[] { card }, inOrder: true); break;
-                    case SimResultLocation.DrawTop: OnTop(copy, player, card); break;
-                    case SimResultLocation.Default: Discarded(copy, player, card); break;
+                    // Upgraded first, or played as its own hook builds it: only a followed copy joins the list (decision #746), the rest its count.
+                    case SimResultLocation.Exhaust: ExhaustedIntoPile(copy, player, new[] { lands }, inOrder: true, every: false); break;
+                    case SimResultLocation.DrawTop: OnTop(copy, player, lands); break;
+                    case SimResultLocation.Default: Discarded(copy, player, lands); break;
                     // In your hand (SimEngine.RunCardPlay put it there), or nowhere (a Power).
                 }
                 result.Add(copy);

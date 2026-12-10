@@ -249,14 +249,31 @@ public sealed record SimExhaustList(IReadOnlyList<SimExhaustedCard> Cards)
         return -1;
     }
 
-    /// <summary>The list without its card at <paramref name="at"/>.</summary>
+    /// <summary>The first followed copy of <paramref name="pileKey"/> there (SimExhaustedCard.Pile), in the pile's order; -1 for none.</summary>
+    internal int IndexOfCopy(string pileKey)
+    {
+        for (var i = 0; i < Cards.Count; i++)
+            if (Cards[i].Pile is { } pile && pile.Key == pileKey && Cards[i].IsCopy) return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// The list without its card at <paramref name="at"/>. The card after it, where it went there with that one in an order not held, is first of what's left
+    /// of that group, unless the one taken wasn't (SimExhaustedCard.AfterUnordered).
+    /// </summary>
     internal SimExhaustList Without(int at)
     {
         var left = new List<SimExhaustedCard>(Cards.Count);
         for (var i = 0; i < Cards.Count; i++)
-            if (i != at) left.Add(Cards[i]);
+        {
+            if (i == at) continue;
+            left.Add(i == at + 1 && Cards[i].AfterUnordered && !Cards[at].AfterUnordered ? Cards[i] with { AfterUnordered = false } : Cards[i]);
+        }
         return With(left);
     }
+
+    /// <summary>An empty list of the cards followed there for another reason than the pile's auto-plays (not Whole): a followed copy's.</summary>
+    internal static readonly SimExhaustList Followed = new(Array.Empty<SimExhaustedCard>());
 
     internal void Hash(ref BranchKey key)
     {
@@ -270,11 +287,36 @@ public sealed record SimExhaustList(IReadOnlyList<SimExhaustedCard> Cards)
 /// </summary>
 /// <param name="Listed">
 /// What it is there to the pile's auto-plays (decision #735: its exhausted profile, SimDrawCard.Exhausted; SimDrawCard.UnlistedExhausted for one no auto-play
-/// of that pile lists).
+/// of that pile lists; <see cref="UnreadListed"/> where that isn't read). In a list that isn't Whole (no such auto-play on the board), a followed copy's
+/// own profile.
 /// </param>
 public sealed record SimExhaustedCard(SimDrawCard Listed)
 {
-    internal void Hash(ref BranchKey key) => key.Add(Listed.Key.GetHashCode());
+    /// <summary>
+    /// Its profile in your other piles (what your draw and discard piles hold it as): a followed copy's (decision #549: its class's own hooks run for it
+    /// there, SimEngine.PileCopies' view of the list; it joins your hand as it, SimEngine.CopyToHand), and a card the pile's auto-plays may list (it goes to
+    /// your discard pile as it once one plays it: SimEngine.PlayFromExhaust). Null for any other card (none of the pile's plays takes it).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SimDrawCard? Pile { get; init; }
+    /// <summary>
+    /// It went there with the card before it in an order the simulation doesn't hold (several picked, your whole hand, a filtered take's cards): which of
+    /// them is first isn't known where they differ (SimEngine.PileCopies' OrderUnknown, the pile's auto-plays).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AfterUnordered { get; init; }
+
+    /// <summary>What a card exhausted is there where the pile's auto-plays are on the board and its exhausted profile isn't read: a play from there is unknown.</summary>
+    public static readonly SimDrawCard UnreadListed = new("exhausted, not read") { Unread = "a card exhausted whose profile there isn't read" };
+
+    /// <summary>A followed copy (its class's own hooks act wherever it is: SimEngine.FollowsCopies).</summary>
+    internal bool IsCopy => Pile != null && SimEngine.FollowsCopies(Pile.Listens);
+
+    internal void Hash(ref BranchKey key)
+    {
+        key.Add(Listed.Key.GetHashCode());
+        key.Add((Pile?.Key.GetHashCode() ?? 0) * 2 + (AfterUnordered ? 1 : 0));
+    }
 }
 
 /// <summary>

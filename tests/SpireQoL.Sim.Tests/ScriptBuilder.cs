@@ -82,9 +82,22 @@ internal static class ScriptBuilder
     public static void GiveHowl(SimState state, int owner, int damage, SimCopyPile pile = SimCopyPile.Exhaust, bool upgradable = false)
     {
         var player = state.MutablePlayer(owner);
-        player.Copies = (player.Copies ?? Array.Empty<SimFollowedCopy>()).Append(new SimFollowedCopy(HowlCopy(state, owner, damage, upgradable), pile)).OrderBy(copy => copy.Pile).ToList();
+        player.HoldCopies((player.Copies ?? Array.Empty<SimFollowedCopy>()).Append(new SimFollowedCopy(HowlCopy(state, owner, damage, upgradable), pile)).OrderBy(copy => copy.Pile).ToList());
         player.Cards = player.Cards.Add(CardId.HowlFromBeyond, delta: 1);
         if (pile == SimCopyPile.Exhaust) player.ExhaustPile++;
+    }
+
+    /// <summary>
+    /// Every followed copy a player holds changed by <paramref name="map"/>: in SimPlayer.Copies, and in their exhaust pile's list (decision #746), where one
+    /// held as its own profile there stays that.
+    /// </summary>
+    public static void MapCopies(SimPlayer player, Func<SimDrawCard, SimDrawCard> map)
+    {
+        player.Copies = player.Copies?.Select(copy => copy with { Card = map(copy.Card) }).ToList();
+        if (player.ExhaustCards is { } list)
+            player.ExhaustCards = list.With(list.Cards.Select(card => card.IsCopy
+                ? card with { Pile = map(card.Pile!), Listed = ReferenceEquals(card.Listed, card.Pile) ? map(card.Pile!) : card.Listed }
+                : card).ToList());
     }
 
     /// <summary>

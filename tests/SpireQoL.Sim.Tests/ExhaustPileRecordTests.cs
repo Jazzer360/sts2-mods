@@ -4,10 +4,9 @@ using static SpireQoL.Sim.Tests.ScriptBuilder;
 namespace SpireQoL.Sim.Tests;
 
 /// <summary>
-/// Your exhaust pile's two records kept as one pile (round 196's findings, TRACKER "Your exhaust pile's cards kept twice"): the followed copies there
-/// (SimPlayer.Copies, decision #549) hold each card's pile profile, and the list an auto-play of that pile reads (SimPileAutoPlays.ExhaustCards, decision
-/// #360) holds what it is there (its exhausted profile, SimDrawCard.Exhausted: decision #735). A copy that leaves the pile, or comes back to it, moves in both
-/// as the one card it is: found in the list by its exhausted profile, put back as that profile, in the pile's order.
+/// Your exhaust pile kept as one record (decision #746, TRACKER "Your exhaust pile's cards kept twice"): its list (SimPlayer.ExhaustCards, decision #745)
+/// holds each card as what it is there (its exhausted profile, SimDrawCard.Exhausted: decision #735) and a followed copy's own profile too
+/// (SimExhaustedCard.Pile). A copy that leaves the pile, or comes back to it, moves in it as the one card it is, in the pile's order.
 /// </summary>
 public class ExhaustPileRecordTests
 {
@@ -31,10 +30,15 @@ public class ExhaustPileRecordTests
     /// <summary>What <paramref name="pileProfile"/> is in the exhaust pile's list.</summary>
     private static SimDrawCard InList(SimDrawCard pileProfile) => pileProfile.Exhausted!;
 
-    private static void ExhaustPileListed(SimState state, params SimDrawCard[] cards)
+    /// <summary>
+    /// Your exhaust pile read whole (decision #746): a followed copy, its own profile <paramref name="copy"/>, first (what it is there
+    /// <paramref name="cards"/>[0]), then the rest.
+    /// </summary>
+    private static void ExhaustPileListed(SimState state, SimDrawCard copy, params SimDrawCard[] cards)
     {
         state.You.PileAutoPlays = new SimPileAutoPlays(ListedBySource);
-        state.You.ExhaustCards = ExhaustList(cards);
+        var list = ExhaustList(cards);
+        state.You.ExhaustCards = list.With(list.Cards.Select((card, at) => at == 0 ? card with { Pile = copy } : card).ToList());
         state.You.ExhaustPile = cards.Length;
     }
 
@@ -51,9 +55,8 @@ public class ExhaustPileRecordTests
         state.You.Turn = state.You.Turn.With(SimKeys.Plays(PlayStage.Started), 2).With(SimKeys.Plays(PlayStage.Finished), 2)
             .With(SimKeys.Plays(PlayStage.Started, SimCardType.Skill), 2).With(SimKeys.Plays(PlayStage.Finished, SimCardType.Skill), 2);
         state.You.Draw = new SimDrawPile();
-        state.You.Copies = new List<SimFollowedCopy> { new(pileProfile, SimCopyPile.Exhaust) };
         state.You.Cards = state.You.Cards.Add(CardId.MakeItSo, delta: 1);
-        ExhaustPileListed(state, exhaustList);
+        ExhaustPileListed(state, pileProfile, exhaustList);
         return state;
     }
 
@@ -103,7 +106,7 @@ public class ExhaustPileRecordTests
         state.You.Draw = new SimDrawPile();
         GiveHowl(state, Who.You, damage: 10);
         var player = state.MutablePlayer(Who.You);
-        var copy = player.Copies![0].Card;
+        var copy = player.ExhaustCards!.Cards[0].Pile!;
         if (exhaustsItself)
         {
             var play = copy.PlaysItself!.Plays[0];
@@ -111,8 +114,7 @@ public class ExhaustPileRecordTests
             play.After.Add(new CardEventAction(CardEvent.Exhausted, Count: 1));
         }
         var pileProfile = PileProfile(copy, listed);
-        player.Copies = new List<SimFollowedCopy> { new(pileProfile, SimCopyPile.Exhaust) };
-        ExhaustPileListed(state, InList(pileProfile), ExhaustedShiv);
+        ExhaustPileListed(state, pileProfile, InList(pileProfile), ExhaustedShiv);
         return state;
     }
 
@@ -134,11 +136,14 @@ public class ExhaustPileRecordTests
     {
         // Its play exhausts it: it's back in your exhaust pile at its end, after the Shiv, as what it is there (its exhausted profile), never its pile profile.
         var state = HowlBoard(listed: true, exhaustsItself: true);
-        var exhausted = InList(state.You.Copies![0].Card);
+        var pileProfile = state.You.ExhaustCards!.Cards[0].Pile!;
+        var exhausted = InList(pileProfile);
         var branch = Assert.Single(SimEngine.Run(state).Branches);
         Assert.Equal(2, branch.You.ExhaustPile);
         Assert.Equal(new[] { "shiv", exhausted.Key }, ListKeys(branch));
-        Assert.Equal(SimCopyPile.Exhaust, Assert.Single(branch.You.Copies!).Pile);
+        // Still a copy followed there, its own profile (decision #746).
+        Assert.Equal(pileProfile, branch.You.ExhaustCards!.Cards[1].Pile);
+        Assert.Null(branch.You.Copies);
     }
 
     [Fact]
@@ -174,6 +179,52 @@ public class ExhaustPileRecordTests
         Assert.Null(branch.Unmodelled);
         Assert.Equal(0, branch.You.ExhaustPile);
         Assert.Empty(ListKeys(branch));
-        Assert.DoesNotContain(branch.You.Copies ?? Array.Empty<SimFollowedCopy>(), copy => copy.Pile == SimCopyPile.Exhaust);
+        // It lands in your discard pile as its profile there (decision #746), not as what it was in your exhaust pile.
+        Assert.Contains(branch.You.Draw!.Discard, group => group.Card.Key == listed.Key);
+    }
+
+    [Fact]
+    public void AStartStateWrittenWithYourExhaustPilesCopiesApartReadsThemIntoItsList()
+    {
+        // Before decision #746 a start state held them in SimPlayer.Copies: a replay case written then loads them into the pile's list, and it round-trips.
+        var state = new SimState { TurnNumber = 1 };
+        state.Enemies.Add(Enemy(id: 0, hp: 50));
+        GiveHowl(state, Who.You, damage: 10);
+        var held = state.You.ExhaustCards!.Cards[0].Pile!;
+        state.You.ExhaustCards = null;
+        state.You.Copies = new List<SimFollowedCopy> { new(held, SimCopyPile.Exhaust) };
+        var json = System.Text.Json.JsonSerializer.Serialize(state, SimJson.Options);
+        var read = System.Text.Json.JsonSerializer.Deserialize<SimState>(json, SimJson.Options)!;
+        Assert.Null(read.You.Copies);
+        Assert.Equal(held.Key, Assert.Single(read.You.ExhaustCards!.Cards).Pile!.Key);
+        Assert.False(read.You.ExhaustCards.Whole);
+        var again = System.Text.Json.JsonSerializer.Deserialize<SimState>(System.Text.Json.JsonSerializer.Serialize(read, SimJson.Options), SimJson.Options)!;
+        Assert.Equal(held.Key, Assert.Single(again.You.ExhaustCards!.Cards).Pile!.Key);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CardsThatWentIntoYourExhaustPileTogetherInAnOrderNotHeldAreListedOnlyWhereAlike(bool alike)
+    {
+        // A whole hand exhausted (a copy among them, decision #746): they joined the list's end in an order not held. An auto-play of the pile plays them in
+        // the pile's order, so where the ones it lists differ, which plays first isn't known.
+        var state = new SimState { TurnNumber = 1 };
+        state.Enemies.Add(Enemy(id: 0, hp: 50));
+        state.You.HandCount = 5;
+        state.You.Draw = new SimDrawPile();
+        state.You.PileAutoPlays = new SimPileAutoPlays(ListedBySource);
+        var second = alike ? ExhaustedShiv : new SimDrawCard("strike") { AutoPlayedBy = ListedBySource };
+        var list = ExhaustList(ExhaustedShiv, second);
+        state.You.ExhaustCards = list.With(new[] { list.Cards[0], list.Cards[1] with { AfterUnordered = true } });
+        state.You.ExhaustPile = 2;
+        var eidolon = new SimPlay
+        {
+            Name = "Eidolon", HandCard = 4, HandDelta = -1, TargetId = Who.None,
+            Card = new SimCardPlay(new SimCard("Eidolon", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { new AutoPlayCardsAction(Source, SimPile.Exhaust, AutoPlayWay.Each, Count: 0) },
+        };
+        var outcome = SimEngine.Run(state, eidolon);
+        Assert.Equal(!alike, outcome.UnmodelledReasons.Any(reason => reason.Contains("in an order not held, differ", StringComparison.Ordinal)));
     }
 }

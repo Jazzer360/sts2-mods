@@ -133,7 +133,7 @@ public static partial class SimEngine
         // play pile (a dev review: Mourning Blow's kill left it out of your hand).
         branches.Do(branch =>
         {
-            if (cardPlayAction is { FromHand: true, FromPile: false }) PlayedCopyResolves(branch, cardPlayAction);
+            var exhaustedCopy = cardPlayAction is { FromHand: true, FromPile: false } ? PlayedCopyResolves(branch, cardPlayAction) : null;
             if (FightOver(branch)) { }
             // Back in its owner's hand (Feral): the card it was there, unless the play changed it (an upgrade, a keyword, its own numbers in a way not read:
             // Thrash's, decision #609: what a pick would play isn't read). Its growth that is read is in its owner's fields (GrownBy).
@@ -145,7 +145,7 @@ public static partial class SimEngine
                 {
                     case SimResultLocation.DrawTop: PlayedOntoDrawPile(branch, cardPlayAction); break;
                     case SimResultLocation.Default: PlayedIntoDiscardPile(branch, cardPlayAction); break;
-                    case SimResultLocation.Exhaust: PlayedIntoExhaustPile(branch, cardPlayAction); break;
+                    case SimResultLocation.Exhaust: PlayedIntoExhaustPile(branch, cardPlayAction, exhaustedCopy); break;
                 }
             // The play's context goes (decision #527), but where a card auto-played from a pile goes (its frame put back after) and the hand's changes a
             // card play around it keeps: those are a card play's own, and one played inside it (an auto-play) leaves them to it (decision #440).
@@ -196,11 +196,20 @@ public static partial class SimEngine
     /// there), as its exhausted profile (CardPlayAction.ExhaustProfile). One whose profile isn't read isn't listed: the pile's count (SimPlayer.ExhaustPile,
     /// counted by its exhaust) then differs from its list, and a play from there is unknown.
     /// </summary>
-    private static void PlayedIntoExhaustPile(SimState state, CardPlayAction cardPlayAction)
+    private static void PlayedIntoExhaustPile(SimState state, CardPlayAction cardPlayAction, SimDrawCard? copy)
     {
         var owner = cardPlayAction.Play.Owner;
-        if (cardPlayAction.ExhaustProfile is not { } profile || state.Player(owner)?.ExhaustCards is not { } listed) return;
-        state.MutablePlayer(owner).ExhaustCards = listed.Appended(new SimExhaustedCard(profile));
+        var profile = cardPlayAction.ExhaustProfile;
+        if (state.Player(owner) is not { } player) return;
+        // A followed copy (decision #746: its own profile, which it was in your hand) joins the list wherever the pile is followed for it.
+        if (copy != null)
+        {
+            var list = player.ExhaustCards ?? SimExhaustList.Followed;
+            state.MutablePlayer(owner).ExhaustCards = list.Appended(list.Whole && profile != null ? new SimExhaustedCard(profile) { Pile = copy } : ExhaustedCopy(list, copy));
+            return;
+        }
+        if (profile == null || player.ExhaustCards is not { } listed) return;
+        state.MutablePlayer(owner).ExhaustCards = listed.Appended(new SimExhaustedCard(profile) { Pile = cardPlayAction.PileProfile });
     }
 
     /// <summary>
@@ -211,21 +220,39 @@ public static partial class SimEngine
     /// not held (several you pick, your whole hand) only where every card an auto-play of that pile may list is alike, so any order lists the same cards.
     /// Otherwise, or where one's exhausted profile isn't read, none: the pile's list falls behind its count, and a play from there is unknown, as before.
     /// </summary>
-    internal static void ExhaustedIntoPile(SimState state, int owner, IReadOnlyList<SimDrawCard> cards, bool inOrder)
+    /// <param name="every"><paramref name="cards"/> are every card exhausted (else only the followed copies among them join: decision #746).</param>
+    /// <param name="copiesIn">The followed copies among them joined already (HandCopiesGo: a whole hand), the others go with them.</param>
+    internal static void ExhaustedIntoPile(SimState state, int owner, IReadOnlyList<SimDrawCard> cards, bool inOrder, bool every = true, bool copiesIn = false)
     {
-        if (cards.Count == 0 || state.Player(owner)?.ExhaustCards is not { } listed) return;
+        if (cards.Count == 0 || state.Player(owner) is not { } player) return;
+        var list = player.ExhaustCards;
+        if (list == null && !AnyFollowed(cards)) return;
+        // Every card as what it is there, where the list is every card of the pile and each one's exhausted profile is read; in an order not held, only where
+        // the ones an auto-play of that pile may list are alike, so any order lists the same cards (decision #735).
+        var all = every && list is { Whole: true };
         string? listedKey = null;
         foreach (var card in cards)
         {
-            if (card.Exhausted is not { } exhausted) return;
-            if (inOrder || !card.ListedOnceExhausted) continue;
-            if (listedKey == null) listedKey = exhausted.Key;
-            else if (listedKey != exhausted.Key) return;
+            if (!all) break;
+            if (card.Exhausted is not { } exhausted) all = false;
+            else if (inOrder || !card.ListedOnceExhausted) continue;
+            else if (listedKey == null) listedKey = exhausted.Key;
+            else if (listedKey != exhausted.Key) all = false;
         }
-        var exhaustCards = new List<SimExhaustedCard>(listed.Cards.Count + cards.Count);
-        exhaustCards.AddRange(listed.Cards);
-        foreach (var card in cards) exhaustCards.Add(new SimExhaustedCard(card.Exhausted!));
-        state.MutablePlayer(owner).ExhaustCards = listed.With(exhaustCards);
+        // The followed copies among them join it in any case (decision #746), as what they are there: the list behind its count where the rest don't.
+        var appended = list ?? SimExhaustList.Followed;
+        var after = copiesIn && AnyFollowed(cards);
+        var changed = false;
+        foreach (var card in cards)
+        {
+            var copy = FollowsCopies(card.Listens);
+            if (copy ? copiesIn : !all) continue;
+            var joins = copy ? ExhaustedCopy(appended, card) : new SimExhaustedCard(card.Exhausted!) { Pile = card.ListedOnceExhausted ? card : null };
+            appended = appended.Appended(joins with { AfterUnordered = !inOrder && after });
+            after = true;
+            changed = true;
+        }
+        if (changed) state.MutablePlayer(owner).ExhaustCards = appended;
     }
 
     /// <summary>
@@ -544,7 +571,7 @@ public static partial class SimEngine
         if (rolled != null) return RollFromHand(state, owner, take, cardEvent!.Value, rolled, candidates, count, count, Array.Empty<SimDrawCard>());
         if (take.OntoDrawTop is { } handProfiles && count > 0) PutOntoDrawTop(state, owner, onTopHand ?? handProfiles, candidates, count);
         // Your whole hand exhausted, where its cards are read (Fiend Fire): each joins your exhaust pile's listed cards as it is there (decision #735).
-        if (cardEvent == CardEvent.Exhausted && count > 0 && wholeHandCards.Count == count) ExhaustedIntoPile(state, owner, wholeHandCards, inOrder: count == 1);
+        if (cardEvent == CardEvent.Exhausted && count > 0 && wholeHandCards.Count == count) ExhaustedIntoPile(state, owner, wholeHandCards, inOrder: count == 1, copiesIn: take.EventIfNot == null);
         return TakenEvents(new[] { state }, take, cardEvent, count, wholeHandCards.Count > 0 ? wholeHandCards : null);
     }
 
@@ -705,7 +732,7 @@ public static partial class SimEngine
             PutBack(state, card);
         }
         if (cardEvent == CardEvent.Discarded) IntoDiscardPile(state, owner, cards, count);
-        if (cardEvent == CardEvent.Exhausted && cards.Count == count) ExhaustedIntoPile(state, owner, cards, inOrder: count == 1);
+        if (cardEvent == CardEvent.Exhausted) ExhaustedIntoPile(state, owner, cards, inOrder: count == 1, every: cards.Count == count);
         return TakenEvents(new[] { state }, take, cardEvent, count, cards);
     }
 
@@ -733,6 +760,21 @@ public static partial class SimEngine
         return PickedCardsGo(state, owner, take, cardEvent, count, picked);
     }
 
+    /// <summary>Any of <paramref name="cards"/> is a followed copy (decision #549).</summary>
+    private static bool AnyFollowed(IReadOnlyList<SimDrawCard> cards)
+    {
+        for (var i = 0; i < cards.Count; i++)
+            if (FollowsCopies(cards[i].Listens)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Of the cards picked, the ones exhausted: every one, but for a pick its test sends either way (The Hermit: decision #448) only the ones it lets through
+    /// (each left your hand for where its test sent it: PickFromHand).
+    /// </summary>
+    private static IReadOnlyList<SimDrawCard> ExhaustedOf(TakeFromHandAction take, IReadOnlyList<SimDrawCard> picked) =>
+        take is { EventIfNot: not null, Filter: { } filter } ? picked.Where(card => card.TakenByFilter(filter) == true).ToList() : picked;
+
     /// <summary>The cards picked go, all with one event (PickedGo).</summary>
     private static IEnumerable<SimState> PickedCardsGo(SimState state, int owner, TakeFromHandAction take, CardEvent cardEvent, int count, IReadOnlyList<SimDrawCard> picked)
     {
@@ -741,7 +783,7 @@ public static partial class SimEngine
         // Each card's event then, exhausted, its own energy (Drum of Battle's, decision #732): a roll's cards in the order rolled; several you pick, in an
         // order not held. Each exhausted joins your exhaust pile's listed cards first (decision #735).
         var inOrder = take.Way == HandTakeWay.Random || count <= 1;
-        if (cardEvent == CardEvent.Exhausted && picked.Count == count) ExhaustedIntoPile(state, owner, picked, inOrder);
+        if (cardEvent == CardEvent.Exhausted) ExhaustedIntoPile(state, owner, ExhaustedOf(take, picked), inOrder, every: picked.Count == count);
         var states = TakenEvents(new[] { state }, take, cardEvent, count, picked, giveActing: true, inOrder: inOrder);
         if (cardEvent == CardEvent.Discarded)
             foreach (var card in picked)
@@ -1388,7 +1430,7 @@ public static partial class SimEngine
         if (left <= 0 || state.Player(owner)?.Draw is not { Count: > 0 } pile)
         {
             // Each card exhausted joins your exhaust pile's listed cards as it is there (decision #735).
-            if (cardEvent == CardEvent.Exhausted && picked.Count == count) ExhaustedIntoPile(state, owner, picked, inOrder: count <= 1);
+            ExhaustedIntoPile(state, owner, picked, inOrder: count <= 1, every: cardEvent == CardEvent.Exhausted && picked.Count == count);
             return TakenEvents(new[] { state }, take, cardEvent, count, picked, giveActing: true, inOrder: count <= 1);
         }
         var groups = pile.Top.Select(card => new SimDrawGroup(card, Count: 1)).Concat(pile.Rest).ToList();
@@ -1400,7 +1442,6 @@ public static partial class SimEngine
             simPlayer.Draw = pile.Rest.FindIndex(group => group.Card.Key == card.Key) is var restIndex and >= 0
                 ? pile.WithoutOneOf(restIndex)
                 : pile.WithoutTopAt(pile.Top.FindIndex(top => top.Key == card.Key));
-            CopyLeftPile(branch, owner, card, SimCopyPile.Exhaust);
             return ExhaustChosenFromDrawPile(branch, owner, take, cardEvent, left - 1, count, [..picked, card]);
         });
     }
@@ -2565,7 +2606,7 @@ public static partial class SimEngine
                         state.MutablePlayer(player).AutoHand = hand.Select(card => card.Card!.Tags.Contains(tag) ? card.WithReplays(action.Count) : card).ToList();
                 }
                 if (holder.Draw is { } piles && (piles.Top.Any(PlayedLater) || piles.Rest.Any(group => PlayedLater(group.Card)) || piles.Discard.Any(group => PlayedLater(group.Card)))
-                    || holder.Copies?.Any(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.PlaysItself?.Plays.Any(play => play.Card?.Card is not { } card || card.Tags.Contains(tag)) == true) == true
+                    || holder.ExhaustCards?.Cards.Any(exhausted => exhausted.IsCopy && exhausted.Pile!.PlaysItself?.Plays.Any(play => play.Card?.Card is not { } card || card.Tags.Contains(tag)) == true) == true
                     || holder.ExhaustCards is { Whole: true } || holder.PileAutoPlays?.Listed != null)
                     unknown ??= TaggedReplaysUnknown;
                 break;

@@ -880,9 +880,41 @@ public sealed record SimMove(IReadOnlyList<int> Hits, IReadOnlyList<SimAction>? 
     public bool IdOnly { get; init; }
 }
 
-public sealed class SimPlayer
+public sealed class SimPlayer : IJsonOnDeserialized
 {
     public int Block;
+
+    /// <summary>
+    /// The copies followed for this player (decision #549) as the board holds them: the ones in their exhaust pile join that pile's list at its end
+    /// (ExhaustCards, decision #746: each as what it is there and its own profile), the rest are Copies.
+    /// </summary>
+    public void HoldCopies(IEnumerable<SimFollowedCopy>? held)
+    {
+        List<SimFollowedCopy>? rest = null;
+        foreach (var copy in held ?? Array.Empty<SimFollowedCopy>())
+        {
+            if (copy.Pile != SimCopyPile.Exhaust) (rest ??= new()).Add(copy);
+            else if (ExhaustCards is { Whole: true } whole && CopyListedAt(whole, copy.Card) is var at and >= 0)
+                ExhaustCards = whole.With(whole.Cards.Select((card, index) => index == at ? card with { Pile = copy.Card } : card).ToList());
+            else ExhaustCards = (ExhaustCards ?? SimExhaustList.Followed).Appended(new SimExhaustedCard(copy.Card.Exhausted ?? copy.Card) { Pile = copy.Card });
+        }
+        Copies = rest;
+    }
+
+    /// <summary>In a list read whole, the first card that is what <paramref name="copy"/> is there and isn't yet known as a card of its own (-1: none).</summary>
+    private static int CopyListedAt(SimExhaustList whole, SimDrawCard copy)
+    {
+        var key = (copy.Exhausted ?? SimDrawCard.UnlistedExhausted).Key;
+        for (var i = 0; i < whole.Cards.Count; i++)
+            if (whole.Cards[i].Pile == null && whole.Cards[i].Listed.Key == key) return i;
+        return -1;
+    }
+
+    /// <summary>A start state written before decision #746 held its exhaust pile's copies in Copies: they're read into the pile's list.</summary>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (Copies?.Any(copy => copy.Pile == SimCopyPile.Exhaust) == true) HoldCopies(Copies);
+    }
 
     /// <summary>
     /// Their character's class name (Ironclad, Silent...), fixed for the fight: a read model's roll of "your character's" pool is that character's
@@ -1125,8 +1157,8 @@ public sealed class SimPlayer
     public List<ExhaustingCard> ExhaustingInHand = new();
     /// <summary>
     /// The copies of the card classes whose own hooks act wherever a copy is (decision #549: ReadModel.FollowsCopies, Make It So's return from any pile but
-    /// the hand), in their owner's hand, exhaust and play piles, and those the simulation lost track of (SimCopyPile.Unknown), in the order of SimCopyPile; their draw and
-    /// discard piles hold theirs as their profiles (SimDrawCard.Listens). A teammate's draw and discard piles aren't followed by card (no Draw): their copies
+    /// the hand), in their owner's hand and play piles, and those the simulation lost track of (SimCopyPile.Unknown), in the order of SimCopyPile; their draw and
+    /// discard piles hold theirs as their profiles (SimDrawCard.Listens), their exhaust pile in its list (ExhaustCards, decision #746). A teammate's draw and discard piles aren't followed by card (no Draw): their copies
     /// in those and in their hand are SimCopyPile.Unfollowed (decision #553). Null: none. Never changed in place (shared between clones).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1306,8 +1338,9 @@ public sealed class SimPlayer
     /// </summary>
     public SimPileAutoPlays? PileAutoPlays;
     /// <summary>
-    /// Their exhaust pile followed card by card (TRACKER "Your exhaust pile's cards kept twice"): every card there, in its order, while a card on the board
-    /// auto-plays cards from there (decision #360: Eidolon, Knife Trap; SimExhaustList.Whole); null where nothing there is followed card by card.
+    /// Their exhaust pile followed card by card (decisions #745, #746), in its order: every card there while a card on the board auto-plays cards from there
+    /// (decision #360: Eidolon, Knife Trap; SimExhaustList.Whole), else only the followed copies there (decision #549; the rest by count). A copy holds its own
+    /// profile too (SimExhaustedCard.Pile). Null where nothing there is followed card by card.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SimExhaustList? ExhaustCards;

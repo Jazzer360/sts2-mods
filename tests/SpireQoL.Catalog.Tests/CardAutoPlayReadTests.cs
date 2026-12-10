@@ -114,7 +114,9 @@ public class CardAutoPlayReadTests
         var listed = start.You.ExhaustCards!.Cards.Select(card => card.Listed).ToList();
         Assert.Equal(2, listed.Count);
         Assert.Same(SimDrawCard.UnlistedExhausted, listed[0]);
-        Assert.Same(SimDrawCard.UnlistedExhausted, Assert.Single(start.You.Copies!).Card.Exhausted);
+        // The copy is that card of the list, with its own profile (decision #746), not held apart.
+        Assert.Same(SimDrawCard.UnlistedExhausted, start.You.ExhaustCards.Cards[0].Pile!.Exhausted);
+        Assert.Null(start.You.Copies);
         var branch = Assert.Single(SimEngine.Run(start).Branches);
         Assert.Equal(1, branch.AutoPlayed);
         Assert.Equal(1, branch.You.ExhaustPile);
