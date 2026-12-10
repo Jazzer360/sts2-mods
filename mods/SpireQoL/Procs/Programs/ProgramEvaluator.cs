@@ -232,6 +232,9 @@ public static class ProgramEvaluator
                 NamedValue named when context.Parameters.TryGetValue(named.Name, out var bound) => bound,
                 // A text in the code ("first": a monster's slot).
                 NamedValue { Name: ['"', .., '"'] } text => text.Name[1..^1],
+                // A static field of a game class set once for good (ldsfld of a static readonly: Knowledge Demon's _curseOfKnowledgeSets, whose Count its
+                // Curse tests: decision #750).
+                NamedValue named when FixedStaticField(named.Name) is { } field => field.GetValue(null),
                 ParameterValue parameter => context.Parameters.TryGetValue(parameter.Name, out var bound) ? bound : Unknown,
                 CardValue card => CardNumber(card.Key, context.Board),
                 StoredValue stored => Evaluate(stored.Value, context),
@@ -679,6 +682,26 @@ public static class ProgramEvaluator
         if (!OnlyAsks(query.Name)) return Unknown;
         return Invoke(type, null, query, arguments);
     }
+
+    /// <summary>
+    /// The static field a read of one names ("KnowledgeDemon._curseOfKnowledgeSets": its class's simple name and the field's), where it's a game class's
+    /// field set once for good (static readonly) of a type that isn't forbidden; null for any other name.
+    /// </summary>
+    private static System.Reflection.FieldInfo? FixedStaticField(string name) => StaticFields.GetOrAdd(name, read =>
+    {
+        var dot = read.LastIndexOf('.');
+        if (dot <= 0 || dot == read.Length - 1) return null;
+        var owner = GameTypes.GetOrAdd(read[..dot], simple =>
+        {
+            try { return typeof(CardModel).Assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == simple && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true); }
+            catch { return null; }
+        });
+        if (owner == null || Forbidden(owner)) return null;
+        return owner.GetField(read[(dot + 1)..], BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { IsInitOnly: true } field
+            && !Forbidden(field.FieldType) ? field : null;
+    });
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Reflection.FieldInfo?> StaticFields = new(StringComparer.Ordinal);
 
     private static object? Invoke(Type type, object? asked, QueryValue query, object?[] arguments)
     {

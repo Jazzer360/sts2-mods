@@ -157,4 +157,43 @@ public class MonsterFlagTests
             Assert.Equal(next, Moves(projection, input.Ids[bowlbug]));
         }
     }
+
+    /// <summary>Knowledge Demon's count of its Curses of Knowledge (its private _curseOfKnowledgeCounter, which its CurseOfKnowledgeCounter property sets).</summary>
+    private static void SetCurses(MonsterModel monster, int curses) =>
+        typeof(KnowledgeDemon).GetField("_curseOfKnowledgeCounter", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(monster, curses);
+
+    [Fact]
+    public void KnowledgeDemonsBranchAsksTheCursesItsCurseCounted()
+    {
+        // Its cycle: Curse of Knowledge, Slap, Knowledge Overwhelming, Ponder, then a branch on its count of curses (_curseOfKnowledgeCounter < 3: Curse of
+        // Knowledge again, else Slap). Its Curse adds one to the count as it runs (CurseOfKnowledgeCounter++, on the live fight: decision #750), so from its
+        // third Curse on screen (2 before it) the branch four turns on goes to Slap; from its first (0), to another Curse. Decided as the board stood (2 < 3),
+        // it cursed a fourth time, which the game's code can't (a fourth set throws).
+        foreach (var (curses, after) in new[] { (2, "SLAP_MOVE"), (0, "CURSE_OF_KNOWLEDGE_MOVE") })
+        {
+            var fight = new GameFight();
+            fight.Me.Creature.SetMaxHpInternal(999);
+            fight.Me.Creature.SetCurrentHpInternal(999);
+            var demon = Enemy<KnowledgeDemon>(fight, "CURSE_OF_KNOWLEDGE_MOVE");
+            SetCurses(demon.Monster!, curses);
+            var (projection, id) = Project(fight, demon, turns: 4);
+            Assert.Equal($"SLAP_MOVE | KNOWLEDGE_OVERWHELMING_MOVE | PONDER_MOVE | {after}", Moves(projection, id));
+        }
+    }
+
+    [Fact]
+    public void KnowledgeDemonsBranchAsksTheCursesAsTheGameHasThem()
+    {
+        // Ponder on screen: the branch next asks the count as the game's monster has it (seeded: MoveConditions.CounterFields), its Curse past two, else Slap.
+        foreach (var (curses, next) in new[] { (2, "CURSE_OF_KNOWLEDGE_MOVE"), (3, "SLAP_MOVE") })
+        {
+            var fight = new GameFight();
+            fight.Me.Creature.SetMaxHpInternal(999);
+            fight.Me.Creature.SetCurrentHpInternal(999);
+            var demon = Enemy<KnowledgeDemon>(fight, "PONDER_MOVE");
+            SetCurses(demon.Monster!, curses);
+            var (projection, id) = Project(fight, demon, turns: 1);
+            Assert.Equal(next, Moves(projection, id).Split(" | ")[0]);
+        }
+    }
 }

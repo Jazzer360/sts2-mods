@@ -92,8 +92,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** nothing shown (the same predictions from the game's code; engine rules retired, a game update followed without a hand edit).
 - **Risk:** medium; parity tests on 300 generated fights as earlier conversions.
 
-### 14. Read from code: enemies — part done (round 201, decision #749)
-- **Done:** Reattach's `DoReattach` (decision #749): the board's move was built whole already (isReviving back to false and the heal); the scans reviewed it as not built, asking the abstract `DecimillipedeSegment` and its live-fight test of a model with no fight. Nothing shown changed.
+### 14. Read from code: enemies — part done (round 201, decisions #749, #750)
+- **Done:** Reattach's `DoReattach` (decision #749): the board's move was built whole already (isReviving back to false and the heal); the scans reviewed it as not built, asking the abstract `DecimillipedeSegment` and its live-fight test of a model with no fight. Knowledge Demon's counter (decision #750): its branch's field read as its property's counter, its Curse's count kept on its guard and the live fight, and a scan for the next branch test of changing state decided when read. Nothing shown changed by either (the forecast's three turns never reach Knowledge Demon's branch after a projected Curse).
 - **Items:** "Moves the enemy turn doesn't follow yet": Reattach's `DoReattach` (Decimillipede's heal of its segments); "Flags the simulator could follow instead of deciding when read": Knowledge Demon's counter; the beta relics' gap (3) Wuppy's `AfterCurrentHpChanged`.
 - **On screen:** right Intent Forecast turns for Decimillipede and Knowledge Demon where they depend on these.
 - **Risk:** medium.

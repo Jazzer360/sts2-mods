@@ -66,6 +66,25 @@ public class ProjectedWeightTests
         else Assert.Equal(chance, Chance(projection, enemyId: 0, "B"), precision: 6);
     }
 
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(3, 3)]
+    public void ACountItsMoveCountsUpOnlyBelowItsCapIsKeptInEveryRun(int before, int after)
+    {
+        // Knowledge Demon's Curse of Knowledge (decision #750): CurseOfKnowledgeCounter++ while it's below its sets' count (3), on the live fight; the
+        // adapter asks the cap as the step runs (a WhenAction on its own count). Kept in every run, not only a projection, as every count its rules ask.
+        var demon = Rat(id: 0);
+        demon.Fields = demon.Fields.With(Wait, before);
+        demon.Move = new SimAction[]
+        {
+            new WhenAction(new CountCondition(SimCounted.MonsterCounter, SimCompare.Less, Than: 3) { Field = Wait },
+                new SimAction[] { new MoveStoreAction(Wait, Amount: 1, Adds: true, Counter: true) }),
+        };
+        var branch = Assert.Single(SimEngine.Run(Fight(demon)).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(after, branch.Enemy(id: 0)!.Fields[Wait]);
+    }
+
     [Fact]
     public void ACountItsMoveSetsUnreadIsForgottenAndTheRollUnknown()
     {

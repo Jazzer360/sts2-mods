@@ -118,6 +118,45 @@ public class ConditionalBranchTests
         Assert.Equal(SimCounted.MonsterSideAlive, followed["LivingShield"]);
     }
 
+    /// <summary>
+    /// A branch's tests of its own state that its code can change but the simulator decides as it stands when read, each with why (none since Knowledge
+    /// Demon's count of curses is followed: decision #750).
+    /// </summary>
+    private static readonly Dictionary<string, string> DecidedWhenRead = new(StringComparer.Ordinal);
+
+    [Fact]
+    public void EveryChangingStateABranchTestsIsFollowed()
+    {
+        // A branch's test of a number or true-or-false of its own that can change (a property with a setter, a field not set once for good) is a number its
+        // rules count (MoveConditions.CounterKey: the property, or the field its property keeps it in), which its moves' stores and its hooks keep in the
+        // simulated state: decided as it stands when read, a later turn would take the branch it took on the board (Knowledge Demon cursed a fourth time).
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        const BindingFlags any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        foreach (var canon in Conditional())
+        {
+            var monster = canon.ToMutable();
+            monster.SetUpForCombat();
+            var type = monster.GetType();
+            foreach (var branchState in monster.MoveStateMachine!.States.Values.OfType<ConditionalBranchState>())
+                foreach (var (to, lambda) in MoveConditions.BranchesOf(branchState))
+                {
+                    if (lambda == null) continue;
+                    foreach (var part in ProgramReader.ReadReturned(type, lambda.Method, RuntimeCode.Read).Literals.SelectMany(literal => literal.Test.Parts()))
+                    {
+                        if (part is not QueryValue { Of: NamedValue { Name: "this" }, Name: var name } own || !own.IsProperty && own.Arguments.Count != 0) continue;
+                        var changes = own.IsProperty
+                            ? type.GetProperty(name, any) is { CanWrite: true, PropertyType: var propertyType } && (propertyType == typeof(int) || propertyType == typeof(bool))
+                            : type.GetField(name, any) is { IsInitOnly: false, FieldType: var fieldType } && (fieldType == typeof(int) || fieldType == typeof(bool));
+                        if (changes && MoveConditions.CounterKey(type, own) == null) found.Add($"{type.Name} {branchState.Id} -> {to}: {name}");
+                    }
+                }
+        }
+        var unreviewed = found.Where(entry => !DecidedWhenRead.ContainsKey(entry)).ToList();
+        Assert.True(unreviewed.Count == 0, "A branch's test of its own changing state decided when read (follow it as a count of its own, or review why not):\n" + string.Join("\n", unreviewed));
+        var stale = DecidedWhenRead.Keys.Where(entry => !found.Contains(entry)).ToList();
+        Assert.True(stale.Count == 0, "Reviewed as decided when read, but followed now:\n" + string.Join("\n", stale));
+    }
+
     [Fact]
     public void TheNextMoveComesFromTheSimulatedState()
     {

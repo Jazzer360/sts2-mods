@@ -108,8 +108,11 @@ public static partial class SimAdapter
             }
             // A number its move rules ask that the move's code sets in a way the reader doesn't keep (decision #411: Call for Backup's count, set on
             // every rat in a lambda): forgotten as it runs, so what asks it is unknown from there.
+            // A store on its own condition (decision #750: Knowledge Demon's count, while below its sets') is kept under its WhenAction.
+            static bool Keeps(SimAction action, string written) => action is MoveStoreAction { Counter: true } store && store.Field == written
+                || action is MoveCounterOfEachAction counterOfEach && counterOfEach.Field == written || action is WhenAction when && when.Then.Any(inner => Keeps(inner, written));
             foreach (var written in CountersWritten(monster.GetType(), perform))
-                if (!actions.Any(action => action is MoveStoreAction { Counter: true } store && store.Field == written || action is MoveCounterOfEachAction counterOfEach && counterOfEach.Field == written))
+                if (!actions.Any(action => Keeps(action, written)))
                     actions.Add(new MoveStoreAction(written, Amount: 0, Unknown: "set where the reader doesn't follow it", Counter: true));
             // A step left out whose power the projection follows (decision #603: Test Subject's Nemesis on its second respawn): past the enemies' turn's
             // end the projection doesn't know what it did.
@@ -579,7 +582,7 @@ public static partial class SimAdapter
         // A store to a number of its own its move rules ask (decision #411: Two-Tailed Rat's TurnsUntilSummonable--), kept the same way.
         if (step is StoreStep counted && each == null && context.Board.Self is MonsterModel counting && DamageFieldKey(counting.GetType(), counted.Field) is { } counter
             && MoveConditions.CounterKeys(counting.GetType()).Contains(counter))
-            return new SimAction[] { CounterStoreOf(counted, counter, context) };
+            return new SimAction[] { CounterStore(counted, counter, context) };
         // CreatureCmd.Stun of its own creature (Bowlbug Rock's Headbutt when off balance), on its condition as the simulator asks it of the monster's own
         // state (MoveConditions.OfStep: decision #271); a condition it can't ask is a gap.
         if (step is CommandStep { Command.FullName: "CreatureCmd.Stun" } stun && stun.Values.Count > 0 && each == null
@@ -1119,7 +1122,8 @@ public static partial class SimAdapter
     /// </summary>
     private static MoveStoreAction MoveStoreOf(StoreStep store, string key, MoveContext context)
     {
-        if (store.Condition != null) return new MoveStoreAction(key, Amount: 0, Unknown: "on a condition");
+        // On the live fight alone (IsLiveCombat), it's made as the fight makes it (decision #750).
+        if (store.Condition != null && LessTheLiveFight(store.Condition)?.IsAlways != true) return new MoveStoreAction(key, Amount: 0, Unknown: "on a condition");
         var value = StepValues.Unstored(store.Value)!;
         if (value is QueryValue { Name: "GetPowerAmount", GenericArguments: [var powerName], Of: QueryValue { Name: "Creature", Of: NamedValue { Name: "this" } } }
             && PowerType(powerName) is { } powerType)
@@ -1132,6 +1136,40 @@ public static partial class SimAdapter
             && Number(Value(value, context, each: null)) is { } amount)
             return new MoveStoreAction(key, (int)amount);
         return new MoveStoreAction(key, Amount: 0, Unknown: value.ToString());
+    }
+
+    /// <summary>
+    /// A move's store to a number of its own its move rules ask, on its condition: a test fixed for the fight holds as the live fight answers it, and what's
+    /// left, tests of its own numbers its rules count (Knowledge Demon's CurseOfKnowledgeCounter++ while it's below its sets' count, on the live fight:
+    /// decision #750), is asked of it as the step runs (MoveConditions.OfStep); anything else forgets it (CounterStoreOf).
+    /// </summary>
+    private static SimAction CounterStore(StoreStep store, string key, MoveContext context)
+    {
+        if (store.Condition == null) return CounterStoreOf(store, key, context);
+        var left = LessTheLiveFight(store.Condition);
+        if (left is { IsAlways: true }) return CounterStoreOf(store with { Condition = null }, key, context);
+        if (left != null && context.Board.Self is MonsterModel monster && left.Literals.All(literal => OnItsCounter(literal.Test, monster.GetType()))
+            && MoveConditions.OfStep(monster, left) is { } asked)
+            return new WhenAction(asked, new SimAction[] { CounterStoreOf(store with { Condition = null }, key, context) });
+        return CounterStoreOf(store, key, context);
+    }
+
+    /// <summary>
+    /// A condition with its tests fixed for the fight (FixedForTheFight: IsLiveCombat) taken out where each holds on the live fight as the condition needs
+    /// (decision #750): what's left to ask, Always for none. Null where it can't be: one with several ways, or a fixed test the live fight fails.
+    /// </summary>
+    private static ProgramCondition? LessTheLiveFight(ProgramCondition condition)
+    {
+        if (condition.Terms is not [var only]) return null;
+        var left = ProgramCondition.Always;
+        foreach (var literal in only)
+            switch (FixedForTheFightHolds(literal.Test))
+            {
+                case null: left = left.And(literal); break;
+                case var holds when holds == literal.Holds: break;
+                default: return null;
+            }
+        return left;
     }
 
     /// <summary>

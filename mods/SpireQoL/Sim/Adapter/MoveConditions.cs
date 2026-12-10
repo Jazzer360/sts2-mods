@@ -309,11 +309,46 @@ internal static class MoveConditions
     /// </summary>
     internal static string? CounterKey(Type owner, ProgramValue value)
     {
-        if (value is not QueryValue { IsProperty: true, Of: NamedValue { Name: "this" }, Name: var name }) return null;
+        if (value is not QueryValue { Of: NamedValue { Name: "this" }, Name: var name } own) return null;
+        // The field a property of its own keeps it in, read directly (decision #750: Knowledge Demon's branch asks _curseOfKnowledgeCounter, which its
+        // CurseOfKnowledgeCounter property's setter stores): that property's key, so the field read and the property's stores are one number.
+        if (!own.IsProperty)
+        {
+            if (own.Arguments.Count != 0 || BackedBy(owner, name) is not { } backing) return null;
+            name = backing;
+        }
         // A true-or-false of its own with a setter the same (Queen's HasAmalgamDied: decision #427), as 1 or 0.
         return owner.GetProperty(name, Any) is { PropertyType: var type, CanWrite: true, DeclaringType: { } declaring } && (type == typeof(int) || type == typeof(bool))
             ? ProgramReader.OwnersMonsterPrefix + declaring.Name + "." + name : null;
     }
+
+    /// <summary>
+    /// The property of its own with a setter whose getter returns the field <paramref name="field"/> as it is (Knowledge Demon's CurseOfKnowledgeCounter,
+    /// get => _curseOfKnowledgeCounter), read from the getter's code; null where it has no field of that name or no such property. Read once per class and field.
+    /// </summary>
+    private static string? BackedBy(Type owner, string field) => Backings.GetOrAdd((owner, field), key =>
+    {
+        FieldInfo? found = null;
+        for (var type = key.Owner; type != null && found == null; type = type.BaseType) found = type.GetField(key.Field, Any | BindingFlags.DeclaredOnly);
+        if (found == null) return null;
+        foreach (var property in key.Owner.GetProperties(Any))
+        {
+            if (!property.CanWrite || property.GetMethod is not { } getter || property.GetIndexParameters().Length != 0 || property.PropertyType != found.FieldType) continue;
+            try
+            {
+                if (StepValues.Unstored(ProgramReader.ReadReturnedValue(property.DeclaringType ?? key.Owner, getter, RuntimeCode.Read))
+                    is QueryValue { IsProperty: false, Arguments.Count: 0, Of: NamedValue { Name: "this" }, Name: var returned } && returned == key.Field)
+                    return property.Name;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
+            {
+                // a getter that can't be read keeps no field the reader knows
+            }
+        }
+        return null;
+    });
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Owner, string Field), string?> Backings = new();
 
     /// <summary>
     /// The numbers of its own a monster class's move rules ask (decision #411: its conditional branches' and its random branches' weights' lambdas, and
