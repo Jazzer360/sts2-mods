@@ -1212,9 +1212,10 @@ public static partial class SimAdapter
         var spawn = Spawn(type, monster, context.Combat, taken, CombatSide.Enemy);
         var joinsWith = spawn.Powers;
         foreach (var entry in afterJoin.Items) joinsWith = joinsWith.Add(entry.Name, delta: entry.Amount);
+        var joining = JoinReadingOf(context.Combat);
         return spawn with
         {
-            Monster = type.Name, UniqueFromEarlier = true, JoinUnread = JoinUnread(context.Combat), Fields = MoveConditions.CounterFields(monster, NamedCounts.Empty),
+            Monster = type.Name, UniqueFromEarlier = true, JoinUnread = joining.Unread, JoinPowers = joining.Powers, Fields = MoveConditions.CounterFields(monster, NamedCounts.Empty),
             NextMoveId = NewMonstersMove, Slot = SlotOf(add, context.Combat), Spawns = JoinedSpawnsOf(type, NoSetUp, joinsWith, context.Combat, depth: 0),
         };
     }

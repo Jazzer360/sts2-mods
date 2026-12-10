@@ -280,7 +280,7 @@ public static partial class SimEngine
             });
             return copy;
         }).ToList();
-        var joined = Then(added, branch => AddedToCombat(branch, branch.Enemies[^1].Id, spawn.JoinUnread));
+        var joined = Then(added, branch => AddedToCombat(branch, branch.Enemies[^1].Id, spawn.JoinUnread, spawn.JoinPowers));
         // The orders of the same starting HPs among interchangeable creatures are one (decision #580): the merge after this spawn (DrainPending's Then)
         // makes Infested's 120 orders of four HPs the 5 sets of them.
         for (var i = 0; i < joined.Count; i++) InterchangeableInHpOrder(joined[i], pending.Dead);
@@ -367,9 +367,11 @@ public static partial class SimEngine
     /// <summary>
     /// Hook.AfterCreatureAddedToCombat (CreatureCmd.Add, once the creature has joined and set itself up): every listener told in their order, each on
     /// the states the ones before it left (Philosopher's Stone's Strength on the enemy, read from its code). A listener the simulator doesn't run
-    /// there (<paramref name="unread"/>: the adapter's SimSpawn.JoinUnread) makes what follows unknown; Fur Coat's 1 HP is read (decision #594).
+    /// there (<paramref name="unread"/>: the adapter's SimSpawn.JoinUnread) makes what follows unknown; Fur Coat's 1 HP is read (decision #594). The
+    /// fight's own listeners come last, as CombatState's listener order has them (its modifiers, a Dread act's dominion): each power they give the
+    /// creature (<paramref name="fightPowers"/>: SimSpawn.JoinPowers, decision #695) lands applied by no one, heard as any application is.
     /// </summary>
-    internal static IEnumerable<SimState> AddedToCombat(SimState state, int creature, string? unread = null)
+    internal static IEnumerable<SimState> AddedToCombat(SimState state, int creature, string? unread = null, PowerSet? fightPowers = null)
     {
         if (unread != null) state.Unmodelled ??= unread;
         IEnumerable<SimState> states = new[] { state };
@@ -378,6 +380,12 @@ public static partial class SimEngine
             if (!model.Overrides(nameof(SimModel.AfterCreatureAddedToCombat))) continue;
             states = Then(states.ToList(), branch => model.AfterCreatureAddedToCombat(branch, owner, creature));
         }
+        if (fightPowers != null)
+            foreach (var entry in fightPowers.Items)
+            {
+                var (power, amount) = (entry.Name, entry.Amount);
+                states = Then(states.ToList(), branch => ApplyAndTell(branch, Who.None, creature, power, amount, SimModels.IsDebuffAt(power, amount)));
+            }
         return states;
     }
 

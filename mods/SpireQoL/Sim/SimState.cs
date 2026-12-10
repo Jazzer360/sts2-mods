@@ -767,6 +767,14 @@ public sealed record SimSpawn(string Name, IReadOnlyList<int> Hp)
     public string? JoinUnread { get; init; }
 
     /// <summary>
+    /// The powers the fight's own listeners of Hook.AfterCreatureAddedToCombat give it as it joins, after every creature's listener (CombatState's
+    /// listener order: the run's modifiers, then a Dread act's dominion: Murderous's Strength, Kaiser Crab's dominion's Plating), each applied by no one,
+    /// read by the adapter from their code (decision #695: SimAdapter.JoinReading); null: none gives it any.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PowerSet? JoinPowers { get; init; }
+
+    /// <summary>
     /// Each value of <see cref="Hp"/> before the multiplayer scaling, in the same order (what Creature.SetUniqueMonsterHpValue compares with the HP
     /// of the enemies in the fight); null: the same as Hp (one player).
     /// </summary>

@@ -1499,8 +1499,10 @@ public static class ProgramReader
                     }
                     continue;
                 }
-                // The card's own methods and the local functions its OnPlay declares: their steps run here.
-                if (OwnMethod(member) is { } own)
+                // The card's own methods and the local functions its OnPlay declares: their steps run here. A virtual method of a base class the model
+                // overrides, called on itself (DominionModel.AfterCreatureAddedToCombat's own AfterEnemiesEnteredCombat, which Kaiser Crab's dominion
+                // overrides: decision #695), dispatches to the override, whose steps run here; the base's code never ran there.
+                if ((OwnMethod(member) ?? (instruction.OpCode == OpCodes.Callvirt && flow.ReceiverValue(i, member.ParameterCount) is NamedValue { Name: "this" } ? Dispatched(member) : null)) is { } own)
                 {
                     // Past the depth the reader follows, a method whose code calls nothing but getters (a question: DoomPower.IsOwnerDoomed in the
                     // filter GetDoomedCreatures gives Where) has no steps to miss.
@@ -1727,6 +1729,31 @@ public static class ProgramReader
                 if (found == null) continue;
                 // An async helper's code is its state machine's (nested in its type, or in the card for a local function).
                 return (found, BodyOf(found));
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// A virtual method of a base class of the model's (a game model class) that the model or a class between overrides, called on the model
+        /// itself: the override the call dispatches to, and its code (decision #695). Null where the model doesn't override it (the base's code runs,
+        /// as before: not followed here) or for a property.
+        /// </summary>
+        private (MethodBase Called, MethodBase Body)? Dispatched(CodeMember member)
+        {
+            if (member.Kind != CodeMemberKind.Method || member.HasThis == false || member.DeclaringType == _card.Name || member.Name.StartsWith('<')
+                || member.Name.StartsWith("get_", StringComparison.Ordinal) || member.Name.StartsWith("set_", StringComparison.Ordinal)) return null;
+            for (var type = _card.BaseType; type != null && type.Namespace?.StartsWith("MegaCrit.Sts2.Core.Models", StringComparison.Ordinal) == true; type = type.BaseType)
+            {
+                if (type.Name != member.DeclaringType) continue;
+                if (Called(type.GetMethods(All).Where(method => method.DeclaringType == type), member) is not { IsVirtual: true, IsFinal: false } declared) return null;
+                // The most derived override between the model and that base (by name and parameters, not GetBaseDefinition: a branch's assembly read
+                // from its file can't answer that).
+                var parameters = declared.GetParameters().Select(parameter => parameter.ParameterType.Name).ToList();
+                for (var current = _card; current != null && current != type; current = current.BaseType)
+                    if (current.GetMethods(All | BindingFlags.DeclaredOnly).FirstOrDefault(method => method.Name == declared.Name && method.IsVirtual
+                            && !method.Attributes.HasFlag(MethodAttributes.NewSlot) && method.GetParameters().Select(parameter => parameter.ParameterType.Name).SequenceEqual(parameters)) is { } dispatched)
+                        return (dispatched, BodyOf(dispatched));
+                return null;
             }
             return null;
         }

@@ -251,32 +251,111 @@ public static partial class SimAdapter
                 Unread("unread");
             }
         }
-        // What follows each one's joining: a listener of Hook.AfterCreatureAddedToCombat the simulator runs no model for makes it unknown.
-        if (spawns != null && JoinUnread(combat) is { } why)
-            for (var index = 0; index < spawns.Count; index++) spawns[index] = spawns[index] with { JoinUnread = why };
+        // What follows each one's joining: a listener of Hook.AfterCreatureAddedToCombat the simulator runs no model for makes it unknown; the powers
+        // the fight's own listeners give it join with it (decision #695).
+        if (spawns != null && JoinReadingOf(combat) is { } joining && (joining.Unread != null || joining.Powers != null))
+            for (var index = 0; index < spawns.Count; index++) spawns[index] = spawns[index] with { JoinUnread = joining.Unread, JoinPowers = joining.Powers };
         return spawns;
     }
 
     /// <summary>
-    /// Why what follows a creature joining the fight mid-fight isn't simulated: the first of the fight's hook listeners (the hook's own loop) whose
-    /// class overrides AfterCreatureAddedToCombat and that the simulator has no model for (a hand-written one is reviewed for each hook it leaves
-    /// out: Sandpit's only moves creatures on screen); null when there's none.
+    /// What the fight's listeners of Hook.AfterCreatureAddedToCombat do to an enemy joining it, as the adapter reads them (decision #695): why what
+    /// follows isn't simulated (<see cref="Unread"/>), or the powers the fight's own listeners give it (<see cref="Powers"/>, null for none).
     /// </summary>
-    private static string? JoinUnread(ICombatState combat)
+    internal sealed record JoinReading(string? Unread, PowerSet? Powers);
+
+    private static readonly JoinReading NothingOnJoining = new(null, null);
+
+    /// <summary>
+    /// What the fight's listeners do to an enemy joining it (<see cref="JoinReading"/>), as they stand on the board read (a creature's powers change
+    /// during the fight; each fight listener's code is read once: <see cref="FightListenerPowers"/>).
+    /// </summary>
+    internal static JoinReading JoinReadingOf(ICombatState combat) => ReadJoining(combat);
+
+    /// <summary>
+    /// The fight's hook listeners (the hook's own loop, in its order) whose class overrides AfterCreatureAddedToCombat: one the simulator runs a model
+    /// for is run there (SimEngine.AddedToCombat); one of the fight itself, on no creature (the run's modifiers, a Dread act's dominion: CombatState's
+    /// listeners after every creature's), is read from its code (<see cref="FightListenerPowers"/>); the first of any other (a hand-written one is
+    /// reviewed for each hook it leaves out: Sandpit's only moves creatures on screen), or a fight listener whose code isn't read so, makes what
+    /// follows a creature joining unknown, with why.
+    /// </summary>
+    private static JoinReading ReadJoining(ICombatState combat)
     {
         try
         {
+            PowerSet? powers = null;
             foreach (var model in combat.IterateHookListeners())
-                if (model.GetType().GetMethod(nameof(AbstractModel.AfterCreatureAddedToCombat), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public) is { } method
-                    && method.DeclaringType != typeof(AbstractModel) && !SimModels.Has(SimReaders.ModelName(model)))
-                    return $"{SimReaders.ModelName(model)}'s AfterCreatureAddedToCombat isn't simulated: what it does to a creature joining the fight isn't known";
-            return null;
+            {
+                if (model.GetType().GetMethod(nameof(AbstractModel.AfterCreatureAddedToCombat), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public) is not { } method
+                    || method.DeclaringType == typeof(AbstractModel) || SimModels.Has(SimReaders.ModelName(model))) continue;
+                if (!IsFightListener(model) || FightListenerPowers(model.GetType()) is not { } given)
+                    return new JoinReading($"{SimReaders.ModelName(model)}'s AfterCreatureAddedToCombat isn't simulated: what it does to a creature joining the fight isn't known"
+                        + (IsFightListener(model) && FightListenerGap(model.GetType()) is { } gap ? $" ({gap})" : ""), null);
+                foreach (var entry in given.Items) powers = (powers ?? PowerSet.Empty).Add(entry.Name, delta: entry.Amount);
+            }
+            return powers == null ? NothingOnJoining : new JoinReading(null, powers);
         }
         catch
         {
-            return "the fight's listeners couldn't be read for a creature joining it";
+            return new JoinReading("the fight's listeners couldn't be read for a creature joining it", null);
         }
     }
+
+    /// <summary>
+    /// A listener of the fight itself, on no creature and no card (CombatState.IterateHookListeners' modifiers, badges, run models and a Dread act's
+    /// dominion), named by what it isn't, so a kind main doesn't have (the dominion) needs no name of its own.
+    /// </summary>
+    private static bool IsFightListener(AbstractModel model) =>
+        model is not (PowerModel or RelicModel or CardModel or OrbModel or MonsterModel or AfflictionModel or EnchantmentModel or PotionModel);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PowerSet? Powers, string? Gap)> FightListenerReadings = new();
+
+    /// <summary>
+    /// The powers a fight listener's AfterCreatureAddedToCombat gives an enemy joining (decision #695), read from its code (HookReader, its own
+    /// virtual methods dispatched as the call does: DominionModel's AfterEnemiesEnteredCombat, which Kaiser Crab's dominion overrides): each step a
+    /// PowerCmd.Apply of a constant amount by no one on the creature added (HookTarget.Added), on no condition or on that creature not being on the
+    /// players' side; none where its code does nothing to an enemy. Null where any of its steps is anything else, or the hook isn't read (Waterfall
+    /// Giant's dominion's Explosive, filtered by Minion and its amount by the encounter): that listener's join is unknown.
+    /// </summary>
+    internal static PowerSet? FightListenerPowers(Type type) => FightListenerReadings.GetOrAdd(type, ReadFightListener).Powers;
+
+    private static string? FightListenerGap(Type type) => FightListenerReadings.GetOrAdd(type, ReadFightListener).Gap;
+
+    private static (PowerSet? Powers, string? Gap) ReadFightListener(Type type)
+    {
+        try
+        {
+            var reading = HookReader.Read(type, RuntimeCode.Read);
+            var hook = reading.Hooks.FirstOrDefault(each => each.Hook == nameof(HookName.AfterCreatureAddedToCombat));
+            if (hook is not { Translated: true }) return (null, hook?.Gap ?? "its AfterCreatureAddedToCombat isn't read");
+            var powers = PowerSet.Empty;
+            foreach (var step in reading.Spec.Of(HookName.AfterCreatureAddedToCombat)?.Steps ?? (IReadOnlyList<HookStep>)Array.Empty<HookStep>())
+            {
+                if (step is not ApplyPowerStep { Target: HookTarget.Added, Amount: HookConstant amount, GoesAtZero: false, Temporary: null, By.Who: HookWho.NoOne } apply
+                    || HoldsAsAnEnemyJoins(apply.When) is not { } holds || PowerType(apply.Power) is not { } powerType)
+                    return (null, $"a step it takes isn't a constant power on the creature added: {step.GetType().Name}");
+                if (holds) powers = powers.Add(PowerId.Of(powerType.Name), delta: (int)amount.Value);
+            }
+            return (powers.Count == 0 ? PowerSet.Empty : powers, null);
+        }
+        catch (Exception exception)
+        {
+            return (null, $"its code couldn't be read: {exception.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// A fight listener's condition as an enemy joins: none holds; a test of the creature added being on the players' side (CreatureOnPlayersSide of
+    /// HookWho.Asked: DominionModel's and Murderous's creature.Side == Player) doesn't, its negation does; null for any other.
+    /// </summary>
+    private static bool? HoldsAsAnEnemyJoins(HookValue? when) => when switch
+    {
+        null => true,
+        HookTest { Test: var test } => HoldsAsAnEnemyJoins(test),
+        HookNot { Inner: var inner } => HoldsAsAnEnemyJoins(inner) is { } holds ? !holds : null,
+        HookFactValue { Fact: HookFact.CreatureOnPlayersSide, Creature.Who: HookWho.Asked } => false,
+        _ => null,
+    };
 
 
     /// <summary>A counter loop's rounds (for i &lt; n, n worked out on the power's board), or null for any other loop or a bound it can't work out.</summary>

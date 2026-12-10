@@ -3511,7 +3511,7 @@ public static partial class SimEngine
             Id = id, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = hp, Powers = SpawnPowers(state, spawn.Powers), AddedBy = summoner.Id,
             InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = hp, Spawns = spawn.Spawns, HpRolled = free.Count > 1 || rolled != null,
         });
-        foreach (var branch in AddedToCombat(state, id, spawn.JoinUnread))
+        foreach (var branch in AddedToCombat(state, id, spawn.JoinUnread, spawn.JoinPowers))
             if (!ReferenceEquals(branch, state)) state.Unmodelled ??= $"a creature joining the fight in the enemy turn ({spawn.Name}) branches, which the enemy turn doesn't follow";
         // What the move then applies to the creature it made (Fabricator's Minion: PowerCmd.Apply on CreatureCmd.Add's result), the summoner applying it.
         foreach (var entry in afterJoin.Items)
