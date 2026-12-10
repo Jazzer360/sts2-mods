@@ -11,14 +11,14 @@
 10 play 3; | checked UnceasingTop 0/0; | ends e0 17; e1 17; you 6 hand 0 drawn 0 pile - top 1; 
 11 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 35; you 28 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 12 play 1; | checked UnceasingTop 0/0; | ends e0 39; e1 45; you 2 hand 0 drawn 0 pile 0 top 0; 
-13 play 3; | checked UnceasingTop 0/0; | ends e0 12; you 47 hand 1 drawn 1 pile 2 top 1; mate hand 0 mate top 0; 
+13 play 3; | checked UnceasingTop 0/0; | ends e0 12; you 47 hand 0 drawn 1 pile 2 top 1; mate hand 0 mate top 0; 
 14 play 2; | checked UnceasingTop 0/0; | ends e0 30; e1 41; you 20 hand 0 drawn 0 pile 4 top 0; 
-15 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 39; you 40 hand 1 drawn 1 pile 2 top 1; 
+15 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 39; you 40 hand 0 drawn 1 pile 2 top 1; 
 16 play 0; | checked UnceasingTop 0/0; | ends e0 14; e1 18; you 25 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 17 play 1; | checked UnceasingTop 0/0; | ends e0 22; you 19 hand 1 drawn 0 pile - top 0; 
-18 play 1; | checked UnceasingTop 0/0; | ends e0 37; e1 27; you 40 hand 1 drawn 1 pile 4 top 0; 
+18 play 1; | checked UnceasingTop 0/0; | ends e0 37; e1 27; you 40 hand 0 drawn 1 pile 4 top 0; 
 19 play 2; | checked UnceasingTop 0/0; | ends e0 49; you 34 hand 0 drawn 0 pile 3 top 0; 
-20 play 3; | checked UnceasingTop 0/0; | ends e0 14; e1 47; you 8 hand 1 drawn 1 pile 3 top 1; 
+20 play 3; | checked UnceasingTop 0/0; | ends e0 14; e1 47; you 8 hand 0 drawn 1 pile 3 top 1; 
 21 play 1; | checked UnceasingTop 0/0; | ends e0 27; you 48 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 22 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 44; e1 10; you 26 hand 0 drawn 0 pile - top 1; 
 23 play 0; | checked UnceasingTop 0/0; | ends e0 9; you 29 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
@@ -26,16 +26,16 @@
 25 play 3; | checked UnceasingTop 0/0; | ends e0 33; e1 36; you 32 hand 0 drawn 0 pile 5 top 0; mate hand 0 mate top 0; 
 26 play 3; | checked UnceasingTop 0/0; | ends e0 5; you 14 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 27 play 1; | checked UnceasingTop 0/0; | ends e0 23; e1 28; you 42 hand 0 drawn 0 pile 0 top 0; 
-28 play 1; | checked UnceasingTop 0/0; | ends e0 26; you 19 hand 1 drawn 1 pile 0 top 0; 
+28 play 1; | checked UnceasingTop 0/0; | ends e0 26; you 19 hand 0 drawn 1 pile 0 top 0; 
 29 play 0; | checked UnceasingTop 0/0; | ends e0 40; e1 30; you 30 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 30 play 3; | checked UnceasingTop 0/0; | ends e0 12; you 37 hand 0 drawn 0 pile 0 top 0; 
 31 play 1; | checked UnceasingTop 0/0; | ends e0 23; e1 28; you 28 hand 0 drawn 0 pile 0 top 0; 
 32 play 1; | checked UnceasingTop 0/0; | ends e0 37; you 25 hand 1 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-33 play 1; | checked UnceasingTop 0/0; | ends e0 13; e1 17; you 36 hand 1 drawn 1 pile 0 top 0; 
-34 play 3; | checked UnceasingTop 0/0; | ends e0 19; you 45 hand 1 drawn 1 pile 4 top 1; mate hand 0 mate top 0; 
+33 play 1; | checked UnceasingTop 0/0; | ends e0 13; e1 17; you 36 hand 0 drawn 1 pile 0 top 0; 
+34 play 3; | checked UnceasingTop 0/0; | ends e0 19; you 45 hand 0 drawn 1 pile 4 top 1; mate hand 0 mate top 0; 
 35 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 37; e1 41; you 21 hand 0 drawn 0 pile - top 1; 
 36 play 3; | checked UnceasingTop 0/0; | ends e0 42; you 37 hand 0 drawn 0 pile 5 top 0; mate hand 0 mate top 0; 
-37 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 20; e1 16; you 17 hand 1 drawn 1 pile 2 top 1; 
+37 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 20; e1 16; you 17 hand 0 drawn 1 pile 2 top 1; 
 38 play 2; | checked UnceasingTop 0/0; | ends e0 32; you 39 hand 0 drawn 0 pile 2 top 0; 
 39 play 2; | checked UnceasingTop 0/0; | ends e0 43; e1 35; you 41 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 40 play 0; | checked UnceasingTop 0/0; | ends e0 9; you 20 hand 0 drawn 0 pile 0 top 0; 
@@ -44,19 +44,19 @@
 43 play 3; | checked UnceasingTop 0/0; | ends e0 4; e1 11; you 5 hand 0 drawn 0 pile 0 top 0; 
 44 play 0; | checked UnceasingTop 0/0; | ends e0 17; you 24 hand 0 drawn 0 pile 1 top 0; 
 45 play 3; | checked UnceasingTop 0/0; | ends e0 28; e1 46; you 28 hand 0 drawn 0 pile - top 1; 
-46 play 1; | checked UnceasingTop 0/0; | ends e0 37; you 41 hand 1 drawn 1 pile 3 top 0; 
+46 play 1; | checked UnceasingTop 0/0; | ends e0 37; you 41 hand 0 drawn 1 pile 3 top 0; 
 47 play 3; | checked UnceasingTop 0/0; | ends e0 11; you 43 hand 0 drawn 0 pile 0 top 0; 
 48 play 2; | checked UnceasingTop 0/0; | ends e0 29; e1 15; you 17 hand 0 drawn 0 pile 5 top 0; mate hand 0 mate top 0; 
 49 play 2; | checked UnceasingTop 0/0; | ends e0 41; you 50 hand 0 drawn 0 pile 0 top 0; 
 50 play 3; | checked UnceasingTop 0/0; | ends e0 7; e1 15; you 0 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 51 play 1; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 21; you 36 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
-52 play 1; | checked UnceasingTop 0/0; | ends e0 32; e1 26; you 7 hand 2 drawn 2 pile 3 top 0; 
-53 play 3; | checked UnceasingTop 0/0; | ends e0 42; you 38 hand 1 drawn 1 pile 1 top 1; 
+52 play 1; | checked UnceasingTop 0/0; | ends e0 32; e1 26; you 7 hand 0 drawn 2 pile 3 top 0; 
+53 play 3; | checked UnceasingTop 0/0; | ends e0 42; you 38 hand 0 drawn 1 pile 1 top 1; 
 54 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 13; e1 43; you 8 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
-55 play 3; | checked UnceasingTop 0/0; | ends e0 25; you 22 hand 1 drawn 1 pile 3 top 1; 
-56 play 3; | checked UnceasingTop 0/0; | ends e0 37; e1 25; you 28 hand 1 drawn 1 pile 2 top 1; 
+55 play 3; | checked UnceasingTop 0/0; | ends e0 25; you 22 hand 0 drawn 1 pile 3 top 1; 
+56 play 3; | checked UnceasingTop 0/0; | ends e0 37; e1 25; you 28 hand 0 drawn 1 pile 2 top 1; 
 57 play 2; | checked UnceasingTop 0/0; | ends e0 15; you 21 hand 0 drawn 0 pile 0 top 0; 
-58 play 3; | checked UnceasingTop 0/0; | ends e0 20; e1 37; you 37 hand 1 drawn 1 pile 2 top 1; 
+58 play 3; | checked UnceasingTop 0/0; | ends e0 20; e1 37; you 37 hand 0 drawn 1 pile 2 top 1; 
 59 play 3; | checked UnceasingTop 0/0; | ends e0 32; you 56 hand 0 drawn 0 pile - top 0; 
 60 play 3; | checked UnceasingTop 0/0; | ends e0 4; e1 45; you 10 hand 0 drawn 0 pile 2 top 0; 
 61 play 3; | checked UnceasingTop 0/0; | ends e0 16; you 55 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
@@ -66,13 +66,13 @@
 65 play 2; | checked UnceasingTop 0/0; | ends e0 29; you 27 hand 0 drawn 0 pile 0 top 0; 
 66 play 1; | checked UnceasingTop 0/0; | ends e0 40; e1 9; you 19 hand 0 drawn 0 pile 0 top 0; 
 67 play 1; | checked UnceasingTop 0/0; | ends e0 9; you 41 hand 1 drawn 0 pile - top 0; 
-68 play 1; | checked UnceasingTop 0/0; | ends e0 24; e1 38; you 55 hand 2 drawn 2 pile 2 top 0; 
-69 play 1; | checked UnceasingTop 0/0; | ends e0 31; e1 11; you 27 hand 2 drawn 2 pile 1 top 0; mate hand 0 mate top 0; 
+68 play 1; | checked UnceasingTop 0/0; | ends e0 24; e1 38; you 55 hand 0 drawn 2 pile 2 top 0; 
+69 play 1; | checked UnceasingTop 0/0; | ends e0 31; e1 11; you 27 hand 0 drawn 2 pile 1 top 0; mate hand 0 mate top 0; 
 70 play 3; | checked UnceasingTop 0/0; | ends e0 41; you 41 hand 0 drawn 0 pile 3 top 0; mate hand 0 mate top 0; 
 71 play 0; | checked UnceasingTop 0/0; | ends e0 13; e1 30; you 37 hand 0 drawn 0 pile 5 top 0; 
 72 play 2; | checked UnceasingTop 0/0; | ends e0 31; you 47 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 73 play 0; | checked UnceasingTop 0/0; | ends e0 34; e1 19; you 32 hand 0 drawn 0 pile 0 top 0; 
-74 play 1; | checked UnceasingTop 0/0; | ends e0 6; you 52 hand 2 drawn 2 pile 2 top 0; 
+74 play 1; | checked UnceasingTop 0/0; | ends e0 6; you 52 hand 0 drawn 2 pile 2 top 0; 
 75 play 1; | checked UnceasingTop 0/0; | ends e0 17; e1 22; you 59 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 76 play 2; | checked UnceasingTop 0/0; | ends e0 38; you 39 hand 0 drawn 0 pile 4 top 0; 
 77 play 1; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 49; e1 11; you 0 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
@@ -84,14 +84,14 @@
 83 play 0; | checked UnceasingTop 0/0; | ends e0 34; e1 49; you 0 hand 0 drawn 0 pile 3 top 0; 
 84 play 2; | checked UnceasingTop 0/0; | ends e0 12; you 32 hand 0 drawn 0 pile 1 top 0; 
 85 play 1; | checked UnceasingTop 0/0; | ends e0 18; e1 28; you 32 hand 0 drawn 0 pile 0 top 0; 
-86 play 3; | checked UnceasingTop 0/0; | ends e0 29; you 32 hand 1 drawn 1 pile 1 top 1; mate hand 0 mate top 0; 
+86 play 3; | checked UnceasingTop 0/0; | ends e0 29; you 32 hand 0 drawn 1 pile 1 top 1; mate hand 0 mate top 0; 
 87 play 2; | checked UnceasingTop 0/0; | ends e0 47; e1 39; you 32 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 88 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 16; you 23 hand 0 drawn 0 pile - top 1; mate hand 0 mate top 0; 
 89 play 3; | checked UnceasingTop 0/0; | ends e0 24; e1 19; you 25 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 90 play 0; | checked UnceasingTop 0/0; | ends e0 33; you 16 hand 0 drawn 0 pile - top 0; 
 91 play 0; | checked UnceasingTop 0/0; | ends e0 8; you 32 hand 0 drawn 0 pile - top 0; 
 92 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 26; e1 48; you 10 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
-93 play 3; | checked UnceasingTop 0/0; | ends e0 31; you 42 hand 1 drawn 1 pile 4 top 1; mate hand 0 mate top 0; 
+93 play 3; | checked UnceasingTop 0/0; | ends e0 31; you 42 hand 0 drawn 1 pile 4 top 1; mate hand 0 mate top 0; 
 94 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 49; e1 45; you 16 hand 0 drawn 0 pile - top 1; 
 95 play 2; | checked UnceasingTop 0/0; | ends e0 21; you 43 hand 0 drawn 0 pile 4 top 0; 
 96 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 32; e1 23; you 18 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
@@ -100,7 +100,7 @@
 99 play 2; | checked UnceasingTop 0/0; | ends e0 28; you 51 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 100 play 3; | checked UnceasingTop 0/0; | ends e0 33; e1 43; you 14 hand 0 drawn 0 pile 0 top 0; 
 101 play 1; | checked UnceasingTop 0/0; | ends e0 6; you 12 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-102 play 3; | checked UnceasingTop 0/0; | ends e0 17; e1 13; you 20 hand 1 drawn 1 pile 4 top 1; mate hand 0 mate top 0; 
+102 play 3; | checked UnceasingTop 0/0; | ends e0 17; e1 13; you 20 hand 0 drawn 1 pile 4 top 1; mate hand 0 mate top 0; 
 103 play 2; | checked UnceasingTop 0/0; | ends e0 35; you 23 hand 0 drawn 0 pile 0 top 0; 
 104 play 2; | checked UnceasingTop 0/0; | ends e0 46; e1 26; you 21 hand 0 drawn 0 pile 0 top 0; 
 105 play 2; | checked UnceasingTop 0/0; | ends e0 18; you 49 hand 0 drawn 0 pile 0 top 0; 
@@ -112,23 +112,23 @@
 111 play 2; | checked UnceasingTop 0/0; | ends e0 49; you 41 hand 0 drawn 0 pile - top 0; 
 112 play 0; | checked UnceasingTop 0/0; | ends e0 20; e1 15; you 33 hand 0 drawn 0 pile 0 top 0; 
 113 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 24; you 17 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
-114 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 44; you 49 hand 1 drawn 1 pile 3 top 1; 
+114 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 44; you 49 hand 0 drawn 1 pile 3 top 1; 
 115 play 0; | checked UnceasingTop 0/0; | ends e0 15; e1 39; you 9 hand 0 drawn 0 pile 3 top 0; mate hand 0 mate top 0; 
 116 play 0; | checked UnceasingTop 0/0; | ends e0 19; you 42 hand 0 drawn 0 pile - top 0; 
 117 play 0; | checked UnceasingTop 0/0; | ends e0 39; e1 16; you 0 hand 0 drawn 0 pile - top 0; 
 118 play 2; | checked UnceasingTop 0/0; | ends e0 11; you 40 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 119 play 3; | checked UnceasingTop 0/0; | ends e0 16; e1 27; you 17 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-120 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 28; you 34 hand 1 drawn 1 pile 2 top 1; 
+120 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 28; you 34 hand 0 drawn 1 pile 2 top 1; 
 121 play 0; | checked UnceasingTop 0/0; | ends e0 40; e1 13; you 46 hand 0 drawn 0 pile 5 top 0; 
 122 play 2; | checked UnceasingTop 0/0; | ends e0 18; you 34 hand 0 drawn 0 pile 2 top 0; 
 123 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 29; e1 44; you 26 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 124 play 0; | checked UnceasingTop 0/0; | ends e0 36; you 28 hand 0 drawn 0 pile 5 top 0; 
 125 play 3; | checked UnceasingTop 0/0; | ends e0 7; e1 49; you 37 hand 0 drawn 0 pile - top 1; 
 126 play 3; | checked UnceasingTop 0/0; | ends e0 19; you 35 hand 0 drawn 0 pile 1 top 0; 
-127 play 1; | checked UnceasingTop 0/0; | ends e0 36; e1 33; you 41 hand 2 drawn 2 pile 1 top 0; 
+127 play 1; | checked UnceasingTop 0/0; | ends e0 36; e1 33; you 41 hand 0 drawn 2 pile 1 top 0; 
 128 play 1; | checked UnceasingTop 0/0; | ends e0 43; you 45 hand 1 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 129 play 3; | checked UnceasingTop 0/0; | ends e0 14; e1 17; you 33 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-130 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 32; you 25 hand 1 drawn 1 pile 3 top 1; 
+130 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 32; you 25 hand 0 drawn 1 pile 3 top 1; 
 131 play 1; | checked UnceasingTop 0/0; | ends e0 35; e1 34; you 37 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 132 play 1; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 11; you 39 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 133 play 1; | checked UnceasingTop 0/0; | ends e0 24; e1 37; you 37 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
@@ -147,49 +147,49 @@
 146 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 19; e1 11; you 16 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 147 play 3; | checked UnceasingTop 0/0; | ends e0 25; you 45 hand 0 drawn 0 pile - top 0; 
 148 play 0; | checked UnceasingTop 0/0; | ends e0 36; e1 46; you 51 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-149 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 15; you 35 hand 1 drawn 1 pile 3 top 1; 
-150 play 1; | checked UnceasingTop 0/0; | ends e0 26; e1 14; you 20 hand 2 drawn 2 pile 1 top 0; mate hand 0 mate top 0; 
+149 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 15; you 35 hand 0 drawn 1 pile 3 top 1; 
+150 play 1; | checked UnceasingTop 0/0; | ends e0 26; e1 14; you 20 hand 0 drawn 2 pile 1 top 0; mate hand 0 mate top 0; 
 151 play 3; | checked UnceasingTop 0/0; | ends e0 32; you 41 hand 0 drawn 0 pile 5 top 0; mate hand 0 mate top 0; 
 152 play 2; | checked UnceasingTop 0/0; | ends e0 10; e1 40; you 31 hand 0 drawn 0 pile 0 top 0; 
 153 play 3; | checked UnceasingTop 0/0; | ends e0 15; you 9 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 154 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 33; e1 49; you 36 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 155 play 3; | checked UnceasingTop 0/0; | ends e0 39; you 35 hand 0 drawn 0 pile - top 0; 
-156 play 3; | checked UnceasingTop 0/0; | ends e0 11; e1 41; you 35 hand 1 drawn 1 pile 1 top 1; 
+156 play 3; | checked UnceasingTop 0/0; | ends e0 11; e1 41; you 35 hand 0 drawn 1 pile 1 top 1; 
 157 play 3; | checked UnceasingTop 0/0; | ends e0 22; you 23 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 158 play 2; | checked UnceasingTop 0/0; | ends e0 40; you 21 hand 0 drawn 0 pile 2 top 0; mate hand 0 mate top 0; 
 159 play 0; | checked UnceasingTop 0/0; | ends e0 12; e1 22; you 11 hand 0 drawn 0 pile 0 top 0; 
 160 play 2; | checked UnceasingTop 0/0; | ends e0 24; you 41 hand 0 drawn 0 pile 0 top 0; 
 161 play 3; | checked UnceasingTop 0/0; | ends e0 29; e1 37; you 26 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
-162 play 1; | checked UnceasingTop 0/0; | ends e0 42; you 55 hand 2 drawn 2 pile 0 top 0; 
+162 play 1; | checked UnceasingTop 0/0; | ends e0 42; you 55 hand 0 drawn 2 pile 0 top 0; 
 163 play 3; | checked UnceasingTop 0/0; | ends e0 13; e1 45; you 38 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 164 play 0; | checked UnceasingTop 0/0; | ends e0 25; you 36 hand 0 drawn 0 pile 0 top 0; 
-165 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 38; e1 31; you 40 hand 1 drawn 1 pile 1 top 1; 
+165 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 38; e1 31; you 40 hand 0 drawn 1 pile 1 top 1; 
 166 play 3; | checked UnceasingTop 0/0; | ends e0 8; you 26 hand 0 drawn 0 pile 5 top 0; mate hand 0 mate top 0; 
 167 play 3; | checked UnceasingTop 0/0; | ends e0 20; e1 44; you 38 hand 0 drawn 0 pile - top 1; 
 168 play 1; | checked UnceasingTop 0/0; | ends e0 32; you 26 hand 1 drawn 0 pile - top 0; 
-169 play 1; | checked UnceasingTop 0/0; | ends e0 49; e1 9; you 39 hand 1 drawn 1 pile 1 top 0; mate hand 0 mate top 0; 
+169 play 1; | checked UnceasingTop 0/0; | ends e0 49; e1 9; you 39 hand 0 drawn 1 pile 1 top 0; mate hand 0 mate top 0; 
 170 play 1; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 12; you 21 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 171 play 3; | checked UnceasingTop 0/0; | ends e0 27; e1 42; you 14 hand 0 drawn 0 pile - top 0; 
 172 play 3; | checked UnceasingTop 0/0; | ends e0 38; you 21 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
-173 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 16; e1 31; you 44 hand 1 drawn 1 pile 2 top 1; 
+173 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 16; e1 31; you 44 hand 0 drawn 1 pile 2 top 1; 
 174 play 2; | checked UnceasingTop 0/0; | ends e0 28; you 15 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 175 play 2; | checked UnceasingTop 0/0; | ends e0 40; e1 36; you 51 hand 0 drawn 0 pile 4 top 0; mate hand 0 mate top 0; 
 176 play 1; | checked UnceasingTop 0/0; | ends e0 3; you 9 hand 0 drawn 0 pile 0 top 0; 
 177 play 2; | checked UnceasingTop 0/0; | ends e0 23; e1 24; you 50 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-178 play 1; | checked UnceasingTop 0/0; | ends e0 30; you 32 hand 1 drawn 1 pile 1 top 0; 
-179 play 1; | checked UnceasingTop 0/0; | ends e0 40; e1 45; you 17 hand 1 drawn 1 pile 1 top 0; mate hand 0 mate top 0; 
+178 play 1; | checked UnceasingTop 0/0; | ends e0 30; you 32 hand 0 drawn 1 pile 1 top 0; 
+179 play 1; | checked UnceasingTop 0/0; | ends e0 40; e1 45; you 17 hand 0 drawn 1 pile 1 top 0; mate hand 0 mate top 0; 
 180 play 0; | checked UnceasingTop 0/0; | ends e0 9; you 40 hand 0 drawn 0 pile 0 top 0; 
 181 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 27; you 57 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 182 play 1; | checked UnceasingTop 0/0; | ends e0 38; e1 16; you 15 hand 1 drawn 0 pile - top 0; 
-183 play 1; | checked UnceasingTop 0/0; | ends e0 5; you 29 hand 1 drawn 1 pile 0 top 0; 
+183 play 1; | checked UnceasingTop 0/0; | ends e0 5; you 29 hand 0 drawn 1 pile 0 top 0; 
 184 play 2; | checked UnceasingTop 0/0; | ends e0 25; e1 31; you 50 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 185 play 2; | checked UnceasingTop 0/0; | ends e0 37; you 52 hand 0 drawn 0 pile 0 top 0; 
 186 play 3; | checked UnceasingTop 0/0; | ends e0 43; e1 49; you 11 hand 0 drawn 0 pile - top 0; 
 187 play 2; | checked UnceasingTop 0/0; | ends e0 21; you 52 hand 0 drawn 0 pile - top 0; 
 188 play 1; | checked UnceasingTop 0/0; | ends e0 32; e1 21; you 40 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-189 play 3; | checked UnceasingTop 0/0; | ends e0 38; you 27 hand 1 drawn 1 pile 1 top 1; 
+189 play 3; | checked UnceasingTop 0/0; | ends e0 38; you 27 hand 0 drawn 1 pile 1 top 1; 
 190 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 16; e1 19; you 18 hand 0 drawn 0 pile - top 1; 
-191 play 1; | checked UnceasingTop 0/0; | ends e0 21; you 23 hand 1 drawn 1 pile 4 top 0; mate hand 0 mate top 0; 
+191 play 1; | checked UnceasingTop 0/0; | ends e0 21; you 23 hand 0 drawn 1 pile 4 top 0; mate hand 0 mate top 0; 
 192 play 0; | checked UnceasingTop 0/0; | ends e0 39; e1 14; you 24 hand 0 drawn 0 pile 1 top 0; mate hand 0 mate top 0; 
 193 play 3; | checked UnceasingTop 0/0; | ends e0 5; you 11 hand 0 drawn 0 pile 0 top 0; 
 194 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 23; e1 6; you 26 hand 0 drawn 0 pile - top 1; 
@@ -205,7 +205,7 @@
 204 play 3; | checked UnceasingTop 0/0; | ends e0 14; you 32 hand 0 drawn 0 pile 0 top 0; 
 205 play 3; | checked UnceasingTop 0/0; | ends e0 26; e1 12; you 44 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 206 play 0; | checked UnceasingTop 0/0; | ends e0 39; you 29 hand 0 drawn 0 pile 4 top 0; 
-207 play 3; | checked UnceasingTop 0/0; | ends e0 9; e1 46; you 47 hand 1 drawn 1 pile 0 top 1; 
+207 play 3; | checked UnceasingTop 0/0; | ends e0 9; e1 46; you 47 hand 0 drawn 1 pile 0 top 1; 
 208 play 1; | checked UnceasingTop 0/0; | ends e0 19; you 48 hand 1 drawn 0 pile - top 0; 
 209 play 2; | checked UnceasingTop 0/0; | ends e0 39; e1 13; you 36 hand 0 drawn 0 pile - top 0; 
 210 play 0; | checked UnceasingTop 0/0; | ends e0 5; you 28 hand 0 drawn 0 pile 0 top 0; 
@@ -228,7 +228,7 @@
 227 play 1; | checked UnceasingTop 0/0; | ends e0 7; you 48 hand 1 drawn 0 pile - top 0; 
 228 play 1; | checked UnceasingTop 0/0; | ends e0 22; e1 44; you 38 hand 1 drawn 0 pile - top 0; 
 229 play 1; | checked UnceasingTop 0/0; | ends e0 26; you 30 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-230 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 45; e1 14; you 26 hand 1 drawn 1 pile 4 top 1; mate hand 0 mate top 0; 
+230 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 45; e1 14; you 26 hand 0 drawn 1 pile 4 top 1; mate hand 0 mate top 0; 
 231 play 0; | checked UnceasingTop 0/0; | ends e0 8; you 44 hand 0 drawn 0 pile - top 0; 
 232 play 3; | checked UnceasingTop 0/0; | ends e0 23; e1 17; you 14 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 233 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 40; you 45 hand 0 drawn 0 pile - top 1; 
@@ -236,14 +236,14 @@
 235 play 2; | checked UnceasingTop 0/0; | ends e0 24; you 38 hand 0 drawn 0 pile - top 0; 
 236 play 1; | checked UnceasingTop 0/0; | ends e0 29; e1 37; you 29 hand 0 drawn 0 pile 0 top 0; 
 237 play 0; | checked UnceasingTop 0/0; | ends e0 42; you 28 hand 0 drawn 0 pile - top 0; 
-238 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 10; e1 14; you 31 hand 1 drawn 1 pile 1 top 1; 
+238 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 10; e1 14; you 31 hand 0 drawn 1 pile 1 top 1; 
 239 play 3; | checked UnceasingTop 0/0; | ends e0 25; you 24 hand 0 drawn 0 pile 4 top 0; 
 240 play 0; | checked UnceasingTop 0/0; | ends e0 35; e1 42; you 15 hand 0 drawn 0 pile 3 top 0; 
 241 play 1; | checked UnceasingTop 0/0; | ends e0 8; you 50 hand 0 drawn 0 pile 0 top 0; 
 242 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 18; e1 47; you 23 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 243 play 1; | checked UnceasingTop 0/0; | ends e0 35; you 24 hand 0 drawn 0 pile - top 0; 
 244 play 0; | checked UnceasingTop 0/0; | ends e0 49; e1 27; you 31 hand 0 drawn 0 pile - top 0; 
-245 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 14; you 44 hand 1 drawn 1 pile 4 top 1; 
+245 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 14; you 44 hand 0 drawn 1 pile 4 top 1; 
 246 play 3; | checked UnceasingTop 0/0; | ends e0 27; e1 27; you 11 hand 0 drawn 0 pile 2 top 0; 
 247 play 3; | checked UnceasingTop 0/0; | ends e0 39; you 57 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 248 play 1; | checked UnceasingTop 0/0; | ends e0 13; you 29 hand 0 drawn 0 pile 0 top 0; 
@@ -252,9 +252,9 @@
 251 play 2; | checked UnceasingTop 0/0; | ends e0 12; e1 45; you 39 hand 0 drawn 0 pile 0 top 0; 
 252 play 1; | checked UnceasingTop 0/0; | ends e0 18; you 42 hand 0 drawn 0 pile - top 0; 
 253 play 3; | checked UnceasingTop 0/0; | ends e0 29; e1 37; you 45 hand 0 drawn 0 pile 5 top 0; 
-254 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 47; you 41 hand 1 drawn 1 pile 2 top 1; mate hand 0 mate top 0; 
+254 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 47; you 41 hand 0 drawn 1 pile 2 top 1; mate hand 0 mate top 0; 
 255 play 1; | checked UnceasingTop 0/0; | ends e0 15; e1 39; you 46 hand 1 drawn 0 pile - top 0; 
-256 play 1; | checked UnceasingTop 0/0; | ends e0 21; you 14 hand 1 drawn 1 pile 0 top 0; 
+256 play 1; | checked UnceasingTop 0/0; | ends e0 21; you 14 hand 0 drawn 1 pile 0 top 0; 
 257 play 2; | checked UnceasingTop 0/0; | ends e0 42; e1 29; you 43 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 258 play 3; | checked UnceasingTop 0/0; | ends e0 8; you 35 hand 0 drawn 0 pile 3 top 0; 
 259 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 26; e1 35; you 33 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
@@ -271,7 +271,7 @@
 270 play 3; | checked UnceasingTop 0/0; | ends e0 29; e1 24; you 23 hand 1 drawn 1 pile 0 top 1; mate hand 0 mate top 0;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 271 play 3; | checked UnceasingTop 0/0; | ends e0 40; you 26 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 272 play 2; | checked UnceasingTop 0/0; | ends e0 18; e1 16; you 16 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
-273 play 1; | checked UnceasingTop 0/0; | ends e0 27; you 41 hand 2 drawn 2 pile 0 top 0; mate hand 0 mate top 0; 
+273 play 1; | checked UnceasingTop 0/0; | ends e0 27; you 41 hand 0 drawn 2 pile 0 top 0; mate hand 0 mate top 0; 
 274 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 42; e1 41; you 56 hand 1 drawn 1 pile 0 top 1;  ?a card played from your hand went to your discard pile, and what it is there isn't read
 275 play 0; | checked UnceasingTop 0/0; | ends e0 8; you 20 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 276 play 3; | checked UnceasingTop 0/0; | ends e0 19; e1 35; you 37 hand 0 drawn 0 pile 5 top 0; 
@@ -281,7 +281,7 @@
 280 play 3; | checked UnceasingTop 0/0; | ends e0 26; e1 44; you 57 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 281 play 3; | checked UnceasingTop 0/0; | ends e0 38; you 31 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
 282 play 0; | checked UnceasingTop 0/0; | ends e0 6; e1 45; you 18 hand 0 drawn 0 pile - top 0; 
-283 play 1; | checked UnceasingTop 0/0; | ends e0 22; you 21 hand 2 drawn 2 pile 2 top 0; mate hand 0 mate top 0; 
+283 play 1; | checked UnceasingTop 0/0; | ends e0 22; you 21 hand 0 drawn 2 pile 2 top 0; mate hand 0 mate top 0; 
 284 play 2; | checked UnceasingTop 0/0; | ends e0 39; e1 47; you 24 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 285 play 2; | checked UnceasingTop 0/0; | ends e0 11; you 36 hand 0 drawn 0 pile - top 0; 
 286 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 22; e1 17; you 2 hand 0 drawn 0 pile - top 1; 
@@ -292,9 +292,9 @@
 291 play 2; | checked UnceasingTop 0/0; | ends e0 41; you 37 hand 0 drawn 0 pile - top 0; mate hand 0 mate top 0; 
 292 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 6; you 33 hand 0 drawn 0 pile - top 1; mate hand 0 mate top 0; 
 293 play 0; | checked UnceasingTop 0/0; | ends e0 25; e1 32; you 3 hand 0 drawn 0 pile 0 top 0; mate hand 0 mate top 0; 
-294 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 27; you 22 hand 1 drawn 1 pile 2 top 1; 
+294 play 0; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 27; you 22 hand 0 drawn 1 pile 2 top 1; 
 295 play 1; | checked UnceasingTop 0/0; | ends e0 39; e1 20; you 22 hand 0 drawn 0 pile - top 0; 
-296 play 1; | checked UnceasingTop 0/0; | ends e0 11; you 17 hand 1 drawn 1 pile 4 top 0; 
-297 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 32; e1 31; you 34 hand 1 drawn 1 pile 2 top 1; mate hand 0 mate top 0; 
-298 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 43; you 56 hand 1 drawn 1 pile 2 top 1; 
+296 play 1; | checked UnceasingTop 0/0; | ends e0 11; you 17 hand 0 drawn 1 pile 4 top 0; 
+297 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 32; e1 31; you 34 hand 0 drawn 1 pile 2 top 1; mate hand 0 mate top 0; 
+298 play 2; proc:UnceasingTop plain amount 0 0-0; | checked UnceasingTop 1/1; | ends e0 43; you 56 hand 0 drawn 1 pile 2 top 1; 
 299 play 3; | checked UnceasingTop 0/0; | ends e0 9; e1 39; you 36 hand 0 drawn 0 pile - top 0; 

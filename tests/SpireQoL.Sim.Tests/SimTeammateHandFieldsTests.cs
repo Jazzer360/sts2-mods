@@ -19,6 +19,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.KeywordFading),   // of those, Ethereal only through a keyword pass (Hex's), by their facts (decision #481)
         nameof(SimPlayer.FadingTypes),     // of those, their types (decision #445)
         nameof(SimPlayer.UpgradableAtTurnEnd), // of their cards, the upgradable ones that act as the turn ends
+        nameof(SimPlayer.RetainIfUpgraded), // of their cards, the ones an upgrade gives Retain (decision #709): MayRetain counts their whole hand then
         nameof(SimPlayer.Draw),            // their draw pile: never filled for a teammate (decision #90), cleared all the same
         nameof(SimPlayer.MadeCards),       // what goes into their draw pile: only with it (never filled for a teammate), cleared all the same
         nameof(SimPlayer.Copies),          // the copies of their cards followed through their piles, their hand's among them (decision #549): only with their draw pile (never filled for a teammate), cleared all the same

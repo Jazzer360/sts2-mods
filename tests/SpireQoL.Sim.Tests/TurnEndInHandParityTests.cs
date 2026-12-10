@@ -11,7 +11,8 @@ namespace SpireQoL.Sim.Tests;
 /// cards of your draw pile, sometimes a teammate with one of their own in hand, a play or two before (a Defend, a teammate's draw), then the last (a card
 /// drawing one or two, a Defend, a teammate's draw). Each outcome's HP, block, what was taken and what no block could stop, yours and your teammate's, its
 /// share and what's unknown are written out. Recorded with the engine's own rule for them (SimEngine.HandAtTurnEnd, gone since decision #506: Cases/{group}-parity.txt,
-/// SPIREQOL_RECORD_TURN_END_IN_HAND=folder writes each); read from their code, the same.
+/// SPIREQOL_RECORD_TURN_END_IN_HAND=folder writes each); read from their code, the same. Recorded again for decision #709, the hand after the turn's end alone:
+/// the plain cards drawn keep no Retain, so fewer may stay through the flush (none more, nothing else changed).
 /// </summary>
 public class TurnEndInHandParityTests
 {

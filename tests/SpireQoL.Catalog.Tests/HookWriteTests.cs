@@ -100,7 +100,7 @@ public class HookWriteTests
                 var setUp = hook.Name == nameof(HookName.AfterDeath)
                     ? steps.OfType<CommandStep>().Count(step => step.Command.FullName == "PowerCmd.Apply" && SimAdapter.MadeTarget(step) is { } madeTarget && added.Contains(madeTarget)) : 0;
                 // Retain given to its owner's cards (decision #492: main's Phantom Blades' loop over its Shivs): only the hand's flush as the turn ends reads it,
-                // which no simulation follows: no step.
+                // which the simulation follows from the class (decision #709: ModelSpec.GivesRetain, its owner's cards joining their hand may keep it): no step.
                 // (Choices Paradox's Retain on each card of its roll before your pick among them, decision #697, too: counted here, not as a keyword folded into a make.)
                 var retained = steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardCmd.ApplyKeyword" && step.Values.Count == 2 && GivesRetainOnly(step.Values[1], code));
                 // Each card of a roll made free this turn before it's made (decision #690: Crossbow's loop of SetToFreeThisTurn; decision #697: Vexing Puzzlebox's

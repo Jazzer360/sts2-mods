@@ -1482,6 +1482,15 @@ public sealed class ReadModel : SimModel
         .Steps().Any(step => step is AutoPlayFromDrawStep);
     private bool? _autoPlaysFromDrawPile;
 
+    /// <summary>
+    /// Its code gives its owner's cards Retain (decision #709): its keyword pass adds Retain on some way (beta's Phantom Blades on its owner's Shivs), or a
+    /// hook of its gives it with no step (ModelSpec.GivesRetain: main's). A card joining its owner's hand may keep Retain while it's on, and as it lands each
+    /// card in their hand may (SimEngine.RetainGivenAsItJoins, RetainWholeHand). Worked out once.
+    /// </summary>
+    public bool GivesRetain => _givesRetain ??= Spec.GivesRetain
+        || Spec.Of(HookName.TryModifyKeywordsInCombat)?.Returns is HookWays { Ways: var ways } && ways.Any(way => way.Value is HookConstant { Value: var keyword } && keyword == (int)SimKeyword.Retain);
+    private bool? _givesRetain;
+
     /// <summary>It keeps its applier as its Data (its code asks base.Applier): the engine lands it so (SimEngine.ApplyPower). Worked out once.</summary>
     public bool UsesApplier => _usesApplier ??= Spec.UsesApplier();
     private bool? _usesApplier;

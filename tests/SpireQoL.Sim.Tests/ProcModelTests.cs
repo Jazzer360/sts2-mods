@@ -1002,7 +1002,7 @@ public class ProcModelTests
         };
         var after = Assert.Single(SimEngine.Run(state, Last()).Branches);
         Assert.True(after.Fired.Has("UnceasingTop"));
-        Assert.Equal(1, after.You.HandCount);
+        Assert.Equal(1, after.You.Drawn);
         Assert.Equal(2, after.You.Draw!.Count);
         Assert.False(Assert.Single(SimEngine.Run(state, Last(draws: 1)).Branches).Fired.Has("UnceasingTop"));
         state.You.HandCount = 2;

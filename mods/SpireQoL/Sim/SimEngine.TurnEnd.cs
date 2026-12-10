@@ -88,6 +88,7 @@ public static partial class SimEngine
             UnreadIntoDiscardPile(state, player, count: most);
             var flushed = state.MutablePlayer(player);
             flushed.HandCount = flushed.MaybeFlushed = flushed.MayRetain = kept;
+            flushed.RetainIfUpgraded = 0; // the cards that keep no Retain went (decision #709)
             flushed.MaybeSkipped = 0;
             if (flushed.AutoHand != null || flushed.UnplayableHand != null) flushed.HandListsStale = true;
             HandCopiesGo(flushed, SimCopyPile.Unknown);

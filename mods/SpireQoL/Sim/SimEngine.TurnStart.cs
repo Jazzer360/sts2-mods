@@ -94,7 +94,7 @@ public static partial class SimEngine
         foreach (var id in state.PlayerIds)
         {
             var player = state.MutablePlayer(id);
-            player.HandCount = player.MaybeSkipped = player.MayRetain = player.MaybeFlushed = 0;
+            player.HandCount = player.MaybeSkipped = player.MayRetain = player.RetainIfUpgraded = player.MaybeFlushed = 0;
             player.TurnEndCards = new();
             player.ExhaustingInHand = new();
             player.Fading = player.UpgradableAtTurnEnd = 0;

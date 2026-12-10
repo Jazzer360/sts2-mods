@@ -62,9 +62,9 @@ public static partial class SimAdapter
         ["CardCmd.Exhaust"] = "TakeFromHandAction(Exhausted), after ExhaustFromHandAction",
         ["CardCmd.Discard"] = "TakeFromHandAction(Discarded), or the cards it looked at on your draw pile",
         ["CardCmd.Upgrade"] = "UpgradeCardsAction of your cards in the piles it goes over, or of a pick from your hand (decision #615: Picked); an upgrade of a card the play makes, of another pick, or in an auto-play's callback: no action (UpgradeTargetOf)",
-        ["CardCmd.ApplyKeyword"] = "EtherealInHandAction for a picked card made Ethereal; RetainInHandAction for a picked card given Retain; Retain given to a drawn card, Sly, Exhaust or Innate: no action (KeywordGivenOf)",
+        ["CardCmd.ApplyKeyword"] = "EtherealInHandAction for a picked card made Ethereal; RetainInHandAction for a picked card given Retain, or with Drawn for the cards the play drew (decision #709); Sly, Exhaust or Innate: no action (KeywordGivenOf)",
         ["CardCmd.ApplySingleTurnSly"] = "no action: Sly for the turn on a picked card (KeywordGivenOf)",
-        ["CardCmd.ApplySingleTurnRetain"] = "RetainInHandAction: Retain for the turn on a picked card; on a drawn card, no action (KeywordGivenOf)",
+        ["CardCmd.ApplySingleTurnRetain"] = "RetainInHandAction: Retain for the turn on a picked card, or with Drawn on the cards the play drew (decision #709: KeywordGivenOf)",
         ["CardCmd.Enchant"] = "no action: an enchantment on a card the play makes, whose class acts only on its card's play (EnchantsMadeCard, EnchantmentActsOnlyOnItsPlay)",
         ["CardCmd.DiscardAndDraw"] = "TakeFromHandAction(Discarded), then the draws",
         ["CardCmd.Transform"] = "TakeFromHandAction(Generated) in your hand, or a made card in its pile",
@@ -561,13 +561,15 @@ public static partial class SimAdapter
             // is at (Apotheosis': not the card played, one that can be upgraded) are the command's own: it goes over every card there, and upgrades
             // only one that can be (its !IsUpgradable skip). A card the play makes, a pick, a card an auto-play's callback upgrades: no action.
             // A keyword given to a pick or to a card the play drew: Ethereal on a pick exhausts it as the turn ends; Retain on a pick may keep it from the
-            // hand's flush (decision #707: a card drawn is already counted as one that may); the rest change nothing this turn (KeywordGivenOf). Its test
+            // hand's flush (decision #707), and on the cards the play drew each may (decision #709); the rest change nothing this turn (KeywordGivenOf). Its test
             // that the pick found a card is the action's own.
             case ("CardCmd", "ApplyKeyword" or "ApplySingleTurnSly" or "ApplySingleTurnRetain"):
                 return KeywordGivenOf(command, play.Program) switch
                 {
                     CardKeyword.Ethereal => (new List<SimAction> { new EtherealInHandAction() }, WithoutThePicksTest(found.Condition)),
                     CardKeyword.Retain when GivenToAPick(command, play.Program) => (new List<SimAction> { new RetainInHandAction() }, WithoutThePicksTest(found.Condition)),
+                    // To the cards the play drew (main's Expertise, decision #709): each may keep it, where a drawn card counts by its profile.
+                    CardKeyword.Retain => (new List<SimAction> { new RetainInHandAction { Drawn = true } }, null),
                     _ => none,
                 };
             // An enchantment on a card the play makes (Blade of Ink's Inky on its Shivs): the made card is followed by its class, type and tags, and an

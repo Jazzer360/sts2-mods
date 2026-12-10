@@ -101,7 +101,7 @@ public class WholeHandSlyTests
         };
         var outcome = SimEngine.Run(Board(handCount: 1 + 2, drawPile: 2), Gamble(new SimDrawGroup(Plain, Count: 1), new SimDrawGroup(reflex, Count: 1)));
         Assert.Empty(outcome.UnmodelledReasons);
-        Assert.All(outcome.Branches, branch => Assert.Equal(2 + 1, branch.You.HandCount));
+        Assert.All(ThePlay.Leaves(Board(handCount: 1 + 2, drawPile: 2), Gamble(new SimDrawGroup(Plain, Count: 1), new SimDrawGroup(reflex, Count: 1))), branch => Assert.Equal(2 + 1, branch.You.HandCount));
         Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.Draw!.Count));
     }
 
@@ -129,7 +129,7 @@ public class WholeHandSlyTests
         var outcome = SimEngine.Run(Board(handCount: 1 + 2, drawPile: 3), Gamble(new SimDrawGroup(Plain, Count: 2)));
         Assert.Empty(outcome.UnmodelledReasons);
         var after = Assert.Single(outcome.Branches);
-        Assert.Equal(2, after.You.HandCount);
+        Assert.Equal(2, Assert.Single(ThePlay.Leaves(Board(handCount: 1 + 2, drawPile: 3), Gamble(new SimDrawGroup(Plain, Count: 2)))).You.HandCount);
         Assert.Equal(50, after.Enemy(id: 1)!.Hp);
     }
 }

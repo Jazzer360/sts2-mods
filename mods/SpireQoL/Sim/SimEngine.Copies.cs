@@ -177,6 +177,7 @@ public static partial class SimEngine
         GivenToHand(state, owner, joined: room ? 1 : 0, turnedAway: room ? 0 : 1);
         if (!room) return;
         player.HandCount++;
+        RetainJoins(state, owner, copy.Card);
         player.TakenToHand++;
         JoinHand(state, player, copy.Card, TakenId(player.TakenToHand));
         if (pass != null) state.PlayTests = state.PlayTests.With(pass, amount: 1, data: state.PlayTests.Has(pass) && state.PlayTests.DataOf(pass) != key ? -1 : key);

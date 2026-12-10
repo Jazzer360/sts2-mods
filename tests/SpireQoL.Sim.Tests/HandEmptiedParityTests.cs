@@ -10,6 +10,7 @@ namespace SpireQoL.Sim.Tests;
 /// SPIREQOL_RECORD_HAND_EMPTIED=folder writes it), before the engine told the hook where the game checks your hand (decision #436). Read from its code
 /// (decision #573), with its settings row's display configuration (TabShows.Unnumbered: a plain tab with no number, the owner's call), it gives the same
 /// in every scenario but the amount its tab keeps for the audits: the cards it drew, its draw's tally, where the hand-written model's trigger kept none.
+/// Recorded again for decision #709, the hand after the turn's end alone (its tabs' amounts kept as they were): the plain cards drawn keep no Retain.
 /// </summary>
 public class HandEmptiedParityTests
 {
@@ -63,7 +64,7 @@ public class HandEmptiedParityTests
         var potion = new SimPlay { Name = "BlockPotion", TargetId = Who.You, Potion = new SimPotionUse("BlockPotion", Who.You, Target: Who.You), Body = { new GainBlockAction(Times: 1, Base: 12, SimProps.Unpowered) } };
         var drawn = Assert.Single(SimEngine.Run(state, potion).Branches);
         Assert.True(drawn.Fired.Has(RelicId.UnceasingTop.Name));
-        Assert.Equal(1, drawn.You.HandCount);
+        Assert.Equal(1, drawn.You.Drawn);
         state.You.HandCount = 1;
         Assert.False(Assert.Single(SimEngine.Run(state, potion).Branches).Fired.Has(RelicId.UnceasingTop.Name));
     }
@@ -97,7 +98,7 @@ public class HandEmptiedParityTests
         var alone = Assert.Single(SimEngine.Run(state, purity).Branches);
         Assert.Null(alone.Unmodelled);
         Assert.True(alone.Fired.Has(RelicId.UnceasingTop.Name));
-        Assert.Equal(1, alone.You.HandCount);
+        Assert.Equal(1, alone.You.Drawn);
         Assert.Equal(10, alone.You.Draw!.Count);
     }
 

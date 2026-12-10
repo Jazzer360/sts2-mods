@@ -1768,6 +1768,13 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HurtsPlayOwner { get; init; }
 
+    /// <summary>
+    /// A hook of its code gives its owner's cards Retain where no step of its stands for it (decision #709: main's Phantom Blades, its AfterCardEnteredCombat
+    /// on an entering Shiv and its AfterApplied on each of its owner's): read with its keyword pass's Retain as ReadModel.GivesRetain.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GivesRetain { get; init; }
+
     /// <summary>Its tab is judged on how the turn ends, by what its AfterDeath waits on (HookReader.OutcomeOf); it has no play tab then. Null: none.</summary>
     public HookOutcome? Outcome { get; init; }
 

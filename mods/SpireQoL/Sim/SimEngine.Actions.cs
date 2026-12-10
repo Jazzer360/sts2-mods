@@ -1741,6 +1741,8 @@ public static partial class SimEngine
             if (!had) read.BeforeApplied(state, target, applier, amount);
             else if (copy > 0 && read.Runs(HookName.BeforeApplied)) state.Unmodelled ??= $"{power.Name}'s BeforeApplied on a copy of its own isn't run";
             if (!had || copy > 0) read.AfterApplied(state, target, applier, amount, copy);
+            // One that gives its owner's cards Retain (decision #709: Phantom Blades) reaches the cards in their hand from now on.
+            if (!had && read.GivesRetain && state.Player(target) != null) RetainWholeHand(state, target);
             return true;
         }
         // Each copy of an instanced power is applied on its own (a second Intercept on a covered teammate: a Covered of its own).

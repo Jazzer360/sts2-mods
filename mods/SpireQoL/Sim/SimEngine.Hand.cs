@@ -73,6 +73,13 @@ public static partial class SimEngine
         // A card of your hand you pick (decision #615): an end-of-turn pick among the hand's lists one of whose cards could be it isn't known.
         if (picked)
         {
+            // The pick may be a card whose upgrade gives it Retain (decision #709).
+            if (piles.HasFlag(UpgradedPiles.Hand) && simPlayer.RetainIfUpgraded > 0)
+            {
+                var given = state.MutablePlayer(player);
+                given.MayRetain++;
+                given.RetainIfUpgraded--;
+            }
             if (simPlayer.AutoHand?.Any(card => card.Card?.Upgradable != false) == true || simPlayer.UnplayableHand?.Any(card => card.Card?.Upgradable != false) == true)
                 state.AutoPlaysUnknown = true;
             return;
@@ -220,6 +227,55 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// Retain given to the cards the play drew (RetainInHandAction.Drawn, decision #709: main's Expertise): each card its play drew so far may keep it
+    /// through the flush (the play's log of its draws, its replays' included: never fewer than the cards given it).
+    /// </summary>
+    internal static void RetainDrawn(SimState state, int player)
+    {
+        var drawn = state.Fired[SimKeys.PlayEvent(CardEvent.Drawn)];
+        if (drawn > 0 && state.Player(player) != null) state.MutablePlayer(player).MayRetain += drawn;
+    }
+
+    /// <summary>
+    /// <paramref name="count"/> cards of <paramref name="card"/>'s profile joined <paramref name="player"/>'s hand (drawn, taken, made, brought back: decision
+    /// #709): each may keep Retain through the flush as the turn ends (SimPlayer.MayRetain) where its profile isn't read (none, or Unread), keeps Retain
+    /// (SimDrawCard.Retains), or something on its owner gives a card Retain as it joins (RetainGivenAsItJoins); else, one whose upgrade gives it Retain
+    /// counts among the cards an upgrade of the hand would (SimPlayer.RetainIfUpgraded), and any other can't keep it.
+    /// </summary>
+    internal static void RetainJoins(SimState state, int player, SimDrawCard? card, int count = 1)
+    {
+        if (count <= 0 || state.Player(player) is not { } simPlayer) return;
+        // One whose upgrade gives it Retain, from piles some of whose cards were upgraded (random ones, or ones whose upgrade isn't read), may be upgraded.
+        if (card == null || card.Unread != null || card.Retains || card.RetainsUpgraded && simPlayer.PilesUpgraded || RetainGivenAsItJoins(state, player))
+            state.MutablePlayer(player).MayRetain += count;
+        else if (card.RetainsUpgraded) state.MutablePlayer(player).RetainIfUpgraded += count;
+    }
+
+    /// <summary>
+    /// A listener of <paramref name="player"/>'s gives a card of theirs Retain as it joins their hand (decision #709: ReadModel.GivesRetain, read from its
+    /// code: Phantom Blades' keyword pass on its owner's Shivs on beta, its AfterCardEnteredCombat on main), so a card joining may keep Retain whatever its
+    /// profile (which card the pass reaches isn't asked of it).
+    /// </summary>
+    private static bool RetainGivenAsItJoins(SimState state, int player)
+    {
+        foreach (var (model, owner) in Listeners(state))
+            if (owner == player && model is ReadModel { GivesRetain: true }) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// A power that gives its owner's cards Retain landed on a player (decision #709: ReadModel.GivesRetain, Phantom Blades: beta's keyword pass reaches the
+    /// Shivs in their hand from now on, main's AfterApplied gives each Retain): which cards in the hand it reaches isn't followed, so each may keep Retain
+    /// (the card being played from it aside).
+    /// </summary>
+    internal static void RetainWholeHand(SimState state, int player)
+    {
+        if (state.Player(player) is not { } simPlayer) return;
+        var inHand = simPlayer.HandCount - simPlayer.PlayingFromHand;
+        if (simPlayer.MayRetain < inHand) state.MutablePlayer(player).MayRetain = inHand;
+    }
+
+    /// <summary>
     /// CardCmd.Upgrade of cards in a player's hand (every one, or random ones: TunePower's; a card you pick is a card, decision #188): followed while
     /// no card in that hand that can be upgraded acts later in a way the simulator reads from the board (SimPlayer.UpgradableAtTurnEnd: Ethereal, or
     /// acting in hand as the turn ends: Burn), and no card Stampede or Simpleton could auto-play from it can be (their plays are built at the
@@ -228,6 +284,15 @@ public static partial class SimEngine
     internal static void UpgradeInHand(SimState state, int player, string source, bool every = false)
     {
         if (state.Player(player) is not { } simPlayer) return;
+        // A card there whose upgrade gives it Retain (decision #709: its OnUpgrade's AddKeyword, Dredge's, Scrawl's) may keep it through the flush now; of
+        // random ones, any may be one.
+        if (simPlayer.RetainIfUpgraded > 0)
+        {
+            var given = state.MutablePlayer(player);
+            given.MayRetain += given.RetainIfUpgraded;
+            given.RetainIfUpgraded = 0;
+            simPlayer = given;
+        }
         if (simPlayer.UpgradableAtTurnEnd > 0)
             state.Unmodelled ??= $"{source} upgrades cards in hand, and one that acts as the turn ends could be one";
         // A copy there that plays itself from the exhaust pile as the turn ends (Howl from Beyond, decision #553): its play of itself is its profile's, built

@@ -141,6 +141,21 @@ public sealed record SimDrawCard(string Key)
     public string? Unread { get; init; }
 
     /// <summary>
+    /// It keeps Retain through the hand's flush as the turn ends (CardModel.ShouldRetainThisTurn as the adapter reads it: its own Retain, its enchantment's,
+    /// a keyword pass's on the board): once it joins your hand it's one of the cards that may (SimPlayer.MayRetain, decision #709). False: it doesn't, unless
+    /// something on its owner gives a card Retain as it joins (SimEngine.RetainGivenAsItJoins).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Retains { get; init; }
+
+    /// <summary>
+    /// It doesn't keep Retain, and its upgrade gives it Retain (decision #709: its OnUpgrade's AddKeyword, read by upgrading a copy of its class: Dredge,
+    /// Scrawl): once it joins your hand it's one of the cards an upgrade of your hand gives Retain (SimPlayer.RetainIfUpgraded).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RetainsUpgraded { get; init; }
+
+    /// <summary>
     /// Nothing about it is followed (every field but its key at its default: the adapter's plain profile): moving it changes only a
     /// pile's count. A choice inside a play takes such a card when it can (decision #167).
     /// </summary>
@@ -322,7 +337,9 @@ public sealed class SimDrawPile
     /// </summary>
     internal SimDrawPile? WithUpgraded(bool draw, bool discard)
     {
-        static SimDrawCard? Upgrade(SimDrawCard card) => card.Upgradable ? card.UpgradedTo : card;
+        // A card nothing else about which an upgrade changes, whose upgrade gives it Retain (decision #709), keeps Retain now.
+        static SimDrawCard? Upgrade(SimDrawCard card) => card.Upgradable ? card.UpgradedTo
+            : card.RetainsUpgraded ? card with { Key = card.Key + "|upgraded", Retains = true, RetainsUpgraded = false } : card;
         static List<SimDrawGroup>? Groups(List<SimDrawGroup> groups)
         {
             var upgraded = new List<SimDrawGroup>(groups.Count);

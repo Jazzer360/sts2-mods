@@ -228,7 +228,7 @@ public class SimConditionTests
             new WhenAction(alone, new SimAction[] { Energy(amount: 2) }));
         var state = Board(hand: 1);
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 10) } };
-        var branch = Assert.Single(SimEngine.Run(state, restlessness).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, restlessness));
         Assert.Equal(2, branch.You.HandCount);
         Assert.Equal(2, branch.You.Energy);
     }
@@ -244,7 +244,7 @@ public class SimConditionTests
             new WhenAction(new NotCondition(hasCards), new SimAction[] { Draw(cards: 3) }));
         var state = Board(hand: 1);
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 10) } };
-        var branch = Assert.Single(SimEngine.Run(state, wheel).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, wheel));
         Assert.Equal(3, branch.You.HandCount);
         Assert.Equal(0, branch.PlayEvents[CardEvent.Discarded]);
     }
@@ -259,7 +259,7 @@ public class SimConditionTests
         var state = Board();
         ScriptBuilder.Impale(state, enemyId: 0, applier: Who.You, arrows: 1, hitCounter: 1);
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 10) } };
-        var branch = Assert.Single(SimEngine.Run(state, kiHop).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, kiHop));
         Assert.False(SimEngine.IsImpaled(branch, enemy: 0));
         Assert.Equal(1, branch.You.HandCount);
     }

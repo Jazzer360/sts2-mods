@@ -1021,7 +1021,15 @@ public sealed record EtherealInHandAction : SimAction;
 /// SimEngine.RetainInHand follows it: one more card that may keep Retain through the hand's flush as the turn ends (SimPlayer.MayRetain, decision #707).
 /// Which card is a pick (decision #188), and none when the hand holds none.
 /// </summary>
-public sealed record RetainInHandAction : SimAction;
+public sealed record RetainInHandAction : SimAction
+{
+    /// <summary>
+    /// Retain given to the cards the play drew (main's Expertise: CardCmd.ApplySingleTurnRetain of each card its CardPileCmd.Draw returned), not to a pick:
+    /// each card the play drew may keep it (decision #709: a drawn card counts by its profile, and these are given Retain after).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Drawn { get; init; }
+}
 
 /// <summary>
 /// ArrowCmd.GainArrowSlot of the play's owner, <paramref name="Count"/> times (Quiver's): PlayerCombatState.GainArrow adds a slot whose arrow is there to

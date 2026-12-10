@@ -362,6 +362,7 @@ public static class HookReader
             Commands = commands.Count > 0 ? commands : null,
             Tests = kind == ModelKind.Power ? reader.OwnQuestions() : null,
             Numbers = kind == ModelKind.Power ? reader.OwnNumbers() : null,
+            GivesRetain = reader.GivesRetainUnstepped,
         };
         // Nothing else gives it a tab, and its damage term changing a damage is it acting (decision #247: Conqueror on a Sovereign Blade's hit).
         if (spec.Tab == null && outcome == null && payouts.Count == 0 && TermActsOf(inTheTurn)) spec = spec with { Tab = TabKind.Trigger, TermActs = true };
@@ -1676,6 +1677,12 @@ public static class HookReader
         /// </summary>
         public string? UnknownWhereItRuns { get; private set; }
 
+        /// <summary>
+        /// A hook read gives its owner's cards Retain with no step standing for it (decision #709: an AfterCardEnteredCombat on the entering card, a loop over
+        /// its owner's cards: main's Phantom Blades): ModelSpec.GivesRetain.
+        /// </summary>
+        public bool GivesRetainUnstepped { get; private set; }
+
         public (HookProgram? Program, GapOf? Gap, string? NotRun) Hook(MethodInfo hook)
         {
             _hook = hook.Name;
@@ -1707,9 +1714,13 @@ public static class HookReader
                 // entered the fight during the simulation. Any other change to the entering card (a keyword: Ghost Seed) stays a gap.
                 if (hook.Name == "AfterCardEnteredCombat" && AfflictsTheEnteringCardOnly(hook))
                     return (null, null, "it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and no simulated play plays a card that entered the fight during the simulation");
-                // One that gives the entering card Retain and nothing else (main's Phantom Blades, decision #492): only the hand's flush reads it, which no simulation follows.
+                // One that gives the entering card Retain and nothing else (main's Phantom Blades, decision #492): only the hand's flush reads it, as the range of
+                // the cards that may keep Retain (decision #709: a card joining its owner's hand may while it's on, ModelSpec.GivesRetain).
                 if (hook.Name == "AfterCardEnteredCombat" && RetainsTheEnteringCardOnly(hook))
-                    return (null, null, "it gives a card Retain as it enters the fight: Retain only keeps a card from the hand's flush as the turn ends, which no simulation follows");
+                {
+                    GivesRetainUnstepped = true;
+                    return (null, null, "it gives a card Retain as it enters the fight: only the hand's flush as the turn ends reads it, where a card joining its owner's hand may keep Retain while it's on (decision #709)");
+                }
                 if (ChangesCostsAtFlushOnly(hook)) return (null, null, CostsAtFlush);
                 if (SetsShownOnly(hook)) return (null, null, "it only sets what its cards show (an affliction's amount): no code a fight runs reads it");
                 if (StartsATurn(hook.Name) && PastTheHorizon(hook) is { } horizon)
@@ -2933,10 +2944,14 @@ public static class HookReader
                         return new[] { cardsStep with { When = Condition(step.Condition) } };
                     // A loop over its owner's cards (or a Where of them) giving each Retain and nothing else (main's PhantomBladesPower.AfterApplied on its owner's
                     // Shivs, decision #492): Retain only keeps a card from the hand's flush as its owner's turn ends, which moves cards to the discard pile with
-                    // no hook and which no simulation follows (SimAdapter.KeywordGivenOf, decision #348): no step, whichever cards it gives it to.
+                    // no hook: no step, and every card in its owner's hand may keep Retain as it lands (decision #709: ModelSpec.GivesRetain, SimEngine.RetainWholeHand).
                     if (loop.Items is { } retainedItems && OwnersCardsFilter(retainedItems).IsOwnersCards && GivesEachRetainOnly(loop.Body))
+                    {
+                        GivesRetainUnstepped = true;
                         return Array.Empty<HookStep>();
-                    // The same over a card factory's roll (Choices Paradox's Retain on each card it offers before your pick, decision #697): no step.
+                    }
+                    // The same over a card factory's roll (Choices Paradox's Retain on each card it offers before your pick, decision #697): no step; the card picked
+                    // is made into the hand with no profile, one that may keep Retain (decision #709: SimEngine.RetainJoins).
                     if (loop.Items is { } rolledRetained && IsFactoryRoll(rolledRetained) && GivesEachRetainOnly(loop.Body))
                         return Array.Empty<HookStep>();
                     // Each card of your pick among a roll made into your hand (Choices Paradox's FromSimpleGrid of its roll, decision #697): that many cards of the
@@ -3995,7 +4010,8 @@ public static class HookReader
 
         /// <summary>
         /// The hook's every command gives the card entering the fight Retain (main's PhantomBladesPower.AfterCardEnteredCombat on its owner's Shivs,
-        /// decision #492): Retain only keeps a card from the hand's flush as its owner's turn ends, which no simulation follows (SimAdapter.KeywordGivenOf).
+        /// decision #492): Retain only keeps a card from the hand's flush as its owner's turn ends, which the class is read as giving (decision #709:
+        /// GivesRetainUnstepped, ModelSpec.GivesRetain): no step.
         /// </summary>
         private bool RetainsTheEnteringCardOnly(MethodInfo hook)
         {

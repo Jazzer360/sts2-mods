@@ -843,7 +843,13 @@ public static partial class SimAdapter
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);
                 // A test that can't be read on it counts it for the take, marked (decision #448: a take of cards as they are doesn't know its cards then).
                 var takenBy = takeFilters.Count == 0 ? null : TakenByOf(card, takeFilters);
-                var key = $"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}";
+                // Whether it keeps Retain through the hand's flush once in your hand (decision #709: SimPlayer.MayRetain; not read, it may), or would once
+                // upgraded (SimPlayer.RetainIfUpgraded).
+                bool retains;
+                try { retains = card.ShouldRetainThisTurn; }
+                catch { retains = true; }
+                var retainsUpgraded = !retains && RetainsOnceUpgraded(card);
+                var key =$"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}{(retains ? "|retains" : "")}{(retainsUpgraded ? "|retains upgraded" : "")}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -880,11 +886,13 @@ public static partial class SimAdapter
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) : null,
                     TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Strike = strike,
                     Pickable = pickable, Auto = auto, ActsFromTop = actsFromTop, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, CostRolledWhenDrawn = costRolled, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
+                    Retains = retains, RetainsUpgraded = retainsUpgraded,
                 };
                 // One an upgrade could change (something about it is followed): an upgrade of its pile or its hand makes what it does unknown, unless its upgraded
                 // profile is read (decision #363: a card of yours upgrades every card there).
                 if (!Safe(() => card.IsUpgradable)) return drawCard;
-                if (drawCard.Plain)
+                // Its Retain an upgrade of its pile follows on its own (SimDrawPile.WithUpgraded, decision #709): plain otherwise, it's still one no upgrade changes.
+                if ((drawCard with { Retains = false, RetainsUpgraded = false }).Plain)
                 {
                     if (!randomUpgraded || original != null) return drawCard;
                     // Plain, and it can be upgraded (decision #683): upgraded, it's its upgraded copy's profile (plain, where nothing about that is followed either).
@@ -1401,6 +1409,8 @@ public static partial class SimAdapter
         // The cards that keep Retain through the turn's end flush as the board stands (decision #707: CardModel.ShouldRetainThisTurn, Retain or a single
         // turn's, on beta and main), the most the flush leaves of the hand before the simulation adds any.
         player.MayRetain = hand.Count(card => card.ShouldRetainThisTurn);
+        // And the cards whose upgrade gives them Retain (decision #709: Dredge, Scrawl), which an upgrade of the hand makes ones that may.
+        player.RetainIfUpgraded = hand.Count(RetainsOnceUpgraded);
         player.ExhaustPile = SafeInt(() => PileType.Exhaust.GetPile(me).Cards.Count);
         player.Energy = pcs.Energy;
         player.Arrows = SpireQoL.Procs.Fool.ArrowsAvailable(me);
@@ -1525,6 +1535,24 @@ public static partial class SimAdapter
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> KeywordPasses = new();
+
+    /// <summary>
+    /// The card doesn't keep Retain and its upgrade gives it Retain (decision #709): its class's OnUpgrade adds the keyword (Dredge's, Scrawl's
+    /// AddKeyword(CardKeyword.Retain)), read by upgrading a copy of the card (UpgradedCopy: the game's own UpgradeInternal) once per class, the first time a
+    /// card of it without Retain is asked.
+    /// </summary>
+    internal static bool RetainsOnceUpgraded(CardModel card)
+    {
+        try
+        {
+            if (card.ShouldRetainThisTurn || !card.IsUpgradable) return false;
+            return UpgradeRetains.GetOrAdd(card.GetType(), _ => SpireQoL.Cards.UpgradedCopy.Of(card).Keywords.Contains(CardKeyword.Retain));
+        }
+        // Not read: an upgrade of the hand may give it Retain, as far as the simulation knows.
+        catch { return true; }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> UpgradeRetains = new();
 
     /// <summary>A class overrides TryModifyKeywordsInCombat (its own or a base class's below AbstractModel).</summary>
     private static bool KeywordPassOf(Type type) => KeywordPasses.GetOrAdd(type, modelType =>

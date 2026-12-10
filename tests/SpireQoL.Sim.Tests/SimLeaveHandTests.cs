@@ -36,7 +36,7 @@ public class SimLeaveHandTests
             Name = "CalculatedGamble", HandCard = 7, HandDelta = -1 + 9, Draws = 9,
             Body = { new CardEventAction(CardEvent.Discarded, Count: 9), new LeaveHandAction(Count: 0) { Whole = true }, new CardEventAction(CardEvent.Drawn, Count: 9) },
         };
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 10, pile: 20), play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 10, pile: 20), play));
         Assert.Equal(9, branch.You.Drawn);
         Assert.Equal(9, branch.You.HandCount);
     }
@@ -55,7 +55,7 @@ public class SimLeaveHandTests
         };
         var branch = Assert.Single(SimEngine.Run(state, play).Branches);
         Assert.Equal(6, branch.You.Drawn);
-        Assert.Equal(6, branch.You.HandCount);
+        Assert.Equal(6, Assert.Single(ThePlay.Leaves(state, play)).You.HandCount);
         Assert.Equal(6, branch.Fired.DataOf("DarkEmbracePower"));
     }
 

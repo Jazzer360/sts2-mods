@@ -330,6 +330,8 @@ public static partial class SimEngine
         // A card of a class the board read the profile of (SimPlayer.MadeCards, decision #364: Withering Presence's Wither, the cards your hand's cards
         // make): what it does in your hand as the turn ends, and its own Ethereal (it exhausts then), its type where the profile carries it.
         var profile = made != null ? simPlayer.MadeCards?.GetValueOrDefault(made) : null;
+        // Each may keep Retain through the flush by its profile, where it's read and the make doesn't change it (decision #709); else it may.
+        RetainJoins(state, player, returned == null && !mayBeSkipped ? profile : null, added);
         if (ethereal)
         {
             simPlayer.Fading += added;
@@ -382,8 +384,7 @@ public static partial class SimEngine
     /// </summary>
     internal static void GivenToHand(SimState state, int player, int joined, int turnedAway, bool ifTaken = false)
     {
-        // A card joining may keep Retain through the turn's end flush (decision #707): its Retain isn't followed.
-        if (joined > 0) state.MutablePlayer(player).MayRetain += joined;
+        // Whether a card joining may keep Retain through the turn's end flush is its caller's (decision #709: RetainJoins, by its profile).
         if (joined > 0 && !state.Fired.Has(SimKeys.Logged(SimKeys.JoinedHand, player))) state.LogFired(SimKeys.JoinedHand, owner: player);
         for (var i = 0; i < turnedAway; i++)
         {
@@ -569,6 +570,7 @@ public static partial class SimEngine
             }
             simPlayer.HandCount++;
             GivenToHand(state, player, joined: 1, turnedAway: 0);
+            RetainJoins(state, player, card);
         }
         simPlayer.TakenToHand++;
         JoinHand(state, simPlayer, card, TakenId(simPlayer.TakenToHand));
@@ -906,7 +908,7 @@ public static partial class SimEngine
         var simPlayer = state.MutablePlayer(player);
         simPlayer.HandCount++;
         simPlayer.Drawn++;
-        simPlayer.MayRetain++; // its Retain isn't followed (decision #707)
+        RetainJoins(state, player, card); // decision #709: by its profile
         // The draw a card acts on (RunDrawnCard): this card, and its id in AutoHand. Copied, not added to: branches share the list.
         if (record && state.DrawRecord != null) state.DrawRecord = new List<(SimDrawCard, int)>(state.DrawRecord) { (card, -1000 - simPlayer.Drawn) };
         JoinHand(state, simPlayer, card, -1000 - simPlayer.Drawn);

@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 50 engine rules naming 263 game methods; 2 adapter rules; 7 hand-written models.
+# 51 engine rules naming 264 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -22,6 +22,9 @@ A card in a hand you pick made Ethereal (decision #348): one there not Ethereal 
 A card in a hand you pick given Retain (decision #707: Snap's): one more card that may keep Retain through the hand's flush as the turn ends
   game: CardCmd.ApplyKeyword, CardModel.AddKeyword, CardModel.ShouldRetainThisTurn, CombatManager.FlushPlayerHand
   simulator: SimEngine.RetainInHand
+A card joining a hand keeps Retain through the flush as the turn ends only if it has it (decision #709): by its profile (CardModel.ShouldRetainThisTurn read as the adapter makes it; one not read may), one its upgrade gives Retain once the hand is upgraded, every card while its owner has a power giving its cards Retain (Phantom Blades: its whole hand as it lands), and each card a play drew that the play gives Retain (main's Expertise)
+  game: CardModel.ShouldRetainThisTurn, CardModel.AddKeyword, CardCmd.ApplyKeyword, CardCmd.ApplySingleTurnRetain, Hook.ModifyKeywordsInCombat, CombatManager.FlushPlayerHand
+  simulator: SimEngine.RetainJoins, SimEngine.RetainGivenAsItJoins, SimEngine.RetainWholeHand, SimEngine.RetainDrawn
 A card's keywords (decision #481): its own (KeywordSources.Local), then every listener's keyword pass on it (Hex's Ethereal on its owner's Hexed cards); a hand card Ethereal only through a pass is asked it again as its owner's turn ends, and exhausts only if it's Ethereal then
   game: CardModel.GetKeywordsWithSources, Hook.ModifyKeywordsInCombat, CombatManager.DoTurnEnd
   simulator: SimEngine.KeywordAdded

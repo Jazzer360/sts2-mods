@@ -10,7 +10,8 @@ namespace SpireQoL.Sim.Tests;
 /// cards of your draw pile, sometimes a teammate with a Regret of their own in hand, a play or two before (a Defend, a teammate's draw), then the last
 /// (a card drawing one or two, a Defend, a teammate's draw). Each outcome's HP, what was taken and what no block could stop, yours and your
 /// teammate's, its share and what's unknown are written out. Recorded with the hand-written model (Cases/regret-parity.txt, SPIREQOL_RECORD_REGRET=path
-/// writes it); read from its code (decision #503), the same.
+/// writes it); read from its code (decision #503), the same. Recorded again for decision #709, the hand after the turn's end alone: the plain cards
+/// drawn keep no Retain, so fewer may stay through the flush (none more, nothing else changed).
 /// </summary>
 public class RegretParityTests
 {

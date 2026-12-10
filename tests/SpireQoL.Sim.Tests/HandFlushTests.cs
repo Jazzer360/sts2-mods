@@ -129,13 +129,94 @@ public class HandFlushTests
         Assert.Equal(3, flushed.You.HandCount);
     }
 
-    [Fact]
-    public void AnyCardJoiningTheHandMayKeepRetain()
+    private static SimPlay DrawOne() => new() { Name = "Acrobatics", HandCard = 7, HandDelta = 0, Draws = 1, Body = { new CardEventAction(CardEvent.Drawn, 1) } };
+
+    private static SimState Drawing(SimDrawCard card)
     {
-        // A card drawn may be one with Retain: one more that may stay.
         var state = You(hand: 5);
-        var play = new SimPlay { Name = "Acrobatics", HandCard = 7, HandDelta = 0, Draws = 1, Body = { new CardEventAction(CardEvent.Drawn, 1) } };
-        Assert.Equal(1, Assert.Single(ThePlay.Leaves(state, play)).You.MayRetain);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(card, 3) } };
+        return state;
+    }
+
+    [Fact]
+    public void ACardJoiningTheHandMayKeepRetainOnlyAsItsProfileSays()
+    {
+        // Decision #709: a card drawn whose profile is read keeps Retain only if it has it (CardModel.ShouldRetainThisTurn, read as the profile is made);
+        // one with Retain, or one whose profile isn't read, may.
+        Assert.Equal(0, Assert.Single(ThePlay.Leaves(Drawing(Plain), DrawOne())).You.MayRetain);
+        Assert.Equal(1, Assert.Single(ThePlay.Leaves(Drawing(new SimDrawCard("retains") { Retains = true }), DrawOne())).You.MayRetain);
+        Assert.Equal(1, Assert.Single(ThePlay.Leaves(Drawing(new SimDrawCard("unread") { Unread = "not read" }), DrawOne())).You.MayRetain);
+    }
+
+    [Fact]
+    public void ACardThatRetainsOnceUpgradedMayKeepItWhenTheHandIsUpgraded()
+    {
+        // Dredge, Scrawl (their OnUpgrade adds Retain): drawn plain, they keep none, unless your hand is upgraded after (Armaments+'s, or Apotheosis's
+        // CardCmd.Upgrade): then each may. Drawn while your piles are upgraded (Apotheosis before), it has it as it joins.
+        var dredge = new SimDrawCard("dredge") { RetainsUpgraded = true };
+        var drawn = Assert.Single(ThePlay.Leaves(Drawing(dredge), DrawOne()));
+        Assert.Equal(0, drawn.You.MayRetain);
+        Assert.Equal(1, drawn.You.RetainIfUpgraded);
+        var upgrade = new SimPlay { Name = "Upgrader", HandCard = 7, HandDelta = 0, Body = { DrawOne().Body[0], new UpgradeCardsAction(UpgradedPiles.Hand, "Apotheosis") } };
+        var upgraded = Assert.Single(ThePlay.Leaves(Drawing(dredge), upgrade));
+        Assert.Equal(1, upgraded.You.MayRetain);
+        Assert.Equal(0, upgraded.You.RetainIfUpgraded);
+        var pilesUpgraded = Drawing(dredge);
+        pilesUpgraded.You.PilesUpgraded = true;
+        Assert.Equal(1, Assert.Single(ThePlay.Leaves(pilesUpgraded, DrawOne())).You.MayRetain);
+        // The draw pile's own upgrade turns the profile into one with Retain.
+        var pile = new SimDrawPile { Rest = { new SimDrawGroup(dredge, 1) } }.WithUpgraded(draw: true, discard: false);
+        Assert.True(pile!.Rest[0].Card.Retains);
+    }
+
+    [Fact]
+    public void PhantomBladesGivesItsOwnersHandRetainAsItLandsAndEachCardAsItJoins()
+    {
+        // Phantom Blades (beta: TryModifyKeywordsInCombat adds Retain to its owner's Shivs; main: ApplyKeyword on them as it's applied and as one enters
+        // the fight): which cards in hand are Shivs isn't followed, so as it lands every card may keep Retain, and every card joining while it's on.
+        var state = You(hand: 4);
+        var blades = new SimPlay { Name = "PhantomBlades", HandCard = 7, HandDelta = -1, Body = { new ApplyPowerAction(PowerId.PhantomBlades, Amount: 9) { To = ApplyPowerAction.Where.You } } };
+        Assert.Equal(3, Assert.Single(ThePlay.Leaves(state, blades)).You.MayRetain);
+        var on = You(hand: 5);
+        on.You.Powers = on.You.Powers.With(PowerId.PhantomBlades, amount: 9);
+        Assert.Equal(1, Assert.Single(ThePlay.Leaves(on, DrawOne())).You.MayRetain);
+        // On a teammate it gives yours nothing.
+        var onTeammate = You(hand: 5);
+        onTeammate.Teammates.Add(new SimPlayer { Hp = 30, MaxHp = 30, Powers = PowerSet.Empty.With(PowerId.PhantomBlades, amount: 9) });
+        Assert.Equal(0, Assert.Single(ThePlay.Leaves(onTeammate, DrawOne())).You.MayRetain);
+    }
+
+    [Fact]
+    public void RetainGivenToTheCardsAPlayDrewCountsEach()
+    {
+        // Main's Expertise: CardCmd.ApplySingleTurnRetain on each card its CardPileCmd.Draw returned (RetainInHandAction.Drawn): each may keep it.
+        var expertise = new SimPlay { Name = "Expertise", HandCard = 7, HandDelta = 0, Draws = 2, Body = { new CardEventAction(CardEvent.Drawn, 2), new RetainInHandAction { Drawn = true } } };
+        Assert.Equal(2, Assert.Single(ThePlay.Leaves(Drawing(Plain), expertise)).You.MayRetain);
+    }
+
+    [Fact]
+    public void AFullHandWhoseDrawnCardsKeepNoRetainLeavesTheTurnEndsDrawKnown()
+    {
+        // Centennial Puzzle draws 3 on the enemy's hit. Ten in hand, 7 that may keep Retain (read from the board), and the play drew the tenth: plain, it
+        // keeps none (decision #709), so at most 7 stay and all 3 are drawn. Counted as one that may (before), 8 might have stayed: the draw was unknown.
+        SimState Puzzle(SimDrawCard drawn)
+        {
+            var state = You(hand: 10, hit: 5);
+            state.You.Relics = state.You.Relics.With(RelicId.CentennialPuzzle, amount: 0);
+            state.Vars[$"{Who.You}:{RelicId.CentennialPuzzle.Name}:Cards"] = 3;
+            state.You.MayRetain = 7;
+            state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(drawn, 6) } };
+            return state;
+        }
+        var play = new SimPlay { Name = "Acrobatics", HandCard = 7, HandDelta = -1 + 1, Draws = 1, Body = { new CardEventAction(CardEvent.Drawn, 1) } };
+        var settled = SimEngine.Run(Puzzle(Plain), play);
+        Assert.All(settled.Branches, branch =>
+        {
+            Assert.Null(branch.Unmodelled);
+            Assert.Equal(7 + 3, branch.You.HandCount); // the most: up to 7 kept, and the 3 drawn
+        });
+        var kept = SimEngine.Run(Puzzle(new SimDrawCard("retains") { Retains = true }), play);
+        Assert.Contains(kept.Branches, branch => branch.Unmodelled == SimEngine.RetainedUnknown);
     }
 
     [Fact]

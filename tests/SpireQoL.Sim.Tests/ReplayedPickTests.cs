@@ -99,11 +99,13 @@ public class ReplayedPickTests
             Assert.True(DiscardedOf(branch, "burn") <= 1);
             Assert.Equal(2, DiscardedOf(branch, "plain") + DiscardedOf(branch, "burn"));
             // A Burn left in your hand goes to the play pile as it acts at your turn's end (decision #704).
-            Assert.Equal(1 + 3 - 1 + 3 - 1 - (DiscardedOf(branch, "burn") == 0 ? 1 : 0), branch.You.HandCount);
+            Assert.Equal(0, branch.You.HandCount); // the cards drawn are plain, keeping no Retain: the flush empties your hand (decision #709)
             Assert.Equal(DiscardedOf(branch, "burn") == 0 ? 1 : 0, branch.You.TurnEndCards.Count);
             // Two discards' block, less the Burn's 2 as your turn ends where it stayed in your hand.
             Assert.Equal(2 * 3 - (DiscardedOf(branch, "burn") == 0 ? 2 : 0), branch.You.Block);
         });
+        // As the plays leave it: each drew 3 and discarded 1.
+        Assert.All(ThePlay.Leaves(state, play), branch => Assert.Equal(1 + 3 - 1 + 3 - 1, branch.You.HandCount));
     }
 
     [Fact]
@@ -123,8 +125,10 @@ public class ReplayedPickTests
         {
             Assert.True(DiscardedOf(branch, "burn") <= 1);
             Assert.Equal(4, DiscardedOf(branch, "plain") + DiscardedOf(branch, "burn"));
-            Assert.Equal(DiscardedOf(branch, "burn") == 0 ? 1 : 2, branch.You.HandCount); // a Burn left acts and leaves (decision #704)
+            Assert.Equal(0, branch.You.HandCount); // a Burn left acts and leaves (decision #704); the plain cards keep no Retain (decision #709)
             Assert.Equal(4 * 3 - (DiscardedOf(branch, "burn") == 0 ? 2 : 0), branch.You.Block);
         });
+        // As the plays leave it: each drew 2 and discarded 2.
+        Assert.All(ThePlay.Leaves(state, play), branch => Assert.Equal(1 + 2 - 1 + 2 - 2 + 2 - 2, branch.You.HandCount));
     }
 }
