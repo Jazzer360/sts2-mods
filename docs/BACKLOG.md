@@ -77,7 +77,7 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **Risk:** medium.
 
 ### 11. The forecast and intent audits' own gaps — part done (round 200)
-- **Done:** the forecast frozen with its search still on its way as the turn ended (decision #747: built from its search once it has a result). Left in its item: a search with no result once the whole enemy turn is over (none in the dev streams). A teammate's end-of-turn picks held by the forecast and intent checks (decision #748). Left in "Multiplayer skips": a teammate's hand changing a play's tabs, and a teammate's pick from a hand not read (none of either in the dev streams).
+- **Done:** the forecast frozen with its search still on its way as the turn ended (decision #747: built from its search once it has a result). Left in its item: a search with no result once the whole enemy turn is over (none in the dev streams). A teammate's end-of-turn picks held by the forecast and intent checks (decision #748). Left in "Multiplayer skips": a teammate's hand changing a play's tabs, and a teammate's pick from a hand not read (none of either in the dev streams). Not started: "Decisions, Decisions" (none of its skips in the dev streams; its plan is in its TRACKER item).
 - **Items:** "The forecast audit skips 'the forecast was still on its way...'" (its search finished in the background, as a play check's is); "Multiplayer skips" (the audit holding the full-knowledge simulation); "Decisions, Decisions: one simulation of the whole play".
 - **On screen:** nothing shown: audit.
 - **Risk:** medium to high.
