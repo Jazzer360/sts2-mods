@@ -739,6 +739,24 @@ public sealed record TakeToHandAction(int Count, IReadOnlyDictionary<string, int
 }
 
 /// <summary>
+/// The top <paramref name="Count"/> cards of the play owner's draw pile looked at (Ki Chant's Take(drawPile.Cards, Cards), decision #703), as many as it
+/// holds: its known top in order, then the unordered rest, each card a branch by profile weighted by its count (the order is hidden). You pick
+/// <see cref="IntoHand"/> of them into your hand (CardSelectCmd.FromCombatPile over the pile, filtered to the ones looked at: a branch per way of picking,
+/// decisions #437, #440), each joining as it comes (into a full hand, the discard pile: CardPileCmd.Add); with <see cref="DiscardsRest"/> the others are
+/// discarded (CardCmd.Discard of the ones still in the draw pile): into your discard pile as the cards they are, then their AfterCardDiscarded. From the
+/// draw pile, not your hand: no Sly card among them plays itself.
+/// </summary>
+public sealed record LookAtTopAction(int Count) : SimAction
+{
+    /// <summary>How many of the cards looked at you pick into your hand.</summary>
+    public int IntoHand { get; init; }
+    /// <summary>The cards looked at but not picked are discarded.</summary>
+    public bool DiscardsRest { get; init; }
+    /// <summary>With no draw pile read (a teammate's), the cards it looks at on the board: the counts alone then.</summary>
+    public int OnBoard { get; init; }
+}
+
+/// <summary>
 /// Cards auto-played from the top of the play owner's draw pile (CardPileCmd.AutoPlayFromDrawPile with CardPilePosition.Top), one
 /// after another: Havoc (one, exhausted after: ForceExhaust), Cascade (X), The Devil (one per card it exhausted; Upgrade: The Devil+
 /// upgrades each first).
@@ -807,6 +825,12 @@ public sealed record ShuffleDrawPileAction(IReadOnlyList<SimDrawGroup> HandIn) :
 {
     /// <summary>Only when the draw pile holds fewer than this many cards and the discard pile has some (Ki Chant's, ShuffleIfNecessary's); 0: always.</summary>
     public int WhenShorterThan { get; init; }
+    /// <summary>
+    /// The draw pile's own cards go back on its top in their order once the discard pile is shuffled in beneath (Ki Chant's CardPileCmd.Add of the
+    /// draw pile's cards as they were, CardPilePosition.Top, after its Shuffle: decision #703), with <see cref="WhenShorterThan"/>: the play then looks
+    /// at more cards than they are, so it takes every one of them (SimDrawPile.ShuffledBeneath).
+    /// </summary>
+    public bool KeepsDrawOnTop { get; init; }
 }
 
 /// <summary>How a play picks the cards it exhausts (ExhaustFromHandAction).</summary>

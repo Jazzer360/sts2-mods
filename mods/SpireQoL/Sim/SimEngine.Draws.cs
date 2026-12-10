@@ -534,12 +534,22 @@ public static partial class SimEngine
             card = pile.Top[topIndex];
             simPlayer.Draw = pile.WithoutTopAt(topIndex);
         }
+        IntoHandFromPile(state, player, card, joinsHand);
+    }
+
+    /// <summary>
+    /// A card taken out of its pile joins its player's hand (CardPileCmd.Add to the hand), into a full hand going to the discard pile instead; with
+    /// <paramref name="joinsHand"/> false the play's HandDelta counts it (the test shorthand).
+    /// </summary>
+    private static void IntoHandFromPile(SimState state, int player, SimDrawCard card, bool joinsHand)
+    {
+        var simPlayer = state.MutablePlayer(player);
         if (joinsHand)
         {
             // Into a full hand it goes to the discard pile instead (CardPileCmd.Add).
             if (RoomFor(state, simPlayer, wanted: 1) == 0)
             {
-                simPlayer.Draw = simPlayer.Draw.WithDiscarded(card);
+                simPlayer.Draw = simPlayer.Draw!.WithDiscarded(card);
                 GivenToHand(state, player, joined: 0, turnedAway: 1);
                 return;
             }
@@ -561,6 +571,96 @@ public static partial class SimEngine
         if (simPlayer.AutoHand is not { } hand || hand.FindIndex(card => card.Id == id) is not (>= 0 and var index)) return;
         if (ChangedCost(hand[index], cost) is { } changed) simPlayer.AutoHand = new List<SimHandCard>(hand) { [index] = changed };
         else state.Unmodelled ??= CostChangeUnknown;
+    }
+
+    /// <summary>
+    /// A play looking at the top of its owner's draw pile (LookAtTopAction, decision #703: Ki Chant): the cards it looks at leave the pile one by one, its
+    /// known top first, then a branch per profile of the rest by its count, recorded (SimState.DrawRecord: in the key in any order, so the same cards looked
+    /// at in another order merge); then your pick among them into your hand and the others discarded (LookedAtTaken). No draw: nothing that reacts to
+    /// draws hears it. With no pile read, the counts on the board alone.
+    /// </summary>
+    internal static IEnumerable<SimState> RunLookAtTop(SimState state, LookAtTopAction look)
+    {
+        var player = state.CurrentPlay?.Owner ?? Who.You;
+        if (!DrawsFromPile(state, player))
+        {
+            var onBoard = Math.Min(look.Count, look.OnBoard);
+            var picked = Math.Min(look.IntoHand, onBoard);
+            AddToHand(state, player, picked);
+            return look.DiscardsRest && onBoard > picked ? ProcCardEvent(state, CardEvent.Discarded, onBoard - picked, player) : new[] { state };
+        }
+        var count = Math.Min(look.Count, state.Player(player)!.Draw!.Count);
+        if (count <= 0) return new[] { state };
+        var outerRecord = state.DrawRecord;
+        state.DrawRecord = new List<(SimDrawCard, int)>();
+        IEnumerable<SimState> states = new[] { state };
+        for (var i = 0; i < count; i++) states = Then(states, branch => LookAtOne(branch, player));
+        return Then(states, branch =>
+        {
+            var looked = branch.DrawRecord!.Select(entry => entry.Card).ToList();
+            branch.DrawRecord = outerRecord;
+            return LookedAtTaken(branch, player, look, looked, look.IntoHand);
+        });
+    }
+
+    /// <summary>The top card of a player's draw pile looked at: out of the pile and into the look's record (the known top, or a branch per profile of the rest).</summary>
+    private static IEnumerable<SimState> LookAtOne(SimState state, int player)
+    {
+        var pile = state.Player(player)!.Draw!;
+        if (pile.Top.Count > 0)
+        {
+            state.MutablePlayer(player).Draw = pile.WithoutTop();
+            state.DrawRecord = new List<(SimDrawCard, int)>(state.DrawRecord!) { (pile.Top[0], 0) };
+            return new[] { state };
+        }
+        var result = new List<SimState>(pile.Rest.Count);
+        var total = pile.RestCount;
+        var weight = state.Weight;
+        for (var i = 0; i < pile.Rest.Count; i++)
+        {
+            var branch = pile.Rest.Count == 1 ? state : state.Clone();
+            branch.Weight = weight * pile.Rest[i].Count / total;
+            branch.MutablePlayer(player).Draw = pile.WithoutOneOf(i);
+            branch.DrawRecord = new List<(SimDrawCard, int)>(branch.DrawRecord!) { (pile.Rest[i].Card, 0) };
+            result.Add(branch);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The cards a look took off the pile (<paramref name="looked"/>): <paramref name="picks"/> more picked into your hand, one at a time (your later decision:
+    /// a branch per way of picking, decisions #437, #440; every one of them when there are no more), each joining it as it comes (IntoHandFromPile); then, with
+    /// the look's DiscardsRest, the others into your discard pile as the cards they are, then their AfterCardDiscarded (CardCmd.Discard: decision #442);
+    /// without it, they'd stay in the pile, which no card does (unknown).
+    /// </summary>
+    private static IEnumerable<SimState> LookedAtTaken(SimState state, int player, LookAtTopAction look, List<SimDrawCard> looked, int picks)
+    {
+        if (picks > 0 && looked.Count > 0)
+        {
+            if (looked.Count <= picks)
+            {
+                foreach (var card in looked) IntoHandFromPile(state, player, card, joinsHand: true);
+                return new[] { state };
+            }
+            var groups = looked.GroupBy(card => card.Key).Select(sameProfile => new SimDrawGroup(sameProfile.First(), sameProfile.Count()))
+                .OrderBy(group => group.Card.Key, StringComparer.Ordinal).ToList();
+            var ways = WaysOfPicking(groups);
+            return Choose(state, ProfileOptions(ways), (branch, option) =>
+            {
+                IntoHandFromPile(branch, player, ways[option], joinsHand: true);
+                var rest = new List<SimDrawCard>(looked);
+                rest.RemoveAt(rest.FindIndex(card => card.Key == ways[option].Key));
+                return LookedAtTaken(branch, player, look, rest, picks - 1);
+            });
+        }
+        if (looked.Count == 0) return new[] { state };
+        if (!look.DiscardsRest)
+        {
+            state.Unmodelled ??= "cards looked at on top of your draw pile and left there";
+            return new[] { state };
+        }
+        IntoDiscardPile(state, player, looked, looked.Count);
+        return ProcCardEvent(state, CardEvent.Discarded, looked.Count, player);
     }
 
     /// <summary>

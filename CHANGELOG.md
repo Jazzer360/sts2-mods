@@ -14,6 +14,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - With Fiddle, the end of your turn no longer draws Dark Embrace's cards for the Ethereal cards that exhausted (Fiddle stops them in the game), so what those draws would set off no longer shows in the enemy turn.
 - No Draw comes off at the end of your turn in the prediction, as in the game: a Dark Embrace you got after No Draw draws for the Ethereal cards that exhaust then (one you had before it is still stopped). A Battle Trance played twice in one play (replayed) draws only once, its second draw stopped by the No Draw its first play gave.
 - Scrape discarding a Sly card it drew now plays that card, as the game does, where it showed `?`; and the cards Scrape discards join your discard pile in the prediction, where they had been left out of it.
+- Ki Chant's prediction takes the cards it looks at out of your draw pile: the one you pick goes into your hand and the rest into your discard pile, so later draws in the same prediction (a replay of it, a draw after it) and the piles' counts are right. With a short draw pile, the cards in it are always among those it looks at, as in the game.
 
 ### Spire QoL 2.2.0
 More of the game is read from its own code: cards that count the board as they play, the random cards relics and powers make, and the creatures that join a fight. Long searches (The Fool, The Devil) no longer freeze the game.

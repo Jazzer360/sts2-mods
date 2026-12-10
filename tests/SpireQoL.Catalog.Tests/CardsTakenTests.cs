@@ -115,6 +115,27 @@ public class CardsTakenTests
         Assert.Equal(1, Facts(empty, chant).TakenToHand);
     }
 
+    [Fact]
+    public void KiChantsPlayLooksAtTheTopOfTheSimulatedDrawPile()
+    {
+        // KiChant.OnPlay read from its code (decision #703): its pick from your draw pile filtered to Take(drawPile.Cards, Cards) is a look at the top three,
+        // one into your hand and the rest discarded (no discard counted on the board), after a shuffle when your draw pile is short that puts its cards back
+        // on top (CardPileCmd.Add of them at the top: KeepsDrawOnTop).
+        var gameFight = new GameFight();
+        var enemy = gameFight.Combat.CreateCreature(ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Axebot>().ToMutable(), MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(enemy);
+        var card = gameFight.Add<KiChant>();
+        DrawPile(gameFight, count: 2);
+        gameFight.Add<StrikeIronclad>(PileType.Discard);
+        SimAdapter.Build(gameFight.Me, gameFight.Combat, out var ids);
+        var play = SimAdapter.Play(card, gameFight.Me, gameFight.Combat, ids, targetId: Who.None);
+        var look = Assert.Single(play.Body.OfType<LookAtTopAction>());
+        Assert.Equal(new LookAtTopAction(Count: 3) { IntoHand = 1, DiscardsRest = true, OnBoard = 3 }, look);
+        Assert.Contains(play.Body.OfType<ShuffleDrawPileAction>(), shuffle => shuffle is { WhenShorterThan: 3, KeepsDrawOnTop: true });
+        Assert.Empty(play.Body.OfType<TakeToHandAction>());
+        Assert.DoesNotContain(play.Body.OfType<CardEventAction>(), cardEvent => cardEvent.Event == CardEvent.Discarded);
+    }
+
     // ---- transforms
 
     [Fact]

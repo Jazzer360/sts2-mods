@@ -2288,11 +2288,14 @@ public static partial class SimEngine
                     if (!DrawsFromPile(branch, owner)) return new[] { branch };
                     var pile = branch.Player(owner)!.Draw!;
                     if (shuffleDrawPileAction.WhenShorterThan > 0 && (pile.Count >= shuffleDrawPileAction.WhenShorterThan || pile.DiscardCount == 0)) return new[] { branch };
-                    branch.MutablePlayer(owner).Draw = pile.ShuffledWithDiscard(shuffleDrawPileAction.HandIn);
+                    // Its draw pile's cards put back on top after it (Ki Chant, decision #703): the discard pile alone shuffled, beneath them.
+                    branch.MutablePlayer(owner).Draw = shuffleDrawPileAction.KeepsDrawOnTop && shuffleDrawPileAction.WhenShorterThan > 0
+                        ? pile.ShuffledBeneath() : pile.ShuffledWithDiscard(shuffleDrawPileAction.HandIn);
                     return ProcCardEvent(branch, CardEvent.Shuffled, count: 1, owner);
                 });
                 break;
             case TakeToHandAction takeToHandAction: branches.Each(branch => RunTakeToHand(branch, takeToHandAction)); break;
+            case LookAtTopAction lookAtTopAction: branches.Each(branch => RunLookAtTop(branch, lookAtTopAction)); break;
             case ExhaustFromHandAction exhaustFromHandAction: branches.Each(branch => RunExhaustFromHand(branch, exhaustFromHandAction)); break;
             case ExhaustedEnergyAction exhaustedEnergy:
                 // Its own play went before its exhaust: an enchantment's replays it may have changed (Glam's, spent by the play) aren't followed, where its

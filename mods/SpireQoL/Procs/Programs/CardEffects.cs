@@ -193,6 +193,14 @@ public static class CardEffects
         public ProgramValue? Looks => Items?.Parts().OfType<QueryValue>().FirstOrDefault(value => value is { Name: "Take", Arguments.Count: 2 }) is { } take
             ? take.Arguments[1] : null;
 
+        /// <summary>
+        /// A pick from your draw pile among its top cards (its filter: Take(drawPile.Cards, count).Contains, Ki Chant's: decision #703): how many it looks
+        /// at; null for any other pick.
+        /// </summary>
+        public ProgramValue? LooksAmong => FromDrawPile && PickFilter?.Parts().OfType<QueryValue>().FirstOrDefault(value => value is { Name: "Take", Arguments.Count: 2 }
+            && value.Arguments[0].Parts().Any(part => part is QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: (int)MegaCrit.Sts2.Core.Entities.Cards.PileType.Draw }, ..] })) is { } take
+            ? take.Arguments[1] : null;
+
         private static ProgramCondition Only(ProgramCondition condition, bool onItem)
         {
             if (condition.Terms.Count != 1) return onItem ? ProgramCondition.Always : condition;

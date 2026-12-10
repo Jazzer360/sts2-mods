@@ -373,6 +373,23 @@ public sealed class SimDrawPile
     }
 
     /// <summary>
+    /// CardPileCmd.Shuffle with the draw pile's own cards put back on its top after it, in their order (Ki Chant's Add of them at CardPilePosition.Top:
+    /// decision #703): the discard pile shuffled (as <see cref="Shuffled"/>: a single card its enchantment puts on top when shuffled first) beneath them. Their
+    /// own order is known only for the known top: the unordered rest's cards follow it by their profiles' keys, which stands only because the play
+    /// that does this then looks at more cards than they are (ShuffleDrawPileAction.KeepsDrawOnTop), taking every one of them, so their order among
+    /// themselves changes nothing.
+    /// </summary>
+    internal SimDrawPile ShuffledBeneath()
+    {
+        var beneath = new SimDrawPile { Discard = Discard }.Shuffled();
+        var top = new List<SimDrawCard>(Top);
+        foreach (var group in Rest.OrderBy(group => group.Card.Key, StringComparer.Ordinal))
+            for (var i = 0; i < group.Count; i++) top.Add(group.Card);
+        top.AddRange(beneath.Top);
+        return new SimDrawPile { Top = top, Rest = beneath.Rest };
+    }
+
+    /// <summary>
     /// CardPileCmd.Shuffle: every card of the draw pile (its known top too) and the discard pile, with <paramref name="added"/> put
     /// into the draw pile first (Reboot: your hand), shuffled together: order unknown, except a single card its enchantment puts on top when shuffled.
     /// </summary>

@@ -342,7 +342,7 @@ public static class BoardCounts
     /// The top cards of your draw pile the play looks at (a LookedAt take's count: Take(drawPile, Cards), Ki Chant), as many as the pile
     /// holds after the shuffle its play makes first when it's short.
     /// </summary>
-    private static int LooksAt(AbstractModel model)
+    internal static int LooksAt(AbstractModel model)
     {
         var take = Programs.CardEffects.Discards(model.GetType()).FirstOrDefault(discard => discard.Way == Programs.CardEffects.TakeWay.LookedAt);
         var count = take?.Looks is { } looks && Programs.ProgramEvaluator.Number(looks, Programs.ProgramBoard.For(model), Programs.CardPrograms.Of(model.GetType())) is { } read

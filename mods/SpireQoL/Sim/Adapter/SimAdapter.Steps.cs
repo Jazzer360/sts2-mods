@@ -2272,8 +2272,10 @@ public static partial class SimAdapter
         var actions = play.Takes.TryGetValue(command, out var taken) ? new List<SimAction>(taken) : new List<SimAction>();
         var take = CardEffects.ExhaustsOfOthers(play.Type).Concat(CardEffects.Discards(play.Type)).Concat(CardEffects.Transforms(play.Type))
             .FirstOrDefault(candidate => ReferenceEquals(candidate.Command, command));
-        // The cards it discards that aren't in your hand: the ones it looked at on top of your draw pile (Ki Chant), on the board.
-        if (take is { Way: CardEffects.TakeWay.LookedAt } && command.Command.Name == "Discard" && BoardCounts.DiscardedOutsideHand(play.Model) is > 0 and var looked)
+        // The cards it discards that aren't in your hand: the ones it looked at on top of your draw pile, on the board, where no pick among them is the look's
+        // (a pick among them, Ki Chant's, discards them as its LookAtTopAction: decision #703).
+        if (take is { Way: CardEffects.TakeWay.LookedAt } && command.Command.Name == "Discard" && !CardEffects.TakesIntoHandOf(play.Type).Any(intoHand => intoHand.LooksAmong != null)
+            && BoardCounts.DiscardedOutsideHand(play.Model) is > 0 and var looked)
             actions.Add(new CardEventAction(CardEvent.Discarded, looked) { Indirect = true });
         // Transformed outside your hand (Charge, Seance: your draw pile): a created card each, in place; none certain when you choose how many.
         if (take is { PickPile: not (null or PileType.Hand) } && command.Command.Name.StartsWith("Transform", StringComparison.Ordinal) && !take.ChoosesHowMany
@@ -2448,6 +2450,17 @@ public static partial class SimAdapter
                 if (BoardCounts.HandTakeChosenOf(play.Model, Sts2State.Hand(play.Me).Count)) actions.Add(new NotModelledAction(SimEngine.ChosenCountIntoHand));
                 return (actions, intoHand.PlayTest);
             }
+            // A pick among the top cards of your draw pile (Ki Chant, decision #703): the look, your pick and the others' discard, as the simulation's pile has them.
+            if (intoHand.LooksAmong is { } looks)
+            {
+                actions.Add(new LookAtTopAction(Number(play, looks, fallback: 0))
+                {
+                    IntoHand = Number(play, intoHand.PerPick, fallback: 1),
+                    DiscardsRest = CardEffects.Discards(play.Type).Any(discard => discard.Way == CardEffects.TakeWay.LookedAt),
+                    OnBoard = BoardCounts.LooksAt(play.Model),
+                });
+                return (actions, intoHand.PlayTest);
+            }
             if (ReferenceEquals(CardEffects.TakesIntoHandOf(play.Type)[0].Command, command)) actions.AddRange(TakesToHand(play.Model, play.Me, play.Ids));
             return (actions, intoHand.PlayTest);
         }
@@ -2542,13 +2555,30 @@ public static partial class SimAdapter
         // Its condition's test of your draw pile's count: what the action asks itself.
         foreach (var literal in found.Condition.Literals)
             if (literal.Test is CompareValue compare && (DrawPileCount(compare.Left) ? compare.Right : DrawPileCount(compare.Right) ? compare.Left : null) is { } bound)
-                return (new List<SimAction> { new ShuffleDrawPileAction(Array.Empty<SimDrawGroup>()) { WhenShorterThan = Number(play, bound, fallback: 1) } }, ProgramCondition.Always);
+                return (new List<SimAction> { new ShuffleDrawPileAction(Array.Empty<SimDrawGroup>()) { WhenShorterThan = Number(play, bound, fallback: 1), KeepsDrawOnTop = PutsDrawPileBackOnTop(command, play) } },
+                    ProgramCondition.Always);
         // The hand the play moved into your draw pile before it (Reboot), by profile (the board read's own: unknown in a play built before its piles are).
         var movesHand = play.Program.Commands.TakeWhile(other => !ReferenceEquals(other, command))
             .Any(other => other.Command is { DeclaringType: "CardPileCmd", Name: "Add" } && MovesYourWholeHand(other, play));
         if (movesHand && DrawProfilesOf(play.Ids) == null)
             return (new List<SimAction> { new NotModelledAction("your hand shuffled in by a play built before the board's piles are read") }, null);
         return (new List<SimAction> { new ShuffleDrawPileAction(movesHand ? HandProfiles(play) : new List<SimDrawGroup>()) }, null);
+    }
+
+    /// <summary>
+    /// The Add right after a shuffle when your draw pile is short puts the draw pile's own cards back on its top (Ki Chant's Add(alreadyInDraw.Where(c.Pile ==
+    /// drawPile).Reverse(), drawPile, Top): a list of the draw pile's cards), and the play then looks among the top of the pile (CardsTaken.LooksAmong), taking
+    /// every one of those cards (decision #703: ShuffleDrawPileAction.KeepsDrawOnTop).
+    /// </summary>
+    private static bool PutsDrawPileBackOnTop(CommandStep shuffle, StepPlay play)
+    {
+        var after = play.Program.Commands.SkipWhile(other => !ReferenceEquals(other, shuffle)).Skip(1).FirstOrDefault();
+        static bool IsDrawPile(ProgramValue? value) =>
+            value != null && value.Parts().Any(part => part is QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: (int)PileType.Draw }, ..] });
+        // Its pile is the draw pile (the CardPile: GetPile(Draw)), its cards a list of that pile's cards.
+        return after is { Command: { DeclaringType: "CardPileCmd", Name: "Add" } } && IsDrawPile(ValueAt(after, 1)) && OntoTop(after)
+            && ValueAt(after, 0) is { } cards && cards.Parts().Any(part => part is QueryValue { Name: "Cards" } pileCards && IsDrawPile(pileCards))
+            && CardEffects.TakesIntoHandOf(play.Type).Any(take => take.LooksAmong != null);
     }
 
     /// <summary>
