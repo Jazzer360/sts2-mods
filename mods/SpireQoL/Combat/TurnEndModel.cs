@@ -194,7 +194,8 @@ public sealed class TurnEndModel
         forecast.FullState = FullState;
         forecast._fullKey = _fullKey;
         if (ReferenceEquals(_full, this)) forecast._full = forecast;
-        forecast._teammateView = _teammateView;
+        // A pending forecast's view had no outcome to be built from: the new one builds its own.
+        if (!IsPending) forecast._teammateView = _teammateView;
         return forecast;
     }
 
@@ -218,7 +219,10 @@ public sealed class TurnEndModel
 
     private TurnEndModel? BuildFull()
     {
-        var job = Explore(ref _lastFullKey, ref _lastFullJob, _fullKey, FullState, "the turn forecast with teammates' hands");
+        // A pending forecast of a board with no hand left out (single-player, or teammates' hands counted): its own search is the full one (decision #747).
+        var job = IsPending && ReferenceEquals(State, FullState) && Job != null
+            ? Job
+            : Explore(ref _lastFullKey, ref _lastFullJob, _fullKey, FullState, "the turn forecast with teammates' hands");
         PendingFull = job;
         return Wait(job, ownBudget: true) ? FullFrom(job) : null;
     }
@@ -232,8 +236,46 @@ public sealed class TurnEndModel
         forecast.FullState = FullState;
         forecast._fullKey = _fullKey;
         forecast._full = forecast;
-        forecast._teammateView = TeammateView;
+        // A pending forecast's shown view is its own search's, once that has a result (none yet: no shown view to log beside the check's).
+        forecast._teammateView = !IsPending ? TeammateView
+            : Teammates.Count > 0 && Refreshed() is { IsPending: false } shown ? shown.TeammateView : Array.Empty<TeammateForecast>();
         return forecast;
+    }
+
+    /// <summary>
+    /// A forecast whose search has no result yet (decision #747): the board it was read from (State, FullState, Ids, Teammates) and its search (Job), no
+    /// outcome. The forecast check freezes it as your turn ends, where the board changed on its last frame, and builds the forecast once the search has
+    /// a result (Full, FullFrom, Refreshed), as a play check finishes a search that outlived its play (decision #298). Never shown: Compute never gives one.
+    /// </summary>
+    public bool IsPending { get; private set; }
+
+    /// <summary>
+    /// This frame's forecast as a pending one (IsPending) while its search has no result past the frame's wait (Compute gave null); null outside combat or
+    /// where the models aren't read yet. <paramref name="last"/> again while the board and its search are the same (no garbage on the waiting frames).
+    /// </summary>
+    internal static TurnEndModel? Pending(TurnEndModel? last) => Begin() is { Reused: null } begun ? PendingFrom(begun, last) : null;
+
+    /// <summary>
+    /// The pending forecast of <paramref name="begun"/> (decision #747): its board and its search, no outcome yet; <paramref name="last"/> where it's
+    /// already that.
+    /// </summary>
+    internal static TurnEndModel PendingFrom(ForecastStart begun, TurnEndModel? last = null)
+    {
+        if (last is { IsPending: true } same && ReferenceEquals(same.Job, begun.Job) && same.StateKey == begun.StateKey && same._fullKey == begun.FullKey
+            && ReferenceEquals(same.State, begun.State) && ReferenceEquals(same.FullState, begun.FullState)) return same;
+        return new TurnEndModel
+        {
+            State = begun.State,
+            StateKey = begun.StateKey,
+            FullState = begun.FullState,
+            _fullKey = begun.FullKey,
+            Ids = begun.Ids,
+            Teammates = begun.Teammates,
+            _myHp = begun.MyHp,
+            Job = begun.Job,
+            IsPending = true,
+            _teammateView = Array.Empty<TeammateForecast>(),
+        };
     }
 
     /// <summary>

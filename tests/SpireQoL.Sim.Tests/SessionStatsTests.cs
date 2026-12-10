@@ -191,7 +191,7 @@ public class SessionStatsTests
             (SkipReason.NotModelled.With("a Sly card you discard plays itself, and its play isn't built").Under("state after the play"), SkipGroup.Gap, "Not modelled, or stopped at a cap"),
             (SkipReason.RandomAutoPlays.Under("budget"), SkipGroup.Gap, "Auto-plays inside a play ("),
             (SkipReason.ShownNotFinished, SkipGroup.Gap, "The shown-tabs check (tabs in hand against the play's start)"),
-            (SkipReason.ForecastOnItsWay, SkipGroup.Gap, "The forecast audit skips"),
+            (SkipReason.ForecastNoResult, SkipGroup.Gap, "The forecast audit skips"),
         };
         foreach (var (reason, group, item) in expected)
         {

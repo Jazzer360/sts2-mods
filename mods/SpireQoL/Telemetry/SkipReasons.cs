@@ -106,7 +106,6 @@ public sealed partial class SkipReason
     public static readonly SkipReason ProjectionLandedUnknown = Gap("projection as it lands", IntentItem);
     public static readonly SkipReason ProjectionLandedIntentChanged = NothingToCheck("projection as it lands: its intent changed during your turn",
         "the board changed it on your turn (your plays), which a projection leaves out: the forecast shows what lands then");
-    public static readonly SkipReason ProjectionLandedNoWindow = Gap("projection as it lands: your turn's forecast was still on its way as it ended", ForecastTimingItem);
     public static readonly SkipReason ProjectionLandedYouDied = NothingToCheck("projection as it lands: you died first", "the enemy turn stopped at your death");
     public static readonly SkipReason ProjectionLandedExtraTurn = Gap("projection as it lands: an extra turn (no enemy turn to compare)", ExtraTurnItem);
     public static readonly SkipReason ProjectionLandedCardPlayed = Gap("projection as it lands: a card was played as your turn ended", IntentItem);
@@ -166,9 +165,8 @@ public sealed partial class SkipReason
     public static readonly SkipReason NoDeathChances = Gap("no death chances for this play (its simulations didn't finish)", UnfinishedItem);
     public static readonly SkipReason NoDrawnChances = Gap("no chances worked out for what it draws (its simulation didn't finish, or a pick of yours decides it)", UnfinishedItem);
 
-    // The forecast's own timing.
+    // The forecast's own timing: its search, frozen pending as your turn ended (decision #747), with no result once the enemy turn was over.
     public static readonly SkipReason ForecastNoResult = Gap("the forecast had no result by the enemy turn", ForecastTimingItem);
-    public static readonly SkipReason ForecastOnItsWay = Gap("the forecast was still on its way as the turn ended", ForecastTimingItem);
 
     // Capture failures (each an exception reported on its own).
     public static readonly SkipReason BoardAfterNotCaptured = Gap("the board after the play wasn't captured", CaptureItem);

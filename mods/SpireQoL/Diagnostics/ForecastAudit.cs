@@ -182,7 +182,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// <summary>Checks the frozen turn, or counts it as not checked when its forecast never had a result.</summary>
     private void CheckFrozen(CombatHistory history, Player me, bool youDied = false)
     {
-        // Its bonuses of your next turn's start (decision #483), held once that turn's play starts; none after your death.
+        // Its bonuses of your next turn's start (decision #483), held once that turn's play starts; none after your death. A search still on its way after the
+        // whole enemy turn (frozen pending: decision #747) gets the audit's own wait (SimWait), as the projection's does, then counts as having no result.
+        if (_frozen == null && _frozenPending is { } pending && pending.Job.Latest == null) SimWait.Ready(pending.Job, ownBudget: true);
         var frozen = Frozen();
         if (youDied) StopWatchingBonuses();
         else BonusesDue(frozen);
@@ -408,7 +410,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (held is not { Count: > 0 }) return;
         if (!frozen || Sts2State.Combat is not { } combat)
         {
-            foreach (var landing in held) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedNoWindow, landing.Name);
+            foreach (var landing in held) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ModelsNotRead.Under("projection as it lands"), landing.Name);
             return;
         }
         if (_aliveAtLanding.Any(creature => !creature.IsAlive))
@@ -912,14 +914,16 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (me.PlayerCombatState is { Phase: PlayerTurnPhase.Play }) ReadLandings();
             // Your next turn's start is over once its play phase starts (CombatManager.RunAutoPrePlayPhase, after AfterSideTurnStart): its bonuses paid.
             if (_bonusDue != null && me.PlayerCombatState is { Phase: PlayerTurnPhase.Play }) CheckBonuses();
-            _last = TurnEndModel.Compute();
+            // The board changed on this frame and its forecast has no result yet (decision #104): its search, pending, frozen as your turn ends and
+            // checked once it has one (decision #747), as a play check finishes a search that outlived its play.
+            _last = TurnEndModel.Compute() ?? TurnEndModel.Pending(_last);
             _lastHistoryCount = history.Entries.Count();
             _lastTurn = Sts2State.TurnNumber;
         }
         else if (_wasPlayerTurn && _last == null)
         {
-            // The board changed on your turn's last frame and its forecast had no result yet (decision #104): nothing to hold.
-            Skip(SkipReason.ForecastOnItsWay, _lastTurn);
+            // No board read on your turn's last frame (the models still being read as the mod loaded): nothing to hold.
+            Skip(SkipReason.ModelsNotRead, _lastTurn);
             LandingsAtTurnEnd(me, frozen: false);
         }
         else if (_wasPlayerTurn && _last != null)
