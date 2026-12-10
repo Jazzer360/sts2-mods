@@ -2520,7 +2520,7 @@ public static partial class SimEngine
             {
                 branch.AutoPlaysUnknown = true;
                 branch.Unmodelled ??= $"{card.Name} auto-played at end of turn: its play isn't simulated";
-                if (yours) branch.AutoPicks = [..branch.AutoPicks, new SimPick(card.Key, Target: Who.None)];
+                Picked(branch, player, new SimPick(card.Key, Target: Who.None));
                 result.Add(branch);
                 continue;
             }
@@ -2538,13 +2538,23 @@ public static partial class SimEngine
                 var play = plays[j];
                 var copy = branch.Branch(last: j == plays.Count - 1);
                 copy.Weight = targetWeight;
-                if (yours) copy.AutoPicks = [..copy.AutoPicks, new SimPick(card.Key, play.TargetId)];
+                Picked(copy, player, new SimPick(card.Key, play.TargetId));
                 var sub = new BranchSet(copy, nested: true);
                 ApplyPlay(sub, play);
                 result.AddRange(sub.States);
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// An end-of-turn pick from <paramref name="player"/>'s hand recorded on its branch: yours in SimState.AutoPicks (decision #86), a teammate's in
+    /// TeammateAutoPicks (decision #748), so the forecast check and the projection can keep the branches that picked what the game did.
+    /// </summary>
+    private static void Picked(SimState branch, int player, SimPick pick)
+    {
+        if (player == Who.You) branch.AutoPicks = [..branch.AutoPicks, pick];
+        else branch.TeammateAutoPicks = [..branch.TeammateAutoPicks, new SimTeammatePick(player, pick)];
     }
 
     /// <summary>

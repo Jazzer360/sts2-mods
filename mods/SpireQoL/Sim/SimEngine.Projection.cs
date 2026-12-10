@@ -62,23 +62,43 @@ public sealed record ProjectedHits(IReadOnlyList<int>? Lands, IReadOnlyList<int>
 
 /// <summary>
 /// The auto-plays of yours that happened as your turn ended (decision #588), as the forecast check holds them (decision #86): how many cards were
-/// auto-played, and each pick from your hand among them (Stampede's, Simpleton's: SimState.AutoPicks), in order.
+/// auto-played, and each pick from your hand among them (Stampede's, Simpleton's: SimState.AutoPicks), in order. With <paramref name="TeammatePicks"/>,
+/// your teammates' picks from their hands too (decision #748: SimState.TeammateAutoPicks), each teammate's in order; null: theirs aren't held.
 /// </summary>
-public sealed record AutoPlaysHeld(int Played, IReadOnlyList<SimPick> Picks)
+public sealed record AutoPlaysHeld(int Played, IReadOnlyList<SimPick> Picks, IReadOnlyList<SimTeammatePick>? TeammatePicks = null)
 {
     /// <summary>
-    /// A branch made these plays: as many, the same picks. One whose picks went unknown part-way (a pick changed your hand: AutoPlaysUnknown) made them
+    /// A branch made these plays: as many, the same picks. One whose picks went unknown part-way (a pick changed a hand: AutoPlaysUnknown) made them
     /// as far as it followed them.
     /// </summary>
     public bool Holds(SimState state) => state.AutoPlaysUnknown
-        ? state.AutoPlayed <= Played && Picks.Count >= state.AutoPicks.Count && Picks.Take(state.AutoPicks.Count).SequenceEqual(state.AutoPicks)
-        : state.AutoPlayed == Played && Picks.SequenceEqual(state.AutoPicks);
+        ? state.AutoPlayed <= Played && Picks.Count >= state.AutoPicks.Count && Picks.Take(state.AutoPicks.Count).SequenceEqual(state.AutoPicks) && TeammatesHeld(state, asFarAsFollowed: true)
+        : state.AutoPlayed == Played && Picks.SequenceEqual(state.AutoPicks) && TeammatesHeld(state, asFarAsFollowed: false);
 
     /// <summary>
     /// A branch that made every one of these plays, the same picks in order. What it lost track of after them (AutoPlaysUnknown set by a card made into
     /// your hand on the enemy's turn, or by the last pick's own cards) is no auto-play that happened: decision #589.
     /// </summary>
-    public bool FollowedEvery(SimState state) => state.AutoPlayed == Played && Picks.SequenceEqual(state.AutoPicks);
+    public bool FollowedEvery(SimState state) => state.AutoPlayed == Played && Picks.SequenceEqual(state.AutoPicks) && TeammatesHeld(state, asFarAsFollowed: false);
+
+    /// <summary>A branch whose teammates made these picks, yours not asked (the forecast check's hold of theirs: decision #748).</summary>
+    public bool TeammatesHold(SimState state) => TeammatesHeld(state, asFarAsFollowed: state.AutoPlaysUnknown);
+
+    /// <summary>
+    /// Each teammate's picks in the branch are theirs here, in order (decision #748: the game runs each player's turn end in turn, so only each one's own
+    /// order is compared); as far as the branch followed them, where its picks went unknown part-way.
+    /// </summary>
+    private bool TeammatesHeld(SimState state, bool asFarAsFollowed)
+    {
+        if (TeammatePicks == null) return true;
+        foreach (var player in TeammatePicks.Select(pick => pick.Player).Concat(state.TeammateAutoPicks.Select(pick => pick.Player)).Distinct())
+        {
+            var held = TeammatePicks.Where(pick => pick.Player == player).ToList();
+            var made = state.TeammateAutoPicks.Where(pick => pick.Player == player).ToList();
+            if (asFarAsFollowed ? held.Count < made.Count || !held.Take(made.Count).SequenceEqual(made) : !held.SequenceEqual(made)) return false;
+        }
+        return true;
+    }
 
     /// <summary>
     /// A branch that made these plays only as far as it followed them: your hand changed in a way it doesn't follow before the last of them (a pick that

@@ -1525,6 +1525,9 @@ public sealed record SimListedCards(IReadOnlyList<int> HandCards, IReadOnlyList<
 /// </summary>
 public sealed record SimPick(HandCardKey Card, [property: JsonConverter(typeof(CreatureIdJson))] int Target);
 
+/// <summary>A teammate's auto-play from their hand in one branch (decision #748): whose it is (Who.Teammate) and the pick, as yours are (SimPick).</summary>
+public sealed record SimTeammatePick(int Player, SimPick Pick);
+
 /// <summary>
 /// A pick its player makes inside a play (decision #437: which card of their hand or a pile it takes, where what follows depends on it): the point it
 /// was made at (the branch's key just before it, so picks made from different states are different picks), the option this branch took, and how many
@@ -1809,6 +1812,12 @@ public sealed class SimState
     /// (shared between clones).
     /// </summary>
     public List<SimPick> AutoPicks = new();
+    /// <summary>
+    /// Your teammates' auto-plays from their hands in this branch (their Stampede's, Simpleton's), in order (decision #748): the forecast check and the
+    /// projection keep the branches whose picks are the ones the game made, as with yours. Only a hand read for it makes one (teammates' hands are
+    /// left out of what's shown unless counted: decision #25). Never changed in place (shared between clones).
+    /// </summary>
+    public List<SimTeammatePick> TeammateAutoPicks = new();
     /// <summary>
     /// The picks made in this branch so far, in the order they were made (SimChoice, decision #437): empty where none was (a chance over the branches is
     /// then a roll's). Part of the key, so branches of different options never merge. Never changed in place (shared between clones).
@@ -2892,6 +2901,7 @@ public sealed class SimState
         MoveStoppedAt?.Hash(ref key); // stopped inside a move: where it goes on
         if (UnmodelledAtTheirTurnEnd != null || TheirTurnEndKeptApart) { key.Add(UnmodelledAtTheirTurnEnd == null ? -3 : UnmodelledAtTheirTurnEnd.GetHashCode()); key.Add(TheirTurnEndKeptApart ? 1 : 0); }
         foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // branches that picked different cards stay apart (the check tells them apart)
+        foreach (var (player, pick) in TeammateAutoPicks) { key.Add(player); key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); } // a teammate's too (decision #748)
         HashChoices(ref key, withChoices);
         HashPowersAsTurnStarted(ref key);
         if (PlayPicked is { } picked) key.Add(-7_000_000 - picked);
@@ -2956,6 +2966,7 @@ public sealed class SimState
         {
             key.Add(-97); key.Add(AutoPlaysUnknown ? 1 : 0); key.Add(AutoPlayed);
             foreach (var pick in AutoPicks) { key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); }
+            foreach (var (player, pick) in TeammateAutoPicks) { key.Add(player); key.Add(pick.Card.GetHashCode()); key.Add(pick.Target); }
         }
         foreach (var enemy in Enemies) enemy.ForecastHash(ref key);
         You.ForecastHash(ref key);

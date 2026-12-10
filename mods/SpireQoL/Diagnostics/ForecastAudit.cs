@@ -121,6 +121,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private int _heldScanAt;
     private bool _turnEndOver;
     private readonly List<CardPlayStartedEntry> _turnEndAutoPlays = new();
+    /// <summary>Your teammates' auto-plays before it (decision #748), with each one's place among your teammates.</summary>
+    private readonly List<(int Teammate, CardPlayStartedEntry Started)> _turnEndTeammateAutoPlays = new();
 
     /// <summary>The projection was held to the turn's end's auto-plays (started again, or left as it was: none came, or one it can't hold).</summary>
     private bool _heldDecided;
@@ -134,6 +136,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         _heldScanAt = _frozenAt;
         _turnEndOver = _heldDecided = false;
         _turnEndAutoPlays.Clear();
+        _turnEndTeammateAutoPlays.Clear();
         _projectionUnheld = null;
     }
 
@@ -155,15 +158,23 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (!_turnEndOver && SideOf(entry) == CombatSide.Enemy) _turnEndOver = true;
             if (entry is not CardPlayStartedEntry started) continue;
             if (_turnEndOver) _projectionUnheld ??= SkipReason.ProjectionCardPlayedAfter;
-            else if (!started.CardPlay.IsAutoPlay || started.CardPlay.Card.Owner != me) _projectionUnheld ??= SkipReason.ProjectionTeammatePlayed;
+            else if (!started.CardPlay.IsAutoPlay) _projectionUnheld ??= SkipReason.ProjectionTeammatePlayed;
+            else if (started.CardPlay.Card.Owner != me)
+            {
+                // A teammate's auto-play (their Stampede's or Simpleton's pick: decision #748), held as yours are where it's one of your teammates'.
+                var teammate = started.CardPlay.Card.Owner is { } owner && Sts2State.Combat is { } combat ? SimAdapter.TeammateIndex(owner.Creature, me, combat) : -1;
+                if (teammate < 0) _projectionUnheld ??= SkipReason.ProjectionTeammatePlayed;
+                else if (started.CardPlay.IsFirstInSeries) _turnEndTeammateAutoPlays.Add((teammate, started));
+            }
             else if (started.CardPlay.IsFirstInSeries) _turnEndAutoPlays.Add(started);
         }
         if (_heldDecided || !_turnEndOver && !final) return;
         _heldDecided = true;
-        if (_projectionUnheld != null || _turnEndAutoPlays.Count == 0) return;
+        if (_projectionUnheld != null || _turnEndAutoPlays.Count == 0 && _turnEndTeammateAutoPlays.Count == 0) return;
         _projectedJob.Pinned = false;
         _projectedJob.Cancel();
-        _projectedJob = SimAdapter.StartProjection(input, "the forecast audit's projection, held to your turn's end's auto-plays", AutoPlaysHeldBy(input.State, _turnEndAutoPlays, input.Ids));
+        _projectedJob = SimAdapter.StartProjection(input, "the forecast audit's projection, held to your turn's end's auto-plays",
+            AutoPlaysHeldBy(input.State, _turnEndAutoPlays, input.Ids, _turnEndTeammateAutoPlays.Count > 0 ? _turnEndTeammateAutoPlays : null));
         _projectedJob.Pinned = true;
     }
 
@@ -171,12 +182,45 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// Your auto-plays as the turn ended (each the first of its series), as the forecast's branches record them (decision #86): how many, and each pick
     /// from the hand the forecast started from (by its identity there: SimAdapter.HandId), at the creature it was aimed at.
     /// </summary>
-    private static AutoPlaysHeld AutoPlaysHeldBy(SimState start, IReadOnlyList<CardPlayStartedEntry> autoPlays, IReadOnlyDictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> ids)
+    private static AutoPlaysHeld AutoPlaysHeldBy(SimState start, IReadOnlyList<CardPlayStartedEntry> autoPlays, IReadOnlyDictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> ids,
+        IReadOnlyList<(int Teammate, CardPlayStartedEntry Started)>? teammateAutoPlays = null)
     {
-        var hand = start.You.AutoHand?.ToDictionary(handCard => handCard.Id, handCard => handCard.Key);
-        var picks = hand == null ? new List<SimPick>() : autoPlays.Where(started => hand.ContainsKey(SimAdapter.HandId(started.CardPlay.Card)))
-            .Select(started => new SimPick(hand[SimAdapter.HandId(started.CardPlay.Card)], started.CardPlay.Target is { } creature && ids.TryGetValue(creature, out var id) ? id : Who.None)).ToList();
-        return new AutoPlaysHeld(autoPlays.Count, picks);
+        var picks = PicksFrom(start.You.AutoHand, autoPlays, ids);
+        // A teammate's (decision #748): each from their hand as the forecast started from it (theirs is read into the check's state: decision #25).
+        List<SimTeammatePick>? teammatePicks = null;
+        if (teammateAutoPlays is { Count: > 0 })
+        {
+            teammatePicks = new List<SimTeammatePick>();
+            foreach (var group in teammateAutoPlays.GroupBy(autoPlay => autoPlay.Teammate))
+                if (group.Key < start.Teammates.Count)
+                    teammatePicks.AddRange(PicksFrom(start.Teammates[group.Key].AutoHand, group.Select(autoPlay => autoPlay.Started).ToList(), ids)
+                        .Select(pick => new SimTeammatePick(Who.Teammate(group.Key), pick)));
+        }
+        return new AutoPlaysHeld(autoPlays.Count, picks, teammatePicks);
+    }
+
+    /// <summary>The auto-plays that were picks from <paramref name="hand"/> (by each card's identity there: SimAdapter.HandId), each at the creature it was aimed at.</summary>
+    private static List<SimPick> PicksFrom(List<SimHandCard>? hand, IReadOnlyList<CardPlayStartedEntry> autoPlays, IReadOnlyDictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> ids)
+    {
+        var keys = hand?.ToDictionary(handCard => handCard.Id, handCard => handCard.Key);
+        return keys == null ? new List<SimPick>() : autoPlays.Where(started => keys.ContainsKey(SimAdapter.HandId(started.CardPlay.Card)))
+            .Select(started => new SimPick(keys[SimAdapter.HandId(started.CardPlay.Card)], started.CardPlay.Target is { } creature && ids.TryGetValue(creature, out var id) ? id : Who.None)).ToList();
+    }
+
+    /// <summary>
+    /// The teammates' auto-plays among <paramref name="entries"/> (each the first of its series), with each one's place among your teammates (SimAdapter's
+    /// order, SimState.Teammates'): -1 for a card of no teammate's.
+    /// </summary>
+    private static List<(int Teammate, CardPlayStartedEntry Started)> TeammateAutoPlaysOf(IEnumerable<CombatHistoryEntry> entries, Player me, IReadOnlyList<Player> teammates) =>
+        entries.OfType<CardPlayStartedEntry>()
+            .Where(started => started.CardPlay.IsAutoPlay && started.CardPlay.IsFirstInSeries && started.CardPlay.Card.Owner is { } owner && owner != me)
+            .Select(started => (IndexOf(teammates, started.CardPlay.Card.Owner!), started)).ToList();
+
+    private static int IndexOf(IReadOnlyList<Player> players, Player player)
+    {
+        for (var i = 0; i < players.Count; i++)
+            if (ReferenceEquals(players[i], player)) return i;
+        return -1;
     }
 
     /// <summary>Checks the frozen turn, or counts it as not checked when its forecast never had a result.</summary>
@@ -1015,10 +1059,11 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// Each simulated teammate's HP lost this round against the forecast's range (worst branch to best),
     /// on every game: a teammate is simulated through its own code path (not the one their game checks for
     /// themselves), and Teammate Incoming Damage shows it. Skipped when a teammate auto-played a card at end
-    /// of turn (Stampede: a random card). What's shown leaves their hand out (decision #25); when that range
+    /// of turn (Stampede: a random card) that the forecast couldn't be held to (<paramref name="autoPlaysHeld"/>
+    /// false: decision #748). What's shown leaves their hand out (decision #25); when that range
     /// differs, the line says so, and an HP loss only the cards in their hand explain is logged, not reported.
     /// </summary>
-    private string TeammateIssues(TurnEndModel forecast, List<DamageReceivedEntry> damage, List<CombatHistoryEntry> endOfTurn, List<string> issues)
+    private string TeammateIssues(TurnEndModel forecast, List<DamageReceivedEntry> damage, List<CombatHistoryEntry> endOfTurn, List<string> issues, bool autoPlaysHeld)
     {
         var outcome = forecast.Outcome;
         var line = "";
@@ -1033,7 +1078,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             var shown = teammateIndex < forecast.TeammateView.Count ? forecast.TeammateView[teammateIndex] : null;
             if (shown != null && (shown.TakenMin != min || shown.TakenMax != max))
                 line += $" (shown without their hand: {(shown.TakenMin == shown.TakenMax ? $"{shown.TakenMax}" : $"{shown.TakenMin}-{shown.TakenMax}")})";
-            if (endOfTurn.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && cardPlayStartedEntry.CardPlay.Card.Owner == mate))
+            if (!autoPlaysHeld && endOfTurn.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && cardPlayStartedEntry.CardPlay.Card.Owner == mate))
             {
                 line += " (auto-played a card: not checked)";
                 Skip(SkipReason.TeammateAutoPlayed);
@@ -1175,6 +1220,21 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 forecast = narrowed;
             }
         }
+        // A teammate's auto-plays as the turn ended (their Stampede's or Simpleton's picks from their hand, which the check's forecast reads: decision #25)
+        // are held as yours are (decision #748): only the branches whose teammates picked the same cards at the same targets are checked. Where none did,
+        // or a card was of no teammate the forecast knows, their HP isn't checked (TeammateIssues), as before.
+        var teammatesHeld = false;
+        var teammateAutoPlays = TeammateAutoPlaysOf(endOfTurn, me, forecast.Teammates);
+        if (teammateAutoPlays.Count > 0 && teammateAutoPlays.All(autoPlay => autoPlay.Teammate >= 0))
+        {
+            var heldMates = AutoPlaysHeldBy(forecast.State, Array.Empty<CardPlayStartedEntry>(), forecast.Ids, teammateAutoPlays);
+            if (forecast.Narrowed(heldMates.TeammatesHold) is { } teammatesNarrowed)
+            {
+                forecast = teammatesNarrowed;
+                teammatesHeld = true;
+            }
+            else ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: a teammate auto-played {string.Join(", ", teammateAutoPlays.Select(autoPlay => autoPlay.Started.CardPlay.Card.GetType().Name))} at end of turn, which no branch did");
+        }
 
         // A branch the forecast didn't model (decision #92, rule 2) is unknown both ways: what happened may be that branch, so
         // nothing can be called wrong. The gap is counted above; the check is skipped and counted too (rule 1).
@@ -1230,7 +1290,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             : forecast.Outcome.Branches.Select(branch => branch.EndOfTurnBlock.Sum(source => source.Amount)).Distinct().Order().ToList();
         if (!blockGains.Contains(actualBlockGain)) issues.Add($"end-of-turn block: forecast {string.Join(" or ", blockGains)}, actual {actualBlockGain}");
         // Teammates (multiplayer, decision #24): each one's HP lost against their range over the branches.
-        var teamLine = TeammateIssues(forecast, damage, endOfTurn, issues);
+        var teamLine = TeammateIssues(forecast, damage, endOfTurn, issues, teammatesHeld);
         var enemyIssues = EnemyIssues(forecast, window, endOfTurn, me, out var outcomeLine, out var actuals);
         issues.AddRange(enemyIssues.Select(enemyIssue => enemyIssue.Issue));
         issues.AddRange(IntentIssues(window));

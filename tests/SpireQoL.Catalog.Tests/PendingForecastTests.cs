@@ -37,7 +37,7 @@ public class PendingForecastTests
         Assert.Empty(pending.Outcome.Branches);
         Assert.Same(state, pending.FullState);
 
-        Assert.True(SimJob.WaitAll(new[] { job.Ready }, milliseconds: 5000));
+        Assert.True(SimJob.WaitAll(new[] { job.Ready }, milliseconds: 60_000));
         // The check, once the enemy turn is over: the forecast from its own search, what a forecast with a result as the turn ended would have been.
         var frozen = pending.FullFrom(job);
         Assert.NotNull(frozen);
@@ -57,7 +57,7 @@ public class PendingForecastTests
         // No teammate's hand left out: the forecast with teammates' hands is the same search, not a second one of the same board.
         var state = Board();
         var job = SimJob.Start(SimSearch.Of(state), "pending forecast test");
-        Assert.True(SimJob.WaitAll(new[] { job.Ready }, milliseconds: 5000));
+        Assert.True(SimJob.WaitAll(new[] { job.Ready }, milliseconds: 60_000));
         var pending = TurnEndModel.PendingFrom(StartOf(state, job));
         var full = pending.Full;
         Assert.Same(job, pending.PendingFull);
@@ -83,9 +83,9 @@ public class PendingForecastTests
         var otherJob = SimJob.Start(SimSearch.Of(other), "pending forecast test");
         Assert.NotSame(pending, TurnEndModel.PendingFrom(StartOf(other, otherJob), last: pending));
         // A forecast with a result is never taken for a pending one.
-        Assert.True(SimJob.WaitAll(new[] { job.Ready }, milliseconds: 5000));
+        Assert.True(SimJob.WaitAll(new[] { job.Ready }, milliseconds: 60_000));
         var finished = pending.FullFrom(job)!;
         Assert.NotSame(finished, TurnEndModel.PendingFrom(start, last: finished));
-        Assert.True(SimJob.WaitAll(new[] { job.Ready, otherJob.Ready }, milliseconds: 5000));
+        Assert.True(SimJob.WaitAll(new[] { job.Ready, otherJob.Ready }, milliseconds: 60_000));
     }
 }

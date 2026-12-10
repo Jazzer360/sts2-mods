@@ -91,8 +91,8 @@ public sealed partial class SkipReason
     // The intent check (outside the turns: never a turn's colour).
     public static readonly SkipReason ProjectionStillOnItsWay = Gap("projection: its search was still on its way as your next turn started", IntentItem);
     public static readonly SkipReason ProjectionFailed = Gap("projection: its search failed", IntentItem);
-    // Your auto-plays as the turn ended are the projection's own, held to the ones that happened (decision #588); what's left is a card played once
-    // the enemy turn began, and a teammate's card as the turn ended (their auto-plays the forecast check doesn't hold either: TeammateAutoPlayed).
+    // Your auto-plays as the turn ended are the projection's own, held to the ones that happened (decision #588), and a teammate's too (decision #748);
+    // what's left is a card played once the enemy turn began, and a teammate's card as the turn ended played other than by an auto-play.
     public static readonly SkipReason ProjectionCardPlayedAfter = Gap("projection: a card was played once the enemy turn began", IntentItem);
     public static readonly SkipReason ProjectionTeammatePlayed = Gap("projection: a teammate's card was played as the turn ended", MultiplayerItem);
     public static readonly SkipReason ProjectionEnemyDied = Gap("projection: an enemy died, which a projection doesn't work out", IntentItem);
@@ -147,6 +147,7 @@ public sealed partial class SkipReason
     // Multiplayer.
     public static readonly SkipReason TeammateHandChangesIt = Gap("a teammate's hand changes it; Count teammates' hands is off", MultiplayerItem);
     public static readonly SkipReason TeammatePickUnread = Gap("a teammate's end-of-turn pick from a hand not read", MultiplayerItem);
+    // Held to their picks since decision #748: left where no branch made them, or the card was of no teammate the forecast knows.
     public static readonly SkipReason TeammateAutoPlayed = Gap("a teammate auto-played a card at end of turn", MultiplayerItem);
 
     // Your picks read back (decision #438).
