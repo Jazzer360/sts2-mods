@@ -3,7 +3,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Powers;
 using SpireQoL.Cards;
 using SpireQoL.Procs;
 using SpireQoL.Sim;
@@ -427,11 +426,6 @@ public sealed class CardPredictions
         }
         var list = tabs.Values.ToList();
         if (lethal) list.Add(new TabSpec("lethal", GameIcons.Skull(), Aimed: lethalAimed, NumberText: lethalChance));
-        // No Draw (Battle Trance) stops the draws this card would make, in every outcome of its simulation at some aim (its log: the engine's
-        // ShouldDraw, decision #171): plain, with its icon (its art already shows the crossed card).
-        if (prepared.F.OutcomeByAim is { Count: > 0 } byAim && byAim.Values.Any(outcome => outcome.PlayFiredEvery.Has(nameof(NoDrawPower)))
-            && _me.Creature.GetPower<NoDrawPower>() is { } noDraw)
-            list.Add(new TabSpec("proc:" + nameof(NoDrawPower), GameIcons.Power(noDraw)));
         // Cards of yours this play brings back to your hand by their own hooks (decision #549: Make It So, Right Hand Hand, Whistling Arrows, read from their
         // code), from its simulation's log: plain, one per card class, where every outcome at some aim brings one back (the aim marker where not every aim
         // does), the returning card as the icon.

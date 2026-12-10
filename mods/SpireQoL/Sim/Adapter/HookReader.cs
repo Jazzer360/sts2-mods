@@ -1289,8 +1289,20 @@ public static class HookReader
             || programs.Any(program => program.Hook == HookName.AfterModifyingDamageAmount)
             // A play that changes the state its damage term reads (Slow's count of the cards played) acts on that play.
             || ChangesItsTermOnAPlay(programs)
+            // A draw it stops, flashing as it says no (decision #710: No Draw's ShouldDraw), acts on the play whose draw it is.
+            || StopsADrawFlashing(programs)
             ? TabKind.Trigger : null;
     }
+
+    /// <summary>
+    /// Its ShouldDraw can say no (a way returning 0) and flashes in it (NoDrawPower.ShouldDraw's Flash before its false): the engine logs it as it stops a
+    /// draw (SimEngine.DrawPrevented). One that flashes only as the game tells it it stopped one (Fiddle's AfterPreventingDraw) has no tab (decision #710:
+    /// the owner's call to make).
+    /// </summary>
+    private static bool StopsADrawFlashing(IReadOnlyList<HookProgram> programs) =>
+        programs.FirstOrDefault(program => program.Hook == HookName.ShouldDraw) is { Returns: HookWays { Ways: var ways } } shouldDraw
+        && ways.Any(way => way.Value is HookConstant { Value: 0m })
+        && new ModelSpec("", ModelKind.Power, new[] { shouldDraw }).Steps().Any(step => step is FlashStep);
 
     /// <summary>A play hook stores to state a damage term of its own reads (Slow's SlowAmount, which its ModifyDamageMultiplicative reads).</summary>
     private static bool ChangesItsTermOnAPlay(IReadOnlyList<HookProgram> programs)

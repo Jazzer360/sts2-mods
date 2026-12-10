@@ -20,6 +20,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Your hand goes to your discard pile at the end of your turn in the prediction, before Dark Embrace's and Joss Paper's draws there, as in the game: those draws find the room it leaves, and one that shuffles your discard pile back in shows `?` (it holds your hand's cards), where it drew from a pile missing them. Runic Pyramid, Well-Laid Plans and Retain Hand keep your hand; the cards with Retain (and a card Snap gives Retain) may stay, and a draw that depends on how many did shows `?`.
 - Equilibrium, Expertise, Salvo, Ki Rest, Convergence, Well-Laid Plans and Stable Serum give their Retain Hand or Well-Laid Plans in their prediction, which keeps your hand as your turn ends.
 - The cards you draw or get during your turn stay in your hand at its end in the prediction only if they have Retain, as in the game: a draw at the end of your turn (Dark Embrace's, Centennial Puzzle's) with a hand near ten no longer shows `?` for cards that go to your discard pile.
+- No Draw's tag (Battle Trance) comes from its prediction like every other proc tag: it shows the aim marker where only some targets would draw, and the play check holds the play to it.
 - Phantom Blades' Retain on your Shivs, and the Retain an upgrade gives Dredge, Scrawl and the other cards whose upgrade adds it, count as cards that may stay in your hand at the end of your turn in the prediction: a draw there that the room they leave decides shows `?` where it counted them gone.
 
 ### Spire QoL 2.2.0
