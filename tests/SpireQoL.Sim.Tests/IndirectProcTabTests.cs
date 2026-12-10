@@ -52,4 +52,44 @@ public class IndirectProcTabTests
         Assert.Equal(3, tabs.Tabs["proc:SpeedsterPower"].Number);
         Assert.Empty(tabs.AuditOnly);
     }
+
+    /// <summary>The step of each report's card before the Sadness it makes (Sorrowful Strike's attack, Rummage's draws, Vitriol's Weak).</summary>
+    private static SimAction FirstStepOf(string card) => card switch
+    {
+        "SorrowfulStrike" => Attack(baseDamage: 13),
+        "Rummage" => new CardEventAction(CardEvent.Drawn, Count: 3) { Indirect = true },
+        _ => new ApplyPowerAction(PowerId.Weak, Amount: 2) { Debuff = true },
+    };
+
+    [Theory]
+    [InlineData("SorrowfulStrike", SimCardType.Attack, 1)]
+    [InlineData("Rummage", SimCardType.Skill, 1)]
+    [InlineData("Vitriol", SimCardType.Skill, 2)]
+    public void ACardsOwnSadnessSetsOffAllIsWellForThePlayCheckWithTheSettingOff(string card, SimCardType type, int sadness)
+    {
+        // 2.0.1's #422 (Sorrowful Strike), #580 (Rummage) and #581 (Vitriol), each play as the card-plays snapshot builds it: All Is Well's 4 block
+        // on each Sadness the card makes into your hand (AllIsWellPower.AfterCardGeneratedForCombat, Unpowered) is a made card's, indirect. With
+        // the setting off its tab is the play check's alone, its range the game's block, so the check holds the play to it; with it on, shown.
+        foreach (var indirect in new[] { false, true })
+        {
+            var state = new SimState();
+            state.Enemies.Add(Enemy(id: 0, hp: 300));
+            state.You.Powers = state.You.Powers.With(PowerId.AllIsWell, amount: 4);
+            var made = new CardEventAction(CardEvent.Generated, sadness) { Card = new SimCard(CardId.Sadness.Name, SimCardType.Status), JoinsHand = true, Indirect = true };
+            var play = Play(Card(card, type), target: card == "Rummage" ? Who.None : 0, plays: 1, FirstStepOf(card), made);
+            var outcomes = new[] { SimEngine.Run(state, play) };
+            var tabs = new CardTabs { Indirect = indirect, Chances = true, ProcNumbers = true };
+            tabs.Add(new List<TabSource> { new(PowerId.AllIsWell.Name, PowerId.AllIsWell.Name, Owner: null, OutcomePass: 2) }, state, SimEngine.Run(state), outcomes);
+            if (indirect)
+            {
+                Assert.Equal(4 * sadness, tabs.Tabs["proc:AllIsWellPower"].Number);
+                Assert.Empty(tabs.AuditOnly);
+                continue;
+            }
+            Assert.Empty(tabs.Tabs);
+            var allIsWell = tabs.AuditOnly["proc:AllIsWellPower"];
+            Assert.Equal(TabKind.Block, allIsWell.Counted);
+            Assert.Equal((4 * sadness, 4 * sadness), (allIsWell.AuditMin, allIsWell.AuditMax));
+        }
+    }
 }
