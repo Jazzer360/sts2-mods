@@ -26,7 +26,8 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.TurnEndCards),    // Burn, Decay, Bad Luck, Regret...
         nameof(SimPlayer.ExhaustingInHand), // Drum of Battle: which of their cards a play could exhaust
         nameof(SimPlayer.Cards),           // the cards in their piles that listen for hooks (their hand's among them: a Regret)
-        // End-of-turn auto-plays picked from the hand (Stampede and Simpleton, kept as their powers, which WithoutTeammateHands clears: decision #80).
+        // End-of-turn auto-plays picked from the hand (Stampede and Simpleton, kept as their powers, which stay: on screen; their pick unknown without
+        // these, decision #729).
         nameof(SimPlayer.AutoHand), nameof(SimPlayer.UnplayableHand),
         nameof(SimPlayer.HandListsStale), // whether those lists may hold a card gone from their hand (decision #615), cleared with them
         nameof(SimPlayer.PileAutoPlays), // the auto-plays of cards in their piles their hand's cards make (decision #360; never filled for a teammate today)
@@ -130,7 +131,8 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(List<TurnEndCard>)) field.SetValue(player, new List<TurnEndCard> { new("Burn", "Burn", Amount: 2) });
         else if (type == typeof(List<ExhaustingCard>)) field.SetValue(player, new List<ExhaustingCard> { new(HandCard: 7, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount) });
         else if (type == typeof(List<SimHandCard>)) field.SetValue(player, new List<SimHandCard> { new() { Id = 3, Name = "Strike", IsAttack = true } });
-        else if (type == typeof(PowerSet)) field.SetValue(player, PowerSet.Empty.With(PowerId.Strength, amount: 2));
+        // Stampede among them: a power on screen, kept in what's shown though it picks from their hand (decision #729).
+        else if (type == typeof(PowerSet)) field.SetValue(player, PowerSet.Empty.With(PowerId.Strength, amount: 2).With(PowerId.Stampede, amount: 1));
         else if (type == typeof(RelicSet)) field.SetValue(player, RelicSet.Empty.With(RelicId.PenNib, amount: 2));
         else if (type == typeof(CardSet)) field.SetValue(player, CardSet.Empty.With(CardId.Regret, amount: 1));
         else if (type == typeof(NamedCounts)) field.SetValue(player, NamedCounts.Empty.Add(SimKeys.Plays(PlayStage.Started), delta: 2));

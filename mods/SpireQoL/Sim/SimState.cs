@@ -1264,7 +1264,8 @@ public sealed class SimPlayer
     [JsonIgnore] public string? ExtraTurnFrom;
 
     // The auto-play phase (PlayerTurnPhase.AutoPostPlay: Hook.AfterAutoPostPlayPhaseEntered, before BeforeSideTurnEnd), every
-    // player's. A teammate's Stampede and Simpleton aren't filled (their hand; decision #80); their piles' auto-plays are.
+    // player's. A teammate's Stampede and Simpleton pick from their hand, read as theirs (decision #80): what's shown leaves the hand out and the
+    // pick unknown (decision #729); their piles' auto-plays are followed.
     /// <summary>
     /// Stampede: auto-plays this many random Attacks from your hand (StampedePower; 0 = none). Kept as the power, so a play that gives it (the Stampede
     /// card) sets it off at this turn's end.
@@ -2510,7 +2511,8 @@ public sealed class SimState
             player.MadeCards = null;
             player.Copies = null;
             player.Cards = CardSet.Empty;
-            player.Stampede = player.Simpleton = 0;
+            // Their Stampede and Simpleton stay (their powers are on screen); the hand they pick from doesn't, so a pick due from a hand that holds
+            // cards is unknown (decision #729: SimEngine.AutoPlayFromHand), never no play.
             player.AutoHand = player.UnplayableHand = null;
             player.HandListsStale = false;
             player.PileAutoPlays = null;

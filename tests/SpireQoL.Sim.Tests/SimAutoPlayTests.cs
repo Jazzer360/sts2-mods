@@ -138,13 +138,40 @@ public class SimAutoPlayTests
     public void ATeammatesStampedePlaysAnAttackFromTheirHand()
     {
         // Decision #25: the checks use a teammate's hand. Their Stampede plays their Strike (built as theirs: SimAdapter.AutoPlays
-        // with them as the owner) at the enemy; what's shown leaves their hand out (WithoutTeammateHands).
+        // with them as the owner) at the enemy; what's shown leaves their hand out (WithoutTeammateHands), so their pick is unknown there (decision #729),
+        // never the silent no play it was: the enemy's death is a `?`, not a certain miss.
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 5, hits: 4) } };
         var strike = Strike(target: 1, damage: 6, hand: 21);
         strike.Card = new SimCardPlay(new SimCard("Strike", SimCardType.Attack), Who.Teammate(teammateIndex: 0), 1, PlayIndex: 0, PlayCount: 1, AutoPlay: true);
-        state.Teammates.Add(new SimPlayer { Hp = 30, Stampede = 1, AutoHand = new() { new SimHandCard { Id = 21, Name = "Strike", IsAttack = true, Cost = 1, Plays = { strike } } } });
-        Assert.True(SimEngine.Run(state).DeadInAll(enemyId: 1));
-        Assert.False(SimEngine.Run(state.WithoutTeammateHands()).DeadInAny(enemyId: 1));
+        state.Teammates.Add(new SimPlayer { Hp = 30, HandCount = 1, Stampede = 1, AutoHand = new() { new SimHandCard { Id = 21, Name = "Strike", IsAttack = true, Cost = 1, Plays = { strike } } } });
+        var full = SimEngine.Run(state);
+        Assert.True(full.DeadInAll(enemyId: 1));
+        Assert.False(full.AnyUnmodelled);
+        var shown = SimEngine.Run(state.WithoutTeammateHands());
+        Assert.True(shown.AnyUnmodelled);
+        Assert.Equal(new[] { SimEngine.TeammatesPickUnknown }, shown.UnmodelledReasons);
+    }
+
+    [Fact]
+    public void ATeammatesSimpletonIsUnknownInWhatsShownWhileTheirHandHoldsCards()
+    {
+        // Decision #729: Simpleton plays one of their cheapest cards, which only their hand tells; what's shown sees their hand's size alone.
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 4) } };
+        state.Teammates.Add(new SimPlayer { Hp = 30, HandCount = 3, Simpleton = 1, AutoHand = new() { Defend(id: 22, block: 5, cost: 0) } });
+        Assert.False(SimEngine.Run(state).AnyUnmodelled);
+        Assert.Equal(new[] { SimEngine.TeammatesPickUnknown }, SimEngine.Run(state.WithoutTeammateHands()).UnmodelledReasons);
+    }
+
+    [Fact]
+    public void ATeammatesStampedeWithAnEmptyHandPlaysNothingInWhatsShown()
+    {
+        // Their hand's size is on screen: with no card in it there's nothing to pick, so what's shown stays exact (decision #729).
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 5, hits: 4) } };
+        state.Teammates.Add(new SimPlayer { Hp = 30, HandCount = 0, Stampede = 2, AutoHand = new() });
+        var shown = SimEngine.Run(state.WithoutTeammateHands());
+        Assert.False(shown.AnyUnmodelled);
+        Assert.False(shown.DeadInAny(enemyId: 1));
+        Assert.Equal(4, shown.TakenMax);
     }
 
     [Fact]

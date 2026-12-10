@@ -2367,8 +2367,8 @@ public static partial class SimEngine
     /// Hook.AfterAutoPostPlayPhaseEntered for each player ending the turn, in player order), before BeforeSideTurnEnd. For each
     /// player, hook listeners run their powers first (Stampede, Simpleton), then the cards in their piles (I Am Invincible on
     /// top of their draw pile, then every listener's read hook: Howl from Beyond in their exhaust pile, decision #553). Auto-played cards cost nothing (CardCmd.AutoPlay); one
-    /// aimed at an enemy takes a random hittable one. A teammate's Stampede and Simpleton pick from their hand: only with
-    /// their hand (SimState.WithoutTeammateHands clears them; decision #25), and Stampede is never filled for them.
+    /// aimed at an enemy takes a random hittable one. A teammate's Stampede and Simpleton pick from their hand: followed only with
+    /// their hand (decision #25); what's shown leaves it out (SimState.WithoutTeammateHands), so such a pick is unknown there (decision #729).
     /// </summary>
     private static void AutoPostPlay(BranchSet branches)
     {
@@ -2456,6 +2456,12 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// Why a teammate's end-of-turn pick from their hand (Stampede, Simpleton) is unknown in what's shown (decision #729): their hand's cards are left out
+    /// (decision #25), so which card it plays, if any, isn't known; Count teammates' hands follows it.
+    /// </summary>
+    internal const string TeammatesPickUnknown = "a teammate's end-of-turn auto-play from their hand, whose cards aren't counted (Count teammates' hands is off)";
+
+    /// <summary>
     /// One auto-play from a player's hand: a branch per card <paramref name="pick"/> allows, by its share (CombatCardSelection.NextItem: each equally
     /// likely; among rolled costs, each card's exact chance: decision #533), and per hittable target for a card aimed at one (SimPlay.TargetId). A card
     /// that changes the hand (it draws or makes cards) still plays; later auto-plays in that branch aren't predicted (CardResolved). One with no play
@@ -2468,8 +2474,11 @@ public static partial class SimEngine
         var hand = state.Player(player)!.AutoHand;
         if (hand == null)
         {
+            // A teammate's hand is left out of what's shown (decision #25: SimState.WithoutTeammateHands): with none in it, nothing to pick; else which card
+            // their pick takes, if any, isn't known without their cards (decision #729).
+            if (!yours && state.Player(player)!.HandCount <= 0) return new[] { state };
             // A pick is due from a hand the board never read for one (a card made during the turn gave the power): unknown, never no play.
-            state.Unmodelled ??= "an end-of-turn auto-play from a hand not read for it";
+            state.Unmodelled ??= yours ? "an end-of-turn auto-play from a hand not read for it" : TeammatesPickUnknown;
             return new[] { state };
         }
         if (state.AutoPlaysUnknown)
