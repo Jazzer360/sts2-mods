@@ -34,7 +34,7 @@ public static class MonsterCode
 
     /// <summary>The game's monster classes among <paramref name="types"/> (concrete or not: a base class's moves are its subclasses').</summary>
     public static IEnumerable<Type> Monsters(IEnumerable<Type> types) =>
-        types.Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Monsters" && !type.IsNested && Derives(type, "MonsterModel"));
+        types.Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Monsters" && !type.IsNested && GameTypes.Derives(type, "MonsterModel"));
 
     /// <summary>
     /// A move's perform method (MoveState's onPerform: <c>Task Move(IReadOnlyList&lt;Creature&gt; targets)</c>) declared on the class.
@@ -50,8 +50,13 @@ public static class MonsterCode
 
     /// <summary>One of the game's virtual methods a class overrides that's a hook (not a monster's looks or its move rules' construction).</summary>
     public static bool IsHook(MethodInfo method) => method.IsVirtual && !method.Attributes.HasFlag(MethodAttributes.NewSlot) && !method.IsSpecialName && !NotHooks.Contains(method.Name);
+}
 
-    private static bool Derives(Type type, string baseName)
+/// <summary>The game's class hierarchy read by name, so beta's loaded types and main's read from its assembly file answer alike (decision #182).</summary>
+public static class GameTypes
+{
+    /// <summary>One of <paramref name="type"/>'s base classes, not the class itself, is named <paramref name="baseName"/>.</summary>
+    public static bool Derives(Type type, string baseName)
     {
         for (var current = type.BaseType; current != null; current = current.BaseType)
             if (current.Name == baseName) return true;

@@ -358,20 +358,16 @@ public sealed class OptionReader
     private Type? TypeNamed(string name, string? space = null) =>
         _types.TryGetValue(name, out var found) ? found.FirstOrDefault(type => space == null || type.Namespace == space) ?? (space == null ? null : found.FirstOrDefault()) : null;
 
-    private static bool Derives(Type type, string baseName)
-    {
-        for (var other = type; other != null; other = other.BaseType)
-            if (other.Name == baseName) return true;
-        return false;
-    }
+    /// <summary>The class is named <paramref name="baseName"/>, or one of its base classes is.</summary>
+    private static bool IsOrDerives(Type type, string baseName) => type.Name == baseName || GameTypes.Derives(type, baseName);
 
-    private static bool IsReward(Type type) => Derives(type, "Reward") && type.Namespace == "MegaCrit.Sts2.Core.Rewards";
+    private static bool IsReward(Type type) => IsOrDerives(type, "Reward") && type.Namespace == "MegaCrit.Sts2.Core.Rewards";
 
     private static bool IsEventPart(Type type) => type.Namespace?.StartsWith("MegaCrit.Sts2.Core.Events.Custom", StringComparison.Ordinal) == true;
 
-    private static bool IsEventClass(Type type) => Derives(type, "EventModel");
+    private static bool IsEventClass(Type type) => IsOrDerives(type, "EventModel");
 
-    private static bool IsRelic(Type type) => Derives(type, "RelicModel");
+    private static bool IsRelic(Type type) => IsOrDerives(type, "RelicModel");
 
     private static bool IsConcreteEvent(Type type) => !type.IsAbstract && IsEventClass(type);
 
@@ -576,7 +572,7 @@ public sealed class OptionReader
     {
         if ((EffectOf(step) & ChoiceEffect.EnchantCard) == 0) return;
         var enchantments = values.SelectMany(value => value.Parts()).OfType<QueryValue>().Where(query => query is { Name: "Enchantment" })
-            .SelectMany(query => query.GenericArguments).Where(name => TypeNamed(name) is { } type && Derives(type, "EnchantmentModel")).Distinct().ToList();
+            .SelectMany(query => query.GenericArguments).Where(name => TypeNamed(name) is { } type && IsOrDerives(type, "EnchantmentModel")).Distinct().ToList();
         sink.Pick(new OptionPick(ChoiceEffect.EnchantCard, enchantments, values.OfType<LambdaValue>().FirstOrDefault(), via));
     }
 

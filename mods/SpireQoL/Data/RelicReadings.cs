@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Features;
 using SpireQoL.Procs.Programs;
+using static SpireQoL.Procs.Programs.GameTypes;
 
 namespace SpireQoL.Data;
 
@@ -771,13 +772,6 @@ public static class RelicReadings
     };
 
     private static bool IsZero(ProgramValue value) => value is NamedValue { Name: "Decimal.Zero" } or ConstantValue { Value: 0 };
-
-    private static bool Derives(Type type, string baseName)
-    {
-        for (var other = type.BaseType; other != null; other = other.BaseType)
-            if (other.Name == baseName) return true;
-        return false;
-    }
 
     // ------------------------------------------------------------------ a card rule on a card
 

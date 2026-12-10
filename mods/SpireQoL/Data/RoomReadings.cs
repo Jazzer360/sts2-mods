@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Procs.Programs;
+using static SpireQoL.Procs.Programs.GameTypes;
 
 namespace SpireQoL.Data;
 
@@ -628,12 +629,5 @@ public static class RoomReadings
             notes.Add($"gives {enchantment} ({reading.Rooms})");
         }
         return (rooms, string.Join(", ", notes));
-    }
-
-    private static bool Derives(Type type, string baseName)
-    {
-        for (var other = type.BaseType; other != null; other = other.BaseType)
-            if (other.Name == baseName) return true;
-        return false;
     }
 }

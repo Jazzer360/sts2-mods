@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using SpireQoL.Procs.Programs;
+using static SpireQoL.Procs.Programs.GameTypes;
 
 namespace SpireQoL.Sim;
 
@@ -1380,13 +1381,6 @@ public static class HookReader
         HookMath { Operation: HookOperation.Or } either => Needs(either.Left, fact) && Needs(either.Right, fact),
         _ => false,
     };
-
-    private static bool Derives(Type type, string baseName)
-    {
-        for (var current = type.BaseType; current != null; current = current.BaseType)
-            if (current.Name == baseName) return true;
-        return false;
-    }
 
     /// <summary>The assembly of the game's AbstractModel a class builds on (decision #701); its own where none is found.</summary>
     private static Assembly GameAssemblyOf(Type type)
