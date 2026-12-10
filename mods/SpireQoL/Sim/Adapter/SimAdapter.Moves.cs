@@ -68,7 +68,7 @@ public static partial class SimAdapter
         ["in a loop"] = "CreatureCmd.Add in a loop whose rounds aren't read as the move is (a foreach, a bound that isn't a constant or a number of its own: a counter loop's are, decision #592): how many join isn't read",
         ["a test a play can change"] = "CreatureCmd.Add on a test a play can change before the move (a free slot: a kill frees one): it isn't decided on the board",
         ["used once joined"] = "CreatureCmd.Add whose creature the move goes on to use (a power applied to it: Fabricator's and Ovicopter's Minion): what it does to it isn't read",
-        ["a power's state"] = "a store to one of its powers' state a read model keeps (a power's method the move calls) that isn't on its own creature's power, isn't a number the code holds, or is on a condition the simulator can't ask (decision #607: Adaptable's DoRevive is built; Reattach's DoReattach, on its other segments living, is reviewed in LeftOutStepTests)",
+        ["a power's state"] = "a store to one of its powers' state a read model keeps (a power's method the move calls) that isn't on its own creature's power, isn't a number the code holds, or is on a condition the simulator can't ask (decision #607: Adaptable's DoRevive is built; decision #749: Reattach's DoReattach, on its other segments living and the live fight, too)",
     };
 
     /// <summary>
@@ -407,9 +407,18 @@ public static partial class SimAdapter
         condition.Map(value => value is StoredValue { Value: QueryValue own } local && IsCounter(own, monster)
             && program.All().OfType<StoreStep>().Where(store => store.Field == own.Name).All(store => store.Offset < local.Offset) ? own : null);
 
+    /// <summary>
+    /// The class's canonical monster, what a scan asks a move's conditions of; for an abstract class the moves are declared on (DecimillipedeSegment), the
+    /// first class built on it, by name (decision #749: the code asked is the abstract class's, the same for each). Null where none can be made.
+    /// </summary>
     private static MonsterModel? SafeCanonical(Type monster)
     {
-        try { return CanonicalMonster(monster); }
+        try
+        {
+            if (!monster.IsAbstract) return CanonicalMonster(monster);
+            var built = monster.Assembly.GetTypes().Where(type => !type.IsAbstract && monster.IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal).FirstOrDefault();
+            return built == null ? null : CanonicalMonster(built);
+        }
         catch { return null; }
     }
 
@@ -519,20 +528,30 @@ public static partial class SimAdapter
     /// A test that's the same for the whole fight: a call with no arguments on the fight (this.CombatState.X()) whose code on the live fight's class
     /// returns a constant (CombatState.IsLiveCombat: true; other combat states, a preview's, answer otherwise).
     /// </summary>
-    private static bool FixedForTheFight(ProgramValue test)
+    private static bool FixedForTheFight(ProgramValue test) => FixedForTheFightHolds(test) != null;
+
+    /// <summary>
+    /// What a test that's the same for the whole fight (FixedForTheFight) answers on the live fight: the constant its code on the live fight's class returns
+    /// (CombatState.IsLiveCombat: true). Null for any other test. What a class's model with no fight (the scans' canonical monster) can't work out itself:
+    /// decision #749.
+    /// </summary>
+    internal static bool? FixedForTheFightHolds(ProgramValue test)
     {
-        if (test is not QueryValue { IsProperty: false, Arguments.Count: 0, Of: QueryValue { Name: "CombatState", Of: NamedValue { Name: "this" } } } call) return false;
+        if (test is not QueryValue { IsProperty: false, Arguments.Count: 0, Of: QueryValue { Name: "CombatState", Of: NamedValue { Name: "this" } } } call) return null;
         var method = typeof(CombatState).GetMethod(call.Name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public, Type.EmptyTypes);
-        if (method == null) return false;
+        if (method == null) return null;
         try
         {
-            return StepValues.Unstored(ProgramReader.ReadReturnedValue(typeof(CombatState), method, RuntimeCode.Read)) is ConstantValue;
+            return FixedAnswers.GetOrAdd(method, read => StepValues.Unstored(ProgramReader.ReadReturnedValue(typeof(CombatState), read, RuntimeCode.Read)) is ConstantValue { Value: var value } ? value != 0 : null);
         }
         catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
         {
-            return false;
+            return null;
         }
     }
+
+    /// <summary>Each fixed test's answer on the live fight's class, read once.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<System.Reflection.MethodInfo, bool?> FixedAnswers = new();
 
     /// <summary>
     /// Why a move's attacks can't be placed against its intent (one unconditional attack step for each attack intent, none in a loop), or null

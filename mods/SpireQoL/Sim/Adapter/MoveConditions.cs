@@ -190,7 +190,9 @@ internal static class MoveConditions
             bool holds => new KnownCondition(holds),
             decimal number => new KnownCondition(number != 0),
             int number => new KnownCondition(number != 0),
-            _ => null,
+            // One the same for the whole fight (IsLiveCombat), asked of a model with no fight (a scan's canonical monster): what it answers on the live fight
+            // (decision #749: Decimillipede's Reattach and Knowledge Demon's count, each on its live-fight test).
+            _ => SimAdapter.FixedForTheFightHolds(test) is { } fixedHolds ? new KnownCondition(fixedHolds) : null,
         };
     }
 

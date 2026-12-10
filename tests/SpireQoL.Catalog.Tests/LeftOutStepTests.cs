@@ -24,12 +24,9 @@ public class LeftOutStepTests
 
     /// <summary>
     /// The moves' stores to one of their powers' state a read model keeps that can't be built (SimAdapter.PowerStoreGap, decision #607), each with why: the
-    /// state stays as it was in the simulation.
+    /// state stays as it was in the simulation. None since Decimillipede's Reattach is asked as the live fight answers its IsLiveCombat (decision #749).
     /// </summary>
-    private static readonly Dictionary<string, string> PowerStatesNotBuilt = new()
-    {
-        ["DecimillipedeSegment.ReattachMove: Power.ReattachPower.Data.isReviving"] = "its Reattach's DoReattach on its other segments living (GetOtherSegments), a condition the move's steps don't ask yet: its heal on the same test is a reviewed gap too (EnemyMoveTests), so its revival isn't followed and nothing hits it after (TRACKER: moves the enemy turn doesn't follow yet)",
-    };
+    private static readonly Dictionary<string, string> PowerStatesNotBuilt = new();
 
     [Fact]
     public void EveryStoreToAPowersStateIsBuiltOrReviewed()

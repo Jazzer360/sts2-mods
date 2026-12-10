@@ -57,6 +57,38 @@ public class DecimillipedeTests
         Assert.Equal(25, branch.Enemy(ids[front])!.Hp);
     }
 
+    /// <summary>Its Reattach's isReviving, which its AfterDeath sets and its ShouldAllowHitting reads (a fight built here runs no death).</summary>
+    private static void SetReviving(Creature segment, bool reviving)
+    {
+        var power = segment.GetPower<ReattachPower>()!;
+        var data = typeof(MegaCrit.Sts2.Core.Models.PowerModel).GetField("_internalData", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(power)!;
+        data.GetType().GetField("isReviving")!.SetValue(data, reviving);
+    }
+
+    private const string IsReviving = "ReattachPower.Data.isReviving";
+
+    [Fact]
+    public void ADeadSegmentsReattachEndsItsRevivingAsItHeals()
+    {
+        // DoReattach, on another segment living: isReviving = false (its ShouldAllowHitting lets hits and powers through again), then the heal. The board's
+        // move builds both on the live fight's test (decision #749); every other segment dead, neither (the fight's over).
+        foreach (var othersAlive in new[] { true, false })
+        {
+            var fight = Sturdy();
+            var front = Segment<DecimillipedeSegmentFront>(fight, "REATTACH_MOVE", dead: true);
+            SetReviving(front, reviving: true);
+            var back = Segment<DecimillipedeSegmentBack>(fight, othersAlive ? "BULK_MOVE" : "REATTACH_MOVE", dead: !othersAlive);
+            if (!othersAlive) SetReviving(back, reviving: true);
+            var state = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+            Assert.Equal(1, state.Enemies.Single(enemy => enemy.Id == ids[front]).Fields[IsReviving]);
+            var branch = Assert.Single(SimEngine.Run(state).Branches);
+            Assert.Null(branch.Unmodelled);
+            var reattached = branch.Enemy(ids[front])!;
+            Assert.Equal(othersAlive ? 0 : 1, reattached.Fields[IsReviving]);
+            Assert.Equal(othersAlive ? 25 : 0, reattached.Hp);
+        }
+    }
+
     [Fact]
     public void ASegmentWhoseOthersAreAllDeadDoesntReattach()
     {

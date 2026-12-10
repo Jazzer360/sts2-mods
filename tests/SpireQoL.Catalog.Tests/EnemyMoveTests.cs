@@ -272,9 +272,10 @@ public class EnemyMoveTests
             foreach (var move in MonsterCode.Moves(monster))
                 foreach (var (step, _) in SimAdapter.MoveGaps(ModelPrograms.Of(monster, move.Name), monster))
                     named.Add(step.Command.FullName);
-        // The game's moves have a conditional heal (Decimillipede's Reattach, on its other segments living): named. Test Subject's revival, its heal, max HP
-        // and powers on its count of respawns, is built (decision #607), and Tough Egg's hatch, its every power but Minion and Impaled taken off (decision #423).
-        Assert.Contains("CreatureCmd.Heal", named);
+        // Decimillipede's Reattach, a heal on its other segments living and the live fight, is built (decision #749: the scan asks IsLiveCombat as the live
+        // fight answers it, as the board's move does). Test Subject's revival, its heal, max HP and powers on its count of respawns, is built (decision #607),
+        // and Tough Egg's hatch, its every power but Minion and Impaled taken off (decision #423).
+        Assert.DoesNotContain("CreatureCmd.Heal", named);
         Assert.DoesNotContain("CreatureCmd.SetMaxHp", named);
         Assert.DoesNotContain("PowerCmd.Remove", named);
     }
@@ -282,7 +283,6 @@ public class EnemyMoveTests
     /// <summary>Each move step the enemy turn can't build, and why it can't change a later hit this turn.</summary>
     private static readonly Dictionary<string, string> ReviewedGaps = new()
     {
-        ["DecimillipedeSegment.ReattachMove: CreatureCmd.Heal (on a condition)"] = "its Reattach's DoReattach, read as the move's steps (decision #420): the dead segment healed by Reattach's amount while another segment lives (GetOtherSegments, which a play's kills change) as its turn ends, a move with no attack; its revival isn't followed (TRACKER: Adaptable and Reattach, a dead enemy kept)",
         ["MagiKnight.DampenMove: PowerCmd.Apply (on a condition)"] = "Dampen on a target without it: no damage hook (DampenPower only reacts to its applier's death)",
         ["ThievingHopper.ThieveryMove: PowerCmd.Apply (a power made first)"] = "Swipe on itself for each card it stole: it gives the card back when it dies, no damage hook",
     };
