@@ -124,6 +124,38 @@ public class CardAutoPlayReadTests
     }
 
     [Fact]
+    public void AMakeItSoYourWholeHandTakesJoinsEidolonsListAsWhatItIsThere()
+    {
+        // The board: Eidolon, Make It So and Fiend Fire in hand, an enemy. Eidolon reads your exhaust pile whole, so the adapter gives the followed Make It
+        // So in your hand its exhausted profile (decision #735), and Fiend Fire's take of your whole hand lists it as that (decision #746), never as a card
+        // whose profile there isn't read (SimExhaustedCard.UnreadListed, which makes Eidolon's read `?`): round 199's question, on the game's own board.
+        GameModels.EnsureLoaded();
+        var gameFight = new GameFight();
+        gameFight.Me.PlayerCombatState!.Energy = 3;
+        var enemy = gameFight.Combat.CreateCreature(MegaCrit.Sts2.Core.Models.ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Axebot>().ToMutable(), MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(enemy);
+        enemy.SetMaxHpInternal(100);
+        enemy.SetCurrentHpInternal(100);
+        gameFight.Add<Eidolon>();
+        gameFight.Add<MakeItSo>();
+        var fiendFire = gameFight.Add<FiendFire>();
+        var start = SimAdapter.Build(gameFight.Me, gameFight.Combat, out var ids);
+        Assert.True(start.You.ExhaustCards!.Whole);
+        var copy = Assert.Single(start.You.Copies!, followed => followed.Pile == SimCopyPile.Hand).Card;
+        var exhausted = copy.Exhausted;
+        Assert.NotNull(exhausted);
+        Assert.NotSame(SimExhaustedCard.UnreadListed, exhausted);
+        var play = SimAdapter.Play(fiendFire, gameFight.Me, gameFight.Combat, ids, ids[enemy]);
+        SimEngine.ApplyPlayTo(start, play, out var branches, out _);
+        Assert.NotEmpty(branches);
+        foreach (var branch in branches)
+        {
+            var listed = Assert.Single(branch.You.ExhaustCards!.Cards, card => ReferenceEquals(card.Pile, copy));
+            Assert.Same(exhausted, listed.Listed);
+        }
+    }
+
+    [Fact]
     public void CatastrophePlaysARandomCardOfYourDrawPileEachRound()
     {
         // The board: Catastrophe in hand (2 cards), a Strike and a Defend to draw. Each round picks again from what's left: both are played, in either
