@@ -17,6 +17,14 @@ public class SimBatchTests
         return state;
     }
 
+    /// <summary>
+    /// How long an ask may take, in ms (decision #711): an ask reads its jobs' flags and cancels them, with no wait of any kind, so this bounds a wait, not
+    /// the work. The play check's wait that SimBatch.Ask replaced was 2 s (decision #677): half of it still fails that, and a machine's load (decision
+    /// #708: times that failed beside another suite) doesn't reach it, as it could 100 ms. Without a clock a timed wait can't be told from none: a search
+    /// that outlives the wait answers the same either way.
+    /// </summary>
+    private const long NeverWaits = 1_000;
+
     private static SimPlay Strike(int target) => new() { HitTarget = SimPlay.Target.Single, TargetId = target, Hits = 1, HitDamage = { [0] = 6, [1] = 6 } };
 
     [Fact]
@@ -59,7 +67,7 @@ public class SimBatchTests
         Assert.Equal(SimBatch.LateAsk.Running, batch.Ask(last: false));
         Assert.False(job.Cancelled);
         Assert.Equal(SimBatch.LateAsk.Stopped, batch.Ask(last: true));
-        Assert.True(clock.ElapsedMilliseconds < 100, $"the asks took {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.ElapsedMilliseconds < NeverWaits, $"the asks took {clock.ElapsedMilliseconds} ms");
         Assert.True(job.Cancelled);
         Assert.False(job.Pinned);
         // Stopped at its next step: it never finishes (nobody reads it).
@@ -81,7 +89,7 @@ public class SimBatchTests
         stopped.Cancel();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(SimBatch.LateAsk.Stopped, batch.Ask(last: false));
-        Assert.True(clock.ElapsedMilliseconds < 100, $"the ask took {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.ElapsedMilliseconds < NeverWaits, $"the ask took {clock.ElapsedMilliseconds} ms");
         Assert.True(other.Cancelled);
         Assert.False(other.Pinned);
         Assert.Equal(SimBatch.LateAsk.Stopped, batch.Ask(last: false));
