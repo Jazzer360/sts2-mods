@@ -42,7 +42,8 @@ public class ArtOfWarRippleBasinParityTests
         var actual = Enumerable.Range(0, Scenarios).Select(scenario => $"{scenario} {Outcome(scenario)}").ToList();
         if (Environment.GetEnvironmentVariable("SPIREQOL_RECORD_ART_OF_WAR") is { Length: > 0 } recordTo)
         {
-            ParityRecording.Write(recordTo, actual, ParityPath);
+            // A scenario whose turn went the same keeps its recorded line, its tabs the ones decided by the play that the reviewed differences are held to.
+            ParityRecording.Write(recordTo, actual, ParityPath, same: (recorded, now) => TurnOutcomeParity.Done(recorded) == TurnOutcomeParity.Done(now));
             return;
         }
         var reviewed = TurnOutcomeParity.Hold(actual, ParityPath, Reviewed);

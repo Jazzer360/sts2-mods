@@ -2388,22 +2388,30 @@ public static partial class SimEngine
     {
         SimPlayer P(SimState state) => state.Player(player)!;
         bool Alive(SimState state) => state.TakesPart(player);
-        // Stampede: a random Attack from their hand (unplayable cards aren't in AutoHand), each time.
-        var stampede = branches.States.Max(branch => P(branch).Stampede);
-        for (var i = 0; i < stampede; i++)
+        // Stampede and Simpleton, each a listener of the phase in the order the powers sit on them as it starts (CombatState.IterateHookListeners lists a
+        // creature's powers in the order applied, PowerSet's order, before the hook tells any: one gained during the phase doesn't act), each its Amount
+        // times, read as it loops: Stampede a random Attack from their hand (unplayable cards aren't in AutoHand), Simpleton a random card among their
+        // cheapest at its live cost (Cheapest: SimEngine.HandCost).
+        branches.Each(start =>
         {
-            var stampedeIndex = i;
-            branches.Each(branch => stampedeIndex < P(branch).Stampede && Alive(branch) ? AutoPlayFromHand(branch, player, hand => HandPick.Even(hand.Where(handCard => handCard.IsAttack).ToList())) : new[] { branch });
-        }
-        // Simpleton: a random card among their cheapest at its live cost (Cheapest: SimEngine.HandCost), each time.
-        var simpleton = branches.States.Max(branch => P(branch).Simpleton);
-        for (var i = 0; i < simpleton; i++)
-        {
-            var simpletonIndex = i;
-            branches.Each(branch => simpletonIndex < P(branch).Simpleton && Alive(branch)
-                ? AutoPlayFromHand(branch, player, hand => Cheapest(branch, player, hand))
-                : new[] { branch });
-        }
+            var order = AutoPlayPowers(P(start));
+            if (order == null || !Alive(start)) return new[] { start };
+            var picks = new BranchSet(start, nested: true);
+            foreach (var power in order)
+            {
+                var most = picks.States.Max(branch => P(branch).Powers[power]);
+                for (var i = 0; i < most; i++)
+                {
+                    var index = i;
+                    picks.Each(branch => index < P(branch).Powers[power] && Alive(branch)
+                        ? AutoPlayFromHand(branch, player, power == PowerId.Stampede
+                            ? hand => HandPick.Even(hand.Where(handCard => handCard.IsAttack).ToList())
+                            : hand => Cheapest(branch, player, hand))
+                        : new[] { branch });
+                }
+            }
+            return picks.States;
+        });
         // I Am Invincible on top of their draw pile plays itself (decision #657: a card play of it, CardCmd.AutoPlay). With your draw pile (decision #91):
         // certain when it's known to be on top, else a chance (how many of the unordered rest are copies of it).
         branches.Each(branch =>
@@ -2417,6 +2425,18 @@ public static partial class SimEngine
         // hook asks whether the phase is its owner's (HookFact.EventIsOwners).
         HookStep(branches, nameof(SimModel.AfterAutoPostPlayPhaseEntered),
             (model, owner, branch) => branch.TakesPart(player) ? model.AfterAutoPostPlayPhaseEntered(branch, owner, player) : new[] { branch });
+    }
+
+    /// <summary>
+    /// Stampede and Simpleton on <paramref name="player"/>, in the order their powers sit on them: the order Hook.AfterAutoPostPlayPhaseEntered tells
+    /// them in. Null where neither is on them.
+    /// </summary>
+    private static List<PowerId>? AutoPlayPowers(SimPlayer player)
+    {
+        List<PowerId>? order = null;
+        foreach (var entry in player.Powers.Items)
+            if ((entry.Name == PowerId.Stampede || entry.Name == PowerId.Simpleton) && entry.Amount > 0) (order ??= new()).Add(entry.Name);
+        return order;
     }
 
     /// <summary>

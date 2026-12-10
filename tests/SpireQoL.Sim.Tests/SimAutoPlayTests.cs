@@ -475,6 +475,27 @@ public class SimAutoPlayTests
     }
 
     [Fact]
+    public void StampedeAndSimpletonPickInTheOrderTheirPowersSitOnYou()
+    {
+        // Hook.AfterAutoPostPlayPhaseEntered tells every listener in CombatState.IterateHookListeners' order: a creature's powers in the order they were
+        // applied. Strike at 0 (6), Bash at 2 (10), Defend at 1 (5 block), the enemy at 16. Simpleton first plays the Strike, its cheapest, then Stampede
+        // the Bash, the one Attack left: 16, a kill every time. Stampede first takes the Strike half the time, and Simpleton then the Defend: 6 only.
+        SimHandCard Bash() => new() { Id = 13, Name = "Bash", IsAttack = true, Cost = 2, Plays = { Strike(target: 1, damage: 10, hand: 13) } };
+        var simpletonFirst = new SimState { Enemies = { Enemy(id: 1, hp: 16, hits: 4) } };
+        simpletonFirst.You.Simpleton = 1;
+        simpletonFirst.You.Stampede = 1;
+        simpletonFirst.You.AutoHand = new() { StrikeCard(id: 11, damage: 6, cost: 0, targets: 1), Bash(), Defend(id: 12, block: 5, cost: 1) };
+        var outcome = SimEngine.Run(simpletonFirst);
+        Assert.True(outcome.DeadInAll(enemyId: 1));
+        Assert.All(outcome.Branches, branch => Assert.Equal(2, branch.AutoPlayed));
+        var stampedeFirst = new SimState { Enemies = { Enemy(id: 1, hp: 16, hits: 4) } };
+        stampedeFirst.You.Stampede = 1;
+        stampedeFirst.You.Simpleton = 1;
+        stampedeFirst.You.AutoHand = new() { StrikeCard(id: 11, damage: 6, cost: 0, targets: 1), Bash(), Defend(id: 12, block: 5, cost: 1) };
+        Assert.Equal(0.5, SimEngine.Run(stampedeFirst).DeadChance(enemyId: 1), precision: 3);
+    }
+
+    [Fact]
     public void TwoPicksOfThreeCopiesAreOneBranch()
     {
         // Stampede twice from three copies: which two it took doesn't matter, the hand left holds one copy either way.

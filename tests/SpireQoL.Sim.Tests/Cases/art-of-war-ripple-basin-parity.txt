@@ -1,7 +1,7 @@
 0 turn 3 ArtOfWar teammate Strike and Defend in hand: Your Defend then Your Strike twice: proc:ArtOfWar crossed; | flag 1 enemies 68 share 1; | taken 4 share 1; 
 1 turn 1 ArtOfWar RippleBasin Strike and Defend in hand: Your Defend, Your Strike then Your Stampede: | flag 1 enemies 74 share 1; | taken 4 share 1; 
 2 turn 3 RippleBasin teammate Simpleton: Your Defend then Your auto-played Strike: proc:RippleBasin crossed; | flag - enemies 74 share 1; | taken 4 share 0.5; taken 0 share 0.5; 
-3 turn 2 ArtOfWar Simpleton lethal:  then Your Stampede: | flag 0 enemies 5 share 1; | taken 0 share 1; 
+3 turn 2 ArtOfWar Simpleton lethal:  then Your Stampede: | flag 0 enemies 5 share 1; | taken 0 share 0.5; taken 0 share 0.5; 
 4 turn 3 ArtOfWar RippleBasin attacked teammate Stampede:  then Your auto-played Strike: | flag 1 enemies 74 share 1; | taken 9 share 1; 
 5 turn 2 RippleBasin: Your Defend, Your Defend then Your Defend: | flag - enemies 80 share 1; | taken 0 share 1; 
 6 turn 3 RippleBasin teammate lethal:  then Your Strike: proc:RippleBasin crossed; | flag - enemies -1 share 1; | taken 0 share 1; 
@@ -9,7 +9,7 @@
 8 turn 3 ArtOfWar RippleBasin Strike and Defend in hand:  then Your Strike twice: proc:ArtOfWar crossed; proc:RippleBasin crossed; | flag 1 enemies 68 share 1; | taken 9 share 1; 
 9 turn 2 RippleBasin attacked Strike and Defend in hand: Your Defend then Your Strike twice: | flag - enemies 68 share 1; | taken 4 share 1; 
 10 turn 3 ArtOfWar Simpleton: Your Strike, Your Defend then Your Strike: | flag 1 enemies 68 share 1; | taken 4 share 0.5; taken 0 share 0.5; 
-11 turn 2 ArtOfWar RippleBasin teammate Simpleton: Teammate's Strike then Your Stampede: | flag 0 enemies 74 share 1; | taken 4 share 1; 
+11 turn 2 ArtOfWar RippleBasin teammate Simpleton: Teammate's Strike then Your Stampede: proc:ArtOfWar crossed chance 50%; proc:RippleBasin crossed chance 50%; | flag 0 enemies 74 share 1; | taken 9 share 0.5; taken 4 share 0.5; 
 12 turn 1 RippleBasin Stampede: Your Strike, Your Defend then Your Simpleton: | flag - enemies 74 share 1; | taken 4 share 1; 
 13 turn 2 ArtOfWar attacked teammate lethal:  then Your Defend: | flag 1 enemies 5 share 1; | taken 4 share 1; 
 14 turn 1 ArtOfWar RippleBasin: Your Strike, Your Strike then Your auto-played Strike: | flag 1 enemies 62 share 1; | taken 9 share 1; 
@@ -79,7 +79,7 @@
 78 turn 2 ArtOfWar RippleBasin lethal:  then Your Strike twice: proc:ArtOfWar crossed; proc:RippleBasin crossed; | flag 1 enemies -1 share 1; | taken 0 share 1; 
 79 turn 1 RippleBasin attacked: Your Strike, Your Strike then Your auto-played Strike: | flag - enemies 62 share 1; | taken 9 share 1; 
 80 turn 2 ArtOfWar Strike and Defend in hand:  then Your auto-played Strike: proc:ArtOfWar crossed; | flag 1 enemies 74 share 1; | taken 9 share 1; 
-81 turn 1 ArtOfWar RippleBasin Simpleton lethal:  then Your Stampede: | flag 0 enemies 5 share 1; | taken 0 share 1; 
+81 turn 1 ArtOfWar RippleBasin Simpleton lethal:  then Your Stampede: | flag 0 enemies 5 share 1; | taken 0 share 0.5; taken 0 share 0.5; 
 82 turn 2 RippleBasin Simpleton:  then Your auto-played Strike: proc:RippleBasin crossed; | flag - enemies 74 share 1; | taken 9 share 0.5; taken 4 share 0.5; 
 83 turn 1 ArtOfWar Stampede: Your Strike then Your auto-played Strike: | flag 1 enemies 68 share 1; | taken 9 share 1; 
 84 turn 2 ArtOfWar RippleBasin attacked teammate:  then Your Stampede: | flag 1 enemies 80 share 1; | taken 9 share 1;  ?an end-of-turn auto-play from a hand not read for it
@@ -174,8 +174,8 @@
 173 turn 1 ArtOfWar attacked lethal:  then Your Simpleton: | flag 1 enemies 5 share 1; | taken 9 share 1;  ?an end-of-turn auto-play from a hand not read for it
 174 turn 3 ArtOfWar RippleBasin: Your Defend then Your Stampede: | flag 0 enemies 80 share 1; | taken 0 share 1;  ?an end-of-turn auto-play from a hand not read for it
 175 turn 1 RippleBasin teammate Strike and Defend in hand: Your Strike, Teammate's Strike then Teammate's Strike: | flag - enemies 62 share 1; | taken 9 share 1; 
-176 turn 3 ArtOfWar Simpleton:  then Your Stampede: | flag 0 enemies 80 share 1; | taken 4 share 1; 
-177 turn 1 ArtOfWar RippleBasin attacked teammate Simpleton: Your Strike, Your Strike then Your Stampede: | flag 1 enemies 68 share 1; | taken 4 share 1; 
+176 turn 3 ArtOfWar Simpleton:  then Your Stampede: proc:ArtOfWar crossed chance 50%; | flag 0 enemies 80 share 1; | taken 9 share 0.5; taken 4 share 0.5; 
+177 turn 1 ArtOfWar RippleBasin attacked teammate Simpleton: Your Strike, Your Strike then Your Stampede: | flag 1 enemies 68 share 1; | taken 9 share 0.5; taken 4 share 0.5; 
 178 turn 3 RippleBasin Stampede:  then Your Stampede: | flag - enemies 80 share 1; | taken 9 share 1; 
 179 turn 1 ArtOfWar teammate Stampede: Your Strike then Your auto-played Strike: | flag 1 enemies 68 share 1; | taken 9 share 1; 
 180 turn 3 ArtOfWar RippleBasin lethal:  then Your Strike: proc:ArtOfWar crossed; proc:RippleBasin crossed; | flag 1 enemies -1 share 1; | taken 0 share 1; 
@@ -198,7 +198,7 @@
 197 turn 3 ArtOfWar RippleBasin teammate lethal:  then Your Stampede: | flag 0 enemies 5 share 1; | taken 5 share 1;  ?an end-of-turn auto-play from a hand not read for it
 198 turn 1 RippleBasin:  then Your Stampede: | flag - enemies 80 share 1; | taken 5 share 1;  ?an end-of-turn auto-play from a hand not read for it
 199 turn 3 ArtOfWar teammate Strike and Defend in hand: Your Strike then Teammate's Strike: | flag 1 enemies 68 share 1; | taken 9 share 1; 
-200 turn 1 ArtOfWar RippleBasin Simpleton:  then Your Stampede: | flag 0 enemies 80 share 1; | taken 4 share 1; 
+200 turn 1 ArtOfWar RippleBasin Simpleton:  then Your Stampede: proc:ArtOfWar crossed chance 50%; proc:RippleBasin crossed chance 50%; | flag 0 enemies 80 share 1; | taken 9 share 0.5; taken 4 share 0.5; 
 201 turn 3 RippleBasin attacked teammate Simpleton: Your Strike then Your Defend: | flag - enemies 74 share 1; | taken 4 share 0.5; taken 0 share 0.5; 
 202 turn 1 RippleBasin Stampede: Your Defend, Your Strike then Your Simpleton: | flag - enemies 74 share 1; | taken 4 share 1; 
 203 turn 3 ArtOfWar: Your Strike then Your Strike twice: | flag 1 enemies 62 share 1; | taken 9 share 1; 
@@ -214,7 +214,7 @@
 213 turn 1 ArtOfWar: Your Strike, Your Defend then Your Simpleton: | flag 1 enemies 74 share 1; | taken 4 share 1;  ?an end-of-turn auto-play from a hand not read for it
 214 turn 2 ArtOfWar RippleBasin lethal:  then Your Defend: | flag 0 enemies 5 share 1; | taken 0 share 1; 
 215 turn 1 RippleBasin attacked Strike and Defend in hand: Your Strike, Your Defend then Your Stampede: | flag - enemies 74 share 1; | taken 4 share 1; 
-216 turn 2 ArtOfWar Simpleton:  then Your Stampede: | flag 0 enemies 80 share 1; | taken 4 share 1; 
+216 turn 2 ArtOfWar Simpleton:  then Your Stampede: proc:ArtOfWar crossed chance 50%; | flag 0 enemies 80 share 1; | taken 9 share 0.5; taken 4 share 0.5; 
 217 turn 1 ArtOfWar RippleBasin teammate Simpleton: Your Strike, Your Strike then Your Strike twice: | flag 1 enemies 56 share 1; | taken 9 share 0.5; taken 4 share 0.5; 
 218 turn 2 RippleBasin Stampede:  then Your Stampede: | flag - enemies 80 share 1; | taken 9 share 1; 
 219 turn 1 ArtOfWar attacked teammate: Your Strike then Your Strike twice: | flag 1 enemies 62 share 1; | taken 9 share 1; 
@@ -222,7 +222,7 @@
 221 turn 1 RippleBasin teammate lethal:  then Your auto-played Strike: proc:RippleBasin crossed; | flag - enemies -1 share 1; | taken 0 share 1; 
 222 turn 3 ArtOfWar Strike and Defend in hand: Your Defend, Your Defend then Your Defend: | flag 0 enemies 80 share 1; | taken 0 share 1; 
 223 turn 1 ArtOfWar teammate Strike and Defend in hand: Your Strike then Teammate's Strike: | flag 1 enemies 68 share 1; | taken 9 share 1; 
-224 turn 3 ArtOfWar RippleBasin attacked Simpleton lethal:  then Your Stampede: | flag 1 enemies 5 share 1; | taken 0 share 1; 
+224 turn 3 ArtOfWar RippleBasin attacked Simpleton lethal:  then Your Stampede: | flag 1 enemies 5 share 1; | taken 0 share 0.5; taken 0 share 0.5; 
 225 turn 1 RippleBasin Simpleton:  then Your Defend: | flag - enemies 80 share 1; | taken 4 share 0.5; taken 0 share 0.5; 
 226 turn 3 ArtOfWar Stampede: Your Defend, Your Strike then Your Stampede: | flag 1 enemies 74 share 1; | taken 4 share 1; 
 227 turn 2 ArtOfWar RippleBasin:  then Your Defend: | flag 0 enemies 80 share 1; | taken 0 share 1; 
@@ -262,7 +262,7 @@
 261 turn 1 RippleBasin teammate: Your Defend then Your Stampede: | flag - enemies 80 share 1; | taken 0 share 1;  ?an end-of-turn auto-play from a hand not read for it
 262 turn 2 ArtOfWar attacked Strike and Defend in hand lethal:  then Your Simpleton: | flag 1 enemies 5 share 1; | taken 4 share 0.5; taken 0 share 0.5; 
 263 turn 1 ArtOfWar RippleBasin teammate Strike and Defend in hand:  then Your Strike twice: proc:ArtOfWar crossed; proc:RippleBasin crossed; | flag 1 enemies 68 share 1; | taken 9 share 1; 
-264 turn 3 ArtOfWar RippleBasin Simpleton: Your Defend, Your Defend then Your Stampede: | flag 0 enemies 80 share 1; | taken 0 share 1; 
+264 turn 3 ArtOfWar RippleBasin Simpleton: Your Defend, Your Defend then Your Stampede: proc:ArtOfWar crossed chance 50%; proc:RippleBasin crossed chance 50%; | flag 0 enemies 80 share 1; | taken 0 share 0.5; taken 0 share 0.5; 
 265 turn 1 RippleBasin Stampede lethal:  then Your Defend: | flag - enemies 5 share 1; | taken 0 share 1; 
 266 turn 3 ArtOfWar attacked Stampede: Your Defend then Your Defend: | flag 1 enemies 80 share 1; | taken 0 share 1; 
 267 turn 1 ArtOfWar RippleBasin:  then Your Strike twice: proc:ArtOfWar crossed; proc:RippleBasin crossed; | flag 1 enemies 68 share 1; | taken 9 share 1; 
@@ -293,7 +293,7 @@
 292 turn 1 ArtOfWar teammate:  then Teammate's Strike: | flag 0 enemies 74 share 1; | taken 9 share 1; 
 293 turn 3 ArtOfWar RippleBasin: Your Strike, Your Defend then Your Strike twice: | flag 1 enemies 62 share 1; | taken 4 share 1; 
 294 turn 2 RippleBasin attacked teammate Strike and Defend in hand:  then Teammate's Strike: | flag - enemies 74 share 1; | taken 9 share 1; 
-295 turn 3 RippleBasin attacked Simpleton: Your Strike then Your Stampede: | flag - enemies 74 share 1; | taken 4 share 1; 
+295 turn 3 RippleBasin attacked Simpleton: Your Strike then Your Stampede: | flag - enemies 74 share 1; | taken 9 share 0.5; taken 4 share 0.5; 
 296 turn 2 ArtOfWar Simpleton lethal:  then Your Strike: proc:ArtOfWar crossed; | flag 1 enemies -1 share 1; | taken 0 share 1; 
 297 turn 3 ArtOfWar RippleBasin Stampede: Your Strike then Your Strike: | flag 1 enemies 68 share 1; | taken 9 share 1; 
 298 turn 2 RippleBasin Stampede: Your Defend, Your Strike then Your Defend: | flag - enemies 74 share 1; | taken 0 share 1; 

@@ -47,6 +47,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - With Eidolon or Knife Trap in your hand, a Make It So coming back to your hand from your exhaust pile, or a Howl from Beyond playing itself from there as your turn ends, leaves that pile in the prediction, so Eidolon or Knife Trap played later in it no longer shows `?`.
 - Apotheosis (or another card that upgrades every card in your exhaust pile) before Eidolon or Knife Trap in the same prediction: the cards they play from there play as their upgraded copies, where they showed `?`.
 - Kingly Kick drawn during a prediction costs 1 less, as the game makes it, read from the game's code: Simpleton's pick at the end of your turn, Mummified Hand's free card and Scrape's test of what it drew use its lowered cost, where they showed `?`.
+- With both Simpleton and Stampede on you, the one you got first picks first as your turn ends, as in the game, where Stampede's pick always came first: Simpleton playing your only Attack leaves Stampede nothing to play. A Simpleton or Stampede you get during those picks doesn't pick that turn, as in the game.
 
 #### Changed
 - The play check holds the damage of a play that won the fight to its tags (to the enemies and to you), reading the hits the game leaves out of the fight's log from the killing hit on, where it skipped a shortfall.
