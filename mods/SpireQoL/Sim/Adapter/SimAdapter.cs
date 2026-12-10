@@ -1398,6 +1398,9 @@ public static partial class SimAdapter
         player.Turn = SimReaders.Turn(me, combat);
 
         player.HandCount = hand.Count;
+        // The cards that keep Retain through the turn's end flush as the board stands (decision #707: CardModel.ShouldRetainThisTurn, Retain or a single
+        // turn's, on beta and main), the most the flush leaves of the hand before the simulation adds any.
+        player.MayRetain = hand.Count(card => card.ShouldRetainThisTurn);
         player.ExhaustPile = SafeInt(() => PileType.Exhaust.GetPile(me).Cards.Count);
         player.Energy = pcs.Energy;
         player.Arrows = SpireQoL.Procs.Fool.ArrowsAvailable(me);

@@ -173,7 +173,7 @@ power ReattachPower: AfterDeath: read | InitInternalData: not run: makes the mod
 power ReboundPower: AfterModifyingCardPlayResultLocation: read | AfterSideTurnEnd: read | ModifyCardPlayResultLocation: read
 power ReflectPower: AfterDamageReceived: read | AfterSideTurnStart: read
 power RegenPower: BeforeSideTurnEndEarly: read
-power RetainHandPower: AfterSideTurnEnd: read | ShouldFlush: gap: the simulator runs no read model's ShouldFlush
+power RetainHandPower: AfterSideTurnEnd: read | ShouldFlush: read
 power RingingPower: AfterApplied: read | AfterCardEnteredCombat: not run: it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and no simulated play plays a card that entered the fight during the simulation | AfterRemoved: read | AfterSideTurnEnd: read | ShouldPlay: read
 power RitualPower: AfterApplied: read | AfterSideTurnEnd: read
 power RollingBoulderPower: AfterPlayerTurnStart: read
@@ -247,7 +247,7 @@ power VoidFormPower: AfterApplied: read | AfterCardPlayed: read | AfterRemoved: 
 power VulnerablePower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power WasteAwayPower: ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 power WeakPower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
-power WellLaidPlansPower: ShouldFlush: gap: the simulator runs no read model's ShouldFlush
+power WellLaidPlansPower: ShouldFlush: read
 power WitheringPresencePower: AfterCardPlayed: read
 power WraithFormPower: AfterSideTurnStart: read
 power WuppysLoyaltyPower: ModifyPreBlockDamageTarget: read | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read
@@ -383,7 +383,7 @@ relic RippleBasin: AfterCardPlayed: read | AfterCombatEnd: not run: after the fi
 relic RoyalPoison: AfterPlayerTurnStart: read
 relic RuinedHelmet: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingPowerAmountReceived: read | TryModifyPowerAmountReceived: read
 relic RunicCapacitor: AfterSideTurnStart: unknown where it runs: gap: OrbCmd.AddSlots isn't translated
-relic RunicPyramid: ShouldFlush: gap: the simulator runs no read model's ShouldFlush
+relic RunicPyramid: ShouldFlush: read
 relic Sai: AfterSideTurnStart: read
 relic ScreamingFlagon: BeforeSideTurnEnd: read
 relic SealOfGold: AfterSideTurnStart: unknown where it runs: gap: the value this.Owner.Gold

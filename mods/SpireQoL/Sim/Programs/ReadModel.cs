@@ -873,6 +873,7 @@ public sealed class ReadModel : SimModel
         HookName.ShouldDraw => nameof(ShouldDraw),
         HookName.AfterPreventingDraw => nameof(AfterPreventingDraw),
         HookName.AfterPreventingBlockClear => nameof(AfterPreventingBlockClear),
+        HookName.ShouldFlush => nameof(ShouldFlush),
         HookName.ShouldTakeExtraTurnEarly => nameof(ShouldTakeExtraTurnEarly),
         HookName.ShouldTakeExtraTurn => nameof(ShouldTakeExtraTurn),
         HookName.ModifyCardPlayResultLocation => nameof(ModifyCardPlayResultLocation),
@@ -1591,6 +1592,10 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ShouldDraw of <paramref name="player"/>'s draw (decision #702): its code's answer (No Draw's and Fiddle's: no for their owner's).</summary>
     public override bool ShouldDraw(SimState state, int owner, int player) =>
         _returns[(int)HookName.ShouldDraw] is not { } returns || returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldDraw, Player = player }) != 0m;
+
+    /// <summary>Hook.ShouldFlush of <paramref name="player"/>'s hand (decision #707): its code's answer (Runic Pyramid's, Well-Laid Plans', Retain Hand's: no for their owner's).</summary>
+    public override bool ShouldFlush(SimState state, int owner, int player) =>
+        _returns[(int)HookName.ShouldFlush] is not { } returns || returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldFlush, Player = player }) != 0m;
 
     /// <summary>
     /// It stopped a draw (decision #702): the steps of its ShouldDraw (the Flash() its code makes as it says no: No Draw's), then its AfterPreventingDraw's

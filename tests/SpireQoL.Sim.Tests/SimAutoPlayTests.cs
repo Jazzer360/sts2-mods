@@ -283,10 +283,12 @@ public class SimAutoPlayTests
     [Fact]
     public void ATeammatesAutoPlayedAttackIsTheirsNotYours()
     {
-        // Their Howl is their Attack this turn, not yours: your Ripple Basin still gives its block, and your hand keeps its size.
+        // Their Howl is their Attack this turn, not yours: your Ripple Basin still gives its block, and your hand keeps its size (its three cards keep Retain,
+        // so the turn's end flush leaves them: decision #707).
         var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 10) } };
         state.WithRelic(Who.You, RelicId.RippleBasin, "Block", value: 4);
         state.You.HandCount = 3;
+        state.You.MayRetain = 3;
         state.Teammates.Add(new SimPlayer { Hp = 50 });
         GiveHowl(state, Who.Teammate(teammateIndex: 0), damage: 3);
         var outcome = SimEngine.Run(state);

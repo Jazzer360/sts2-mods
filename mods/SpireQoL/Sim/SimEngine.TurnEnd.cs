@@ -19,8 +19,9 @@ public static partial class SimEngine
     /// draws for AfterSideTurnEnd, Burning Sticks copies a Skill: decision #508). Each goes to the play pile, leaving the hand (decision #704: the game moves
     /// each with a growing delay, so a later card may leave before an earlier one has acted: a draw while one acts, Centennial Puzzle's on a Burn's damage,
     /// finds the later ones still in hand here, where the game's timing decides; TRACKER), then runs its
-    /// OnTurnEndInHand read from its code, for its copy there (decision #503); one that's Ethereal then exhausts at once (ResolveTurnEndCardEffects: CardCmd.Exhaust, causedByEthereal, before the next one acts:
-    /// decision #508), its card the event's, Ethereal. One that isn't goes to the discard pile, which nothing the simulator follows hears. They act whether or
+    /// OnTurnEndInHand read from its code, for its copy there (decision #503); one that's Ethereal then exhausts at once (ResolveTurnEndCardEffects:
+    /// CardCmd.Exhaust, causedByEthereal, before the next one acts: decision #508), its card the event's, Ethereal. One that isn't goes to the discard pile
+    /// (CardPileCmd.Add), which no listener the simulator follows hears, as a card not read there (decision #707: a draw that shuffles it in is unknown). They act whether or
     /// not the Ethereal exhausts before them won the fight: DoTurnEndCards asks nothing of the fight's end (both branches, decision #509), and a damage goes
     /// on then (decision #469); only an exhaust returns (CardCmd.Exhaust's IsOverOrEnding).
     /// </summary>
@@ -35,11 +36,16 @@ public static partial class SimEngine
             var at = i;
             var card = cards[i];
             states = Then(states, branch => read.RunInHand(LeavesHand(branch, player), player, at));
-            if (!card.Ethereal && card.EtherealByPasses == null) continue;
+            // One that isn't Ethereal goes to the discard pile (CardPileCmd.Add, no discard hooks), as a card not read there (decision #707).
+            if (!card.Ethereal && card.EtherealByPasses == null)
+            {
+                if (DrawsFromPile(state, player)) states = Then(states, branch => new[] { UnreadIntoDiscardPile(branch, player, count: 1) });
+                continue;
+            }
             var exhausted = (card.Source ?? new SimCard(card.Card, SimCardType.None)) with { Ethereal = true };
             // Its exhaust returns at its start once the fight is ending (CardCmd.Exhaust: IsOverOrEnding), as the next card still acts (decision #509).
-            states = Then(states, branch => EtherealAsItActs(branch, player, card) && !FightOver(branch)
-                ? ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: exhausted, causedByEthereal: true)
+            states = Then(states, branch => !EtherealAsItActs(branch, player, card) ? new[] { UnreadIntoDiscardPile(branch, player, count: 1) }
+                : !FightOver(branch) ? ProcCardEvent(branch, CardEvent.Exhausted, count: 1, player, indirect: false, card: exhausted, causedByEthereal: true)
                 : new[] { branch });
         }
         return states;
@@ -57,6 +63,61 @@ public static partial class SimEngine
         state.MutablePlayer(player).HandCount--;
         return state;
     }
+
+    /// <summary>
+    /// Each player's hand flushed as their turn ends (CombatManager.EndPlayerTurnPhaseTwoInternal: FlushPlayerHand of each player ending their turn whose
+    /// creature lives, in player order, before Hook.AfterSideTurnEnd: decision #707). Hook.ShouldFlush asks every listener (the first that says no keeps the
+    /// whole hand: Runic Pyramid, Well-Laid Plans, Retain Hand, read from their code); else every card without Retain (CardModel.ShouldRetainThisTurn) goes
+    /// to the discard pile (CardPileCmd.Add, no discard hooks). Which cards keep Retain isn't followed card by card (the owner's call), so the hand after it
+    /// is a range: none of it, up to SimPlayer.MayRetain (the cards that kept Retain on the board, every card that joined since and every card given Retain
+    /// in hand): HandCount that most, SimPlayer.MaybeFlushed all of them, so a read of its size or room that the range changes is unknown
+    /// (SimEngine.RoomFor, ReadsHandSize). With none that may keep Retain, the hand is empty. The cards it moves join the discard pile as cards not read
+    /// there (a draw that shuffles them in is unknown), as many as may go: a count only its emptiness reads. The hand's lists of cards (SimPlayer.AutoHand)
+    /// no longer hold just its cards, and its followed copies are where it isn't known. Hook.AfterFlush (Bookmark's cost on a random retained card) acts on
+    /// the next turn alone, which no prediction reaches with your hand (decision #304: the projection leaves it out): it isn't run. Nor is
+    /// AfterCardChangedPiles, which CardPileCmd.Add tells for each card and no simulated listener answers.
+    /// </summary>
+    private static void FlushHands(SimState state)
+    {
+        foreach (var player in state.PlayerIds)
+        {
+            if (!state.TakesPart(player) || state.Player(player) is not { Died: false, HandCount: > 0 } simPlayer || !ShouldFlush(state, player)) continue;
+            var most = simPlayer.HandCount - simPlayer.PlayingFromHand;
+            if (most <= 0) continue;
+            var kept = Math.Clamp(simPlayer.MayRetain, 0, most);
+            UnreadIntoDiscardPile(state, player, count: most);
+            var flushed = state.MutablePlayer(player);
+            flushed.HandCount = flushed.MaybeFlushed = flushed.MayRetain = kept;
+            flushed.MaybeSkipped = 0;
+            if (flushed.AutoHand != null || flushed.UnplayableHand != null) flushed.HandListsStale = true;
+            HandCopiesGo(flushed, SimCopyPile.Unknown);
+        }
+    }
+
+    /// <summary>Hook.ShouldFlush for <paramref name="player"/>'s hand: no listener says no (Hook.ShouldFlush returns at the first that does).</summary>
+    private static bool ShouldFlush(SimState state, int player)
+    {
+        foreach (var (model, owner) in Listeners(state))
+            if (model.Overrides(nameof(SimModel.ShouldFlush)) && !model.ShouldFlush(state, owner, player)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// <paramref name="count"/> cards from <paramref name="player"/>'s hand join their discard pile as cards not read there (decision #707: the flush's, a card
+    /// acting in hand once it has acted), where the pile is followed: a draw that shuffles one in is unknown (SimDrawCard.Unread). The state given, changed.
+    /// </summary>
+    private static SimState UnreadIntoDiscardPile(SimState state, int player, int count)
+    {
+        if (count <= 0 || state.Player(player)?.Draw is not { } pile) return state;
+        state.MutablePlayer(player).Draw = pile.WithDiscarded(UnreadFromHand, count);
+        return state;
+    }
+
+    /// <summary>Why a card of a hand gone to the discard pile as the turn ends isn't read there (decision #707).</summary>
+    private const string UnreadTurnEndDiscard = "a card of your hand went to your discard pile as your turn ended, and what it is there isn't read";
+
+    /// <summary>A card of a hand gone to the discard pile as the turn ends, not read there (decision #707).</summary>
+    private static readonly SimDrawCard UnreadFromHand = new(UnreadTurnEndDiscard) { Unread = UnreadTurnEndDiscard };
 
     /// <summary>
     /// Hook.ShouldTakeExtraTurn of each player as the players' turn is over (CombatManager.SwitchFromPlayerToEnemySide, decision #319): every

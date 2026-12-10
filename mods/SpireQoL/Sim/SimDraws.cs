@@ -362,6 +362,28 @@ public sealed class SimDrawPile
     };
 
     /// <summary>
+    /// <paramref name="count"/> cards of a profile no copy is followed through (SimEngine's unread card of a hand) go to the discard pile at once (decision
+    /// #707: the cards the hand's flush moves, CardPileCmd.Add to the discard pile): its group grows by that many, the followed copies' order as it was.
+    /// </summary>
+    internal SimDrawPile WithDiscarded(SimDrawCard card, int count)
+    {
+        if (count <= 0) return this;
+        var discard = new List<SimDrawGroup>(Discard.Count + 1);
+        var joined = false;
+        foreach (var group in Discard)
+        {
+            if (!joined && group.Card.Key == card.Key)
+            {
+                discard.Add(group with { Count = group.Count + count });
+                joined = true;
+            }
+            else discard.Add(group);
+        }
+        if (!joined) discard.Add(new SimDrawGroup(card, Count: count));
+        return new() { Top = Top, Rest = Rest, Discard = discard, DiscardOrder = DiscardOrder };
+    }
+
+    /// <summary>
     /// The discard pile shuffled in (CardPileCmd.ShuffleIfNecessary, the draw pile being empty): all of it, order unknown, except
     /// that a single card its enchantment puts on top when shuffled goes there (Perfect Fit's) (with several, their order isn't known: none is).
     /// </summary>

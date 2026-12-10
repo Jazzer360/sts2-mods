@@ -281,6 +281,12 @@ public enum HookName
     /// down to 10.
     /// </summary>
     AfterPreventingBlockClear,
+    /// <summary>
+    /// Hook.ShouldFlush (CombatManager.FlushPlayerHand as the players' turn ends, before AfterSideTurnEnd: decision #707): whether the hook's player's hand
+    /// is flushed, every listener asked until one says no (Runic Pyramid's, Well-Laid Plans', Retain Hand's: no for their owner's); 1 it is. The hook's player
+    /// the one whose hand it is (HookFact.EventIsOwners).
+    /// </summary>
+    ShouldFlush,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>

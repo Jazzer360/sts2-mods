@@ -962,6 +962,19 @@ public sealed class SimPlayer
     /// HandCount less up to this many. What reads the hand's size or room where that changes it is unknown (SimEngine.ReadsHandSize, SimEngine.RoomFor).
     /// </summary>
     public int MaybeSkipped;
+    /// <summary>
+    /// The most cards in their hand that may keep Retain through the turn's end flush (decision #707: CardModel.ShouldRetainThisTurn): the adapter's count
+    /// of the hand's cards that do as the board stands, and one more for each card that joins the hand in the simulation (drawn, made, taken, a play's
+    /// own) and each card given Retain in hand, whose Retain isn't followed. Never fewer than the cards that keep it; a card leaving the hand doesn't lower
+    /// it (which one left isn't followed).
+    /// </summary>
+    public int MayRetain;
+    /// <summary>
+    /// Cards counted in HandCount the turn's end flush may have taken (decision #707): the hand after it holds HandCount less up to this many, as which cards
+    /// kept Retain isn't followed card by card. What reads the hand's size or room where that changes it is unknown (SimEngine.ReadsHandSize,
+    /// SimEngine.RoomFor), as for MaybeSkipped.
+    /// </summary>
+    public int MaybeFlushed;
     /// <summary>Arrows they can shoot now (PlayerCombatState.AvailableArrowCount; the Fool).</summary>
     public int Arrows;
     /// <summary>Energy now (PlayerCombatState.Energy): Pael's Tears.</summary>
@@ -1287,7 +1300,7 @@ public sealed class SimPlayer
     {
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
         key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(LizardTailUsed ? 1 : 0); key.Add(LizardTailHeal); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
-        key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
+        key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(MayRetain); key.Add(MaybeFlushed); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
         key.Add(OrbCapacity); key.Add(InvincibleTop == null ? 0 : 1); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
         Draw?.Hash(ref key);
@@ -2464,6 +2477,8 @@ public sealed class SimState
             player.AutoHand = player.UnplayableHand = null;
             player.HandListsStale = false;
             player.PileAutoPlays = null;
+            // Which of their cards keep Retain is their hand's (decision #707): any may, so their hand after the flush is a range.
+            player.MayRetain = player.HandCount;
         }
         return shown;
     }

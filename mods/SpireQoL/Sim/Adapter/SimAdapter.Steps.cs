@@ -62,9 +62,9 @@ public static partial class SimAdapter
         ["CardCmd.Exhaust"] = "TakeFromHandAction(Exhausted), after ExhaustFromHandAction",
         ["CardCmd.Discard"] = "TakeFromHandAction(Discarded), or the cards it looked at on your draw pile",
         ["CardCmd.Upgrade"] = "UpgradeCardsAction of your cards in the piles it goes over, or of a pick from your hand (decision #615: Picked); an upgrade of a card the play makes, of another pick, or in an auto-play's callback: no action (UpgradeTargetOf)",
-        ["CardCmd.ApplyKeyword"] = "EtherealInHandAction for a picked card made Ethereal; Retain, Sly, Exhaust or Innate given to a pick or a drawn card: no action (KeywordGivenOf)",
+        ["CardCmd.ApplyKeyword"] = "EtherealInHandAction for a picked card made Ethereal; RetainInHandAction for a picked card given Retain; Retain given to a drawn card, Sly, Exhaust or Innate: no action (KeywordGivenOf)",
         ["CardCmd.ApplySingleTurnSly"] = "no action: Sly for the turn on a picked card (KeywordGivenOf)",
-        ["CardCmd.ApplySingleTurnRetain"] = "no action: Retain for the turn on a picked or drawn card (KeywordGivenOf)",
+        ["CardCmd.ApplySingleTurnRetain"] = "RetainInHandAction: Retain for the turn on a picked card; on a drawn card, no action (KeywordGivenOf)",
         ["CardCmd.Enchant"] = "no action: an enchantment on a card the play makes, whose class acts only on its card's play (EnchantsMadeCard, EnchantmentActsOnlyOnItsPlay)",
         ["CardCmd.DiscardAndDraw"] = "TakeFromHandAction(Discarded), then the draws",
         ["CardCmd.Transform"] = "TakeFromHandAction(Generated) in your hand, or a made card in its pile",
@@ -560,12 +560,16 @@ public static partial class SimAdapter
             // The cards of yours in some piles upgraded: what the simulator reads of them later (UpgradeCardsAction). Its tests of the card its loop
             // is at (Apotheosis': not the card played, one that can be upgraded) are the command's own: it goes over every card there, and upgrades
             // only one that can be (its !IsUpgradable skip). A card the play makes, a pick, a card an auto-play's callback upgrades: no action.
-            // A keyword given to a pick or to a card the play drew: Ethereal on a pick exhausts it as the turn ends; the rest change nothing this turn
-            // (KeywordGivenOf). Its test that the pick found a card is the action's own.
+            // A keyword given to a pick or to a card the play drew: Ethereal on a pick exhausts it as the turn ends; Retain on a pick may keep it from the
+            // hand's flush (decision #707: a card drawn is already counted as one that may); the rest change nothing this turn (KeywordGivenOf). Its test
+            // that the pick found a card is the action's own.
             case ("CardCmd", "ApplyKeyword" or "ApplySingleTurnSly" or "ApplySingleTurnRetain"):
-                return KeywordGivenOf(command, play.Program) == CardKeyword.Ethereal
-                    ? (new List<SimAction> { new EtherealInHandAction() }, Without(found.Condition, literal => literal.Test.Parts().Any(part => part is ResultValue { Command: var picked } && picked.StartsWith("CardSelectCmd.", StringComparison.Ordinal))))
-                    : none;
+                return KeywordGivenOf(command, play.Program) switch
+                {
+                    CardKeyword.Ethereal => (new List<SimAction> { new EtherealInHandAction() }, WithoutThePicksTest(found.Condition)),
+                    CardKeyword.Retain when GivenToAPick(command, play.Program) => (new List<SimAction> { new RetainInHandAction() }, WithoutThePicksTest(found.Condition)),
+                    _ => none,
+                };
             // An enchantment on a card the play makes (Blade of Ink's Inky on its Shivs): the made card is followed by its class, type and tags, and an
             // enchantment that acts only on its card's play acts when it's played, a later decision. One that listens elsewhere (a draw, the flush) isn't followed.
             // Each of your orbs of a class set off (Darkness' Dark orbs): their passive, as many times as the loops round it go (its loop over the orbs is the
@@ -687,6 +691,14 @@ public static partial class SimAdapter
             _ => null,
         };
     }
+
+    /// <summary>A keyword step gives its keyword to a card you pick (a CardSelectCmd's result: Snap's Retain). Pure on the step's code.</summary>
+    private static bool GivenToAPick(CommandStep command, ModelProgram program) =>
+        UpgradedValue(command, program) is { } card && card.Parts().Any(part => part is ResultValue { Command: var pick } && pick.StartsWith("CardSelectCmd.", StringComparison.Ordinal));
+
+    /// <summary>A step's condition without its test that the pick found a card (a CardSelectCmd's result): the action's own.</summary>
+    private static ProgramCondition WithoutThePicksTest(ProgramCondition condition) =>
+        Without(condition, literal => literal.Test.Parts().Any(part => part is ResultValue { Command: var picked } && picked.StartsWith("CardSelectCmd.", StringComparison.Ordinal)));
 
     /// <summary>
     /// The class of orb an OrbCmd.Passive step sets off, when the simulator follows it (decisions #214, #367): with no target (its third argument null: the

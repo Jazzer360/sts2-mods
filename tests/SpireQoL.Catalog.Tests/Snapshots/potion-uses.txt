@@ -108,8 +108,8 @@ SoldiersStew [you]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Pla
 SoldiersStew [teammate]: AddReplaysAction { To = Tagged, Count = 1, Tag = Strike, Player = -2 }
 SpeedPotion [you]: DexterityPower 5 on You
 SpeedPotion [teammate]: DexterityPower 5 on teammate
-StableSerum [you]: nothing
-StableSerum [teammate]: nothing
+StableSerum [you]: RetainHandPower 2 on You
+StableSerum [teammate]: RetainHandPower 2 on teammate
 StarPotion [you]: StarsGained 1
 StarPotion [teammate]: StarsGained 1 for teammate
 StrengthPotion [you]: StrengthPower 2 on You

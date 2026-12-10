@@ -210,6 +210,16 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A card of a player's hand they pick given Retain (RetainInHandAction; decision #707: Snap's): one more card that may keep Retain through the hand's
+    /// flush as the turn ends (SimPlayer.MayRetain), none when the hand holds none (the pick finds nothing). Which card is a pick (decision #188).
+    /// </summary>
+    internal static void RetainInHand(SimState state, int player)
+    {
+        if (state.Player(player) is not { } simPlayer || simPlayer.HandCount - simPlayer.PlayingFromHand <= 0) return;
+        state.MutablePlayer(player).MayRetain++;
+    }
+
+    /// <summary>
     /// CardCmd.Upgrade of cards in a player's hand (every one, or random ones: TunePower's; a card you pick is a card, decision #188): followed while
     /// no card in that hand that can be upgraded acts later in a way the simulator reads from the board (SimPlayer.UpgradableAtTurnEnd: Ethereal, or
     /// acting in hand as the turn ends: Burn), and no card Stampede or Simpleton could auto-play from it can be (their plays are built at the

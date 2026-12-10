@@ -21,8 +21,20 @@ public static partial class SimEngine
     /// <summary>Why an outcome is unknown when something acts on a card made that you may skip taking (decision #408): your pick too (decision #581).</summary>
     internal const string SkippedPickActedOn = "you choose whether to take the card it offers, and something acts on a card made";
 
-    /// <summary>Cards in the hand you may have skipped taking (SimPlayer.MaybeSkipped), never more than the hand holds.</summary>
-    private static int MaybeSkippedIn(SimPlayer player) => Math.Min(player.MaybeSkipped, Math.Max(0, player.HandCount - player.PlayingFromHand));
+    /// <summary>
+    /// Why an outcome is unknown when it reads a hand the turn's end flush may have taken cards of (decision #707: SimPlayer.MaybeFlushed): which cards kept
+    /// Retain isn't followed card by card (the owner's call: Retain a range, not per card).
+    /// </summary>
+    internal const string RetainedUnknown = "the hand's flush as your turn ended kept the cards with Retain, which the simulation doesn't follow card by card, and what follows reads your hand's size";
+
+    /// <summary>
+    /// Cards in the hand that may not be there (SimPlayer.MaybeSkipped: you may have skipped taking them; SimPlayer.MaybeFlushed: the turn's end flush may
+    /// have taken them), never more than the hand holds.
+    /// </summary>
+    private static int MaybeSkippedIn(SimPlayer player) => Math.Min(player.MaybeSkipped + player.MaybeFlushed, Math.Max(0, player.HandCount - player.PlayingFromHand));
+
+    /// <summary>Why a read of a hand that may hold fewer cards (MaybeSkippedIn) is unknown: the flush's Retain where it may have taken some, else your pick.</summary>
+    private static string HandUnsure(SimPlayer player) => player.MaybeFlushed > 0 ? RetainedUnknown : SkippedPickUnknown;
 
     /// <summary>
     /// The room in a player's hand for <paramref name="wanted"/> cards (RoomIn), read where it decides something (decision #408): when a card you may
@@ -31,7 +43,7 @@ public static partial class SimEngine
     internal static int RoomFor(SimState state, SimPlayer player, int wanted)
     {
         var room = RoomIn(player);
-        if (room < wanted && MaybeSkippedIn(player) > 0) state.Unmodelled ??= SkippedPickUnknown;
+        if (room < wanted && MaybeSkippedIn(player) > 0) state.Unmodelled ??= HandUnsure(player);
         return room;
     }
 
@@ -41,7 +53,7 @@ public static partial class SimEngine
     /// </summary>
     internal static SimPlayer ReadsHandSize(SimState state, SimPlayer player)
     {
-        if (MaybeSkippedIn(player) > 0) state.Unmodelled ??= SkippedPickUnknown;
+        if (MaybeSkippedIn(player) > 0) state.Unmodelled ??= HandUnsure(player);
         return player;
     }
 
@@ -51,7 +63,7 @@ public static partial class SimEngine
     /// </summary>
     internal static void TakeReadsHandSize(SimState state, SimPlayer player, int pool, int most, bool every)
     {
-        if (pool > 0 && (every || pool <= most) && MaybeSkippedIn(player) > 0) state.Unmodelled ??= SkippedPickUnknown;
+        if (pool > 0 && (every || pool <= most) && MaybeSkippedIn(player) > 0) state.Unmodelled ??= HandUnsure(player);
     }
 
     /// <summary>A player's draws go through their draw pile (decision #90): only yours, when the adapter filled it.</summary>
@@ -370,6 +382,8 @@ public static partial class SimEngine
     /// </summary>
     internal static void GivenToHand(SimState state, int player, int joined, int turnedAway, bool ifTaken = false)
     {
+        // A card joining may keep Retain through the turn's end flush (decision #707): its Retain isn't followed.
+        if (joined > 0) state.MutablePlayer(player).MayRetain += joined;
         if (joined > 0 && !state.Fired.Has(SimKeys.Logged(SimKeys.JoinedHand, player))) state.LogFired(SimKeys.JoinedHand, owner: player);
         for (var i = 0; i < turnedAway; i++)
         {
@@ -892,6 +906,7 @@ public static partial class SimEngine
         var simPlayer = state.MutablePlayer(player);
         simPlayer.HandCount++;
         simPlayer.Drawn++;
+        simPlayer.MayRetain++; // its Retain isn't followed (decision #707)
         // The draw a card acts on (RunDrawnCard): this card, and its id in AutoHand. Copied, not added to: branches share the list.
         if (record && state.DrawRecord != null) state.DrawRecord = new List<(SimDrawCard, int)>(state.DrawRecord) { (card, -1000 - simPlayer.Drawn) };
         JoinHand(state, simPlayer, card, -1000 - simPlayer.Drawn);

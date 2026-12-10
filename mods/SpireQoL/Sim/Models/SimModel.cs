@@ -679,6 +679,11 @@ public abstract class SimModel
     /// alone (Blur's flash, Sturdy Clamp's block down to 10: SimEngine.KeepsBlock, decision #706). Deterministic, on the state given.
     /// </summary>
     public virtual void AfterPreventingBlockClear(SimState state, int owner, int creature) { }
+    /// <summary>
+    /// Hook.ShouldFlush: whether <paramref name="player"/>'s hand is flushed as their turn ends (CombatManager.FlushPlayerHand asks every listener, the first
+    /// that says no keeping the whole hand: SimEngine.FlushHands, decision #707). Pure.
+    /// </summary>
+    public virtual bool ShouldFlush(SimState state, int owner, int player) => true;
     /// <summary>The HP-loss pipeline (Hook.ModifyHpLost*): BeforeOsty, BeforeOstyLate, AfterOsty, AfterOstyLate.</summary>
     public virtual decimal ModifyHpLostBeforeOsty(SimState state, int owner, DamageCtx damage, decimal amount) => amount;
     public virtual decimal ModifyHpLostBeforeOstyLate(SimState state, int owner, DamageCtx damage, decimal amount) => amount;

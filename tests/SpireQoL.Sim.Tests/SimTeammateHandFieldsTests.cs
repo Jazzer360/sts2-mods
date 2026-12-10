@@ -31,6 +31,12 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.PileAutoPlays), // the auto-plays of cards in their piles their hand's cards make (decision #360; never filled for a teammate today)
     };
 
+    /// <summary>From the cards in their hand, made the most it could be in what's shown rather than cleared: their hand's size.</summary>
+    private static readonly HashSet<string> MostFromTheirHand = new()
+    {
+        nameof(SimPlayer.MayRetain), // the cards that may keep Retain through the flush (decision #707): any of theirs may, so their hand after it is a range
+    };
+
     /// <summary>On screen (their powers, relics, orbs, block, HP, hand size, cards they played) or the simulation's own bookkeeping.</summary>
     private static readonly HashSet<string> Known = new()
     {
@@ -42,6 +48,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.HandCount),       // the size is on screen (Cloak Clasp, Screaming Flagon, Obsidian Vice, Regret's amount)
         nameof(SimPlayer.PlayingFromHand), // their cards being played: on screen as they play (the simulation's own count)
         nameof(SimPlayer.MaybeSkipped), // a card you may have skipped taking (decision #408): the simulation's own count of what a play of yours offered
+        nameof(SimPlayer.MaybeFlushed), // the cards the turn's end flush may have taken (decision #707): the simulation's own count, from their hand's size
         nameof(SimPlayer.Energy),          // on screen for every player (Pael's Tears, Orbit)
         nameof(SimPlayer.Arrows),          // on screen (the Fool's arrows)
         // Auto-plays from their piles: I Am Invincible when every card in their draw pile is one (its count and contents are viewable; the order doesn't
@@ -78,12 +85,13 @@ public class SimTeammateHandFieldsTests
     [Fact]
     public void EverySimPlayerFieldIsReviewedAsFromTheirHandOrKnown()
     {
-        var unreviewed = Fields().Select(NameOf).Where(name => !FromTheirHand.Contains(name) && !Known.Contains(name)).ToList();
+        var unreviewed = Fields().Select(NameOf).Where(name => !FromTheirHand.Contains(name) && !MostFromTheirHand.Contains(name) && !Known.Contains(name)).ToList();
         Assert.True(unreviewed.Count == 0,
             $"New SimPlayer field(s) {string.Join(", ", unreviewed)}: add each to FromTheirHand (and clear it in " +
-            "SimState.WithoutTeammateHands) or to Known, with why.");
+            "SimState.WithoutTeammateHands), to MostFromTheirHand (and set it to their hand's size there) or to Known, with why.");
         Assert.Empty(FromTheirHand.Intersect(Known));
-        var stale = FromTheirHand.Concat(Known).Except(Fields().Select(NameOf)).ToList();
+        Assert.Empty(MostFromTheirHand.Intersect(Known.Concat(FromTheirHand)));
+        var stale = FromTheirHand.Concat(MostFromTheirHand).Concat(Known).Except(Fields().Select(NameOf)).ToList();
         Assert.True(stale.Count == 0, $"No longer on SimPlayer: {string.Join(", ", stale)}");
     }
 
@@ -92,6 +100,7 @@ public class SimTeammateHandFieldsTests
     {
         var mate = new SimPlayer();
         foreach (var field in Fields().Where(field => !Bookkeeping(field))) Fill(field, mate);
+        mate.MayRetain = 1; // fewer than their hand holds, so the most it's made is seen
         var state = new SimState();
         state.Teammates.Add(mate);
 
@@ -101,6 +110,8 @@ public class SimTeammateHandFieldsTests
         {
             if (FromTheirHand.Contains(NameOf(field)))
                 Assert.True(Describe(field.GetValue(shown)) == Describe(field.GetValue(fresh)), $"{field.Name} isn't cleared in what's shown");
+            else if (MostFromTheirHand.Contains(NameOf(field)))
+                Assert.True(Describe(field.GetValue(shown)) == Describe(shown.HandCount), $"{field.Name} isn't their hand's size in what's shown");
             else
                 Assert.True(Describe(field.GetValue(shown)) == Describe(field.GetValue(mate)), $"{field.Name} changed in what's shown");
         }

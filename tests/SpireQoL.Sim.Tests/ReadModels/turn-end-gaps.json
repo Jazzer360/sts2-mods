@@ -22,12 +22,6 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "RetainHandPower",
-    "Why": "RetainHandPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (ShouldFlush: gap: the simulator runs no read model\u0027s ShouldFlush)",
-    "ActsForAnEnemy": true,
-    "ForecastIgnores": true
-  },
-  {
     "Name": "ShowOffPower",
     "Why": "ShowOffPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterDeath: gap: the reader can\u0027t follow it: a call on another object: ShowOff.IncreaseAim)",
     "ActsForAnEnemy": true,

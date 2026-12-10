@@ -410,7 +410,7 @@ public class ReadModelParityTests
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting), nameof(SimModel.ShouldPlay),
         nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldStopCombatFromEnding),
         nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockCleared), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
-        nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw), nameof(SimModel.AfterPreventingBlockClear),
+        nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw), nameof(SimModel.AfterPreventingBlockClear), nameof(SimModel.ShouldFlush),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
         nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative), nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.AfterModifyingPowerAmountGiven),
         nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.AfterModifyingPowerAmountReceived),
@@ -906,6 +906,11 @@ public class ReadModelParityTests
                             if (!draws) model.AfterPreventingDraw(state, owner, player);
                             return $"{draws} {Branches(new[] { state })}";
                         });
+                break;
+            case nameof(SimModel.ShouldFlush):
+                // Asked of every player's hand as the players' turn ends (SimEngine.FlushHands, decision #707).
+                foreach (var player in new[] { Who.You, Who.Teammate(0) })
+                    yield return ($"{player}'s hand", (model, state) => $"{model.ShouldFlush(state, owner, player)}");
                 break;
             case nameof(SimModel.ShouldClearBlock) or nameof(SimModel.AfterPreventingBlockClear):
                 // Asked of every creature as its side's turn starts; one whose block it keeps told AfterPreventingBlockClear (SimEngine.KeepsBlock, decision #706).

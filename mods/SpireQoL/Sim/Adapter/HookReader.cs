@@ -1732,7 +1732,7 @@ public static class HookReader
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(LocationWays(ProgramReader.ReadReturnedWays(_type, hook, _read))) }, null, null);
                 // A Should hook the engine asks (a true-or-false: 1 or 0).
                 if (name is HookName.ShouldAllowHitting or HookName.ShouldCreatureBeRemovedFromCombatAfterDeath or HookName.ShouldPowerBeRemovedAfterOwnerDeath or HookName.ShouldStopCombatFromEnding
-                        or HookName.ShouldClearBlock or HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn or HookName.ShouldPlay
+                        or HookName.ShouldClearBlock or HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn or HookName.ShouldPlay or HookName.ShouldFlush
                     && hook.ReturnType.Name == "Boolean")
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(WaysToTheGap(ProgramReader.ReadReturnedWays(_type, hook, _read), TestWay)) }, null, null);
                 // Whether a player draws (decision #702): its answer, and its code's Flash() as its steps (No Draw flashes as it says no), run where it stops a
@@ -5469,8 +5469,8 @@ public static class HookReader
             if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && (PlayersTurnStartHooks.Contains(_hook) || _hook is "ModifyHandDraw" or nameof(HookName.AfterAutoPostPlayPhaseEntered)))
                 return new HookFactValue(HookFact.EventIsOwners);
             // The player asked whether they take an extra turn (ShouldTakeExtraTurn's player): the hook's player, the one the engine asks it for.
-            // The player drawing (ShouldDraw's player: decision #702): the hook's player too.
-            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && _hook is nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn) or nameof(HookName.ShouldDraw))
+            // The player drawing (ShouldDraw's player: decision #702), the player whose hand is flushed (ShouldFlush's: decision #707): the hook's player too.
+            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && _hook is nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn) or nameof(HookName.ShouldDraw) or nameof(HookName.ShouldFlush))
                 return new HookFactValue(HookFact.EventIsOwners);
             // Another creature the code names (a pet's player, a creature's player): the creatures' comparison (CreatureCompare).
             if (CreatureOf(other) != null) return null;

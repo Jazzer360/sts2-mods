@@ -211,7 +211,7 @@ public class SimDrawTests
         var branch = Assert.Single(outcome.Branches);
         Assert.Equal(2, branch.Taken);
         Assert.Equal(1, branch.AutoPlayed);
-        Assert.Equal(1, branch.You.Draw!.DiscardCount);
+        Assert.Equal(1 + 5, branch.You.Draw!.DiscardCount); // it, and your hand of five flushed as the turn ends (decision #707)
         Assert.Empty(branch.You.Draw.Top);
     }
 

@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 49 engine rules naming 262 game methods; 2 adapter rules; 7 hand-written models.
+# 50 engine rules naming 263 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -19,6 +19,9 @@ Cards in a player's piles upgraded (decision #347): no hook runs, so what change
 A card in a hand you pick made Ethereal (decision #348): one there not Ethereal on its own, which then exhausts as the turn ends
   game: CardCmd.ApplyKeyword, CardModel.AddKeyword, CombatManager.DoTurnEnd
   simulator: SimEngine.EtherealInHand
+A card in a hand you pick given Retain (decision #707: Snap's): one more card that may keep Retain through the hand's flush as the turn ends
+  game: CardCmd.ApplyKeyword, CardModel.AddKeyword, CardModel.ShouldRetainThisTurn, CombatManager.FlushPlayerHand
+  simulator: SimEngine.RetainInHand
 A card's keywords (decision #481): its own (KeywordSources.Local), then every listener's keyword pass on it (Hex's Ethereal on its owner's Hexed cards); a hand card Ethereal only through a pass is asked it again as its owner's turn ends, and exhausts only if it's Ethereal then
   game: CardModel.GetKeywordsWithSources, Hook.ModifyKeywordsInCombat, CombatManager.DoTurnEnd
   simulator: SimEngine.KeywordAdded
@@ -75,7 +78,7 @@ A play's spread of its target's debuffs onto the other enemies (its loops read f
   simulator: SimEngine.KeepTargetDebuffs, SimEngine.SpreadKeptDebuffs, SimEngine.SpreadOf
 Draws: a full hand, Hook.ShouldDraw asked of the listeners in order (each listener's answer read from its code: decision #702), the discard pile shuffled in (a card its enchantment puts on top, read from its code), the drawn card's reactions
   game: CardPileCmd.Draw, CardPileCmd.DrawInternal, CardPileCmd.Shuffle, CardPileCmd.ShuffleIfNecessary, Hook.ShouldDraw, Hook.AfterPreventingDraw, Hook.AfterCardDrawn, Hook.ModifyShuffleOrder, Hook.AfterShuffle
-  simulator: SimEngine.DrawCards, SimEngine.DrawOne, SimEngine.DrawsStopped, SimEngine.DrawStopper, SimEngine.DrawPrevented, SimEngine.Drawn, SimEngine.DrawReactions, SimEngine.DrawsFromPile, SimEngine.RoomIn, SimEngine.RoomFor, SimEngine.MaybeSkippedIn, SimEngine.ReadsHandSize, SimEngine.JoinHand, SimEngine.RunDrawnCard, SimDrawPile.Shuffled, SimDrawPile.ShuffledWithDiscard
+  simulator: SimEngine.DrawCards, SimEngine.DrawOne, SimEngine.DrawsStopped, SimEngine.DrawStopper, SimEngine.DrawPrevented, SimEngine.Drawn, SimEngine.DrawReactions, SimEngine.DrawsFromPile, SimEngine.RoomIn, SimEngine.RoomFor, SimEngine.MaybeSkippedIn, SimEngine.HandUnsure, SimEngine.ReadsHandSize, SimEngine.JoinHand, SimEngine.RunDrawnCard, SimDrawPile.Shuffled, SimDrawPile.ShuffledWithDiscard
 A drawn card's cost set at random (decision #525): Confused on the player drawing (a card not below 0) and the card's own Slither (in the hand) set it for the combat, 0 to 3 each as likely; a branch per cost where it's read (Simpleton's and Mummified Hand's picks, Scrape's test), an X cost keeping its own
   game: ConfusedPower.AfterCardDrawn, Slither.AfterCardDrawn, CardEnergyCost.SetThisCombat, CardEnergyCost.GetWithModifiers
   simulator: SimEngine.RandomDrawnCost
@@ -112,9 +115,9 @@ Deaths: the hooks told as each happens (an end-of-turn step's, and what they rai
 The fight's end inside a turn (decisions #301, #469): once no primary enemy is alive and nothing holds it back, a branch's later commands that return at their start then, its combat hooks, a card's later plays and the turn's end don't run; a command with no guard of its own goes on as it does there, a card made then logged and nothing else (decision #473)
   game: Hook.IterateCombatHookListeners, CardModel.OnPlayWrapper, CreatureCmd.Damage, CreatureCmd.Heal, CreatureCmd.GainMaxHp, CreatureCmd.LoseMaxHp, OstyCmd.Summon, CardPileCmd.AddGeneratedCardsToCombat
   simulator: SimEngine.FightOver, SimEngine.AnyEnding, SimEngine.Fighting, SimEngine.WhileFighting, SimEngine.RunWhileFighting, SimEngine.RunsAsTheFightEnds, SimEngine.MadeAsTheFightEnds, SimEngine.MakesUnloggedAsTheFightEnds, SimEngine.UnloggedAsTheFightEnds
-The players' turn's end: its hooks in their places, Ethereal cards, the cards that act in hand (an Ethereal one exhausting once it has acted: decision #508), each leaving the hand (decision #704), the hand flushed; none comes where the fight is over, nor to a player out of it, kept for the payouts of the turn's end (decision #487), nor to a hook of it once an earlier part of it won the fight (decision #490)
+The players' turn's end: its hooks in their places, Ethereal cards, the cards that act in hand (an Ethereal one exhausting once it has acted: decision #508), each leaving the hand (decision #704), the hand flushed before AfterSideTurnEnd unless a listener's ShouldFlush keeps it, the cards it moves and the cards that acted joining the discard pile unread, what's left a range up to the cards that may keep Retain (decision #707); none comes where the fight is over, nor to a player out of it, kept for the payouts of the turn's end (decision #487), nor to a hook of it once an earlier part of it won the fight (decision #490)
   game: CombatManager.EndPlayerTurnPhaseOneInternal, CombatManager.EndPlayerTurnPhaseTwoInternal, CombatManager.DoTurnEnd, CombatManager.ResolveTurnEndCardEffects, CombatManager.FlushPlayerHand, CombatManager.CheckWinCondition, Hook.BeforeSideTurnEnd, Hook.AfterSideTurnEnd, Hook.ShouldEtherealTrigger, Hook.ShouldFlush, Hook.BeforeFlush
-  simulator: SimEngine.EndOfTurn, SimEngine.EndOfTurnSteps, SimEngine.Exhausting, SimEngine.EtherealExhausts, SimEngine.LeavesHand, SimEngine.CardsActInHand, SimEngine.EtherealAsItActs, SimEngine.ActsInHandAtTurnEnd, SimEngine.NoTurnEnds, SimEngine.NotReachedOnceWon
+  simulator: SimEngine.EndOfTurn, SimEngine.EndOfTurnSteps, SimEngine.Exhausting, SimEngine.EtherealExhausts, SimEngine.LeavesHand, SimEngine.FlushHands, SimEngine.ShouldFlush, SimEngine.UnreadIntoDiscardPile, SimEngine.CardsActInHand, SimEngine.EtherealAsItActs, SimEngine.ActsInHandAtTurnEnd, SimEngine.NoTurnEnds, SimEngine.NotReachedOnceWon
 Who takes an extra turn as the players' turn is over (decision #319): each player asked of every listener, Early first; the first that says yes is the source
   game: CombatManager.SwitchFromPlayerToEnemySide, Hook.ShouldTakeExtraTurn
   simulator: SimEngine.ExtraTurns, SimEngine.ExtraTurnSource

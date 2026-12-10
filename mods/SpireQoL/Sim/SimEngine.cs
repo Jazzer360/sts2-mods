@@ -2255,6 +2255,7 @@ public static partial class SimEngine
                 branches.Do(branch => { if (branch.Player(branch.CurrentPlay?.Owner ?? Who.You) != null) branch.MutablePlayer(branch.CurrentPlay?.Owner ?? Who.You).Arrows += gainArrowSlotsAction.Count; });
                 break;
             case EtherealInHandAction: branches.Do(branch => EtherealInHand(branch, branch.CurrentPlay?.Owner ?? Who.You)); break;
+            case RetainInHandAction: branches.Do(branch => RetainInHand(branch, branch.CurrentPlay?.Owner ?? Who.You)); break;
             // A roll of the discard pile's upgradable cards whose population is read: each way it goes a branch (decision #683).
             case UpgradeCardsAction { RandomCount: { } rolled, Piles: UpgradedPiles.Discard, Picked: false } upgradeRoll:
                 branches.Each(branch => UpgradeRandomDiscarded(branch, branch.CurrentPlay?.Owner ?? Who.You, rolled, upgradeRoll.Source)); break;
@@ -2586,7 +2587,8 @@ public static partial class SimEngine
     ///     Calendar, Obsidian Vice...), in listener order: players in player order, their powers then their relics.
     ///  2. DoTurnEnd, each player in player order: orb passives (front first), Ethereal cards exhaust (Feel No Pain, Charon's
     ///     Ashes, Forgotten Soul, Dark Embrace react to each), then cards in hand act (Burn, Decay, Regret).
-    ///  3. Hook.AfterSideTurnEnd (Constrict, Magic Bomb, Demise, Consuming Shadow, Parrying Shield, Lunar Pastry), then
+    ///  3. Each player's hand flushed (FlushPlayerHand: the cards without Retain to the discard pile, unless a listener's ShouldFlush keeps it: decision #707).
+    ///  4. Hook.AfterSideTurnEnd (Constrict, Magic Bomb, Demise, Consuming Shadow, Parrying Shield, Lunar Pastry), then
     ///     AfterSideTurnEndLate (Disintegration, Insatiable Dominion).
     /// </summary>
     private static void EndOfTurn(BranchSet branches)
@@ -2639,7 +2641,10 @@ public static partial class SimEngine
             DeathCheck(branches);
         }
 
-        // 3. AfterSideTurnEnd (Constrict, Magic Bomb, Demise, Consuming Shadow, Parrying Shield, Lunar Pastry), then
+        // 3. Each player's hand flushed (EndPlayerTurnPhaseTwoInternal: FlushPlayerHand, decision #707), before AfterSideTurnEnd's draws find its room.
+        Fighting(branches, static fighting => fighting.Do(FlushHands));
+
+        // 4. AfterSideTurnEnd (Constrict, Magic Bomb, Demise, Consuming Shadow, Parrying Shield, Lunar Pastry), then
         // AfterSideTurnEndLate (Disintegration, Insatiable Dominion).
         HookStep(branches, nameof(SimModel.AfterSideTurnEnd), (model, owner, branch) => model.AfterSideTurnEnd(branch, owner));
         DeathCheck(branches); // kills by Consuming Shadow's evokes, Parrying Shield, Black Hole

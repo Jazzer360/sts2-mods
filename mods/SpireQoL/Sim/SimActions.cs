@@ -1017,6 +1017,13 @@ public sealed record UpgradeCardsAction(UpgradedPiles Piles, string Source) : Si
 public sealed record EtherealInHandAction : SimAction;
 
 /// <summary>
+/// A card of the play's owner's hand you pick given Retain (CardCmd.ApplyKeyword of CardKeyword.Retain: Snap's, on a card without it), as
+/// SimEngine.RetainInHand follows it: one more card that may keep Retain through the hand's flush as the turn ends (SimPlayer.MayRetain, decision #707).
+/// Which card is a pick (decision #188), and none when the hand holds none.
+/// </summary>
+public sealed record RetainInHandAction : SimAction;
+
+/// <summary>
 /// ArrowCmd.GainArrowSlot of the play's owner, <paramref name="Count"/> times (Quiver's): PlayerCombatState.GainArrow adds a slot whose arrow is there to
 /// shoot (a new ArrowSlot starts Retrieved: AvailableArrowCount counts it), so one more arrow each (SimPlayer.Arrows). No hook runs.
 /// </summary>
