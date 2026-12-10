@@ -51,7 +51,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** right numbers for those cards when they auto-play after a change in the same turn (rare).
 - **Risk:** medium. Perfected Strike, Crescent Spear, Wah Symphony and Squeeze stay with the hand-by-card hold (their count's transforms need it).
 
-### 8. Play check: the auto-played cards inside a play
+### 8. Play check: the auto-played cards inside a play — part done (round 195, decision #738)
+- **Done:** your own auto-plays inside a play held to the cards the game played, each at its target (Havoc, Cascade, The Devil, Uproar, Catastrophe, Beat Down, The Fool, Cho Chorus, Sly cards a discard took): the play's prediction made again with them, and the lethal, preview, state after the play, block, damage, budget, powers, drawn, returned, shuffle and no-tab checks held to it. Left (the TRACKER item's numbered list): a hand choice's pick auto-played, a teammate's card, a card made during the play, an exhaust pile not followed one by one; then the counts under the two new reasons.
 - **Items:** "Auto-plays inside a play" (the auto-played card's identity per branch, the play held to the branches that played the same cards). The play check's largest gap group in the dev streams: about 145 skips (budget, state after the play, lethal, no tab, preview: "random auto-plays", "auto-played cards"; Calculated Gamble's Sly cards among them).
 - **On screen:** nothing shown: the audit checks those plays.
 - **Risk:** high; likely two rounds.

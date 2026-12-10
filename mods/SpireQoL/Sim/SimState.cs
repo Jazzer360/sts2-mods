@@ -1518,6 +1518,20 @@ public sealed record SimChoiceOption(IReadOnlyList<int>? HandIds, string? Profil
 public readonly record struct SimPickedCard(int HandId, string? Profile);
 
 /// <summary>
+/// A card the game shows auto-played inside a play (the play audit's, from the fight's log: decision #738), in the order it played: its id in your hand
+/// (SimAdapter.HandId, what a hand card's auto-play names it by), the profiles it had where the board was read (its draw, discard or exhaust pile's, and what it
+/// turns into once played: empty for a card made during the play), and the enemy it was aimed at (Who.None: no target, or one the board didn't have).
+/// </summary>
+public sealed record SimMadeAutoPlay(int HandId, IReadOnlyList<string> Profiles, [property: JsonConverter(typeof(CreatureIdJson))] int Target)
+{
+    /// <summary>The card a hand's auto-play takes (SimHandCard.Id) is this one.</summary>
+    internal bool IsHandCard(int handId) => HandId == handId;
+
+    /// <summary>The card a pile's auto-play takes (SimDrawCard.Key) is of this one's profile.</summary>
+    internal bool IsPileCard(string profile) => Profiles.Contains(profile);
+}
+
+/// <summary>
 /// What a hand card is to the simulator (SimHandCard.Key): its name, and a digest of everything else it holds. Two copies with one
 /// key play the same in every way the simulator follows (decision #140).
 /// </summary>
@@ -1790,6 +1804,15 @@ public sealed class SimState
     /// <summary>How far this branch's picks have matched MadePicks: the choice its last option was found in, and that choice's cards matched (a bit each).</summary>
     [JsonIgnore] public int MadePickAt;
     [JsonIgnore] public long MadePickUsed;
+    /// <summary>
+    /// The cards the game shows auto-played inside the play, in order: the play audit's (decision #738), null in every prediction shown. Where they're
+    /// known, an auto-play inside the play follows only the branches that play the card the game played next, at its target (SimEngine.HeldPlays), and
+    /// a branch that played fewer is left out as the play ends (SimEngine.AutoPlaysHeldToTheEnd), so the outcome is the play as its auto-plays went. Null
+    /// again from the play's end on: the end of the turn's auto-plays are the forecast check's. Never changed in place (shared between clones).
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<SimMadeAutoPlay>? MadeAutoPlays;
+    /// <summary>How many of MadeAutoPlays this branch has played so far (-1: it played one the game didn't, decision #738): in the key while they're held, so branches that played differently stay apart.</summary>
+    [JsonIgnore] public int MadeAutoPlayAt;
     /// <summary>
     /// HP loss of yours during the play so far: times some got past your block to the HP-loss modifiers (Tungsten Rod
     /// flashes when it takes 1 off), times you lost HP (UnblockedDamage > 0: Self-Forming Clay, Emotion Chip, Centennial
@@ -2505,6 +2528,19 @@ public sealed class SimState
     }
 
     /// <summary>
+    /// A copy of this start with the cards the game shows auto-played inside the play (decision #738: the play audit's), so its run follows only the
+    /// branches that played them; this one where there are none.
+    /// </summary>
+    public SimState WithMadeAutoPlays(IReadOnlyList<SimMadeAutoPlay> made)
+    {
+        if (made.Count == 0) return this;
+        var held = Clone(shareEnemies: false);
+        held.MadeAutoPlays = made;
+        held.MadeAutoPlayAt = 0;
+        return held;
+    }
+
+    /// <summary>
     /// A copy without the cards in teammates' hands (decision #25: what's shown uses only what you can see).
     /// Their hand size stays (it's on screen: Cloak Clasp, Screaming Flagon, Regret's amount); the cards
     /// that act from their hand at end of turn (Burn, Decay, Regret) and their Ethereal cards (which exhaust: Feel No
@@ -2852,6 +2888,8 @@ public sealed class SimState
     {
         // Where the picks you made are known (the play audit's: decision #438), branches that matched them differently stay apart.
         if (MadePickAt != 0 || MadePickUsed != 0) { key.Add(-97 - MadePickAt); key.Add(MadePickUsed); }
+        // Where the auto-plays the game made are held (decision #738), branches that played more or fewer of them stay apart; never in a shown prediction.
+        if (MadeAutoPlays != null || MadeAutoPlayAt != 0) key.Add(-8_900_000 - MadeAutoPlayAt);
         if (!withChoices || Choices.Count == 0) return;
         key.Add(-91 - Choices.Count);
         for (var i = 0; i < Choices.Count; i++) { key.Add(Choices[i].Point); key.Add(Choices[i].Option); }

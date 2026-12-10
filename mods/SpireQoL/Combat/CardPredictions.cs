@@ -470,7 +470,7 @@ public sealed class CardPredictions
             if (prepared.Sim is { IsCompleted: false } batch) SimWait.All(batch.Jobs, ownBudget: true);
             var tabs = self.Finish(card, prepared);
             var picksBoard = (Me: me, Combat: combat, live.Model, live.Start);
-            prepared.F.AsPicked = made => self.FinishAsPicked(card, prepared, picksBoard, made, tabs);
+            prepared.F.AsPicked = (made, autoPlays) => self.FinishAsPicked(card, prepared, picksBoard, made, autoPlays, tabs);
             // Still running past its wait (decision #298): it goes on in the background, from the start state it was given, and the play check
             // reads it once it's done, with this board's objects and forecast, as any other.
             if (prepared.F.SimPending && prepared.Sim is { } running && self._uncached.Remove(running))
@@ -518,15 +518,17 @@ public sealed class CardPredictions
     }
 
     /// <summary>
-    /// The play check's prediction made again as you picked inside the play (decision #438: CardPrediction.AsPicked): each aim's simulation run again,
-    /// inline, from its start state with the picks the game shows (<paramref name="made"/>), and finished on the board the prediction was made on, into a
-    /// copy of the prediction, its free-card tabs the ones <paramref name="asPlayed"/> had. Null where it had no simulation.
+    /// The play check's prediction made again as you picked inside the play (decision #438: CardPrediction.AsPicked) and as its auto-plays went (decision
+    /// #738): each aim's simulation run again, inline, from its start state with the picks the game shows (<paramref name="made"/>) and the cards it shows
+    /// auto-played (<paramref name="autoPlays"/>), and finished on the board the prediction was made on, into a copy of the prediction, its free-card tabs
+    /// the ones <paramref name="asPlayed"/> had. Null where it had no simulation.
     /// </summary>
     private (List<TabSpec> Tabs, CardPrediction Prediction)? FinishAsPicked(CardModel card, Prepared prepared,
-        (Player Me, ICombatState Combat, TurnEndModel Model, TurnEndModel.ForecastStart Start) board, IReadOnlyList<IReadOnlyList<SimPickedCard>> made, List<TabSpec> asPlayed)
+        (Player Me, ICombatState Combat, TurnEndModel Model, TurnEndModel.ForecastStart Start) board, IReadOnlyList<IReadOnlyList<SimPickedCard>> made,
+        IReadOnlyList<SimMadeAutoPlay> autoPlays, List<TabSpec> asPlayed)
     {
         if (prepared.F.Sim is not { } inputs || inputs.PlayByTarget.Count == 0) return null;
-        var start = inputs.Start.WithMadePicks(made);
+        var start = inputs.Start.WithMadePicks(made).WithMadeAutoPlays(autoPlays);
         var name = card.GetType().Name;
         var batch = new SimBatch(inputs.PlayByTarget.Select(aimed => SimJob.Start(SimSearch.Of(start, aimed.Value), $"{name} (target {aimed.Key}, as picked)")).ToArray());
         var saved = (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame);

@@ -136,6 +136,17 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         /// had none. Its simulation's checks aren't reported then (counted).
         /// </summary>
         public SkipReason? PicksUnread;
+        /// <summary>
+        /// The cards of yours the game auto-played inside the play that its prediction was held to (decision #738), in order; empty where it wasn't.
+        /// </summary>
+        public IReadOnlyList<SimMadeAutoPlay> MadeAutoPlays = Array.Empty<SimMadeAutoPlay>();
+        /// <summary>
+        /// Its prediction was made again as the cards it auto-played went (decision #738: MadeAutoPlays), so which cards played is no roll: the checks an
+        /// auto-play the simulation doesn't follow stops (UnpredictedAutoPlay, AutoPlayedUnheld) are held to it.
+        /// </summary>
+        public bool AutoPlaysHeld;
+        /// <summary>Why a play that auto-played cards the simulation doesn't follow couldn't be held to them (decision #738); null when it was, or needn't be.</summary>
+        public SkipReason? AutoPlaysUnread;
     }
 
     internal enum Effect { Draw, Exhaust, Discard, Generate, Orb, Summon, Power }
@@ -199,6 +210,28 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
     /// </summary>
     internal static bool FiredWithNothingToHit(TabKind? tab, bool damageLanded, bool? simulationFlashed) =>
         tab == TabKind.Damage && !damageLanded && simulationFlashed == true;
+
+    /// <summary>What the play check makes of a source that fired with no tab in a play held to the cards it auto-played (decision #738).</summary>
+    internal enum HeldFiring
+    {
+        /// <summary>No outcome of the simulation held to them set it off: a missing tab, reported.</summary>
+        Reported,
+        /// <summary>Some outcomes did, not every one: a roll inside their plays (a random target, a draw) decided it, excused.</summary>
+        RollDecided,
+        /// <summary>Whether any did can't be told (no tab the simulator gives, or no outcome at the target played at): not checked, counted.</summary>
+        Unchecked,
+    }
+
+    /// <summary>
+    /// A source that fired with no tab where the play's prediction was held to the cards it auto-played (decision #738): which cards played is no roll
+    /// there, so it's excused only where some outcome left set it off (<paramref name="someOutcomeSetItOff"/>, SimHadIt), and reported where none did.
+    /// </summary>
+    internal static HeldFiring FiredWithAutoPlaysHeld(bool? someOutcomeSetItOff) => someOutcomeSetItOff switch
+    {
+        false => HeldFiring.Reported,
+        true => HeldFiring.RollDecided,
+        null => HeldFiring.Unchecked,
+    };
 
     /// <summary>
     /// A draw stopper's firing with no tab that needs none (No Draw: decision #710): its simulation at the target played at stopped a draw in some outcomes

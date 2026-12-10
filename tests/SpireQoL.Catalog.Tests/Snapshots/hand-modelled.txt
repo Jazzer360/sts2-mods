@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 51 engine rules naming 262 game methods; 2 adapter rules; 7 hand-written models.
+# 52 engine rules naming 262 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -52,6 +52,9 @@ A card in a hand made free this turn: the game's random pick among the cards tha
 A pick of the player's inside a play where what follows reads which card it took (decision #437): a branch per card it could be, the pick recorded; the card picked from the hand the one every change the play makes to its pick lands on, a replay picking again; where the game's log of each choice is given (the play audit's: decision #438), only the options it matches
   game: CardSelectCmd.FromHand, CardSelectCmd.FromCombatPile, CardSelectCmd.LogChoice
   simulator: SimEngine.Choose, SimEngine.ChooseAmong, SimEngine.MadeMatch, SimEngine.ProfileOptions, SimEngine.PickInHand
+A card a play auto-plays at random, where the game's log of the cards it played is given (the play audit's: decision #738): only the branches that play the card it played next, at the enemy it aimed it at; one that wouldn't play passed over, as the game logs no play of it; a branch that played another, or fewer, left out as the play ends
+  game: CardCmd.AutoPlay
+  simulator: SimEngine.HoldsAutoPlays, SimEngine.NextHeld, SimEngine.NotFollowed, SimEngine.KeptByHeld, SimEngine.NoneHeld, SimEngine.HeldPlays, SimEngine.AutoPlaysHeldToTheEnd
 A player's hand checked for empty (decision #436): once their card's play or potion's use has resolved, Hook.AfterHandEmptied where the fight goes on, no card or potion of theirs is still being played and their hand holds nothing; the turn's phase as the simulation stands
   game: CombatManager.CheckForEmptyHand, CombatManager.IsExecutingCardOrPotionEffect, CardModel.OnPlayWrapper, PotionModel.OnUseWrapper, Hook.AfterHandEmptied
   simulator: SimEngine.HandEmptied, SimEngine.TurnPhaseOf

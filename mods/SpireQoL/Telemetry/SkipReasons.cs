@@ -122,6 +122,9 @@ public sealed partial class SkipReason
     public static readonly SkipReason FiredDuringRandomAutoPlays = Gap("fired during random auto-plays", AutoPlaysItem);
     public static readonly SkipReason PickAutoPlaysHitOtherEnemies = Gap("the pick's auto-plays hit different random enemies", AutoPlaysItem);
     public static readonly SkipReason AfterAutoPlaysOrDrawReactive = Gap("after random auto-plays or a draw-reactive source", AutoPlaysItem);
+    // The play's prediction held to the cards the game auto-played (decision #738).
+    public static readonly SkipReason AutoPlaysNotMadeAgain = Gap("auto-played cards, and its prediction couldn't be made again as they played", AutoPlaysItem);
+    public static readonly SkipReason AutoPlayNotFollowed = Gap("a card auto-played inside the play that no branch of its simulation plays there", AutoPlaysItem);
 
     public static readonly SkipReason FiredOnDrawnCard = Gap("fired on a drawn card; no simulation to tell", DrawReactiveItem);
 

@@ -29,6 +29,94 @@ public static partial class SimEngine
 
     private static int Owner(SimState state) => state.CurrentPlay?.Owner ?? Who.You;
 
+    // ------------------------------------------------------------------ auto-plays held to the ones the game made (the play audit's: decision #738)
+
+    /// <summary>Why a held play is unknown: the game auto-played a card inside it that no branch of the simulation plays there (SimState.MadeAutoPlays).</summary>
+    internal const string AutoPlayNotFollowed = "a card auto-played inside the play that no branch of its simulation plays there";
+
+    /// <summary>This player's auto-plays are held to the ones the game made: yours, in the play audit's run (decision #738).</summary>
+    private static bool HoldsAutoPlays(SimState state, int player) => state.MadeAutoPlays != null && player == Who.You;
+
+    /// <summary>The card the game auto-played next, where the auto-plays are held; null when it played no more.</summary>
+    private static SimMadeAutoPlay? NextHeld(SimState state) =>
+        state.MadeAutoPlays is { } made && state.MadeAutoPlayAt >= 0 && state.MadeAutoPlayAt < made.Count ? made[state.MadeAutoPlayAt] : null;
+
+    /// <summary>The branch played a card the game didn't, there: unknown (AutoPlayNotFollowed), and it follows no more of them (MadeAutoPlayAt -1).</summary>
+    private static void NotFollowed(SimState state)
+    {
+        state.Unmodelled ??= AutoPlayNotFollowed;
+        state.MadeAutoPlayAt = -1;
+    }
+
+    /// <summary>
+    /// A hand card a random or listed auto-play may take, held to the game's (decision #738): any where they aren't held; else one that wouldn't play (a
+    /// listener's ShouldPlay says no: the game logs no play of it), or the card the game played next.
+    /// </summary>
+    private static bool KeptByHeld(SimState state, int player, SimHandCard card) =>
+        !HoldsAutoPlays(state, player) || card.Plays.Count > 0 && RefusesToPlay(state, card.Plays) || NextHeld(state)?.IsHandCard(card.Id) == true;
+
+    /// <summary>
+    /// A pile's card an auto-play may take, held to the game's (decision #738): any where they aren't held; else one that wouldn't play (unplayable, or a
+    /// listener's ShouldPlay says no: the game logs no play of it), or one of the profile the game played next (one whose play isn't built too: unknown then).
+    /// </summary>
+    private static bool KeptByHeld(SimState state, int player, SimDrawCard card, bool upgrade)
+    {
+        if (!HoldsAutoPlays(state, player)) return true;
+        if ((upgrade ? card.FromPileUpgraded : card.FromPile) is { } built && (built.Plays.Count == 0 || RefusesToPlay(state, built.Plays))) return true;
+        return NextHeld(state)?.IsPileCard(card.Key) == true;
+    }
+
+    /// <summary>
+    /// An auto-play none of whose cards is the one the game played next (decision #738): the branch is unknown (AutoPlayNotFollowed), never one the game didn't
+    /// make. Where the auto-plays aren't held this never comes.
+    /// </summary>
+    private static IEnumerable<SimState> NoneHeld(SimState state)
+    {
+        NotFollowed(state);
+        return new[] { state };
+    }
+
+    /// <summary>
+    /// A card of yours about to play by an auto-play (its card play logged in the game's history), held to the game's (decision #738): it's the card the game
+    /// played next (<paramref name="isHeld"/>), and its plays are the ones at the enemy the game aimed it at (any, for a card aimed at none or one the board
+    /// didn't have); the branch moves on to the next held card. Null where they're held and it isn't, or it has no play there: the branch is unknown
+    /// (AutoPlayNotFollowed). <paramref name="plays"/> where nothing is held.
+    /// </summary>
+    private static IReadOnlyList<SimPlay>? HeldPlays(SimState state, int player, IReadOnlyList<SimPlay> plays, bool isHeld)
+    {
+        if (!HoldsAutoPlays(state, player)) return plays;
+        var next = NextHeld(state);
+        if (next == null || !isHeld)
+        {
+            NotFollowed(state);
+            return null;
+        }
+        state.MadeAutoPlayAt++;
+        if (next.Target == Who.None || plays.All(play => play.TargetId < 0)) return plays;
+        var held = plays.Where(play => play.TargetId == next.Target).ToList();
+        if (held.Count > 0) return held;
+        NotFollowed(state);
+        return null;
+    }
+
+    /// <summary>
+    /// The play is over (decision #738): where its auto-plays are held, a branch that played a card the game didn't, or fewer of them than it did, is left out
+    /// (one that went unmodelled before it got to them all stays: it may be what happened), and what's held stops, so the end of the turn's auto-plays run as
+    /// in any prediction. A play none of whose branches played them all is unknown (AutoPlayNotFollowed) in each, never left without a branch.
+    /// </summary>
+    internal static void AutoPlaysHeldToTheEnd(BranchSet branches)
+    {
+        if (branches.States.Count == 0 || branches.States[0].MadeAutoPlays is not { } made) return;
+        var kept = branches.States.Where(branch => branch.MadeAutoPlayAt == made.Count || branch.MadeAutoPlayAt >= 0 && branch.Unmodelled != null).ToList();
+        if (kept.Count == 0)
+        {
+            kept = branches.States;
+            foreach (var branch in kept) branch.Unmodelled ??= AutoPlayNotFollowed;
+        }
+        foreach (var branch in kept) branch.MadeAutoPlays = null;
+        branches.States = kept;
+    }
+
     /// <summary>Whether a card's keys list the auto-play (true), can't tell (null: its filter can't be asked of it), or don't (false).</summary>
     private static bool? Lists(IReadOnlyList<string>? keys, string key) => keys == null ? false : keys.Contains(key) ? true : keys.Contains(key + "?") ? null : false;
 
@@ -78,13 +166,16 @@ public static partial class SimEngine
                 }
                 if (picks.Count == 0) return new[] { state };
                 var total = picks.Sum(pick => pick.Count);
+                // Held to the game's auto-plays (decision #738): the cards of the one it played next, each with its share of the roll.
+                var kept = HoldsAutoPlays(state, owner) ? picks.Where(pick => KeptByHeld(state, owner, pick.Card, action.Upgraded)).ToList() : picks;
+                if (kept.Count == 0) return NoneHeld(state);
                 var result = new List<SimState>();
                 // The last option is the branch it rolls from (decisions #498, #502, #504: a copy fewer; each copy is made from it before it changes).
                 var weight = state.Weight;
-                for (var i = 0; i < picks.Count; i++)
+                for (var i = 0; i < kept.Count; i++)
                 {
-                    var (card, count, top, group) = picks[i];
-                    var branch = state.Branch(last: i == picks.Count - 1);
+                    var (card, count, top, group) = kept[i];
+                    var branch = state.Branch(last: i == kept.Count - 1);
                     branch.Weight = weight * count / total;
                     branch.MutablePlayer(owner).Draw = top >= 0 ? pile.WithoutTopAt(top) : pile.WithoutOneOf(group);
                     result.AddRange(PlayFromPile(branch, owner, card, forceExhaust: false, action.Upgraded, action.AtTarget));
@@ -124,10 +215,12 @@ public static partial class SimEngine
     {
         if (candidates.Count == 0) return new[] { state };
         var yours = owner == Who.You;
+        // Held to the game's auto-plays (decision #738): the card it played next, with its share of the roll.
+        var weight = state.Weight / candidates.Count;
+        if (HoldsAutoPlays(state, owner) && (candidates = candidates.Where(card => KeptByHeld(state, owner, card)).ToList()).Count == 0) return NoneHeld(state);
         var frame = state.SaveFrame();
         var result = new List<SimState>();
         // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
-        var weight = state.Weight / candidates.Count;
         for (var i = 0; i < candidates.Count; i++)
         {
             var card = candidates[i];
@@ -153,7 +246,7 @@ public static partial class SimEngine
                 continue;
             }
             var target = branch.CurrentPlay?.Target ?? Who.None;
-            var plays = card.Plays.Count == 1 && card.Plays[0].TargetId < 0 ? card.Plays
+            IReadOnlyList<SimPlay>? plays = card.Plays.Count == 1 && card.Plays[0].TargetId < 0 ? card.Plays
                 : action.AtTarget ? card.Plays.Where(play => play.TargetId == target).ToList()
                 : card.Plays.Where(play => branch.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
             if (plays.Count == 0)
@@ -161,6 +254,11 @@ public static partial class SimEngine
                 // No enemy to hit: it goes to the discard pile unplayed (CardCmd.AutoPlay).
                 HandCopyAutoPlayed(simPlayer, card.Name);
                 simPlayer.HandCount = Math.Max(0, simPlayer.HandCount - 1);
+                result.Add(branch);
+                continue;
+            }
+            if ((plays = HeldPlays(branch, owner, plays, NextHeld(branch)?.IsHandCard(card.Id) == true)) == null)
+            {
                 result.Add(branch);
                 continue;
             }
@@ -270,13 +368,23 @@ public static partial class SimEngine
         if (action.Pile == SimPile.Exhaust) return PlayFromExhaust(state, owner, listed, action);
         // A shuffled list: any card left, by its count.
         var total = listed.PileCards.Sum(group => group.Count);
+        // Held to the game's auto-plays (decision #738): the cards of the one it played next, each with its share of the roll.
+        var last = listed.PileCards.Count - 1;
+        if (HoldsAutoPlays(state, owner))
+        {
+            last = -1;
+            for (var i = 0; i < listed.PileCards.Count; i++)
+                if (KeptByHeld(state, owner, listed.PileCards[i].Card, action.Upgraded)) last = i;
+            if (last < 0) return NoneHeld(state);
+        }
         var result = new List<SimState>();
         // The last option is the branch it rolls from (decisions #498, #502, #504: a copy fewer; each copy is made from it before it changes).
         var weight = state.Weight;
-        for (var i = 0; i < listed.PileCards.Count; i++)
+        for (var i = 0; i <= last; i++)
         {
             var group = listed.PileCards[i];
-            var branch = state.Branch(last: i == listed.PileCards.Count - 1);
+            if (!KeptByHeld(state, owner, group.Card, action.Upgraded)) continue;
+            var branch = state.Branch(last: i == last);
             branch.Weight = weight * group.Count / total;
             var index = i;
             Listed(branch, owner, listed with

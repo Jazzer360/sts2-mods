@@ -44,6 +44,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - A card made into your hand that gives energy as it's exhausted (Drum of Battle) gives it when your hand is exhausted later in the prediction.
 
 #### Changed
+- The play check holds a play that auto-played cards at random (Havoc, The Devil, Uproar, Catastrophe, Beat Down, The Fool, a Sly card a discard took) to the cards the game played, each at the enemy it was aimed at, where it had skipped such plays: their tags, block, damage, lethal chance, Play Preview and the state after the play are checked. Nothing shown changes.
 - Slither is read from the game's code: its random cost, 0 to 3, on its card as you draw it, rolled where the game rolls it (after Snecko Eye's Confused). The predictions show the same chances as before.
 - Lizard Tail is read from the game's code: whether it saves you at 0 HP, its heal of half your max HP and its use, as the game asks it after Fairy in a Bottle. Incoming Damage shows the same revive as before.
 

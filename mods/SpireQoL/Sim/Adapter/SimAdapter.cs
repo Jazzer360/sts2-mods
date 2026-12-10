@@ -650,6 +650,26 @@ public static partial class SimAdapter
         public IReadOnlyDictionary<CardModel, SimDrawCard> PlayedProfiles { get; internal set; } = EmptyProfiles;
         /// <summary>Each card in your hand as it lands in your exhaust pile once played, where that pile's cards are followed one by one (Eidolon, Knife Trap).</summary>
         public IReadOnlyDictionary<CardModel, SimDrawCard> ExhaustedPlayedProfiles { get; internal set; } = EmptyProfiles;
+        /// <summary>Each card in your exhaust pile as its profile there, where that pile's cards are followed one by one (Eidolon, Knife Trap).</summary>
+        public IReadOnlyDictionary<CardModel, SimDrawCard> ExhaustProfiles { get; internal set; } = EmptyProfiles;
+    }
+
+    /// <summary>
+    /// The cards of yours the game shows auto-played inside a play (the play audit's: decision #738), as the simulation of the board <paramref name="ids"/>
+    /// were read with names them: each card's id in your hand, every profile it had there (its pile's, and what it lands as once played), and the enemy it
+    /// was aimed at. Null where that board's piles weren't read (no profile could name a pile's card).
+    /// </summary>
+    internal static IReadOnlyList<SimMadeAutoPlay>? MadeAutoPlaysOf(IEnumerable<(CardModel Card, Creature? Target)> played, IReadOnlyDictionary<Creature, int> ids)
+    {
+        if (ids is not BoardIds { ProfilesRead: true } board) return null;
+        return played.Select(autoPlay =>
+        {
+            var profiles = new List<string>(capacity: 4);
+            foreach (var read in new[] { board.DrawProfiles, board.PlayedProfiles, board.ExhaustedPlayedProfiles, board.ExhaustProfiles })
+                if (read.TryGetValue(autoPlay.Card, out var profile) && !profiles.Contains(profile.Key)) profiles.Add(profile.Key);
+            var target = autoPlay.Target != null && ids.TryGetValue(autoPlay.Target, out var id) ? id : Who.None;
+            return new SimMadeAutoPlay(HandId(autoPlay.Card), profiles, target);
+        }).ToList();
     }
 
     private static readonly IReadOnlyDictionary<CardModel, SimDrawCard> EmptyProfiles = new Dictionary<CardModel, SimDrawCard>();
@@ -1028,11 +1048,19 @@ public static partial class SimAdapter
                             foreach (var play in picked.Upgraded.Plays)
                                 if (play.HandCard == picked.Id) { play.PileProfile = handProfile.UpgradedTo; play.ExhaustProfile = exhaustProfile?.UpgradedTo; }
                     }
+            var exhaustProfiles = EmptyProfiles;
             if (exhaustListed)
-                player.PileAutoPlays = player.PileAutoPlays! with { ExhaustCards = PileType.Exhaust.GetPile(me).Cards.Select(card => Profile(card, exhausted: true)).ToList() };
+            {
+                var exhaustCards = PileType.Exhaust.GetPile(me).Cards;
+                var listedProfiles = new Dictionary<CardModel, SimDrawCard>(exhaustCards.Count, ReferenceEqualityComparer.Instance);
+                foreach (var card in exhaustCards) listedProfiles[card] = Profile(card, exhausted: true);
+                player.PileAutoPlays = player.PileAutoPlays! with { ExhaustCards = exhaustCards.Select(card => listedProfiles[card]).ToList() };
+                exhaustProfiles = listedProfiles;
+            }
             ids.DrawProfiles = profiles;
             ids.PlayedProfiles = played;
             ids.ExhaustedPlayedProfiles = exhaustedPlayed ?? EmptyProfiles;
+            ids.ExhaustProfiles = exhaustProfiles;
             ids.ProfilesRead = true;
             // The copies of a card whose own hooks act wherever each copy is (decision #549: Make It So's return to your hand), followed through your piles:
             // the draw and discard piles hold them as their profiles; your hand's, exhaust pile's and play pile's are listed here, each as its profile.

@@ -378,6 +378,7 @@ public static partial class SimEngine
             try
             {
                 if (play != null) RunScript(branches, play);
+                AutoPlaysHeldToTheEnd(branches);
                 // The play is over in every branch: its own results are exact from here, even if the end of turn hits the cap.
                 outcome = PlayResults(branches.States, start, aliveAtStart, complete: true);
                 if (play != null) outcome.PlayEnds = PlayEndsOf(branches.States);
@@ -2115,6 +2116,7 @@ public static partial class SimEngine
     {
         var otherBranches = Scratch(state, out var work);
         truncated = Capped(work, () => RunScript(otherBranches, script));
+        if (!truncated) AutoPlaysHeldToTheEnd(otherBranches);
         branches = Detached(otherBranches.States);
     }
 
@@ -2123,6 +2125,7 @@ public static partial class SimEngine
     {
         var otherBranches = Scratch(state, out var work);
         truncated = Capped(work, () => ApplyPlay(otherBranches, play));
+        if (!truncated) AutoPlaysHeldToTheEnd(otherBranches);
         branches = Detached(otherBranches.States);
     }
 

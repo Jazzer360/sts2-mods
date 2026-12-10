@@ -165,32 +165,50 @@ public sealed partial class ProcAudit
     }
 
     /// <summary>
-    /// The play auto-played a card of yours the simulation doesn't follow: any but the one you chose and the ones it follows (FollowedAutoPlay).
+    /// The play auto-played a card of yours the simulation doesn't follow: any but the one you chose and the ones it follows (FollowedAutoPlay), where its
+    /// prediction wasn't made again held to the cards the game auto-played (decision #738: Window.AutoPlaysHeld).
     /// </summary>
     private static bool UnpredictedAutoPlay(Window window, List<CombatHistoryEntry> entries, Player me)
-        => entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && cardPlayStartedEntry.CardPlay.Card.Owner == me && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)
-            && !FollowedAutoPlay(window, entries, me, cardPlayStartedEntry.CardPlay.Card));
+        => !window.AutoPlaysHeld && UnfollowedAutoPlay(window.Prediction, window.Card, window.Chosen, entries, me);
+
+    /// <summary>
+    /// The play auto-played a card the simulation doesn't follow (any owner's: a teammate's too), but for yours where its prediction was held to them
+    /// (decision #738): what the lethal, preview and after-play checks can't hold the play to.
+    /// </summary>
+    private static bool AutoPlayedUnheld(Window window, List<CombatHistoryEntry> entries) =>
+        entries.OfType<CardPlayStartedEntry>().Any(started => started.CardPlay.IsAutoPlay && !ReferenceEquals(started.CardPlay.Card, window.Chosen)
+            && !(window.AutoPlaysHeld && started.CardPlay.Card.Owner == window.Card.Owner)
+            && !FollowedAutoPlay(window.Prediction, window.Card, entries, window.Card.Owner, started.CardPlay.Card));
+
+    /// <summary>
+    /// A card of yours the play auto-played that its prediction (made before it) doesn't follow: any but <paramref name="chosen"/> (a hand choice's pick) and
+    /// the ones it follows (FollowedAutoPlay).
+    /// </summary>
+    private static bool UnfollowedAutoPlay(Combat.CardPrediction? prediction, CardModel played, CardModel? chosen, List<CombatHistoryEntry> entries, Player me)
+        => entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && cardPlayStartedEntry.CardPlay.Card.Owner == me && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, chosen)
+            && !FollowedAutoPlay(prediction, played, entries, me, cardPlayStartedEntry.CardPlay.Card));
 
     /// <summary>
     /// An auto-play the simulator plays too, when nothing in the play's simulation went unmodelled: a Strike Hellraiser played as the play drew it
     /// (decision #121), and a Sly card a discard of your whole hand took (decision #579: Calculated Gamble, Storm of Steel).
     /// </summary>
-    private static bool FollowedAutoPlay(Window window, List<CombatHistoryEntry> entries, Player me, CardModel card)
-        => HellraiserDrew(window, entries, me, card) || SlyDiscardedWithoutPick(window, entries, card);
+    private static bool FollowedAutoPlay(Combat.CardPrediction? prediction, CardModel played, List<CombatHistoryEntry> entries, Player me, CardModel card)
+        => HellraiserDrew(prediction, entries, me, card) || SlyDiscardedWithoutPick(prediction, played, entries, card);
 
     /// <summary>A card the play's discard of your whole hand took that played itself (Sly), with a simulation that modelled everything (decision #579).</summary>
-    private static bool SlyDiscardedWithoutPick(Window window, List<CombatHistoryEntry> entries, CardModel card)
-        => window.Prediction is { Unmodelled.Count: 0 } && Procs.Programs.CardEffects.Discards(window.Card.GetType()).Any(discard => discard.Way == Procs.Programs.CardEffects.TakeWay.Each)
+    private static bool SlyDiscardedWithoutPick(Combat.CardPrediction? prediction, CardModel played, List<CombatHistoryEntry> entries, CardModel card)
+        => prediction is { Unmodelled.Count: 0 } && Procs.Programs.CardEffects.Discards(played.GetType()).Any(discard => discard.Way == Procs.Programs.CardEffects.TakeWay.Each)
            && entries.OfType<CardDiscardedEntry>().Any(cardDiscardedEntry => ReferenceEquals(cardDiscardedEntry.Card, card));
 
     /// <summary>
     /// Why an auto-play's effects aren't checked: when every card auto-played (other than the pick you chose) is one you picked for the
     /// play to discard (a Sly card playing itself), it's what your pick caused. A pick is a card, never a particular one (decision #92):
-    /// what only that card does isn't predicted, so it's excused like a roll and counted under its own reason. Otherwise
-    /// <paramref name="otherwise"/>.
+    /// what only that card does isn't predicted, so it's excused like a roll and counted under its own reason. Otherwise why the play couldn't be held to
+    /// the cards it auto-played (Window.AutoPlaysUnread, decision #738), else <paramref name="otherwise"/>.
     /// </summary>
     private static SkipReason AutoPlayReason(Window window, List<CombatHistoryEntry> entries, SkipReason otherwise)
     {
+        otherwise = window.AutoPlaysUnread ?? otherwise;
         if (!Procs.Programs.CardEffects.DiscardsOnlyPicks(window.Card.GetType())) return otherwise;
         var discarded = entries.OfType<CardDiscardedEntry>().Select(cardDiscardedEntry => cardDiscardedEntry.Card).ToHashSet(ReferenceEqualityComparer.Instance);
         var autoPlayed = entries.OfType<CardPlayStartedEntry>()
@@ -210,6 +228,8 @@ public sealed partial class ProcAudit
         SimEngine.ChosenCountIntoHand => SkipReason.PickHowManyIntoHand,
         SimEngine.SkippedPickUnknown => SkipReason.PickWhetherToTakeHandSize,
         SimEngine.SkippedPickActedOn => SkipReason.PickWhetherToTakeActedOn,
+        // A play held to its auto-plays (decision #738) whose card the game played none of its branches plays.
+        SimEngine.AutoPlayNotFollowed => SkipReason.AutoPlayNotFollowed,
         _ => SkipReason.NotModelled.With(reason),
     };
 
@@ -228,8 +248,8 @@ public sealed partial class ProcAudit
         => card.Type == CardType.Attack || autoPlayed.Any(played => played.Type == CardType.Attack);
 
     /// <summary>A Strike drawn in the play while you have Hellraiser, with a simulation that modelled everything (decision #121).</summary>
-    private static bool HellraiserDrew(Window window, List<CombatHistoryEntry> entries, Player me, CardModel card)
-        => window.Prediction is { Unmodelled.Count: 0 } && me.Creature.HasPower<HellraiserPower>() && card.Tags.Contains(CardTag.Strike)
+    private static bool HellraiserDrew(Combat.CardPrediction? prediction, List<CombatHistoryEntry> entries, Player me, CardModel card)
+        => prediction is { Unmodelled.Count: 0 } && me.Creature.HasPower<HellraiserPower>() && card.Tags.Contains(CardTag.Strike)
            && entries.OfType<CardDrawnEntry>().Any(cardDrawnEntry => ReferenceEquals(cardDrawnEntry.Card, card));
 
     private static readonly string[] DeathHooks = { "AfterDeath", "BeforeDeath" };

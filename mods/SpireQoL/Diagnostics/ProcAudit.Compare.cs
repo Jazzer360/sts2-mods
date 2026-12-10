@@ -170,7 +170,25 @@ public sealed partial class ProcAudit
             // plays would: which cards is a roll.
             if (UnpredictedAutoPlay(window, entries, me))
             {
-                modelLines.Skip("no tab", SkipReason.FiredDuringRandomAutoPlays, otherModel.GetType().Name);
+                modelLines.Skip("no tab", AutoPlayReason(window, entries, SkipReason.FiredDuringRandomAutoPlays), otherModel.GetType().Name);
+                continue;
+            }
+            // Its prediction held to the cards the game auto-played (decision #738): which cards is no longer a roll, but a roll inside their plays (a random
+            // target, a draw) can still set it off in only some of the outcomes left. Excused where some did; reported where none did.
+            if (window.AutoPlaysHeld)
+            {
+                switch (FiredWithAutoPlaysHeld(SimHadIt(window, otherModel)))
+                {
+                    case HeldFiring.Reported:
+                        issues.Add($"no tab: {otherModel.GetType().Name} fired (during the cards the play auto-played, but no outcome of the simulation held to them set it off)");
+                        break;
+                    case HeldFiring.RollDecided:
+                        modelLines.Add($"{otherModel.GetType().Name} fired during the cards the play auto-played (some outcomes held to them set it off: a roll inside their plays decided it)");
+                        break;
+                    default:
+                        modelLines.Skip("no tab", SkipReason.FiredDuringRandomAutoPlays, otherModel.GetType().Name);
+                        break;
+                }
                 continue;
             }
             if (DrawReactive(otherModel.GetType()) && entries.OfType<CardDrawnEntry>().Any(cardDrawnEntry => !cardDrawnEntry.FromHandDraw && cardDrawnEntry.Card.Owner == me))

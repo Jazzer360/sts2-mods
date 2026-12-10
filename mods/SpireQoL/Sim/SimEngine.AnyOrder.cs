@@ -162,7 +162,8 @@ public static partial class SimEngine
     private static List<SimState>? AutoPlayInAnyOrder(ref SimState state, int player, int count, bool forceExhaust, bool upgrade, out int taken)
     {
         taken = 0;
-        if (count < 2 || state.Work is { EveryOrder: true } || state.HandLeftOut || !state.TakesPart(player) || state.Player(player) is not { Draw: { } pile } simPlayer) return null;
+        // Held to the game's auto-plays (decision #738), each card is followed in the order the game played them: one branch a card.
+        if (count < 2 || state.Work is { EveryOrder: true } || HoldsAutoPlays(state, player) || state.HandLeftOut || !state.TakesPart(player) || state.Player(player) is not { Draw: { } pile } simPlayer) return null;
         if (pile.Top.Count > 0 || pile.RestCount < 2) return null;
         if (simPlayer.PilesUpgraded && pile.Rest.Any(group => group.Card.Upgradable)) return null;
         foreach (var group in pile.Rest)

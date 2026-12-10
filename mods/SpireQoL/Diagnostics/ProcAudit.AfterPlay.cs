@@ -30,8 +30,7 @@ public sealed partial class ProcAudit
             model.Skip("lethal", sim == null ? SkipReason.NoSimulation : SkipReason.NoDeathChances);
             return;
         }
-        if (entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)
-                && !FollowedAutoPlay(window, entries, window.Card.Owner, cardPlayStartedEntry.CardPlay.Card)))
+        if (AutoPlayedUnheld(window, entries))
         {
             model.Skip("lethal", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
             return;
@@ -132,8 +131,7 @@ public sealed partial class ProcAudit
             model.Skip("state after the play", window.AfterSkipped ?? SkipReason.NotCaptured);
             return;
         }
-        if (entries.OfType<CardPlayStartedEntry>().Any(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.IsAutoPlay && !ReferenceEquals(cardPlayStartedEntry.CardPlay.Card, window.Chosen)
-                && !FollowedAutoPlay(window, entries, window.Card.Owner, cardPlayStartedEntry.CardPlay.Card)))
+        if (AutoPlayedUnheld(window, entries))
         {
             model.Skip("state after the play", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
             return;
@@ -153,8 +151,9 @@ public sealed partial class ProcAudit
             model.Skip("state after the play", SkipReason.NoSimulatedPlayForTarget);
             return;
         }
-        // Teammates' hands included (decision #25: the check uses everything that isn't a roll), and the play as you picked inside it (decision #438).
-        SimEngine.ApplyPlayTo((sim.FullStart ?? sim.Start).WithMadePicks(window.MadePicks), play, out var branches, out var truncated);
+        // Teammates' hands included (decision #25: the check uses everything that isn't a roll), the play as you picked inside it (decision #438), and as the
+        // cards it auto-played went (decision #738).
+        SimEngine.ApplyPlayTo((sim.FullStart ?? sim.Start).WithMadePicks(window.MadePicks).WithMadeAutoPlays(window.MadeAutoPlays), play, out var branches, out var truncated);
         if (truncated || branches.Count == 0)
         {
             model.Skip("state after the play", SkipReason.SearchStoppedAtCap);

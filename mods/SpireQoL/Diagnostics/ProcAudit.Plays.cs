@@ -707,13 +707,26 @@ public sealed partial class ProcAudit
         // A pick of yours among the prediction's branches (decision #437): held to the play as you picked (decision #438), its prediction made again with
         // the cards the game shows each choice took, so a proc only some way of picking sets off is held to whether yours did.
         var madePicks = PickedCards(rec.Picks, prediction?.Sim?.Ids);
-        SkipReason? picksUnread = null;
-        if (prediction is { HasPicks: true })
+        // Cards of yours the play auto-played that its prediction doesn't follow (The Fool, Havoc, Beat Down...: which ones was a roll): held to the ones the
+        // game shows, in order, at the enemy each was aimed at (decision #738), so the play is checked as they went. Not a hand choice's pick (chosen).
+        var unfollowed = chosen == null && prediction?.Sim != null && UnfollowedAutoPlay(prediction, card, chosen, indices.Select(index => hist[index]).ToList(), me);
+        var madeAutoPlays = unfollowed ? SimAdapter.MadeAutoPlaysOf(autoPlays.Select(started => (started.CardPlay.Card, started.CardPlay.Target)), prediction!.Sim!.Ids) : null;
+        SkipReason? autoPlaysUnread = unfollowed && madeAutoPlays == null ? SkipReason.AutoPlaysNotMadeAgain : null;
+        var hasPicks = prediction is { HasPicks: true };
+        SkipReason? picksUnread = hasPicks && madePicks.Count == 0 ? SkipReason.PicksNoCardShown : null;
+        if (picksUnread == null && (hasPicks || madeAutoPlays != null))
         {
-            if (madePicks.Count == 0) picksUnread = SkipReason.PicksNoCardShown;
-            else if (!captured || prediction.AsPicked?.Invoke(madePicks) is not { } asPicked) picksUnread = SkipReason.PicksNotMadeAgain;
-            else (predicted, prediction) = (asPicked.Tabs, asPicked.Prediction);
+            var picked = hasPicks ? madePicks : Array.Empty<IReadOnlyList<SimPickedCard>>();
+            if (captured && prediction!.AsPicked?.Invoke(picked, madeAutoPlays ?? Array.Empty<SimMadeAutoPlay>()) is { } asPicked)
+                (predicted, prediction) = (asPicked.Tabs, asPicked.Prediction);
+            else
+            {
+                if (hasPicks) picksUnread = SkipReason.PicksNotMadeAgain;
+                if (madeAutoPlays != null) (madeAutoPlays, autoPlaysUnread) = (null, SkipReason.AutoPlaysNotMadeAgain);
+            }
         }
+        // Your picks not read: the auto-plays aren't held either (they'd be held in a prediction of every way of picking).
+        else if (madeAutoPlays != null) (madeAutoPlays, autoPlaysUnread) = (null, SkipReason.AutoPlaysNotMadeAgain);
         var window = new Window
         {
             Chosen = chosen, ChosenFrom = chosenFrom,
@@ -728,6 +741,7 @@ public sealed partial class ProcAudit
             StaleBecause = captured ? rec.StaleBecause : StaleBecause(hist, card, start, me),
             ShownDiff = captured ? rec.ShownDiff : null, ShownSkip = captured ? rec.ShownSkip : SkipReason.ShownStartUnseen,
             MadePicks = madePicks, PicksUnread = picksUnread,
+            MadeAutoPlays = madeAutoPlays ?? Array.Empty<SimMadeAutoPlay>(), AutoPlaysHeld = madeAutoPlays != null, AutoPlaysUnread = autoPlaysUnread,
         };
         Report(window, me, hist);
     }

@@ -342,7 +342,7 @@ public static partial class SimEngine
         state.DrawnCardLeftHand = true;
         // The copy drawn plays (from your hand: it's there once drawn), so its plays are its own.
         var ownPlays = auto.CopyWithId(id).Plays;
-        var plays = ownPlays.Count == 1 && ownPlays[0].TargetId < 0
+        IReadOnlyList<SimPlay> plays = ownPlays.Count == 1 && ownPlays[0].TargetId < 0
             ? ownPlays
             : ownPlays.Where(play => state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
         // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
@@ -356,6 +356,9 @@ public static partial class SimEngine
             simPlayer.HandCount--;
             return new[] { state };
         }
+        // Held to the game's auto-plays (decision #738): the card it played next, at the enemy it aimed it at.
+        if (HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true) is not { } heldPlays) return new[] { state };
+        plays = heldPlays;
         var frame = state.SaveFrame();
         var result = new List<SimState>();
         var weight = state.Weight / plays.Count;
@@ -843,20 +846,32 @@ public static partial class SimEngine
             return PlayFromPile(state, player, pile.Top[0], forceExhaust, upgrade);
         }
         var total = pile.RestCount;
-        // The cards whose plays the board didn't build are one branch (decision #684): what each does isn't known, so neither is the pile after it.
+        // The cards whose plays the board didn't build are one branch (decision #684): what each does isn't known, so neither is the pile after it. Held to
+        // the game's auto-plays (decision #738), the cards of the one it played next, each with its share of the roll (the unbuilt branch where it's one).
         var unbuilt = 0;
         var groups = 0;
-        foreach (var group in pile.Rest)
+        var unbuiltHeld = false;
+        // Asked before any branch plays (the one the branch plays from moves on to the next held card): only where they're held.
+        var keptGroups = HoldsAutoPlays(state, player) ? new bool[pile.Rest.Count] : null;
+        for (var i = 0; i < pile.Rest.Count; i++)
         {
-            if (Built(group.Card)) groups++;
-            else unbuilt += group.Count;
+            var group = pile.Rest[i];
+            var kept = keptGroups == null || (keptGroups[i] = KeptByHeld(state, player, group.Card, upgrade));
+            if (Built(group.Card)) { if (kept) groups++; }
+            else
+            {
+                unbuilt += group.Count;
+                unbuiltHeld |= kept;
+            }
         }
+        if (unbuilt > 0 && !unbuiltHeld) unbuilt = 0;
         if (unbuilt > 0) groups++;
+        if (groups == 0) return NoneHeld(state);
         var result = new List<SimState>();
         var weight = state.Weight;
         for (var i = 0; i < pile.Rest.Count; i++)
         {
-            if (!Built(pile.Rest[i].Card)) continue;
+            if (!Built(pile.Rest[i].Card) || keptGroups?[i] == false) continue;
             var branch = groups == 1 ? state : state.Clone();
             branch.Weight = weight * pile.Rest[i].Count / total;
             branch.MutablePlayer(player).Draw = pile.WithoutOneOf(i);
@@ -911,7 +926,7 @@ public static partial class SimEngine
         }
         if (player == Who.You) state.AutoPlayed++;
         var target = state.CurrentPlay?.Target ?? Who.None;
-        var plays = built.Plays.Count == 1 && built.Plays[0].TargetId < 0
+        IReadOnlyList<SimPlay> plays = built.Plays.Count == 1 && built.Plays[0].TargetId < 0
             ? built.Plays
             // At the target it's given, alive or not (CardCmd.AutoPlay picks one only when it's given none).
             : atPlayTarget ? built.Plays.Where(play => play.TargetId == target).ToList()
@@ -928,6 +943,9 @@ public static partial class SimEngine
             Discarded(state, player, card);
             return new[] { state };
         }
+        // Held to the game's auto-plays (decision #738): the card it played next, at the enemy it aimed it at.
+        if (HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true) is not { } heldPlays) return new[] { state };
+        plays = heldPlays;
         // A copy whose own hooks act wherever it is (decision #549) is in the play pile while it plays.
         var followed = PileCopyPlays(state, player, card, fromExhaust: exhaustedBack != null);
         var frame = state.SaveFrame();
