@@ -36,6 +36,44 @@ internal sealed class CardSting : RelicModel
     }
 }
 
+/// <summary>
+/// Keeps a tally in a field and in one of its own values (Tally's setter: _tally = value and DynamicVars["Tally"].BaseValue = value, as Wuppy's CurrentHp), set
+/// to 3 as its owner plays a card: both stored, the same number (decision #751). Written for the tests, never in the game; read from its compiled code
+/// (RuntimeCode.Read), never made.
+/// </summary>
+internal sealed class MirroredTally : RelicModel
+{
+    private int _tally;
+
+    public override RelicRarity Rarity => RelicRarity.Common;
+
+    protected override IEnumerable<MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar> CanonicalVars =>
+        new[] { new MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar("Tally", 0m) };
+
+    public int Tally
+    {
+        get => _tally;
+        set
+        {
+            _tally = value;
+            DynamicVars["Tally"].BaseValue = value;
+        }
+    }
+
+    public override Task AfterCardPlayed(MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner == Owner) Tally = 3;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Flashes once its value is past 2: a hook that reads what the store keeps.</summary>
+    public override Task BeforeCardPlayed(CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner == Owner && DynamicVars["Tally"].IntValue > 2) Flash();
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>The same sting from no card (cardSource null): no dealer, read whole (decision #507).</summary>
 internal sealed class SourcelessSting : RelicModel
 {

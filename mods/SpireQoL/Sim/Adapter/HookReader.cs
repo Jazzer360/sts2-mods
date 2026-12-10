@@ -2495,6 +2495,9 @@ public static partial class HookReader
             static bool IsGiven(ProgramValue part) => part is ParameterValue { Name: "value" } or NamedValue { Name: "value" };
             // Its relic's Status set from it too (Venerable Tea Set's glow: base.Status = (_gainEnergyInNextCombat ? Active : Normal)) is only what the game shows.
             var kept = program.All().OfType<StoreStep>().Where(store => store.Field != StatusField && store.Value.Parts().Any(IsGiven)).ToList();
+            // One of its own values set to the value given beside its backing field set to it too (decision #751: Wuppy's CurrentHp, _currentHp = value and
+            // DynamicVars["CurrentHp"].BaseValue = value): the same number in two places, the value's store made as its own step (SetterMirrors).
+            if (SetterMirrors(kept, out var mirrored)) kept = mirrored;
             if (kept.Count == 0) return given;
             // Kept only when it changes (if (_skillsPlayed != value) _skillsPlayed = value: Tuning Fork's, Centennial Puzzle's): the value given either way.
             static bool OnlyWhenItChanges(ProgramCondition? condition) => condition?.Terms.All(term => term.All(literal =>
@@ -2502,6 +2505,39 @@ public static partial class HookReader
             if (kept.Count == 1 && IsGiven(kept[0].Value) && OnlyWhenItChanges(kept[0].Condition)) return given;
             if (kept.Count > 1 || kept[0].Condition != null) throw new Gap(ReaderCapability.OwnData, $"gap: {property}'s setter keeps what it's given on a condition or in several fields");
             return IsGiven(kept[0].Value) ? given : kept[0].Value.Map(part => IsGiven(part) ? given : null);
+        }
+
+        /// <summary>
+        /// A setter's stores of the value given (<paramref name="kept"/>) where each to one of its own values (DynamicVars) is of the value given as it is,
+        /// unconditioned, beside exactly one other store, of the value given as it is and unconditioned (its backing field): that other store alone
+        /// (<paramref name="field"/>), the values kept the same as it (decision #751: Wuppy's CurrentHp). False for any other shape.
+        /// </summary>
+        private static bool SetterMirrors(List<StoreStep> kept, out List<StoreStep> field)
+        {
+            static bool IsGiven(ProgramValue part) => part is ParameterValue { Name: "value" } or NamedValue { Name: "value" };
+            static bool Plain(StoreStep store) => store.Condition == null && IsGiven(store.Value);
+            static bool IsOwnVar(StoreStep store) => store.Field.StartsWith(ProgramReader.OwnVarPrefix, StringComparison.Ordinal);
+            field = kept.Where(store => !IsOwnVar(store)).ToList();
+            return field is [var backing] && Plain(backing) && kept.Count > 1 && kept.Where(IsOwnVar).All(Plain);
+        }
+
+        /// <summary>
+        /// The keys of its own values a property's setter sets to the value given beside its backing field (SetterMirrors, decision #751: Wuppy's
+        /// CurrentHp, its DynamicVars["CurrentHp"]): each a store of its own made with the property's, so code reading the value reads what the property
+        /// holds. Empty for any other property.
+        /// </summary>
+        private IReadOnlyList<string> MirroredVars(string property)
+        {
+            if (_type.GetProperty(property, Declared) is not { SetMethod: { } setter }) return Array.Empty<string>();
+            try
+            {
+                var kept = ProgramReader.Read(_type, _read, setter.Name).All().OfType<StoreStep>()
+                    .Where(store => store.Field != StatusField && store.Value.Parts().Any(part => part is ParameterValue { Name: "value" } or NamedValue { Name: "value" })).ToList();
+                return SetterMirrors(kept, out _)
+                    ? kept.Where(store => store.Field.StartsWith(ProgramReader.OwnVarPrefix, StringComparison.Ordinal)).Select(store => VarFieldPrefix + OwnVarKey(store.Field[ProgramReader.OwnVarPrefix.Length..])).ToList()
+                    : Array.Empty<string>();
+            }
+            catch (InvalidOperationException) { return Array.Empty<string>(); }
         }
 
         /// <summary>A monster class of this branch, by name (MegaCrit.Sts2.Core.Models.Monsters: BowlbugRock), not abstract.</summary>
@@ -3011,7 +3047,11 @@ public static partial class HookReader
                         : OwnVarOfProperty(store.Field) is { } propertyVar ? VarFieldPrefix + propertyVar : store.Field;
                     // One of its own fields or properties that holds a node (Echo Form's Vfx: how it looks) is what's shown, never read by a hook.
                     if (OwnMemberType(store.Field) is { } memberType && (memberType.Namespace ?? "").Contains(".Nodes", StringComparison.Ordinal)) return Array.Empty<HookStep>();
-                    return new[] { new StoreFieldStep(field, Value(SetterStores(store.Field, store.Value))) { When = Condition(step.Condition) } };
+                    var stored = Value(SetterStores(store.Field, store.Value));
+                    var storedWhen = Condition(step.Condition);
+                    // The values its setter keeps the same as it (decision #751: Wuppy's DynamicVars["CurrentHp"]), each stored with it.
+                    return MirroredVars(store.Field).Select(mirror => new StoreFieldStep(mirror, stored) { When = storedWhen })
+                        .Prepend(new StoreFieldStep(field, stored) { When = storedWhen }).ToArray();
                 // The card a draw hook is told of kept in, or taken out of, a collection of its own data (decision #718: Hellraiser's autoPlayingCards around
                 // its auto-play of it), the result unused: no fact reads such a collection's cards (a test of them is a gap of the hook that makes it, so a
                 // class whose other hooks read whole reads them only for what's shown: Hellraiser's BeforeAttack, its look for the card it plays). No step.

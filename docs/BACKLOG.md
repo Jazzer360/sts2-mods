@@ -94,6 +94,7 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 
 ### 14. Read from code: enemies — part done (round 201, decisions #749, #750)
 - **Done:** Reattach's `DoReattach` (decision #749): the board's move was built whole already (isReviving back to false and the heal); the scans reviewed it as not built, asking the abstract `DecimillipedeSegment` and its live-fight test of a model with no fight. Knowledge Demon's counter (decision #750): its branch's field read as its property's counter, its Curse's count kept on its guard and the live fight, and a scan for the next branch test of changing state decided when read. Nothing shown changed by either (the forecast's three turns never reach Knowledge Demon's branch after a projected Curse).
+- **Part done:** Wuppy's `AfterCurrentHpChanged` (decision #751): its `CurrentHp` setter, kept in its field and its DynamicVar, reads now; the hook stops at its pet creature (`creature != CombatWuppy`, `CombatWuppy.CurrentHp`), with the way to finish in TRACKER's beta-powers item, (3) Wuppy. Nothing shown depends on it.
 - **Items:** "Moves the enemy turn doesn't follow yet": Reattach's `DoReattach` (Decimillipede's heal of its segments); "Flags the simulator could follow instead of deciding when read": Knowledge Demon's counter; the beta relics' gap (3) Wuppy's `AfterCurrentHpChanged`.
 - **On screen:** right Intent Forecast turns for Decimillipede and Knowledge Demon where they depend on these.
 - **Risk:** medium.
