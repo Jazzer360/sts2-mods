@@ -1284,8 +1284,19 @@ public sealed record BindStep(HookValue Value) : HookStep;
 /// <summary>What the model bound to the play in progress, taken (a Remove(cardPlay.Card, out amount) made for its out value: HookFact.BoundTaken).</summary>
 public sealed record UnbindStep : HookStep;
 
-/// <summary>A counter loop (for i &lt; Times): its commands, in order, Times times; a firing logged on the first round only (the game's one Flash).</summary>
-public sealed record RepeatStep(HookValue Times, IReadOnlyList<HookStep> Steps) : HookStep;
+/// <summary>
+/// A counter loop (for i &lt; Times): its commands, in order, Times times; a firing logged on the first round only (the game's one Flash). Times worked out
+/// as the loop starts, or before each round where <see cref="BoundEachRound"/>.
+/// </summary>
+public sealed record RepeatStep(HookValue Times, IReadOnlyList<HookStep> Steps) : HookStep
+{
+    /// <summary>
+    /// Its bound is read again before each round, each branch's own (decision #756): the code compares its counter with a value it reads live (i &lt;
+    /// base.Amount: a Simpleton card Simpleton's pick plays gives it one more round), not one it kept in a local before the loop (Poison's num2) or a
+    /// count each round takes one off (Impaled's arrows).
+    /// </summary>
+    public bool BoundEachRound { get; init; }
+}
 
 /// <summary>
 /// A local the code works out and keeps (int count = CardsExhausted) before a store changes what it read: worked out here, read after (HookLocal)
@@ -1505,6 +1516,16 @@ public sealed record AutoPlayItselfStep : HookStep;
 /// and leaves the hand (SimEngine.AutoPlayDrawn).
 /// </summary>
 public sealed record AutoPlayDrawnStep : HookStep;
+
+/// <summary>
+/// CardCmd.AutoPlay(choiceContext, card, null) of the game's random pick (Rng.NextItem, each card as likely) among its owner's hand's cards a filter lets
+/// through, as their turn's auto-play phase starts (decision #756: Stampede's and Simpleton's AfterAutoPostPlayPhaseEntered): played free, at a random
+/// hittable enemy where it's aimed at one (SimEngine.AutoPlayFromHand); none to pick plays none. <paramref name="AttacksOnly"/>: the filter's type test
+/// (c.Type == Attack), Stampede's; its test of the Unplayable keyword is the followed hand's own (SimPlayer.AutoHand holds only playable cards).
+/// <paramref name="Cheapest"/>: only the cards at the lowest live cost, an X cost last (the first group of a GroupBy by that cost, ordered by it:
+/// Simpleton's, SimEngine.Cheapest).
+/// </summary>
+public sealed record AutoPlayFromHandStep(bool AttacksOnly, bool Cheapest) : HookStep;
 
 /// <summary>
 /// card.EnergyCost.SetThisCombat(roll) of the card a draw hook is told of, the roll its own method's (decision #719: ConfusedPower.AfterCardDrawn's

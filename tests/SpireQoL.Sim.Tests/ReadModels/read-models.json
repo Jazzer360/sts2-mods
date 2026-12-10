@@ -9289,6 +9289,7 @@
                 "Ethereal": true
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -9653,6 +9654,7 @@
                 }
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -12708,6 +12710,7 @@
                 "$kind": "EvokeLastStep"
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -13855,6 +13858,7 @@
                 "Orb": "Lightning"
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -13914,6 +13918,7 @@
                 "UpToPool": true
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookTest",
               "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0025",
@@ -29721,6 +29726,7 @@
                 "Arrows": "Data.arrowSources.Count"
               }
             ],
+            "BoundEachRound": false,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -29958,6 +29964,7 @@
                 "At": 127
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -30033,6 +30040,7 @@
                 "Orb": "Lightning"
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -31940,6 +31948,7 @@
                 "OfEventCard": false
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookNot",
               "Inner": {
@@ -34085,6 +34094,7 @@
                 "CountedByHooks": false
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -41568,6 +41578,7 @@
                 "UpToPool": true
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookTest",
               "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0046",
@@ -50263,6 +50274,7 @@
                 "Harms": true
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -52499,6 +52511,7 @@
                 }
               }
             ],
+            "BoundEachRound": false,
             "When": {
               "$kind": "HookTest",
               "At": "\u003CAfterSideTurnStart\u003Ed__9.MoveNext:0022",
@@ -52567,7 +52580,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "BoundEachRound": false
           }
         ]
       }
@@ -60929,6 +60943,41 @@
     "HelpsOwner": false
   },
   {
+    "Name": "SimpletonPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterAutoPostPlayPhaseEntered",
+        "Steps": [
+          {
+            "$kind": "RepeatStep",
+            "Times": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Steps": [
+              {
+                "$kind": "AutoPlayFromHandStep",
+                "AttacksOnly": false,
+                "Cheapest": true
+              }
+            ],
+            "BoundEachRound": true,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterAutoPostPlayPhaseEntered\u003Ed__4.MoveNext:0025",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "SkittishPower",
     "Kind": "Power",
     "Hooks": [
@@ -63135,6 +63184,7 @@
                 "Orb": "Glass"
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookTest",
               "At": "\u003CAfterEnergyReset\u003Ed__6.MoveNext:0022",
@@ -63191,6 +63241,41 @@
       }
     ],
     "Tab": "Block",
+    "HelpsOwner": false
+  },
+  {
+    "Name": "StampedePower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterAutoPostPlayPhaseEntered",
+        "Steps": [
+          {
+            "$kind": "RepeatStep",
+            "Times": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Steps": [
+              {
+                "$kind": "AutoPlayFromHandStep",
+                "AttacksOnly": true,
+                "Cheapest": false
+              }
+            ],
+            "BoundEachRound": true,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterAutoPostPlayPhaseEntered\u003Ed__4.MoveNext:0025",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          }
+        ]
+      }
+    ],
     "HelpsOwner": false
   },
   {
@@ -63668,6 +63753,7 @@
                 "Orb": "Lightning"
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -66291,6 +66377,7 @@
                 }
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -68415,6 +68502,7 @@
                 "Orb": "Dark"
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",
@@ -72297,6 +72385,7 @@
                 "Orb": "Random"
               }
             ],
+            "BoundEachRound": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",

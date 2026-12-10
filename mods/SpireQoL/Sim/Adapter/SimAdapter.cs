@@ -20,20 +20,6 @@ namespace SpireQoL.Sim;
 public static partial class SimAdapter
 {
 
-    /// <summary>
-    /// Your powers the simulator tracks that aren't read from their code (Stampede, Simpleton). One read from its code (Feel No Pain, Thorns, Flame
-    /// Barrier: decision #281; Plating: decision #289; Juggernaut: decision #559) is simulated as any read model is, its amount the card's step's; one
-    /// another class's code checks for (Accelerant, which Poison's TriggerCount reads: ReadModels.CheckedByOtherCode) is kept as a power with no
-    /// behaviour of its own.
-    /// </summary>
-    internal static readonly HashSet<string> SelfPowers = new()
-    {
-        // The end-of-turn auto-plays from your hand: a play that gives one sets it off as the turn ends (SimEngine.AutoPostPlay).
-        PowerId.Stampede.Name,
-        PowerId.Simpleton.Name,
-    };
-
-
 
     /// <summary>
     /// The stat a temporary power gives as it lands, read from its BeforeApplied (decision #620: TemporaryPowers; decisions #400, #496; Thorns, decision
@@ -429,8 +415,8 @@ public static partial class SimAdapter
     {
         try
         {
-            player.Stampede = me.Creature.GetPower<StampedePower>()?.Amount ?? 0;
-            player.Simpleton = SimpletonOf?.Invoke(me.Creature) ?? 0;
+            // Stampede and Simpleton are read models (decision #756): their amounts the powers' read in order with the rest (FillPlayer), their picks their
+            // AfterAutoPostPlayPhaseEntered's from the hand followed here.
             // The cards in your hand that auto-play cards of your piles (decision #360): what the board reads for them.
             var sources = owner == Who.You ? PileAutoPlaySources(me) : new List<PileAutoPlaySource>();
             var fromHand = sources.Any(source => source.Read.Pile == SimPile.Hand);
@@ -453,7 +439,7 @@ public static partial class SimAdapter
                             (player.UnplayableHand ??= new()).Add(new SimHandCard
                             {
                                 Id = HandId(card), Name = card.GetType().Name, IsAttack = card.Type == CardType.Attack,
-                                Cost = card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved(),
+                                Cost = card.EnergyCost.CostsX ? SimHandCard.XCost : card.EnergyCost.GetResolved(),
                                 LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostUnknown = CostUnknownOf(card, me, owner), CostsBeforeModifiers = CostsBeforeModifiersOf(card), Card = SimReaders.CostedFacts(card),
                             });
                         continue;
@@ -463,7 +449,7 @@ public static partial class SimAdapter
                         Id = HandId(card),
                         Name = card.GetType().Name,
                         IsAttack = card.Type == CardType.Attack,
-                        Cost = card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved(),
+                        Cost = card.EnergyCost.CostsX ? SimHandCard.XCost : card.EnergyCost.GetResolved(),
                         LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostUnknown = CostUnknownOf(card, me, owner), CostsBeforeModifiers = CostsBeforeModifiersOf(card), Card = SimReaders.CostedFacts(card),
                         Plays = AutoPlays(card, me, combat, ids, owner),
                         AutoPlayedBy = AutoPlayedBy(card, sources),
@@ -496,9 +482,8 @@ public static partial class SimAdapter
         }
         catch
         {
-            // unreadable: no auto-plays predicted (the forecast check skips a turn with unpredicted auto-plays)
+            // unreadable: a pick Stampede or Simpleton makes from the hand is unknown (SimEngine.AutoPlayFromHand: no hand read for it), never none
             player.AutoHand = player.UnplayableHand = null;
-            player.Stampede = player.Simpleton = 0;
             player.PileAutoPlays = null; // a card's auto-play of your piles' cards is unknown then (AutoPlayCardsAction: not read)
             if (owner != Who.You) player.Copies = null; // their copies in no pile followed then (SimEngine.PileCopies: each of their cards)
         }

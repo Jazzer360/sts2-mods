@@ -190,7 +190,7 @@ power ShrinkPower: AfterApplied: read | AfterDeath: read | AfterRemoved: read | 
 power ShroudPower: AfterPowerAmountChanged: read
 power SicEmPower: AfterDamageGiven: read | AfterSideTurnEnd: read
 power SignalBoostPower: AfterModifyingCardPlayCount: read | ModifyCardPlayCount: read
-power SimpletonPower: AfterAutoPostPlayPhaseEntered: gap: CardCmd.AutoPlay isn't translated
+power SimpletonPower: AfterAutoPostPlayPhaseEntered: read
 power SkittishPower: AfterAttack: read | AfterSideTurnEnd: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power SleightOfFleshPower: AfterPowerAmountChanged: read
 power SlipperyPower: AfterDamageReceived: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply's scaling for the players: read into the class's PowerRule and run by the engine as it lands one (decision #234) | ModifyHpLostAfterOsty: read
@@ -206,7 +206,7 @@ power SpectrumShiftPower: BeforeHandDraw: read
 power SpeedsterPower: AfterCardDrawn: read
 power SpinnerPower: AfterEnergyReset: read
 power SpiritOfAshPower: BeforeCardPlayed: read
-power StampedePower: AfterAutoPostPlayPhaseEntered: gap: CardCmd.AutoPlay isn't translated
+power StampedePower: AfterAutoPostPlayPhaseEntered: read
 power StarNextTurnPower: AfterEnergyReset: unknown where it runs: gap: stars for someone else
 power SteamEruptionPower: AfterDeath: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read | ShouldStopCombatFromEnding: read
 power StockPower: AfterDeath: read | ShouldStopCombatFromEnding: read

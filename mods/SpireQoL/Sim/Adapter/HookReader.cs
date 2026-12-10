@@ -92,7 +92,7 @@ public static partial class HookReader
         ["OrbCmd.EvokeLast"] = "EvokeLastStep: the owner's last orb evoked and dequeued",
         ["OrbCmd.Passive"] = "OrbPassiveStep: the owner's front orb's passive with no target, the trigger-count hooks left out (Loop's, decision #587); in a loop over the owner's orbs, each one's in turn, its count the hooks' where it asks them (Emotion Chip's, decision #590)",
         ["CardCmd.Upgrade"] = "UpgradeCardStep: the card played upgraded, its later plays its upgraded copy's",
-        ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile); AutoPlayDrawnStep: a draw hook's card drawn playing from its owner's hand (decision #718: Hellraiser's)",
+        ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile); AutoPlayDrawnStep: a draw hook's card drawn playing from its owner's hand (decision #718: Hellraiser's); AutoPlayFromHandStep: a random card of its owner's hand a filter lets through (their Attacks, their cheapest) playing as their turn's auto-play phase starts (decision #756: Stampede's, Simpleton's)",
         ["CardCmd.ApplyKeyword"] = "ApplyKeywordStep: a keyword added to the card played, for its later plays",
     };
 
@@ -2829,6 +2829,127 @@ public static partial class HookReader
                     literal.Holds && literal.Test is QueryValue { Name: "CostsEnergyOrStars" })));
         }
 
+        /// <summary>
+        /// CardCmd.AutoPlay's other arguments as its defaults: no target given (null), AutoPlayType.Default, skipXCapture and skipCardPileVisuals false.
+        /// Any other is a gap.
+        /// </summary>
+        private void AutoPlayedAsDefault(IReadOnlyList<ProgramValue> values, IReadOnlyList<string> types, int cardAt, int targetAt)
+        {
+            if (targetAt < 0 || values[targetAt] is not NullValue) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays a card at {(targetAt < 0 ? "a target" : values[targetAt])}");
+            for (var i = 0; i < values.Count; i++)
+            {
+                if (i == cardAt || i == targetAt || types[i] == "PlayerChoiceContext") continue;
+                var asDefault = values[i] is ConstantValue constant && (types[i] == "AutoPlayType"
+                    ? EnumName(_game, "AutoPlayType", constant.Value) == "Default"
+                    : types[i] == "Boolean" && Convert.ToInt64(constant.Value, System.Globalization.CultureInfo.InvariantCulture) == 0);
+                if (!asDefault) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays a card with {values[i]} for its {types[i]}");
+            }
+        }
+
+        /// <summary>
+        /// The card is the game's random pick (Rng.NextItem: each as likely) among its owner's hand's cards that a filter lets through (decision #756), read
+        /// as a closed set: the filter's tests (Where's lambdas, one way each) are of the card's type being Attack (AttacksOnly) or of its keywords not holding
+        /// Unplayable (the followed hand's own: SimPlayer.AutoHand holds only playable cards); the pick is among the first group of a GroupBy of the cards
+        /// ordered by its key (OrderBy(g =&gt; g.Key), FirstOrDefault) where that key is the card's live cost, an X cost last (Cheapest: its key lambda's own
+        /// method read, CostXLast). Null where the card isn't such a pick; a gap where it is, but with another test, key or order.
+        /// </summary>
+        private (bool AttacksOnly, bool Cheapest)? OwnersHandPick(ProgramValue card)
+        {
+            if (Unstored(card) is not QueryValue { Name: "NextItem", Arguments: [var items] }) return null;
+            var cheapest = false;
+            if (Unstored(items) is QueryValue { Type: "Enumerable", Name: "FirstOrDefault", Arguments: [var ordered] })
+            {
+                if (Unstored(ordered) is not QueryValue { Type: "Enumerable", Name: "OrderBy", Arguments: [var groups, LambdaValue byKey] }
+                    || byKey.Returned(LambdaValue.Item) is not QueryValue { Name: "Key", Of: NamedValue { Name: LambdaValue.ItemName } }
+                    || Unstored(groups) is not QueryValue { Type: "Enumerable", Name: "GroupBy", Arguments: [var grouped, LambdaValue key] })
+                    throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays the first of {ordered}");
+                if (!CostXLast(key)) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays a card of the first group by {key}");
+                cheapest = true;
+                items = grouped;
+            }
+            if (!FromOwnersHand(items)) return null;
+            var attacksOnly = false;
+            foreach (var filter in Filters(items))
+            {
+                if (filter.Applied(LambdaValue.Item).Terms is not [var tests]) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays a card of the hand where {filter}");
+                foreach (var test in tests)
+                {
+                    // The card's type is Attack (c.Type == CardType.Attack, or its != read as not holding).
+                    if (test.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: NamedValue { Name: LambdaValue.ItemName } }, Right: ConstantValue type } typeTest
+                        && (typeTest.Op == Comparison.Equal) == test.Holds && EnumName(_game, "CardType", type.Value) == "Attack")
+                    {
+                        attacksOnly = true;
+                        continue;
+                    }
+                    // Its keywords don't hold Unplayable (!c.Keywords.Contains(CardKeyword.Unplayable)): every card the followed hand holds.
+                    if (NotKeyword(test) == "Unplayable") continue;
+                    throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays a card of the hand where {test.Test}{(test.Holds ? "" : " doesn't hold")}");
+                }
+            }
+            return (attacksOnly, cheapest);
+        }
+
+        /// <summary>The keyword a filter's test says the card doesn't have (c.Keywords.Contains(k) == 0, or its Contains not holding); null for any other test.</summary>
+        private string? NotKeyword(ConditionLiteral test)
+        {
+            static bool HasKeyword(ProgramValue value, out long keyword)
+            {
+                keyword = 0;
+                if (value is not QueryValue { Name: "Contains", Of: QueryValue { Name: "Keywords", Of: NamedValue { Name: LambdaValue.ItemName } }, Arguments: [ConstantValue named] }) return false;
+                keyword = named.Value;
+                return true;
+            }
+            var lacks = test.Test switch
+            {
+                CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: var contains, Right: ConstantValue { Value: 0 } } compare when HasKeyword(contains, out var keyword) =>
+                    (compare.Op == Comparison.Equal) == test.Holds ? keyword : (long?)null,
+                var contains when !test.Holds && HasKeyword(contains, out var keyword) => (long?)keyword,
+                _ => null,
+            };
+            return lacks is { } lacking ? EnumName(_game, "CardKeyword", lacking) : null;
+        }
+
+        /// <summary>
+        /// A GroupBy's key lambda gives the card's live cost, an X cost after every other (decision #756: Simpleton's c =&gt; !c.EnergyCost.CostsX ?
+        /// c.EnergyCost.GetResolved() : 999999999), read from the lambda's own method: on the way its CostsX doesn't hold, GetResolved of its cost; on the
+        /// other, the constant the simulator's hand gives an X cost (SimHandCard.XCost), which no real cost reaches.
+        /// </summary>
+        private bool CostXLast(LambdaValue key)
+        {
+            if (key.Method == null) return false;
+            const BindingFlags any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            var method = _type.GetMethods(any).Concat(_type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).SelectMany(nested => nested.GetMethods(any)))
+                .FirstOrDefault(candidate => candidate.Name == key.Method);
+            if (method == null) return false;
+            WaysValue ways;
+            try { ways = ProgramReader.ReadReturnedWays(_type, method, _read); }
+            catch (Exception) { return false; }
+            bool Item(ProgramValue value) => value is NamedValue named && named.Name == key.Parameter || value is ParameterValue parameter && parameter.Name == key.Parameter;
+            bool CostsX(ConditionLiteral literal) => literal.Test is QueryValue { Name: "CostsX", Of: QueryValue { Name: "EnergyCost", Of: { } costOf } } && Item(costOf);
+            var resolved = false;
+            var xLast = false;
+            foreach (var (when, value) in ways.Ways)
+            {
+                if (when.Terms is not [[var costsX]] || !CostsX(costsX)) return false;
+                if (!costsX.Holds && value is QueryValue { Name: "GetResolved", Arguments.Count: 0, Of: QueryValue { Name: "EnergyCost", Of: { } resolvedOf } } && Item(resolvedOf)) resolved = true;
+                else if (costsX.Holds && value is ConstantValue { Value: SimHandCard.XCost }) xLast = true;
+                else return false;
+            }
+            return ways.Ways.Count == 2 && resolved && xLast;
+        }
+
+        /// <summary>
+        /// A hand pick's auto-play's condition without its tests of what it picked against null (decision #756: the card NextItem gave, and the group a
+        /// FirstOrDefault gave it): the step plays none where the filter lets no card through (SimEngine.AutoPlayFromHand).
+        /// </summary>
+        private static ProgramCondition? WithoutHandPickNullTests(ProgramCondition? condition, ProgramValue card)
+        {
+            condition = WithoutNullTestOf(condition, card);
+            if (Unstored(card) is QueryValue { Name: "NextItem", Arguments: [var group] } && Unstored(group) is QueryValue { Name: "FirstOrDefault" })
+                condition = WithoutNullTestOf(condition, group);
+            return condition;
+        }
+
         /// <summary>The cards of the owner's hand, filtered (Where) or listed (ToList) or not: GetPile(PileType.Hand, base.Owner).Cards.</summary>
         private bool FromOwnersHand(ProgramValue items)
         {
@@ -2836,7 +2957,8 @@ public static partial class HookReader
             {
                 if (items is StoredValue stored) items = stored.Value;
                 if (items is QueryValue { Name: "Where" or "ToList", Arguments: [var source, ..] }) { items = source; continue; }
-                return items is QueryValue { Name: "Cards", Of: QueryValue { Name: "GetPile", Arguments: [ConstantValue pile, var owner] } }
+                // The pile kept in a local first or not (decision #756: Stampede's CardPile hand = PileType.Hand.GetPile(base.Owner.Player)).
+                return items is QueryValue { Name: "Cards", Of: { } pileOf } && Unstored(pileOf) is QueryValue { Name: "GetPile", Arguments: [ConstantValue pile, var owner] }
                     && EnumName(_game, "PileType", pile.Value) == "Hand" && IsOwner(owner);
             }
         }
@@ -2961,7 +3083,14 @@ public static partial class HookReader
                 case CommandStep command:
                     var translated = Command(command);
                     // A make of a roll's first card that may be none tests it itself (decision #688): its null test isn't the step's condition.
-                    var madeWhen = translated is MakeRandomInHandStep { UpToPool: true } ? WithoutNullTestOf(step.Condition, command.Values[0]) : step.Condition;
+                    // A pick from the hand auto-played tests what it picked the same (decision #756: Stampede's if (cardModel != null), Simpleton's if (grouping !=
+                    // null) too): no card to pick plays none.
+                    var madeWhen = translated switch
+                    {
+                        MakeRandomInHandStep { UpToPool: true } => WithoutNullTestOf(step.Condition, command.Values[0]),
+                        AutoPlayFromHandStep => WithoutHandPickNullTests(step.Condition, command.Values[IndexOf(command.Command.ParameterTypes, "CardModel")]),
+                        _ => step.Condition,
+                    };
                     return translated == null ? Array.Empty<HookStep>() : new[] { translated with { When = Condition(madeWhen) } };
                 // A card its code keeps in a field of its own (MusicBox's CardBeingPlayed): the card played kept binds the play in progress (BindStep),
                 // null lets it go (UnbindStep), as a power's own data's Add(cardPlay.Card, ...) and Remove do; any other card is a gap.
@@ -3164,7 +3293,9 @@ public static partial class HookReader
                     List<HookStep> body;
                     try { body = loop.Body.SelectMany(Step).ToList(); }
                     finally { _loopCondition = outer; _inCounterLoop = outerCounted; }
-                    return body.Count == 0 ? Array.Empty<HookStep>() : new[] { new RepeatStep(times, body) { When = Condition(step.Condition) } };
+                    // Its bound compared as the code reads it each time round (decision #756): a value read live (i < base.Amount) is read again before each round,
+                    // one kept in a local before the loop (Poison's num2) is that local's.
+                    return body.Count == 0 ? Array.Empty<HookStep>() : new[] { new RepeatStep(times, body) { When = Condition(step.Condition), BoundEachRound = !KeptInALocal(bounded) } };
                 }
                 // A card in the owner's hand made free this turn (Mummified Hand's SetToFreeThisTurn on its pick from the hand): on the card played's
                 // own hook, the pick the game's random one among the hand's cards that cost. Whether the pick found a card is the step's own (it acts
@@ -3515,6 +3646,13 @@ public static partial class HookReader
             _ => (null, false),
         };
 
+        /// <summary>
+        /// A counter loop's bound is a local the code kept before the loop (int num2 = Math.Min(...): Poison's), converted for the compare or not ((decimal)num):
+        /// its value as kept, not read again each round (decision #756).
+        /// </summary>
+        private static bool KeptInALocal(ProgramValue bound) =>
+            bound is StoredValue || bound is QueryValue { Type: "Decimal", Name: "op_Implicit" or "op_Explicit", Arguments: [StoredValue] };
+
         /// <summary>The key of one of its own values a store names (a DynamicVarSet property's own key, or an indexed key as written).</summary>
         private string OwnVarKey(string named) => named.StartsWith('"') ? named.Trim('"') : KeyOfProperty(named);
 
@@ -3716,16 +3854,19 @@ public static partial class HookReader
                     var targetAt = IndexOf(types, "Creature");
                     var drawnCard = _kind != ModelKind.Card && cardAt >= 0 && IsEventCard(Unstored(values[cardAt]));
                     if (cardAt < 0 || values[cardAt] is not NamedValue { Name: "this" } && !drawnCard) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays {(cardAt < 0 ? "a card" : values[cardAt])}");
-                    if (targetAt < 0 || values[targetAt] is not NullValue) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays itself at {(targetAt < 0 ? "a target" : values[targetAt])}");
-                    for (var i = 0; i < values.Count; i++)
-                    {
-                        if (i == cardAt || i == targetAt || types[i] == "PlayerChoiceContext") continue;
-                        var asDefault = values[i] is ConstantValue constant && (types[i] == "AutoPlayType"
-                            ? EnumName(_game, "AutoPlayType", constant.Value) == "Default"
-                            : types[i] == "Boolean" && Convert.ToInt64(constant.Value, System.Globalization.CultureInfo.InvariantCulture) == 0);
-                        if (!asDefault) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays itself with {values[i]} for its {types[i]}");
-                    }
+                    AutoPlayedAsDefault(values, types, cardAt, targetAt);
                     return drawnCard ? new AutoPlayDrawnStep() : new AutoPlayItselfStep();
+                }
+                // A random card of its owner's hand among those a filter lets through, played as their turn's auto-play phase starts (decision #756: Stampede's
+                // CardCmd.AutoPlay(choiceContext, NextItem(the hand's Attacks that aren't Unplayable), null), Simpleton's of NextItem(the first group of the
+                // hand's playable cards grouped by live cost, an X cost last, ordered by that cost)): AutoPlayFromHandStep, with no target given and the
+                // command's defaults. Any other card, filter or order is a gap.
+                case "CardCmd.AutoPlay" when _hook == nameof(HookName.AfterAutoPostPlayPhaseEntered):
+                {
+                    var cardAt = IndexOf(types, "CardModel");
+                    if (cardAt < 0 || OwnersHandPick(values[cardAt]) is not { } pick) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays {(cardAt < 0 ? "a card" : values[cardAt])}");
+                    AutoPlayedAsDefault(values, types, cardAt, IndexOf(types, "Creature"));
+                    return new AutoPlayFromHandStep(pick.AttacksOnly, pick.Cheapest);
                 }
                 // A copy of the card played made into its owner's hand (MusicBox's cardPlay.Card.CreateClone(), its keywords applied to the copy first):
                 // a card made, its facts the card played's with those keywords (MakeCopyStep). Any other card made is a gap.

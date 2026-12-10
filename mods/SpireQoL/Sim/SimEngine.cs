@@ -2368,14 +2368,15 @@ public static partial class SimEngine
     /// <summary>
     /// The auto-play phase of the players' end of turn (CombatManager.EndPlayerTurnPhaseOneInternal: PlayerTurnPhase.AutoPostPlay,
     /// Hook.AfterAutoPostPlayPhaseEntered for each player ending the turn, in player order), before BeforeSideTurnEnd. For each
-    /// player, hook listeners run their powers first (Stampede, Simpleton), then the cards in their piles (I Am Invincible on
-    /// top of their draw pile, then every listener's read hook: Howl from Beyond in their exhaust pile, decision #553). Auto-played cards cost nothing (CardCmd.AutoPlay); one
-    /// aimed at an enemy takes a random hittable one. A teammate's Stampede and Simpleton pick from their hand: followed only with
-    /// their hand (decision #25); what's shown leaves it out (SimState.WithoutTeammateHands), so such a pick is unknown there (decision #729).
+    /// player, hook listeners run their powers and relics first (Stampede's and Simpleton's picks from their hand, read from their code: decision #756),
+    /// then the cards in their piles (I Am Invincible on top of their draw pile, then every card listener's read hook: Howl from Beyond in their exhaust
+    /// pile, decision #553). Auto-played cards cost nothing (CardCmd.AutoPlay); one aimed at an enemy takes a random hittable one. A teammate's Stampede
+    /// and Simpleton pick from their hand: followed only with their hand (decision #25); what's shown leaves it out (SimState.WithoutTeammateHands), so
+    /// such a pick is unknown there (decision #729).
     /// </summary>
     private static void AutoPostPlay(BranchSet branches)
     {
-        static bool Any(SimPlayer player) => player.Stampede > 0 || player.Simpleton > 0 || player.InvincibleTop != null || player.Draw?.HasInvincible == true;
+        static bool Any(SimPlayer player) => player.InvincibleTop != null || player.Draw?.HasInvincible == true;
         if (!branches.States.Any(branch => Any(branch.You) || branch.Teammates.Any(Any)) && !AnyListens(branches, nameof(SimModel.AfterAutoPostPlayPhaseEntered))) return;
         // Your turn is over: block gained now (the auto-played card's, Daughter of the Wind's on it) is end-of-turn block in the
         // Incoming Damage breakdown, as the forecast check counts it.
@@ -2388,54 +2389,27 @@ public static partial class SimEngine
     {
         SimPlayer P(SimState state) => state.Player(player)!;
         bool Alive(SimState state) => state.TakesPart(player);
-        // Stampede and Simpleton, each a listener of the phase in the order the powers sit on them as it starts (CombatState.IterateHookListeners lists a
-        // creature's powers in the order applied, PowerSet's order, before the hook tells any: one gained during the phase doesn't act), each while its
-        // counter is below its Amount, read each round (for i < base.Amount: a Simpleton card its pick plays gives it one more): Stampede a random Attack
-        // from their hand (unplayable cards aren't in AutoHand), Simpleton a random card among their cheapest at its live cost (Cheapest: SimEngine.HandCost).
-        branches.Each(start =>
-        {
-            var order = AutoPlayPowers(P(start));
-            if (order == null || !Alive(start)) return new[] { start };
-            var picks = new BranchSet(start, nested: true);
-            foreach (var power in order)
-            {
-                for (var i = 0; picks.States.Any(branch => i < P(branch).Powers[power] && Alive(branch)); i++)
-                {
-                    var index = i;
-                    picks.Each(branch => index < P(branch).Powers[power] && Alive(branch)
-                        ? AutoPlayFromHand(branch, player, power == PowerId.Stampede
-                            ? hand => HandPick.Even(hand.Where(handCard => handCard.IsAttack).ToList())
-                            : hand => Cheapest(branch, player, hand))
-                        : new[] { branch });
-                }
-            }
-            return picks.States;
-        });
-        // I Am Invincible on top of their draw pile plays itself (decision #657: a card play of it, CardCmd.AutoPlay). With your draw pile (decision #91):
-        // certain when it's known to be on top, else a chance (how many of the unordered rest are copies of it).
+        // Hook.AfterAutoPostPlayPhaseEntered tells every listener of CombatState.IterateHookListeners in turn, the list built before it tells any (one gained
+        // during the phase doesn't act): each creature's powers in the order applied, its relics, then the cards in its piles. Every listener's hook is read
+        // from its code and asks whether the phase is its owner's (HookFact.EventIsOwners): the powers' and relics' first (decision #756: Stampede's and
+        // Simpleton's picks from their owner's hand, each in a loop to its amount read each round, as the order their powers sit on them gives).
+        HookStep(branches, nameof(SimModel.AfterAutoPostPlayPhaseEntered),
+            (model, owner, branch) => model.ListensAsACard ? new Untouched(branch) : branch.TakesPart(player) ? model.AfterAutoPostPlayPhaseEntered(branch, owner, player) : new[] { branch });
+        // Then the cards in their piles: I Am Invincible on top of their draw pile plays itself (decision #657: a card play of it, CardCmd.AutoPlay). With
+        // your draw pile (decision #91): certain when it's known to be on top, else a chance (how many of the unordered rest are copies of it). None once
+        // the fight is won earlier in the phase (decision #756: CardPileCmd.AutoPlayFromDrawPile returns at its start once IsOverOrEnding, as a pick's
+        // CardCmd.AutoPlay does).
         branches.Each(branch =>
         {
+            if (FightOver(branch)) return new[] { branch };
             if (P(branch).Draw is { } pile && Alive(branch)) return InvincibleFromPile(branch, player, pile);
             if (P(branch).InvincibleTop is not { } top || !Alive(branch)) return new[] { branch };
             return PlayFromPile(branch, player, top, forceExhaust: false, upgrade: false);
         });
-        // Then every listener's AfterAutoPostPlayPhaseEntered for this player, read from its code (decision #553: Howl from Beyond playing itself from its
-        // owner's exhaust pile, each copy in the game's order of their cards: ReadModel.RunPileCopies). The game tells it to every listener; a card's own
-        // hook asks whether the phase is its owner's (HookFact.EventIsOwners).
+        // Then every card listener's AfterAutoPostPlayPhaseEntered for this player (decision #553: Howl from Beyond playing itself from its owner's exhaust
+        // pile, each copy in the game's order of their cards: ReadModel.RunPileCopies; the draw pile, I Am Invincible's, before the exhaust pile).
         HookStep(branches, nameof(SimModel.AfterAutoPostPlayPhaseEntered),
-            (model, owner, branch) => branch.TakesPart(player) ? model.AfterAutoPostPlayPhaseEntered(branch, owner, player) : new[] { branch });
-    }
-
-    /// <summary>
-    /// Stampede and Simpleton on <paramref name="player"/>, in the order their powers sit on them: the order Hook.AfterAutoPostPlayPhaseEntered tells
-    /// them in. Null where neither is on them.
-    /// </summary>
-    private static List<PowerId>? AutoPlayPowers(SimPlayer player)
-    {
-        List<PowerId>? order = null;
-        foreach (var entry in player.Powers.Items)
-            if ((entry.Name == PowerId.Stampede || entry.Name == PowerId.Simpleton) && entry.Amount > 0) (order ??= new()).Add(entry.Name);
-        return order;
+            (model, owner, branch) => !model.ListensAsACard ? new Untouched(branch) : branch.TakesPart(player) ? model.AfterAutoPostPlayPhaseEntered(branch, owner, player) : new[] { branch });
     }
 
     /// <summary>
@@ -2483,6 +2457,20 @@ public static partial class SimEngine
     /// card it plays, if any, isn't known.
     /// </summary>
     internal const string TeammatesPickUnknown = "a teammate's end-of-turn auto-play from their hand, whose cards aren't followed (left out of what's shown, or a card they drew)";
+
+    /// <summary>
+    /// A read model's auto-play from its owner's hand (decision #756: AutoPlayFromHandStep, Stampede's and Simpleton's CardCmd.AutoPlay of their pick): the
+    /// game's random pick among the cards of <paramref name="player"/>'s hand its filter lets through, their Attacks where <paramref name="attacksOnly"/>,
+    /// at the lowest live cost where <paramref name="cheapest"/>, played as the auto-play below plays it.
+    /// </summary>
+    internal static IEnumerable<SimState> AutoPlayFromHand(SimState state, int player, bool attacksOnly, bool cheapest) =>
+        AutoPlayFromHand(state, player, hand =>
+        {
+            // The game's pick among the cards the filter lets through (decision #756: AutoPlayFromHandStep), each as likely: their Attacks (Stampede's; the
+            // Unplayable ones aren't in AutoHand), among those at the lowest live cost (Simpleton's: Cheapest, an X cost last).
+            var among = attacksOnly ? hand.Where(handCard => handCard.IsAttack).ToList() : hand;
+            return cheapest ? Cheapest(state, player, among) : HandPick.Even(among);
+        });
 
     /// <summary>
     /// One auto-play from a player's hand: a branch per card <paramref name="pick"/> allows, by its share (CombatCardSelection.NextItem: each equally

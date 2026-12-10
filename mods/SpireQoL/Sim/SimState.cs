@@ -1659,8 +1659,14 @@ public sealed class SimHandCard
 
     public string Name = "";
     public bool IsAttack;
-    /// <summary>Its cost as the game showed it when read (GetResolved; X costs: 999999999, as SimpletonPower orders them).</summary>
+    /// <summary>Its cost as the game showed it when read (GetResolved; X costs: XCost, as SimpletonPower orders them).</summary>
     public int Cost;
+
+    /// <summary>
+    /// An X cost's place among costs: after every other, the key SimpletonPower's GroupBy gives an X cost (999999999), which the hook reader reads from
+    /// its key lambda's own code (decision #756: HookReader's CostXLast).
+    /// </summary>
+    public const int XCost = 999999999;
     /// <summary>
     /// Its cost before global modifiers (CardEnergyCost.GetWithModifiers(CostModifiers.Local): its own modifiers, a free copy's 0), from which
     /// SimEngine.HandCost works out its live cost through the listeners' passes; null for an X cost, or a card read before the rule (an old

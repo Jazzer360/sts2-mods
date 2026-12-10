@@ -750,6 +750,7 @@ public sealed class ReadModel : SimModel
         [nameof(ReturnToHandStep)] = "CardPileCmd.Add",
         [nameof(AutoPlayItselfStep)] = "CardCmd.AutoPlay",
         [nameof(AutoPlayDrawnStep)] = "CardCmd.AutoPlay",
+        [nameof(AutoPlayFromHandStep)] = "CardCmd.AutoPlay",
     };
 
     /// <summary>
@@ -2300,6 +2301,42 @@ public sealed class ReadModel : SimModel
     }
 
     /// <summary>
+    /// The most rounds a counter loop whose bound is read each round runs (RepeatWhileBelowBound): one whose rounds keep raising its bound past this is
+    /// unknown from there (LoopPastItsRounds), never cut short as if it ended.
+    /// </summary>
+    private const int MostBoundRounds = 100;
+
+    internal const string LoopPastItsRounds = "a loop whose rounds kept raising its own bound, past the rounds the simulator follows";
+
+    /// <summary>
+    /// A RepeatStep whose bound is read again before each round (decision #756: for (int i = 0; i &lt; base.Amount; i++), the code's compare made each time
+    /// round): each branch runs the body while the round's count is below its own bound as it stands then (a Simpleton card Simpleton's pick plays raises it),
+    /// and stops where it isn't. Its first round's steps are the first round's (a firing logged once), the rest the later rounds'.
+    /// </summary>
+    private static IEnumerable<SimState> RepeatWhileBelowBound(in HookArgs args, Evaluate times, CompiledStep[] first, CompiledStep[] later)
+    {
+        var current = args;
+        IEnumerable<SimState> states = One(args.State);
+        for (var round = 0; ; round++)
+        {
+            var index = round;
+            var body = round == 0 ? first : later;
+            var going = false;
+            var next = SimEngine.Then(states, branch =>
+            {
+                var branchArgs = current.On(branch);
+                if (index >= (int)times(in branchArgs)) return One(branch);
+                going = true;
+                if (index < MostBoundRounds) return RunSteps(body, branchArgs);
+                branch.Unmodelled ??= LoopPastItsRounds;
+                return One(branch);
+            });
+            if (!going || round >= MostBoundRounds) return next;
+            states = next;
+        }
+    }
+
+    /// <summary>
     /// A ForEachStep's body for each item its filter lets through (asked of each as the loop reaches it, on each branch), each item starting from the run's
     /// kept answers as the loop started. While the loop has left one branch (a loop of block gains, nearly always) each item runs on it with no closure
     /// (decision #561); once one branches, the rest run on every branch through Then.
@@ -2416,6 +2453,7 @@ public sealed class ReadModel : SimModel
                 var times = Compile(repeat.Times);
                 var first = CompileSteps(repeat.Steps, new List<HookStep>(), firstRound: true);
                 var later = CompileSteps(repeat.Steps, new List<HookStep>(), firstRound: false);
+                if (repeat.BoundEachRound) return args => RepeatWhileBelowBound(in args, times, first, later);
                 return args =>
                 {
                     var rounds = (int)times(in args);
@@ -3155,6 +3193,14 @@ public sealed class ReadModel : SimModel
             // The card a draw hook is told of playing at once from its drawer's hand (decision #718: Hellraiser's CardCmd.AutoPlay(choiceContext, card, null)).
             case AutoPlayDrawnStep:
                 return args => SimEngine.AutoPlayDrawn(args.State, args.Player);
+            // A random card of its owner's hand a filter lets through, played as their turn's auto-play phase starts (decision #756: Stampede's, Simpleton's
+            // CardCmd.AutoPlay of their NextItem): none for an owner out of the fight (CardCmd.AutoPlay returns at its start for a dead owner).
+            case AutoPlayFromHandStep fromHand:
+            {
+                var attacksOnly = fromHand.AttacksOnly;
+                var cheapest = fromHand.Cheapest;
+                return args => Who.IsPlayer(args.Owner) && args.State.TakesPart(args.Owner) ? SimEngine.AutoPlayFromHand(args.State, args.Owner, attacksOnly, cheapest) : One(args.State);
+            }
             // The drawn card's cost set to a roll (decision #719: Confused's), a branch per cost where it's read.
             case RollDrawnCostStep roll:
             {

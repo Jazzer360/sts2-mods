@@ -93,6 +93,30 @@ internal static class ReadModelsFile
     public static readonly ModelSpec LosesOnDraw = new("LosesOnDrawForTestsCard", ModelKind.Card,
         new[] { new HookProgram(HookName.AfterCardDrawn, new HookStep[] { new LoseEnergyStep(new HookConstant(2m)) { When = new HookTest("AfterCardDrawn:0001", new HookFactValue(HookFact.EventIsThisCard)) } }) });
 
+    /// <summary>
+    /// A power whose counter loop spends it as it goes (for (int i = 0; i &lt; base.Amount; i++) { GainBlock(1); PowerCmd.Decrement(this); }), its bound read
+    /// before each round as the code compares it (decision #756: LoopBoundTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec SpendsWhileLooping = new("SpendsWhileLoopingForTestsPower", ModelKind.Power,
+        new[] { new HookProgram(HookName.AfterAutoPostPlayPhaseEntered, new HookStep[] { new RepeatStep(new HookFactValue(HookFact.Amount),
+            new HookStep[] { new GainBlockStep(new HookConstant(1m), new HookConstant(0m)), new DecrementPowerStep() }) { BoundEachRound = true } }) });
+
+    /// <summary>
+    /// The same loop with its bound kept in a local before it (int count = base.Amount; for (int i = 0; i &lt; count; i++)): its rounds worked out as it
+    /// starts (decision #756: LoopBoundTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec SpendsAsKept = new("SpendsAsKeptForTestsPower", ModelKind.Power,
+        new[] { new HookProgram(HookName.AfterAutoPostPlayPhaseEntered, new HookStep[] { new RepeatStep(new HookFactValue(HookFact.Amount),
+            new HookStep[] { new GainBlockStep(new HookConstant(1m), new HookConstant(0m)), new DecrementPowerStep() }) }) });
+
+    /// <summary>
+    /// A power whose counter loop raises its own bound each round (for (int i = 0; i &lt; base.Amount; i++) PowerCmd.Apply(this, 1)): never ends in the game,
+    /// so past the rounds the simulator follows it's unknown (decision #756: LoopBoundTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec GrowsWhileLooping = new("GrowsWhileLoopingForTestsPower", ModelKind.Power,
+        new[] { new HookProgram(HookName.AfterAutoPostPlayPhaseEntered, new HookStep[] { new RepeatStep(new HookFactValue(HookFact.Amount),
+            new HookStep[] { new ApplyPowerStep("GrowsWhileLoopingForTestsPower", HookTarget.Owner, new HookConstant(1m)) }) { BoundEachRound = true } }) });
+
     /// <summary>A card class whose hooks a game update made unreadable (decision #500): a simulation with it in a player's piles is unknown. No game class has its name.</summary>
     public static readonly ModelSpec UnreadableCard = new("UnreadableForTestsCard", ModelKind.Card, Array.Empty<HookProgram>())
     {
@@ -130,7 +154,7 @@ internal static class ReadModelsFile
     internal static void Use()
     {
         SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds).Append(XFloor)
-            .Append(LosesOnDraw).Append(UnreadableCard).Append(HearsPowerChanges);
+            .Append(LosesOnDraw).Append(UnreadableCard).Append(HearsPowerChanges).Append(SpendsWhileLooping).Append(SpendsAsKept).Append(GrowsWhileLooping);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;
