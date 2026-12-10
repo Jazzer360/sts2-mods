@@ -111,14 +111,14 @@ public class CardAutoPlayReadTests
         gameFight.Add<HowlFromBeyond>(PileType.Exhaust);
         gameFight.Add<Shiv>(PileType.Exhaust);
         var start = SimAdapter.Build(gameFight.Me, gameFight.Combat, out _);
-        var listed = start.You.PileAutoPlays!.ExhaustCards!;
+        var listed = start.You.ExhaustCards!.Cards.Select(card => card.Listed).ToList();
         Assert.Equal(2, listed.Count);
         Assert.Same(SimDrawCard.UnlistedExhausted, listed[0]);
         Assert.Same(SimDrawCard.UnlistedExhausted, Assert.Single(start.You.Copies!).Card.Exhausted);
         var branch = Assert.Single(SimEngine.Run(start).Branches);
         Assert.Equal(1, branch.AutoPlayed);
         Assert.Equal(1, branch.You.ExhaustPile);
-        Assert.Equal(listed[1].Key, Assert.Single(branch.You.PileAutoPlays!.ExhaustCards!).Key);
+        Assert.Equal(listed[1].Key, Assert.Single(branch.You.ExhaustCards!.Cards).Listed.Key);
     }
 
     [Fact]

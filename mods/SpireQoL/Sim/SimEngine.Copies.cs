@@ -231,7 +231,7 @@ public static partial class SimEngine
             exhaustedBack: branch =>
             {
                 var exhausting = branch.MutablePlayer(owner);
-                if (listedThere != null && exhausting.PileAutoPlays is { ExhaustCards: { } cards } now) exhausting.PileAutoPlays = now with { ExhaustCards = new List<SimDrawCard>(cards) { listedThere } };
+                if (listedThere != null && exhausting.ExhaustCards is { } now) exhausting.ExhaustCards = now.Appended(listedThere);
             });
     }
 
@@ -242,19 +242,11 @@ public static partial class SimEngine
     /// found by that, the first of it in the pile's order (copies of one profile act alike). The entry it took, or null where the list isn't kept or
     /// doesn't hold it (a card exhausted that joined only the count: the list behind its count, unknown as before).
     /// </summary>
-    private static SimDrawCard? LeavesExhaustList(SimPlayer player, SimDrawCard copy)
+    private static SimExhaustedCard? LeavesExhaustList(SimPlayer player, SimDrawCard copy)
     {
-        if (player.PileAutoPlays is not { ExhaustCards: { } exhausted } piles) return null;
-        var key = ExhaustedKeyOf(copy);
-        for (var i = 0; i < exhausted.Count; i++)
-        {
-            if (exhausted[i].Key != key) continue;
-            var left = exhausted.ToList();
-            left.RemoveAt(i);
-            player.PileAutoPlays = piles with { ExhaustCards = left };
-            return exhausted[i];
-        }
-        return null;
+        if (player.ExhaustCards is not { } exhausted || exhausted.IndexOfListed(ExhaustedKeyOf(copy)) is not (>= 0 and var at)) return null;
+        player.ExhaustCards = exhausted.Without(at);
+        return exhausted.Cards[at];
     }
 
     /// <summary>The key a copy's card has in its exhaust pile's list (SimPileAutoPlays.ExhaustCards): its exhausted profile's, where it carries one.</summary>

@@ -1306,6 +1306,12 @@ public sealed class SimPlayer
     /// </summary>
     public SimPileAutoPlays? PileAutoPlays;
     /// <summary>
+    /// Their exhaust pile followed card by card (TRACKER "Your exhaust pile's cards kept twice"): every card there, in its order, while a card on the board
+    /// auto-plays cards from there (decision #360: Eidolon, Knife Trap; SimExhaustList.Whole); null where nothing there is followed card by card.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SimExhaustList? ExhaustCards;
+    /// <summary>
     /// I Am Invincible where the player's draw pile isn't followed by card (a teammate's, or yours unread): the card on top when it's certainly there (every
     /// card of the pile is a copy of it: the order stays hidden otherwise), as its profile with its play from there (SimDrawCard.ActsFromTop, FromPile:
     /// decision #657); null = not certain. It auto-plays from the top as their turn ends (AutoPlayFromDrawPile).
@@ -1375,6 +1381,7 @@ public sealed class SimPlayer
         if (ExhaustingInHand.Count == 1) { key.Add(ExhaustingInHand[0].Energy); key.Add((int)ExhaustingInHand[0].Type + 8 * (int)ExhaustingInHand[0].Times); if (ExhaustingInHand[0].Replays != 0) key.Add(ExhaustingInHand[0].Replays); }
         else if (ExhaustingInHand.Count > 1) KeyOrder.HashExhausting(ExhaustingInHand, ref key);
         PileAutoPlays?.Hash(ref key);
+        ExhaustCards?.Hash(ref key);
         if (Copies != null)
         {
             key.Add(Copies.Count);
@@ -1454,20 +1461,11 @@ public sealed record SimPileAutoPlays(IReadOnlyList<string> Keys)
 {
     /// <summary>A card on the board auto-plays cards from the hand (The Fool, Cho Chorus): every playable card there is followed in AutoHand.</summary>
     public bool FromHand { get; init; }
-    /// <summary>
-    /// The exhaust pile's cards in its order, by profile, while a card on the board auto-plays cards from it (Eidolon, Knife Trap); null otherwise. Read
-    /// at the board: a card exhausted in the simulation joins only SimPlayer.ExhaustPile's count, so the list is complete while its count is that.
-    /// </summary>
-    public IReadOnlyList<SimDrawCard>? ExhaustCards { get; init; }
-    /// <summary>Cards in the exhaust pile were upgraded in this simulation (UpgradeCardsAction): one of ExhaustCards that could be isn't known then.</summary>
-    public bool ExhaustUpgraded { get; init; }
     /// <summary>The cards an auto-play of a list (AutoPlayWay.Each, Shuffled) listed as it began and hasn't played yet (SimEngine.RunAutoPlayCards); null otherwise.</summary>
     public SimListedCards? Listed { get; init; }
 
     internal void Hash(ref BranchKey key)
     {
-        key.Add(ExhaustUpgraded ? 1 : 0);
-        if (ExhaustCards != null) { key.Add(ExhaustCards.Count); foreach (var card in ExhaustCards) key.Add(card.Key.GetHashCode()); }
         Listed?.Hash(ref key);
     }
 }
@@ -2572,6 +2570,7 @@ public sealed class SimState
             player.AutoHand = player.UnplayableHand = null;
             player.HandListsStale = false;
             player.PileAutoPlays = null;
+            player.ExhaustCards = null;
             // Which of their cards keep Retain is their hand's (decision #707): any may, so their hand after the flush is a range.
             player.MayRetain = player.HandCount;
             player.RetainIfUpgraded = 0;

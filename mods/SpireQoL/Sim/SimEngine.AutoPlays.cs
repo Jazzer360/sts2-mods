@@ -321,21 +321,21 @@ public static partial class SimEngine
                 Listed(state, owner, new SimListedCards(Array.Empty<int>(), listed, Math.Min(action.Count, count)));
                 return;
             }
-            case (SimPile.Exhaust, AutoPlayWay.Each) when simPlayer.PileAutoPlays.ExhaustCards is { } exhausted:
+            case (SimPile.Exhaust, AutoPlayWay.Each) when simPlayer.ExhaustCards is { Whole: true } exhausted:
             {
-                if (exhausted.Count != simPlayer.ExhaustPile)
+                if (exhausted.Cards.Count != simPlayer.ExhaustPile)
                 {
                     state.Unmodelled ??= $"{action.Key}: cards exhausted in this simulation aren't followed one by one";
                     return;
                 }
                 var listed = new List<SimDrawGroup>();
-                foreach (var card in exhausted)
-                    switch (Lists(card.AutoPlayedBy, action.Key))
+                foreach (var exhaustedCard in exhausted.Cards)
+                    switch (Lists(exhaustedCard.Listed.AutoPlayedBy, action.Key))
                     {
                         case null:
                             state.Unmodelled ??= $"{action.Key}: a card in your exhaust pile its filter can't be asked of";
                             return;
-                        case true: listed.Add(new SimDrawGroup(card, Count: 1)); break;
+                        case true: listed.Add(new SimDrawGroup(exhaustedCard.Listed, Count: 1)); break;
                     }
                 Listed(state, owner, new SimListedCards(Array.Empty<int>(), listed, listed.Count));
                 return;
@@ -417,17 +417,15 @@ public static partial class SimEngine
         var card = listed.PileCards[0].Card;
         Listed(state, owner, listed with { PileCards = listed.PileCards.Skip(1).ToList(), Left = listed.Left - 1 });
         var player = state.MutablePlayer(owner);
-        var piles = player.PileAutoPlays!;
-        var exhausted = piles.ExhaustCards?.ToList();
-        var at = exhausted?.FindIndex(other => other.Key == card.Key) ?? -1;
-        if (at < 0 || exhausted!.Count != player.ExhaustPile)
+        var exhausted = player.ExhaustCards;
+        var at = exhausted?.IndexOfListed(card.Key) ?? -1;
+        if (at < 0 || exhausted!.Cards.Count != player.ExhaustPile)
         {
             state.Unmodelled ??= $"{action.Key}: a card it listed in your exhaust pile left it, or cards were exhausted that aren't followed one by one, before its turn";
             return new[] { state };
         }
-        if (card.Upgradable && piles.ExhaustUpgraded) state.Unmodelled ??= $"{action.Key}: a card that could have been upgraded in your exhaust pile played from there";
-        exhausted.RemoveAt(at);
-        player.PileAutoPlays = piles with { ExhaustCards = exhausted };
+        if (card.Upgradable && exhausted.Upgraded) state.Unmodelled ??= $"{action.Key}: a card that could have been upgraded in your exhaust pile played from there";
+        player.ExhaustCards = exhausted.Without(at);
         player.ExhaustPile--;
         // Upgraded first (Knife Trap+): what goes back is the upgraded card.
         var back = action.Upgraded && card.FromPileUpgraded != null ? card with { Key = card.Key + "|upgraded", FromPile = card.FromPileUpgraded } : card;
@@ -435,7 +433,7 @@ public static partial class SimEngine
             exhaustedBack: branch =>
             {
                 var exhausting = branch.MutablePlayer(owner);
-                if (exhausting.PileAutoPlays is { ExhaustCards: { } cards } now) exhausting.PileAutoPlays = now with { ExhaustCards = new List<SimDrawCard>(cards) { back } };
+                if (exhausting.ExhaustCards is { } now) exhausting.ExhaustCards = now.Appended(new SimExhaustedCard(back));
             });
     }
 

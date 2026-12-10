@@ -220,6 +220,64 @@ public sealed record SimFollowedCopy(SimDrawCard Card, SimCopyPile Pile);
 public sealed record SimListedCopy(SimFollowedCopy Copy, bool OrderUnknown);
 
 /// <summary>
+/// A player's exhaust pile followed card by card (SimPlayer.ExhaustCards, TRACKER "Your exhaust pile's cards kept twice"): its cards in the pile's order.
+/// Never changed in place (shared between copies of the state).
+/// </summary>
+/// <param name="Cards">The cards followed there, in the pile's order.</param>
+public sealed record SimExhaustList(IReadOnlyList<SimExhaustedCard> Cards)
+{
+    /// <summary>
+    /// Every card of the pile was read at the board, as a card on the board auto-plays cards from there (Eidolon, Knife Trap: decision #360): the list is
+    /// every card of the pile while its count is SimPlayer.ExhaustPile (a card exhausted that joined only the count leaves it behind). False: the list holds
+    /// only the cards followed there for another reason, the rest counted.
+    /// </summary>
+    public bool Whole { get; init; }
+    /// <summary>Cards in the pile were upgraded in this simulation (UpgradeCardsAction) where one's upgraded profile isn't read: one of the list that could be isn't known then.</summary>
+    public bool Upgraded { get; init; }
+
+    /// <summary>The list with <paramref name="cards"/> as its cards, the rest as it is.</summary>
+    internal SimExhaustList With(IReadOnlyList<SimExhaustedCard> cards) => this with { Cards = cards };
+
+    /// <summary>The list with <paramref name="card"/> at its end (the pile's top).</summary>
+    internal SimExhaustList Appended(SimExhaustedCard card) => With(new List<SimExhaustedCard>(Cards) { card });
+
+    /// <summary>The first of its cards that is <paramref name="listedKey"/> there (SimExhaustedCard.Listed), in the pile's order; -1 for none.</summary>
+    internal int IndexOfListed(string listedKey)
+    {
+        for (var i = 0; i < Cards.Count; i++)
+            if (Cards[i].Listed.Key == listedKey) return i;
+        return -1;
+    }
+
+    /// <summary>The list without its card at <paramref name="at"/>.</summary>
+    internal SimExhaustList Without(int at)
+    {
+        var left = new List<SimExhaustedCard>(Cards.Count);
+        for (var i = 0; i < Cards.Count; i++)
+            if (i != at) left.Add(Cards[i]);
+        return With(left);
+    }
+
+    internal void Hash(ref BranchKey key)
+    {
+        key.Add(Cards.Count * 4 + (Whole ? 1 : 0) + (Upgraded ? 2 : 0));
+        foreach (var card in Cards) card.Hash(ref key);
+    }
+}
+
+/// <summary>
+/// A card in a player's exhaust pile as SimExhaustList follows it.
+/// </summary>
+/// <param name="Listed">
+/// What it is there to the pile's auto-plays (decision #735: its exhausted profile, SimDrawCard.Exhausted; SimDrawCard.UnlistedExhausted for one no auto-play
+/// of that pile lists).
+/// </param>
+public sealed record SimExhaustedCard(SimDrawCard Listed)
+{
+    internal void Hash(ref BranchKey key) => key.Add(Listed.Key.GetHashCode());
+}
+
+/// <summary>
 /// Your draw pile as a perfect memory knows it (decision #90): cards known to be on top, in order (placed there), then the rest,
 /// whose contents are known (the game lets you view the pile) but not their order; and your discard pile, shuffled in when the
 /// draw pile runs out. Never changed in place (shared between branches): each draw makes a new one.

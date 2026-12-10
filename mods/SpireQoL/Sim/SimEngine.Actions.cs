@@ -199,8 +199,8 @@ public static partial class SimEngine
     private static void PlayedIntoExhaustPile(SimState state, CardPlayAction cardPlayAction)
     {
         var owner = cardPlayAction.Play.Owner;
-        if (cardPlayAction.ExhaustProfile is not { } profile || state.Player(owner)?.PileAutoPlays is not { ExhaustCards: { } listed } piles) return;
-        state.MutablePlayer(owner).PileAutoPlays = piles with { ExhaustCards = new List<SimDrawCard>(listed) { profile } };
+        if (cardPlayAction.ExhaustProfile is not { } profile || state.Player(owner)?.ExhaustCards is not { } listed) return;
+        state.MutablePlayer(owner).ExhaustCards = listed.Appended(new SimExhaustedCard(profile));
     }
 
     /// <summary>
@@ -213,7 +213,7 @@ public static partial class SimEngine
     /// </summary>
     internal static void ExhaustedIntoPile(SimState state, int owner, IReadOnlyList<SimDrawCard> cards, bool inOrder)
     {
-        if (cards.Count == 0 || state.Player(owner)?.PileAutoPlays is not { ExhaustCards: { } listed } piles) return;
+        if (cards.Count == 0 || state.Player(owner)?.ExhaustCards is not { } listed) return;
         string? listedKey = null;
         foreach (var card in cards)
         {
@@ -222,10 +222,10 @@ public static partial class SimEngine
             if (listedKey == null) listedKey = exhausted.Key;
             else if (listedKey != exhausted.Key) return;
         }
-        var exhaustCards = new List<SimDrawCard>(listed.Count + cards.Count);
-        exhaustCards.AddRange(listed);
-        foreach (var card in cards) exhaustCards.Add(card.Exhausted!);
-        state.MutablePlayer(owner).PileAutoPlays = piles with { ExhaustCards = exhaustCards };
+        var exhaustCards = new List<SimExhaustedCard>(listed.Cards.Count + cards.Count);
+        exhaustCards.AddRange(listed.Cards);
+        foreach (var card in cards) exhaustCards.Add(new SimExhaustedCard(card.Exhausted!));
+        state.MutablePlayer(owner).ExhaustCards = listed.With(exhaustCards);
     }
 
     /// <summary>
@@ -2566,7 +2566,7 @@ public static partial class SimEngine
                 }
                 if (holder.Draw is { } piles && (piles.Top.Any(PlayedLater) || piles.Rest.Any(group => PlayedLater(group.Card)) || piles.Discard.Any(group => PlayedLater(group.Card)))
                     || holder.Copies?.Any(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.PlaysItself?.Plays.Any(play => play.Card?.Card is not { } card || card.Tags.Contains(tag)) == true) == true
-                    || holder.PileAutoPlays?.ExhaustCards != null || holder.PileAutoPlays?.Listed != null)
+                    || holder.ExhaustCards is { Whole: true } || holder.PileAutoPlays?.Listed != null)
                     unknown ??= TaggedReplaysUnknown;
                 break;
         }

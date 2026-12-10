@@ -166,15 +166,15 @@ public class SimAutoPlayCardsTests
             FromPileUpgraded = new SimHandCard { Name = "Shiv", IsAttack = true, Plays = { Hits(damage: 6, target: 1, exhausts: true), Hits(damage: 6, target: 2, exhausts: true) } },
         };
         var state = Board();
-        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard> { shiv, shiv, Defend } };
+        state.You.ExhaustCards = ScriptBuilder.ExhaustList(shiv, shiv, Defend);
         state.You.ExhaustPile = 3;
         var outcome = SimEngine.Run(state, Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0) { AtTarget = true, Upgraded = true }, target: 2));
         var branch = Assert.Single(outcome.Branches);
         Assert.Equal(50, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(38, branch.Enemy(id: 2)!.Hp);
         Assert.Equal(3, branch.You.ExhaustPile);
-        Assert.Equal(3, branch.You.PileAutoPlays!.ExhaustCards!.Count);
-        Assert.Equal(2, branch.You.PileAutoPlays!.ExhaustCards!.Count(card => card.Key == "shiv|upgraded"));
+        Assert.Equal(3, ScriptBuilder.ListedCards(branch.You).Count);
+        Assert.Equal(2, ScriptBuilder.ListedCards(branch.You).Count(card => card.Key == "shiv|upgraded"));
         Assert.Null(branch.Unmodelled);
     }
 
@@ -185,7 +185,7 @@ public class SimAutoPlayCardsTests
         // (Eidolon's way): the Shiv, now at the end of that pile's list, plays again from there, and is back once it exhausts.
         var shiv = new SimDrawCard("shiv") { AutoPlayedBy = Listed, FromPile = new SimHandCard { Name = "Shiv", IsAttack = true, Plays = { Hits(damage: 4, exhausts: true) } } };
         var state = Board();
-        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard>() };
+        state.You.ExhaustCards = ScriptBuilder.ExhaustList();
         var handShiv = Hits(damage: 4, handCard: 5, exhausts: true);
         handShiv.ExhaustProfile = shiv;
         state.You.AutoHand = new() { InHand(id: 5, handShiv) };
@@ -194,7 +194,7 @@ public class SimAutoPlayCardsTests
         var branch = Assert.Single(SimEngine.Run(state, play).Branches);
         Assert.Equal(42, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(1, branch.You.ExhaustPile);
-        Assert.Equal("shiv", Assert.Single(branch.You.PileAutoPlays!.ExhaustCards!).Key);
+        Assert.Equal("shiv", Assert.Single(ScriptBuilder.ListedCards(branch.You)).Key);
         Assert.Null(branch.Unmodelled);
 
         // Its exhausted profile not read: the pile's list falls behind its count, and the play from there is unknown.
@@ -207,13 +207,13 @@ public class SimAutoPlayCardsTests
     {
         // Eidolon: an Ethereal Strike in the exhaust pile plays, then goes to the discard pile.
         var state = Board();
-        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard> { Strike } };
+        state.You.ExhaustCards = ScriptBuilder.ExhaustList(Strike);
         state.You.ExhaustPile = 1;
         var played = ThePlay.Leaves(state, Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0)));
         var branch = Assert.Single(played);
         Assert.Equal(44, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(0, branch.You.ExhaustPile);
-        Assert.Empty(branch.You.PileAutoPlays!.ExhaustCards!);
+        Assert.Empty(ScriptBuilder.ListedCards(branch.You));
         Assert.Equal(1 + 1, branch.You.Draw!.DiscardCount); // the Strike, and the card played once played
     }
 
@@ -222,7 +222,7 @@ public class SimAutoPlayCardsTests
     {
         // A card exhausted earlier in the simulation joined only the count: the list isn't complete.
         var state = Board();
-        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard> { Strike } };
+        state.You.ExhaustCards = ScriptBuilder.ExhaustList(Strike);
         state.You.ExhaustPile = 2;
         var outcome = SimEngine.Run(state, Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0)));
         Assert.NotNull(Assert.Single(outcome.Branches).Unmodelled);
@@ -245,7 +245,7 @@ public class SimAutoPlayCardsTests
     {
         var state = Board();
         state.You.HandCount = 1 + hand.Sum(group => group.Count);
-        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard>() };
+        state.You.ExhaustCards = ScriptBuilder.ExhaustList();
         var play = Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0));
         play.Body.Insert(0, take with { Event = CardEvent.Exhausted, PickedFrom = hand });
         return SimEngine.Run(state, play).Branches.ToList();
@@ -262,7 +262,7 @@ public class SimAutoPlayCardsTests
         Assert.Null(branch.Unmodelled);
         Assert.Equal(46, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(1, branch.You.ExhaustPile);
-        Assert.Equal("shiv", Assert.Single(branch.You.PileAutoPlays!.ExhaustCards!).Key);
+        Assert.Equal("shiv", Assert.Single(ScriptBuilder.ListedCards(branch.You)).Key);
     }
 
     [Fact]
@@ -273,7 +273,7 @@ public class SimAutoPlayCardsTests
             new SimDrawGroup(InHandExhaustingAs(ExhaustedShiv("shiv", damage: 4)), Count: 1), new SimDrawGroup(Unlisted, Count: 1));
         Assert.All(after, branch => Assert.Null(branch.Unmodelled));
         Assert.All(after, branch => Assert.Equal(46, branch.Enemy(id: 1)!.Hp));
-        Assert.All(after, branch => Assert.Equal(2, branch.You.PileAutoPlays!.ExhaustCards!.Count));
+        Assert.All(after, branch => Assert.Equal(2, ScriptBuilder.ListedCards(branch.You).Count));
     }
 
     [Fact]
@@ -287,7 +287,7 @@ public class SimAutoPlayCardsTests
         var branch = Assert.Single(alike);
         Assert.Null(branch.Unmodelled);
         Assert.Equal(42, branch.Enemy(id: 1)!.Hp);
-        Assert.Equal(3, branch.You.PileAutoPlays!.ExhaustCards!.Count);
+        Assert.Equal(3, ScriptBuilder.ListedCards(branch.You).Count);
 
         // A Shiv and a Shiv that deals more: which plays first isn't held, so the list isn't, and the play from there is unknown as before.
         var differ = ExhaustsThenPlaysTheExhaustPile(new TakeFromHandAction(HandTakeWay.Each),
@@ -313,7 +313,7 @@ public class SimAutoPlayCardsTests
     {
         // Cleanse on the Shiv in your draw pile, then Knife Trap: the Shiv plays from your exhaust pile (decision #735).
         var state = Board(rest: new() { new SimDrawGroup(InHandExhaustingAs(ExhaustedShiv("shiv", damage: 4)), Count: 1) });
-        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard>() };
+        state.You.ExhaustCards = ScriptBuilder.ExhaustList();
         var play = Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0));
         play.Body.Insert(0, new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Exhausted, Most = 1, FromDrawPile = true });
         var branch = Assert.Single(SimEngine.Run(state, play).Branches);
@@ -328,7 +328,7 @@ public class SimAutoPlayCardsTests
         // Before: it joined only the pile's count.
         var strikeThere = Strike;
         var state = Board(rest: new() { new SimDrawGroup(Strike with { Key = "strike in draw pile", Exhausted = strikeThere }, Count: 1) });
-        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard>() };
+        state.You.ExhaustCards = ScriptBuilder.ExhaustList();
         var play = Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0));
         play.Body.Insert(0, new AutoPlayFromDrawAction(Count: 1) { ForceExhaust = true });
         var branch = Assert.Single(SimEngine.Run(state, play).Branches);
@@ -346,7 +346,7 @@ public class SimAutoPlayCardsTests
         List<SimState> UpgradedThenPlayed(SimDrawCard exhausted, bool random = false)
         {
             var state = Board();
-            state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard> { exhausted } };
+            state.You.ExhaustCards = ScriptBuilder.ExhaustList(exhausted);
             state.You.ExhaustPile = 1;
             var play = Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0));
             play.Body.Insert(0, new UpgradeCardsAction(UpgradedPiles.Exhaust, Source: "Apotheosis") { Random = random });
@@ -355,7 +355,7 @@ public class SimAutoPlayCardsTests
         var branch = Assert.Single(UpgradedThenPlayed(shiv));
         Assert.Null(branch.Unmodelled);
         Assert.Equal(44, branch.Enemy(id: 1)!.Hp);
-        Assert.Equal("shiv+", Assert.Single(branch.You.PileAutoPlays!.ExhaustCards!).Key);
+        Assert.Equal("shiv+", Assert.Single(ScriptBuilder.ListedCards(branch.You)).Key);
         Assert.NotNull(Assert.Single(UpgradedThenPlayed(shiv with { UpgradedTo = null })).Unmodelled);
         Assert.NotNull(Assert.Single(UpgradedThenPlayed(shiv, random: true)).Unmodelled);
         var upgradedAlready = Assert.Single(UpgradedThenPlayed(ExhaustedShiv("shiv+", damage: 6)));

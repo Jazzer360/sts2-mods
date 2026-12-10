@@ -68,6 +68,12 @@ internal static class ScriptBuilder
         },
     };
 
+    /// <summary>An exhaust pile read card by card at the board (SimPlayer.ExhaustCards, SimExhaustList.Whole), each card as it is there.</summary>
+    public static SimExhaustList ExhaustList(params SimDrawCard[] cards) => new(cards.Select(card => new SimExhaustedCard(card)).ToList()) { Whole = true };
+
+    /// <summary>What each card of a player's exhaust pile list is there (SimExhaustedCard.Listed), in the pile's order.</summary>
+    public static IReadOnlyList<SimDrawCard> ListedCards(SimPlayer player) => player.ExhaustCards!.Cards.Select(card => card.Listed).ToList();
+
     /// <summary>
     /// A copy of Howl from Beyond held in a pile of <paramref name="owner"/>'s (decision #553: its own AfterAutoPostPlayPhaseEntered, read from its code, plays
     /// each copy in its owner's exhaust pile as their turn ends): in SimPlayer.Copies, listening as its class (SimPlayer.Cards), counted in the exhaust pile

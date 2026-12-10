@@ -1057,7 +1057,7 @@ public static partial class SimAdapter
                 // copy held there (SimPlayer.Copies) is found in the list by what its own profile says it is there (TRACKER "kept twice").
                 foreach (var card in exhaustCards)
                     listedProfiles[card] = AutoPlayedBy(card, exhaustSources) == null ? SimDrawCard.UnlistedExhausted : Profile(card, exhausted: true);
-                player.PileAutoPlays = player.PileAutoPlays! with { ExhaustCards = exhaustCards.Select(card => listedProfiles[card]).ToList() };
+                player.ExhaustCards = new SimExhaustList(exhaustCards.Select(card => new SimExhaustedCard(listedProfiles[card])).ToList()) { Whole = true };
                 exhaustProfiles = listedProfiles;
             }
             ids.DrawProfiles = profiles;

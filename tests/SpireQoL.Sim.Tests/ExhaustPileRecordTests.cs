@@ -33,11 +33,12 @@ public class ExhaustPileRecordTests
 
     private static void ExhaustPileListed(SimState state, params SimDrawCard[] cards)
     {
-        state.You.PileAutoPlays = new SimPileAutoPlays(ListedBySource) { ExhaustCards = cards.ToList() };
+        state.You.PileAutoPlays = new SimPileAutoPlays(ListedBySource);
+        state.You.ExhaustCards = ExhaustList(cards);
         state.You.ExhaustPile = cards.Length;
     }
 
-    private static IEnumerable<string> ListKeys(SimState branch) => branch.You.PileAutoPlays!.ExhaustCards!.Select(card => card.Key);
+    private static IEnumerable<string> ListKeys(SimState branch) => ListedCards(branch.You).Select(card => card.Key);
 
     // Make It So (decision #549): each copy outside your hand comes back to it when your Skills finished this turn reach a multiple of 3.
 
