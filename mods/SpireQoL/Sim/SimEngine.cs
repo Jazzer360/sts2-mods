@@ -2311,10 +2311,16 @@ public static partial class SimEngine
                     if (!DrawsFromPile(branch, owner)) return new[] { branch };
                     var pile = branch.Player(owner)!.Draw!;
                     if (shuffleDrawPileAction.WhenShorterThan > 0 && (pile.Count >= shuffleDrawPileAction.WhenShorterThan || pile.DiscardCount == 0)) return new[] { branch };
-                    // Its draw pile's cards put back on top after it (Ki Chant, decision #703): the discard pile alone shuffled, beneath them.
-                    branch.MutablePlayer(owner).Draw = shuffleDrawPileAction.KeepsDrawOnTop && shuffleDrawPileAction.WhenShorterThan > 0
-                        ? pile.ShuffledBeneath() : pile.ShuffledWithDiscard(shuffleDrawPileAction.HandIn);
-                    return ProcCardEvent(branch, CardEvent.Shuffled, count: 1, owner);
+                    // Its draw pile's cards put back on top after it (Ki Chant, decision #703): the discard pile alone shuffled, beneath them. AfterShuffle
+                    // runs before they're put back, with them shuffled in (decision #722: SimDrawPile.MixedTop), then they go back on top.
+                    var keepsOnTop = shuffleDrawPileAction.KeepsDrawOnTop && shuffleDrawPileAction.WhenShorterThan > 0;
+                    branch.MutablePlayer(owner).Draw = keepsOnTop ? pile.ShuffledBeneath() : pile.ShuffledWithDiscard(shuffleDrawPileAction.HandIn);
+                    var shuffled = ProcCardEvent(branch, CardEvent.Shuffled, count: 1, owner);
+                    if (!keepsOnTop) return shuffled;
+                    var putBack = shuffled.ToList();
+                    foreach (var after in putBack)
+                        if (after.Player(owner)?.Draw is { MixedTop: > 0 } mixed) after.MutablePlayer(owner).Draw = mixed.PutBackOnTop();
+                    return putBack;
                 });
                 break;
             case TakeToHandAction takeToHandAction: branches.Each(branch => RunTakeToHand(branch, takeToHandAction)); break;

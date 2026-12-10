@@ -511,8 +511,10 @@ public static partial class SimEngine
             var ways = WaysOfPicking(candidates.Select(candidate => new SimDrawGroup(ProfileIn(pile, take.FromDiscard, candidate.Key)!, candidate.Available)).ToList());
             return Choose(state, ProfileOptions(ways), (branch, option) =>
             {
-                TakeOne(branch, player, ways[option].Key, take.FromDiscard, take.JoinsHand);
-                return TakeToHand(branch, player, take, Less(eligible, ways[option].Key), count - 1);
+                var fromHeld = TakeOneOfAProfile(branch, player, ways[option].Key, take.FromDiscard, take.JoinsHand);
+                var left = Less(eligible, ways[option].Key);
+                var taken = TakeToHand(branch, player, take, left, count - 1);
+                return fromHeld == null ? taken : TakeToHand(fromHeld, player, take, left, count - 1).Concat(taken).ToList();
             });
         }
         var result = new List<SimState>();
@@ -521,8 +523,10 @@ public static partial class SimEngine
         {
             var branch = candidates.Count == 1 ? state : state.Clone();
             branch.Weight = weight * candidates[i].Available / total;
-            TakeOne(branch, player, candidates[i].Key, take.FromDiscard, take.JoinsHand);
-            result.AddRange(TakeToHand(branch, player, take, Less(eligible, candidates[i].Key), count - 1));
+            var fromHeld = TakeOneOfAProfile(branch, player, candidates[i].Key, take.FromDiscard, take.JoinsHand);
+            var left = Less(eligible, candidates[i].Key);
+            if (fromHeld != null) result.AddRange(TakeToHand(fromHeld, player, take, left, count - 1));
+            result.AddRange(TakeToHand(branch, player, take, left, count - 1));
         }
         return result;
     }
@@ -531,10 +535,38 @@ public static partial class SimEngine
         eligible.ToDictionary(entry => entry.Key, entry => entry.Key == key ? entry.Value - 1 : entry.Value);
 
     /// <summary>
-    /// One card of this profile out of its pile into the hand: from the discard pile, or the draw pile's unordered rest when it's there,
-    /// else its known top.
+    /// One card of this profile out of its pile into the hand (TakeOne), where the draw pile's known top holds cards only held for a put-back
+    /// (decision #722: SimDrawPile.MixedTop, Ki Chant's short pile as AfterShuffle runs): they're shuffled in with the rest in the game, and a pick sees the
+    /// pile unordered (CardSelectCmd's draw pile by rarity, then name), so the copy taken is one of them by their share of the profile's copies, a branch
+    /// each way: <paramref name="state"/> takes one as TakeOne does, and the branch that takes one of them is returned (null where there's none to split off).
     /// </summary>
-    private static void TakeOne(SimState state, int player, string key, bool fromDiscard, bool joinsHand)
+    private static SimState? TakeOneOfAProfile(SimState state, int player, string key, bool fromDiscard, bool joinsHand)
+    {
+        var pile = state.Player(player)!.Draw!;
+        var held = 0;
+        if (!fromDiscard)
+            for (var i = 0; i < pile.MixedTop; i++)
+                if (pile.Top[i].Key == key) held++;
+        var inRest = held == 0 ? 0 : pile.Rest.Where(group => group.Card.Key == key).Sum(group => group.Count);
+        if (held == 0 || inRest == 0)
+        {
+            TakeOne(state, player, key, fromDiscard, joinsHand);
+            return null;
+        }
+        var weight = state.Weight;
+        var fromHeld = state.Clone();
+        fromHeld.Weight = weight * held / (held + inRest);
+        TakeOne(fromHeld, player, key, fromDiscard, joinsHand, fromTop: true);
+        state.Weight = weight * inRest / (held + inRest);
+        TakeOne(state, player, key, fromDiscard, joinsHand);
+        return fromHeld;
+    }
+
+    /// <summary>
+    /// One card of this profile out of its pile into the hand: from the discard pile, or the draw pile's unordered rest when it's there,
+    /// else its known top (<paramref name="fromTop"/>: its known top).
+    /// </summary>
+    private static void TakeOne(SimState state, int player, string key, bool fromDiscard, bool joinsHand, bool fromTop = false)
     {
         var simPlayer = state.MutablePlayer(player);
         var pile = simPlayer.Draw!;
@@ -545,7 +577,7 @@ public static partial class SimEngine
             card = pile.Discard[discardIndex].Card;
             simPlayer.Draw = pile.WithoutOneDiscarded(discardIndex);
         }
-        else if (pile.Rest.FindIndex(group => group.Card.Key == key) is var restIndex and >= 0)
+        else if (!fromTop && pile.Rest.FindIndex(group => group.Card.Key == key) is var restIndex and >= 0)
         {
             card = pile.Rest[restIndex].Card;
             simPlayer.Draw = pile.WithoutOneOf(restIndex);
@@ -895,10 +927,13 @@ public static partial class SimEngine
         var slots = pile.Count + 1;
         var result = new List<SimState>();
         var weight = state.Weight;
-        for (var i = 0; i <= pile.Top.Count; i++)
+        // The cards only held on top for a put-back (decision #722: SimDrawPile.MixedTop, Biiig Hug's Soot as Ki Chant shuffles) are shuffled in with the rest:
+        // a spot among them is a spot in the rest, which they leave once they're put back.
+        var held = pile.MixedTop;
+        for (var i = held; i <= pile.Top.Count; i++)
         {
             var branch = state.Branch(last: i == pile.Top.Count);
-            branch.Weight = weight * (i < pile.Top.Count ? 1 : pile.RestCount + 1) / slots;
+            branch.Weight = weight * (i < pile.Top.Count ? 1 : pile.RestCount + held + 1) / slots;
             branch.MutablePlayer(player).Draw = i < pile.Top.Count ? pile.WithTopAt(i, profile) : pile.WithInRest(profile);
             result.Add(branch);
         }

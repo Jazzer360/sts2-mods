@@ -27,6 +27,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Phantom Blades' Retain on your Shivs, and the Retain an upgrade gives Dredge, Scrawl and the other cards whose upgrade adds it, count as cards that may stay in your hand at the end of your turn in the prediction: a draw there that the room they leave decides shows `?` where it counted them gone.
 - The play check reports a No Draw play whose every outcome stopped a draw but showed no tag (it passed any play where No Draw stopped one), and asks a relic's or power's own code whether a random hit or kill could have set it off, where it went by a list of names.
 - The play check holds a draw No Draw stopped during the card a hand choice plays (Decisions, Decisions) to that card's own prediction, and one before it to the played card's, where a stop the earlier part might make excused one the later part's prediction never had.
+- Ki Chant with a short draw pile: Stratagem's pick as it shuffles may take one of the cards Ki Chant then puts back on top (the pick shows your pile unordered), and Biiig Hug's Soot never lands among them, as in the game, so the cards Ki Chant looks at have their right chances.
 
 #### Changed
 - Lizard Tail is read from the game's code: whether it saves you at 0 HP, its heal of half your max HP and its use, as the game asks it after Fairy in a Bottle. Incoming Damage shows the same revive as before.

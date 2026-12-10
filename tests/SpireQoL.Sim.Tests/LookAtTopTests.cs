@@ -103,6 +103,48 @@ public class LookAtTopTests
         Assert.Equal(1, branch.You.Draw!.DiscardCount);
     }
 
+    /// <summary>
+    /// Decision #722: Ki Chant's short pile is shuffled in with the discard pile (CardPileCmd.Shuffle: the draw pile's cards among them), AfterShuffle runs
+    /// on that pile, and only then are the draw pile's cards still in it put back on top. Stratagem's pick (StratagemPower.AfterShuffle) sees the pile
+    /// unordered, so a plain card it takes is the one Ki Chant would have put back by its share of the plain cards (1 in 3 here).
+    /// </summary>
+    [Fact]
+    public void StratagemsPickAsKiChantShufflesTakesACardItWouldPutBackByItsShare()
+    {
+        // Your draw pile: a Burn and a plain card. Your discard pile: two plain cards and a Dazed. Stratagem 1 picks a plain card: the draw pile's own
+        // (1/3: the Burn alone goes back on top, then two of the plain cards and the Dazed beneath it are looked at: the Dazed left 1/3) or a shuffled one
+        // (2/3: the Burn and the plain card back on top, one of a plain card and the Dazed beneath: the Dazed left 1/2). The Dazed is left 4/9 of the time
+        // after that pick; it was 1/2, the draw pile's plain card always put back. A pick of the Burn leaves it 1/3, one of the Dazed never.
+        var dazed = new SimDrawCard("dazed") { Status = true };
+        var state = You(rest: new[] { new SimDrawGroup(Burn, 1), new SimDrawGroup(Plain, 1) }, discard: new[] { new SimDrawGroup(Plain, 2), new SimDrawGroup(dazed, 1) });
+        state.You.Powers = state.You.Powers.With(PowerId.Stratagem, amount: 1);
+        var outcome = SimEngine.Run(state, KiChant());
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        var dazedLeft = outcome.Chance(branch => branch.You.Draw!.Rest.Any(group => group.Card.Key == "dazed"));
+        Assert.Equal(0, dazedLeft.Low, precision: 9);
+        Assert.Equal(4.0 / 9, dazedLeft.High, precision: 9);
+        // Nothing is left held for a put-back once the play is over.
+        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.Draw!.MixedTop));
+    }
+
+    /// <summary>
+    /// Decision #722: Biiig Hug's Soot (BiiigHug.AfterShuffle: CardPilePosition.Random) lands among the shuffled pile Ki Chant's own cards are mixed into,
+    /// so once they're put back on top it's never among them: with two cards put back and three shuffled beneath, it's among the one card looked at below
+    /// them 1 time in 4, where landing among the two on top made it 1 in 2.
+    /// </summary>
+    [Fact]
+    public void BiiigHugsSootAsKiChantShufflesLandsBeneathTheCardsPutBack()
+    {
+        var state = You(rest: new[] { new SimDrawGroup(Plain, 2) }, discard: new[] { new SimDrawGroup(Plain, 3) });
+        state.You.Relics = state.You.Relics.With(RelicId.BiiigHug, amount: 0, data: 1);
+        state.You.MadeCards = new Dictionary<string, SimDrawCard> { [CardId.Soot.Name] = new SimDrawCard("soot") };
+        var outcome = SimEngine.Run(state, KiChant());
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        var sootLeft = outcome.Chance(branch => branch.You.Draw!.Rest.Any(group => group.Card.Key == "soot"));
+        Assert.Equal(0.75, sootLeft.Low, precision: 9);
+        Assert.Equal(0.75, sootLeft.High, precision: 9);
+    }
+
     [Fact]
     public void AKnownTopIsLookedAtFirst()
     {

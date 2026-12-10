@@ -218,6 +218,15 @@ public sealed class SimDrawPile
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SimDrawCard>? DiscardOrder { get; init; }
 
+    /// <summary>
+    /// How many of the known top's first cards are only held there for a play to put back on top once the shuffle's listeners are done (decision #722: Ki
+    /// Chant's short pile, <see cref="ShuffledBeneath"/>): in the game they're shuffled in with the discard pile when AfterShuffle runs, so until then they
+    /// are no known top. A card a listener takes from the pile is one of them by its share of its profile's copies (Stratagem's pick: the selection shows
+    /// the pile unordered), and a card made at a random spot never lands among them. 0 outside that window (SimEngine's shuffle puts them back).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int MixedTop { get; init; }
+
     public int RestCount => Rest.Sum(group => group.Count);
     public int Count => Top.Count + RestCount;
     public int DiscardCount => Discard.Sum(group => group.Count);
@@ -283,14 +292,14 @@ public sealed class SimDrawPile
     internal SimDrawPile WithoutTop() => WithoutTopAt(0);
 
     /// <summary>The known top card at <paramref name="index"/> taken out (the cards above it stay on top, in order).</summary>
-    internal SimDrawPile WithoutTopAt(int index) => new() { Top = Top.Where((_, at) => at != index).ToList(), Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder };
+    internal SimDrawPile WithoutTopAt(int index) => new() { Top = Top.Where((_, at) => at != index).ToList(), Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = index < MixedTop ? MixedTop - 1 : MixedTop };
 
     /// <summary>One card of the group at <paramref name="groupIndex"/> drawn from the rest.</summary>
     internal SimDrawPile WithoutOneOf(int groupIndex) => new()
     {
         Top = Top,
         Rest = Rest.Select((group, index) => index == groupIndex ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
-        Discard = Discard, DiscardOrder = DiscardOrder,
+        Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = MixedTop,
     };
 
     /// <summary>
@@ -299,7 +308,7 @@ public sealed class SimDrawPile
     /// </summary>
     internal SimDrawPile WithoutOneDiscarded(int groupIndex) => new()
     {
-        Top = Top, Rest = Rest,
+        Top = Top, Rest = Rest, MixedTop = MixedTop,
         Discard = Discard.Select((group, index) => index == groupIndex ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
         DiscardOrder = OrderWithoutOne(Discard[groupIndex].Card),
     };
@@ -315,21 +324,21 @@ public sealed class SimDrawPile
         left.RemoveAt(orderIndex);
         return new()
         {
-            Top = Top, Rest = Rest,
+            Top = Top, Rest = Rest, MixedTop = MixedTop,
             Discard = Discard.Select(group => group.Card.Key == key ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
             DiscardOrder = left,
         };
     }
 
     /// <summary>The same pile with its discard pile's order of followed copies not known (null) from here.</summary>
-    internal SimDrawPile WithDiscardOrderUnknown() => new() { Top = Top, Rest = Rest, Discard = Discard };
+    internal SimDrawPile WithDiscardOrderUnknown() => new() { Top = Top, Rest = Rest, Discard = Discard, MixedTop = MixedTop };
 
     /// <summary>A card put among the known top cards, at <paramref name="index"/> (the ones above it stay above).</summary>
     internal SimDrawPile WithTopAt(int index, SimDrawCard card)
     {
         var top = new List<SimDrawCard>(Top);
         top.Insert(index, card);
-        return new() { Top = top, Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder };
+        return new() { Top = top, Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = index < MixedTop ? MixedTop + 1 : MixedTop };
     }
 
     /// <summary>A card put somewhere in the unordered rest.</summary>
@@ -339,7 +348,7 @@ public sealed class SimDrawPile
         Rest = Rest.Any(group => group.Card.Key == card.Key)
             ? Rest.Select(group => group.Card.Key == card.Key ? group with { Count = group.Count + 1 } : group).ToList()
             : Rest.Append(new SimDrawGroup(card, Count: 1)).OrderBy(group => group.Card.Key, StringComparer.Ordinal).ToList(),
-        Discard = Discard, DiscardOrder = DiscardOrder,
+        Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = MixedTop,
     };
 
     /// <summary>
@@ -381,7 +390,7 @@ public sealed class SimDrawPile
     /// </summary>
     internal SimDrawPile WithDiscarded(SimDrawCard card, bool orderKnown = true) => new()
     {
-        Top = Top, Rest = Rest,
+        Top = Top, Rest = Rest, MixedTop = MixedTop,
         Discard = Discard.Any(group => group.Card.Key == card.Key)
             ? Discard.Select(group => group.Card.Key == card.Key ? group with { Count = group.Count + 1 } : group).ToList()
             : new List<SimDrawGroup>(Discard) { new(card, Count: 1) },
@@ -408,7 +417,7 @@ public sealed class SimDrawPile
             else discard.Add(group);
         }
         if (!joined) discard.Add(new SimDrawGroup(card, Count: count));
-        return new() { Top = Top, Rest = Rest, Discard = discard, DiscardOrder = DiscardOrder };
+        return new() { Top = Top, Rest = Rest, Discard = discard, DiscardOrder = DiscardOrder, MixedTop = MixedTop };
     }
 
     /// <summary>
@@ -427,7 +436,8 @@ public sealed class SimDrawPile
     /// decision #703): the discard pile shuffled (as <see cref="Shuffled"/>: a single card its enchantment puts on top when shuffled first) beneath them. Their
     /// own order is known only for the known top: the unordered rest's cards follow it by their profiles' keys, which stands only because the play
     /// that does this then looks at more cards than they are (ShuffleDrawPileAction.KeepsDrawOnTop), taking every one of them, so their order among
-    /// themselves changes nothing.
+    /// themselves changes nothing. They're held as <see cref="MixedTop"/> until the shuffle's listeners are done (decision #722): in the game AfterShuffle
+    /// runs before the play puts them back, on a pile they're shuffled into.
     /// </summary>
     internal SimDrawPile ShuffledBeneath()
     {
@@ -435,9 +445,14 @@ public sealed class SimDrawPile
         var top = new List<SimDrawCard>(Top);
         foreach (var group in Rest.OrderBy(group => group.Card.Key, StringComparer.Ordinal))
             for (var i = 0; i < group.Count; i++) top.Add(group.Card);
+        var held = top.Count;
         top.AddRange(beneath.Top);
-        return new SimDrawPile { Top = top, Rest = beneath.Rest };
+        return new SimDrawPile { Top = top, Rest = beneath.Rest, MixedTop = held };
     }
+
+    /// <summary>The cards <see cref="MixedTop"/> holds put back on top, as the play does once the shuffle's listeners are done (Ki Chant's Add at the top).</summary>
+    internal SimDrawPile PutBackOnTop() => MixedTop == 0 ? this
+        : new() { Top = Top, Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder };
 
     /// <summary>
     /// CardPileCmd.Shuffle: every card of the draw pile (its known top too) and the discard pile, with <paramref name="added"/> put
