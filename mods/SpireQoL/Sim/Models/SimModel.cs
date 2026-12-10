@@ -674,6 +674,11 @@ public abstract class SimModel
     /// (Fiddle's flash). Deterministic, on the state given.
     /// </summary>
     public virtual void AfterPreventingDraw(SimState state, int owner, int player) { }
+    /// <summary>
+    /// It kept <paramref name="creature"/>'s block as its side's turn started (its ShouldClearBlock said no first): Hook.AfterPreventingBlockClear, told to it
+    /// alone (Blur's flash, Sturdy Clamp's block down to 10: SimEngine.KeepsBlock, decision #706). Deterministic, on the state given.
+    /// </summary>
+    public virtual void AfterPreventingBlockClear(SimState state, int owner, int creature) { }
     /// <summary>The HP-loss pipeline (Hook.ModifyHpLost*): BeforeOsty, BeforeOstyLate, AfterOsty, AfterOstyLate.</summary>
     public virtual decimal ModifyHpLostBeforeOsty(SimState state, int owner, DamageCtx damage, decimal amount) => amount;
     public virtual decimal ModifyHpLostBeforeOstyLate(SimState state, int owner, DamageCtx damage, decimal amount) => amount;

@@ -190,7 +190,7 @@ public sealed class SimEnemy
     /// </summary>
     public int Poison { get => _poison; set => _poison = Written(value); }
     private int _poison;
-    /// <summary>Barricade, its power: whether its block is kept between turns is its ShouldClearBlock's, read from its code (SimEngine.ClearsBlock).</summary>
+    /// <summary>Barricade, its power: whether its block is kept between turns is its ShouldClearBlock's, read from its code (SimEngine.KeepsBlock).</summary>
     [JsonIgnore] public bool Barricade { get => Powers.Has(PowerId.Barricade); set => Set(PowerId.Barricade, value ? 1 : 0); }
     public bool Stunned { get => Read(_stunned); set => _stunned = Written(value); }
     private bool _stunned;

@@ -872,6 +872,7 @@ public sealed class ReadModel : SimModel
         HookName.ShouldClearBlock => nameof(ShouldClearBlock),
         HookName.ShouldDraw => nameof(ShouldDraw),
         HookName.AfterPreventingDraw => nameof(AfterPreventingDraw),
+        HookName.AfterPreventingBlockClear => nameof(AfterPreventingBlockClear),
         HookName.ShouldTakeExtraTurnEarly => nameof(ShouldTakeExtraTurnEarly),
         HookName.ShouldTakeExtraTurn => nameof(ShouldTakeExtraTurn),
         HookName.ModifyCardPlayResultLocation => nameof(ModifyCardPlayResultLocation),
@@ -1600,6 +1601,13 @@ public sealed class ReadModel : SimModel
         RunHere(HookName.ShouldDraw, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hook = HookName.ShouldDraw, Player = player });
         RunHere(HookName.AfterPreventingDraw, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hook = HookName.AfterPreventingDraw, Player = player });
     }
+
+    /// <summary>
+    /// It kept <paramref name="creature"/>'s block as its side's turn started (decision #706): its AfterPreventingBlockClear's steps (Blur's flash, Sturdy
+    /// Clamp's block down to 10), deterministic, on the state given.
+    /// </summary>
+    public override void AfterPreventingBlockClear(SimState state, int owner, int creature) =>
+        RunHere(HookName.AfterPreventingBlockClear, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hook = HookName.AfterPreventingBlockClear, Target = creature });
 
     /// <summary>Hook.ShouldCreatureBeRemovedFromCombatAfterDeath of <paramref name="creature"/>: its code's answer (Die For You keeps its own Osty).</summary>
     public override bool ShouldCreatureBeRemovedFromCombatAfterDeath(SimState state, int owner, int creature) =>
@@ -2689,9 +2697,10 @@ public sealed class ReadModel : SimModel
             {
                 var amount = Compile(loss.Amount);
                 var byOwner = loss.ByOwner;
+                var ofTarget = loss.OfTarget;
                 return args =>
                 {
-                    SimEngine.LoseBlock(args.State, args.Owner, (int)Math.Min(int.MaxValue, amount(in args)), byOwner ? args.Owner : null);
+                    SimEngine.LoseBlock(args.State, ofTarget ? args.Target : args.Owner, (int)Math.Min(int.MaxValue, amount(in args)), byOwner ? args.Owner : null);
                     return One(args.State);
                 };
             }
@@ -4322,6 +4331,18 @@ public sealed class ReadModel : SimModel
                     if (args.State.Player(id) is not { } player || player.Died) return 0m;
                     if (player.Hp == int.MaxValue) args.State.Unmodelled ??= $"{Name} asks a player's HP, which isn't known";
                     return Math.Max(0, player.Hp);
+                };
+            }
+            case HookFact.CreatureBlock:
+            {
+                var creature = CreatureNamed(fact);
+                return (in HookArgs args) =>
+                {
+                    var id = CreatureOf(in args, creature);
+                    // A pet's block isn't followed by the simulator.
+                    if (Who.IsPet(id)) { args.State.Unmodelled ??= $"{Name} asks a pet's block, which isn't followed"; return 0m; }
+                    if (Who.IsPlayer(id)) return args.State.Player(id) is { Died: false } alive ? alive.Block : 0m;
+                    return args.State.Enemy(id) is { Alive: true } enemy ? enemy.Block : 0m;
                 };
             }
             case HookFact.HitTotal: return (in HookArgs args) => args.Hit?.Total ?? 0;

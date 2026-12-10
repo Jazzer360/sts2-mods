@@ -67,7 +67,7 @@ public static partial class SimEngine
         nameof(SimModel.BeforeSideTurnEndVeryEarly), nameof(SimModel.BeforeSideTurnStart), nameof(SimModel.ModifyOrbPassiveTriggerCounts), nameof(SimModel.ModifyOrbValue),
         nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative),
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifySummonAmount), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldClearBlock),
-        nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw),
+        nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw), nameof(SimModel.AfterPreventingBlockClear),
         nameof(SimModel.ShouldTakeExtraTurn), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.TryModifyEnergyCostInCombat),
         nameof(SimModel.TryModifyEnergyCostInCombatLate), nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.TryModifyStarCost),
     };

@@ -6,12 +6,6 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "BlurPower",
-    "Why": "BlurPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart, its other hooks not read (AfterPreventingBlockClear: gap: the simulator runs no read model\u0027s AfterPreventingBlockClear)",
-    "ActsForAPlayer": true,
-    "ForecastIgnores": true
-  },
-  {
     "Name": "CoolantPower",
     "Why": "CoolantPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: the value Count(GroupBy(this.Owner.Player.PlayerCombatState.OrbQueue.Orbs, orb =\u003E orb.Id)))",
     "ActsForAPlayer": true,

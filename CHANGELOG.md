@@ -16,6 +16,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Scrape discarding a Sly card it drew now plays that card, as the game does, where it showed `?`; and the cards Scrape discards join your discard pile in the prediction, where they had been left out of it.
 - Ki Chant's prediction takes the cards it looks at out of your draw pile: the one you pick goes into your hand and the rest into your discard pile, so later draws in the same prediction (a replay of it, a draw after it) and the piles' counts are right. With a short draw pile, the cards in it are always among those it looks at, as in the game.
 - Dark Embrace's draws at the end of your turn find the room your Ethereal cards and the cards acting in your hand (Burn, Regret...) leave as they go, as in the game: with a full hand they draw, where the prediction had them stopped.
+- Blur and Sturdy Clamp are read from the game's code: the block each keeps as your next turn starts (all of it with Blur, 10 at most with Sturdy Clamp, as the game keeps it), and a card that gives you Blur gives it in its prediction.
 
 ### Spire QoL 2.2.0
 More of the game is read from its own code: cards that count the board as they play, the random cards relics and powers make, and the creatures that join a fight. Long searches (The Fool, The Devil) no longer freeze the game.

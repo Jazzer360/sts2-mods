@@ -126,13 +126,13 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Each player's block as their turn starts (Creature.AfterTurnStart: ClearBlock unless a listener's ShouldClearBlock says no; the first turn keeps
-    /// it, which a projection never reaches).
+    /// Each player's block as their turn starts (Creature.AfterTurnStart: ClearBlock unless a listener's ShouldClearBlock says no, that listener then told
+    /// AfterPreventingBlockClear: Sturdy Clamp's block down to 10, decision #706; the first turn keeps it, which a projection never reaches).
     /// </summary>
     private static void ClearPlayersBlock(SimState state)
     {
         foreach (var id in state.PlayerIds)
-            if (ClearsBlock(state, id)) state.MutablePlayer(id).Block = 0;
+            if (!KeepsBlock(state, id)) state.MutablePlayer(id).Block = 0;
     }
 
     /// <summary>

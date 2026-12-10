@@ -2653,14 +2653,25 @@ public static partial class SimEngine
     // ------------------------------------------------------------------ enemy turn
 
     /// <summary>
-    /// Hook.ShouldClearBlock of <paramref name="creature"/> (Creature.ClearBlock as its side's turn starts): cleared unless a listener says no
-    /// (Barricade, Burrowed, read from their code). A preventer's AfterPreventingBlockClear (Blur's, Sturdy Clamp's: a player's) isn't told: no
-    /// enemy's listener answers it.
+    /// Hook.ShouldClearBlock of <paramref name="creature"/> (Creature.ClearBlock as its side's turn starts): the first listener in the game's order that
+    /// says no (Barricade, Burrowed, Blur, Sturdy Clamp, read from their code), or null: its block is cleared.
     /// </summary>
-    internal static bool ClearsBlock(SimState state, int creature)
+    private static (SimModel Model, int Owner)? BlockClearPreventer(SimState state, int creature)
     {
         foreach (var (model, owner) in Listeners(state))
-            if (!model.ShouldClearBlock(state, owner, creature)) return false;
+            if (!model.ShouldClearBlock(state, owner, creature)) return (model, owner);
+        return null;
+    }
+
+    /// <summary>
+    /// Creature.ClearBlock of <paramref name="creature"/> as its side's turn starts, on the state given: whether its block is kept (false: the caller clears
+    /// it). Kept, Hook.AfterPreventingBlockClear is told to the listener that kept it, and to it alone (decision #706: Blur's flash, Sturdy Clamp's block
+    /// down to 10), before the side's turn goes on.
+    /// </summary>
+    internal static bool KeepsBlock(SimState state, int creature)
+    {
+        if (BlockClearPreventer(state, creature) is not { } preventer) return false;
+        preventer.Model.AfterPreventingBlockClear(state, preventer.Owner, creature);
         return true;
     }
 
@@ -3095,11 +3106,14 @@ public static partial class SimEngine
         // want (SimEnemy.UnblockedInstances). It's held through the enemies' turn's end too, which runs on their block of this turn (Plating's).
         for (var i = 0; i < state.Enemies.Count; i++)
         {
+            var (left, leftBroken) = (state.Enemies[i].Block, state.Enemies[i].BlockBroken);
+            // Kept, its preventer is told (KeepsBlock), which may change it.
+            var kept = KeepsBlock(state, state.Enemies[i].Id);
             var enemy = state.Enemies[i];
-            var block = (ClearsBlock(state, enemy.Id) ? 0 : enemy.Block) + enemy.MoveBlock;
-            if (enemy.TurnEndBlock == enemy.Block && enemy.TurnEndBlockBroken == enemy.BlockBroken && block == enemy.Block) continue; // nothing to copy it for
+            var block = (kept ? enemy.Block : 0) + enemy.MoveBlock;
+            if (enemy.TurnEndBlock == left && enemy.TurnEndBlockBroken == leftBroken && block == enemy.Block) continue; // nothing to copy it for
             enemy = state.MutableEnemyAt(i);
-            (enemy.TurnEndBlock, enemy.TurnEndBlockBroken) = (enemy.Block, enemy.BlockBroken);
+            (enemy.TurnEndBlock, enemy.TurnEndBlockBroken) = (left, leftBroken);
             enemy.Block = block;
         }
         // The enemies that act are the ones in the fight as the turn starts (CombatManager.ExecuteEnemyTurn's Enemies.ToList()): one a move adds

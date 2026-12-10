@@ -3397,10 +3397,12 @@ public static class HookReader
                     var amountAt = IndexOf(types, "Decimal");
                     var removerAt = IndexOf(types, from: amountAt + 1, "Creature");
                     if (targetAt < 0 || amountAt < 0 || removerAt < 0) throw new Gap(ReaderCapability.CommandNotTranslated, $"gap: block loss overload {string.Join(",", types)}");
-                    if (!IsOwner(values[targetAt])) throw new Gap(Other(values[targetAt]), $"gap: a block loss for {values[targetAt]}");
+                    // The creature whose block was kept (AfterPreventingBlockClear's creature: Sturdy Clamp's down to 10, decision #706).
+                    var ofTarget = _hook == nameof(HookName.AfterPreventingBlockClear) && Unstored(values[targetAt]) is NamedValue { Name: "creature" } or ParameterValue { Name: "creature" };
+                    if (!ofTarget && !IsOwner(values[targetAt])) throw new Gap(Other(values[targetAt]), $"gap: a block loss for {values[targetAt]}");
                     var byOwner = IsOwner(values[removerAt]);
                     if (!byOwner && values[removerAt] is not NullValue) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a block loss by {values[removerAt]}");
-                    return new LoseBlockStep(Value(values[amountAt])) { ByOwner = byOwner };
+                    return new LoseBlockStep(Value(values[amountAt])) { ByOwner = byOwner, OfTarget = ofTarget };
                 }
                 // A player's max HP lost (Paper Cuts' on the hit's target): CreatureCmd.LoseMaxHp(choiceContext, creature, amount, cardSource), no card.
                 case "CreatureCmd.LoseMaxHp":
@@ -4960,6 +4962,9 @@ public static class HookReader
                 // with no play is one it doesn't follow: unknown there (decision #653).
                 case QueryValue { Name: "GetWithModifiers", Of: QueryValue { Name: "EnergyCost", Of: { } costedOf } } when IsSourceCard(Unstored(costedOf)) && DamageHooks.Contains(_hook):
                     return new HookUnknown($"{_type.Name} asks the cost of a damage's card outside a play, which isn't followed");
+                // A creature's block tested as there (Sturdy Clamp's block != 0 of the creature whose block it kept, decision #706).
+                case QueryValue { Name: "Block", Of: { } blockedOf } when CreatureOf(blockedOf) is { } blocked:
+                    return new HookMath(HookOperation.NotEqual, CreatureFact(HookFact.CreatureBlock, blocked), new HookConstant(0m));
                 default:
                     throw new Gap(ReaderCapabilities.OfValue(test), $"gap: tests {test}");
             }
@@ -5058,7 +5063,8 @@ public static class HookReader
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" } && _hook == nameof(HookName.AfterBlockCleared)) return new HookCreature(HookWho.Asked);
             // The creature a Should hook asks about.
             if (value is ParameterValue { Name: "creature" } or NamedValue { Name: "creature" }
-                && _hook is nameof(HookName.ShouldAllowHitting) or nameof(HookName.ShouldCreatureBeRemovedFromCombatAfterDeath) or nameof(HookName.ShouldClearBlock) or nameof(HookName.AfterCreatureAddedToCombat))
+                && _hook is nameof(HookName.ShouldAllowHitting) or nameof(HookName.ShouldCreatureBeRemovedFromCombatAfterDeath) or nameof(HookName.ShouldClearBlock) or nameof(HookName.AfterCreatureAddedToCombat)
+                    or nameof(HookName.AfterPreventingBlockClear))
                 return new HookCreature(HookWho.Asked);
             if (IsApplier(value)) return new HookCreature(HookWho.Applier);
             if (value is QueryValue { Name: "Owner", Of: NamedValue { Name: "power" } } && _hook == "AfterPowerAmountChanged") return new HookCreature(HookWho.PowerOwner);
@@ -5197,6 +5203,10 @@ public static class HookReader
                 // filter, decision #701): the test itself, or not, where it isn't read as a value (a value read compares as before).
                 if (Unstored(compare.Left) is QueryValue { ValueType: "Boolean" } asked && compare.Right is ConstantValue { Value: 0 } && !ReadsAsAValue(asked))
                     return compare.Op == Comparison.NotEqual ? Test(asked) : Not(Test(asked));
+                // The listener that prevented a block clear against this one (Blur's and Sturdy Clamp's this != preventer, decision #706): the engine tells
+                // AfterPreventingBlockClear to the preventer alone (Hook.AfterPreventingBlockClear), so it's this one.
+                if (_hook == nameof(HookName.AfterPreventingBlockClear) && IsThisAgainstPreventer(compare.Left, compare.Right))
+                    return new HookMath(OperationOf(compare.Op), new HookConstant(1m), new HookConstant(1m));
             }
             if (PoolCountCompare(compare) is { } poolHolds) return poolHolds;
             if (AttackCompare(compare) is { } attacks) return attacks;
@@ -5638,6 +5648,10 @@ public static class HookReader
                 // A creature's HP (target.CurrentHp: Shriek's threshold), the creature one the hook's code names.
                 case QueryValue { Name: "CurrentHp", Of: { } hpOf } when CreatureOf(hpOf) is { } withHp:
                     return CreatureFact(HookFact.CreatureHp, withHp);
+                // A creature's block as it stands (AfterPreventingBlockClear's creature.Block: Sturdy Clamp's, decision #706), the creature one the hook's code names;
+                // the owner's is HookFact.OwnerBlock, below.
+                case QueryValue { Name: "Block", Of: { } blockOf } when !IsOwner(blockOf) && CreatureOf(blockOf) is { } withBlock:
+                    return CreatureFact(HookFact.CreatureBlock, withBlock);
                 // A creature's max HP as it stands (base.Owner.Creature.MaxHp: Red Skull's threshold), the creature one the hook's code names.
                 case QueryValue { Name: "MaxHp", Of: { } maxHpOf } when CreatureOf(maxHpOf) is { } withMaxHp:
                     return CreatureFact(HookFact.CreatureMaxHp, withMaxHp);
@@ -7283,6 +7297,14 @@ public static class HookReader
             static bool IsSide(ProgramValue value) => value is QueryValue { Name: "Side", Of: { } of } && (IsOwner(of) || CardOwnerOf(of) != null);
             static bool IsCurrent(ProgramValue value) => value is QueryValue { Name: "CurrentSide" };
             return IsSide(left) && IsCurrent(right) || IsCurrent(left) && IsSide(right);
+        }
+
+        /// <summary>The model itself against the hook's preventer parameter (this != preventer), either way round.</summary>
+        private static bool IsThisAgainstPreventer(ProgramValue left, ProgramValue right)
+        {
+            static bool IsThis(ProgramValue value) => Unstored(value) is NamedValue { Name: "this" };
+            static bool IsPreventer(ProgramValue value) => Unstored(value) is NamedValue { Name: "preventer" } or ParameterValue { Name: "preventer" };
+            return IsThis(left) && IsPreventer(right) || IsPreventer(left) && IsThis(right);
         }
 
         /// <summary>CurrentSide against the Side of the hook's player's creature (player.Creature.Side, the hook's own parameter): a player's side.</summary>

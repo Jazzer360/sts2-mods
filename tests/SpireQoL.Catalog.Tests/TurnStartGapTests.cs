@@ -55,16 +55,16 @@ public class TurnStartGapTests
         ReadModels.TurnStartGaps(new[] { type }, code.Read).Any(gap => gap.ActsForAnEnemy || gap.ActsForAPlayer);
 
     /// <summary>
-    /// Blur (BlurPower.AfterPreventingBlockClear) acts as its owner's turn starts, where no read model's AfterPreventingBlockClear runs: a gap for a
-    /// player. Sparkling Rouge's AfterBlockCleared (decision #567) and Plating's BeforeSideTurnStart are read and run themselves there, as Mayhem's
-    /// AfterAutoPrePlayPhaseEntered does (decision #466): not listed.
+    /// Blur's and Sturdy Clamp's AfterPreventingBlockClear act as their owner's turn starts, read and run there since decision #706 (SimEngine.KeepsBlock
+    /// tells the preventer): not listed. Sparkling Rouge's AfterBlockCleared (decision #567) and Plating's BeforeSideTurnStart are read and run themselves
+    /// there, as Mayhem's AfterAutoPrePlayPhaseEntered does (decision #466): not listed.
     /// </summary>
     [Fact]
     public void WhoActsThereIsReadFromTheHooks()
     {
         var gaps = ReadModels.TurnStartGaps(CoverageLedger.ModelTypes(), RuntimeCode.Read).ToDictionary(gap => gap.Name, StringComparer.Ordinal);
-        Assert.True(gaps[PowerId.Blur.Name].ActsForAPlayer);
-        Assert.Contains("AfterPreventingBlockClear", gaps[PowerId.Blur.Name].Why, StringComparison.Ordinal);
+        Assert.False(gaps.ContainsKey(PowerId.Blur.Name));
+        Assert.False(gaps.ContainsKey(RelicId.SturdyClamp.Name));
         Assert.False(gaps.ContainsKey(RelicId.SparklingRouge.Name));
         Assert.False(gaps.ContainsKey(PowerId.Plating.Name));
         Assert.False(gaps.ContainsKey(PowerId.Mayhem.Name));

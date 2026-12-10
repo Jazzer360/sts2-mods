@@ -410,7 +410,7 @@ public class ReadModelParityTests
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting), nameof(SimModel.ShouldPlay),
         nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldStopCombatFromEnding),
         nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockCleared), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
-        nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw),
+        nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw), nameof(SimModel.AfterPreventingBlockClear),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
         nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative), nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.AfterModifyingPowerAmountGiven),
         nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.AfterModifyingPowerAmountReceived),
@@ -907,10 +907,15 @@ public class ReadModelParityTests
                             return $"{draws} {Branches(new[] { state })}";
                         });
                 break;
-            case nameof(SimModel.ShouldClearBlock):
-                // Asked of every creature as its side's turn starts.
+            case nameof(SimModel.ShouldClearBlock) or nameof(SimModel.AfterPreventingBlockClear):
+                // Asked of every creature as its side's turn starts; one whose block it keeps told AfterPreventingBlockClear (SimEngine.KeepsBlock, decision #706).
                 foreach (var creature in new[] { owner, Who.You, Who.Teammate(0), 0, 1 }.Distinct())
-                    yield return ($"asked of {creature}", (model, state) => model.ShouldClearBlock(state, owner, creature).ToString());
+                    yield return ($"asked of {creature}", (model, state) =>
+                    {
+                        var clears = model.ShouldClearBlock(state, owner, creature);
+                        if (!clears) model.AfterPreventingBlockClear(state, owner, creature);
+                        return $"{clears} {Branches(new[] { state })}";
+                    });
                 break;
             case nameof(SimModel.AfterBlockGained):
                 // A block gain of every player (the owner, another), of none and some (odd, so a half rounds), with a card's play and without, on the

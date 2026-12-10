@@ -275,6 +275,12 @@ public enum HookName
     ShouldDraw,
     /// <summary>Hook.AfterPreventingDraw: told to the listener whose ShouldDraw stopped a draw, and to it alone (Fiddle's flash).</summary>
     AfterPreventingDraw,
+    /// <summary>
+    /// Hook.AfterPreventingBlockClear (Creature.ClearBlock as its side's turn starts, decision #706): told to the listener whose ShouldClearBlock kept the
+    /// creature's block (the first in the game's order to say no), and to it alone, the creature the hook's target: Blur's flash, Sturdy Clamp's block
+    /// down to 10.
+    /// </summary>
+    AfterPreventingBlockClear,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>
@@ -760,6 +766,8 @@ public enum HookFact
     /// (CardCmd.AutoPlay's EnergySpent = 0).
     /// </summary>
     PlayEnergySpent,
+    /// <summary>The block of the creature named in Creature (creature.Block: Sturdy Clamp's of the creature whose block it kept, decision #706), 0 for one dead or gone.</summary>
+    CreatureBlock,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>
@@ -1037,6 +1045,9 @@ public sealed record DamageStep(HookTarget Target, HookValue Amount, HookValue P
 public sealed record LoseBlockStep(HookValue Amount) : HookStep
 {
     public bool ByOwner { get; init; }
+    /// <summary>Of the hook's creature instead of the owner (AfterPreventingBlockClear's creature: Sturdy Clamp's, decision #706).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OfTarget { get; init; }
 }
 
 /// <summary>OrbCmd.EvokeLast for the owner: their last orb evoked and out of its slot (SimEngine.EvokeLast), nothing with none.</summary>
@@ -2116,7 +2127,7 @@ public sealed record TurnEndGap(string Name, string Why)
 
 /// <summary>
 /// A power or relic class (or an orb) with no model for the players' next turn's start (decision #306): no hand-written model answering the hook,
-/// its hooks not read whole, or a hook the simulator runs no read model's (AfterPreventingBlockClear, the AutoPrePlay phase's Early and Late passes), whose code acts as their turn
+/// its hooks not read whole, or a hook the simulator runs no read model's (the AutoPrePlay phase's Early and Late passes), whose code acts as their turn
 /// starts: a projection doesn't follow it there, so the state after that turn's start is unknown where it's on the board (SimState.Unmodelled),
 /// with why. Whether it acts there is read from its turn's-start hooks for each kind of owner, as TurnEndGap's are for a turn's end. Pure data:
 /// the same in the game and in the tests (ReadModels/turn-start-gaps.json).

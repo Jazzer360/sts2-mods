@@ -16,7 +16,7 @@ power BeaconOfHopePower: AfterBlockGained: read
 power BiasedCognitionPower: AfterSideTurnStart: read
 power BlackHolePower: AfterCardPlayed: read | AfterStarsGained: read
 power BlockNextTurnPower: AfterBlockCleared: read
-power BlurPower: AfterPreventingBlockClear: gap: the simulator runs no read model's AfterPreventingBlockClear | AfterSideTurnStart: read | ShouldClearBlock: read
+power BlurPower: AfterPreventingBlockClear: read | AfterSideTurnStart: read | ShouldClearBlock: read
 power BorrowedTimePower: AfterSideTurnEnd: read | TryModifyEnergyCostInCombat: read
 power BufferPower: AfterModifyingHpLostAfterOsty: read | GetScaledAmountForMultiplayer: not run: PowerCmd.Apply never calls it: the power's ShouldScaleInMultiplayer is false | ModifyHpLostAfterOstyLate: read
 power BurrowedPower: AfterBlockBroken: read | AfterRemoved: read | ShouldClearBlock: read
@@ -396,7 +396,7 @@ relic SparklingRouge: AfterBlockCleared: read
 relic SpikedGauntlets: ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy | TryModifyEnergyCostInCombat: read
 relic StoneCalendar: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterRoomEntered: not run: entering a room: outside the fight's turns | AfterSideTurnStart: read | BeforeSideTurnEnd: read
 relic Storyteller: AfterRoomEntered: not run: entering a room: outside the fight's turns | BeforeSideTurnEnd: read
-relic SturdyClamp: AfterPreventingBlockClear: gap: the simulator runs no read model's AfterPreventingBlockClear | ShouldClearBlock: read
+relic SturdyClamp: AfterPreventingBlockClear: read | ShouldClearBlock: read
 relic SymbioticVirus: AfterSideTurnStart: read
 relic TheAbacus: AfterShuffle: read
 relic TheBoot: AfterModifyingHpLostAfterOsty: read | ModifyHpLostAfterOstyLate: read
