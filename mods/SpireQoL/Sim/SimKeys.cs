@@ -111,6 +111,13 @@ public static class SimKeys
     /// <summary>The count of a collection of a hand-written model's own data (SimModel.OwnData, decision #328: Dampen's downgraded cards): "Name.data.Count".</summary>
     public static string OwnDataCount(string model, string data) => model + "." + data + ".Count";
 
+    /// <summary>
+    /// An entry of a hand-written model's own data kept by card, for a card in its holder's hand (SimModel.OwnData, decision #723: Dampen's downgraded
+    /// cards, each by its hand id, SimCard.HandId): "Name.data#id", its amount the entry's. Not cached: hand ids change with every card object.
+    /// </summary>
+    public static string PerHandCard(string model, string data, int handId) =>
+        model + "." + data + "#" + handId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>Every play of the turn at this stage: "Started", "Finished".</summary>
     public static string Plays(PlayStage stage) => stage == PlayStage.Started ? "Started" : "Finished";
 

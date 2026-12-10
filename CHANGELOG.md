@@ -28,6 +28,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The play check reports a No Draw play whose every outcome stopped a draw but showed no tag (it passed any play where No Draw stopped one), and asks a relic's or power's own code whether a random hit or kill could have set it off, where it went by a list of names.
 - The play check holds a draw No Draw stopped during the card a hand choice plays (Decisions, Decisions) to that card's own prediction, and one before it to the played card's, where a stop the earlier part might make excused one the later part's prediction never had.
 - Ki Chant with a short draw pile: Stratagem's pick as it shuffles may take one of the cards Ki Chant then puts back on top (the pick shows your pile unordered), and Biiig Hug's Soot never lands among them, as in the game, so the cards Ki Chant looks at have their right chances.
+- Against Magi Knight, a play that kills the last one that cast Dampen on you no longer shows `?` just because Dampen gives your cards their upgrades back as it goes: the prediction follows it, and stays `?` only where the card being played is one it gives an upgrade back to, or where something later in the turn reads a card it may have upgraded (an Ethereal card or a Burn in your hand, a card Stampede could play, a card drawn from your piles).
 
 #### Changed
 - Lizard Tail is read from the game's code: whether it saves you at 0 HP, its heal of half your max HP and its use, as the game asks it after Fairy in a Bottle. Incoming Damage shows the same revive as before.

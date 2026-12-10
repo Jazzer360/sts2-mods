@@ -391,7 +391,8 @@ public static class SimReaders
                 fields = fields.With(aimedKey, fields[aimedKey] + aimed.Amount);
             }
             // A hand-written model's own data (decisions #326, #328): a collection keyed by creature, each entry under its creature (Possess Strength's
-            // stolenStrength: its amount; Dampen's casters: 1); any other collection by its count (Dampen's downgraded cards).
+            // stolenStrength: its amount; Dampen's casters: 1); one keyed by card by its count, each card of it in your hand under its hand id too
+            // (decision #723: Dampen's downgraded cards, the card being played asked by its SimCard.HandId); any other collection by its count.
             if (SimModels.Get(ModelName(model)) is { OwnData.Count: > 0 } keyed
                 && Sts2State.Private<object?>(model, "_internalData", fallback: null) is { } ownData)
                 foreach (var data in keyed.OwnData)
@@ -401,6 +402,13 @@ public static class SimReaders
                             foreach (System.Collections.DictionaryEntry entry in entries)
                                 if (idOf?.Invoke((Creature)entry.Key) is { } keyId && entry.Value is decimal or int)
                                     fields = fields.With(SimKeys.PerCreature(keyed.Name, data, keyId), Convert.ToInt32(entry.Value, System.Globalization.CultureInfo.InvariantCulture));
+                            break;
+                        case System.Collections.IDictionary cards when cards.Count > 0 && cards.Keys.Cast<object>().All(key => key is CardModel):
+                            fields = fields.With(SimKeys.OwnDataCount(keyed.Name, data), cards.Count);
+                            foreach (System.Collections.DictionaryEntry entry in cards)
+                                if (entry.Key is CardModel { Pile.Type: PileType.Hand } inHand && entry.Value is decimal or int)
+                                    fields = fields.With(SimKeys.PerHandCard(keyed.Name, data, SimAdapter.HandId(inHand)),
+                                        Convert.ToInt32(entry.Value, System.Globalization.CultureInfo.InvariantCulture));
                             break;
                         case IEnumerable<Creature> creatures:
                             foreach (var listed in creatures)
