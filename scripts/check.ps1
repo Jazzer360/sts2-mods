@@ -21,6 +21,23 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# A test host an earlier run left behind (a run cut short, its output piped into something that stopped reading, holds the test DLLs, and the build
+# below fails on the locked files): a host of this checkout's own test projects, its path under this checkout's tests/ or tools/ (so never another
+# worktree's, whose path is under .claude/worktrees/, never the game, never any other process). A run of this checkout's tests at the same time as its
+# check would fail on the rebuild anyway.
+if ($IsWindows) {
+    $ownTests = @('tests', 'tools') | ForEach-Object { (Join-Path $root $_) + [IO.Path]::DirectorySeparatorChar }
+    $stale = Get-CimInstance Win32_Process -Filter "Name = 'testhost.exe' OR Name = 'dotnet.exe'" | Where-Object {
+        $where = "$($_.ExecutablePath) $($_.CommandLine)"
+        ($_.Name -eq 'testhost.exe' -or $_.CommandLine -match 'testhost\.dll') `
+            -and @($ownTests | Where-Object { $where.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
+    }
+    foreach ($process in $stale) {
+        Write-Host "Stopping a test host left running (process $($process.ProcessId))..." -ForegroundColor Yellow
+        Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+}
+
 $projects = @('mods/SpireQoL', 'mods/MainSaves', 'tests/SpireQoL.Sim.Tests')
 if (-not $NoGame) { $projects += 'tests/SpireQoL.Catalog.Tests' }
 $failed = @()
