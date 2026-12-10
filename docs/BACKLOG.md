@@ -63,13 +63,14 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **Risk:** high; likely two rounds.
 
 ### 9. Play check: plays it can't hold yet
-- **Done (round 197):** "another action ran during your choice" (decision #741: what the other action did taken back out of the state the play or potion left; its TRACKER item stays `[~]` for the cases still skipped).
+- **Done (round 197):** "another action ran during your choice" (decision #741: what the other action did taken back out of the state the play or potion left; its TRACKER item stays `[~]` for the cases still skipped). Left: the other items, none with a skip in the dev streams (stale tabs, The Hanged Man's extra turn, orbs channeled on a replay, Intangible's flash).
 - **Items:** "'another action ran during your choice'" (15 skips); "'its tabs were computed before another play finished'"; "'an extra turn (no enemy turn to compare)' (The Hanged Man)"; "The play check's orbs channeled on a replay"; "Pipeline gaps found by the check": a player's Intangible flash on an enemy hit.
 - **On screen:** nothing shown: audit.
 - **Risk:** medium.
 
 ### 10. Play check: a play's simulation at its target, and the fight's end
 - **Done (round 197):** a winning play's damage shortfalls (decision #742: its unlogged hits read as they're told to `Hook.AfterDamageGiven`; 34 skips in the dev streams).
+- **Left (round 197's notes in TRACKER):** a player's death stopping the simulation (held for the owner: what Incoming Damage counts after your death, decision #459); the play's simulation at its target (no skip from a build after decision #680 yet); the power tabs' and Razor Tooth's checks on a winning play; the fight's end asked inside an action; block shortfalls on a winning play.
 - **Items:** "'fired after a random hit or kill; no simulation to tell', ..." (the play's simulation at the target it was played at built when missing); "The fight's end, what's left" (a winning play's damage read from HP before and after, the power tabs' checks and Razor Tooth's on a play that ended the fight, a player's death stopping the simulation, the fight's end asked inside an action).
 - **On screen:** nothing shown, except a player's death stopping the simulation (what follows your death isn't predicted).
 - **Risk:** medium.
