@@ -44,9 +44,12 @@ public sealed partial class ProcAudit
         public bool Paused;
         /// <summary>
         /// Another action ran while this play waited for your choice (ActionQueueSet.GetReadyAction skips a paused
-        /// action, so a teammate's queued play runs): its effects are inside this play's before/after snapshots.
+        /// action, so a teammate's queued play runs) and what it did couldn't be taken back out of the state the play left (decision #741: Gap):
+        /// what ran, and why; its effects are inside this play's before/after snapshots.
         /// </summary>
         public string? RanDuringPause;
+        /// <summary>Another action that ran during your choice, and the board around it (decision #741).</summary>
+        public readonly ChoiceGap Gap = new();
         /// <summary>Every power on every creature when the play started and when it finished.</summary>
         public Dictionary<(Creature, string), int>? PowersBefore, PowersAfter;
         /// <summary>Energy, stars, gold, HP, cards and relics when the play started and finished.</summary>
@@ -310,7 +313,7 @@ public sealed partial class ProcAudit
             // Another action starting while a play of yours waits for a choice (a teammate's play, in multiplayer).
             foreach (var playRecord in _running.Values)
                 if (playRecord.Paused && !ReferenceEquals(playRecord.Action, action))
-                    playRecord.RanDuringPause ??= DescribeAction(action);
+                    OtherActionStarting(playRecord.Gap, action, full: true);
             PotionPausedFor(action);
             // A potion of yours (decision #313): its outcome is checked on its own.
             if (action is UsePotionAction potionAction && potionAction.Player == Sts2State.Me) PotionStarting(potionAction);
@@ -353,7 +356,8 @@ public sealed partial class ProcAudit
                 action.BeforeCancelled += OnActionCancelled;
                 action.BeforePausedForPlayerChoice += OnActionPaused;
             }
-            // Also called again when it resumes after a choice (Burning Pact's pick).
+            // Also called again when it resumes after a choice (Burning Pact's pick): the board another action left meanwhile.
+            else if (rec.Paused) Resumed(rec.Gap, full: true);
             rec.Paused = false;
             _current = rec;
         }
@@ -448,6 +452,8 @@ public sealed partial class ProcAudit
                 }
             }
             else if (ending) rec.AfterSkipped = SkipReason.FightEnded;
+            // Another action ran during your choice: what it did taken back out of the state the play left, where it can be (decision #741).
+            if (rec.Gap.Ran != null && me != null) TakeBackFromPlay(rec, me);
             _finished.Enqueue(rec);
         }
         catch (Exception ex)

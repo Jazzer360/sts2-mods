@@ -26,6 +26,33 @@ internal sealed class PlaySnapshot
     /// <summary>Your orbs' classes (an orb a play evokes is gone by its end, but its evoke ran: Plasma's energy).</summary>
     public readonly List<Type> Orbs = new();
 
+    /// <summary>
+    /// <paramref name="after"/> with what another action did between <paramref name="pause"/> and <paramref name="resume"/> taken back (decision #741,
+    /// OtherActionTakenBack): your energy, stars and gold, each creature's HP and max HP by your play's change on the pause's; a card, a relic or your
+    /// orbs as they were at the pause where only the other action changed them. Null where both changed a card, a relic's status or your orbs.
+    /// </summary>
+    public static PlaySnapshot? TakenBack(PlaySnapshot after, PlaySnapshot? pause, PlaySnapshot? resume)
+    {
+        if (pause == null || resume == null) return null;
+        var creatures = OtherActionTakenBack.Values(after.Creatures, pause.Creatures, resume.Creatures, EqualityComparer<Creature>.Default,
+            (afterHp, pauseHp, resumeHp) => (afterHp.Hp + pauseHp.Hp - resumeHp.Hp, afterHp.MaxHp + pauseHp.MaxHp - resumeHp.MaxHp));
+        var cards = OtherActionTakenBack.Values(after.Cards, pause.Cards, resume.Cards, (IEqualityComparer<CardModel>)ReferenceEqualityComparer.Instance);
+        var relics = OtherActionTakenBack.Values(after.Relics, pause.Relics, resume.Relics, (IEqualityComparer<RelicModel>)ReferenceEqualityComparer.Instance,
+            (afterRelic, pauseRelic, resumeRelic) => afterRelic.Status == pauseRelic.Status && pauseRelic.Status == resumeRelic.Status
+                ? (afterRelic.Display + pauseRelic.Display - resumeRelic.Display, afterRelic.Status) : null);
+        var orbs = pause.Orbs.SequenceEqual(resume.Orbs) ? after.Orbs : after.Orbs.SequenceEqual(resume.Orbs) ? pause.Orbs : null;
+        if (creatures == null || cards == null || relics == null || orbs == null) return null;
+        var taken = new PlaySnapshot
+        {
+            Energy = after.Energy + pause.Energy - resume.Energy, Stars = after.Stars + pause.Stars - resume.Stars, Gold = after.Gold + pause.Gold - resume.Gold,
+        };
+        foreach (var (creature, hp) in creatures) taken.Creatures[creature] = hp;
+        foreach (var (card, facts) in cards) taken.Cards[card] = facts;
+        foreach (var (relic, facts) in relics) taken.Relics[relic] = facts;
+        taken.Orbs.AddRange(orbs);
+        return taken;
+    }
+
     public static PlaySnapshot? Take(Player me)
     {
         try

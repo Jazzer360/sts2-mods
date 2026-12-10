@@ -63,6 +63,7 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **Risk:** high; likely two rounds.
 
 ### 9. Play check: plays it can't hold yet
+- **Done (round 197):** "another action ran during your choice" (decision #741: what the other action did taken back out of the state the play or potion left; its TRACKER item stays `[~]` for the cases still skipped).
 - **Items:** "'another action ran during your choice'" (15 skips); "'its tabs were computed before another play finished'"; "'an extra turn (no enemy turn to compare)' (The Hanged Man)"; "The play check's orbs channeled on a replay"; "Pipeline gaps found by the check": a player's Intangible flash on an enemy hit.
 - **On screen:** nothing shown: audit.
 - **Risk:** medium.

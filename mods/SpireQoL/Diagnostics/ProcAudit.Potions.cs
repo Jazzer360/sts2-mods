@@ -32,9 +32,12 @@ public sealed partial class ProcAudit
         public SkipReason? Skipped { get; set; }
         /// <summary>
         /// Another action that started while the potion waited for your choice (a teammate's play, in multiplayer: Colorless Potion's pick), or null:
-        /// its effects are in the state the potion left, so differences are logged, not reported, as a play's are (ProcAudit.Report).
+        /// its effects are in the state the potion left, so differences are logged, not reported, as a play's are (ProcAudit.Report). Set only where
+        /// what it did couldn't be taken back out of that state (decision #741: Gap), with why.
         /// </summary>
         public string? RanDuringPause { get; set; }
+        /// <summary>Another action that ran during your choice, and the board around it (decision #741).</summary>
+        public ChoiceGap Gap { get; } = new();
         /// <summary>The cards each choice inside the use took, in order (CardSelectCmd.LogChoice: decision #438): its outcomes are the use as you picked.</summary>
         public List<List<CardModel>> Picks { get; } = new();
     }
@@ -43,7 +46,7 @@ public sealed partial class ProcAudit
     private void PotionPausedFor(GameAction action)
     {
         foreach (var (potion, record) in _potions)
-            if (!ReferenceEquals(potion, action) && potion.State == GameActionState.GatheringPlayerChoice) record.RanDuringPause ??= DescribeAction(action);
+            if (!ReferenceEquals(potion, action) && potion.State == GameActionState.GatheringPlayerChoice) OtherActionStarting(record.Gap, action, full: false);
     }
 
     private readonly Dictionary<GameAction, PotionRecord> _potions = new(ReferenceEqualityComparer.Instance);
@@ -51,7 +54,12 @@ public sealed partial class ProcAudit
     /// <summary>A potion of yours starting (UsePotionAction): its use built from the board now, through the same code as its preview.</summary>
     private void PotionStarting(UsePotionAction action)
     {
-        if (_potions.ContainsKey(action)) return; // resumed after a choice inside it
+        // Resumed after a choice inside it: the board another action left meanwhile (decision #741).
+        if (_potions.TryGetValue(action, out var resumed))
+        {
+            Resumed(resumed.Gap, full: false);
+            return;
+        }
         var me = action.Player;
         var combat = Sts2State.Combat;
         var potion = me.GetPotionAtSlotIndex((int)action.PotionIndex);
@@ -107,6 +115,20 @@ public sealed partial class ProcAudit
             {
                 record.After = SimAdapter.Build(me!, combat!, out var afterIds);
                 record.AfterIds = afterIds;
+            }
+            // Another action ran during your choice: what it did taken back out of the state the potion left, where it can be (decision #741). What the
+            // potion did after your choice is the fight's log from there: nothing else runs while it does.
+            if (record.Gap.Ran is { } ran)
+            {
+                string? why = "the state it left wasn't read";
+                if (record.After != null && record.AfterIds != null && me != null && _history != null)
+                {
+                    var hist = _history.Entries.ToList();
+                    why = TakeBack(record.Gap, me, record.After, record.AfterIds, hist.Skip(Math.Max(0, record.Gap.ResumedAt)), out var taken);
+                    if (why == null) record.After = taken;
+                }
+                record.RanDuringPause = why == null ? null : $"{ran}; not taken back: {why}";
+                if (why == null) ModEntry.Log.Detail($"[audit] [potion] {record.Name}: another action ran during your choice ({ran}): what it did is taken back out of the state the potion left");
             }
             CheckPotion(record);
         }
