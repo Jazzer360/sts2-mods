@@ -89,6 +89,11 @@ public enum SimCounted
     /// card (SimPlayer.Draw); not known where it isn't (a teammate's).
     /// </summary>
     DrawPile,
+    /// <summary>
+    /// The cards in the play owner's discard pile (GetPile(Discard, Owner).Cards.Count(): Stack's block, decision #733): their piles followed by card
+    /// (SimPlayer.Draw's discard pile) or by count (a teammate's, decision #730: SimPlayer.DiscardPileCount); not known where neither is.
+    /// </summary>
+    DiscardPile,
     /// <summary>The play owner's block (card.Owner.Creature.Block: Body Slam's damage, decision #662).</summary>
     OwnerBlock,
     /// <summary>The play owner's orbs (card.Owner.PlayerCombatState.OrbQueue.Orbs.Count: Barrage's hits, decision #669; SimPlayer.Orbs).</summary>

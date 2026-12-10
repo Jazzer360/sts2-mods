@@ -264,10 +264,11 @@ public sealed record DrawnCardAction(int Count) : SimAction
 /// What a block gain's amount adds to its Base as it runs (CreatureCmd.GainBlock's amount, read from the card's code: decision #194): nothing,
 /// what the play's last attack dealt (Fisticuffs: its results' TotalDamage + OverkillDamage), the gainer's own block (Entrench), or the play's
 /// target's block times PerBlock (Mimic's calculated block on its target), the card's owner's block times PerBlock (Demonic Shield's, given to a
-/// teammate: decision #655), a power's amount summed over the living enemies times PerBlock (Mirage's Poison: decision #661), or the amount the
-/// play kept where its code stores it (KeepAmountAction: Sacrifice's, worked out before Osty's kill and gained after it, decision #663).
+/// teammate: decision #655), a power's amount summed over the living enemies times PerBlock (Mirage's Poison: decision #661), the amount the
+/// play kept where its code stores it (KeepAmountAction: Sacrifice's, worked out before Osty's kill and gained after it, decision #663), or a
+/// calculated block's multiplier that is a count the simulator keeps, asked as the gain runs (Multiplied: Stack's discard pile, decision #733).
 /// </summary>
-public enum SimBlockBase { Given, AttackDealt, OwnBlock, TargetBlock, OwnerBlock, EnemiesPower, Kept }
+public enum SimBlockBase { Given, AttackDealt, OwnBlock, TargetBlock, OwnerBlock, EnemiesPower, Kept, Counted }
 
 /// <summary>
 /// A calculated value the card's code works out into a local before a command that changes what it counts, and uses after it (Sacrifice: decimal
@@ -290,6 +291,13 @@ public sealed record GainBlockAction(int Times, decimal Base, SimProps Props) : 
     public PowerId? SummedPower { get; init; }
     /// <summary>For SimBlockBase.Kept: the calculated value whose kept amount it adds (KeepAmountAction.Value: Sacrifice's CalculatedBlock).</summary>
     public string? KeptValue { get; init; }
+    /// <summary>
+    /// For SimBlockBase.Counted: the count its calculated block multiplies and what each one adds (its CalculationExtra), asked as the gain runs
+    /// (decision #733: Stack's discard pile); where the count can't be told then, <see cref="CountedAtBoard"/>.
+    /// </summary>
+    public SimMultiplier? Multiplied { get; init; }
+    /// <summary>For SimBlockBase.Counted: what the board's read gave over Base (its CalculationBase), for a count that can't be told as the gain runs.</summary>
+    public decimal CountedAtBoard { get; init; }
     public CapturedTerms? Captured { get; init; }
     /// <summary>Fixed: the amount is final (no modelled terms).</summary>
     public bool Fixed { get; init; }

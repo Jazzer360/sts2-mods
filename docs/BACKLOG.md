@@ -43,7 +43,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** fewer `?` after Apotheosis-like upgrades with those cards; Thrash replayed shows its outcome.
 - **Risk:** medium; rare cards.
 
-### 7. Counts still read at the board
+### 7. Counts still read at the board — part done (round 193, decision #733)
+- **Done:** Stack's discard pile (decision #442 had unblocked it: the count asked as the gain runs, decision #733).
 - **Items:** "Calculated damage and hit counts still read at the board": Soul Storm (a per-class exhaust count); "A card's calculated base read at the board": Stack's discard pile (check first whether decision #442's discards into the followed discard pile unblock it).
 - **On screen:** right numbers for those cards when they auto-play after a change in the same turn (rare).
 - **Risk:** medium. Perfected Strike, Crescent Spear, Wah Symphony and Squeeze stay with the hand-by-card hold (their count's transforms need it).

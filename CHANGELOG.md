@@ -36,6 +36,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Co-op: while a teammate has Stampede or Simpleton and cards in hand, Incoming Damage (yours and theirs), the Death Skull and lethal tags show `?` for what their end-of-turn pick could do, where they showed the turn as if it played nothing; with Count teammates' hands on, every card it could pick is followed, as before.
 - Drum of Battle exhausted by another card gives its energy after Dark Embrace's draw for it, as in the game: a Void that draw takes at 0 energy no longer takes one of the Drum's. Several cards exhausted at once each set off their own reactions in turn; where the prediction doesn't know their order (Fiend Fire on your hand) and a Void's energy loss would come out differently, it shows `?`.
 - Playing Simpleton with no Simpleton on you yet: a card drawn before its picks as your turn ends (by its first pick, or by Stampede's play before it) is among the cards those picks can take, as in the game, where a drawn card that isn't an Attack was left out of them.
+- Stack played later in a prediction than the board (Simpleton's pick of it as your turn ends, a card that plays it from a pile) gains the cards in your discard pile then, as the game does, where it gained what the pile held before your plays.
 
 #### Changed
 - Slither is read from the game's code: its random cost, 0 to 3, on its card as you draw it, rolled where the game rolls it (after Snecko Eye's Confused). The predictions show the same chances as before.

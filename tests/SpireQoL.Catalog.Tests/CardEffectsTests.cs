@@ -106,6 +106,7 @@ public class CardEffectsTests
             "Protector.CalculatedDamage: OstyMaxHp × 1",
             "Rend.CalculatedDamage: TargetDebuffs × 1",
             "Sacrifice.CalculatedBlock: OstyMaxHp × 3",
+            "Stack.CalculatedBlock: DiscardPile × 1",
             "TimesUp.CalculatedDamage: TargetPower DoomPower × 1",
             "Unleash.CalculatedDamage: OstyHp × 1",
         }, found);

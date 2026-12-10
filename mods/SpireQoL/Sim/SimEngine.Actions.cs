@@ -1721,7 +1721,8 @@ public static partial class SimEngine
     /// <summary>
     /// What a block gain's amount reads as it runs (SimBlockBase): the play's last attack's dealt damage (Fisticuffs), the gainer's block
     /// (Entrench), the play's target's block times its multiplier (Mimic), the card's owner's block times its multiplier (Demonic Shield), a power summed
-    /// over the living enemies times its multiplier (Mirage's Poison: decision #661); 0 for an amount given whole.
+    /// over the living enemies times its multiplier (Mirage's Poison: decision #661), what the play kept where its code stored it (Sacrifice's: decision
+    /// #663), a kept count times its multiplier (Stack's discard pile: decision #733); 0 for an amount given whole.
     /// </summary>
     private static decimal BlockBaseNow(SimState state, GainBlockAction gainBlockAction)
     {
@@ -1743,6 +1744,10 @@ public static partial class SimEngine
             // What the play kept where its code stored it (Sacrifice's, before Osty's kill: decision #663).
             case SimBlockBase.Kept when gainBlockAction.KeptValue is { } kept:
                 return state.PlayTests.Has(KeptAmountKey + kept) ? state.PlayTests[KeptAmountKey + kept] : 0;
+            // A calculated block's count as the gain runs (Stack's discard pile: decision #733); the board's part where it can't be told.
+            case SimBlockBase.Counted when gainBlockAction.Multiplied is { } multiplied:
+                return CountOf(state, multiplied.Count, state.CurrentPlay?.Owner ?? Who.You, monster: Who.None) is { } count
+                    ? multiplied.Per * count : gainBlockAction.CountedAtBoard;
             default:
                 return 0;
         }

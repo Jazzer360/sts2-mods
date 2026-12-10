@@ -11,6 +11,7 @@ namespace SpireQoL.Sim.Tests;
 /// - Body Slam: card.Owner.Creature.Block (the play owner's block);
 /// - Bully, Time's Up: target?.GetPowerAmount&lt;VulnerablePower or DoomPower&gt;() ?? 0 (the hit's single target; 0 with none);
 /// - Mind Blast: GetPile(Draw, card.Owner).Cards.Count; Ashen Strike: GetPile(Exhaust, card.Owner).Cards.Count.
+/// A calculated block the same (decision #733): Stack's GetPile(Discard, card.Owner).Cards.Count(), as the gain runs.
 /// </summary>
 public class CalculatedCountTests
 {
@@ -158,11 +159,63 @@ public class CalculatedCountTests
     [Fact]
     public void ADrawPileNotFollowedByCardKeepsTheBoardsNumber()
     {
-        // A teammate's draw pile (or one no test sets) isn't followed by card: the board's number stays.
+        // A draw pile followed neither by card nor by count (one no test sets, or one unreadable): the board's number stays.
         var state = Fight(Enemy(id: 0, hp: 50));
         var mindBlast = Calculated(Counting(SimCounted.DrawPile), calculationBase: 0, perCount: 1, atBoard: 5, targets: 0);
         var after = Assert.Single(After(state, Played("MindBlast", target: 0, mindBlast)));
         Assert.Equal(45, after.Enemy(id: 0)!.Hp);
+    }
+
+    [Fact]
+    public void ADrawPileFollowedByCountIsThatCount()
+    {
+        // A teammate's draw pile is followed by its count (decision #730: SimPlayer.DrawPileCount): 5 at the read, 2 drawn since: 3.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.DrawPileCount = 3;
+        var mindBlast = Calculated(Counting(SimCounted.DrawPile), calculationBase: 0, perCount: 1, atBoard: 5, targets: 0);
+        var after = Assert.Single(After(state, Played("MindBlast", target: 0, mindBlast)));
+        Assert.Equal(47, after.Enemy(id: 0)!.Hp);
+    }
+
+    /// <summary>
+    /// Stack as the adapter builds it (decision #733): CreatureCmd.GainBlock of CalculatedBlock.Calculate(...), CalculationBase + CalculationExtra (1) ×
+    /// PileType.Discard.GetPile(card.Owner).Cards.Count(), asked as the gain runs; the board's where the pile isn't followed.
+    /// </summary>
+    private static SimScript Stack(decimal calculationBase, decimal atBoard) =>
+        Played("Stack", target: Who.None, new GainBlockAction(Times: 1, Base: calculationBase, SimProps.Move)
+        {
+            BaseFrom = SimBlockBase.Counted, Multiplied = new SimMultiplier(Counting(SimCounted.DiscardPile), Per: 1), CountedAtBoard = atBoard - calculationBase,
+        });
+
+    [Fact]
+    public void StackCountsYourDiscardPileAsItGains()
+    {
+        // 3 cards in your discard pile at the read (3 block); a card played from your hand before it goes there: 4. Stack played later in a simulation
+        // than the read (Simpleton's pick of it as your turn ends, a pile's auto-play of it) gains what the pile holds then.
+        var state = Fight(Enemy(id: 0, hp: 50));
+        state.You.HandCount = 2;
+        state.You.Draw = new SimDrawPile { Discard = new() { new SimDrawGroup(new SimDrawCard("plain"), Count: 3) } };
+        var defend = new SimScript
+        {
+            Name = "Defend",
+            Actions = { new CardPlayAction(new SimCardPlay(Card("Defend", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false), Array.Empty<SimAction>())
+                { FromHand = true, HandCard = 1, PileProfile = new SimDrawCard("plain") } },
+        };
+        var played = Assert.Single(After(state, defend));
+        Assert.Equal(4, played.You.Draw!.DiscardCount);
+        Assert.Equal(4, Assert.Single(After(played, Stack(calculationBase: 0, atBoard: 3))).You.Block);
+        // Upgraded (CalculationBase 3): 7.
+        Assert.Equal(7, Assert.Single(After(played, Stack(calculationBase: 3, atBoard: 6))).You.Block);
+    }
+
+    [Fact]
+    public void StacksDiscardPileFollowedByCountOrNotAtAll()
+    {
+        // A teammate's discard pile by its count (decision #730): 5. Followed neither way: the board's 3.
+        var counted = Fight(Enemy(id: 0, hp: 50));
+        counted.You.DiscardPileCount = 5;
+        Assert.Equal(5, Assert.Single(After(counted, Stack(calculationBase: 0, atBoard: 3))).You.Block);
+        Assert.Equal(3, Assert.Single(After(Fight(Enemy(id: 0, hp: 50)), Stack(calculationBase: 0, atBoard: 3))).You.Block);
     }
 
     /// <summary>

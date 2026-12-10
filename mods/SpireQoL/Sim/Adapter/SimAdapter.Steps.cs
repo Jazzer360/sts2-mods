@@ -1713,6 +1713,20 @@ public static partial class SimAdapter
         var toAlly = to != Who.You && to != play.Owner;
         decimal baseValue;
         var key = ValueKey(ValueAt(found.Command, 1));
+        // A calculated block whose multiplier is a count the simulator keeps (decision #733: Stack's discard pile, GetPile(Discard, card.Owner).Cards.Count()):
+        // its CalculationBase plus its extra (CalculationExtra) times the count as the gain runs; the board's for a count it can't tell then.
+        var countedKey = key ?? "CalculatedBlock";
+        if (card.DynamicVars.TryGetValue(countedKey, out var countedVar) && countedVar is CalculatedVar countedCalc
+            && CardEffects.KeptCountOf(play.Type, countedKey) is { } counted && HistoryLedger.ExtraOf(countedCalc) is { } countedExtra)
+        {
+            var calculationBase = Sts2State.Var(card, "CalculationBase");
+            var atBoard = SafeDecimal(() => countedCalc.Calculate(toAlly ? gainer : null));
+            return new GainBlockAction(gains, calculationBase, SimReaders.Props(props))
+            {
+                BaseFrom = SimBlockBase.Counted, Multiplied = counted with { Per = counted.Per * countedExtra }, CountedAtBoard = atBoard - calculationBase,
+                Captured = SimReaders.Block(combat, card, gainer, atBoard, props), To = to, GrowsEachPlay = growth.Block, EnchantFirstPlayOnly = growth.EnchantFirstPlayOnly,
+            };
+        }
         // Its props as a potion's are read (decision #343): a block value given whole has its own (BlockVar.Props, CalculatedBlockVar.Props); an
         // amount, the props its code passes after it (BlockPropsOf).
         var valueProps = props;

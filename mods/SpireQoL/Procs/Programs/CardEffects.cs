@@ -653,8 +653,8 @@ public static class CardEffects
     /// <summary>
     /// A calculated value's multiplier that is a count the simulator keeps, asked as the action runs (decision #662), with the multiplier's own factor
     /// (its Per: the card's CalculationExtra multiplies it): the card's owner's block (card.Owner.Creature.Block: Body Slam), the target's amount of a
-    /// power (target?.GetPowerAmount&lt;T&gt;() ?? 0: Bully, Time's Up), the cards in its owner's draw or exhaust pile (GetPile(Draw or Exhaust,
-    /// card.Owner).Cards.Count: Mind Blast, Ashen Strike), its owner's Osty's max HP times a number while he lives (card.Owner.IsOstyAlive ?
+    /// power (target?.GetPowerAmount&lt;T&gt;() ?? 0: Bully, Time's Up), the cards in its owner's draw, discard or exhaust pile (GetPile(Draw, Discard
+    /// or Exhaust, card.Owner).Cards.Count, or .Count(): Mind Blast, Stack's block (decision #733), Ashen Strike), its owner's Osty's max HP times a number while he lives (card.Owner.IsOstyAlive ?
     /// card.Owner.Osty.MaxHp * 3 : 0: Sacrifice, decision #663), his HP or max HP while he's there and alive (osty != null &amp;&amp; osty.IsAlive ?
     /// osty.CurrentHp : 0: Unleash, Protector, decision #664); null for any other value. Its count's comparison means nothing: only what it counts.
     /// </summary>
@@ -716,12 +716,20 @@ public static class CardEffects
                 return Counting(hp.Name == "CurrentHp" ? SpireQoL.Sim.SimCounted.OstyHp : SpireQoL.Sim.SimCounted.OstyMaxHp);
             return null;
         }
-        // The cards in one of its owner's piles: their hand's as the card plays (it's in the play pile then, so the hand without it: Precise Cut).
-        if (value is QueryValue { Name: "Count", IsProperty: true, Of: QueryValue { Name: "Cards", Of: QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: var pile }, var player] } } }
+        // The cards in one of its owner's piles: their hand's as the card plays (it's in the play pile then, so the hand without it: Precise Cut). Counted
+        // by the list's Count or by Enumerable.Count() with no filter (Stack's discard pile, decision #733).
+        var counted = value switch
+        {
+            QueryValue { Name: "Count", IsProperty: true, Of: var list } => list,
+            QueryValue { Type: "Enumerable", Name: "Count", Arguments: [var list] } => list,
+            _ => null,
+        };
+        if (Unstored(counted) is QueryValue { Name: "Cards", Of: var cards } && Unstored(cards) is QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: var pile }, var player] }
             && IsCardsOwner(player))
             return HistoryQueryReader.LoadedEnumName("PileType", pile) switch
             {
                 "Draw" => Counting(SpireQoL.Sim.SimCounted.DrawPile),
+                "Discard" => Counting(SpireQoL.Sim.SimCounted.DiscardPile),
                 "Exhaust" => Counting(SpireQoL.Sim.SimCounted.ExhaustPile),
                 "Hand" => Counting(SpireQoL.Sim.SimCounted.HandCards),
                 _ => null,
