@@ -34,6 +34,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - An enchantment a game update changes so the simulator can't run its code makes its card's predictions `?`, where its effect was left out without a word.
 - Co-op: a teammate's draws (Huddle Up, Constellation, potions drunk on them) are bounded by their hand and piles as the play goes, so a replayed Huddle Up no longer draws for them twice into a hand the first play filled, and their draw pile running out shuffles their discard pile in where it does in the game.
 - Co-op: while a teammate has Stampede or Simpleton and cards in hand, Incoming Damage (yours and theirs), the Death Skull and lethal tags show `?` for what their end-of-turn pick could do, where they showed the turn as if it played nothing; with Count teammates' hands on, every card it could pick is followed, as before.
+- Drum of Battle exhausted by another card gives its energy after Dark Embrace's draw for it, as in the game: a Void that draw takes at 0 energy no longer takes one of the Drum's. Several cards exhausted at once each set off their own reactions in turn; where the prediction doesn't know their order (Fiend Fire on your hand) and a Void's energy loss would come out differently, it shows `?`.
 - Playing Simpleton with no Simpleton on you yet: a card drawn before its picks as your turn ends (by its first pick, or by Stampede's play before it) is among the cards those picks can take, as in the game, where a drawn card that isn't an Attack was left out of them.
 
 #### Changed

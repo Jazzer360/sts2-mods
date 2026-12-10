@@ -2805,6 +2805,8 @@ public sealed class ReadModel : SimModel
                 {
                     var lost = amount(in args);
                     if (lost <= 0m || !Who.IsPlayer(args.Owner) || args.State.Player(args.Owner) is not { } player) return One(args.State);
+                    // Stopped at 0 while a take's exhausts give their energy after them all (decision #732): where that energy came among them matters.
+                    if (player.Energy - lost < 0m && args.State.EnergyLossWatch == 1) args.State.EnergyLossWatch = 2;
                     var left = (int)Math.Clamp(player.Energy - lost, 0m, 999999999m);
                     if (left != player.Energy) args.State.MutablePlayer(args.Owner).Energy = left;
                     return One(args.State);

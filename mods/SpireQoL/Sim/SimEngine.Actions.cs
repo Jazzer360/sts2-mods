@@ -377,7 +377,16 @@ public static partial class SimEngine
     /// there now, or a pick's or a roll's most of the ones it can take. They leave (the whole hand: what was followed in it goes with it),
     /// then each sets off its event and the take's per-card actions, one card after another; how many is the play's CardsTaken.
     /// </summary>
-    private static void RunTakeFromHand(BranchSet branches, TakeFromHandAction take) => branches.Each(branch => TakeFromHand(branch, take));
+    private static void RunTakeFromHand(BranchSet branches, TakeFromHandAction take)
+    {
+        if (take.ActingWhenExhausted is not { } acting)
+        {
+            branches.Each(branch => TakeFromHand(branch, take));
+            return;
+        }
+        var rest = take with { ActingWhenExhausted = null };
+        branches.Each(branch => TakeAfterActing(branch, rest, acting));
+    }
 
     private static IEnumerable<SimState> TakeFromHand(SimState state, TakeFromHandAction take)
     {
@@ -429,7 +438,7 @@ public static partial class SimEngine
             var unrolled = take with { PickedFrom = null };
             var unfollowed = take.UnfollowedExhaust ?? (take.Filter == null ? RandomExhaust : null);
             return cardEvent == CardEvent.Exhausted && unfollowed != null
-                ? Then(RunExhaustFromHand(state, unfollowed), branch => TakeFromHand(branch, unrolled))
+                ? TakeAfterActing(state, unrolled, unfollowed)
                 : TakeFromHand(state, unrolled);
         }
         if (take.EventIfNot != null)
@@ -673,8 +682,8 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The cards picked from the hand go (decision #441): an exhaust gives what a card acting when exhausted gives (Drum of Battle's energy: its own
-    /// AfterCardExhausted, as ExhaustFromHandAction does), then each card's event and the take's per-card actions (TakenEvents); a discard's Sly cards then
+    /// The cards picked from the hand go (decision #441): each card's event, then what it gives as it's exhausted where it acts then (Drum of Battle's energy:
+    /// its own AfterCardExhausted, after your powers' and relics': decision #732), and the take's per-card actions (TakenEvents); a discard's Sly cards then
     /// play themselves, one after another (CardCmd.DiscardAndDraw's AutoPlay of each once every card is discarded), as their play from the discard pile is
     /// built (SimDrawCard.FromPile), or unknown where it isn't.
     /// </summary>
@@ -701,11 +710,9 @@ public static partial class SimEngine
     {
         // The cards discarded go to the discard pile (decision #442), each as the card it is; a Sly card is put there by its own play from the pile after.
         if (cardEvent == CardEvent.Discarded) IntoDiscardPile(state, owner, picked.Where(card => !card.Sly).ToList(), count - picked.Count(card => card.Sly));
-        IEnumerable<SimState> states = new[] { state };
-        if (cardEvent == CardEvent.Exhausted)
-            foreach (var card in picked)
-                if (card.Exhausting is { } acting) states = Then(states, branch => ExhaustedEnergy(branch, owner, acting));
-        states = TakenEvents(states, take, cardEvent, count, picked);
+        // Each card's event then, exhausted, its own energy (Drum of Battle's, decision #732): a roll's cards in the order rolled; several you pick, in an
+        // order not held.
+        var states = TakenEvents(new[] { state }, take, cardEvent, count, picked, giveActing: true, inOrder: take.Way == HandTakeWay.Random || count <= 1);
         if (cardEvent == CardEvent.Discarded)
             foreach (var card in picked)
                 if (card.Sly) states = Then(states, branch => SlyPlays(branch, owner, card));
@@ -1037,14 +1044,22 @@ public static partial class SimEngine
     /// Each card taken in turn: its event, then the take's per-card actions. The cards a pick, a roll or a take of the whole hand took (<paramref name="picked"/>:
     /// decisions #444, #445) are each event's card, as their profiles have them (PickedCard), so a listener testing the card exhausted or discarded tests that
     /// one; a take of one type tells that type (TakeFromHandAction.TakenType); any other card, none (a listener testing its type is unknown).
+    /// <paramref name="giveActing"/>: an exhausted card of <paramref name="picked"/> that acts when exhausted gives its energy (Drum of Battle's own
+    /// AfterCardExhausted, after your powers' and relics': decision #732) right after its own event where the cards go <paramref name="inOrder"/> (one card,
+    /// a roll's in the order rolled), else after every card's (WatchEnergyLoss: unknown where an energy loss among them stopped at 0).
     /// </summary>
-    private static IEnumerable<SimState> TakenEvents(IEnumerable<SimState> states, TakeFromHandAction take, CardEvent? cardEvent, int count, IReadOnlyList<SimDrawCard>? picked = null)
+    private static IEnumerable<SimState> TakenEvents(IEnumerable<SimState> states, TakeFromHandAction take, CardEvent? cardEvent, int count, IReadOnlyList<SimDrawCard>? picked = null,
+        bool giveActing = false, bool inOrder = true)
     {
+        var acting = giveActing && cardEvent == CardEvent.Exhausted && picked != null && picked.Any(card => card.Exhausting != null);
         if (count == 0 || cardEvent == null && take.EachCard.Count == 0) return states;
         var ofType = take.TakenType != SimCardType.None ? new SimCard("", take.TakenType) { Picked = true } : null;
+        var afterAll = acting && !inOrder && count > 1;
         var result = new List<SimState>();
         foreach (var state in states)
         {
+            var owner = state.CurrentPlay?.Owner ?? Who.You;
+            var watching = afterAll && WatchEnergyLoss(state);
             var sub = new BranchSet(state, nested: true);
             for (var i = 0; i < count; i++)
             {
@@ -1053,9 +1068,15 @@ public static partial class SimEngine
                     var card = each == CardEvent.Generated ? take.Made : picked != null && i < picked.Count ? PickedCard(picked[i]) : ofType;
                     RunCardEvent(sub, new CardEventAction(each, Count: 1) { Indirect = true, Card = card });
                 }
+                if (acting && !afterAll && i < picked!.Count && picked[i].Exhausting is { } exhausting) sub.Each(branch => ExhaustedEnergy(branch, owner, exhausting));
                 foreach (var action in take.EachCard) Run(sub, action);
             }
-            result.AddRange(sub.States);
+            if (afterAll)
+            {
+                IEnumerable<SimState> after = watching ? WatchedEnergyLoss(sub.States, onlySeveralTaken: false) : sub.States;
+                result.AddRange(ActingGive(after, owner, picked!.Take(count).Select(card => card.Exhausting).OfType<ExhaustingCard>().ToList()));
+            }
+            else result.AddRange(sub.States);
         }
         return result;
     }
@@ -1155,10 +1176,25 @@ public static partial class SimEngine
     private static IEnumerable<SimState> RunExhaustFromHand(SimState state, ExhaustFromHandAction exhaust)
     {
         var owner = state.CurrentPlay?.Owner ?? Who.You;
-        if (state.Player(owner) is not { } player) return new[] { state };
+        var result = new List<SimState>();
+        foreach (var (branch, cards) in ActingTaken(state, exhaust)) result.AddRange(ActingGive(new[] { branch }, owner, cards));
+        return result;
+    }
+
+    /// <summary>
+    /// Which cards that act when exhausted a play exhausting others takes (ExhaustFromHandAction), decided from the hand as it is, each taken one leaving
+    /// what the hand follows of it: a branch each with its cards, their energy not given yet (RunExhaustFromHand gives it at once; a take gives it once its
+    /// cards have gone: TakeAfterActing, decision #732). Every one it can take (All); one at random, a branch per such card by its share of the hand's cards
+    /// and one where another card went (Random); your pick only where every card you could take is one, all alike (Chosen, decision #92).
+    /// </summary>
+    private static List<(SimState Branch, IReadOnlyList<ExhaustingCard> Cards)> ActingTaken(SimState state, ExhaustFromHandAction exhaust)
+    {
+        var owner = state.CurrentPlay?.Owner ?? Who.You;
+        var none = new List<(SimState, IReadOnlyList<ExhaustingCard>)> { (state, Array.Empty<ExhaustingCard>()) };
+        if (state.Player(owner) is not { } player) return none;
         bool Takes(ExhaustingCard card) => (exhaust.Only == SimCardType.None || card.Type == exhaust.Only) && (exhaust.Except == SimCardType.None || card.Type != exhaust.Except);
         var taken = player.ExhaustingInHand.Where(Takes).ToList();
-        if (taken.Count == 0) return new[] { state };
+        if (taken.Count == 0) return none;
         switch (exhaust.Pick)
         {
             case ExhaustPick.Chosen:
@@ -1166,19 +1202,15 @@ public static partial class SimEngine
                 // Your pick is a card (decision #92: never which one): what any pick would do, nothing that depends on which.
                 var inHand = player.HandCount - player.PlayingFromHand;
                 var filtered = exhaust.Only != SimCardType.None || exhaust.Except != SimCardType.None;
-                if (filtered || inHand > taken.Count || taken.Select(card => (card.Energy, card.Type)).Distinct().Count() > 1) return new[] { state };
+                if (filtered || inHand > taken.Count || taken.Select(card => (card.Energy, card.Type)).Distinct().Count() > 1) return none;
                 // Only cards that act when exhausted, all alike: one of them.
                 var mine = state.MutablePlayer(owner);
                 mine.ExhaustingInHand = mine.ExhaustingInHand.Where(other => other.HandCard != taken[0].HandCard).ToList();
-                return ExhaustedEnergy(state, owner, taken[0]);
+                return new() { (state, new[] { taken[0] }) };
             }
             case ExhaustPick.All:
-            {
                 state.MutablePlayer(owner).ExhaustingInHand = player.ExhaustingInHand.Where(card => !Takes(card)).ToList();
-                IEnumerable<SimState> states = new[] { state };
-                foreach (var card in taken) states = Then(states, branch => ExhaustedEnergy(branch, owner, card));
-                return states;
-            }
+                return new() { (state, taken) };
             default:
             {
                 // One of the cards in the hand, each equally likely (CombatCardSelection.NextItem); of a kind (Thrash), the count of
@@ -1186,26 +1218,84 @@ public static partial class SimEngine
                 if (exhaust.Only != SimCardType.None || exhaust.Except != SimCardType.None)
                 {
                     state.Unmodelled ??= "it exhausts a random card of a kind from your hand, and a card that acts when exhausted (Drum of Battle) is one";
-                    return new[] { state };
+                    return none;
                 }
                 var inHand = Math.Max(taken.Count, player.HandCount - player.PlayingFromHand);
-                var result = new List<SimState>();
+                var result = new List<(SimState, IReadOnlyList<ExhaustingCard>)>();
                 foreach (var card in taken)
                 {
                     var branch = state.Clone();
                     branch.Weight = state.Weight / inHand;
                     var mine = branch.MutablePlayer(owner);
                     mine.ExhaustingInHand = mine.ExhaustingInHand.Where(other => other.HandCard != card.HandCard).ToList();
-                    result.AddRange(ExhaustedEnergy(branch, owner, card));
+                    result.Add((branch, new[] { card }));
                 }
                 if (inHand > taken.Count)
                 {
                     state.Weight = state.Weight * (inHand - taken.Count) / inHand;
-                    result.Add(state); // another card went
+                    result.Add((state, Array.Empty<ExhaustingCard>())); // another card went
                 }
                 return result;
             }
         }
+    }
+
+    /// <summary>The energy each of <paramref name="cards"/> gives as it's exhausted (ExhaustedEnergy), one after another, in every branch.</summary>
+    private static IEnumerable<SimState> ActingGive(IEnumerable<SimState> states, int owner, IReadOnlyList<ExhaustingCard> cards)
+    {
+        foreach (var card in cards) states = Then(states, branch => ExhaustedEnergy(branch, owner, card));
+        return states;
+    }
+
+    /// <summary>
+    /// A take whose cards that act when exhausted aren't each followed as the card they are (TakeFromHandAction.ActingWhenExhausted, decision #732): which of
+    /// them it takes is decided from the hand it finds (ActingTaken), the take runs, and their energy comes once its cards have gone, after every card's
+    /// reactions, as CardCmd.Exhaust's AfterCardExhausted runs your powers and relics (Dark Embrace's draw) before a card's own hook. With one card taken
+    /// that's the game's order; with several, where each came among them isn't held, so an energy loss among their reactions that stopped at 0 leaves the
+    /// branch unknown (ExhaustOrderUnknown), and any other order gives what this one does.
+    /// </summary>
+    private static IEnumerable<SimState> TakeAfterActing(SimState state, TakeFromHandAction take, ExhaustFromHandAction acting)
+    {
+        var owner = state.CurrentPlay?.Owner ?? Who.You;
+        var result = new List<SimState>();
+        foreach (var (branch, cards) in ActingTaken(state, acting))
+        {
+            if (cards.Count == 0)
+            {
+                result.AddRange(TakeFromHand(branch, take));
+                continue;
+            }
+            var watching = WatchEnergyLoss(branch);
+            var taken = TakeFromHand(branch, take);
+            result.AddRange(ActingGive(watching ? WatchedEnergyLoss(taken, onlySeveralTaken: true) : taken, owner, cards));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Starts watching <paramref name="state"/> for an energy loss stopped at 0 (SimState.EnergyLossWatch, decision #732), unless a watch is on already (an
+    /// exhaust inside another's reactions: the outer one's watch holds). Whether this one started it.
+    /// </summary>
+    private static bool WatchEnergyLoss(SimState state)
+    {
+        if (state.EnergyLossWatch != 0) return false;
+        state.EnergyLossWatch = 1;
+        return true;
+    }
+
+    /// <summary>
+    /// The branches a watch started (WatchEnergyLoss) ends in: unknown where an energy loss stopped at 0 among cards whose order isn't held (ExhaustOrderUnknown),
+    /// where <paramref name="onlySeveralTaken"/> only once the take took several (SimState.PlayTaken: one card's reactions are its own); the watch off.
+    /// </summary>
+    private static List<SimState> WatchedEnergyLoss(IEnumerable<SimState> states, bool onlySeveralTaken)
+    {
+        var result = states as List<SimState> ?? states.ToList();
+        foreach (var state in result)
+        {
+            if (state.EnergyLossWatch == 2 && (!onlySeveralTaken || state.PlayTaken > 1)) state.Unmodelled ??= ExhaustOrderUnknown;
+            state.EnergyLossWatch = 0;
+        }
+        return result;
     }
 
     /// <summary>A card that acts when exhausted, exhausted from a pile by a play (ExhaustingCard): its energy as many times as its hook's read shape gives (ExhaustedEnergy).</summary>
@@ -1247,18 +1337,26 @@ public static partial class SimEngine
     internal const string ExhaustTimesUnread =
         "a card that gives energy as it's exhausted whose hook's shape isn't read (neither once nor once for each play its own GeneratePlayCount gives: CardEnergy.ExhaustTimesOf)";
 
+    /// <summary>
+    /// Why a card's energy as it's exhausted is unknown where it's one of several cards exhausted whose order isn't held (decision #732): an energy loss
+    /// among their reactions stopped at 0 with its energy given after them all, so where it came among them changes what's left.
+    /// </summary>
+    internal const string ExhaustOrderUnknown =
+        "a card that gives energy as it's exhausted (Drum of Battle) was one of several exhausted in an order the simulator doesn't hold, and an energy loss among their reactions stopped at 0";
+
     internal const string OwnExhaustReplaysUnknown = "a card that acts when exhausted (Drum of Battle) exhausted after its own play, with an enchantment that replays it, which its play may have spent";
 
     /// <summary>
     /// Cleanse: the card you choose from your draw pile is exhausted, your later decision: a branch per way of picking (decisions #440, #441: WaysOfPicking,
-    /// Choose), every card there the simulation follows and a plain one where the pile has one, each card leaving the pile and giving its energy when it acts
-    /// when exhausted (Drum of Battle). With no pile read, only its count is kept. <paramref name="left"/> cards are picked one after
-    /// another; once all are, each one's event and the take's per-card actions, the cards picked each event's card (decision #444).
+    /// Choose), every card there the simulation follows and a plain one where the pile has one, each card leaving the pile. With no pile read, only its count
+    /// is kept. <paramref name="left"/> cards are picked one after another; once all are, each one's event and the take's per-card actions, the cards picked
+    /// each event's card (decision #444), and a card that acts when exhausted gives its energy after its event (Drum of Battle: decision #732).
     /// </summary>
     private static IEnumerable<SimState> ExhaustChosenFromDrawPile(SimState state, int owner, TakeFromHandAction take, CardEvent? cardEvent, int left, int count,
         IReadOnlyList<SimDrawCard> picked)
     {
-        if (left <= 0 || state.Player(owner)?.Draw is not { Count: > 0 } pile) return TakenEvents(new[] { state }, take, cardEvent, count, picked);
+        if (left <= 0 || state.Player(owner)?.Draw is not { Count: > 0 } pile)
+            return TakenEvents(new[] { state }, take, cardEvent, count, picked, giveActing: true, inOrder: count <= 1);
         var groups = pile.Top.Select(card => new SimDrawGroup(card, Count: 1)).Concat(pile.Rest).ToList();
         var ways = WaysOfPicking(groups);
         return Choose(state, ProfileOptions(ways), (branch, option) =>
@@ -1269,8 +1367,7 @@ public static partial class SimEngine
                 ? pile.WithoutOneOf(restIndex)
                 : pile.WithoutTopAt(pile.Top.FindIndex(top => top.Key == card.Key));
             CopyLeftPile(branch, owner, card, SimCopyPile.Exhaust);
-            var gone = card.Exhausting is { } acting ? ExhaustedEnergy(branch, owner, acting) : new List<SimState> { branch };
-            return Then(gone, after => ExhaustChosenFromDrawPile(after, owner, take, cardEvent, left - 1, count, [..picked, card]));
+            return ExhaustChosenFromDrawPile(branch, owner, take, cardEvent, left - 1, count, [..picked, card]);
         });
     }
 

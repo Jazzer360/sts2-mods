@@ -27,6 +27,7 @@ public class ProducedKindsTests
         ["action PotionUseAction"] = "SimPlay.Of: a potion's use, its body read from its OnUse (SimAdapter.Potion, decision #313)",
         ["action LeaveHandAction"] = "SimEngine.Actions: the card played leaving its owner's hand",
         ["action ExhaustedEnergyAction"] = "SimAdapter.Play and SimEngine.Actions: a card that acts when exhausted (Drum of Battle) exhausted by its own play, its energy as its own AfterCardExhausted gives it (decision #534)",
+        ["action ExhaustFromHandAction"] = "SimAdapter.Steps: a play's exhaust of what acts when exhausted (Drum of Battle) among the cards a take exhausts, held by that take (TakeFromHandAction.ActingWhenExhausted, UnfollowedExhaust: decision #732), where the snapshot writes it without its kind",
         ["action MoveAttackAction"] = "SimAdapter.Moves: an enemy's move's attack, read from its intent",
         ["action MoveBlockAction"] = "SimAdapter.Moves: an enemy's move's block",
         ["action MovePowerAction"] = "SimAdapter.Moves: an enemy's move's power",

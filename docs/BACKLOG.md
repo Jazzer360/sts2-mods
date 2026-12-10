@@ -15,7 +15,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 
 ### 2. Small silent wrongs in single-player — part done (round 190, decisions #727, #728)
 - **Done:** the Ki Chant item's last clause (each kind a play makes into a full hand followed into your discard pile, a card of unknown kind there as one: decision #727); "Replay: Reboot's later plays put the hand the board had into your draw pile" (decision #728); "Monologue replayed while a copy is already there" struck as stale (decisions #196, #434; a replay test pins it).
-- **Left (round 2b):** "Drum of Battle with several cards exhausted" (one exhaust action per card, its reactions in turn; round 190 found the order wrong for one card too: its TRACKER note has the fix); "Mid-play card costs" part (h) (not silent today: a `?`; its TRACKER note says what to hold first).
+- **Round 2b (round 192):** done: "Drum of Battle with several cards exhausted" (decision #732; its energy after its exhaust's other listeners, one card or several), and part (h)'s note on Simpleton given from your hand (a drawn card now one its picks could take). Left: part (h) itself.
+- **Left (round 2b), as round 190 wrote it:** "Drum of Battle with several cards exhausted" (one exhaust action per card, its reactions in turn; round 190 found the order wrong for one card too: its TRACKER note has the fix); "Mid-play card costs" part (h) (not silent today: a `?`; its TRACKER note says what to hold first).
 - **On screen:** right numbers in rare plays (Mummified Hand's free card, Drum of Battle's energy at 0 energy with Dark Embrace).
 - **Risk:** low to medium: each is local, with the golden fights to hold single-player.
 

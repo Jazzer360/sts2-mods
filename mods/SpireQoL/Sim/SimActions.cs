@@ -696,6 +696,13 @@ public sealed record TakeFromHandAction(HandTakeWay Way) : SimAction
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public ExhaustFromHandAction? UnfollowedExhaust { get; init; }
     /// <summary>
+    /// What acts when exhausted among the cards it exhausts from your hand, where those aren't each followed as the card they are (the play's
+    /// ExhaustFromHandAction: Drum of Battle; decision #732): which cards is decided from the hand the take finds, and their energy given once the take's
+    /// cards have gone, as CardCmd.Exhaust's AfterCardExhausted runs your powers and relics (Dark Embrace's draw) before a card's own hook. Null: none.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public ExhaustFromHandAction? ActingWhenExhausted { get; init; }
+    /// <summary>
     /// You choose how many it takes (a selector whose least and most differ: Ashwater's 0 to any, Purity's up to 3, Gambler's Brew's discard): how many is
     /// your later decision (decision #406), so with a card it could take, what follows from it is unknown.
     /// </summary>

@@ -2265,6 +2265,12 @@ public sealed class SimState
     /// </summary>
     internal bool DrawnCardLeftHand;
     /// <summary>
+    /// While a take's cards are exhausted in an order the simulator doesn't hold, with energy to give for one that acts when exhausted after them all
+    /// (decision #732: SimEngine.WatchingEnergyLoss): 1 watching, 2 an energy loss (PlayerCmd.LoseEnergy) stopped at 0 meanwhile, so where that energy came
+    /// among them would change what's left. 0 otherwise.
+    /// </summary>
+    internal int EnergyLossWatch;
+    /// <summary>
     /// The enemies the orb being evoked acted on (OrbModel.Evoke's targets: its hit's, each roll's own), until AfterOrbEvoked is told them
     /// (SimEngine.Evoke): branches that hit different ones stay apart until then. Null: no evoke in progress.
     /// </summary>
@@ -2791,6 +2797,7 @@ public sealed class SimState
         // Mid-draw (between AfterCardDrawn listeners), branches that drew different cards stay apart.
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
         if (DrawnCardLeftHand) key.Add(-7_000_001);
+        if (EnergyLossWatch != 0) key.Add(-7_100_000 - EnergyLossWatch);
         if (DrawnCardId != 0) key.Add(DrawnCardId);
         // Mid-evoke (before AfterOrbEvoked), branches whose evoke hit different enemies stay apart.
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
@@ -2858,6 +2865,7 @@ public sealed class SimState
     {
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
         if (DrawnCardLeftHand) key.Add(-7_000_001);
+        if (EnergyLossWatch != 0) key.Add(-7_100_000 - EnergyLossWatch);
         if (DrawnCardId != 0) key.Add(DrawnCardId);
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
         AttackResult.Hash(AttackResults, ref key);

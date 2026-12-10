@@ -59,7 +59,7 @@ public static partial class SimAdapter
         ["CardPileCmd.AddGeneratedCardsToCombat"] = "the same, as many as its list holds: a Create's count, a card factory's count, the rounds of the loop that filled it",
         ["CardPileCmd.AddToCombatAndPreview"] = "the same, its count argument of the card it names, for the target's player",
         ["ForgeCmd.Forge"] = "the Sovereign Blade it makes when you have none (the first play's)",
-        ["CardCmd.Exhaust"] = "TakeFromHandAction(Exhausted), after ExhaustFromHandAction",
+        ["CardCmd.Exhaust"] = "TakeFromHandAction(Exhausted), the play's ExhaustFromHandAction its ActingWhenExhausted",
         ["CardCmd.Discard"] = "TakeFromHandAction(Discarded), or the cards it looked at on your draw pile",
         ["CardCmd.Upgrade"] = "UpgradeCardsAction of your cards in the piles it goes over, or of a pick from your hand (decision #615: Picked); an upgrade of a card the play makes, of another pick, or in an auto-play's callback: no action (UpgradeTargetOf)",
         ["CardCmd.ApplyKeyword"] = "EtherealInHandAction for a picked card made Ethereal; RetainInHandAction for a picked card given Retain, or with Drawn for the cards the play drew (decision #709); Sly, Exhaust or Innate: no action (KeywordGivenOf)",
@@ -2392,12 +2392,17 @@ public static partial class SimAdapter
                 }
             }
         }
-        // What acts when exhausted among the cards the play's exhausts take from your hand (Drum of Battle), before the first.
-        // A pick whose ways are followed (decision #441: TakeFromHandAction.PickedFrom) gives a Drum's energy in its own way of picking instead, and a roll
-        // whose cards are read in its own branch (decision #445).
+        // What acts when exhausted among the cards the play's exhausts take from your hand (Drum of Battle): decided by the first take from the hand it finds,
+        // its energy given once that take's cards have gone (decision #732: TakeFromHandAction.ActingWhenExhausted). A pick whose ways are followed (decision
+        // #441: TakeFromHandAction.PickedFrom) gives a Drum's energy in its own way of picking instead, and a roll whose cards are read in its own branch
+        // (decision #445), each after its card's event.
         if (exhausts.Select(exhaust => result.GetValueOrDefault(exhaust.Command)).FirstOrDefault(actions => actions is { Count: > 0 }) is { } firstActions && ExhaustPickOf(model) is { } exhaustPick
             && !(exhaustPick.Pick is ExhaustPick.Chosen or ExhaustPick.Random && firstActions.Any(action => action is TakeFromHandAction { PickedFrom: not null })))
-            firstActions.Insert(0, exhaustPick);
+        {
+            var at = firstActions.FindIndex(action => action is TakeFromHandAction);
+            if (at >= 0) firstActions[at] = (TakeFromHandAction)firstActions[at] with { ActingWhenExhausted = exhaustPick };
+            else firstActions.Insert(0, exhaustPick);
+        }
         return result;
     }
 
