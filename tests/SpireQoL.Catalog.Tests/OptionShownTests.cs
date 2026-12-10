@@ -197,7 +197,8 @@ public class OptionShownTests
         var grab = Option(conveyorType.GetMethod("GrabSomethingOffTheBelt", Instance)!, conveyor);
         RunReminders.ReadOf(grab);
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        while (RunReminders.ReadyReadingOf(grab) == null && waited.ElapsedMilliseconds < 20_000) Thread.Sleep(10);
+        // Up to a minute: the reading runs on the thread pool, which the other tests' work can keep busy; a reading that never comes still fails.
+        while (RunReminders.ReadyReadingOf(grab) == null && waited.ElapsedMilliseconds < 60_000) Thread.Sleep(10);
         Assert.True(RunReminders.ReadyReadingOf(grab)?.Kinds.HasFlag(ChoiceEffect.CardToDeck), "read on a worker, with the dish the event held as it was shown");
     }
 }

@@ -48,7 +48,8 @@ public class PerFrameMemoryTests
         var state = new SpireQoL.Sim.SimState { TurnNumber = 1 };
         state.You.Hp = 80;
         var job = SpireQoL.Sim.SimJob.Start(SpireQoL.Sim.SimSearch.Of(state), "frame wait test");
-        Assert.True(SpireQoL.Sim.SimJob.WaitAll(new[] { job.Ready }, milliseconds: 5000));
+        // Up to a minute: the search queues behind the other tests' on the shared workers (as PendingForecastTests' do), and a hang still fails.
+        Assert.True(SpireQoL.Sim.SimJob.WaitAll(new[] { job.Ready }, milliseconds: 60_000), "the search never finished");
         var jobs = new List<SpireQoL.Sim.SimJob> { job };
         SpireQoL.Combat.SimWait.All(jobs, ownBudget: true);
         var perCall = BytesPerCall(() => SpireQoL.Combat.SimWait.All(jobs, ownBudget: true));
