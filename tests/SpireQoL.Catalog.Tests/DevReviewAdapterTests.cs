@@ -105,6 +105,24 @@ public class DevReviewAdapterTests
     }
 
     [Fact]
+    public void ASkillYouDrawIsOneSimpletonFromTheCardInYourHandCouldPick()
+    {
+        // SimpletonPower's AfterAutoPostPlayPhaseEntered picks among every playable card in your hand, a Skill drawn after the Simpleton card's play too
+        // (Simpleton+'s first pick playing a card that draws, Stampede's earlier play of one). With no Simpleton on you yet, a Skill of your draw pile is
+        // still one its picks could take once drawn: its profile carries its play, as your hand's cards are read for it.
+        var fight = new GameFight();
+        fight.Add<Simpleton>();
+        fight.Add<DefendDefect>(PileType.Draw);
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        var state = SimAdapter.Build(fight.Me, fight.Combat, out _);
+        Assert.Equal(0, state.You.Simpleton);
+        var defend = Assert.Single(state.You.Draw!.Rest).Card;
+        Assert.True(defend.Pickable);
+        Assert.NotNull(defend.Auto);
+    }
+
+    [Fact]
     public void AshwaterLeavesHowManyItExhaustsToYou()
     {
         // The owner's Ironclad run: Ashwater exhausts the cards you pick from your hand, 0 to any (CardSelectorPrefs(prompt, 0, 999999999)). How many

@@ -258,6 +258,25 @@ public class SimAutoPlayTests
     }
 
     [Fact]
+    public void SimpletonAPlayGivesPicksASkillItsFirstPickDrew()
+    {
+        // Round 192: Simpleton+ played with no Simpleton on you (SimpletonPower 2). Its first pick plays the 0-cost card that draws, which draws a 0-cost
+        // Skill of your draw pile; its second pick takes that Skill, the cheapest in your hand (5 block, 4 hit: none taken). The adapter reads a drawn
+        // card as one these picks could take where a card in your hand gives Simpleton (catalog DevReviewAdapterTests), as where it's on you already.
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 4) } };
+        state.You.HandCount = 2;
+        var drawer = new SimHandCard { Id = 15, Name = "Drawer", Cost = 0, Plays = { new SimPlay { Name = "Drawer", HandCard = 15, HandDelta = -1, Draws = 1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) } } } };
+        state.You.AutoHand = new() { drawer, Defend(id: 12, block: 3, cost: 1) };
+        state.You.Draw = new SimDrawPile { Rest = new() { new SimDrawGroup(new SimDrawCard("cheap defend") { Pickable = true, Auto = Defend(id: 0, block: 5, cost: 0) }, Count: 2) } };
+        var simpleton = ScriptBuilder.Play(ScriptBuilder.Card("Simpleton", SimCardType.Power), target: Who.None, plays: 1,
+            new ApplyPowerAction(PowerId.Simpleton, Amount: 2) { To = ApplyPowerAction.Where.You });
+        var branch = Assert.Single(SimEngine.Run(state, simpleton).Branches);
+        Assert.False(branch.AutoPlaysUnknown);
+        Assert.Equal(2, branch.AutoPlayed);
+        Assert.Equal(0, branch.Taken);
+    }
+
+    [Fact]
     public void AnAutoPlayDueFromAHandNotReadIsUnknown()
     {
         // Simpleton on you with no hand read for it (a card made during the turn gave it): unknown, never no auto-play.

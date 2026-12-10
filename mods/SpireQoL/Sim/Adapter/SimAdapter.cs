@@ -789,6 +789,9 @@ public static partial class SimAdapter
             var tagsAsked = DrawnTagsAsked(drawListeners);
             var drawnAutoPlays = DrawnAutoPlays(drawListeners);
             var picks = player.AutoHand != null;
+            // Simpleton on you, or given by a card in your hand (the Simpleton card, as the hand's read counts it: FillAutoPlays): its picks as this turn
+            // ends take any playable card in your hand, one drawn after that card's play too (Simpleton+'s first pick playing a card that draws).
+            var simpleton = picks && (player.Simpleton > 0 || GivenFromHand(me).Simpleton);
             // A card in your hand that acts on the cards it draws (decision #118): what it reads goes into the profile.
             var readers = PileType.Hand.GetPile(me).Cards.Select(card => DrawnCardReaderOf(card.GetType())).OfType<DrawnCardReader>().ToList();
             // A card in your hand that exhausts or discards others (decision #444), where a listener tests the type of the card it's told: a pick's ways
@@ -843,7 +846,7 @@ public static partial class SimAdapter
                 // no further once drawn (its play isn't built: the hand's later auto-plays are unknown).
                 var autoPlayedBy = AutoPlayedBy(card, sources);
                 var unplayable = keywords.Contains(CardKeyword.Unplayable);
-                var pickable = picks && (!unplayable && (player.Simpleton > 0 || card.Type == CardType.Attack || handSources.Count > 0)
+                var pickable = picks && (!unplayable && (simpleton || card.Type == CardType.Attack || handSources.Count > 0)
                                          || unplayable && handSources.Any(source => autoPlayedBy?.Contains(source.Key) == true || autoPlayedBy?.Contains(source.Key + "?") == true));
                 // A Sly card plays itself as it's discarded from your hand (CardCmd.DiscardAndDraw): where a card in your hand discards from it, or discards
                 // what it draws (Scrape: decision #700), it's Sly in its profile (even where costs aren't read) and its play from the discard pile is built, so
@@ -879,7 +882,7 @@ public static partial class SimAdapter
                 // Its enchantment's class where it listens from its card's place (decision #725), as its hooks ask whether the card drawn is its own; one that only
                 // rolls its card's cost as it's drawn (Slither's) only where its cost is read once drawn: Simpleton's pick reads its play's (Auto), Scrape its LocalCost.
                 var enchantmentListens = SimReaders.EnchantmentListenerOf(card)?.Name is { } listening
-                                         && (SimModels.Enchantment(listening) is not { OnlyRollsItsDrawnCost: true } || pickable && player.Simpleton > 0 || localCost != null)
+                                         && (SimModels.Enchantment(listening) is not { OnlyRollsItsDrawnCost: true } || pickable && simpleton || localCost != null)
                     ? listening : null;
                 // It acts when it's exhausted (Drum of Battle): its type goes with it, for an exhaust of a kind.
                 var exhaustEnergy = CardEnergy.WhenExhausted(card);

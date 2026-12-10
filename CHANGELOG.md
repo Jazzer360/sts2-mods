@@ -34,6 +34,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - An enchantment a game update changes so the simulator can't run its code makes its card's predictions `?`, where its effect was left out without a word.
 - Co-op: a teammate's draws (Huddle Up, Constellation, potions drunk on them) are bounded by their hand and piles as the play goes, so a replayed Huddle Up no longer draws for them twice into a hand the first play filled, and their draw pile running out shuffles their discard pile in where it does in the game.
 - Co-op: while a teammate has Stampede or Simpleton and cards in hand, Incoming Damage (yours and theirs), the Death Skull and lethal tags show `?` for what their end-of-turn pick could do, where they showed the turn as if it played nothing; with Count teammates' hands on, every card it could pick is followed, as before.
+- Playing Simpleton with no Simpleton on you yet: a card drawn before its picks as your turn ends (by its first pick, or by Stampede's play before it) is among the cards those picks can take, as in the game, where a drawn card that isn't an Attack was left out of them.
 
 #### Changed
 - Slither is read from the game's code: its random cost, 0 to 3, on its card as you draw it, rolled where the game rolls it (after Snecko Eye's Confused). The predictions show the same chances as before.
