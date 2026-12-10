@@ -39,10 +39,9 @@ public class SimDrawTests
     {
         var state = You();
         state.You.Draw = Pile((Plain, 10));
-        var outcome = SimEngine.Run(state, Draws(cards: 2));
-        Assert.Single(outcome.Branches);
-        Assert.Equal(6, outcome.Branches[0].You.HandCount); // 5 - the card + 2 drawn
-        Assert.Equal(8, outcome.Branches[0].You.Draw!.RestCount);
+        var branch = Assert.Single(ThePlay.Leaves(state, Draws(cards: 2)));
+        Assert.Equal(6, branch.You.HandCount); // 5 - the card + 2 drawn
+        Assert.Equal(8, branch.You.Draw!.RestCount);
     }
 
     [Fact]
@@ -92,8 +91,7 @@ public class SimDrawTests
     {
         var state = You();
         state.You.Draw = new SimDrawPile { Discard = { new SimDrawGroup(Burn, Count: 2) } };
-        var outcome = SimEngine.Run(state, Draws(cards: 1));
-        var branch = Assert.Single(outcome.Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, Draws(cards: 1)));
         Assert.Single(branch.You.TurnEndCards);
         Assert.Equal(1, branch.You.Draw!.RestCount);
         Assert.Equal(1, branch.You.Draw.DiscardCount); // the card played, once played (after its draw)
@@ -181,8 +179,7 @@ public class SimDrawTests
     public void WithoutAPileDrawsAreOnlyCounted()
     {
         var state = You();
-        var outcome = SimEngine.Run(state, Draws(cards: 2));
-        var branch = Assert.Single(outcome.Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, Draws(cards: 2)));
         Assert.Equal(6, branch.You.HandCount); // the hand delta, as before
         Assert.Equal(0, branch.You.Drawn);
     }
@@ -296,7 +293,7 @@ public class SimDrawTests
         var state = You(hand: 9);
         state.You.Draw = Pile((Plain, 5));
         var make = new SimPlay { Name = "BladeDance", HandCard = 7, HandDelta = -1 + 3 };
-        var branch = Assert.Single(SimEngine.Run(state, make).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, make));
         Assert.Equal(10, branch.You.HandCount);
     }
 
@@ -317,7 +314,8 @@ public class SimDrawTests
         var outcome = SimEngine.Run(state, play);
         var burnt = outcome.Chance(branch => branch.You.Taken > 0);
         Assert.Equal(0.5, burnt.Low, precision: 9);
-        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.Draw!.DiscardCount));
-        Assert.All(outcome.Branches, branch => Assert.Equal(3, branch.You.Draw!.Count));
+        // The piles as Reboot leaves them (the turn's end then flushes your hand into the discard pile).
+        Assert.All(ThePlay.Leaves(state, play), branch => Assert.Equal(0, branch.You.Draw!.DiscardCount));
+        Assert.All(ThePlay.Leaves(state, play), branch => Assert.Equal(3, branch.You.Draw!.Count));
     }
 }

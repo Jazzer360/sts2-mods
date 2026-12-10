@@ -36,7 +36,7 @@ public class SimPerPlayTests
     {
         // Fiend Fire with 3 other cards, played twice: the first play exhausts the 3 and hits 3 times; the second finds an empty hand and
         // exhausts nothing, hits nothing (the shared-out count fired an exhaust and a hit and a half on each).
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 4), FiendFire(plays: 2)).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 4), FiendFire(plays: 2)));
         Assert.Equal(200 - 3 * 7, branch.Enemies[0].Hp);
         Assert.Equal(0, branch.You.HandCount);
         Assert.Equal(0, branch.PlayEvents[CardEvent.Exhausted]); // the last play's own events
@@ -49,7 +49,7 @@ public class SimPerPlayTests
         // 3 more.
         var state = Hand(cards: 4, pile: 10);
         state.You.Powers = PowerSet.Empty.With(PowerId.DarkEmbrace, amount: 1);
-        var branch = Assert.Single(SimEngine.Run(state, FiendFire(plays: 2)).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, FiendFire(plays: 2)));
         Assert.Equal(200 - 6 * 7, branch.Enemies[0].Hp);
         Assert.Equal(6, branch.You.Drawn);
         Assert.Equal(3, branch.You.HandCount);
@@ -68,7 +68,7 @@ public class SimPerPlayTests
         };
         var state = Hand(cards: 1, pile: 10);
         state.You.Relics = RelicSet.Empty.With(RelicId.ToughBandages, amount: 3);
-        var branch = Assert.Single(SimEngine.Run(state, play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, play));
         Assert.Equal(1, branch.PlayEvents[CardEvent.Discarded]);
         Assert.Equal(6 - 2, branch.You.HandCount);
         Assert.Equal(2, branch.Fired["ToughBandages"]);
@@ -79,7 +79,7 @@ public class SimPerPlayTests
     {
         // Survivor alone in your hand, played twice: no card to discard on either play.
         var play = new SimPlay { Name = "Survivor", HandCard = 7, HandDelta = -1, Plays = 2, Body = { new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Discarded } } };
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 1), play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 1), play));
         Assert.Equal(0, branch.PlayEvents[CardEvent.Discarded]);
         Assert.Equal(0, branch.You.HandCount);
     }
@@ -90,7 +90,7 @@ public class SimPerPlayTests
         // The Hermit with a Curse and a Strike: one card leaves; exhausted or discarded is your pick (decision #188), so neither is set
         // off. With only the Curse: exhausted.
         TakeFromHandAction Hermit(int curses) => new(HandTakeWay.Pick) { Event = CardEvent.Exhausted, EventIfNot = CardEvent.Discarded, Filter = "TheHermit#0", Matching = curses };
-        var mixed = Assert.Single(SimEngine.Run(Hand(cards: 3), new SimPlay { Name = "TheHermit", HandCard = 7, HandDelta = -1, Body = { Hermit(curses: 1) } }).Branches);
+        var mixed = Assert.Single(ThePlay.Leaves(Hand(cards: 3), new SimPlay { Name = "TheHermit", HandCard = 7, HandDelta = -1, Body = { Hermit(curses: 1) } }));
         Assert.Equal(1, mixed.You.HandCount);
         Assert.Equal(0, mixed.PlayEvents[CardEvent.Exhausted] + mixed.PlayEvents[CardEvent.Discarded]);
         var curse = Assert.Single(SimEngine.Run(Hand(cards: 2), new SimPlay { Name = "TheHermit", HandCard = 7, HandDelta = -1, Body = { Hermit(curses: 1) } }).Branches);
@@ -118,7 +118,7 @@ public class SimPerPlayTests
                 },
             },
         };
-        var branch = Assert.Single(SimEngine.Run(state, play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, play));
         Assert.Equal(4 * 5, branch.You.Block);
         Assert.Equal(1 + 2, branch.You.HandCount); // the Attack it left, and the 2 the second play's exhausts drew
     }
@@ -136,7 +136,7 @@ public class SimPerPlayTests
                 new CardEventAction(CardEvent.Generated, Count: 0) { CountFrom = SimCount.CardsTaken, JoinsHand = true, Indirect = true },
             },
         };
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 4), play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 4), play));
         Assert.Equal(3, branch.PlayEvents[CardEvent.Discarded]);
         Assert.Equal(3, branch.PlayEvents[CardEvent.Generated]);
         Assert.Equal(3, branch.You.HandCount);
@@ -151,7 +151,7 @@ public class SimPerPlayTests
             Name = "TheMoon", HandCard = 7, HandDelta = -1, Plays = 2,
             Body = { new CardEventAction(CardEvent.Generated, Count: int.MaxValue) { CountFrom = SimCount.HandRoom, JoinsHand = true, Indirect = true } },
         };
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 4), play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 4), play));
         Assert.Equal(0, branch.PlayEvents[CardEvent.Generated]);
         Assert.Equal(SimEngine.MaxHand, branch.You.HandCount); // the card itself left: 3 others and 7 Shivs
     }
@@ -163,7 +163,7 @@ public class SimPerPlayTests
     {
         // CardPileCmd.Draw stops at a full hand: 9 others and the card played (it has left), 3 to draw: 1 drawn.
         var play = new SimPlay { Name = "Draw3", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 3) { Indirect = true, JoinsHand = true } } };
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 10, pile: 5), play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 10, pile: 5), play));
         Assert.Equal(1, branch.You.Drawn);
         Assert.Equal(SimEngine.MaxHand, branch.You.HandCount);
     }
@@ -173,7 +173,7 @@ public class SimPerPlayTests
     {
         // CardPileCmd.Add into a hand of 10: the card goes to the discard pile instead (isFullHandAdd); it's still made.
         var play = new SimPlay { Name = "MakeOne", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Generated, Count: 2) { Indirect = true, JoinsHand = true } } };
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 10), play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 10), play));
         Assert.Equal(2, branch.PlayEvents[CardEvent.Generated]);
         Assert.Equal(SimEngine.MaxHand - 1 + 1, branch.You.HandCount); // 9 others, then one fits once the card itself left
     }
@@ -187,7 +187,7 @@ public class SimPerPlayTests
             Name = "Take", HandCard = 0, HandDelta = 0,
             Body = { new TakeToHandAction(Count: 1, new Dictionary<string, int> { ["plain"] = 1 }) { JoinsHand = true } },
         };
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 10, pile: 1), play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 10, pile: 1), play));
         Assert.Equal(SimEngine.MaxHand, branch.You.HandCount);
         Assert.Equal(1, branch.You.Draw!.DiscardCount);
         Assert.Equal(0, branch.You.Draw.Count);
@@ -202,7 +202,7 @@ public class SimPerPlayTests
             Name = "ExhaustThenMake", HandCard = 7, HandDelta = -1,
             Body = { new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Exhausted }, new CardEventAction(CardEvent.Generated, Count: 2) { Indirect = true, JoinsHand = true } },
         };
-        var branch = Assert.Single(SimEngine.Run(Hand(cards: 10), play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(Hand(cards: 10), play));
         Assert.Equal(SimEngine.MaxHand, branch.You.HandCount);
     }
 

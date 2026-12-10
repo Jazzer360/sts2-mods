@@ -38,8 +38,8 @@ public class SimHandOntoDrawTopTests
     {
         // An empty draw pile, three cards in the discard pile, two in your hand besides the card played: the card put back is drawn, nothing shuffles
         // (the discard pile keeps its three, and the card played joins them).
-        var outcome = SimEngine.Run(You(hand: 3, drawPile: 0, discardPile: 3), PutBackThenDraw(drawsAfter: 1, hand: new[] { new SimDrawGroup(Plain, Count: 2) }));
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(You(hand: 3, drawPile: 0, discardPile: 3), PutBackThenDraw(drawsAfter: 1, hand: new[] { new SimDrawGroup(Plain, Count: 2) }));
+        var branch = Assert.Single(played);
         Assert.Null(branch.Unmodelled);
         Assert.Equal(0, branch.You.Draw!.Count);
         Assert.Equal(3 + 1, branch.You.Draw.DiscardCount);
@@ -70,7 +70,7 @@ public class SimHandOntoDrawTopTests
             Name = "ThinkingAhead", HandCard = 7, HandDelta = -1, Plays = 2,
             Body = { new CardEventAction(CardEvent.Drawn, Count: 2), new TakeFromHandAction(HandTakeWay.Pick) { OntoDrawTop = new[] { new SimDrawGroup(Plain, Count: 1) } } },
         };
-        var branch = Assert.Single(SimEngine.Run(You(hand: 2, drawPile: 2, discardPile: 0), thinkingAhead).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(You(hand: 2, drawPile: 2, discardPile: 0), thinkingAhead));
         Assert.Equal(3, branch.You.Drawn);
         Assert.Equal(1, branch.You.Draw!.Count);
         Assert.Equal(2, branch.You.HandCount);
@@ -102,7 +102,7 @@ public class SimHandOntoDrawTopTests
     {
         var state = You(hand: 3, drawPile: 0, discardPile: 0);
         state.You.Draw = null;
-        var branch = Assert.Single(SimEngine.Run(state, PutBackThenDraw(drawsAfter: 0, hand: new[] { new SimDrawGroup(Plain, Count: 2) })).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, PutBackThenDraw(drawsAfter: 0, hand: new[] { new SimDrawGroup(Plain, Count: 2) })));
         Assert.Equal(1, branch.You.HandCount);
     }
 }

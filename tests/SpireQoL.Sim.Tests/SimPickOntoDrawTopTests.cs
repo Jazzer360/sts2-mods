@@ -33,19 +33,19 @@ public class SimPickOntoDrawTopTests
     {
         // A plain card or the Burn picked (decision #440: each way of picking), and drawn: no shuffle, and the rest stay in the discard pile with Wah Ki once
         // played (the Burn among them when a plain card was picked).
-        var outcome = SimEngine.Run(You((Plain, 3), (Burn, 1)), WahKi(drawsAfter: 1));
-        Assert.Equal(2, outcome.Branches.Count);
-        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
-        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.Draw!.Count));
-        Assert.All(outcome.Branches, branch => Assert.Equal(3 + 1, branch.You.Draw!.DiscardCount));
-        Assert.Equal(new[] { 0, 1 }, outcome.Branches.Select(branch => branch.You.Draw!.Discard.Where(group => group.Card.Key == "burn").Sum(group => group.Count)).Order());
+        var played = ThePlay.Leaves(You((Plain, 3), (Burn, 1)), WahKi(drawsAfter: 1));
+        Assert.Equal(2, played.Count);
+        Assert.All(played, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(played, branch => Assert.Equal(0, branch.You.Draw!.Count));
+        Assert.All(played, branch => Assert.Equal(3 + 1, branch.You.Draw!.DiscardCount));
+        Assert.Equal(new[] { 0, 1 }, played.Select(branch => branch.You.Draw!.Discard.Where(group => group.Card.Key == "burn").Sum(group => group.Count)).Order());
     }
 
     [Fact]
     public void WithoutADrawThePickedCardStaysOnTop()
     {
-        var outcome = SimEngine.Run(You((Plain, 2)), WahKi(drawsAfter: 0));
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(You((Plain, 2)), WahKi(drawsAfter: 0));
+        var branch = Assert.Single(played);
         Assert.Equal(1, branch.You.Draw!.Count);
         Assert.Equal("plain", Assert.Single(branch.You.Draw.Top).Key);
     }
@@ -53,8 +53,7 @@ public class SimPickOntoDrawTopTests
     [Fact]
     public void ADrawOfASecondCardShufflesTheRestIn()
     {
-        var outcome = SimEngine.Run(You((Plain, 3)), WahKi(drawsAfter: 2));
-        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.Draw!.DiscardCount - 1));
+        Assert.All(ThePlay.Leaves(You((Plain, 3)), WahKi(drawsAfter: 2)), branch => Assert.Equal(0, branch.You.Draw!.DiscardCount - 1));
     }
 
     [Fact]
@@ -74,7 +73,7 @@ public class SimPickOntoDrawTopTests
         Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
         Assert.All(outcome.Branches, branch => Assert.Single(branch.Choices));
         // Not drawn, its count is right in each and nothing is unknown.
-        var kept = SimEngine.Run(You((Burn, 1), (ethereal, 2)), WahKi(drawsAfter: 0)).Branches;
+        var kept = ThePlay.Leaves(You((Burn, 1), (ethereal, 2)), WahKi(drawsAfter: 0));
         Assert.Equal(2, kept.Count);
         Assert.Equal(new[] { "burn", "ethereal" }, kept.Select(branch => Assert.Single(branch.You.Draw!.Top).Key).Order());
         Assert.All(kept, branch => Assert.Null(branch.Unmodelled));

@@ -56,9 +56,10 @@ public class WholeHandSlyTests
     {
         // A plain card and a Sly card in your hand, 3 cards in your draw pile: both discarded, 2 drawn, then the Sly card hits the enemy for 4. Your discard
         // pile holds the plain card, the Sly card after its play and the Gamble.
-        var outcome = SimEngine.Run(Board(handCount: 1 + 2, drawPile: 3), Gamble(new SimDrawGroup(Plain, Count: 1), new SimDrawGroup(Sly(enemyIds: [1]), Count: 1)));
-        Assert.Empty(outcome.UnmodelledReasons);
-        var after = Assert.Single(outcome.Branches);
+        var board = Board(handCount: 1 + 2, drawPile: 3);
+        var play = Gamble(new SimDrawGroup(Plain, Count: 1), new SimDrawGroup(Sly(enemyIds: [1]), Count: 1));
+        Assert.Empty(SimEngine.Run(board, play).UnmodelledReasons);
+        var after = Assert.Single(ThePlay.Leaves(board, play));
         Assert.Equal(46, after.Enemy(id: 1)!.Hp);
         Assert.Equal(2, after.You.HandCount);
         Assert.Equal(1, after.You.Draw!.Count);

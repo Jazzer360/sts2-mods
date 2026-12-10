@@ -24,7 +24,7 @@ public class SimLeaveHandTests
     {
         // Survivor in a hand of 5: it goes, and so does the card it discards: 3 left.
         var play = new SimPlay { Name = "Survivor", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Discarded, Count: 1), new LeaveHandAction(Count: 1) } };
-        Assert.Equal(3, Assert.Single(SimEngine.Run(Hand(cards: 5), play).Branches).You.HandCount);
+        Assert.Equal(3, Assert.Single(ThePlay.Leaves(Hand(cards: 5), play)).You.HandCount);
     }
 
     [Fact]

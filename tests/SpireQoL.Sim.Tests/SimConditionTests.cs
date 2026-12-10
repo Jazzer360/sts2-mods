@@ -66,16 +66,16 @@ public class SimConditionTests
         var onKill = Card("OnKill", plays: 1, Hit(damage: 24), new WhenAction(Killed, new SimAction[] { Draw(cards: 2) }));
         var killed = WithBystander(Board(enemyHp: 20));
         killed.You.Draw = pile;
-        Assert.Equal(2, Assert.Single(SimEngine.Run(killed, onKill).Branches).You.HandCount);
+        Assert.Equal(2, Assert.Single(ThePlay.Leaves(killed, onKill)).You.HandCount);
 
         var alone = new CountCondition(SimCounted.HandCards, SimCompare.Equal, Than: 0);
         var onEmptyHand = Card("OnEmptyHand", plays: 1, new WhenAction(alone, new SimAction[] { Draw(cards: 2) }));
         var empty = Board(hand: 1);
         empty.You.Draw = pile;
-        Assert.Equal(2, Assert.Single(SimEngine.Run(empty, onEmptyHand).Branches).You.HandCount);
+        Assert.Equal(2, Assert.Single(ThePlay.Leaves(empty, onEmptyHand)).You.HandCount);
         var full = Board(hand: 3);
         full.You.Draw = pile;
-        Assert.Equal(2, Assert.Single(SimEngine.Run(full, onEmptyHand).Branches).You.HandCount);
+        Assert.Equal(2, Assert.Single(ThePlay.Leaves(full, onEmptyHand)).You.HandCount);
     }
 
     [Fact]
@@ -121,11 +121,11 @@ public class SimConditionTests
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(attack, 2), new SimDrawGroup(Plain, 2) } };
         var noAttack = new CountCondition(SimCounted.HandMatching, SimCompare.Equal, Than: 0) { Filter = filter, Matching = 0, At = "Impatience:0004" };
         var impatience = Card("Impatience", plays: 2, new WhenAction(noAttack, new SimAction[] { Draw(cards: 2) }));
-        var outcome = SimEngine.Run(state, impatience);
+        var played = ThePlay.Leaves(state, impatience);
         // The first play draws 2; only the branch that drew 2 plain cards (1/6 of the weight) draws 2 more on the second.
-        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
-        Assert.Equal(1.0 / 6, outcome.Branches.Where(branch => branch.You.HandCount == 4).Sum(branch => branch.Weight), precision: 6);
-        Assert.Equal(5.0 / 6, outcome.Branches.Where(branch => branch.You.HandCount == 2).Sum(branch => branch.Weight), precision: 6);
+        Assert.All(played, branch => Assert.Null(branch.Unmodelled));
+        Assert.Equal(1.0 / 6, played.Where(branch => branch.You.HandCount == 4).Sum(branch => branch.Weight), precision: 6);
+        Assert.Equal(5.0 / 6, played.Where(branch => branch.You.HandCount == 2).Sum(branch => branch.Weight), precision: 6);
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class SimConditionTests
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 10) } };
         state.You.Turn = SimKeys.CountPlay(SimKeys.CountPlay(state.You.Turn, PlayStage.Finished, SimCardType.Skill, Array.Empty<SimCardTag>()),
             PlayStage.Finished, SimCardType.Skill, Array.Empty<SimCardTag>());
-        Assert.Equal(1, Assert.Single(SimEngine.Run(state, ftl).Branches).You.HandCount);
+        Assert.Equal(1, Assert.Single(ThePlay.Leaves(state, ftl)).You.HandCount);
     }
 
     [Fact]
@@ -178,10 +178,10 @@ public class SimConditionTests
         var fetch = Card("Fetch", plays: 2, new WhenAction(notPlayed, new SimAction[] { Draw(cards: 1) }));
         var state = Board();
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 10) } };
-        Assert.Equal(1, Assert.Single(SimEngine.Run(state, fetch).Branches).You.HandCount);
+        Assert.Equal(1, Assert.Single(ThePlay.Leaves(state, fetch)).You.HandCount);
         // Played earlier this turn: no draw at all.
         var again = fetch.Body[0] is WhenAction when ? Card("Fetch", plays: 1, when with { Condition = new NotCondition(new CountCondition(SimCounted.CardPlaysFinished, SimCompare.Greater, Than: 0) { Before = 1 }) }) : fetch;
-        Assert.Equal(0, Assert.Single(SimEngine.Run(state, again).Branches).You.HandCount);
+        Assert.Equal(0, Assert.Single(ThePlay.Leaves(state, again)).You.HandCount);
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public class SimConditionTests
             new WhenAction(alone, new SimAction[] { Energy(amount: 2) }));
         var state = Board(hand: 1);
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 10) } };
-        var branch = Assert.Single(SimEngine.Run(state, restlessness).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, restlessness));
         Assert.Null(branch.Unmodelled);
         Assert.Equal(2, branch.You.HandCount);
         Assert.Equal(2, branch.You.Energy);
@@ -209,7 +209,7 @@ public class SimConditionTests
         var scrawl = Card("Scrawl", plays: 2, new CardEventAction(CardEvent.Drawn, Count: int.MaxValue) { CountFrom = SimCount.HandRoom, Indirect = true, JoinsHand = true });
         var state = Board(hand: 3);
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 20) } };
-        var branch = Assert.Single(SimEngine.Run(state, scrawl).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, scrawl));
         Assert.Null(branch.Unmodelled);
         Assert.Equal(10, branch.You.HandCount);
         Assert.Equal(20 - (10 - 2), branch.You.Draw!.Rest.Sum(group => group.Count));

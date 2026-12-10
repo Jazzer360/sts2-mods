@@ -23,7 +23,11 @@ public class SimMadeInHandTests
         Card = new SimCardPlay(new SimCard(name, type) { Energy = energy }, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
     };
 
-    private static SimState After(SimState state, SimPlay play) => Assert.Single(SimEngine.Run(state, play).Branches);
+    /// <summary>The hand and piles as the play leaves them.</summary>
+    private static SimState After(SimState state, SimPlay play) => Assert.Single(ThePlay.Leaves(state, play));
+
+    /// <summary>After the turn's end too (what the cards in hand do then).</summary>
+    private static SimState AfterTheTurn(SimState state, SimPlay play) => Assert.Single(SimEngine.Run(state, play).Branches);
 
     [Fact]
     public void FeralKeepsAFreeAttackInYourHand()
@@ -108,9 +112,8 @@ public class SimMadeInHandTests
         state.You.Hp = 50;
         ScriptBuilder.GiveWitheringPresence(state, enemyId: 0, aimedAt: Who.You, cardsLeft: 1);
         state.You.MadeCards = new Dictionary<string, SimDrawCard> { [CardId.Wither.Name] = new("wither") { TurnEnd = new TurnEndCard(CardId.Wither.Name, "Wither", Amount: 3) } };
-        var after = After(state, Played("DefendSilent", SimCardType.Skill));
-        Assert.Equal(CardId.Wither.Name, Assert.Single(after.You.TurnEndCards).Card);
-        Assert.Equal(3, after.You.Taken);
+        Assert.Equal(CardId.Wither.Name, Assert.Single(After(state, Played("DefendSilent", SimCardType.Skill)).You.TurnEndCards).Card);
+        Assert.Equal(3, AfterTheTurn(state, Played("DefendSilent", SimCardType.Skill)).You.Taken);
         // With no profile read for it (a board that didn't read one), the hand counts it, as before, and nothing acts.
         state.You.MadeCards = null;
         Assert.Empty(After(state, Played("DefendSilent", SimCardType.Skill)).You.TurnEndCards);
@@ -134,8 +137,8 @@ public class SimMadeInHandTests
         state.You.Relics = state.You.Relics.With(RelicId.MusicBox, amount: 0, data: 1);
         var after = After(state, Played("StrikeSilent", SimCardType.Attack));
         Assert.True(after.Fired.Has("MusicBox"));
-        Assert.Equal(4, after.You.HandCount); // the copy exhausted as the turn ended
-        Assert.Equal(1, after.You.Fading);
+        Assert.Equal(5, after.You.HandCount); // the card played left, its copy joined
+        Assert.Equal(1, after.You.Fading); // the copy, Ethereal: it exhausts as the turn ends
     }
 
     [Fact]

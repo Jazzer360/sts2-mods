@@ -38,8 +38,8 @@ public class LookAtTopTests
     public void TheCardsItLooksAtLeaveYourDrawPileOneIntoYourHandTheRestIntoYourDiscardPile()
     {
         // Six plain cards: it looks at three, takes one, discards two. The draw pile is three cards smaller, the discard pile two bigger (and Ki Chant once played).
-        var outcome = SimEngine.Run(You(rest: new[] { new SimDrawGroup(Plain, 6) }), KiChant());
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(You(rest: new[] { new SimDrawGroup(Plain, 6) }), KiChant());
+        var branch = Assert.Single(played);
         Assert.Null(branch.Unmodelled);
         Assert.Equal(3, branch.You.Draw!.Count);
         Assert.Equal(2 + 1, branch.You.Draw.DiscardCount);
@@ -69,9 +69,9 @@ public class LookAtTopTests
     {
         // Two Burns in your draw pile and three plain cards in your discard pile: the discard pile is shuffled in beneath the Burns, so both are among the three
         // looked at, with one plain card. Shuffled together (as before), a Burn could have stayed in the pile.
-        var outcome = SimEngine.Run(You(rest: new[] { new SimDrawGroup(Burn, 2) }, discard: new[] { new SimDrawGroup(Plain, 3) }), KiChant());
-        Assert.Equal(2, outcome.Branches.Count); // you take a Burn or the plain card
-        Assert.All(outcome.Branches, branch =>
+        var played = ThePlay.Leaves(You(rest: new[] { new SimDrawGroup(Burn, 2) }, discard: new[] { new SimDrawGroup(Plain, 3) }), KiChant());
+        Assert.Equal(2, played.Count); // you take a Burn or the plain card
+        Assert.All(played, branch =>
         {
             Assert.Null(branch.Unmodelled);
             Assert.Equal(new[] { "plain" }, branch.You.Draw!.Rest.Select(group => group.Card.Key));
@@ -85,8 +85,8 @@ public class LookAtTopTests
     {
         // Ki Chant played twice (a replay) over four plain cards and a discard pile of three: the first looks at three, leaving one; the second finds it short,
         // shuffles the first's two discards and the three beneath it, and looks at that one and two of them. Five cards are left in the draw pile less two.
-        var outcome = SimEngine.Run(You(rest: new[] { new SimDrawGroup(Plain, 4) }, discard: new[] { new SimDrawGroup(Plain, 3) }), KiChant(plays: 2));
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(You(rest: new[] { new SimDrawGroup(Plain, 4) }, discard: new[] { new SimDrawGroup(Plain, 3) }), KiChant(plays: 2));
+        var branch = Assert.Single(played);
         Assert.Null(branch.Unmodelled);
         Assert.Equal(5 - 2, branch.You.Draw!.Count);
         Assert.Equal(2 + 1, branch.You.Draw.DiscardCount);
@@ -96,8 +96,8 @@ public class LookAtTopTests
     [Fact]
     public void AnEmptyPileLooksAtNothing()
     {
-        var outcome = SimEngine.Run(You(), KiChant());
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(You(), KiChant());
+        var branch = Assert.Single(played);
         Assert.Null(branch.Unmodelled);
         Assert.Equal(5 - 1, branch.You.HandCount);
         Assert.Equal(1, branch.You.Draw!.DiscardCount);
@@ -107,8 +107,8 @@ public class LookAtTopTests
     public void AKnownTopIsLookedAtFirst()
     {
         // A Burn known on top (put there) is always among the cards looked at.
-        var outcome = SimEngine.Run(You(top: new[] { Burn }, rest: new[] { new SimDrawGroup(Plain, 6) }), KiChant());
-        Assert.All(outcome.Branches, branch => Assert.DoesNotContain(branch.You.Draw!.Top, card => card.Key == "burn"));
-        Assert.All(outcome.Branches, branch => Assert.Equal(4, branch.You.Draw!.Count));
+        var played = ThePlay.Leaves(You(top: new[] { Burn }, rest: new[] { new SimDrawGroup(Plain, 6) }), KiChant());
+        Assert.All(played, branch => Assert.DoesNotContain(branch.You.Draw!.Top, card => card.Key == "burn"));
+        Assert.All(played, branch => Assert.Equal(4, branch.You.Draw!.Count));
     }
 }

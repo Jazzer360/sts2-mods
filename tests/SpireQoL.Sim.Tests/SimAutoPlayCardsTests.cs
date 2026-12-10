@@ -56,12 +56,12 @@ public class SimAutoPlayCardsTests
     {
         // Uproar: an Attack of your draw pile (a Strike, 1 of the 3 cards there, the only Attack), at either enemy (CardCmd.AutoPlay given none).
         var strike = Strike with { FromPile = new SimHandCard { Name = "StrikeIronclad", IsAttack = true, Plays = { Hits(damage: 6, target: 1), Hits(damage: 6, target: 2) } } };
-        var outcome = SimEngine.Run(Board(rest: new() { new SimDrawGroup(strike, 1), new SimDrawGroup(Defend, 2) }), Card(new AutoPlayCardsAction(Key, SimPile.Draw, AutoPlayWay.Random, Count: 1)));
-        Assert.Equal(2, outcome.Branches.Count);
-        Assert.All(outcome.Branches, branch => Assert.Equal(94, branch.Enemy(id: 1)!.Hp + branch.Enemy(id: 2)!.Hp));
-        Assert.All(outcome.Branches, branch => Assert.Equal(2, branch.You.Draw!.Count));
-        Assert.All(outcome.Branches, branch => Assert.Equal(1 + 1, branch.You.Draw!.DiscardCount)); // the Strike, and the card played once played
-        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        var played = ThePlay.Leaves(Board(rest: new() { new SimDrawGroup(strike, 1), new SimDrawGroup(Defend, 2) }), Card(new AutoPlayCardsAction(Key, SimPile.Draw, AutoPlayWay.Random, Count: 1)));
+        Assert.Equal(2, played.Count);
+        Assert.All(played, branch => Assert.Equal(94, branch.Enemy(id: 1)!.Hp + branch.Enemy(id: 2)!.Hp));
+        Assert.All(played, branch => Assert.Equal(2, branch.You.Draw!.Count));
+        Assert.All(played, branch => Assert.Equal(1 + 1, branch.You.Draw!.DiscardCount)); // the Strike, and the card played once played
+        Assert.All(played, branch => Assert.Null(branch.Unmodelled));
     }
 
     [Fact]
@@ -92,9 +92,9 @@ public class SimAutoPlayCardsTests
     {
         // Uproar with only an Unplayable Attack: found by its second filter, it goes to the discard pile unplayed (CardCmd.AutoPlay).
         var unplayable = new SimDrawCard("unplayable") { AutoPlayedBy = new[] { Key + "/else" }, FromPile = new SimHandCard { Name = "Unplayable" } };
-        var outcome = SimEngine.Run(Board(rest: new() { new SimDrawGroup(unplayable, 1), new SimDrawGroup(Defend, 1) }),
+        var played = ThePlay.Leaves(Board(rest: new() { new SimDrawGroup(unplayable, 1), new SimDrawGroup(Defend, 1) }),
             Card(new AutoPlayCardsAction(Key, SimPile.Draw, AutoPlayWay.Random, Count: 1) { Fallback = Key + "/else" }));
-        var branch = Assert.Single(outcome.Branches);
+        var branch = Assert.Single(played);
         Assert.Equal(1, branch.You.Draw!.Count);
         Assert.Equal(1 + 1, branch.You.Draw.DiscardCount); // the Unplayable card, and the card played once played
         Assert.Null(branch.Unmodelled);
@@ -113,8 +113,8 @@ public class SimAutoPlayCardsTests
     public void AShuffledListOfTheDiscardPilePlaysAtMostItsCountNoCardTwice()
     {
         // Beat Down: 3 of the discard pile's Attacks, shuffled: its 2 Strikes, each once (played, each goes back to the discard pile).
-        var outcome = SimEngine.Run(Board(discard: new() { new SimDrawGroup(Strike, 2), new SimDrawGroup(Defend, 1) }), Card(new AutoPlayCardsAction(Key, SimPile.Discard, AutoPlayWay.Shuffled, Count: 3)));
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(Board(discard: new() { new SimDrawGroup(Strike, 2), new SimDrawGroup(Defend, 1) }), Card(new AutoPlayCardsAction(Key, SimPile.Discard, AutoPlayWay.Shuffled, Count: 3)));
+        var branch = Assert.Single(played);
         Assert.Equal(38, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(3 + 1, branch.You.Draw!.DiscardCount); // and the card played, once played
         Assert.Equal(2, branch.AutoPlayed);
@@ -209,8 +209,8 @@ public class SimAutoPlayCardsTests
         var state = Board();
         state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard> { Strike } };
         state.You.ExhaustPile = 1;
-        var outcome = SimEngine.Run(state, Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0)));
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(state, Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0)));
+        var branch = Assert.Single(played);
         Assert.Equal(44, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(0, branch.You.ExhaustPile);
         Assert.Empty(branch.You.PileAutoPlays!.ExhaustCards!);
@@ -237,11 +237,12 @@ public class SimAutoPlayCardsTests
         // The Fool: one of your Strike and Defend (itself, card 7, in the play pile), each 1/2.
         var state = Board();
         state.You.AutoHand = new() { InHand(id: 5, Hits(damage: 6, handCard: 5)), InHand(id: 6, Blocks(block: 5, handCard: 6)), InHand(id: 7, Blocks(block: 99, handCard: 7)) };
-        var outcome = SimEngine.Run(state, Card(new AutoPlayCardsAction(Key, SimPile.Hand, AutoPlayWay.Random, Count: 1)));
+        var play = Card(new AutoPlayCardsAction(Key, SimPile.Hand, AutoPlayWay.Random, Count: 1));
+        var outcome = SimEngine.Run(state, play);
         Assert.Equal(2, outcome.Branches.Count);
         Assert.Equal(0.5, outcome.Chance(branch => branch.Enemy(id: 1)!.Hp == 44).Low, precision: 9);
         Assert.Equal(0.5, outcome.Chance(branch => branch.You.Block == 5).Low, precision: 9);
-        Assert.All(outcome.Branches, branch => Assert.Equal(3, branch.You.HandCount));
+        Assert.All(ThePlay.Leaves(state, play), branch => Assert.Equal(3, branch.You.HandCount));
     }
 
     [Fact]
@@ -250,8 +251,8 @@ public class SimAutoPlayCardsTests
         // Cho Chorus: the Wah and Ki cards (5 and 6), not the other (8).
         var state = Board();
         state.You.AutoHand = new() { InHand(id: 5, Hits(damage: 6, handCard: 5)), InHand(id: 6, Blocks(block: 5, handCard: 6)), InHand(id: 8, Blocks(block: 99, handCard: 8), listed: false) };
-        var outcome = SimEngine.Run(state, Card(new AutoPlayCardsAction(Key, SimPile.Hand, AutoPlayWay.Each, Count: 0)));
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(state, Card(new AutoPlayCardsAction(Key, SimPile.Hand, AutoPlayWay.Each, Count: 0)));
+        var branch = Assert.Single(played);
         Assert.Equal(44, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(5, branch.You.Block);
         Assert.Equal(2, branch.AutoPlayed);

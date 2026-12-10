@@ -117,8 +117,7 @@ public class SimExhaustingCardTests
             Name = "Cleanse", HandCard = 7, HandDelta = -1,
             Body = { new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Exhausted, Most = 1, FromDrawPile = true }, new CardEventAction(CardEvent.Drawn, Count: 3) },
         };
-        var result = SimEngine.Run(state, play);
-        Assert.All(result.Branches, branch =>
+        Assert.All(ThePlay.Leaves(state, play), branch =>
         {
             Assert.Equal(3, branch.You.Draw!.Count); // the discard pile's four, one drawn
             Assert.Equal(1, branch.You.Draw.DiscardCount); // the card played, once played (after its draws)

@@ -53,8 +53,8 @@ public class SimAutoPlayFromDrawTests
     [Fact]
     public void HavocPlaysTheTopCardAndExhaustsIt()
     {
-        var outcome = SimEngine.Run(You(new() { new SimDrawGroup(Strike, 1) }), Havoc());
-        var branch = Assert.Single(outcome.Branches);
+        var played = ThePlay.Leaves(You(new() { new SimDrawGroup(Strike, 1) }), Havoc());
+        var branch = Assert.Single(played);
         Assert.Equal(44, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(0, branch.You.Draw!.Count);
         Assert.Equal(0, branch.You.Draw.DiscardCount); // exhausted, not discarded
@@ -65,12 +65,13 @@ public class SimAutoPlayFromDrawTests
     public void AnUnknownTopIsABranchPerProfileAndTheCardIsDiscarded()
     {
         // Cascade at X 1 over a Strike and three Defends: the Strike 1/4.
-        var outcome = SimEngine.Run(You(new() { new SimDrawGroup(Strike, 1), new SimDrawGroup(Defend, 3) }), Havoc(exhaust: false));
+        var board = You(new() { new SimDrawGroup(Strike, 1), new SimDrawGroup(Defend, 3) });
+        var outcome = SimEngine.Run(board, Havoc(exhaust: false));
         Assert.Equal(2, outcome.Branches.Count);
         var hit = outcome.Chance(branch => branch.Enemy(id: 1)!.Hp < 50);
         Assert.Equal(0.25, hit.Low, precision: 9);
         Assert.Equal(0.25, hit.High, precision: 9);
-        Assert.All(outcome.Branches, branch => Assert.Equal(1 + 1, branch.You.Draw!.DiscardCount)); // the card it played, and Cascade itself once played
+        Assert.All(ThePlay.Leaves(board, Havoc(exhaust: false)), branch => Assert.Equal(1 + 1, branch.You.Draw!.DiscardCount)); // the card it played, and Cascade itself once played
     }
 
     [Fact]
@@ -97,7 +98,7 @@ public class SimAutoPlayFromDrawTests
         // the exhaust pile, none in the discard pile.
         var state = WithCorruption(You(new() { new SimDrawGroup(new SimDrawCard("drawn"), 2) }));
         state.You.Draw!.Top.Add(Defend);
-        var branches = SimEngine.Run(state, Havoc(exhaust: havoc)).Branches;
+        var branches = ThePlay.Leaves(state, Havoc(exhaust: havoc));
         Assert.All(branches, branch =>
         {
             Assert.Equal(5 + 3 + 3, branch.You.Block);
@@ -115,7 +116,7 @@ public class SimAutoPlayFromDrawTests
         state.You.Powers = state.You.Powers.With(PowerId.FeelNoPain, amount: 3);
         var play = Havoc(exhaust: false);
         play.Body.Insert(0, new ApplyPowerAction(PowerId.Corruption, Amount: 1) { To = ApplyPowerAction.Where.You });
-        var branch = Assert.Single(SimEngine.Run(state, play).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, play));
         Assert.Equal(5 + 3, branch.You.Block);
         Assert.Equal(1, branch.You.ExhaustPile);
         Assert.Equal(1, branch.You.Draw!.DiscardCount); // Cascade itself: its result location was decided before Corruption landed
@@ -131,7 +132,7 @@ public class SimAutoPlayFromDrawTests
         state.You.Powers = state.You.Powers.With(PowerId.Rebound, amount: 2);
         var havoc = Havoc(exhaust: false);
         havoc.PileProfile = new SimDrawCard("havoc");
-        var branch = Assert.Single(SimEngine.Run(state, havoc).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, havoc));
         Assert.Equal(44, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(new[] { "havoc", "strike" }, branch.You.Draw!.Top.Select(card => card.Key));
         Assert.Equal(0, branch.You.Draw.DiscardCount);
@@ -165,7 +166,7 @@ public class SimAutoPlayFromDrawTests
 
         // With another card left in your hand nothing draws it: it waits on top of the pile.
         state.You.HandCount = 2;
-        branch = Assert.Single(SimEngine.Run(state, HandDefend(new SimDrawCard("defend"))).Branches);
+        branch = Assert.Single(ThePlay.Leaves(state, HandDefend(new SimDrawCard("defend"))));
         Assert.Equal("defend", Assert.Single(branch.You.Draw!.Top).Key);
         Assert.Equal(1, branch.You.HandCount);
     }
@@ -189,7 +190,7 @@ public class SimAutoPlayFromDrawTests
 
         // With another card left in your hand nothing draws it: it waits in the discard pile, as its profile.
         state.You.HandCount = 2;
-        branch = Assert.Single(SimEngine.Run(state, HandDefend(new SimDrawCard("defend"))).Branches);
+        branch = Assert.Single(ThePlay.Leaves(state, HandDefend(new SimDrawCard("defend"))));
         Assert.Equal("defend", Assert.Single(branch.You.Draw!.Discard).Card.Key);
         Assert.Equal(0, branch.You.Draw.Count);
     }
@@ -199,7 +200,7 @@ public class SimAutoPlayFromDrawTests
     {
         var state = You(new());
         state.You.HandCount = 2;
-        var waiting = Assert.Single(SimEngine.Run(state, HandDefend(pileProfile: null)).Branches);
+        var waiting = Assert.Single(ThePlay.Leaves(state, HandDefend(pileProfile: null)));
         Assert.Equal(1, waiting.You.Draw!.DiscardCount);
         Assert.Null(waiting.Unmodelled);
         state.You.HandCount = 1;
@@ -213,10 +214,10 @@ public class SimAutoPlayFromDrawTests
         // GetResultLocationForCardPlay: a Power, or a copy (a duplicate's play), is removed from the fight once played.
         var power = HandDefend(new SimDrawCard("inflame"));
         power.Card = power.Card! with { Card = new SimCard("Inflame", SimCardType.Power) };
-        Assert.Equal(0, Assert.Single(SimEngine.Run(You(new()), power).Branches).You.Draw!.DiscardCount);
+        Assert.Equal(0, Assert.Single(ThePlay.Leaves(You(new()), power)).You.Draw!.DiscardCount);
         var copy = HandDefend(new SimDrawCard("defend"));
         copy.Card = copy.Card! with { Card = copy.Card.Card with { Dupe = true } };
-        Assert.Equal(0, Assert.Single(SimEngine.Run(You(new()), copy).Branches).You.Draw!.DiscardCount);
+        Assert.Equal(0, Assert.Single(ThePlay.Leaves(You(new()), copy)).You.Draw!.DiscardCount);
     }
 
     [Fact]
@@ -245,7 +246,7 @@ public class SimAutoPlayFromDrawTests
         };
         var state = You(new() { new SimDrawGroup(drum, 1) });
         var energy = state.You.Energy;
-        var branch = Assert.Single(SimEngine.Run(state, Havoc()).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, Havoc()));
         Assert.Equal(energy + 1, branch.You.Energy);
         Assert.Equal(1 + 1, branch.You.ExhaustPile); // and Havoc itself
         Assert.Equal(0, branch.You.Draw!.DiscardCount);
@@ -262,7 +263,7 @@ public class SimAutoPlayFromDrawTests
         };
         var state = You(new() { new SimDrawGroup(power, 1) });
         state.You.Powers = state.You.Powers.With(PowerId.FeelNoPain, amount: 3);
-        var branch = Assert.Single(SimEngine.Run(state, Havoc()).Branches);
+        var branch = Assert.Single(ThePlay.Leaves(state, Havoc()));
         Assert.Equal(3, branch.You.Block); // Havoc's own exhaust only
         Assert.Equal(1, branch.You.ExhaustPile);
         Assert.Equal(0, branch.You.Draw!.DiscardCount);
@@ -327,12 +328,12 @@ public class SimAutoPlayFromDrawTests
         var state = You(new() { new SimDrawGroup(Strike, 2), new SimDrawGroup(Unbuilt, 2) });
         var play = Havoc(count: 1, exhaust: false);
         play.Body.Add(new CardEventAction(CardEvent.Drawn, Count: 1));
-        var outcome = SimEngine.Run(state, play);
-        var unknown = Assert.Single(outcome.Branches, branch => branch.Unmodelled != null);
+        var played = ThePlay.Leaves(state, play);
+        var unknown = Assert.Single(played, branch => branch.Unmodelled != null);
         Assert.Null(unknown.You.Draw);
         Assert.Equal(4, unknown.You.HandCount); // Cascade left your hand
         // After the Strike: a branch for each card the draw could give (the other Strike, a card not built), each joining the hand, from the pile.
-        var known = outcome.Branches.Where(branch => branch.Unmodelled == null).ToList();
+        var known = played.Where(branch => branch.Unmodelled == null).ToList();
         Assert.Equal(2, known.Count);
         Assert.All(known, branch => Assert.Equal(4 + 1, branch.You.HandCount));
         Assert.All(known, branch => Assert.Equal(2, branch.You.Draw!.Count));

@@ -102,8 +102,8 @@ public class SimDrawnCardTests
     {
         // CardCmd.Discard puts each card it takes into your discard pile (decision #442): the Burn Scrape discards is there, the free card it keeps isn't.
         var scrape = Playing("Scrape", new DrawnCardAction(Count: 1) { DiscardUnlessFree = true });
-        var burned = Assert.Single(SimEngine.Run(You(Pile((Burn, 1))), scrape).Branches);
-        var kept = Assert.Single(SimEngine.Run(You(Pile((FreeCard, 1))), scrape).Branches);
+        var burned = Assert.Single(ThePlay.Leaves(You(Pile((Burn, 1))), scrape));
+        var kept = Assert.Single(ThePlay.Leaves(You(Pile((FreeCard, 1))), scrape));
         Assert.Equal(kept.You.Draw!.DiscardCount + 1, burned.You.Draw!.DiscardCount);
     }
 
@@ -128,11 +128,13 @@ public class SimDrawnCardTests
         // CardCmd.Discard (DiscardAndDraw with no draws): each card into your discard pile with its event, then each one Sly in your hand as the discard began
         // plays itself (AutoPlay, AutoPlayType.SlyDiscard) from your discard pile, back there after its play. A Sly card that costs energy is discarded, hits
         // the enemy for 4, and leaves your hand one card smaller than the free card Scrape keeps.
-        var outcome = SimEngine.Run(You(Pile((SlyHitting(enemyId: 1), 1), (FreeCard, 1))), Playing("Scrape", new DrawnCardAction(Count: 1) { DiscardUnlessFree = true }));
-        Assert.Empty(outcome.UnmodelledReasons);
-        Assert.Equal(2, outcome.Branches.Count);
-        var played = Assert.Single(outcome.Branches, branch => branch.Enemy(id: 1)!.Hp == 46);
-        var kept = Assert.Single(outcome.Branches, branch => branch.Enemy(id: 1)!.Hp == 50);
+        var board = You(Pile((SlyHitting(enemyId: 1), 1), (FreeCard, 1)));
+        var scrape = Playing("Scrape", new DrawnCardAction(Count: 1) { DiscardUnlessFree = true });
+        Assert.Empty(SimEngine.Run(board, scrape).UnmodelledReasons);
+        var leaves = ThePlay.Leaves(board, scrape);
+        Assert.Equal(2, leaves.Count);
+        var played = Assert.Single(leaves, branch => branch.Enemy(id: 1)!.Hp == 46);
+        var kept = Assert.Single(leaves, branch => branch.Enemy(id: 1)!.Hp == 50);
         Assert.Equal(kept.You.HandCount - 1, played.You.HandCount);
         Assert.Equal(kept.You.Draw!.DiscardCount + 1, played.You.Draw!.DiscardCount);
         Assert.Equal(1, played.PlayEvents[CardEvent.Discarded]);
@@ -330,11 +332,11 @@ public class SimDrawnCardTests
         // itself, leaving your hand too (9), so its own draw has room (10). Both have left while both are still counted in the hand
         // (each until it resolves): the Strike's draw sees two fewer cards, not one, and not none.
         var state = Hellraised(Pile((DrawingStrike(id: 31), 1), (Skill, 3)), hand: 10);
-        var outcome = SimEngine.Run(state, DrawOneFromHand);
-        var strikeFirst = outcome.Branches.Where(branch => branch.AutoPlayed == 1).ToList();
+        var played = ThePlay.Leaves(state, DrawOneFromHand);
+        var strikeFirst = played.Where(branch => branch.AutoPlayed == 1).ToList();
         Assert.Equal(0.25, strikeFirst.Sum(branch => branch.Weight), precision: 9);
         Assert.All(strikeFirst, branch => Assert.Equal(2, branch.You.Drawn));
-        Assert.All(outcome.Branches, branch => Assert.Equal(10, branch.You.HandCount));
+        Assert.All(played, branch => Assert.Equal(10, branch.You.HandCount));
     }
 
     [Fact]
@@ -369,9 +371,9 @@ public class SimDrawnCardTests
         // You play a card from your hand that makes your teammate draw: their full hand of 10 has no room, whatever you're playing.
         var state = You(Pile((Skill, 3)), hand: 5);
         state.Teammates.Add(new SimPlayer { Hp = 40, HandCount = 10, Draw = Pile((Skill, 3)) });
-        var outcome = SimEngine.Run(state, new SimPlay { Name = "Feed", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) { Player = Who.Teammate(0) } } });
-        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.Teammates[0].Drawn));
-        Assert.All(outcome.Branches, branch => Assert.Equal(10, branch.Teammates[0].HandCount));
+        var played = ThePlay.Leaves(state, new SimPlay { Name = "Feed", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) { Player = Who.Teammate(0) } } });
+        Assert.All(played, branch => Assert.Equal(0, branch.Teammates[0].Drawn));
+        Assert.All(played, branch => Assert.Equal(10, branch.Teammates[0].HandCount));
     }
 
     [Fact]
