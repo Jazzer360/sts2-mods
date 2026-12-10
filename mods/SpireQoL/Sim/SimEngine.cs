@@ -2389,9 +2389,9 @@ public static partial class SimEngine
         SimPlayer P(SimState state) => state.Player(player)!;
         bool Alive(SimState state) => state.TakesPart(player);
         // Stampede and Simpleton, each a listener of the phase in the order the powers sit on them as it starts (CombatState.IterateHookListeners lists a
-        // creature's powers in the order applied, PowerSet's order, before the hook tells any: one gained during the phase doesn't act), each its Amount
-        // times, read as it loops: Stampede a random Attack from their hand (unplayable cards aren't in AutoHand), Simpleton a random card among their
-        // cheapest at its live cost (Cheapest: SimEngine.HandCost).
+        // creature's powers in the order applied, PowerSet's order, before the hook tells any: one gained during the phase doesn't act), each while its
+        // counter is below its Amount, read each round (for i < base.Amount: a Simpleton card its pick plays gives it one more): Stampede a random Attack
+        // from their hand (unplayable cards aren't in AutoHand), Simpleton a random card among their cheapest at its live cost (Cheapest: SimEngine.HandCost).
         branches.Each(start =>
         {
             var order = AutoPlayPowers(P(start));
@@ -2399,8 +2399,7 @@ public static partial class SimEngine
             var picks = new BranchSet(start, nested: true);
             foreach (var power in order)
             {
-                var most = picks.States.Max(branch => P(branch).Powers[power]);
-                for (var i = 0; i < most; i++)
+                for (var i = 0; picks.States.Any(branch => i < P(branch).Powers[power] && Alive(branch)); i++)
                 {
                     var index = i;
                     picks.Each(branch => index < P(branch).Powers[power] && Alive(branch)

@@ -496,6 +496,22 @@ public class SimAutoPlayTests
     }
 
     [Fact]
+    public void ASimpletonCardSimpletonPicksGivesItOneMorePick()
+    {
+        // SimpletonPower loops for i < base.Amount, its amount read each round: its pick of the Simpleton card (2, the cheapest) gives it Simpleton 1 more,
+        // so it picks again, the Strike at 3 (6 to the enemy at 6). The amount as the loop started would have stopped after the one pick.
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 6, hits: 4) } };
+        state.You.Simpleton = 1;
+        var simpleton = new SimPlay { Name = "Simpleton", TargetId = Who.None, HandCard = 14, HandDelta = -1 };
+        simpleton.Card = new SimCardPlay(new SimCard("Simpleton", SimCardType.Power) { Energy = 2 }, Who.You, Target: Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true);
+        simpleton.Body.Add(new ApplyPowerAction(PowerId.Simpleton, Amount: 1) { To = ApplyPowerAction.Where.You });
+        state.You.AutoHand = new() { new SimHandCard { Id = 14, Name = "Simpleton", Cost = 2, Plays = { simpleton } }, StrikeCard(id: 11, damage: 6, cost: 3, targets: 1) };
+        var outcome = SimEngine.Run(state);
+        Assert.True(outcome.DeadInAll(enemyId: 1));
+        Assert.All(outcome.Branches, branch => Assert.Equal(2, branch.AutoPlayed));
+    }
+
+    [Fact]
     public void TwoPicksOfThreeCopiesAreOneBranch()
     {
         // Stampede twice from three copies: which two it took doesn't matter, the hand left holds one copy either way.
