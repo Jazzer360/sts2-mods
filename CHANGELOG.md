@@ -11,6 +11,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 #### Fixed
 - In a Dread run's fights, and with the Murderous modifier, a creature that joins the fight (the next Axebot, Infested's Wrigglers, the gremlins Surprise brings, Fabricator's bots, Fogmog's Eye) no longer makes everything after it `?`: it joins with the power the act's dominion or the modifier gives it (Kaiser Crab's dominion: Plating 7; Test Subject's and Murderous: Strength 3; Ceremonial Beast's: Ritual 1; Vantom's: Slippery 1), and the other dominions give it nothing. Waterfall Giant's dominion still leaves it `?`.
 - The coverage check reviews the run's modifiers and the Dread acts' dominions, which it had left out.
+- With Fiddle, the end of your turn no longer draws Dark Embrace's cards for the Ethereal cards that exhausted (Fiddle stops them in the game), so what those draws would set off no longer shows in the enemy turn.
 
 ### Spire QoL 2.2.0
 More of the game is read from its own code: cards that count the board as they play, the random cards relics and powers make, and the creatures that join a fight. Long searches (The Fool, The Devil) no longer freeze the game.

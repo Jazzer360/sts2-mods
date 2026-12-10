@@ -40,6 +40,28 @@ public class EndOfTurnModelTests
     }
 
     [Fact]
+    public void FiddleStopsDarkEmbracesDrawsAsTheTurnEnds()
+    {
+        // DarkEmbracePower.AfterSideTurnEnd draws for the Ethereal cards exhausted as the turn ends; CardPileCmd.Draw asks Hook.ShouldDraw first.
+        // Fiddle.ShouldDraw stops its owner's draws but the hand draw while their side is the current one (Creature.Side == CurrentSide), which it
+        // still is at AfterSideTurnEnd: CombatManager.EndPlayerTurnPhaseTwoInternal runs the hook, then SwitchSides.
+        static SimState Ending(bool fiddle)
+        {
+            var state = new SimState { Enemies = { Attacker(id: 0, hp: 50) } };
+            state.You.HandCount = 1;
+            state.You.Fading = 1;
+            state.You.Powers = state.You.Powers.With(PowerId.DarkEmbrace, amount: 1);
+            if (fiddle) state.You.Relics = state.You.Relics.With(RelicId.Fiddle, amount: 0);
+            state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 5) } };
+            return state;
+        }
+        var stopped = Assert.Single(SimEngine.Run(Ending(fiddle: true)).Branches);
+        Assert.Equal(0, stopped.You.Drawn);
+        Assert.Equal(5, stopped.You.Draw!.Count);
+        Assert.Equal(1, Assert.Single(SimEngine.Run(Ending(fiddle: false)).Branches).You.Drawn);
+    }
+
+    [Fact]
     public void JossPapersEtherealCountJoinsAsTheTurnEnds()
     {
         // JossPaper.AfterCardExhausted: an Ethereal exhaust at the turn's end counts toward EtherealCount; AfterSideTurnEnd adds it to CardsExhausted

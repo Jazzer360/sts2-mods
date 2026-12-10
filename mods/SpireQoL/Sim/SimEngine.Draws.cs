@@ -154,12 +154,21 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The game's ShouldDraw (CardPileCmd.DrawInternal checks it first: no draw, no shuffle): a draw inside a play does nothing while
-    /// its player has No Draw (NoDrawPower.ShouldDraw), or Fiddle (Fiddle.ShouldDraw: on its owner's own turn, which a play is). A dev
-    /// review: Dark Embrace's draw on Forgotten Ritual's exhaust was counted under No Draw.
+    /// The game's ShouldDraw (CardPileCmd.DrawInternal checks it first: no draw, no shuffle), for a draw that isn't the turn's hand draw (no simulated
+    /// draw is: a projection's turn leaves your hand out), its listeners in their order (powers before relics). No Draw stops its owner's draws
+    /// (NoDrawPower.ShouldDraw) inside a play: its own AfterSideTurnEnd takes it off as its owner's turn ends, which the simulator doesn't run (TRACKER:
+    /// a draw at that hook before it, Dark Embrace's for the Ethereal cards, is stopped in the game). Fiddle stops its owner's draws while their side is
+    /// the current one (Fiddle.ShouldDraw: Creature.Side == CombatState.CurrentSide), which a play is, and so is their turn's end up to and through
+    /// AfterSideTurnEnd (CombatManager.SwitchSides comes after it), not the enemies' turn (decision #699). A dev review: Dark Embrace's draw on
+    /// Forgotten Ritual's exhaust was counted under No Draw.
     /// </summary>
-    internal static bool DrawsStopped(SimState state, int player) =>
-        state.CurrentPlay != null && (PowersOf(state, player).Has(PowerId.NoDraw) || RelicsOf(state, player).Has(RelicId.Fiddle));
+    internal static bool DrawsStopped(SimState state, int player) => DrawStopper(state, player) != null;
+
+    /// <summary>The model whose ShouldDraw stops <paramref name="player"/>'s draw now (DrawsStopped), the first in the listeners' order; null for none.</summary>
+    private static string? DrawStopper(SimState state, int player) =>
+        state.CurrentPlay != null && PowersOf(state, player).Has(PowerId.NoDraw) ? PowerId.NoDraw.Name
+        : RelicsOf(state, player).Has(RelicId.Fiddle) && !state.EnemiesSideNow ? RelicId.Fiddle.Name
+        : null;
 
     /// <summary>
     /// A draw ShouldDraw stopped: the model that stopped it flashes (NoDrawPower.ShouldDraw; Fiddle's), logged as it fires, so the No Draw
@@ -167,7 +176,7 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> DrawPrevented(SimState state, int player)
     {
-        state.LogFired(PowersOf(state, player).Has(PowerId.NoDraw) ? PowerId.NoDraw.Name : RelicId.Fiddle.Name, amount: 0, player);
+        state.LogFired(DrawStopper(state, player) ?? RelicId.Fiddle.Name, amount: 0, player);
         return new[] { state };
     }
 
