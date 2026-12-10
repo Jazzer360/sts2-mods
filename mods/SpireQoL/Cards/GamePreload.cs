@@ -53,7 +53,7 @@ internal static class GamePreload
 
     /// <summary>
     /// Every frame: a preload that hasn't finished in 30 s is reported once (the log and an error report: its name, what's left in each of its
-    /// queues and the VFX scene it's on), so a black screen like 2026-11-25's leaves evidence of what it was stuck on. Reads two fields a frame;
+    /// queues, the assets it's loading by name with their load status, and the VFX scene it's on), so a black screen like 2026-11-25's leaves evidence of what it was stuck on. Reads two fields a frame;
     /// builds text only when it reports.
     /// </summary>
     internal static void Watch()
@@ -88,13 +88,58 @@ internal static class GamePreload
         {
             var fields = Traverse.Create(session);
             int Count(string name) => fields.Field(name).GetValue() is System.Collections.ICollection queue ? queue.Count : -1;
+            var currentVfx = fields.Field<string>("_currentVfxPath").Value;
             return $"'{fields.Field<string>("_name").Value}': to load {Count("_toLoad")}, loading {Count("_loading")}, finalizing {Count("_finalizing")}, " +
-                $"VFX left {Count("_vfxScenes")}, VFX loading {fields.Field<bool>("_vfxLoading").Value} ({fields.Field<string>("_currentVfxPath").Value ?? "none"}), " +
-                $"settings menu opened during it {MenuOpenedDuringPreload}, performance trace: {Telemetry.DevDashboard.TraceStatus() ?? "none"}";
+                $"VFX left {Count("_vfxScenes")}, VFX loading {fields.Field<bool>("_vfxLoading").Value} ({(currentVfx == null ? "none" : WithStatus(currentVfx))}), " +
+                $"settings menu opened during it {MenuOpenedDuringPreload}, performance trace: {Telemetry.DevDashboard.TraceStatus() ?? "none"}" +
+                $"\nloading: {Paths(fields.Field("_loading").GetValue(), MaxPathsListed, withStatus: true)}" +
+                $"\nnext to load: {Paths(fields.Field("_toLoad").GetValue(), MaxNextListed, withStatus: false)}" +
+                $"\nnext VFX: {Paths(fields.Field("_vfxScenes").GetValue(), MaxNextListed, withStatus: false)}" +
+                $"\nsessions queued after it: {QueuedNames()}";
         }
         catch (Exception error)
         {
             return $"(couldn't read the session: {error.Message})";
+        }
+    }
+
+    /// <summary>The most stuck paths a report names (the game loads up to 128 at once; the 2026-12-05 report had 6).</summary>
+    private const int MaxPathsListed = 20;
+    /// <summary>The most paths a report names from the queues not yet started.</summary>
+    private const int MaxNextListed = 3;
+
+    /// <summary>
+    /// The paths in one of the session's queues (Queue&lt;string&gt; on both branches), the first <paramref name="limit"/>, each with Godot's
+    /// threaded load status when asked: whether a stall is always the same asset (the game's or that asset's) or a different one each time (a race).
+    /// </summary>
+    private static string Paths(object? queue, int limit, bool withStatus)
+    {
+        if (queue is not IEnumerable<string> paths) return "(unread)";
+        var listed = paths.Take(limit).Select(path => withStatus ? WithStatus(path) : path).ToList();
+        if (listed.Count == 0) return "none";
+        var more = queue is System.Collections.ICollection all && all.Count > limit ? $" and {all.Count - limit} more" : "";
+        return string.Join(", ", listed) + more;
+    }
+
+    /// <summary>A path with Godot's threaded load status for it (what the game's CheckLoadingStatus asks each frame).</summary>
+    private static string WithStatus(string path)
+    {
+        try { return $"{path} ({Godot.ResourceLoader.LoadThreadedGetStatus(path)})"; }
+        catch { return $"{path} (status unread)"; }
+    }
+
+    /// <summary>The names of the sessions waiting behind the stuck one.</summary>
+    private static string QueuedNames()
+    {
+        try
+        {
+            if (LoaderOf?.Invoke() is not { } loader || QueuedOf?.Invoke(loader) is not { } queued) return "(unread)";
+            var names = queued.Where(waiting => waiting != null).Select(waiting => Traverse.Create(waiting).Field<string>("_name").Value ?? "?").ToList();
+            return names.Count == 0 ? "none" : string.Join(", ", names);
+        }
+        catch
+        {
+            return "(unread)";
         }
     }
 

@@ -59,6 +59,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Lizard Tail is read from the game's code: whether it saves you at 0 HP, its heal of half your max HP and its use, as the game asks it after Fairy in a Bottle. Incoming Damage shows the same revive as before.
 - The enemy turn's check holds a turn whose forecast was still being worked out as you ended it (the board changed on its last frame) to that forecast once it's done, where it skipped the turn. Nothing shown changes.
 - Co-op: the enemy turn's check and the Intent Forecast's check hold a turn where a teammate's Stampede or Simpleton played a card as the turn ended to the card it played, as with yours, where they skipped the teammate's HP and the turn's intents. Nothing shown changes.
+- The report a stalled game preload sends (its asset loading unfinished after 30 seconds, a black screen at a run's start) names the assets it was stuck on with each one's load status, the next ones waiting and the preloads queued behind it, where it only counted them. Nothing shown changes.
 
 ### Spire QoL 2.2.0
 More of the game is read from its own code: cards that count the board as they play, the random cards relics and powers make, and the creatures that join a fight. Long searches (The Fool, The Devil) no longer freeze the game.
