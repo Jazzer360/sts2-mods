@@ -115,7 +115,7 @@ public static partial class ReadModels
             unread?.Invoke(type.Name, why);
         }
         // The enchantments (decision #217): one read whole with a program to run is the engine's to run on its card's plays; one read whole at the
-        // reviewed builds that isn't now is unread.
+        // reviewed builds that isn't now is unread, and so is one read whole that the simulator can't compile (decision #731).
         foreach (var type in HookReader.Enchantments(all).OrderBy(type => type.Name, StringComparer.Ordinal))
         {
             ModelReading reading;
@@ -126,13 +126,18 @@ public static partial class ReadModels
             }
             // One with nothing to run but a fact of its card the engine reads (Perfect Fit's card on top when shuffled) is kept for that fact.
             if (reading.Whole && reading.Spec.Hooks.Count == 0 && !reading.Spec.OnTopWhenShuffled) continue;
-            if (reading.Whole && Compiles(reading.Spec) is null)
+            string? notCompiled = null;
+            if (reading.Whole && (notCompiled = Compiles(reading.Spec)) is null)
             {
                 specs.Add(reading.Spec);
                 continue;
             }
-            if (!ReadWholeAtReview.Contains(type.Name)) continue;
-            var why = $"{type.Name}'s code couldn't be read from the game (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
+            // Read whole with a program the simulator can't compile (decision #731): unread wherever it is, as a card's is (CardStatusOf), never silently
+            // nothing. None is on either reviewed build (EnchantmentReadingTests); a game update's new one makes its card's simulations unknown.
+            if (notCompiled == null && !ReadWholeAtReview.Contains(type.Name)) continue;
+            var why = notCompiled != null
+                ? $"{type.Name}'s code reads, but the simulator can't run it (a game update?): what it does isn't simulated ({notCompiled})"
+                : $"{type.Name}'s code couldn't be read from the game (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
             specs.Add(new ModelSpec(type.Name, ModelKind.Enchantment, Array.Empty<HookProgram>()) { Unread = why });
             unread?.Invoke(type.Name, why);
         }

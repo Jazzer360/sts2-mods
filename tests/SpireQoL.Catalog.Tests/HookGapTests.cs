@@ -181,6 +181,10 @@ public class HookGapTests
                     if (branches != "main only") gaps.Add((capability, reading.Hook));
                     parts.Add($"{reading.Hook}: [{capability}] {Shortened(reading.Gap!)}");
                 }
+                // Read whole with a program the simulator can't compile (decision #731): left out of the read models, so why is named here.
+                if (kind is "enchantment" or "orb" && (kind == "orb" ? HookReader.ReadOrb(type, code.Read) : HookReader.ReadEnchantment(type, code.Read)) is { Whole: true } wholeReading
+                    && NotCompiled(wholeReading.Spec) is { } notCompiled)
+                    parts.Add($"(compiled): the simulator can't compile it, so it isn't read from its code ({Shortened(notCompiled)})");
                 if (branches != "main only" && gaps.Count > 0) byClass.Add(($"{name} ({kind})", gaps));
                 if (category == "not modelled by name" && readings.Any(reading => CalledLive(reading.Hook, sources))) category = "the game's own code, called live";
                 if (category == "not modelled by name" && readings.Count == 0) category = "no hooks";
@@ -397,10 +401,13 @@ public class HookGapTests
 
     /// <summary>A gap's text cut short (a Modify hook's whole ways can run to pages: Vulnerable's).</summary>
     /// <summary>The simulator compiles a read spec (ReadModels.Specs keeps only such).</summary>
-    private static bool Compiles(ModelSpec spec)
+    private static bool Compiles(ModelSpec spec) => NotCompiled(spec) == null;
+
+    /// <summary>Why the simulator can't compile a spec read whole (ReadModel's constructor refuses it), or null when it can.</summary>
+    private static string? NotCompiled(ModelSpec spec)
     {
-        try { _ = new ReadModel(spec); return true; }
-        catch (InvalidOperationException) { return false; }
+        try { _ = new ReadModel(spec); return null; }
+        catch (InvalidOperationException exception) { return exception.Message; }
     }
 
     private static string Shortened(string gap) => gap.Length <= 160 ? gap : gap[..157] + "...";
