@@ -27132,6 +27132,53 @@
                 }
               }
             }
+          },
+          {
+            "$kind": "HpShownStep",
+            "Infinite": true,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "HardenedShellPower.AfterDamageReceived:0007",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TargetIsOwner"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "HardenedShellPower.AfterDamageReceived:0015",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "HitFullyBlocked"
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "HardenedShellPower.AfterDamageReceived:005C",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "GreaterOrEqual",
+                  "Left": {
+                    "$kind": "HookField",
+                    "Field": "Data.damageReceivedThisTurn"
+                  },
+                  "Right": {
+                    "$kind": "HookFactValue",
+                    "Fact": "Amount"
+                  }
+                }
+              }
+            }
           }
         ]
       },
@@ -27153,6 +27200,10 @@
               "$kind": "HookConstant",
               "Value": 0
             }
+          },
+          {
+            "$kind": "HpShownStep",
+            "Infinite": false
           }
         ]
       },
@@ -27599,6 +27650,507 @@
                     "Value": 1
                   }
                 }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
+    "Name": "HellraiserPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterCardDrawnEarly",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.showedCapReachedMessage",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:002A",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "EventIsOwners"
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:0042",
+                      "Test": {
+                        "$kind": "HookFactValue",
+                        "Fact": "CardTag",
+                        "Of": "Strike"
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:008B",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Equal",
+                      "Left": {
+                        "$kind": "HookCount",
+                        "Over": "HittableEnemies",
+                        "Where": {
+                          "$kind": "HookNot",
+                          "Inner": {
+                            "$kind": "HookTest",
+                            "At": "\u003C\u003Ec.\u003CAfterCardDrawnEarly\u003Eb__7_0:000B",
+                            "Test": {
+                              "$kind": "HookFactValue",
+                              "Fact": "CreatureHpShownInfinite",
+                              "Creature": {
+                                "Who": "Each",
+                                "PetOwner": false
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 0
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:009A",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Less",
+                      "Left": {
+                        "$kind": "HookField",
+                        "Field": "Data.infiniteAutoPlaysThisTurn"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 9
+                      }
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:00A9",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookField",
+                      "Field": "Data.showedCapReachedMessage"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.infiniteAutoPlaysThisTurn",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "Add",
+              "Left": {
+                "$kind": "HookField",
+                "Field": "Data.infiniteAutoPlaysThisTurn"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:0042",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardTag",
+                    "Of": "Strike"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:008B",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookCount",
+                    "Over": "HittableEnemies",
+                    "Where": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "\u003C\u003Ec.\u003CAfterCardDrawnEarly\u003Eb__7_0:000B",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CreatureHpShownInfinite",
+                          "Creature": {
+                            "Who": "Each",
+                            "PetOwner": false
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.infiniteAutoPlaysThisTurn",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:0042",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardTag",
+                    "Of": "Strike"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:008B",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookCount",
+                      "Over": "HittableEnemies",
+                      "Where": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003C\u003Ec.\u003CAfterCardDrawnEarly\u003Eb__7_0:000B",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHpShownInfinite",
+                            "Creature": {
+                              "Who": "Each",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.showedCapReachedMessage",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:0042",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardTag",
+                    "Of": "Strike"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:008B",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookCount",
+                      "Over": "HittableEnemies",
+                      "Where": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003C\u003Ec.\u003CAfterCardDrawnEarly\u003Eb__7_0:000B",
+                          "Test": {
+                            "$kind": "HookFactValue",
+                            "Fact": "CreatureHpShownInfinite",
+                            "Creature": {
+                              "Who": "Each",
+                              "PetOwner": false
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "AutoPlayDrawnStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:0042",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardTag",
+                    "Of": "Strike"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:00F6",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Or",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:002A",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "EventIsOwners"
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:0042",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CardTag",
+                          "Of": "Strike"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookNot",
+                      "Inner": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:008B",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "Equal",
+                          "Left": {
+                            "$kind": "HookCount",
+                            "Over": "HittableEnemies",
+                            "Where": {
+                              "$kind": "HookNot",
+                              "Inner": {
+                                "$kind": "HookTest",
+                                "At": "\u003C\u003Ec.\u003CAfterCardDrawnEarly\u003Eb__7_0:000B",
+                                "Test": {
+                                  "$kind": "HookFactValue",
+                                  "Fact": "CreatureHpShownInfinite",
+                                  "Creature": {
+                                    "Who": "Each",
+                                    "PetOwner": false
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:002A",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "EventIsOwners"
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:0042",
+                        "Test": {
+                          "$kind": "HookFactValue",
+                          "Fact": "CardTag",
+                          "Of": "Strike"
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterCardDrawnEarly\u003Ed__7.MoveNext:009A",
+                      "Test": {
+                        "$kind": "HookMath",
+                        "Operation": "Less",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "Data.infiniteAutoPlaysThisTurn"
+                        },
+                        "Right": {
+                          "$kind": "HookConstant",
+                          "Value": 9
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "AfterSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.infiniteAutoPlaysThisTurn",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "HellraiserPower.AfterSideTurnEnd:000C",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          },
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.showedCapReachedMessage",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "HellraiserPower.AfterSideTurnEnd:000C",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
               }
             }
           }
@@ -62651,6 +63203,33 @@
               "$kind": "HookConstant",
               "Value": 999999999
             },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterDeath\u003Ed__4.MoveNext:0017",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "RemovalPrevented"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterDeath\u003Ed__4.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "DeadIsOwner"
+                }
+              }
+            }
+          },
+          {
+            "$kind": "HpShownStep",
+            "Infinite": true,
             "When": {
               "$kind": "HookMath",
               "Operation": "And",

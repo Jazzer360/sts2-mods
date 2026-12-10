@@ -11,6 +11,11 @@ public enum HookName
     BeforeCardPlayed,
     AfterCardPlayed,
     AfterCardDrawn,
+    /// <summary>
+    /// Hook.AfterCardDrawn's first pass (AfterCardDrawnEarly): every listener's, before any listener's AfterCardDrawn, its card the one drawn
+    /// (SimState.DrawnCard: Hellraiser auto-plays a drawn Strike before Confused rolls its cost or Chains of Binding binds it).
+    /// </summary>
+    AfterCardDrawnEarly,
     AfterCardExhausted,
     AfterCardDiscarded,
     AfterCardGeneratedForCombat,
@@ -371,7 +376,10 @@ public enum HookFact
     CardUpgradable,
     /// <summary>The card played's affliction is the class named in Of (cardPlay.Card.Affliction is Galvanized: SimCard.Affliction, by name).</summary>
     CardAffliction,
-    /// <summary>The card played has the tag named in Of (its Tags contain Shiv).</summary>
+    /// <summary>
+    /// The card played has the tag named in Of (its Tags contain Shiv); in a draw hook, the card drawn (its profile's tags: SimDrawCard.Tags, kept where a
+    /// listener of the board asks them).
+    /// </summary>
     CardTag,
     /// <summary>The card played's cost as it's played (EnergyCost.GetResolved()).</summary>
     CardEnergy,
@@ -609,6 +617,11 @@ public enum HookFact
     /// (creature.Monster is Osty).
     /// </summary>
     CreatureIsPet,
+    /// <summary>
+    /// A creature the code names shows infinite HP (c.HpDisplay.IsInfinite(): Hellraiser's test of every hittable enemy, decision #718), as
+    /// SimEnemy.HpShownInfinite has it; no player or pet does.
+    /// </summary>
+    CreatureHpShownInfinite,
     /// <summary>The card a damage or block comes from is being played (cardSource.Pile.Type == PileType.Play): the damage's card play is there.</summary>
     SourceInPlay,
     /// <summary>Which play of its card play the damage's card is in (cardSource.CurrentPlayIndex: 0 the first).</summary>
@@ -1341,6 +1354,12 @@ public sealed record StunStep : HookStep
 public sealed record MonsterStateStep(string Field, HookValue Value) : HookStep;
 
 /// <summary>
+/// Its owner's HP bar set (Creature.HpDisplay = HpDisplay.InfiniteWithNumbers: Hardened Shell's once its budget is spent, Normal as a side's turn starts;
+/// Waterfall Giant's about to blow), to infinite or not (SimEnemy.HpShownInfinite, decision #718): what Hellraiser's cap reads. Nothing on a player.
+/// </summary>
+public sealed record HpShownStep(bool Infinite) : HookStep;
+
+/// <summary>
 /// CreatureCmd.Kill of its owner: an enemy dies (its HP 0, its death told once the hit it's in is over, as every death the engine follows) and is
 /// marked killed by its power (SimEnemy.KilledByItsPower: The Gambit's tab); a player loses all their HP (Creature.LoseHpInternal) and dies unless
 /// Hook.ShouldDie holds it back (Fairy in a Bottle, Lizard Tail), which <paramref name="Forced"/> (the command's force) skips: SimEngine.KillPlayer.
@@ -1479,6 +1498,13 @@ public sealed record ReturnToHandStep : HookStep;
 /// nothing once the fight is ending or for an owner who died (SimEngine.CopyPlaysItself).
 /// </summary>
 public sealed record AutoPlayItselfStep : HookStep;
+
+/// <summary>
+/// CardCmd.AutoPlay(choiceContext, card, null) of the card a draw hook is told of (decision #718: Hellraiser's AfterCardDrawnEarly of a drawn Strike): it
+/// plays at once from its owner's hand, free, at a random hittable enemy where it's aimed at one, with the play its draw profile carries (SimDrawCard.Auto),
+/// and leaves the hand (SimEngine.AutoPlayDrawn).
+/// </summary>
+public sealed record AutoPlayDrawnStep : HookStep;
 
 /// <summary>
 /// CardCmd.ApplyKeyword of the card played (cardPlay.Card), with the keyword named (the game's CardKeyword): it has it for its later plays in

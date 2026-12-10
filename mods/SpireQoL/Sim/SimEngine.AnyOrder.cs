@@ -30,7 +30,7 @@ public static partial class SimEngine
         nameof(SimModel.AfterModifyingDamageAmount), nameof(SimModel.AfterModifyingHpLost), nameof(SimModel.AfterBlockBroken), nameof(SimModel.AfterCurrentHpChanged),
         nameof(SimModel.AfterDamageGiven), nameof(SimModel.AfterDamageReceived), nameof(SimModel.AfterDeath), nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.ShouldPowerBeRemovedOnDeath),
         nameof(SimModel.ShouldStopCombatFromEnding), nameof(SimModel.AfterRemoved), nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterModifyingBlockAmount),
-        nameof(SimModel.AfterCardEvent),
+        nameof(SimModel.AfterCardEvent), nameof(SimModel.AfterCardDrawnEarly),
     };
 
     /// <summary>

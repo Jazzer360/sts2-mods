@@ -101,7 +101,7 @@ power HatchPower: AfterSideTurnEnd: read
 power HauntPower: AfterCardPlayed: read
 power HeistPower: BeforeDeath: gap: the simulator runs no read model's BeforeDeath
 power HelloWorldPower: BeforeHandDraw: read
-power HellraiserPower: AfterCardDrawnEarly: gap: the simulator runs no read model's AfterCardDrawnEarly | AfterSideTurnEnd: read | BeforeAttack: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
+power HellraiserPower: AfterCardDrawnEarly: read | AfterSideTurnEnd: read | BeforeAttack: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power HexPower: AfterApplied: read | AfterCardEnteredCombat: not run: it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and no simulated play plays a card that entered the fight during the simulation | AfterDeath: read | AfterRemoved: read | TryModifyKeywordsInCombat: read
 power HibernatePower: AfterPlayerTurnStart: unknown where it runs: gap: compares the owner with player.Creature
 power HiddenRootsPower: AfterSideTurnStart: read

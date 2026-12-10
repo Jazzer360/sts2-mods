@@ -24,8 +24,6 @@ internal static partial class CoverageLedger
             + "sets a drawn card's cost outside a command (CardEnergyCost.SetThisCombat), followed as a branch per cost where it's read (decision #525)",
         ["ChainsOfBindingPower"] = "a reviewed draw reaction (SimAdapter.DrawReactions, held by DrawScanTests): what its AfterCardDrawn reads of a drawn card, for the draw "
             + "profile; its Bound (CardCmd.AfflictAndPreview) isn't translated, playability read live; its turn's end read (BeforeSideTurnEnd clears Bound as its owner's turn ends: nothing as the enemies' turn ends, decision #630)",
-        ["HellraiserPower"] = "a reviewed draw reaction (SimAdapter.DrawReactions, held by DrawScanTests): its AfterCardDrawnEarly auto-play of a drawn Strike is the "
-            + "engine's (SimEngine.HellraiserPlays, decision #121); the simulator runs no read model's AfterCardDrawnEarly",
         ["StrengthPower"] = MoveRuleShape + "Queen's Burn Bright for Me, Strength to each living ally in a loop over them, its amount a local by the Dread ascension",
         ["SwipePower"] = MoveRuleShape + "Thieving Hopper's Thievery, a Swipe for each card it steals, in a loop over its targets with a roll for the card",
     };

@@ -14,7 +14,7 @@ public class CurlUpTests
     /// <summary>A Strike in the draw pile that plays itself when drawn (Hellraiser), at enemy 1, for 6.</summary>
     private static readonly SimDrawCard HellStrike = new("strike")
     {
-        Type = SimCardType.Attack, Strike = true, Auto = new SimHandCard
+        Type = SimCardType.Attack, Tags = new[] { SimCardTag.Strike }, Auto = new SimHandCard
         {
             Id = 31, Name = "StrikeIronclad", IsAttack = true, Plays =
             {

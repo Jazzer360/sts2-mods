@@ -98,9 +98,9 @@ public class AddReplaysTests
         var picked = SimEngine.Run(state, Play(Card("Transfigure", SimCardType.Skill), target: Who.None, plays: 1, new AddReplaysAction(ReplaysTo.PickedFromHand, Count: 1)));
         Assert.False(picked.AnyUnmodelled);
         Assert.Equal(38, picked.HpAtTurnEndMax(enemyId: 1));
-        // Hidden Gem's roll over your draw pile while a card you could draw would auto-play (a Strike with Hellraiser up: its profile's Strike).
+        // Hidden Gem's roll over your draw pile while a card you could draw would auto-play (a Strike with Hellraiser up: the play the adapter builds for it).
         var drawn = new SimState { Enemies = { Enemy(hp: 50) } };
-        drawn.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("strike") { Strike = true }, Count: 2) } };
+        drawn.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("strike") { Tags = new[] { SimCardTag.Strike }, Auto = StrikeCard(id: 12) }, Count: 2) } };
         Assert.True(SimEngine.Run(drawn, Play(Card("HiddenGem", SimCardType.Skill), target: Who.None, plays: 1, new AddReplaysAction(ReplaysTo.RandomInDrawPile, Count: 2))).AnyUnmodelled);
         // An empty draw pile: Hidden Gem's code returns first.
         drawn.You.Draw = new SimDrawPile();

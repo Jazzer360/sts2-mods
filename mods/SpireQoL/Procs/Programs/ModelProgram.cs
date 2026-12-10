@@ -3314,26 +3314,36 @@ public static class ProgramReader
         }
 
         /// <summary>
-        /// A local set to true or false on several ways (bool flag = a || b ? true : false): when it's true, each way that stores true;
+        /// A local set to true or false on several ways (bool flag = a || b ? true : false): when it's true, each way that stores true and makes no later
+        /// store after it (decision #718: Hellraiser's `bool flag = true;` then `flag = false` once its cap is reached, read as true there before);
         /// null when one of its stores isn't a constant or isn't reached yet.
         /// </summary>
         private ProgramCondition? FlagOf(int slot)
         {
-            var flag = ProgramCondition.Never;
-            var stores = 0;
+            var stores = new List<(int At, bool True, ProgramCondition Reached)>();
             for (var i = 0; i < Ops.Count; i++)
             {
                 if (Ops[i].Slot != slot || !Ops[i].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal)) continue;
-                stores++;
                 if (i == 0 || Ops[i - 1].Integer is not { } stored || !Ops[i - 1].OpCode.Name!.StartsWith("ldc", StringComparison.Ordinal)) return null;
                 // Only a true-or-false: a number stored on several ways (Waterfall Giant's dominion's GetExplosiveAmount, 3, 4, 7 or 5 by its encounter)
                 // is the value of each way (LastStored), never "true" on every way (decision #701).
                 if (stored is not (0 or 1)) return null;
-                if (stored == 0) continue;
                 if (i >= _reached.Length || _reached[i] is not { } reached) return null;
-                flag = flag.Or(reached);
+                stores.Add((i, stored == 1, reached));
             }
-            return stores > 1 ? flag : null;
+            if (stores.Count <= 1) return null;
+            // A store later in the code made on the same way overrides it: each true store counts where no later one is reached. Inside a loop a later
+            // store may run first (an earlier round): each true store counts wherever it's reached, as before.
+            var inLoop = _loopEnds.Any(loop => stores.Any(store => loop.Key <= store.At && store.At <= loop.Value));
+            var flag = ProgramCondition.Never;
+            for (var index = 0; index < stores.Count; index++)
+            {
+                if (!stores[index].True) continue;
+                var holds = stores[index].Reached;
+                for (var later = index + 1; later < stores.Count && !inLoop; later++) holds = holds.And(stores[later].Reached.Not());
+                flag = flag.Or(holds);
+            }
+            return flag;
         }
 
         /// <summary>

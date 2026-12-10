@@ -28,8 +28,19 @@ public sealed record SimDrawCard(string Key)
     public bool Status { get; init; }
     /// <summary>Ethereal (Pagestorm draws on each one drawn).</summary>
     public bool Ethereal { get; init; }
-    /// <summary>A Strike while Hellraiser is up: it plays itself when drawn (SimEngine.HellraiserPlays), as <see cref="Auto"/>.</summary>
-    public bool Strike { get; init; }
+    /// <summary>
+    /// Its tags among those a draw hook of its owner's listeners tests (HookFact.CardTag of the card drawn: Hellraiser's Strike, decision #718), so cards
+    /// that differ there stay apart; null where no listener asks.
+    /// </summary>
+    public IReadOnlyList<SimCardTag>? Tags { get; init; }
+
+    /// <summary>It has <paramref name="tag"/> among <see cref="Tags"/>.</summary>
+    public bool HasTag(SimCardTag tag)
+    {
+        if (Tags is not { } tags) return false;
+        for (var i = 0; i < tags.Count; i++) if (tags[i] == tag) return true;
+        return false;
+    }
     /// <summary>Stampede or Simpleton could pick it once it's in your hand; Auto is how it plays (null: not simulated).</summary>
     public bool Pickable { get; init; }
     public SimHandCard? Auto { get; init; }

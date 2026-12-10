@@ -2379,9 +2379,12 @@ public static partial class SimEngine
         return new[] { state };
     }
 
-    /// <summary>A card in a pile the simulation follows for a play later in the turn (drawn into an auto-play, played from its pile, Hellraiser's, I Am Invincible).</summary>
+    /// <summary>
+    /// A card in a pile the simulation follows for a play later in the turn (drawn into an auto-play, played from its pile, auto-played as it's drawn:
+    /// Hellraiser's, its Auto; I Am Invincible).
+    /// </summary>
     private static bool PlayedLater(SimDrawCard card) =>
-        card.Pickable || card.Auto != null || card.FromPile != null || card.FromPileUpgraded != null || card.Strike || card.ActsFromTop || card.AutoPlayedBy != null;
+        card.Pickable || card.Auto != null || card.FromPile != null || card.FromPileUpgraded != null || card.ActsFromTop || card.AutoPlayedBy != null;
 
     internal const string RolledReplaysUnknown = "a replay added to a random card of your draw pile, which a play later this turn could take from there";
     internal const string TaggedReplaysUnknown = "a replay added to cards of a tag, which a play later this turn could take from where it can't tell their tags";

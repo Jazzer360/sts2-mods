@@ -69,7 +69,7 @@ public static class SimPipelines
             "ShouldDraw",           // DrawStopper: the listeners in order, read (decision #702), AfterPreventingDraw told to the one that said no
             "ModifyShuffleOrder",   // the discard pile shuffled in (SimDrawPile.Shuffled: Perfect Fit on top)...
             "AfterShuffle",         // ...and its event (CardEvent.Shuffled)
-            "AfterCardDrawn",       // CardEvent.Drawn (Hellraiser first: AfterCardDrawnEarly), its listeners: Iteration, Pagestorm, Void
+            "AfterCardDrawn",       // CardEvent.Drawn: every listener's AfterCardDrawnEarly (Hellraiser's), then every listener's AfterCardDrawn: Iteration, Pagestorm, Void
         }),
         new("CardCmd.Exhaust", "CardCmd.Exhaust", "SimEngine.FireCardEvent (CardEvent.Exhausted)", new[]
         {

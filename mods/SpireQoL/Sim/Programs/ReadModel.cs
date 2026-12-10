@@ -735,6 +735,7 @@ public sealed class ReadModel : SimModel
         [nameof(UpgradeCardStep)] = "CardCmd.Upgrade",
         [nameof(ReturnToHandStep)] = "CardPileCmd.Add",
         [nameof(AutoPlayItselfStep)] = "CardCmd.AutoPlay",
+        [nameof(AutoPlayDrawnStep)] = "CardCmd.AutoPlay",
     };
 
     /// <summary>
@@ -799,6 +800,7 @@ public sealed class ReadModel : SimModel
     public static string SimHookOf(HookName hook) => hook switch
     {
         HookName.BeforeCardPlayed => nameof(BeforeCardPlayed),
+        HookName.AfterCardDrawnEarly => nameof(AfterCardDrawnEarly),
         HookName.AfterCardPlayed => nameof(AfterCardPlayed),
         HookName.AfterCardPlayedLate => nameof(AfterCardPlayedLate),
         HookName.AfterPowerAmountChanged => nameof(AfterPowerApplied),
@@ -933,6 +935,9 @@ public sealed class ReadModel : SimModel
 
     public override IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player) =>
         HookOf(cardEvent) is { } hook ? Run(hook, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Event = cardEvent, Player = player }) : One(state);
+
+    public override IEnumerable<SimState> AfterCardDrawnEarly(SimState state, int owner, int player) =>
+        Run(HookName.AfterCardDrawnEarly, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Event = CardEvent.Drawn, Player = player });
 
     public override IEnumerable<SimState> AfterPowerApplied(SimState state, int owner, PowerId power, int amount, int applier, int target, bool debuff) =>
         Run(HookName.AfterPowerAmountChanged, new HookArgs
@@ -3130,6 +3135,9 @@ public sealed class ReadModel : SimModel
             // The copy the hook runs for playing itself (decision #553: CardCmd.AutoPlay(choiceContext, this, null), Howl from Beyond's).
             case AutoPlayItselfStep when Spec.Kind == ModelKind.Card:
                 return args => SimEngine.CopyPlaysItself(args.State, args.Owner, args.PileCopy, Name);
+            // The card a draw hook is told of playing at once from its drawer's hand (decision #718: Hellraiser's CardCmd.AutoPlay(choiceContext, card, null)).
+            case AutoPlayDrawnStep:
+                return args => SimEngine.AutoPlayDrawn(args.State, args.Player);
             // A card in its owner's hand made free this turn (Mummified Hand's pick): it acts when another card in that hand costs something (the
             // card played's fact, read as it was played), on a card the game picks at random (SimEngine.FreeInHand).
             // A copy of the card played made into its owner's hand (Music Box's): it joins the hand (SimEngine.AddToHand, Ethereal: it exhausts as the
@@ -3214,6 +3222,16 @@ public sealed class ReadModel : SimModel
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     // A move state its monster keeps, by its id as the creature was read (decision #571).
                     SimEngine.Stun(args.State.MutableEnemy(args.Owner)!, next ?? (nextOf != null ? enemy.Rules?.States?.GetValueOrDefault(nextOf) : null), stunnedMove);
+                    return One(args.State);
+                };
+            }
+            // Its owner's HP bar set to infinite or not (decision #718: Hardened Shell's, Waterfall Giant's), which Hellraiser's cap reads.
+            case HpShownStep hpShown:
+            {
+                var infinite = hpShown.Infinite;
+                return args =>
+                {
+                    if (args.State.Enemy(args.Owner) is { } enemy && enemy.HpShownInfinite != infinite) args.State.MutableEnemy(args.Owner)!.HpShownInfinite = infinite;
                     return One(args.State);
                 };
             }
@@ -3998,8 +4016,8 @@ public sealed class ReadModel : SimModel
             case HookFact.CardEthereal: return (in HookArgs args) =>
             {
                 // A card your pick took is Ethereal where its profile says so; not saying so, it may still be (its profile follows Ethereal only where it fades).
-                if (args.Hook != HookName.AfterCardDrawn && IsCardEventHook(args.Hook) && args.State.EventCard is { Picked: true, Ethereal: false }) args.State.Unmodelled ??= PickedEtherealUnread;
-                return (args.Hook == HookName.AfterCardDrawn ? args.State.DrawnCard?.Ethereal
+                if (!IsDrawHook(args.Hook) && IsCardEventHook(args.Hook) && args.State.EventCard is { Picked: true, Ethereal: false }) args.State.Unmodelled ??= PickedEtherealUnread;
+                return (IsDrawHook(args.Hook) ? args.State.DrawnCard?.Ethereal
                     : IsCardEventHook(args.Hook) ? args.State.EventCard?.Ethereal : IsCostHook(args.Hook) ? args.Costed?.Card.Ethereal : args.Play?.Card.Ethereal) == true ? 1m : 0m;
             };
             // A cost hook's card (SimEngine.HandCost): its cost so far, its pile.
@@ -4064,8 +4082,18 @@ public sealed class ReadModel : SimModel
             case HookFact.CardTag:
             {
                 var tag = Enum.Parse<SimCardTag>(named!);
-                // The costed card's for a cost or keyword pass (SimCostedCard: its tags as read, SimReaders.CostedFacts), else the card played's.
-                return (in HookArgs args) => (IsCostHook(args.Hook) ? args.Costed?.Card : args.Play?.Card)?.Is(tag) == true ? 1m : 0m;
+                // The costed card's for a cost or keyword pass (SimCostedCard: its tags as read, SimReaders.CostedFacts), the card drawn's for a draw hook
+                // (its profile's: SimDrawCard.Tags, the tags the board's listeners ask), else the card played's.
+                return (in HookArgs args) =>
+                {
+                    if (IsDrawHook(args.Hook))
+                    {
+                        if (args.State.DrawnCard is { } drawn) return drawn.HasTag(tag) ? 1m : 0m;
+                        args.State.Unmodelled ??= DrawnTagUnread;
+                        return 0m;
+                    }
+                    return (IsCostHook(args.Hook) ? args.Costed?.Card : args.Play?.Card)?.Is(tag) == true ? 1m : 0m;
+                };
             }
             case HookFact.EventIsOwners: return (in HookArgs args) => args.Player == args.Owner ? 1m : 0m;
             case HookFact.CardAffliction:
@@ -4130,6 +4158,11 @@ public sealed class ReadModel : SimModel
             {
                 var creature = CreatureNamed(fact);
                 return (in HookArgs args) => AttackResult.OfHitOn(args.State.AttackResults, args.AttackHit, CreatureOf(in args, creature)) is { } result ? result.Unblocked : 0m;
+            }
+            case HookFact.CreatureHpShownInfinite:
+            {
+                var shown = CreatureNamed(fact);
+                return (in HookArgs args) => args.State.Enemy(CreatureOf(in args, shown)) is { HpShownInfinite: true } ? 1m : 0m;
             }
             case HookFact.CreatureIsPet:
             {
@@ -4637,9 +4670,15 @@ public sealed class ReadModel : SimModel
     }
 
     /// <summary>A card event's hook (the card drawn, exhausted, discarded, made...: SimState.EventCard, a draw's its profile).</summary>
-    private static bool IsCardEventHook(HookName hook) => hook is HookName.AfterCardDrawn or HookName.AfterCardExhausted or HookName.AfterCardDiscarded
+    private static bool IsCardEventHook(HookName hook) => hook is HookName.AfterCardDrawn or HookName.AfterCardDrawnEarly or HookName.AfterCardExhausted or HookName.AfterCardDiscarded
         or HookName.AfterCardGeneratedForCombat or HookName.AfterShuffle or HookName.AfterStarsSpent or HookName.AfterStarsGained or HookName.AfterEnergySpent
         or HookName.AfterArrowDislodged;
+
+    /// <summary>Hook.AfterCardDrawn's passes (AfterCardDrawnEarly, AfterCardDrawn): its card the one drawn, its profile (SimState.DrawnCard).</summary>
+    private static bool IsDrawHook(HookName hook) => hook is HookName.AfterCardDrawn or HookName.AfterCardDrawnEarly;
+
+    /// <summary>Why a draw hook's test of the drawn card's tag is unknown: a draw whose card isn't read (a teammate's, no draw pile followed).</summary>
+    internal const string DrawnTagUnread = "a draw hook tests the tag of a card drawn whose draw isn't read";
 
     /// <summary>A card's cost pass (SimEngine.HandCost, HandStarCost) or its keyword pass (SimEngine.KeywordAdded): its card the one asked (HookArgs.Costed).</summary>
     private static bool IsCostHook(HookName hook) => hook is HookName.TryModifyEnergyCostInCombat or HookName.TryModifyEnergyCostInCombatLate or HookName.TryModifyStarCost

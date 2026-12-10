@@ -114,8 +114,9 @@ public class HookWriteTests
                     ? steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardPileCmd.AddGeneratedCardsToCombat" && step.Values.Count > 0 && step.Values[0] is StoredValue { Value: ArrayValue }) : 0;
                 var commands = steps.OfType<CommandStep>().Count(step => step.Condition is not { IsNever: true } && !SimAdapter.CommandsOutsideTheFight.ContainsKey(step.Command.FullName))
                     + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained - freed - filled;
-                // A power kept in a list of its own (decision #494: KeepPowerStep) is its collection's change, as a binding is its data's: no command.
-                var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or RepeatStep or ForEachStep or LetStep or FlashStep));
+                // A power kept in a list of its own (decision #494: KeepPowerStep) is its collection's change, as a binding is its data's: no command. Its owner's
+                // HP bar set (decision #718: HpShownStep, Hardened Shell's base.Owner.HpDisplay) is a store to its owner, as a monster's state is.
+                var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or HpShownStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or RepeatStep or ForEachStep or LetStep or FlashStep));
                 if (commands != commandSteps) dropped.Add($"{type.Name}.{hook.Name}: {commands} commands, {commandSteps} translated");
                 foreach (var store in steps.OfType<StoreStep>())
                     if (!flat.OfType<StoreFieldStep>().Any(step => step.Field == store.Field) && spec.Fields().Contains(store.Field))

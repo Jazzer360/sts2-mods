@@ -259,21 +259,26 @@ public static partial class SimEngine
         return result;
     }
 
+    /// <summary>Why a card a draw hook auto-plays as it's drawn is unknown: its play from your hand isn't built (aimed at a teammate), or its draw isn't read.</summary>
+    internal const string DrawnAutoPlayUnbuilt = "a card auto-played as it's drawn, whose play isn't built";
+
     /// <summary>
-    /// Hellraiser (HellraiserPower.AfterCardDrawnEarly, decision #121): the Strike just drawn plays itself (CardCmd.AutoPlay, no
-    /// target given: a random hittable enemy, a branch each), in the middle of whatever drew it; that play's own state is put
-    /// back after, so the play that drew it carries on as it was. It's an auto-play: it costs nothing, and the card it is
-    /// (CardModel) is still what the draw gave (Pillage reads an Attack). One with no play built (aimed at a teammate, or the
-    /// game's cap on endless auto-plays against enemies that can't die) isn't simulated: `?`.
+    /// A draw hook's CardCmd.AutoPlay of the card being drawn, no target given (decisions #121, #718: HellraiserPower.AfterCardDrawnEarly's of a drawn
+    /// Strike, read from its code as an AutoPlayDrawnStep): it plays at once from <paramref name="player"/>'s hand (a random hittable enemy, a branch
+    /// each), in the middle of whatever drew it; that play's own state is put back after, so the play that drew it carries on as it was. It's an auto-play:
+    /// it costs nothing, and the card it is (CardModel) is still what the draw gave (Pillage reads an Attack). It has left the hand either way
+    /// (SimState.DrawnCardLeftHand). One whose play isn't built (aimed at a teammate, a draw not read) is unknown: `?`.
     /// </summary>
-    private static IEnumerable<SimState> HellraiserPlays(SimState state, int player, SimDrawCard card, int id)
+    internal static IEnumerable<SimState> AutoPlayDrawn(SimState state, int player)
     {
-        if (card.Auto is not { Plays.Count: > 0 } auto)
+        var id = -1000 - (state.Player(player)?.Drawn ?? 0);
+        if (state.DrawnCard is not { Auto: { Plays.Count: > 0 } auto } card)
         {
             state.AutoPlaysUnknown = true;
-            state.Unmodelled ??= "Hellraiser auto-plays a drawn Strike whose play isn't built";
+            state.Unmodelled ??= DrawnAutoPlayUnbuilt;
             return new[] { state };
         }
+        state.DrawnCardLeftHand = true;
         // The copy drawn plays (from your hand: it's there once drawn), so its plays are its own.
         var ownPlays = auto.CopyWithId(id).Plays;
         var plays = ownPlays.Count == 1 && ownPlays[0].TargetId < 0
@@ -302,6 +307,8 @@ public static partial class SimEngine
             foreach (var copy in sub.States)
             {
                 copy.RestoreFrame(frame);
+                // A draw inside its play cleared the mark for its own card: this one has left the hand still.
+                copy.DrawnCardLeftHand = true;
                 result.Add(copy);
             }
         }
@@ -911,14 +918,13 @@ public static partial class SimEngine
         RetainJoins(state, player, card); // decision #709: by its profile
         // The draw a card acts on (RunDrawnCard): this card, and its id in AutoHand. Copied, not added to: branches share the list.
         if (record && state.DrawRecord != null) state.DrawRecord = new List<(SimDrawCard, int)>(state.DrawRecord) { (card, -1000 - simPlayer.Drawn) };
-        JoinHand(state, simPlayer, card, -1000 - simPlayer.Drawn);
-        // Hellraiser auto-plays a drawn Strike (AfterCardDrawnEarly: before the other draw reactions). One that stays in your hand may have its cost
-        // set at random first (Confused, Slither: RandomDrawnCost).
-        if (card.Strike && simPlayer.Powers[PowerId.Hellraiser] > 0)
-            return Then(HellraiserPlays(state, player, card, -1000 - simPlayer.Drawn), branch => DrawReactions(branch, player, card, indirect));
-        return card.CostRolledWhenDrawn || simPlayer.Powers.Has(PowerId.Confused)
-            ? Then(RandomDrawnCost(state, player, card, -1000 - simPlayer.Drawn).ToList(), branch => DrawReactions(branch, player, card, indirect))
-            : DrawReactions(state, player, card, indirect);
+        var id = -1000 - simPlayer.Drawn;
+        JoinHand(state, simPlayer, card, id);
+        // Hook.AfterCardDrawn's early pass (an AfterCardDrawnEarly may auto-play it: Hellraiser's Strike, decision #718), then a cost set at random on a
+        // card still in your hand (Confused, Slither: RandomDrawnCost), then the AfterCardDrawn pass (SimEngine.FireCardEvent).
+        var rolls = card.CostRolledWhenDrawn || simPlayer.Powers.Has(PowerId.Confused);
+        return FireCardEvent(state, CardEvent.Drawn, player, indirect, drawn: card,
+            afterEarly: rolls ? branch => branch.DrawnCardLeftHand ? new[] { branch } : RandomDrawnCost(branch, player, card, id) : null);
     }
 
     /// <summary>The costs a draw-time roll sets: ConfusedPower's and Slither's NextEnergyCost, Rng.CombatEnergyCosts.NextInt(4), 0 to 3, each as likely.</summary>
@@ -934,7 +940,7 @@ public static partial class SimEngine
     /// Mummified Hand's from your hand (its SimPlayer.AutoHand entry, <paramref name="id"/>, while Simpleton is on you), and Scrape's test of what it
     /// drew (its SimState.DrawRecord entry, while its profile keeps its cost: SimDrawCard.Free). Elsewhere nothing the simulation follows reads it.
     /// The other draw reactions run after it on each branch; none reads the drawn card's cost (one read from its code that did would be flagged:
-    /// SimAdapter.DrawnCardNotKept). A Strike Hellraiser plays as it's drawn has left your hand before: not called for it.
+    /// SimAdapter.DrawnCardNotKept). A card an early draw hook played as it was drawn (Hellraiser's Strike) has left your hand: not called for it (SimEngine.Drawn).
     /// </summary>
     internal static IEnumerable<SimState> RandomDrawnCost(SimState state, int player, SimDrawCard card, int id)
     {
@@ -966,7 +972,4 @@ public static partial class SimEngine
         return result;
     }
 
-    /// <summary>The AfterCardDrawn listeners on <paramref name="card"/>'s draw (SimState.DrawnCard while they run).</summary>
-    private static List<SimState> DrawReactions(SimState state, int player, SimDrawCard card, bool indirect) =>
-        FireCardEvent(state, CardEvent.Drawn, player, indirect, drawn: card);
 }

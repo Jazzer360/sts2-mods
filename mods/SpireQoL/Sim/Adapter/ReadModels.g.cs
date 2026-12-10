@@ -201,6 +201,7 @@ public static partial class ReadModels
         RelicId.HelicalDart.Name,
         PowerId.HelicalDart.Name,
         PowerId.HelloWorld.Name,
+        PowerId.Hellraiser.Name,
         PowerId.Hex.Name,
         nameof(MegaCrit.Sts2.Core.Models.Afflictions.Hexed),
         PowerId.Hibernate.Name,

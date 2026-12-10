@@ -6,10 +6,6 @@
     "ForecastIgnores": true
   },
   {
-    "Name": "HellraiserPower",
-    "Why": "HellraiserPower isn\u0027t modelled, and its turn\u0027s-end hooks never act as the enemies\u0027 turn ends"
-  },
-  {
     "Name": "NoEnergyGainPower",
     "Why": "NoEnergyGainPower acts as the enemies\u0027 turn ends and isn\u0027t simulated there: AfterSideTurnEnd, its other hooks not read (AfterModifyingEnergyGain: gap: the simulator runs no read model\u0027s AfterModifyingEnergyGain)",
     "ActsForAnEnemy": true,

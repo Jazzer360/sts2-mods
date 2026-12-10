@@ -178,6 +178,13 @@ public sealed class SimEnemy
     public bool Hittable { get => _hittable; set => _hittable = Written(value); }
     private bool _hittable = true;
     /// <summary>
+    /// Its HP bar shows infinite HP (Creature.HpDisplay.IsInfinite(): Hardened Shell's once its budget is spent, Waterfall Giant's about to blow), read
+    /// by the adapter and set by the code that sets it (HpShownStep, decision #718): Hellraiser's cap on endless auto-plays reads it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HpShownInfinite { get => Read(_hpShownInfinite); set => _hpShownInfinite = Written(value); }
+    private bool _hpShownInfinite;
+    /// <summary>
     /// Its death sets off Fatal: every power on it answers ShouldOwnerDeathTriggerFatal true (PowerModel's; Minion's says no), read by the adapter from
     /// its powers' code as the simulation starts (Book Repair Knife's count of the Doom kills). Null where one's answer couldn't be read (Reattach's:
     /// whether its other segments are dead).
@@ -593,6 +600,7 @@ public sealed class SimEnemy
         key.Add(Stunned ? 1 : 0); key.Add(IntendsToAttack ? 1 : 0); key.Add(BlockBroken ? 1 : 0); key.Add(KilledByItsPower ? 1 : 0);
         key.Add(MoveBlock); key.Add(Revived ? 1 : 0); key.Add(RevivedBeforeActing ? 1 : 0);
         key.Add(TurnEndBlock); key.Add(TurnEndBlockBroken ? 1 : 0);
+        if (HpShownInfinite) key.Add(-95);
         if (ProjectedMove != null || MoveUnknown != null || LandedOnYou != null || LandedUnknown || MoveNotForecast)
         {
             // A projected turn (decision #304): branches that gave it another move, or where its hits landed otherwise, stay apart.
@@ -2237,6 +2245,11 @@ public sealed class SimState
     /// </summary>
     internal SimDrawCard? DrawnCard;
     /// <summary>
+    /// The card being drawn left its owner's hand in Hook.AfterCardDrawn's early pass (an AfterCardDrawnEarly auto-played it: Hellraiser's Strike, decision
+    /// #718): a cost set at random between the passes isn't set on a card in the hand (SimEngine.Drawn). Cleared as the AfterCardDrawn pass starts.
+    /// </summary>
+    internal bool DrawnCardLeftHand;
+    /// <summary>
     /// The enemies the orb being evoked acted on (OrbModel.Evoke's targets: its hit's, each roll's own), until AfterOrbEvoked is told them
     /// (SimEngine.Evoke): branches that hit different ones stay apart until then. Null: no evoke in progress.
     /// </summary>
@@ -2761,6 +2774,7 @@ public sealed class SimState
         }
         // Mid-draw (between AfterCardDrawn listeners), branches that drew different cards stay apart.
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
+        if (DrawnCardLeftHand) key.Add(-7_000_001);
         // Mid-evoke (before AfterOrbEvoked), branches whose evoke hit different enemies stay apart.
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
         // Mid-attack (before AfterAttack), branches whose hits landed differently stay apart (decision #421: its results).
@@ -2826,6 +2840,7 @@ public sealed class SimState
     private long ForecastKey(ref BranchKey key, bool withChoices)
     {
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
+        if (DrawnCardLeftHand) key.Add(-7_000_001);
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
         AttackResult.Hash(AttackResults, ref key);
         key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());

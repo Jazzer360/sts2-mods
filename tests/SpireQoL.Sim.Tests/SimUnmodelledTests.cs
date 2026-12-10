@@ -18,7 +18,7 @@ public class SimUnmodelledTests
         state.You.HandCount = 5;
         state.You.Hp = 5;
         state.You.Powers = state.You.Powers.With(PowerId.Hellraiser, amount: 1, data: 0);
-        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("strike") { Strike = true }, Count: 1), new SimDrawGroup(new SimDrawCard("plain"), Count: 1) } };
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("strike") { Tags = new[] { SimCardTag.Strike } }, Count: 1), new SimDrawGroup(new SimDrawCard("plain"), Count: 1) } };
         return state;
     }
 
@@ -35,7 +35,7 @@ public class SimUnmodelledTests
         // killed it first (the other half; its play isn't built here): 50–100%, not 100%.
         var outcome = SimEngine.Run(Hellraiser(enemyHp: 50), HitThenDraw(damage: 1));
         Assert.True(outcome.AnyUnmodelled);
-        Assert.Contains("Hellraiser auto-plays a drawn Strike whose play isn't built", outcome.UnmodelledReasons);
+        Assert.Contains(SimEngine.DrawnAutoPlayUnbuilt, outcome.UnmodelledReasons);
         var chance = outcome.YouDieChance();
         Assert.Equal(0.5, chance.Low, 9);
         Assert.Equal(1.0, chance.High, 9);

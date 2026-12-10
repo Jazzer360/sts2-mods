@@ -712,6 +712,11 @@ public abstract class SimModel
     public virtual IEnumerable<SimState> AfterBlockGained(SimState state, int owner, int gainer, int amount, SimCard? card) => One(state);
     /// <summary>A card event (one per card or star): draws, exhausts, discards, created cards, stars, shuffles. Player: who it happened to.</summary>
     public virtual IEnumerable<SimState> AfterCardEvent(SimState state, int owner, CardEvent cardEvent, int player) => One(state);
+    /// <summary>
+    /// Hook.AfterCardDrawn's first pass (AfterCardDrawnEarly): every listener's, before any listener's AfterCardDrawn (SimEngine.FireCardEvent), the card
+    /// drawn SimState.DrawnCard. Player: who drew it.
+    /// </summary>
+    public virtual IEnumerable<SimState> AfterCardDrawnEarly(SimState state, int owner, int player) => One(state);
     // ---- end of a side's turn (Hook.BeforeSideTurnEnd: every listener's VeryEarly, then Early, then BeforeSideTurnEnd;
     // Hook.AfterSideTurnEnd: AfterSideTurnEnd, then Late): the players' as your turn ends, then the enemies' after their turn
     // (SimState.SideEnding). Every listener; the participants are SimState.EndsTheirTurn's.

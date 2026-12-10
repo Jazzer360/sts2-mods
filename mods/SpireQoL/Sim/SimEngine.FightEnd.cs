@@ -38,6 +38,7 @@ public static partial class SimEngine
         [nameof(SimModel.BeforeAttack)] = new[] { "BeforeAttack" },
         [nameof(SimModel.AfterAttack)] = new[] { "AfterAttack" },
         [nameof(SimModel.AfterCardEvent)] = new[] { "AfterCardDrawn", "AfterCardExhausted", "AfterCardDiscarded", "AfterCardGeneratedForCombat", "AfterStarsGained", "AfterShuffle" },
+        [nameof(SimModel.AfterCardDrawnEarly)] = new[] { "AfterCardDrawn" },
         [nameof(SimModel.BeforeSideTurnEndVeryEarly)] = new[] { "BeforeSideTurnEnd" },
         [nameof(SimModel.BeforeSideTurnEndEarly)] = new[] { "BeforeSideTurnEnd" },
         [nameof(SimModel.BeforeSideTurnEnd)] = new[] { "BeforeSideTurnEnd" },

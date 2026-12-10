@@ -179,6 +179,7 @@ public static partial class SimAdapter
                 Hp = creature.CurrentHp,
                 Block = creature.Block,
                 Hittable = creature.IsAlive && creature.IsHittable,
+                HpShownInfinite = creature.HpDisplay.IsInfinite(),
                 Stunned = creature.IsStunned,
                 Poison = SafeInt(() => creature.GetPower<PoisonPower>()?.CalculateTotalDamageNextTurn() ?? 0),
                 IntendsToAttack = creature.IsAlive && SafeBool(() => creature.Monster?.IntendsToAttack == true),
@@ -645,16 +646,47 @@ public static partial class SimAdapter
     /// </summary>
     internal static bool AsksDrawnStatus(IEnumerable<HistoryQuery> questions, IEnumerable<AbstractModel> models) =>
         questions.Any(question => question.Kind == HistoryKind.CardDrawn && question.CardType == SimCardType.Status)
-        || models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && read.Spec.Of(HookName.AfterCardDrawn) is { } drawn
-            && new ModelSpec(read.Name, read.Spec.Kind, new[] { drawn }).Values().Any(value => value is HookFactValue { Fact: HookFact.CardType }));
+        || models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && DrawHooksOf(read).Values().Any(value => value is HookFactValue { Fact: HookFact.CardType }));
 
     /// <summary>
     /// Whether a drawn card's being Ethereal changes what the board does: a hook of a model of yours read from its code tests the drawn card's
     /// Ethereal (Pagestorm's `card.Keywords.Contains(CardKeyword.Ethereal)`). A rule from what's asked, never a power's name.
     /// </summary>
     internal static bool AsksDrawnEthereal(IEnumerable<AbstractModel> models) =>
-        models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && read.Spec.Of(HookName.AfterCardDrawn) is { } drawn
-            && new ModelSpec(read.Name, read.Spec.Kind, new[] { drawn }).Values().Any(value => value is HookFactValue { Fact: HookFact.CardEthereal }));
+        models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && DrawHooksOf(read).Values().Any(value => value is HookFactValue { Fact: HookFact.CardEthereal }));
+
+    /// <summary>A read model's draw hooks (Hook.AfterCardDrawn's two passes: AfterCardDrawnEarly, AfterCardDrawn) as one spec, to ask what they read.</summary>
+    private static ModelSpec DrawHooksOf(ReadModel read) =>
+        new(read.Name, read.Spec.Kind, read.Spec.Hooks.Where(program => program.Hook is HookName.AfterCardDrawn or HookName.AfterCardDrawnEarly).ToList());
+
+    /// <summary>
+    /// The tags of a drawn card a draw hook of a model of yours read from its code tests (decision #718: Hellraiser's `card.Tags.Contains(CardTag.Strike)`):
+    /// what each draw profile keeps of its card's tags (SimDrawCard.Tags). A rule from what's asked, never a power's name.
+    /// </summary>
+    internal static List<SimCardTag> DrawnTagsAsked(IEnumerable<AbstractModel> models) =>
+        models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>()
+            .SelectMany(read => DrawHooksOf(read).Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CardTag))
+            .Select(fact => Enum.Parse<SimCardTag>(fact.Of!)).Distinct().ToList();
+
+    /// <summary>
+    /// The cards a draw hook of a model of yours read from its code auto-plays as they're drawn (decision #718: AutoPlayDrawnStep, Hellraiser's), each such
+    /// model by the tags its draw hooks test (empty: it tests none, so any card may be played): a card with one of them, or any card for an empty one, has
+    /// its play from your hand built into its profile (SimDrawCard.Auto). Empty: none auto-plays drawn cards.
+    /// </summary>
+    internal static List<List<SimCardTag>> DrawnAutoPlays(IEnumerable<AbstractModel> models) =>
+        models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>().Select(DrawHooksOf)
+            .Where(hooks => hooks.Steps().Any(step => step is AutoPlayDrawnStep))
+            .Select(hooks => hooks.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CardTag).Select(fact => Enum.Parse<SimCardTag>(fact.Of!)).Distinct().ToList())
+            .ToList();
+
+    /// <summary>The tags among <paramref name="asked"/> the card has (the game's CardTag by the simulator's name), null for none.</summary>
+    private static List<SimCardTag>? TagsAmong(CardModel card, List<SimCardTag> asked)
+    {
+        List<SimCardTag>? tags = null;
+        foreach (var tag in card.Tags)
+            if (Enum.TryParse<SimCardTag>(tag.ToString(), out var simTag) && asked.Contains(simTag)) (tags ??= new List<SimCardTag>()).Add(simTag);
+        return tags;
+    }
 
     /// <summary>
     /// Whether the type of a card exhausted or discarded changes what the board does (decision #444): a hook of a model read from its code tests the type
@@ -713,7 +745,7 @@ public static partial class SimAdapter
     /// </summary>
     internal static string? DrawnCardNotKept(ModelSpec spec)
     {
-        var hooks = spec.Hooks.Where(program => program.Hook is HookName.AfterCardDrawn).ToList();
+        var hooks = spec.Hooks.Where(program => program.Hook is HookName.AfterCardDrawn or HookName.AfterCardDrawnEarly).ToList();
         if (hooks.Count == 0) return null;
         var values = new ModelSpec(spec.Name, spec.Kind, hooks).Values().ToList();
         // Its type compared with Status (Iteration's card.Type == CardType.Status) is the profile's Status; any other use of its type isn't kept.
@@ -723,7 +755,7 @@ public static partial class SimAdapter
             && (IsType(math.Left) && IsStatus(math.Right) || IsStatus(math.Left) && IsType(math.Right)));
         var typesAsked = values.Count(IsType);
         if (typesAsked > statusTests) return "its type, other than whether it's a Status";
-        var unkept = values.OfType<HookFactValue>().Where(fact => CardFacts.Contains(fact.Fact) && fact.Fact is not (HookFact.CardType or HookFact.CardEthereal)).Select(fact => fact.Fact.ToString()).Distinct().ToList();
+        var unkept = values.OfType<HookFactValue>().Where(fact => CardFacts.Contains(fact.Fact) && fact.Fact is not (HookFact.CardType or HookFact.CardEthereal or HookFact.CardTag)).Select(fact => fact.Fact.ToString()).Distinct().ToList();
         if (unkept.Count > 0) return string.Join(", ", unkept);
         var questions = values.OfType<HookHistory>().Where(history => history.Query.Kind == HistoryKind.CardDrawn && history.Query.CardType is not (SimCardType.None or SimCardType.Status)).ToList();
         return questions.Count > 0 ? "a question to the fight's log about the cards drawn of a type other than Status" : null;
@@ -732,8 +764,8 @@ public static partial class SimAdapter
     /// <summary>
     /// Your draw and discard piles by profile (decision #90): what about each card matters if you draw it on this board, never
     /// their order (hidden; only the cards known to be on top would be: none yet). What matters: acting in hand at end of
-    /// turn (always), exhausting as Ethereal (always), a Status or Ethereal when the board asks it (AsksDrawnStatus, AsksDrawnEthereal), a Strike with
-    /// Hellraiser, and with Stampede or Simpleton the card itself (how it plays). Everything else is one plain profile.
+    /// turn (always), exhausting as Ethereal (always), a Status or Ethereal when the board asks it (AsksDrawnStatus, AsksDrawnEthereal), the tags a draw hook
+    /// of yours tests and the play of a card one auto-plays as it's drawn (DrawnTagsAsked, DrawnAutoPlays: Hellraiser's Strikes), and with Stampede or Simpleton the card itself (how it plays). Everything else is one plain profile.
     /// </summary>
     private static void FillDrawPile(SimPlayer player, Player me, ICombatState combat, BoardIds ids, IReadOnlyList<HistoryQuery> questions, bool pileAutoPlays)
     {
@@ -742,7 +774,10 @@ public static partial class SimAdapter
             // A drawn card's being a Status matters when something on the board asks it (Iteration's count of the Statuses drawn this turn).
             var statusAsked = AsksDrawnStatus(questions, me.Creature.Powers.Cast<AbstractModel>().Concat(me.Relics));
             var etherealAsked = AsksDrawnEthereal(me.Creature.Powers.Cast<AbstractModel>().Concat(me.Relics));
-            var hellraiser = me.Creature.HasPower<HellraiserPower>();
+            // The drawn card's tags a draw hook of yours tests, and the cards one auto-plays as they're drawn (decision #718: Hellraiser's Strikes).
+            var drawListeners = me.Creature.Powers.Cast<AbstractModel>().Concat(me.Relics).ToList();
+            var tagsAsked = DrawnTagsAsked(drawListeners);
+            var drawnAutoPlays = DrawnAutoPlays(drawListeners);
             var picks = player.AutoHand != null;
             // A card in your hand that acts on the cards it draws (decision #118): what it reads goes into the profile.
             var readers = PileType.Hand.GetPile(me).Cards.Select(card => DrawnCardReaderOf(card.GetType())).OfType<DrawnCardReader>().ToList();
@@ -791,10 +826,9 @@ public static partial class SimAdapter
                 var turnEnd = TurnEndOf(card) is { } inHand ? EtherealAsItActs(inHand, fading, keywordFading) : null;
                 var status = statusAsked && card.Type == CardType.Status;
                 var ethereal = etherealAsked && keywords.Contains(CardKeyword.Ethereal);
-                var strike = hellraiser && card.Tags.Contains(CardTag.Strike);
-                // Hellraiser's auto-play is built like a picked card's (decision #121), except past the game's cap on endless
-                // auto-plays, when every enemy you could hit can't die (HellraiserPower: 9 a turn): then it isn't simulated.
-                var hellraised = strike && !me.Creature.CombatState!.HittableEnemies.All(creature => creature.HpDisplay.IsInfinite());
+                var tags = tagsAsked.Count == 0 ? null : TagsAmong(card, tagsAsked);
+                // A card a draw hook of yours auto-plays as it's drawn (decision #718): its play from your hand is built like a picked card's (decision #121).
+                var autoPlayedWhenDrawn = drawnAutoPlays.Any(filter => filter.Count == 0 || filter.Any(tag => tags?.Contains(tag) == true));
                 // What a card in your hand that auto-plays your piles' cards (decision #360) lets through: an Unplayable card a hand one lets through is followed
                 // no further once drawn (its play isn't built: the hand's later auto-plays are unknown).
                 var autoPlayedBy = AutoPlayedBy(card, sources);
@@ -812,10 +846,10 @@ public static partial class SimAdapter
                 // Its own hook plays it (decision #553: Howl from Beyond from your exhaust pile as your turn ends): its play of itself, wherever it is now.
                 var playsItself = PlaysItself(card);
                 // Its cost only where the card itself is kept (CardEnergyCost.GetResolved allocates).
-                var cost = pickable || strike || playsFromPile || playsItself ? card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved() : 0;
+                var cost = pickable || autoPlayedWhenDrawn || playsFromPile || playsItself ? card.EnergyCost.CostsX ? 999999999 : card.EnergyCost.GetResolved() : 0;
                 // The card itself, with what its play from your hand keeps of its costs (decision #394: its cost before global modifiers, whether it costs
                 // before any, and the facts the cost passes test), so copies that differ only there aren't one profile.
-                var who = pickable || strike || playsFromPile || playsItself
+                var who = pickable || autoPlayedWhenDrawn || playsFromPile || playsItself
                     ? $"{card.GetType().Name}+{card.CurrentUpgradeLevel}/{card.Enchantment?.GetType().Name}/{cost}{(LocalStarCostOf(card) is { } stars ? "*" + stars : "")}"
                       + $"/{LocalCostOf(card)}/{CostsBeforeModifiersOf(card)}/{keywords.Contains(CardKeyword.Ethereal)}/{card.Affliction?.GetType().Name}"
                     : "";
@@ -846,9 +880,9 @@ public static partial class SimAdapter
                 try { retains = card.ShouldRetainThisTurn; }
                 catch { retains = true; }
                 var retainsUpgraded = !retains && RetainsOnceUpgraded(card);
-                var key =$"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{strike}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}{(retains ? "|retains" : "")}{(retainsUpgraded ? "|retains upgraded" : "")}";
+                var key =$"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{(tags == null ? "" : string.Join(",", tags))}{autoPlayedWhenDrawn}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(costRolled ? "|rolled" : "")}{(retains ? "|retains" : "")}{(retainsUpgraded ? "|retains upgraded" : "")}";
                 SimHandCard? auto = null;
-                if ((pickable && !unplayable || hellraised) && !autoByKey.TryGetValue(key, out auto))
+                if ((pickable && !unplayable || autoPlayedWhenDrawn) && !autoByKey.TryGetValue(key, out auto))
                 {
                     // How it plays once in your hand: as the adapter builds a hand card's auto-plays. A card in the draw pile counts as
                     // not in your hand there (its hand delta 0, no hand card): played once drawn, it's from your hand, so one less, and
@@ -881,7 +915,7 @@ public static partial class SimAdapter
                     FromPile = fromPile.Plain, FromPileUpgraded = fromPile.Upgraded, PlaysItself = itself,
                     Listens = listens,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) : null,
-                    TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Strike = strike,
+                    TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Tags = tags,
                     Pickable = pickable, Auto = auto, ActsFromTop = actsFromTop, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, CostRolledWhenDrawn = costRolled, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                     Retains = retains, RetainsUpgraded = retainsUpgraded,
                 };
@@ -1091,7 +1125,6 @@ public static partial class SimAdapter
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> DrawReactions = new Dictionary<string, string>
     {
-        [nameof(HellraiserPower)] = "a Strike (the profile's Strike, with Hellraiser): its auto-play isn't simulated; later auto-plays aren't predicted",
         [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live); its BeforeSideTurnEnd clears Bound as its owner's turn ends, read from its code (nothing as the enemies' turn ends)",
         [nameof(ConfusedPower)] = "a random cost, 0 to 3, on each card its owner draws (RandomDrawnCosts: a branch per cost where it's read, SimEngine.RandomDrawnCost)",
         [nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither)] = "a random cost, 0 to 3, on the card it enchants as it's drawn into your hand (RandomDrawnCosts: its profile's CostRolledWhenDrawn)",

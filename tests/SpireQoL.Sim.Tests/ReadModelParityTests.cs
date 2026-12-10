@@ -169,6 +169,7 @@ public class ReadModelParityTests
         ["PersonalHivePower.AfterDamageReceived"] = "target == base.Owner && dealer != null && props.IsPoweredAttack(): `if (dealer.Monster is Osty) dealer = dealer.PetOwner.Creature`, then base.Amount of CardPileCmd.AddGeneratedCardToCombat(CreateCard<Dazed>(dealer.Player), PileType.Draw, null, Random): your Osty's powered hit makes them for you, where the hand-written model wanted a player dealer (a fix); each is told to Hook.AfterCardGeneratedForCombat with no creator, which no created-card hook hears. An enemy's own attack on itself (the board's dealer 0) has no player to make them for (dealer.Player is null): the read model marks that simulation unknown; no enemy's attack hits an enemy",
         ["SicEmPower.AfterDamageGiven"] = "dealer?.Monster is Osty osty && osty.Creature.PetOwner != null && base.Applier != null && osty.Creature.PetOwner.Creature == base.Applier && target == base.Owner: OstyCmd.Summon(choiceContext, dealer.PetOwner, base.Amount, this): the summon happens (Osty's max HP and HP up by its amount: SimEngine.Summon), where the hand-written model only logged its tab (a fix, its tab the same). Its code asks nothing of the damage, so a hit fully blocked summons too, as the hand-written model's Total > 0 allowed",
         ["StratagemPower.AfterCardEvent"] = "AfterShuffle: Flash(), then CardSelectCmd.FromCombatPile of its owner's draw pile with CardSelectorPrefs(prompt, Amount) and CardPileCmd.Add of each to their hand (decision #488): the pick is followed, a branch per way of picking from the draw pile read, and unknown where no draw pile was read (these boards have none), where the hand-written model only logged its tab (a fix; Cases/stratagem-parity.txt holds it on read piles)",
+        ["HardenedShellPower.AfterDamageReceived"] = "base.Owner.HpDisplay = HpDisplay.InfiniteWithNumbers once the HP it lets its owner lose this turn is spent: the read model keeps it (SimEnemy.HpShownInfinite, decision #718), which Hellraiser's cap on endless auto-plays reads, where the hand-written model left it to what's shown. Every HP, power and log is the same; only the state's key (the shown bar) differs",
         ["BiiigHug.AfterCardEvent"] ="AfterShuffle: CardPileCmd.AddGeneratedCardToCombat(CreateCard<Soot>(base.Owner), PileType.Draw, base.Owner, Random): the Soot is a card you made, so Hook.AfterCardGeneratedForCombat tells your created-card hooks of it (a Status: Pillar of Creation's block, Smokestack's damage, Arsenal's Strength, Regalite, Supermassive's count), where the hand-written model only put it in the pile (a fix)",
         ["StretchPower.AfterModifyingBlockAmount"] = "GainsBlock(card): card.GainsBlock || card.Enchantment?.GainsBlock: the read model binds a play whose enchantment gains block (Adroit), as the hand-written model did while SimCard.GainsBlock held both; its frozen copy reads the card's own block only since the two were split (SimCard.EnchantmentGainsBlock). No prediction changes",
         ["PaelsLegion.AfterModifyingBlockAmount"] = "its term changing a block is what it does (ModelSpec.TermActs, decision #269): the read model logs its firing as the engine tells it the term changed a block, where the hand-written model logged it at AfterCardPlayed of the play it kept: the same play's log, so the same tab (OwnDataTabParityTests); the engine tells it only of a block its term changed (CreatureCmd.GainBlock), never of one at 0",
@@ -397,7 +398,7 @@ public class ReadModelParityTests
     {
         nameof(SimModel.ModifyDamageAdditive), nameof(SimModel.ModifyDamageMultiplicative), nameof(SimModel.ModifyDamageMultiplicativeLate),
         nameof(SimModel.ModifyBlockAdditive), nameof(SimModel.ModifyBlockMultiplicative), nameof(SimModel.AfterModifyingBlockAmount),
-        nameof(SimModel.BeforeCardPlayed), nameof(SimModel.AfterCardPlayed), nameof(SimModel.AfterCardPlayedLate), nameof(SimModel.AfterCardEvent), nameof(SimModel.AfterPowerApplied),
+        nameof(SimModel.BeforeCardPlayed), nameof(SimModel.AfterCardPlayed), nameof(SimModel.AfterCardPlayedLate), nameof(SimModel.AfterCardEvent), nameof(SimModel.AfterCardDrawnEarly), nameof(SimModel.AfterPowerApplied),
         nameof(SimModel.BeforeSideTurnEndVeryEarly), nameof(SimModel.BeforeSideTurnEndEarly), nameof(SimModel.BeforeSideTurnEnd), nameof(SimModel.AfterSideTurnEnd),
         nameof(SimModel.AfterSideTurnEndLate), nameof(SimModel.ModifyCardPlayCount), nameof(SimModel.AfterModifyingCardPlayCount), nameof(SimModel.ModifyXValue),
         nameof(SimModel.AfterDamageGiven), nameof(SimModel.AfterDamageReceived), nameof(SimModel.AfterDeath), nameof(SimModel.AfterApplied),
@@ -728,6 +729,16 @@ public class ReadModelParityTests
                                     state.DrawnCard = drawn;
                                     return Branches(model.AfterCardEvent(state, owner, cardEvent, player));
                                 });
+                break;
+            case nameof(SimModel.AfterCardDrawnEarly):
+                // Hook.AfterCardDrawn's early pass (decision #718): each player's draw of each drawn card.
+                foreach (var player in others.Where(Who.IsPlayer))
+                    foreach (var drawn in DrawnCards)
+                        yield return ($"early draw for {player}, drawn {drawn?.Key}", (model, state) =>
+                        {
+                            state.DrawnCard = drawn;
+                            return Branches(model.AfterCardDrawnEarly(state, owner, player));
+                        });
                 break;
             case nameof(SimModel.AfterPowerApplied):
                 foreach (var power in new[] { PowerId.Vulnerable, PowerId.Weak, PowerId.Doom, PowerId.Strength, PowerId.Poison, PowerId.DarkShackles, PowerId.Dexterity })

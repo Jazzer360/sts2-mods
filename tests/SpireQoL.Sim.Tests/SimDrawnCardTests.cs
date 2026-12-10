@@ -268,7 +268,7 @@ public class SimDrawnCardTests
     // ---- Hellraiser (decision #121): a Strike you draw plays itself at once
 
     /// <summary>A Strike as the adapter builds its auto-play in the draw pile: 6 damage at each enemy it could be aimed at, its plays its own.</summary>
-    private static SimDrawCard HellStrike(params int[] targets) => new("strike") { Type = SimCardType.Attack, Strike = true, Auto = new SimHandCard
+    private static SimDrawCard HellStrike(params int[] targets) => new("strike") { Type = SimCardType.Attack, Tags = new[] { SimCardTag.Strike }, Auto = new SimHandCard
     {
         Id = 31, Name = "StrikeIronclad", IsAttack = true, Plays = targets.Select(target => new SimPlay
         {
@@ -316,7 +316,7 @@ public class SimDrawnCardTests
     /// A card that draws 1 as the adapter builds it in the draw pile for once it's in your hand (SimAdapter.FillDrawPile): its own
     /// id, which its plays carry, so a copy drawn plays from your hand (each copy takes the plays as its own: SimHandCard.CopyWithId).
     /// </summary>
-    private static SimDrawCard DrawingStrike(int id, SimAction? draw = null) => new("drawing strike") { Type = SimCardType.Attack, Strike = true, Pickable = true, Auto = new SimHandCard
+    private static SimDrawCard DrawingStrike(int id, SimAction? draw = null) => new("drawing strike") { Type = SimCardType.Attack, Tags = new[] { SimCardTag.Strike }, Pickable = true, Auto = new SimHandCard
     {
         Id = id, Name = "PommelStrike", IsAttack = true, Cost = 1,
         Plays = { new SimPlay { Name = "PommelStrike", IsAttack = true, AutoPlay = true, HandCard = id, HandDelta = 0, Draws = 1, Body = { draw ?? new CardEventAction(CardEvent.Drawn, Count: 1) } } },
@@ -376,10 +376,92 @@ public class SimDrawnCardTests
         Assert.All(played, branch => Assert.Equal(10, branch.Teammates[0].HandCount));
     }
 
+    private const string InfinitePlays = "HellraiserPower.Data.infiniteAutoPlaysThisTurn";
+
+    /// <summary>A draw of 1 from a card that doesn't play.</summary>
+    private static SimPlay DrawOne => new() { Name = "Draw1", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) } };
+
+    [Theory]
+    [InlineData(8, true)]
+    [InlineData(9, false)]
+    public void HellraisersCapStopsItsAutoPlaysWhileEveryEnemyShowsInfiniteHp(int playedSoFar, bool plays)
+    {
+        // HellraiserPower.AfterCardDrawnEarly (decision #718, read from its code): while every hittable enemy's HP bar shows infinite (Hardened Shell
+        // spent), it counts its auto-plays and stops at 9 a turn: the 9th still plays, the 10th stays in your hand. (Its AfterSideTurnEnd resets the count.)
+        var state = Hellraised(Pile((HellStrike(targets: 1), 2)));
+        state.Enemies[0].HpShownInfinite = true;
+        SimEngine.SetField(state, Who.You, InfinitePlays, playedSoFar);
+        var outcome = SimEngine.Run(state, DrawOne);
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(outcome.Branches, branch => Assert.Equal(plays ? 1 : 0, branch.AutoPlayed));
+        Assert.All(outcome.Branches, branch => Assert.Equal(plays ? 44 : 50, branch.Enemies[0].Hp));
+        Assert.All(outcome.Branches, branch => Assert.Equal(0, SimEngine.FieldsOf(branch, Who.You)[InfinitePlays]));
+    }
+
+    [Fact]
+    public void HellraisersCapIsOnlyWhileNoEnemyCanBeHurt()
+    {
+        // An enemy whose HP bar is plain: its code resets the count (ResetInfiniteAutoPlayData) and plays the Strike, whatever the count was.
+        var state = Hellraised(Pile((HellStrike(targets: 1), 2)));
+        SimEngine.SetField(state, Who.You, InfinitePlays, 9);
+        var outcome = SimEngine.Run(state, DrawOne);
+        Assert.All(outcome.Branches, branch => Assert.Equal(1, branch.AutoPlayed));
+        Assert.All(outcome.Branches, branch => Assert.Equal(44, branch.Enemies[0].Hp));
+    }
+
+    [Theory]
+    [InlineData(5, false, 45)]
+    [InlineData(20, true, 35)]
+    public void HardenedShellSpentMidPlayCountsTowardsHellraisersCap(int shell, bool plays, int hpAfter)
+    {
+        // HardenedShellPower.AfterDamageReceived sets its owner's HP bar to infinite once the HP it lets go this turn is spent (decision #718:
+        // HpShownStep): with the cap's 9 auto-plays made, a hit that spends it stops the Strike the play then draws; one that doesn't, doesn't.
+        var state = Hellraised(Pile((HellStrike(targets: 1), 2)));
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.HardenedShell, amount: shell);
+        SimEngine.SetField(state, Who.You, InfinitePlays, 9);
+        var hitThenDraw = new SimPlay
+        {
+            Name = "PommelStrike", IsAttack = true, TargetId = 1, HandCard = 7, HandDelta = 0, Draws = 1,
+            Body = { new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 0m, SimProps.Move) { BaseOn = new Dictionary<int, decimal> { [1] = 9 }, Fixed = true }), new CardEventAction(CardEvent.Drawn, Count: 1) },
+        };
+        var outcome = SimEngine.Run(state, hitThenDraw);
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(outcome.Branches, branch => Assert.Equal(plays ? 1 : 0, branch.AutoPlayed));
+        Assert.All(outcome.Branches, branch => Assert.Equal(hpAfter, branch.Enemies[0].Hp));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HellraisersStrikeLeavesYourHandBeforeConfusedRollsItsCost(bool confused)
+    {
+        // Hook.AfterCardDrawn runs every listener's AfterCardDrawnEarly before any AfterCardDrawn (decision #718): a Strike of 2 plays itself first, so
+        // Confused's roll of its cost never comes, and Scrape (which discards a card it drew that isn't free) sees what it would without Confused.
+        var strike = HellStrike(targets: 1) with { Free = false, LocalCost = 2, Costed = new SimCard("StrikeIronclad", SimCardType.Attack) };
+        var state = Hellraised(Pile((strike, 2)));
+        if (confused) state.You.Powers = state.You.Powers.With(PowerId.Confused, amount: 1);
+        var outcome = SimEngine.Run(state, Playing("Scrape", new DrawnCardAction(Count: 1) { DiscardUnlessFree = true }));
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.Single(outcome.Branches);
+        Assert.Equal(1, outcome.Branches[0].AutoPlayed);
+        Assert.Equal(44, outcome.Branches[0].Enemies[0].Hp);
+    }
+
+    [Fact]
+    public void ATeammatesDrawnTagIsntReadSoTheirStrikeIsUnknown()
+    {
+        // A draw hook's test of the drawn card's tag where the draw isn't one the simulation reads (no drawn card: a teammate's draw it doesn't follow):
+        // unknown (ReadModel.DrawnTagUnread), never taken as no Strike.
+        var state = Hellraised(Pile((Skill, 2)));
+        state.DrawnCard = null;
+        var model = SimModels.Get(PowerId.Hellraiser.Name)!;
+        Assert.All(model.AfterCardDrawnEarly(state, Who.You, Who.You), branch => Assert.Equal(ReadModel.DrawnTagUnread, branch.Unmodelled));
+    }
+
     [Fact]
     public void HellraiserWithAStrikeWhosePlayIsntBuiltIsNotModelled()
     {
-        var bare = new SimDrawCard("bare strike") { Type = SimCardType.Attack, Strike = true };
+        var bare = new SimDrawCard("bare strike") { Type = SimCardType.Attack, Tags = new[] { SimCardTag.Strike } };
         var outcome = SimEngine.Run(Hellraised(Pile((bare, 2))),
             new SimPlay { Name = "Draw1", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) } });
         Assert.All(outcome.Branches, branch => Assert.NotNull(branch.Unmodelled));

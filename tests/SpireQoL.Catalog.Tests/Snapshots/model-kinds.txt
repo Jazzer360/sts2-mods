@@ -3,9 +3,9 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 262, hand-written 7, neither 27: read whole with nothing to run 11, stopped at a gap 16 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 263, hand-written 7, neither 26: read whole with nothing to run 11, stopped at a gap 15 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 151, hand-written 0, neither 159: read whole with nothing to run 152, stopped at a gap 7 (each by its first gap: Snapshots/hook-readings.txt)
-main powers: 265 classes, 235 with hooks; read from code 227, hand-written 7, neither 24: read whole with nothing to run 10, stopped at a gap 14 (each by its first gap: Snapshots/hook-readings.txt)
+main powers: 265 classes, 235 with hooks; read from code 228, hand-written 7, neither 23: read whole with nothing to run 10, stopped at a gap 13 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 139, hand-written 0, neither 154: read whole with nothing to run 149, stopped at a gap 5 (each by its first gap: Snapshots/hook-readings.txt)
 
 beta powers neither read nor hand-written, each with its first gap and how its ledger review says the mod handles it:
@@ -20,7 +20,6 @@ beta powers neither read nor hand-written, each with its first gap and how its l
   FurnacePower (a gap; ledger: ignore): AfterSideTurnStart: gap: ForgeCmd.Forge isn't translated
   HammerTimePower (nothing to run; ledger: no review): every hook never run, each with why
   HeistPower (a gap; ledger: ignore): BeforeDeath: gap: the simulator runs no read model's BeforeDeath
-  HellraiserPower (a gap; ledger: covered): AfterCardDrawnEarly: gap: the simulator runs no read model's AfterCardDrawnEarly
   ImprovementPower (nothing to run; ledger: no review): every hook never run, each with why
   MachineLearningPower (nothing to run; ledger: ignore): every hook never run, each with why
   MindRotPower (nothing to run; ledger: ignore): every hook never run, each with why
@@ -161,7 +160,6 @@ name gate: DampenPower in Sim/Adapter/MoveBranches.cs: hand-written: goes with i
 name gate: FreeAttackPower in Procs/FreeCards.cs: read from code: reviewed: the free-card tab's sources (Procs/FreeCards, decisions #54, #531): which of your cards it makes free, by type (its BeforeCardPlayed's and TryModifyEnergyCostInCombatLate's test), and the cost a card would have without them through the simulator's cost rule (SimEngine.LiveCost without these classes). The power is read from its code for every simulation (decision #380); the tab's own type test stands beside the reading, as decision #531 left the tab
 name gate: FreePowerPower in Procs/FreeCards.cs: read from code: reviewed: the free-card tab's sources (Procs/FreeCards, decisions #54, #531): which of your cards it makes free, by type (its BeforeCardPlayed's and TryModifyEnergyCostInCombatLate's test), and the cost a card would have without them through the simulator's cost rule (SimEngine.LiveCost without these classes). The power is read from its code for every simulation (decision #380); the tab's own type test stands beside the reading, as decision #531 left the tab
 name gate: FreeSkillPower in Procs/FreeCards.cs: read from code: reviewed: the free-card tab's sources (Procs/FreeCards, decisions #54, #531): which of your cards it makes free, by type (its BeforeCardPlayed's and TryModifyEnergyCostInCombatLate's test), and the cost a card would have without them through the simulator's cost rule (SimEngine.LiveCost without these classes). The power is read from its code for every simulation (decision #380); the tab's own type test stands beside the reading, as decision #531 left the tab
-name gate: HellraiserPower in Sim/Adapter/SimAdapter.cs: not modelled from code: reviewed: a reviewed draw reaction (SimAdapter.DrawReactions, held by DrawScanTests): its AfterCardDrawnEarly auto-play of a drawn Strike is the engine's (SimEngine.HellraiserPlays, decision #121); the simulator runs no read model's AfterCardDrawnEarly
 name gate: JeweledMask in Procs/FreeCards.cs: read from code: reviewed: the free-card tab's table of the classes that change a card's cost in your hand by a roll (FreeCards.RandomCostSources, NotRandomCosts: decision #531, the owner's call): which costs a player couldn't have seen behind a free power's 0. FreeCardsScanTests finds every class whose code rolls a card's cost and holds it to the table, so a new one fails the catalog tests. What a player could know, not a rule of what the class does
 name gate: MummifiedHand in Procs/FreeCards.cs: read from code: reviewed: the free-card tab's table of the classes that change a card's cost in your hand by a roll (FreeCards.RandomCostSources, NotRandomCosts: decision #531, the owner's call): which costs a player couldn't have seen behind a free power's 0. FreeCardsScanTests finds every class whose code rolls a card's cost and holds it to the table, so a new one fails the catalog tests. What a player could know, not a rule of what the class does
 name gate: PoisonPower in Sim/Adapter/SimAdapter.Steps.cs: read from code: reviewed: the key of the scan's table of commands a card calls (CommandsTranslated, held by StepTranslationTests): PoisonPower.Trigger is the game's method Outbreak calls, translated by the case for any read power's own command (ModelCommandAction), not a rule of Poison's

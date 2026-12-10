@@ -92,7 +92,7 @@ public static class HookReader
         ["OrbCmd.EvokeLast"] = "EvokeLastStep: the owner's last orb evoked and dequeued",
         ["OrbCmd.Passive"] = "OrbPassiveStep: the owner's front orb's passive with no target, the trigger-count hooks left out (Loop's, decision #587); in a loop over the owner's orbs, each one's in turn, its count the hooks' where it asks them (Emotion Chip's, decision #590)",
         ["CardCmd.Upgrade"] = "UpgradeCardStep: the card played upgraded, its later plays its upgraded copy's",
-        ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile)",
+        ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile); AutoPlayDrawnStep: a draw hook's card drawn playing from its owner's hand (decision #718: Hellraiser's)",
         ["CardCmd.ApplyKeyword"] = "ApplyKeywordStep: a keyword added to the card played, for its later plays",
     };
 
@@ -136,9 +136,6 @@ public static class HookReader
     internal static readonly IReadOnlySet<string> ShownOnly = new HashSet<string>(StringComparer.Ordinal)
     {
         "AfflictionModel.set_Amount",
-        // How a creature's HP bar shows it (Steam Eruption's infinite HP as its Waterfall Giant is about to blow). Hellraiser's cap on endless auto-plays
-        // reads it too (9 a turn once every enemy you could hit shows infinite HP), as the adapter reads the board, a cap no simulation reaches.
-        "Creature.set_HpDisplay",
         // Whether Lagavulin Matriarch is awake, and its sleeping effect: its animator's states and its effect's Stop read them (decision #307); its
         // WakeUpMove reads IsAwake only to set it (if (!_isAwake) IsAwake = true). What it does in a fight is its Asleep power's and its move rules'.
         "LagavulinMatriarch.set_IsAwake",
@@ -2909,7 +2906,11 @@ public static class HookReader
                     if (_hook != "AfterDeath" || !AddsMadeMonster(madeStore.Field) && !SetsUpPowerForAddedCreature(madeStore.Field)) throw new Gap(ReaderCapability.MonsterStateSet, $"gap: sets {madeStore.Field[ProgramReader.MadeMonsterPrefix.Length..]} on a monster it doesn't add as it dies");
                     return Array.Empty<HookStep>();
                 // A property its owner's monster's method sets on its own creature (Steam Eruption's base.Creature.HpDisplay), or a power on its owner
-                // (Hardened Shell's base.Owner.HpDisplay): one that only shows (ShownOnly) is no step; any other is a gap.
+                // (Hardened Shell's base.Owner.HpDisplay): its HP bar to a value the code names, infinite or not (decision #718: HpShownStep, which Hellraiser's
+                // cap reads); one that only shows (ShownOnly) is no step; any other is a gap.
+                case StoreStep { Field: ProgramReader.OwnCreaturePrefix + "HpDisplay", Value: ConstantValue shownAs } hpStore
+                    when EnumName(_game, "HpDisplay", shownAs.Value) is { } shownName:
+                    return new HookStep[] { new HpShownStep(Infinite: shownName.StartsWith("Infinite", StringComparison.Ordinal)) { When = Condition(hpStore.Condition) } };
                 case StoreStep creatureStore when creatureStore.Field.StartsWith(ProgramReader.OwnCreaturePrefix, StringComparison.Ordinal):
                     if (!ShownOnly.Contains(nameof(MegaCrit.Sts2.Core.Entities.Creatures.Creature) + ".set_" + creatureStore.Field[ProgramReader.OwnCreaturePrefix.Length..]))
                         throw new Gap(ReaderCapability.OtherModelValueSet, $"gap: sets its owner's {creatureStore.Field[ProgramReader.OwnCreaturePrefix.Length..]}");
@@ -2933,6 +2934,11 @@ public static class HookReader
                     // One of its own fields or properties that holds a node (Echo Form's Vfx: how it looks) is what's shown, never read by a hook.
                     if (OwnMemberType(store.Field) is { } memberType && (memberType.Namespace ?? "").Contains(".Nodes", StringComparison.Ordinal)) return Array.Empty<HookStep>();
                     return new[] { new StoreFieldStep(field, Value(SetterStores(store.Field, store.Value))) { When = Condition(step.Condition) } };
+                // The card a draw hook is told of kept in, or taken out of, a collection of its own data (decision #718: Hellraiser's autoPlayingCards around
+                // its auto-play of it), the result unused: no fact reads such a collection's cards (a test of them is a gap of the hook that makes it, so a
+                // class whose other hooks read whole reads them only for what's shown: Hellraiser's BeforeAttack, its look for the card it plays). No step.
+                case DataStep { Operation: "Add" or "Remove", Values: [var keptCard] } when IsDrawHook(_hook) && IsEventCard(Unstored(keptCard)):
+                    return Array.Empty<HookStep>();
                 case DataStep data:
                     return new[] { Data(data) with { When = Condition(step.Condition) } };
                 case LoopStep loop:
@@ -3562,11 +3568,14 @@ public static class HookReader
                 }
                 // A card's own copy playing itself (decision #553: Howl from Beyond's CardCmd.AutoPlay(choiceContext, this, null)): the copy the hook runs for,
                 // with no target given and the command's defaults (AutoPlayType.Default, its X captured). Another card, a target or another way is a gap.
-                case "CardCmd.AutoPlay" when _kind == ModelKind.Card:
+                // The card a draw hook is told of, the same way (decision #718: Hellraiser's AfterCardDrawnEarly CardCmd.AutoPlay(choiceContext, card, null)): it
+                // plays from its owner's hand with the play its draw profile carries (AutoPlayDrawnStep).
+                case "CardCmd.AutoPlay" when _kind == ModelKind.Card || IsDrawHook(_hook):
                 {
                     var cardAt = IndexOf(types, "CardModel");
                     var targetAt = IndexOf(types, "Creature");
-                    if (cardAt < 0 || values[cardAt] is not NamedValue { Name: "this" }) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays {(cardAt < 0 ? "a card" : values[cardAt])}");
+                    var drawnCard = _kind != ModelKind.Card && cardAt >= 0 && IsEventCard(Unstored(values[cardAt]));
+                    if (cardAt < 0 || values[cardAt] is not NamedValue { Name: "this" } && !drawnCard) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays {(cardAt < 0 ? "a card" : values[cardAt])}");
                     if (targetAt < 0 || values[targetAt] is not NullValue) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays itself at {(targetAt < 0 ? "a target" : values[targetAt])}");
                     for (var i = 0; i < values.Count; i++)
                     {
@@ -3576,7 +3585,7 @@ public static class HookReader
                             : types[i] == "Boolean" && Convert.ToInt64(constant.Value, System.Globalization.CultureInfo.InvariantCulture) == 0);
                         if (!asDefault) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays itself with {values[i]} for its {types[i]}");
                     }
-                    return new AutoPlayItselfStep();
+                    return drawnCard ? new AutoPlayDrawnStep() : new AutoPlayItselfStep();
                 }
                 // A copy of the card played made into its owner's hand (MusicBox's cardPlay.Card.CreateClone(), its keywords applied to the copy first):
                 // a card made, its facts the card played's with those keywords (MakeCopyStep). Any other card made is a gap.
@@ -4831,6 +4840,9 @@ public static class HookReader
                 // A result's receiver is a pet (r.Receiver.IsPet), or any creature the code names is.
                 case QueryValue { Name: "IsPet", Of: { } petOf } when CreatureOf(petOf) is { PetOwner: false } pet:
                     return CreatureFact(HookFact.CreatureIsPet, pet);
+                // A creature's HP bar shows infinite HP (Hellraiser's IsInfinite(c.HpDisplay) over the hittable enemies, decision #718): SimEnemy.HpShownInfinite.
+                case QueryValue { Name: "IsInfinite", Arguments: [QueryValue { Name: "HpDisplay", Of: { } shownOf }] } when CreatureOf(shownOf) is { PetOwner: false } shown:
+                    return CreatureFact(HookFact.CreatureHpShownInfinite, shown);
                 // A power's own question asked of it on a creature (c.GetPower<DoomPower>().IsOwnerDoomed(): its owner's HP at most its amount), read from
                 // that power's code for that creature (ModelSpec.Tests).
                 case QueryValue { IsProperty: false, Name: var question, Arguments.Count: 0, Of: { } asked } when Getter(asked) is { Relic: false } got && IsPowerQuestion(got.Model, question):
@@ -4929,7 +4941,9 @@ public static class HookReader
                 case StoredValue storedTest:
                     return Test(storedTest.Value);
                 // The card played's tag, or the costed card's (a cost or keyword pass's: Phantom Blades' Shivs, decision #491).
-                case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } tagsOf }, ConstantValue tag] } when IsPlayCard(tagsOf) || IsCostHook(_hook) && IsEventCard(tagsOf):
+                // A draw hook's card drawn (Hellraiser's `card.Tags.Contains(CardTag.Strike)`): its profile's tags (SimDrawCard.Tags, kept where a listener asks them).
+                case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } tagsOf }, ConstantValue tag] }
+                    when IsPlayCard(tagsOf) || (IsCostHook(_hook) || IsDrawHook(_hook)) && IsEventCard(tagsOf):
                     return EnumName(_game, "CardTag", tag.Value) is { } tagName && Enum.TryParse<SimCardTag>(tagName, out _)
                         ? new HookFactValue(HookFact.CardTag) { Of = tagName } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's tag {tag.Value}");
                 // The tag of the card a damage comes from (cardSource.Tags.Contains: Phantom Blades' Shivs, decision #491), the damage's card's (SimCard.Tags).
@@ -5655,6 +5669,9 @@ public static class HookReader
         private static bool IsCostHook(string? hook) =>
             hook is nameof(HookName.TryModifyEnergyCostInCombat) or nameof(HookName.TryModifyEnergyCostInCombatLate) or nameof(HookName.TryModifyStarCost)
                 or nameof(HookName.TryModifyKeywordsInCombat);
+
+        /// <summary>Hook.AfterCardDrawn's passes (AfterCardDrawnEarly, AfterCardDrawn): its card the one drawn, as its draw profile has it (SimState.DrawnCard).</summary>
+        private static bool IsDrawHook(string? hook) => hook is nameof(HookName.AfterCardDrawn) or nameof(HookName.AfterCardDrawnEarly);
 
         /// <summary>
         /// A keyword pass's returns (TryModifyKeywordsInCombat, decision #481): each way's test and the keyword it adds, by the simulator's name for the game's
