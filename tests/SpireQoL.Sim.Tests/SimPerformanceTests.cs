@@ -16,7 +16,12 @@ namespace SpireQoL.Sim.Tests;
 /// One timing limit is left, loose enough that only a disaster (something slow that neither copies nor
 /// allocates) trips it on a slow machine. The scenarios are kept small enough that the whole class runs in a
 /// few seconds: the busiest boards (four Defects with ten orbs each) are measured by hand, not here.
+/// What's measured is the scenario's own work alone (decision #705): the class runs with no other test of the suite beside it (its collection's
+/// DisableParallelization: another test's garbage collections suspend this thread, and its threads take the cores), every play is warmed up before
+/// the measured pass (the first call's JIT and caches are what ran before, not the scenario's), and the time is the fastest of up to three passes
+/// (another process on the machine only ever adds to it; a disaster is slow on every pass).
 /// </summary>
+[Collection(nameof(SimPerformanceTests))]
 public class SimPerformanceTests
 {
     private readonly ITestOutputHelper _out;
@@ -30,10 +35,14 @@ public class SimPerformanceTests
     /// <summary>The most work any one of these simulations did, and the bytes all of them allocated.</summary>
     private sealed record Cost(int Copies, int Stepped, int Steps, int MaxStepCopies, int PeakHeld, long Bytes, double Ms);
 
-    private static Cost Measure(SimState state, IReadOnlyList<SimPlay?> plays)
+    /// <summary>Timed passes at most: the next is taken only while the fastest so far is past its limit.</summary>
+    private const int TimedPasses = 3;
+
+    private static Cost Measure(SimState state, IReadOnlyList<SimPlay?> plays, double msLimit = double.MaxValue)
     {
-        // Warm up (JIT, first-call allocations) the way it would be after the first frame in game.
-        SimEngine.Run(state, plays[0]);
+        // Warm up (JIT, first-call allocations) every play the way it would be after the first frame in game: a play left cold put its path's JIT in
+        // the measured pass (a pick on a Dazed board: 3.6 ms a simulation where its run takes 0.3).
+        foreach (var play in plays) SimEngine.Run(state, play);
         int copies = 0, stepped = 0, steps = 0, maxStep = 0, held = 0;
         var bytes = GC.GetAllocatedBytesForCurrentThread();
         var stopwatch = Stopwatch.StartNew();
@@ -48,7 +57,18 @@ public class SimPerformanceTests
             Assert.False(outcome.Truncated);
         }
         stopwatch.Stop();
-        return new Cost(copies, stepped, steps, maxStep, held, GC.GetAllocatedBytesForCurrentThread() - bytes, stopwatch.Elapsed.TotalMilliseconds / plays.Count);
+        bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        var milliseconds = stopwatch.Elapsed.TotalMilliseconds / plays.Count;
+        for (var pass = 1; pass < TimedPasses && milliseconds >= msLimit; pass++) milliseconds = Math.Min(milliseconds, Timed(() => { foreach (var play in plays) SimEngine.Run(state, play); }) / plays.Count);
+        return new Cost(copies, stepped, steps, maxStep, held, bytes, milliseconds);
+    }
+
+    /// <summary>How long <paramref name="run"/> takes, in milliseconds.</summary>
+    private static double Timed(Action run)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        run();
+        return stopwatch.Elapsed.TotalMilliseconds;
     }
 
     // ------------------------------------------------------------------ the scenarios
@@ -291,7 +311,7 @@ public class SimPerformanceTests
     public void EachScenarioStaysInsideItsWork(string name, int maxCopies, int maxStepped, int maxSteps, long maxBytes, int maxMs)
     {
         var (state, plays) = Build(name);
-        var cost = Measure(state, plays);
+        var cost = Measure(state, plays, msLimit: maxMs);
         _out.WriteLine($"{name}: copies {cost.Copies}, stepped {cost.Stepped}, steps {cost.Steps}, most copies in a step {cost.MaxStepCopies}, most held {cost.PeakHeld}, {cost.Bytes} bytes for {plays.Count} simulations, {cost.Ms:0.00} ms each");
         Assert.True(cost.Copies <= maxCopies, $"{name}: {cost.Copies} state copies (limit {maxCopies})");
         Assert.True(cost.Stepped <= maxStepped, $"{name}: {cost.Stepped} branches stepped (limit {maxStepped})");
@@ -315,14 +335,57 @@ public class SimPerformanceTests
         var projection = SimEngine.Project(state, turns);
         stopwatch.Stop();
         bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
-        _out.WriteLine($"projection of a big board: copies {projection.Copies}, stepped {projection.Stepped}, steps {projection.Steps}, most held {projection.PeakHeld}, {bytes} bytes, {stopwatch.Elapsed.TotalMilliseconds:0.00} ms");
+        var milliseconds = stopwatch.Elapsed.TotalMilliseconds;
+        for (var pass = 1; pass < TimedPasses && milliseconds >= ProjectionLimits.Ms; pass++) milliseconds = Math.Min(milliseconds, Timed(() => SimEngine.Project(state, turns)));
+        _out.WriteLine($"projection of a big board: copies {projection.Copies}, stepped {projection.Stepped}, steps {projection.Steps}, most held {projection.PeakHeld}, {bytes} bytes, {milliseconds:0.00} ms");
         Assert.Null(projection.CapHit);
         Assert.True(projection.Copies <= ProjectionLimits.Copies, $"{projection.Copies} state copies (limit {ProjectionLimits.Copies})");
         Assert.True(projection.Stepped <= ProjectionLimits.Stepped, $"{projection.Stepped} branches stepped (limit {ProjectionLimits.Stepped})");
         Assert.True(projection.Steps <= ProjectionLimits.Steps, $"{projection.Steps} steps (limit {ProjectionLimits.Steps})");
         Assert.True(projection.PeakHeld <= ProjectionLimits.Held, $"{projection.PeakHeld} states held (limit {ProjectionLimits.Held})");
         Assert.True(bytes <= ProjectionLimits.Bytes, $"{bytes} bytes allocated (limit {ProjectionLimits.Bytes})");
-        Assert.True(stopwatch.Elapsed.TotalMilliseconds < ProjectionLimits.Ms, $"{stopwatch.Elapsed.TotalMilliseconds:0.00} ms (limit {ProjectionLimits.Ms} ms)");
+        Assert.True(milliseconds < ProjectionLimits.Ms, $"{milliseconds:0.00} ms (limit {ProjectionLimits.Ms} ms)");
+    }
+
+    /// <summary>
+    /// The scenarios' counted work is their own (decision #705): a scenario measured while another thread searches a heavy board beside it (the
+    /// suite's other tests, the game's other searches: the shared count of states held, the shared caches, the garbage collector) copies, steps
+    /// and allocates on its own thread exactly what it does alone.
+    /// </summary>
+    [Fact]
+    public async Task AScenariosCountedWorkIsTheSameWithASearchBesideIt()
+    {
+        var (state, plays) = Build("a pick on a Dazed board");
+        var alone = Measure(state, plays);
+        var (heavy, heavyPlays) = Build("four Defects");
+        using var stop = new CancellationTokenSource();
+        var beside = Task.Run(() => { while (!stop.IsCancellationRequested) foreach (var play in heavyPlays) SimEngine.Run(heavy, play); });
+        try
+        {
+            while (SimWork.HeldEverywhere == 0 && !beside.IsCompleted) Thread.Yield(); // the other search is under way
+            var withOther = Measure(state, plays);
+            Assert.Equal(alone with { Ms = 0 }, withOther with { Ms = 0 });
+        }
+        finally
+        {
+            stop.Cancel();
+            await beside;
+        }
+    }
+
+    /// <summary>
+    /// The class runs with nothing beside it (decision #705): a scenario timed beside the suite's other tests (four Defects' 400 MB, a branch-heavy
+    /// hand's 110 MB) took their garbage collections' pauses and their threads' cores into its time (a pick on a Dazed board: 10.3 ms a simulation
+    /// where it takes 0.3, past its 10 ms limit, in one of four suites run side by side).
+    /// </summary>
+    [Fact]
+    public void TheScenariosRunWithNoOtherTestBesideThem()
+    {
+        static string NameOf(Type type, Type attribute) =>
+            (string)type.CustomAttributes.Single(data => data.AttributeType == attribute).ConstructorArguments[0].Value!;
+        var definition = typeof(SimPerformanceCollection).GetCustomAttributes(typeof(CollectionDefinitionAttribute), inherit: false).Cast<CollectionDefinitionAttribute>().Single();
+        Assert.True(definition.DisableParallelization);
+        Assert.Equal(NameOf(typeof(SimPerformanceCollection), typeof(CollectionDefinitionAttribute)), NameOf(typeof(SimPerformanceTests), typeof(CollectionAttribute)));
     }
 
     /// <summary>
@@ -485,3 +548,7 @@ public class SimPerformanceTests
         Assert.Equal(20_001, outcome.Steps);
     }
 }
+
+/// <summary>SimPerformanceTests' collection: run after the suite's other tests, with none of them beside it (decision #705).</summary>
+[CollectionDefinition(nameof(SimPerformanceTests), DisableParallelization = true)]
+public sealed class SimPerformanceCollection;
