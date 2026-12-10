@@ -735,6 +735,17 @@ public enum SimSpawnSlot
 }
 
 /// <summary>
+/// A power a fight's own listener gives a creature joining it (SimSpawn.JoinPowers, decisions #695, #701): its amount, applied by no one, unless the
+/// creature has <see cref="Without"/> as the listener runs (Waterfall Giant's dominion's Explosive, given to no Minion: its Where(c =&gt; !c.HasPower&lt;MinionPower&gt;())).
+/// </summary>
+public sealed record SimJoinPower(PowerId Power, int Amount)
+{
+    /// <summary>A power the creature joining has that keeps this one off it, tested as the listener runs; null: given to every enemy joining.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PowerId? Without { get; init; }
+}
+
+/// <summary>
 /// A creature an enemy's death adds to the fight (SimEnemy.Spawns): its name, and every HP it can start with, each equally likely
 /// (Creature.SetUniqueMonsterHpValue: a value in its range no other enemy has, then ScaleMonsterHpForMultiplayer). It joins with a
 /// move that does nothing this turn (the gremlins' SPAWNED_MOVE: a stun intent).
@@ -767,12 +778,13 @@ public sealed record SimSpawn(string Name, IReadOnlyList<int> Hp)
     public string? JoinUnread { get; init; }
 
     /// <summary>
-    /// The powers the fight's own listeners of Hook.AfterCreatureAddedToCombat give it as it joins, after every creature's listener (CombatState's
-    /// listener order: the run's modifiers, then a Dread act's dominion: Murderous's Strength, Kaiser Crab's dominion's Plating), each applied by no one,
-    /// read by the adapter from their code (decision #695: SimAdapter.JoinReading); null: none gives it any.
+    /// The powers the fight's own listeners of Hook.AfterCreatureAddedToCombat give it as it joins, in their order, after every creature's listener
+    /// (CombatState's listener order: the run's modifiers, then a Dread act's dominion: Murderous's Strength, Kaiser Crab's dominion's Plating, Waterfall
+    /// Giant's dominion's Explosive unless it's a Minion), each applied by no one, read by the adapter from their code (decisions #695, #701:
+    /// SimAdapter.JoinReading); null: none gives it any.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public PowerSet? JoinPowers { get; init; }
+    public IReadOnlyList<SimJoinPower>? JoinPowers { get; init; }
 
     /// <summary>
     /// Each value of <see cref="Hp"/> before the multiplayer scaling, in the same order (what Creature.SetUniqueMonsterHpValue compares with the HP

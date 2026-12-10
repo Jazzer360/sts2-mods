@@ -369,9 +369,11 @@ public static partial class SimEngine
     /// the states the ones before it left (Philosopher's Stone's Strength on the enemy, read from its code). A listener the simulator doesn't run
     /// there (<paramref name="unread"/>: the adapter's SimSpawn.JoinUnread) makes what follows unknown; Fur Coat's 1 HP is read (decision #594). The
     /// fight's own listeners come last, as CombatState's listener order has them (its modifiers, a Dread act's dominion): each power they give the
-    /// creature (<paramref name="fightPowers"/>: SimSpawn.JoinPowers, decision #695) lands applied by no one, heard as any application is.
+    /// creature (<paramref name="fightPowers"/>: SimSpawn.JoinPowers, decision #695) lands applied by no one, heard as any application is, unless the
+    /// creature has the power that keeps it off as that listener runs (decision #701: Waterfall Giant's dominion gives no Minion Explosive), tested on
+    /// each branch.
     /// </summary>
-    internal static IEnumerable<SimState> AddedToCombat(SimState state, int creature, string? unread = null, PowerSet? fightPowers = null)
+    internal static IEnumerable<SimState> AddedToCombat(SimState state, int creature, string? unread = null, IReadOnlyList<SimJoinPower>? fightPowers = null)
     {
         if (unread != null) state.Unmodelled ??= unread;
         IEnumerable<SimState> states = new[] { state };
@@ -381,11 +383,10 @@ public static partial class SimEngine
             states = Then(states.ToList(), branch => model.AfterCreatureAddedToCombat(branch, owner, creature));
         }
         if (fightPowers != null)
-            foreach (var entry in fightPowers.Items)
-            {
-                var (power, amount) = (entry.Name, entry.Amount);
-                states = Then(states.ToList(), branch => ApplyAndTell(branch, Who.None, creature, power, amount, SimModels.IsDebuffAt(power, amount)));
-            }
+            foreach (var given in fightPowers)
+                states = Then(states.ToList(), branch => given.Without is { } without && PowersOf(branch, creature).Has(without)
+                    ? new[] { branch }
+                    : ApplyAndTell(branch, Who.None, creature, given.Power, given.Amount, SimModels.IsDebuffAt(given.Power, given.Amount)));
         return states;
     }
 

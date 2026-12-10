@@ -70,7 +70,7 @@ public static partial class SimAdapter
             if ((typeof(ModifierModel).IsAssignableFrom(type) || type.Namespace == "MegaCrit.Sts2.Core.Models.Dread.Dominions")
                 && type.GetMethod(nameof(AbstractModel.AfterCreatureAddedToCombat))?.DeclaringType != typeof(AbstractModel))
             {
-                _ = FightListenerPowers(type);
+                _ = FightListenerRules(type);
                 programs++;
             }
         }

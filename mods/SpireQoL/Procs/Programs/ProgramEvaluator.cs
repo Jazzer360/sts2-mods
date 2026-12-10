@@ -62,6 +62,12 @@ public static class ProgramEvaluator
     /// <summary>What a value is when it can't be told.</summary>
     private static readonly object Unknown = new();
 
+    /// <summary>
+    /// The name a fight's own board value calls the fight's combat state by (decision #701: a creature's CombatState where the creature isn't on the board,
+    /// the one joining): bound as a parameter where it's evaluated.
+    /// </summary>
+    public const string TheFight = "<the fight>";
+
     /// <summary>The play itself (cardPlay): its Target, Card and Player.</summary>
     private static readonly object ThePlay = new();
 
@@ -237,6 +243,9 @@ public static class ProgramEvaluator
                 LambdaValue lambda => new Closure(lambda, context),
                 // An array's length (ldlen), its items as read.
                 QueryValue { Type: "Array", Name: "Length", Of: { } array } => Evaluate(array, context) is IList items ? (decimal)items.Count : Unknown,
+                // An array's item at an index (ldelem: decision #701).
+                QueryValue { Type: "Array", Name: "Item", Of: { } indexed, Arguments: [var index] } =>
+                    Evaluate(indexed, context) is IList listed && ToNumber(Evaluate(index, context)) is { } at && at >= 0 && at < listed.Count ? listed[(int)at] : Unknown,
                 // The side whose turn it is, where the board gives it (a creature a move adds joins in the enemies' turn: decision #592).
                 QueryValue { Name: "CurrentSide", Of: QueryValue { Name: "CombatState" } } when context.Board.Side is { } side => side,
                 QueryValue query => Query(query, context),
@@ -344,6 +353,15 @@ public static class ProgramEvaluator
         // without the run becoming a value (Forbidden), so nothing else of it is in reach.
         if (query is { Name: nameof(MegaCrit.Sts2.Core.Runs.IRunState.CurrentMapPoint), IsProperty: true, Of: QueryValue { Name: nameof(Player.RunState), IsProperty: true, Of: { } runOf } })
             return Evaluate(runOf, context) is Player { RunState.CurrentMapPoint: { } room } ? room : Unknown;
+        // The room the fight is in (decision #701: Waterfall Giant's dominion's creature.CombatState?.RunState.CurrentRoom, a CombatRoom whose encounter's slots,
+        // weakness and room type set Explosive's amount), on screen: read through the fight's run or a player's without the run becoming a value.
+        if (query is { Name: nameof(MegaCrit.Sts2.Core.Runs.IRunState.CurrentRoom), IsProperty: true, Of: QueryValue { Name: nameof(Player.RunState), IsProperty: true, Of: { } roomRunOf } })
+            return Evaluate(roomRunOf, context) switch
+            {
+                MegaCrit.Sts2.Core.Combat.ICombatState { RunState.CurrentRoom: { } fightRoom } => fightRoom,
+                Player { RunState.CurrentRoom: { } playerRoom } => playerRoom,
+                _ => Unknown,
+            };
         var asked = query.Of == null ? null : Evaluate(query.Of, context);
         if (asked == Unknown || asked != null && Forbidden(asked.GetType())) return Unknown;
         var board = context.Board;
@@ -408,6 +426,8 @@ public static class ProgramEvaluator
             return StaticMember(query, arguments) is var member && query.Name == "GetCards" && member is IEnumerable<CardModel> piles
                 ? piles.Where(card => !ReferenceEquals(card, board.Card)).ToList() : member;
         if (asked == null) return Unknown;
+        // A list's count where its class keeps it as an interface's (a collection expression's read-only array: an encounter's MonstersWithSlots, decision #701).
+        if (query is { Name: "Count", IsProperty: true, Arguments.Count: 0 } && asked is ICollection counted) return (decimal)counted.Count;
         var result = Member(asked, query, arguments);
         // The hand the play sees: the card played has left it (it's in play while its OnPlay runs).
         if (query.Name == "Cards" && asked is CardPile { Type: PileType.Hand } && result is IEnumerable<CardModel> cards)

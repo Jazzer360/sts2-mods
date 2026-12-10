@@ -28,7 +28,7 @@ public class FightJoinPowersTests
     }
 
     /// <summary>An Axebot at 4 HP whose Stock 2 adds the next Axebot (Stock 1, 90 HP) as it dies, joining with <paramref name="joinPowers"/>.</summary>
-    private static SimEnemy Axebot(PowerSet? joinPowers) => new()
+    private static SimEnemy Axebot(params SimJoinPower[] joinPowers) => new()
     {
         Id = 0, Name = "Axebot", Hp = 4, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 2),
         Spawns = new List<SimSpawn>
@@ -36,7 +36,7 @@ public class FightJoinPowersTests
             new("Axebot", new[] { 90 })
             {
                 Source = PowerId.Stock, Monster = "Axebot", UniqueFromEarlier = true, Powers = PowerSet.Empty.With(PowerId.Stock, amount: 1), ReadAtAmount = 2,
-                JoinPowers = joinPowers,
+                JoinPowers = joinPowers.Length == 0 ? null : joinPowers,
             },
         },
     };
@@ -46,7 +46,7 @@ public class FightJoinPowersTests
     {
         // Kaiser Crab's dominion in a Dread act's fight: DominionModel.AfterCreatureAddedToCombat's AfterEnemiesEnteredCombat, PowerCmd.Apply<PlatingPower>
         // of 7 on the creature added; the enemies' turn's end then takes one off it (PlatingPower, read from its code): 6 after the turn.
-        var branch = Assert.Single(SimEngine.Run(Fight(Axebot(PowerSet.Empty.With(PowerId.Plating, amount: 7))), Strike(target: 0, damage: 6)).Branches);
+        var branch = Assert.Single(SimEngine.Run(Fight(Axebot(new SimJoinPower(PowerId.Plating, Amount: 7))), Strike(target: 0, damage: 6)).Branches);
         Assert.Null(branch.Unmodelled);
         var next = branch.Enemy(id: 1)!;
         Assert.Equal((6, 1, 90), (next.Powers[PowerId.Plating], next.Powers[PowerId.Stock], next.Hp));
@@ -57,7 +57,7 @@ public class FightJoinPowersTests
     {
         // Philosopher's Stone (a relic: a creature's listener, read from its code) gives the joining enemy 1 Strength; Murderous, a modifier of the run,
         // 3 more after it, applied by no one: 4.
-        var axebot = Axebot(PowerSet.Empty.With(PowerId.Strength, amount: 3));
+        var axebot = Axebot(new SimJoinPower(PowerId.Strength, Amount: 3));
         axebot.Powers = axebot.Powers.With(PowerId.Strength, amount: 1); // the board's enemies have the stone's Strength already
         var state = Fight(axebot);
         state.You.Relics = state.You.Relics.With(RelicId.PhilosophersStone, 0);
@@ -69,7 +69,7 @@ public class FightJoinPowersTests
     [Fact]
     public void ACreatureJoiningWithNoFightPowersJoinsAsItWas()
     {
-        var branch = Assert.Single(SimEngine.Run(Fight(Axebot(joinPowers: null)), Strike(target: 0, damage: 6)).Branches);
+        var branch = Assert.Single(SimEngine.Run(Fight(Axebot()), Strike(target: 0, damage: 6)).Branches);
         Assert.Null(branch.Unmodelled);
         Assert.False(branch.Enemy(id: 1)!.Powers.Has(PowerId.Plating));
     }
@@ -82,7 +82,7 @@ public class FightJoinPowersTests
         var eye = new SimSpawn("Eye with Teeth", new[] { 6 })
         {
             Monster = "EyeWithTeeth", Powers = PowerSet.Empty.With(PowerId.Illusion, amount: 1).With(PowerId.Minion, amount: 1), UniqueFromEarlier = true,
-            JoinPowers = PowerSet.Empty.With(PowerId.Strength, amount: 3),
+            JoinPowers = new[] { new SimJoinPower(PowerId.Strength, Amount: 3) },
         };
         var fogmog = new SimEnemy { Id = 0, Name = "Fogmog", Monster = "Fogmog", Hp = 70, Move = new SimAction[] { new MoveSpawnAction(eye) } };
         var outcome = SimEngine.Run(Fight(fogmog));
@@ -92,14 +92,69 @@ public class FightJoinPowersTests
         Assert.Equal(0, outcome.TakenMax);
     }
 
+    /// <summary>
+    /// Waterfall Giant's dominion (decision #701): DominionModel's AfterCreatureAddedToCombat calls its AfterEnemiesEnteredCombat with the creature alone,
+    /// which keeps the ones without Minion (Where(c =&gt; !c.HasPower&lt;MinionPower&gt;())) and gives them Explosive of its encounter's amount (read on the
+    /// board: 5 in a normal fight of one monster). An Axebot a death adds has no Minion: it joins with Explosive.
+    /// </summary>
+    [Fact]
+    public void WaterfallGiantsDominionGivesACreatureJoiningWithoutMinionExplosive()
+    {
+        var branch = Assert.Single(SimEngine.Run(Fight(Axebot(new SimJoinPower(PowerId.Explosive, Amount: 5) { Without = PowerId.Minion })), Strike(target: 0, damage: 6)).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.True(branch.Enemy(id: 1)!.Powers.Has(PowerId.Explosive));
+    }
+
+    /// <summary>
+    /// A creature whose own AfterAddedToRoom gave it Minion before the hook (the Eye with Teeth Fogmog's move adds) is filtered out: no Explosive. Its own
+    /// Minion is there as the dominion runs (CreatureCmd.Add: AfterAddedToRoom, then Hook.AfterCreatureAddedToCombat).
+    /// </summary>
+    [Fact]
+    public void WaterfallGiantsDominionGivesAMinionJoiningNoExplosive()
+    {
+        var eye = new SimSpawn("Eye with Teeth", new[] { 6 })
+        {
+            Monster = "EyeWithTeeth", Powers = PowerSet.Empty.With(PowerId.Illusion, amount: 1).With(PowerId.Minion, amount: 1), UniqueFromEarlier = true,
+            JoinPowers = new[] { new SimJoinPower(PowerId.Explosive, Amount: 5) { Without = PowerId.Minion } },
+        };
+        var fogmog = new SimEnemy { Id = 0, Name = "Fogmog", Monster = "Fogmog", Hp = 70, Move = new SimAction[] { new MoveSpawnAction(eye) } };
+        var branch = Assert.Single(SimEngine.Run(Fight(fogmog)).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.False(branch.Enemy(id: 1)!.Powers.Has(PowerId.Explosive));
+    }
+
+    /// <summary>
+    /// A Minion the move applies once the creature has joined (Fabricator's bots: PowerCmd.Apply on CreatureCmd.Add's result, decision #379) lands after the
+    /// hook: the dominion saw no Minion, so the bot has Explosive and Minion both.
+    /// </summary>
+    [Fact]
+    public void AMinionAMoveAppliesAfterTheJoiningDoesntKeepExplosiveOff()
+    {
+        var bot = new SimSpawn("Axebot", new[] { 40 })
+        {
+            Monster = "Axebot", UniqueFromEarlier = true,
+            JoinPowers = new[] { new SimJoinPower(PowerId.Explosive, Amount: 7) { Without = PowerId.Minion } },
+        };
+        var fabricator = new SimEnemy
+        {
+            Id = 0, Name = "Fabricator", Monster = "Fabricator", Hp = 150,
+            Move = new SimAction[] { new MoveSpawnAction(bot) { AfterJoin = PowerSet.Empty.With(PowerId.Minion, amount: 1) } },
+        };
+        var branch = Assert.Single(SimEngine.Run(Fight(fabricator)).Branches);
+        Assert.Null(branch.Unmodelled);
+        var joined = branch.Enemy(id: 1)!;
+        Assert.True(joined.Powers.Has(PowerId.Explosive));
+        Assert.True(joined.Powers.Has(PowerId.Minion));
+    }
+
     [Fact]
     public void AFightListenerTheAdapterCantReadStillMakesTheJoiningUnknown()
     {
-        // Waterfall Giant's dominion (its Explosive filtered by Minion, its amount by the encounter: not read): the adapter names it (SimSpawn.JoinUnread),
-        // never the creature as it joined with no power.
-        var axebot = Axebot(joinPowers: null);
-        axebot.Spawns = axebot.Spawns!.Select(spawn => spawn with { JoinUnread = "WaterfallGiantDominion's AfterCreatureAddedToCombat isn't simulated" }).ToList();
+        // A fight listener the adapter can't read (or whose amount the board can't tell): the adapter names it (SimSpawn.JoinUnread), never the creature as it
+        // joined with no power.
+        var axebot = Axebot();
+        axebot.Spawns = axebot.Spawns!.Select(spawn => spawn with { JoinUnread = "SomeDominion's AfterCreatureAddedToCombat isn't simulated" }).ToList();
         var branch = Assert.Single(SimEngine.Run(Fight(axebot), Strike(target: 0, damage: 6)).Branches);
-        Assert.Equal("WaterfallGiantDominion's AfterCreatureAddedToCombat isn't simulated", branch.Unmodelled);
+        Assert.Equal("SomeDominion's AfterCreatureAddedToCombat isn't simulated", branch.Unmodelled);
     }
 }

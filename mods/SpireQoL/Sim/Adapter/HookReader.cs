@@ -869,6 +869,12 @@ public static class HookReader
     /// <summary>The test a board field of <paramref name="model"/> stands for (decision #594); null for one not read.</summary>
     internal static ProgramValue? BoardTest(string model, string field) => BoardTests.TryGetValue((model, field), out var test) ? test : null;
 
+    /// <summary>The board fields that stand for a number, not a test (decision #701: a fight's own listener's amount of the room the fight is in).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Model, string Field), bool> BoardNumbers = new();
+
+    /// <summary>A board field of <paramref name="model"/> stands for a number the board works out (decision #701), not a test that holds or not.</summary>
+    internal static bool IsBoardNumber(string model, string field) => BoardNumbers.ContainsKey((model, field));
+
     /// <summary>A program with each read of a value its model stores (HookVar) read as that state (HookField "Var.key", from its canonical value).</summary>
     private static HookProgram VarsAsState(HookProgram program, IReadOnlySet<string> stored) =>
         Mapped(program, value => value is HookVar variable && stored.Contains(VarFieldPrefix + variable.Key) ? new HookField(VarFieldPrefix + variable.Key) { Canonical = variable.Canonical } : null);
@@ -1382,6 +1388,14 @@ public static class HookReader
         return false;
     }
 
+    /// <summary>The assembly of the game's AbstractModel a class builds on (decision #701); its own where none is found.</summary>
+    private static Assembly GameAssemblyOf(Type type)
+    {
+        for (var current = type.BaseType; current != null; current = current.BaseType)
+            if (current.Name == "AbstractModel") return current.Assembly;
+        return type.Assembly;
+    }
+
     /// <summary>A gap in a body: what the reader or the translator can't follow, named.</summary>
     private sealed class Gap : Exception
     {
@@ -1397,6 +1411,12 @@ public static class HookReader
     private sealed class Translation
     {
         private readonly Type _type;
+
+        /// <summary>
+        /// The game's assembly the model's class builds on (its AbstractModel's: the class's own for every game class, on either branch's file), where the
+        /// game's powers, cards, monsters and enums are looked up by name, so a class written for the tests reads them too (decision #701).
+        /// </summary>
+        private readonly Assembly _game;
         private readonly ModelKind _kind;
         private readonly Func<MethodBase, List<CodeOp>> _read;
         private string _hook = "";
@@ -1517,7 +1537,7 @@ public static class HookReader
 
         /// <summary>How the power's applications are kept: its InstanceType, read from its code.</summary>
         public PowerCopies Copies() =>
-            Returned(_type, "get_InstanceType") is ConstantValue instance ? EnumName(_type.Assembly, "PowerInstanceType", instance.Value) switch
+            Returned(_type, "get_InstanceType") is ConstantValue instance ? EnumName(_game, "PowerInstanceType", instance.Value) switch
             {
                 "Instanced" => PowerCopies.EachApplication,
                 "InstancedPerApplier" => PowerCopies.PerApplier,
@@ -1527,6 +1547,7 @@ public static class HookReader
         public Translation(Type type, ModelKind kind, Func<MethodBase, List<CodeOp>> read)
         {
             _type = type;
+            _game = GameAssemblyOf(type);
             _kind = kind;
             _read = read;
         }
@@ -2367,7 +2388,7 @@ public static class HookReader
         /// </summary>
         private string? OstyClass()
         {
-            var getter = _type.Assembly.GetType("MegaCrit.Sts2.Core.Entities.Players.Player")?.GetProperty("Osty", BindingFlags.Instance | BindingFlags.Public)?.GetMethod;
+            var getter = _game.GetType("MegaCrit.Sts2.Core.Entities.Players.Player")?.GetProperty("Osty", BindingFlags.Instance | BindingFlags.Public)?.GetMethod;
             if (getter == null) return null;
             try { return _read(getter).FirstOrDefault(instruction => instruction.IsCall && instruction.Member is { Name: "GetPet", GenericArguments.Count: 1 })?.Member!.GenericArguments[0]; }
             catch (InvalidOperationException) { return null; }
@@ -2397,11 +2418,11 @@ public static class HookReader
         }
 
         /// <summary>A monster class of this branch, by name (MegaCrit.Sts2.Core.Models.Monsters: BowlbugRock), not abstract.</summary>
-        private bool IsMonsterClass(string name) => _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Monsters." + name) is { IsAbstract: false };
+        private bool IsMonsterClass(string name) => _game.GetType("MegaCrit.Sts2.Core.Models.Monsters." + name) is { IsAbstract: false };
 
         /// <summary>The game's monster classes built on an abstract one of its (DecimillipedeSegment's Front, Middle and Back), by name, in name order; empty for any other.</summary>
         private IReadOnlyList<string> MonsterClassesBuiltOn(string name) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Monsters." + name) is { IsAbstract: true } based
+            _game.GetType("MegaCrit.Sts2.Core.Models.Monsters." + name) is { IsAbstract: true } based
                 ? MonsterCode.Monsters(_type.Assembly.GetTypes()).Where(type => !type.IsAbstract && Derives(type, based.Name)).Select(type => type.Name).Order(StringComparer.Ordinal).ToList()
                 : Array.Empty<string>();
 
@@ -2595,7 +2616,7 @@ public static class HookReader
             {
                 if (IsSourcePile(one) && other is NullValue) holds = Not(new HookFactValue(HookFact.FromCard));
                 else if (Unstored(one) is QueryValue { Name: "Type", Of: { } typeOf } && IsSourcePile(typeOf) && other is ConstantValue pileType)
-                    holds = EnumName(_type.Assembly, "PileType", pileType.Value) == "Play" ? new HookFactValue(HookFact.SourceInPlay)
+                    holds = EnumName(_game, "PileType", pileType.Value) == "Play" ? new HookFactValue(HookFact.SourceInPlay)
                         : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's pile is {pileType.Value}");
                 else if (Unstored(one) is ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" } && DamageHooks.Contains(_hook) && other is NullValue)
                     holds = Not(new HookFactValue(HookFact.FromPlay));
@@ -2665,7 +2686,7 @@ public static class HookReader
                 if (items is StoredValue stored) items = stored.Value;
                 if (items is QueryValue { Name: "Where" or "ToList", Arguments: [var source, ..] }) { items = source; continue; }
                 return items is QueryValue { Name: "Cards", Of: QueryValue { Name: "GetPile", Arguments: [ConstantValue pile, var owner] } }
-                    && EnumName(_type.Assembly, "PileType", pile.Value) == "Hand" && IsOwner(owner);
+                    && EnumName(_game, "PileType", pile.Value) == "Hand" && IsOwner(owner);
             }
         }
 
@@ -2712,7 +2733,7 @@ public static class HookReader
         /// another model's value (a power's Target, a DynamicVar's BaseValue, an affliction's Amount).
         /// </summary>
         private ReaderCapability SetOn(string declaring, bool call) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Monsters." + declaring) != null ? ReaderCapability.MonsterStateSet
+            _game.GetType("MegaCrit.Sts2.Core.Models.Monsters." + declaring) != null ? ReaderCapability.MonsterStateSet
             : declaring is "CardModel" or "CardEnergyCost" ? ReaderCapability.CardChanged
             : call && Derives(_type, declaring) ? ReaderCapability.OwnMethod
             : ReaderCapability.OtherModelValueSet;
@@ -2778,6 +2799,10 @@ public static class HookReader
                     }
                     return steps;
                 }
+                // A command on a filtered list of one creature (decision #701: Waterfall Giant's dominion's Explosive on [creature].Where(c => no Minion)):
+                // on that creature, the filter applied to it joining the step's condition.
+                case CommandStep onFilteredOne when WithFilteredOneRead(onFilteredOne) is { } unfiltered:
+                    return Step(unfiltered);
                 // Another power's own method on that power on a creature its code names (decision #451: Covered's InterceptPower.AddCoveredCreature on its
                 // applier's Intercept, found there or applied): each of the method's steps a change to that power's state there.
                 case CommandStep { Called.Count: > 0 } call:
@@ -3096,7 +3121,7 @@ public static class HookReader
                             // each.Type == T, or each.Type != T not holding.
                             case { Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: { } typeOf }, Right: ConstantValue typeValue } typeTest }
                                 when type == null && literal.Holds == (typeTest.Op == Comparison.Equal) && IsEachCard(typeOf)
-                                && EnumName(_type.Assembly, "CardType", typeValue.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) && parsed != SimCardType.None:
+                                && EnumName(_game, "CardType", typeValue.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) && parsed != SimCardType.None:
                                 type = parsed;
                                 break;
                             case { Holds: false, Test: QueryValue { Name: "Affliction", Of: { } afflictionOf } } when IsEachCard(afflictionOf):
@@ -3171,9 +3196,9 @@ public static class HookReader
             var pileAt = IndexOf(types, "PileType");
             var creatorAt = IndexOf(types, "Player");
             var positionAt = IndexOf(types, "CardPilePosition");
-            if (pileAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Draw")
+            if (pileAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Draw")
                 throw new Gap(ReaderCapability.CardMade, $"gap: a {card} made into another pile");
-            if (positionAt < 0 || values[positionAt] is not ConstantValue position || EnumName(_type.Assembly, "CardPilePosition", position.Value) != "Random")
+            if (positionAt < 0 || values[positionAt] is not ConstantValue position || EnumName(_game, "CardPilePosition", position.Value) != "Random")
                 throw new Gap(ReaderCapability.CardMade, $"gap: a {card} made into a draw pile not at a random spot");
             var byOwner = creatorAt >= 0 && IsOwner(values[creatorAt]);
             if (!byOwner && (creatorAt < 0 || values[creatorAt] is not NullValue)) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a {card} made by {(creatorAt >= 0 ? values[creatorAt] : "none")}");
@@ -3200,7 +3225,7 @@ public static class HookReader
                     var count = baseConstructor.ParameterTypes.Count;
                     // The arguments pushed as constants just before the call, in order.
                     if (at < 0 || i < count || ops.Skip(i - count).Take(count).Any(argument => argument.Integer == null)) break;
-                    var name = EnumName(_type.Assembly, "CardType", ops[i - count + at].Integer!.Value);
+                    var name = EnumName(_game, "CardType", ops[i - count + at].Integer!.Value);
                     return (name switch
                     {
                         "Attack" => SimCardType.Attack, "Skill" => SimCardType.Skill, "Power" => SimCardType.Power, "Status" => SimCardType.Status, "Curse" => SimCardType.Curse,
@@ -3425,7 +3450,7 @@ public static class HookReader
                 // Whistling Arrows'): the copy the hook runs for (ReturnToHandStep). Another card, another pile or a position given is a gap.
                 case "CardPileCmd.Add" when _kind == ModelKind.Card && values.Count >= 2 && values[0] is NamedValue { Name: "this" }:
                 {
-                    if (values[1] is not ConstantValue toPile || EnumName(_type.Assembly, "PileType", toPile.Value) != "Hand")
+                    if (values[1] is not ConstantValue toPile || EnumName(_game, "PileType", toPile.Value) != "Hand")
                         throw new Gap(ReaderCapability.CardChanged, $"gap: moves itself to {values[1]}");
                     if (values.Count > 2 && !values.Skip(2).All(rest => rest is ConstantValue or NullValue))
                         throw new Gap(ReaderCapability.CardChanged, "gap: moves itself with more than its pile given");
@@ -3443,7 +3468,7 @@ public static class HookReader
                     {
                         if (i == cardAt || i == targetAt || types[i] == "PlayerChoiceContext") continue;
                         var asDefault = values[i] is ConstantValue constant && (types[i] == "AutoPlayType"
-                            ? EnumName(_type.Assembly, "AutoPlayType", constant.Value) == "Default"
+                            ? EnumName(_game, "AutoPlayType", constant.Value) == "Default"
                             : types[i] == "Boolean" && Convert.ToInt64(constant.Value, System.Globalization.CultureInfo.InvariantCulture) == 0);
                         if (!asDefault) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays itself with {values[i]} for its {types[i]}");
                     }
@@ -3463,7 +3488,7 @@ public static class HookReader
                     // its character's Powers, 1, rng)), if (cardModel != null)): one card of the pool, made where the pool is sure to hold one (decision #688).
                     if (FirstOfRollMadeInHand(command) is { } first) return first;
                     if (values.Count == 0 || !IsCopyOfPlayCard(values[0]) && !ofEventCard) throw new Gap(ReaderCapability.CardMade, $"gap: makes {(values.Count > 0 ? values[0] : "nothing")}");
-                    if (pileAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand") throw new Gap(ReaderCapability.CardMade, "gap: a card made into another pile");
+                    if (pileAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Hand") throw new Gap(ReaderCapability.CardMade, "gap: a card made into another pile");
                     if (creatorAt < 0 || !IsOwner(values[creatorAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: a card made for someone else");
                     var keywords = _copyKeywords.TryGetValue(values[0].ToString(), out var applied) ? applied : new List<string>();
                     if (keywords.Any(keyword => keyword != "Ethereal")) throw new Gap(ReaderCapability.CardChanged, $"gap: the keywords {string.Join(", ", keywords)} on a card made");
@@ -3490,7 +3515,7 @@ public static class HookReader
                     if (member.GenericArguments.Count != 1 || targetAt < 0 || pileAt < 0 || countAt < 0 || creatorAt < 0)
                         throw new Gap(ReaderCapability.CardMade, $"gap: a card made into piles by the overload {string.Join(",", types)}");
                     var card = member.GenericArguments[0];
-                    if (values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand")
+                    if (values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Hand")
                         throw new Gap(ReaderCapability.CardMade, $"gap: a {card} made into another pile");
                     var byOwner = IsOwner(values[creatorAt]);
                     if (!byOwner && values[creatorAt] is not NullValue) throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a {card} made by {values[creatorAt]}");
@@ -3516,7 +3541,7 @@ public static class HookReader
                     if (playerAt < 0 || !IsOwner(values[playerAt])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: cards auto-played from someone else's draw pile");
                     if (countAt < 0 || positionAt < 0 || exhaustAt < 0 || types.Any(type => type.StartsWith("Action", StringComparison.Ordinal)))
                         throw new Gap(ReaderCapabilities.OfCommand(command.Command.FullName), $"gap: auto-play overload {string.Join(",", types)}");
-                    if (values[positionAt] is not ConstantValue position || EnumName(_type.Assembly, "CardPilePosition", position.Value) != "Top")
+                    if (values[positionAt] is not ConstantValue position || EnumName(_game, "CardPilePosition", position.Value) != "Top")
                         throw new Gap(ReaderCapabilities.OfCommand(command.Command.FullName), $"gap: cards auto-played from {values[positionAt]} of the draw pile");
                     if (values[exhaustAt] is not ConstantValue exhaust) throw new Gap(ReaderCapabilities.OfCommand(command.Command.FullName), $"gap: auto-played cards exhausted on {values[exhaustAt]}");
                     return new AutoPlayFromDrawStep(Value(values[countAt]), ForceExhaust: Convert.ToInt64(exhaust.Value, System.Globalization.CultureInfo.InvariantCulture) != 0);
@@ -3675,7 +3700,7 @@ public static class HookReader
                 case "PowerCmd.ModifyAmount" when IndexOf(types, "PowerModel") is var heldAt && heldAt >= 0
                     && Unstored(values[heldAt]) is QueryValue { Name: "GetPower", GenericArguments: [var heldClass], Of: { } heldOf } && IsOwner(Unstored(heldOf)):
                 {
-                    var heldType = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + heldClass) ?? throw new Gap(ReaderCapability.PowerAmountChanged, $"gap: no power class {heldClass}");
+                    var heldType = _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + heldClass) ?? throw new Gap(ReaderCapability.PowerAmountChanged, $"gap: no power class {heldClass}");
                     if (heldType.IsAbstract || new Translation(heldType, ModelKind.Power, _read).Copies() != PowerCopies.One) throw new Gap(ReaderCapability.PowerAmountChanged, "gap: PowerCmd.ModifyAmount of one copy");
                     var offsetAt = IndexOf(types, "Decimal");
                     var applierAt = IndexOf(types, from: offsetAt + 1, "Creature");
@@ -3719,7 +3744,7 @@ public static class HookReader
                 case "PowerCmd.Remove" when values.Count >= 1 && _kind == ModelKind.Power && PowerHolder(values[0]) is { Who: not HookWho.Owner } holder
                     && HeldPowerClass(values[0]) is { } heldClass:
                 {
-                    var heldType = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + heldClass) ?? throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: no power class {heldClass}");
+                    var heldType = _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + heldClass) ?? throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: no power class {heldClass}");
                     if (heldType.IsAbstract || new Translation(heldType, ModelKind.Power, _read).Copies() != PowerCopies.One)
                         throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: removes a copy of {heldClass} on {holder.Who}");
                     return new RemovePowerStep { Powers = new[] { heldClass }, On = holder };
@@ -3888,7 +3913,7 @@ public static class HookReader
         /// </summary>
         private HookValue? OtherPowersListTest(string powerClass, string property, HookCreature holder)
         {
-            if (_type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + powerClass) is not { } powerType) return null;
+            if (_game.GetType("MegaCrit.Sts2.Core.Models.Powers." + powerClass) is not { } powerType) return null;
             ProgramValue? returned;
             try { returned = Returned(powerType, "get_" + property); }
             catch (InvalidOperationException) { return null; }
@@ -3903,7 +3928,7 @@ public static class HookReader
 
         /// <summary>A list of the power class's own data holds creatures (its Data's field <paramref name="data"/> is a collection of Creature).</summary>
         private bool HoldsCreatures(string power, string data) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType
+            _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType
             && Procs.CardCode.NestedTypes(powerType).Select(nested => nested.GetField(data, Declared)?.FieldType).FirstOrDefault(field => field != null) is { IsGenericType: true } listType
             && listType.GetGenericArguments() is [{ Name: "Creature" }];
 
@@ -3985,7 +4010,7 @@ public static class HookReader
         /// <summary>The keywords an ApplyKeyword gives are Retain alone (CardKeyword.Retain, in a params array or not).</summary>
         private bool IsRetainOnly(ProgramValue keywords) => Unstored(keywords) switch
         {
-            ConstantValue single => EnumName(_type.Assembly, "CardKeyword", single.Value) == nameof(SimKeyword.Retain),
+            ConstantValue single => EnumName(_game, "CardKeyword", single.Value) == nameof(SimKeyword.Retain),
             var many => KeywordsOf(many) is [nameof(SimKeyword.Retain)],
         };
 
@@ -3995,7 +4020,7 @@ public static class HookReader
             if (value is not ArrayValue { Items: var items }) return null;
             var names = new List<string>();
             foreach (var item in items)
-                if (item is ConstantValue constant && EnumName(_type.Assembly, "CardKeyword", constant.Value) is { } name) names.Add(name);
+                if (item is ConstantValue constant && EnumName(_game, "CardKeyword", constant.Value) is { } name) names.Add(name);
                 else return null;
             return names;
         }
@@ -4190,7 +4215,7 @@ public static class HookReader
         /// and Thorns since decision #560, Cho Barbs' on beta), or null for any other.
         /// </summary>
         private string? TemporaryOf(string power) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } type ? TemporaryPowers.StatOf(type, _read)?.Name : null;
+            _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } type ? TemporaryPowers.StatOf(type, _read)?.Name : null;
 
         /// <summary>
         /// A power lands as a debuff at the amount read (PowerModel.GetTypeForAmount, its Type, StackType and AllowNegative read from the power's own
@@ -4199,7 +4224,7 @@ public static class HookReader
         /// </summary>
         private bool LandsAsDebuff(string power, HookValue amount)
         {
-            var powerType = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) ?? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: no power class {power}");
+            var powerType = _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) ?? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: no power class {power}");
             var negative = amount is HookConstant { Value: < 0m };
             var allowNegative = Returned(powerType, "get_AllowNegative") is ConstantValue { Value: 1 };
             var counter = Returned(powerType, "get_StackType") is ConstantValue stack && EnumName(powerType.Assembly, "PowerStackType", stack.Value) == "Counter";
@@ -4216,7 +4241,7 @@ public static class HookReader
         /// </summary>
         public (bool Debuff, bool Counter) Kind() =>
             (IsDebuffType(_type),
-             Returned(_type, "get_StackType") is ConstantValue stack && EnumName(_type.Assembly, "PowerStackType", stack.Value) == "Counter");
+             Returned(_type, "get_StackType") is ConstantValue stack && EnumName(_game, "PowerStackType", stack.Value) == "Counter");
 
         /// <summary>The power class's Type is PowerType.Debuff (PowerTypeOf).</summary>
         private bool IsDebuffType(Type powerType) => PowerTypeOf(powerType) is { } type && EnumName(powerType.Assembly, "PowerType", type) == "Debuff";
@@ -4292,11 +4317,11 @@ public static class HookReader
 
         /// <summary>A temporary Strength or Dexterity power's IsPositive, read from its own class (an override, or its base class's true).</summary>
         private bool IsPositive(string power) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is not { } powerType || Returned(powerType, "get_IsPositive") is not ConstantValue { Value: 0 };
+            _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is not { } powerType || Returned(powerType, "get_IsPositive") is not ConstantValue { Value: 0 };
 
         /// <summary>The power can go below 0 (its AllowNegative): given less than 0, it lands as a debuff.</summary>
         private bool AllowsNegative(string power) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType && Returned(powerType, "get_AllowNegative") is ConstantValue { Value: 1 };
+            _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType && Returned(powerType, "get_AllowNegative") is ConstantValue { Value: 1 };
 
         /// <summary>A card class that can't be upgraded (its MaxUpgradeLevel getter returns 0: Void's, Regret's): every copy's own values are its class's.</summary>
         public bool CannotBeUpgraded()
@@ -4484,6 +4509,58 @@ public static class HookReader
             return Fixed(test) && reaches;
         }
 
+        /// <summary>
+        /// A model of the fight itself, on no creature and no card, read as a power is (decision #695: a Dread act's dominion, the run's modifiers): its
+        /// tests and values of the room the fight is in are decided on the board (decision #701).
+        /// </summary>
+        private bool IsFightsOwn => _kind == ModelKind.Power && !Derives(_type, "PowerModel");
+
+        /// <summary>
+        /// A test or a number of the room the fight is in alone (decision #701), fixed for the fight: built of constants, ways of them on such tests, and
+        /// what the room is asked (its class, its encounter's slots, weakness and room type: a property, a count), the room reached as a creature of the
+        /// fight's combat state's run's room (creature.CombatState?.RunState.CurrentRoom, a ?. chain or not: every creature in the fight has the fight's
+        /// combat state). Never a hook's parameter's own state, anything else of the run, or the model's own state.
+        /// </summary>
+        private bool OfTheFightsRoom(ProgramValue value)
+        {
+            var reaches = false;
+            bool Fixed(ProgramValue part)
+            {
+                switch (Unstored(part))
+                {
+                    case ConstantValue or NullValue:
+                        return true;
+                    case CompareValue compare:
+                        return Fixed(compare.Left) && Fixed(compare.Right);
+                    case ConditionValue condition:
+                        return condition.Condition.Literals.All(literal => Fixed(literal.Test));
+                    case WaysValue ways:
+                        return ways.Ways.All(way => way.When.Literals.All(literal => Fixed(literal.Test)) && Fixed(way.Value));
+                    // The fight's combat state, as a creature of it has it (tested as there on the ?. chain's way).
+                    case QueryValue { Name: "CombatState", IsProperty: true, Of: { } creatureOf } when CreatureOf(creatureOf) != null:
+                        return true;
+                    // The room the fight's run is in (RunState.CurrentRoom of the fight's combat state): the one thing of the run read here.
+                    case QueryValue { Name: "CurrentRoom", IsProperty: true, Of: QueryValue { Name: "RunState", IsProperty: true, Of: { } runOf } }:
+                        reaches = true;
+                        return Fixed(runOf) && Unstored(runOf) is QueryValue { Name: "CombatState" } or WaysValue;
+                    case QueryValue { Name: "is", Of: { } tested }:
+                        return Fixed(tested);
+                    case QueryValue { Of: { } of and not NamedValue, Name: not ".ctor", Arguments.Count: 0 }:
+                        return Fixed(of);
+                    default:
+                        return false;
+                }
+            }
+            return Fixed(value) && reaches;
+        }
+
+        /// <summary>
+        /// A board test or value of the fight (decision #701) with each creature's combat state read as the fight's (<see cref="ProgramEvaluator.TheFight"/>,
+        /// which the adapter binds to the fight read): the creature itself is never on the board where it's asked (the one joining).
+        /// </summary>
+        private ProgramValue AsTheFights(ProgramValue value) => value.Map(part =>
+            part is QueryValue { Name: "CombatState", IsProperty: true, Of: { } creatureOf } && CreatureOf(creatureOf) != null ? new NamedValue(ProgramEvaluator.TheFight) : null);
+
         /// <summary>A method that only asks by its name (Get, Is, Has, Can), as the adapter's evaluator calls one.</summary>
         private static bool AsksOnly(string name) =>
             name.StartsWith("Get", StringComparison.Ordinal) || name.StartsWith("Is", StringComparison.Ordinal) || name.StartsWith("Has", StringComparison.Ordinal)
@@ -4509,6 +4586,14 @@ public static class HookReader
                 {
                     var field = HookField.BoardPrefix + test;
                     BoardTests[(_type.Name, field)] = test;
+                    return new HookMath(HookOperation.NotEqual, new HookField(field), new HookConstant(0m));
+                }
+                // A test of the room the fight is in alone (decision #701: Waterfall Giant's dominion's array[0].CombatState?.RunState.CurrentRoom is CombatRoom), by a
+                // fight's own listener: decided where the adapter reads the board, as a relic's test of the run is.
+                case QueryValue or CompareValue when IsFightsOwn && OfTheFightsRoom(test):
+                {
+                    var field = HookField.BoardPrefix + test;
+                    BoardTests[(_type.Name, field)] = AsTheFights(test);
                     return new HookMath(HookOperation.NotEqual, new HookField(field), new HookConstant(0m));
                 }
                 // A nullable tested for a value (switch (card.Pile?.Type) tests HasValue first): none where a way is null, one where it's made, way
@@ -4682,11 +4767,11 @@ public static class HookReader
                     return Test(storedTest.Value);
                 // The card played's tag, or the costed card's (a cost or keyword pass's: Phantom Blades' Shivs, decision #491).
                 case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } tagsOf }, ConstantValue tag] } when IsPlayCard(tagsOf) || IsCostHook(_hook) && IsEventCard(tagsOf):
-                    return EnumName(_type.Assembly, "CardTag", tag.Value) is { } tagName && Enum.TryParse<SimCardTag>(tagName, out _)
+                    return EnumName(_game, "CardTag", tag.Value) is { } tagName && Enum.TryParse<SimCardTag>(tagName, out _)
                         ? new HookFactValue(HookFact.CardTag) { Of = tagName } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's tag {tag.Value}");
                 // The tag of the card a damage comes from (cardSource.Tags.Contains: Phantom Blades' Shivs, decision #491), the damage's card's (SimCard.Tags).
                 case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } sourceTagsOf }, ConstantValue sourceTag] } when IsSourceCard(Unstored(sourceTagsOf)):
-                    return EnumName(_type.Assembly, "CardTag", sourceTag.Value) is { } sourceTagName && Enum.TryParse<SimCardTag>(sourceTagName, out _)
+                    return EnumName(_game, "CardTag", sourceTag.Value) is { } sourceTagName && Enum.TryParse<SimCardTag>(sourceTagName, out _)
                         ? new HookFactValue(HookFact.SourceCardTag) { Of = sourceTagName } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the damage's card's tag {sourceTag.Value}");
                 // A card drawn in a simulation is never the turn's hand draw.
                 // The card exhausted is an Ethereal one its owner's turn end exhausts (AfterCardExhausted's causedByEthereal).
@@ -4760,7 +4845,7 @@ public static class HookReader
                     return new HookFactValue(HookFact.PoweredAttack);
                 // A flag of the props (props.HasFlag(ValueProp.Unpowered)): the simulator's props keep the game's flags, read by the flag's name.
                 case QueryValue { Name: "HasFlag", Of: { } flagsOf, Arguments: [ConstantValue flag] } when IsProps(flagsOf):
-                    return EnumName(_type.Assembly, "ValueProp", flag.Value) is { } flagName && Enum.TryParse<SimProps>(flagName, out var simFlag) && simFlag != SimProps.None
+                    return EnumName(_game, "ValueProp", flag.Value) is { } flagName && Enum.TryParse<SimProps>(flagName, out var simFlag) && simFlag != SimProps.None
                         && (int)simFlag == (int)flag.Value
                         ? new HookFactValue(HookFact.PropsHave) { Of = flagName } : throw new Gap(ReaderCapability.DamageProps, $"gap: tests the props' flag {flag.Value}");
                 case QueryValue { Name: "IsPoweredCardOrMonsterMoveBlock", Arguments: [var props] } when IsProps(props):
@@ -4803,7 +4888,7 @@ public static class HookReader
                     return Enum.TryParse<SimAffliction>(afflictionClass, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
                         ? new HookFactValue(HookFact.CardAffliction) { Of = afflictionClass } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's affliction {afflictionClass}");
                 case QueryValue { Name: "Contains", Of: QueryValue { Name: "Keywords", Of: { } keywordsOf }, Arguments: [ConstantValue keyword] } when IsPlayCard(keywordsOf) || IsEventCard(keywordsOf):
-                    return EnumName(_type.Assembly, "CardKeyword", keyword.Value) == "Ethereal" ? new HookFactValue(HookFact.CardEthereal) : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's keyword {keyword.Value}");
+                    return EnumName(_game, "CardKeyword", keyword.Value) == "Ethereal" ? new HookFactValue(HookFact.CardEthereal) : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's keyword {keyword.Value}");
                 case QueryValue { Name: "is", Of: NamedValue { Name: "power" or "canonicalPower" } or ParameterValue { Name: "power" or "canonicalPower" }, Type: var powerClass }:
                     return PowerIs(powerClass);
                 // The power landing is shown (PowerModel.IsVisible: Artifact's canonicalPower.IsVisible): its class's IsVisibleInternal, read into its
@@ -4925,10 +5010,10 @@ public static class HookReader
 
         /// <summary>A power class of this branch, by name (a gap for anything else: an interface, a base class).</summary>
         private string PowerClass(string name) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + name) is { IsInterface: false, IsAbstract: false } ? name : throw new Gap(ReaderCapability.OwnerPowers, $"gap: tests a power {name}");
+            _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + name) is { IsInterface: false, IsAbstract: false } ? name : throw new Gap(ReaderCapability.OwnerPowers, $"gap: tests a power {name}");
 
         private string RelicClass(string name) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Relics." + name) is { IsInterface: false, IsAbstract: false } ? name : throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: tests a relic {name}");
+            _game.GetType("MegaCrit.Sts2.Core.Models.Relics." + name) is { IsInterface: false, IsAbstract: false } ? name : throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: tests a relic {name}");
 
         /// <summary>
         /// The creature a value names (decision #422: Outer, a hit's result's receiver, a pet's owner or none): the owner, the damage's dealer or target (a Modify, block or hit hook's), the creature that died (AfterDeath's),
@@ -5038,7 +5123,7 @@ public static class HookReader
                 // enemies' as theirs does, a fact of the turn's end or start it runs at (decision #306: the side whose turn it is now).
                 else if (compare.Right is ParameterValue { Name: "side" } or NamedValue { Name: "side" } && (EndsATurn(_hook) || StartsATurn(_hook)))
                     holds = CreatureFact(HookFact.CreatureOnEndingSide, leftSide);
-                else if (compare.Right is ConstantValue side && EnumName(_type.Assembly, "CombatSide", side.Value) is { } sideName)
+                else if (compare.Right is ConstantValue side && EnumName(_game, "CombatSide", side.Value) is { } sideName)
                     holds = sideName == "Player" ? CreatureFact(HookFact.CreatureOnPlayersSide, leftSide) : Not(CreatureFact(HookFact.CreatureOnPlayersSide, leftSide));
                 // The side an attack targets (command.TargetSide: decision #421): its single target's side, or its attacker's opponents' (AttackCommand's
                 // Targeting and TargetingAllOpponents). Every attack the simulator makes is at its attacker's opponents, so it's the side the attacker isn't on.
@@ -5079,6 +5164,20 @@ public static class HookReader
             };
         }
 
+        /// <summary>Whether a value reads as one (no gap): a comparison of it is read as before decision #701's true-or-false rule.</summary>
+        private bool ReadsAsAValue(ProgramValue value)
+        {
+            try
+            {
+                _ = Value(value);
+                return true;
+            }
+            catch (Gap)
+            {
+                return false;
+            }
+        }
+
         /// <summary>A comparison: of the owner with what the hook was given (a fact), of the card's type, of a power's type for its amount, or of values.</summary>
         private HookValue Compare(CompareValue compare)
         {
@@ -5090,6 +5189,10 @@ public static class HookReader
                     return new HookMath(OperationOf(compare.Op), firstLeft, CreatureFact(HookFact.CreatureId, rightCreature));
                 if (FirstOfList(compare.Right) is { } firstRight && CreatureOf(compare.Left) is { } leftCreature)
                     return new HookMath(OperationOf(compare.Op), CreatureFact(HookFact.CreatureId, leftCreature), firstRight);
+                // A true-or-false the code asks against 0 (a lambda's !c.HasPower<MinionPower>(), compiled as HasPower() == 0: Waterfall Giant's dominion's
+                // filter, decision #701): the test itself, or not, where it isn't read as a value (a value read compares as before).
+                if (Unstored(compare.Left) is QueryValue { ValueType: "Boolean" } asked && compare.Right is ConstantValue { Value: 0 } && !ReadsAsAValue(asked))
+                    return compare.Op == Comparison.NotEqual ? Test(asked) : Not(Test(asked));
             }
             if (PoolCountCompare(compare) is { } poolHolds) return poolHolds;
             if (AttackCompare(compare) is { } attacks) return attacks;
@@ -5197,7 +5300,7 @@ public static class HookReader
                 HookValue? any = null;
                 for (var value = low; value <= low + span; value++)
                 {
-                    var simType = EnumName(_type.Assembly, "CardType", value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) ? parsed
+                    var simType = EnumName(_game, "CardType", value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) ? parsed
                         : throw new Gap(ReaderCapability.CardFacts, $"gap: a card type {value}");
                     var isIt = new HookMath(HookOperation.Equal, new HookFactValue(HookFact.CardType), new HookConstant((int)simType));
                     any = any == null ? isIt : new HookMath(HookOperation.Or, any, isIt);
@@ -5206,7 +5309,7 @@ public static class HookReader
             }
             if (compare.Left is QueryValue { Type: "CardModel", Name: "Type", Of: { } typeOf } && (IsPlayCard(typeOf) || IsEventCard(typeOf) || IsAttackCard(typeOf)) && compare.Right is ConstantValue cardType)
             {
-                var simType = EnumName(_type.Assembly, "CardType", cardType.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) ? parsed
+                var simType = EnumName(_game, "CardType", cardType.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) ? parsed
                     : throw new Gap(ReaderCapability.CardFacts, $"gap: a card type {cardType.Value}");
                 return new HookMath(OperationOf(compare.Op), new HookFactValue(HookFact.CardType), new HookConstant((int)simType));
             }
@@ -5241,7 +5344,7 @@ public static class HookReader
                 foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
                 {
                     if (!IsOwnPileType(one) || other is not ConstantValue pile) continue;
-                    var pileName = EnumName(_type.Assembly, "PileType", pile.Value);
+                    var pileName = EnumName(_game, "PileType", pile.Value);
                     HookValue inPile = pileName switch
                     {
                         "Hand" => new HookFactValue(HookFact.CopyInHand),
@@ -5268,7 +5371,7 @@ public static class HookReader
                         : throw new Gap(ReaderCapability.ValueNotFollowed, "gap: the power's type at an amount other than the one landing")
                     : typedPower is NamedValue { Name: "power" } ? new HookFactValue(HookFact.PowerIsDebuff)
                     : throw new Gap(ReaderCapability.ValueNotFollowed, "gap: the type of a power other than the one landing");
-                var debuff = EnumName(_type.Assembly, "PowerType", powerType.Value) switch
+                var debuff = EnumName(_game, "PowerType", powerType.Value) switch
                 {
                     "Debuff" => isDebuff,
                     "Buff" => Not(isDebuff),
@@ -5281,7 +5384,7 @@ public static class HookReader
             // start it runs at (the enemies', or the players' next turn in a projection: decision #306).
             if (compare.Left is NamedValue { Name: "side" } or ParameterValue { Name: "side" } && compare.Right is ConstantValue side)
             {
-                var named = EnumName(_type.Assembly, "CombatSide", side.Value);
+                var named = EnumName(_game, "CombatSide", side.Value);
                 if ((EndsATurn(_hook) || StartsATurn(_hook)) && named is "Player" or "Enemy")
                 {
                     var enemies = new HookFactValue(HookFact.EnemiesTurn);
@@ -5294,7 +5397,7 @@ public static class HookReader
             if (CreatureCompare(compare) is { } creatures) return creatures;
             // The side whose turn it is against a side named (CombatState.CurrentSide == CombatSide.Enemy): the enemies' turn, or not.
             var sideConstant = compare.Left is QueryValue { Name: "CurrentSide" } ? compare.Right as ConstantValue : compare.Right is QueryValue { Name: "CurrentSide" } ? compare.Left as ConstantValue : null;
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && sideConstant != null && EnumName(_type.Assembly, "CombatSide", sideConstant.Value) is { } sideNamed)
+            if (compare.Op is Comparison.Equal or Comparison.NotEqual && sideConstant != null && EnumName(_game, "CombatSide", sideConstant.Value) is { } sideNamed)
             {
                 var enemies = new HookFactValue(HookFact.EnemiesTurn);
                 var holds = sideNamed == "Enemy" ? (HookValue)enemies : Not(enemies);
@@ -5374,7 +5477,7 @@ public static class HookReader
             {
                 ConstantValue { Value: 0 } => new HookConstant((int)SimKeyword.None),
                 QueryValue { Name: "Add", Of: ParameterValue { Name: "keywords" } or NamedValue { Name: "keywords" }, Arguments: [ConstantValue keyword] }
-                    when EnumName(_type.Assembly, "CardKeyword", keyword.Value) is { } keywordName && Enum.TryParse<SimKeyword>(keywordName, out var added) => new HookConstant((int)added),
+                    when EnumName(_game, "CardKeyword", keyword.Value) is { } keywordName && Enum.TryParse<SimKeyword>(keywordName, out var added) => new HookConstant((int)added),
                 var other => throw new Gap(ReaderCapability.CardCosts, $"gap: changes a card's keywords the reader can't follow ({other})"),
             };
             return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), KeywordValue(way.Value))).ToList());
@@ -5385,10 +5488,10 @@ public static class HookReader
 
         private HookValue PowerIs(string powerClass)
         {
-            var found = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + powerClass);
+            var found = _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + powerClass);
             if (found != null && !found.IsInterface) return new HookFactValue(HookFact.PowerIs) { Of = powerClass };
             // An interface (ITemporaryPower): the power classes that are one, read from the game's types.
-            var classes = HookReader.Powers(_type.Assembly.GetTypes()).Where(type => type.GetInterfaces().Any(implemented => implemented.Name == powerClass))
+            var classes = HookReader.Powers(_game.GetTypes()).Where(type => type.GetInterfaces().Any(implemented => implemented.Name == powerClass))
                 .Select(type => type.Name).OrderBy(name => name, StringComparer.Ordinal).ToList();
             return classes.Count == 0 ? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: tests the power is {powerClass}") : new HookFactValue(HookFact.PowerIn) { Of = string.Join(",", classes) };
         }
@@ -5399,6 +5502,15 @@ public static class HookReader
         {
             switch (value)
             {
+                // A number of the room the fight is in alone, by a fight's own listener (decision #701: Waterfall Giant's dominion's GetExplosiveAmount of its
+                // encounter, 3, 4, 7 or 5 by its slots, weakness and room type): decided on the board, as its tests of the room are.
+                case WaysValue or QueryValue { ValueType: "Int32" or "Decimal" } when IsFightsOwn && OfTheFightsRoom(value):
+                {
+                    var field = HookField.BoardPrefix + value;
+                    BoardTests[(_type.Name, field)] = AsTheFights(value);
+                    BoardNumbers[(_type.Name, field)] = true;
+                    return new HookField(field);
+                }
                 // A test of a class (x is T) where a value is returned (Smoggy's ShouldPlay: !(card.Affliction is Smog)): 1 where it holds.
                 case QueryValue { Name: "is" } classTest:
                     return Test(classTest);
@@ -5766,7 +5878,7 @@ public static class HookReader
                 && (IsEntryPlayer(player.Left) && IsPlayPlayer(player.Right) || IsEntryPlayer(player.Right) && IsPlayPlayer(player.Left));
             if (tests.Count(PlaysPlayer) != 1) throw new Gap(ReaderCapability.FightLog, $"gap: the fight's log's first entry, not of the play's player: {first}");
             var rest = tests.Where(literal => !PlaysPlayer(literal)).Aggregate(ProgramCondition.Always, (condition, literal) => condition.And(literal));
-            var reading = HistoryQueryReader.Read(first with { Name = "Count", Arguments = new ProgramValue[] { source, lambda with { Body = rest } } }, (enumType, number) => EnumName(_type.Assembly, enumType, number));
+            var reading = HistoryQueryReader.Read(first with { Name = "Count", Arguments = new ProgramValue[] { source, lambda with { Body = rest } } }, (enumType, number) => EnumName(_game, enumType, number));
             if (reading.Query is not { Kind: HistoryKind.CardPlayStarted, Scope: HistoryScope.ThisTurn, Whose: HistoryWhose.Anyone, Details: HistoryDetail.None, Power: null, Card: null, Orb: null } query
                 || query.CardType != SimCardType.None && query.CardTag != null)
                 throw new Gap(ReaderCapability.FightLog, $"gap: the fight's log's first entry ({reading.Gap ?? "not a first play"}: {reading.Why}): {first}");
@@ -5779,7 +5891,7 @@ public static class HookReader
         /// </summary>
         private HookValue History(QueryValue code)
         {
-            var reading = HistoryQueryReader.Read(code, (enumType, number) => EnumName(_type.Assembly, enumType, number));
+            var reading = HistoryQueryReader.Read(code, (enumType, number) => EnumName(_game, enumType, number));
             // A sum of a count per card type (an Attack or a Skill: Nostalgia's): the counts added, or any of them there.
             if (reading.Sum is { Count: > 0 } parts)
                 return parts.Select(part => (HookValue)new HookHistory(part) { Any = reading.AsksAny })
@@ -5814,7 +5926,7 @@ public static class HookReader
             // returned value read from its code, its parameters the caller's arguments, its own values the card's (HookFact.SourceCardVar).
             if (Unstored(receiver) is QueryValue { Name: "is", Of: { } cardOf, Type: var cardClass } && IsSourceCard(Unstored(cardOf)))
             {
-                var cardType = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Cards." + cardClass) ?? throw new Gap(ReaderCapability.ModelCall, $"gap: no card class {cardClass}");
+                var cardType = _game.GetType("MegaCrit.Sts2.Core.Models.Cards." + cardClass) ?? throw new Gap(ReaderCapability.ModelCall, $"gap: no card class {cardClass}");
                 var cardMethod = cardType.GetMethods(Declared).FirstOrDefault(candidate => candidate.Name == call.Name && candidate.GetParameters().Length == call.Arguments.Count)
                     ?? throw new Gap(ReaderCapability.ModelCall, $"gap: {cardClass}.{call.Name} not found");
                 if (cardMethod.ReturnType.Name != "Decimal") throw new Gap(ReaderCapability.ModelCall, $"gap: {cardClass}.{call.Name} gives a {cardMethod.ReturnType.Name}");
@@ -5918,7 +6030,7 @@ public static class HookReader
         /// <summary>The key a var class gives its value (its constructor's text: CardsVar's "Cards"), or its name less "Var".</summary>
         private string VarClassKey(string varType)
         {
-            var type = _type.Assembly.GetType("MegaCrit.Sts2.Core.Localization.DynamicVars." + varType);
+            var type = _game.GetType("MegaCrit.Sts2.Core.Localization.DynamicVars." + varType);
             foreach (var constructor in type?.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) ?? Array.Empty<ConstructorInfo>())
             {
                 try { if (_read(constructor).FirstOrDefault(instruction => instruction.Text != null)?.Text is { } text) return text; }
@@ -5981,7 +6093,7 @@ public static class HookReader
             foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
             {
                 if (!IsCostedPileType(one) || other is not ConstantValue pile) continue;
-                var simPile = EnumName(_type.Assembly, "PileType", pile.Value) switch
+                var simPile = EnumName(_game, "PileType", pile.Value) switch
                 {
                     "Hand" => SimCardPile.Hand,
                     "Play" => SimCardPile.Play,
@@ -6112,7 +6224,7 @@ public static class HookReader
         private SimResultLocation LocationOf(IReadOnlyList<(string Field, ProgramValue Value)> fields)
         {
             string? Named(string field, string enumType) =>
-                fields.FirstOrDefault(set => set.Field == field).Value is ConstantValue { Value: var number } ? (EnumMembers(_type.Assembly, enumType) ?? throw new Gap(ReaderCapability.ResultLocation, $"gap: no enum {enumType}")).FirstOrDefault(member => member.Value == number).Name : null;
+                fields.FirstOrDefault(set => set.Field == field).Value is ConstantValue { Value: var number } ? (EnumMembers(_game, enumType) ?? throw new Gap(ReaderCapability.ResultLocation, $"gap: no enum {enumType}")).FirstOrDefault(member => member.Value == number).Name : null;
             var pile = Named("pileType", "PileType") ?? throw new Gap(ReaderCapability.ResultLocation, "gap: a location whose pile the reader can't follow");
             var position = Named("position", "CardPilePosition");
             return (pile, position) switch
@@ -6132,7 +6244,7 @@ public static class HookReader
         /// </summary>
         private HookValue PileSoFar()
         {
-            var piles = EnumMembers(_type.Assembly, "PileType") ?? throw new Gap(ReaderCapability.ResultLocation, "gap: no enum PileType");
+            var piles = EnumMembers(_game, "PileType") ?? throw new Gap(ReaderCapability.ResultLocation, "gap: no enum PileType");
             decimal Number(string pile) => piles.FirstOrDefault(member => member.Name == pile) is { Name: not null } found ? found.Value : throw new Gap(ReaderCapability.ResultLocation, $"gap: no PileType.{pile}");
             HookWay Way(SimResultLocation location, string pile) =>
                 new(new HookMath(HookOperation.Equal, new HookFactValue(HookFact.ResultLocationSoFar), new HookConstant((int)location)), new HookConstant(Number(pile)));
@@ -6267,7 +6379,7 @@ public static class HookReader
         /// </summary>
         private (Type Monster, MethodBase Getter)? OwnersMonsterGetter(string monsterClass, string property)
         {
-            if (_type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Monsters." + monsterClass) is not { } monster || !IsMonsterClass(monsterClass)) return null;
+            if (_game.GetType("MegaCrit.Sts2.Core.Models.Monsters." + monsterClass) is not { } monster || !IsMonsterClass(monsterClass)) return null;
             var declared = monster.GetProperty(property, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
             return declared is { SetMethod: null, GetMethod: { } getter } ? (monster, getter) : null;
         }
@@ -6281,7 +6393,7 @@ public static class HookReader
             var powers = new List<string>();
             foreach (var name in classes)
             {
-                var type = _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + name) ?? throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: no power class {name}");
+                var type = _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + name) ?? throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: no power class {name}");
                 var each = type.IsAbstract ? _type.Assembly.GetTypes().Where(candidate => !candidate.IsAbstract && type.IsAssignableFrom(candidate)).ToList() : new List<Type> { type };
                 foreach (var power in each)
                 {
@@ -6368,7 +6480,7 @@ public static class HookReader
         /// <summary>One of the owner's piles: GetPile(pile, base.Owner) (PileType.Draw.GetPile(base.Owner.Player)), kept in a local or not.</summary>
         private bool IsOwnersPile(ProgramValue value, string pile) =>
             (value is StoredValue stored ? stored.Value : value) is QueryValue { Name: "GetPile", Arguments: [ConstantValue pileType, var whose] }
-            && EnumName(_type.Assembly, "PileType", pileType.Value) == pile && IsOwner(whose);
+            && EnumName(_game, "PileType", pileType.Value) == pile && IsOwner(whose);
 
         /// <summary>
         /// The count of its owner's pick from their draw pile whose every card the body puts into their hand (decision #488: StratagemPower.AfterShuffle's
@@ -6391,7 +6503,7 @@ public static class HookReader
         /// <summary>A loop's body that puts its item into its owner's hand and does nothing else (CardPileCmd.Add(item, PileType.Hand), on no condition).</summary>
         private bool PutsEachIntoHand(IReadOnlyList<ProgramStep> body) =>
             body is [CommandStep { Command.FullName: "CardPileCmd.Add", Values: [var card, ConstantValue pile, ..] } add] && add.Condition is null or { IsAlways: true }
-            && Unstored(card) is NamedValue { Name: "each" } && EnumName(_type.Assembly, "PileType", pile.Value) == "Hand";
+            && Unstored(card) is NamedValue { Name: "each" } && EnumName(_game, "PileType", pile.Value) == "Hand";
 
         /// <summary>
         /// The cards in the owner's hand as a loop goes over them: CardPile.GetCards(base.Owner, PileType.Hand) or GetPile(Hand, base.Owner).Cards, its
@@ -6403,7 +6515,7 @@ public static class HookReader
             if (unstored is QueryValue { Type: "Enumerable", Name: "ToList", Arguments: [var listed] }) unstored = Unstored(listed);
             // GetCards(Player, params PileType[]): its piles an array of one, Hand.
             if (unstored is QueryValue { Type: "CardPile", Name: "GetCards", Arguments: [var whose, var piles] } && IsOwner(Unstored(whose)))
-                return (piles is ArrayValue { Items: [var only] } ? only : piles) is ConstantValue pileType && EnumName(_type.Assembly, "PileType", pileType.Value) == "Hand";
+                return (piles is ArrayValue { Items: [var only] } ? only : piles) is ConstantValue pileType && EnumName(_game, "PileType", pileType.Value) == "Hand";
             return IsOwnersHandCards(unstored);
         }
 
@@ -6529,12 +6641,12 @@ public static class HookReader
             var types = add.Command.ParameterTypes;
             var pileAt = IndexOf(types, "PileType");
             var creatorAt = IndexOf(types, "Player");
-            if (pileAt < 0 || add.Values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand" || creatorAt < 0 || !IsOwner(add.Values[creatorAt])) return null;
+            if (pileAt < 0 || add.Values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Hand" || creatorAt < 0 || !IsOwner(add.Values[creatorAt])) return null;
             if (Unstored(options) is not QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var pool, LambdaValue ofType] }) return null;
             if (!pool.Parts().Any(part => part is QueryValue { Name: "CardPool" }) || !pool.Parts().Any(IsOwner)) return null;
             if (ofType.Body.Terms is not [[{ Holds: true, Test: CompareValue { Op: Comparison.Equal, Left: QueryValue { Name: "Type", Of: ParameterValue { Name: var tested } }, Right: ConstantValue type } }]]
                 || tested != ofType.Parameter) return null;
-            return EnumName(_type.Assembly, "CardType", type.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType) ? (count, simType) : null;
+            return EnumName(_game, "CardType", type.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType) ? (count, simType) : null;
         }
 
         /// <summary>
@@ -6548,7 +6660,7 @@ public static class HookReader
             var values = add.Values;
             var pileAt = IndexOf(types, "PileType");
             var creatorAt = IndexOf(types, "Player");
-            if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand"
+            if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Hand"
                 || !IsOwner(values[creatorAt])) return null;
             var source = Unstored(values[0]);
             if (source is QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray", Arguments: [var listed] }) source = Unstored(listed);
@@ -6595,7 +6707,7 @@ public static class HookReader
             var values = add.Values;
             var pileAt = IndexOf(types, "PileType");
             var creatorAt = IndexOf(types, "Player");
-            if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand"
+            if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Hand"
                 // Made by its owner, or by the hook's player tested to be its owner on every way to the make or around its loop (Mythic Form's, decision #692).
                 || !IsOwner(values[creatorAt]) && !(IsHookPlayer(values[creatorAt]) && (TestsHookPlayerIsOwnerOnEveryWay(add.Condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition)))) return null;
             // The first card of a roll, FirstOrDefault (Creative AI's) or First (Vexing Puzzlebox's, made free this turn first: decision #697).
@@ -6684,7 +6796,7 @@ public static class HookReader
             var types = add.Command.ParameterTypes;
             var pileAt = IndexOf(types, "PileType");
             var creatorAt = IndexOf(types, "Player");
-            if (pileAt < 0 || add.Values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand" || creatorAt < 0 || !IsOwner(add.Values[creatorAt])) return null;
+            if (pileAt < 0 || add.Values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Hand" || creatorAt < 0 || !IsOwner(add.Values[creatorAt])) return null;
             if (RollCountOf(offered, condition) is not { } rolled || _body == null || Procs.Programs.MadePools.Read(items, _body) is not { } shape) return null;
             return RandomMake(new HookMath(HookOperation.Min, Value(count), Value(rolled)), TypeKeptBy(shape), shape) with { UpToPool = true };
         }
@@ -6758,7 +6870,7 @@ public static class HookReader
             var values = add.Values;
             var pileAt = IndexOf(types, "PileType");
             var creatorAt = IndexOf(types, "Player");
-            return values.Count >= 3 && pileAt >= 0 && creatorAt >= 0 && values[pileAt] is ConstantValue pile && EnumName(_type.Assembly, "PileType", pile.Value) == "Hand"
+            return values.Count >= 3 && pileAt >= 0 && creatorAt >= 0 && values[pileAt] is ConstantValue pile && EnumName(_game, "PileType", pile.Value) == "Hand"
                 && IsOwner(values[creatorAt]) && values[0] is StoredValue { Value: ArrayValue { Items.Count: 0 } };
         }
 
@@ -6873,6 +6985,58 @@ public static class HookReader
             return null;
         }
 
+        /// <summary>
+        /// A list of one item filtered (decision #701: Where(new ReadOnlySingleElementList(x), c =&gt; ...), Where of that again, ToArray'd or ToList'd or not,
+        /// kept in a local or not): the unfiltered list, its item, and the filters applied to the item (what holds where the list holds it). Null for any
+        /// other value.
+        /// </summary>
+        private static (ProgramValue List, ProgramValue Item, ProgramCondition Filter)? FilteredOne(ProgramValue value)
+        {
+            var unstored = Unstored(value);
+            if (unstored is QueryValue { Type: "Enumerable", Name: "ToArray" or "ToList", Arguments: [var listed] }) unstored = Unstored(listed);
+            if (unstored is not QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var filtered, LambdaValue filter] }) return null;
+            if (Unstored(filtered) is QueryValue { Name: ".ctor", Arguments: [var single] } listOfOne && listOfOne.Type.StartsWith("<>z__ReadOnlySingleElementList", StringComparison.Ordinal))
+                return (filtered, Unstored(single), filter.Applied(Unstored(single)));
+            return FilteredOne(filtered) is { } inner ? (inner.List, inner.Item, inner.Filter.And(filter.Applied(inner.Item))) : null;
+        }
+
+        /// <summary>
+        /// A command given a filtered list of one item (decision #701: Waterfall Giant's dominion's PowerCmd.Apply on [creature].Where(c =&gt;
+        /// !c.HasPower&lt;MinionPower&gt;()).ToArray()) read as the same command on the list of that one, on its condition and the filter applied to the
+        /// item: the list holds it exactly where the filter holds. In its condition and its values, the list's length or count is that filter (1 or 0),
+        /// whether it has any too, and its first item the item; a test the step's own condition makes on its every way is known inside its values' ways
+        /// (a ?. chain on the list's first item, reached past the early return on its length). Null where no value is such a list.
+        /// </summary>
+        private static CommandStep? WithFilteredOneRead(CommandStep command)
+        {
+            var filters = ProgramCondition.Always;
+            var values = new List<ProgramValue>(command.Values.Count);
+            foreach (var value in command.Values)
+            {
+                if (FilteredOne(value) is { } one)
+                {
+                    filters = filters.And(one.Filter);
+                    values.Add(one.List);
+                }
+                else values.Add(value);
+            }
+            if (filters.IsAlways) return null;
+            var outer = command.Condition is { Terms.Count: 1 } single ? single : null;
+            ProgramValue? Read(ProgramValue part) => part switch
+            {
+                WaysValue ways when outer != null => new WaysValue(ways.Ways.Select(way => (way.When.Without(outer).Map(Read), way.Value.Map(Read))).ToList()),
+                QueryValue { Name: "Item", Of: { } indexed, Arguments: [ConstantValue { Value: 0 }] } when FilteredOne(indexed) is { } first => first.Item,
+                QueryValue { Name: "Length" or "Count", Of: { } counted, Arguments.Count: 0 } when FilteredOne(counted) is { } listed => new ConditionValue(listed.Filter),
+                QueryValue { Type: "Enumerable", Name: "Any" or "Count", Of: null, Arguments: [var asked] } when FilteredOne(asked) is { } any => new ConditionValue(any.Filter),
+                _ => null,
+            };
+            return command with
+            {
+                Values = values.Select(value => value.Map(Read)).ToList(),
+                Condition = (command.Condition?.Map(Read) ?? ProgramCondition.Always).And(filters),
+            };
+        }
+
         /// <summary>The item of the filter an Except of one creature reads as (each item not that creature): no name the game's code can have.</summary>
         private const string ExceptItem = "<excepted>";
 
@@ -6900,7 +7064,7 @@ public static class HookReader
 
         /// <summary>A question of a power class's own (one of its <see cref="Questions"/>: DoomPower.IsOwnerDoomed).</summary>
         private bool IsPowerQuestion(string power, string question) =>
-            _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType && Questions(powerType).Any(method => method.Name == question);
+            _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + power) is { } powerType && Questions(powerType).Any(method => method.Name == question);
 
         /// <summary>The value of the game's enum <paramref name="enumName"/>'s member <paramref name="member"/>, read from the game's types; null where it has none.</summary>
         private long? GameEnum(string enumName, string member) =>
@@ -6927,7 +7091,7 @@ public static class HookReader
         /// </summary>
         private ProgramValue? ListMethodReturned(string declaring, string method, IReadOnlyList<ProgramValue> arguments, bool isStatic)
         {
-            var owner = declaring == _type.Name ? _type : _type.Assembly.GetType("MegaCrit.Sts2.Core.Models.Powers." + declaring);
+            var owner = declaring == _type.Name ? _type : _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + declaring);
             if (owner == null) return null;
             var found = owner.GetMethods(Declared | BindingFlags.Static).FirstOrDefault(candidate => candidate.Name == method && candidate.IsStatic == isStatic
                 && candidate.GetParameters().Length == arguments.Count && candidate.ReturnType.Name is var returned && (returned.StartsWith("IReadOnlyList", StringComparison.Ordinal) || returned.StartsWith("IEnumerable", StringComparison.Ordinal)));
@@ -7014,7 +7178,7 @@ public static class HookReader
         }
 
         /// <summary>SimPlay.Target for one of the game's TargetType values: one the simulator doesn't tell apart is a gap.</summary>
-        private SimPlay.Target SimTargetOf(long targetType) => EnumName(_type.Assembly, "TargetType", targetType) switch
+        private SimPlay.Target SimTargetOf(long targetType) => EnumName(_game, "TargetType", targetType) switch
         {
             "AnyEnemy" => SimPlay.Target.Single,
             "AllEnemies" => SimPlay.Target.All,

@@ -2896,6 +2896,16 @@ public static class ProgramReader
                 var inner = ReadBack(at, depth + 1);
                 return (new QueryValue(tested.Name, "is", inner.Value, Array.Empty<ProgramValue>(), tested.Name), inner.Start);
             }
+            // An array's item at an index (ldelem: array[0], Waterfall Giant's dominion's first creature of its filtered list, decision #701): read as a
+            // list's indexer is, of the array and the index as the code works them out.
+            if (name.StartsWith("ldelem", StringComparison.Ordinal) && !name.StartsWith("ldelema", StringComparison.Ordinal))
+            {
+                var index = ReadBack(at, depth + 1);
+                if (index.Start < 0) return (new UnknownValue(name), -1);
+                var array = ReadBack(index.Start, depth + 1);
+                if (array.Start < 0) return (new UnknownValue(name), -1);
+                return (new QueryValue("Array", "Item", array.Value, new[] { index.Value }, instruction.Member?.Name ?? ""), array.Start);
+            }
             if (instruction.OpCode == OpCodes.Ldsfld && instruction.Member is { } staticField) return (new NamedValue(staticField.DeclaringType + "." + staticField.Name), at);
             // A cached lambda (ldsfld <>9__x; dup; brtrue; pop; ldsfld <>9; ldftn; newobj; dup; stsfld <>9__x): the lambda.
             // A cached method group, the same way (ldsfld <>O.<0>__M; dup; brtrue; pop; ldnull; ldftn M; newobj; dup; stsfld <>O.<0>__M: Rend's
@@ -3307,6 +3317,9 @@ public static class ProgramReader
                 if (Ops[i].Slot != slot || !Ops[i].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal)) continue;
                 stores++;
                 if (i == 0 || Ops[i - 1].Integer is not { } stored || !Ops[i - 1].OpCode.Name!.StartsWith("ldc", StringComparison.Ordinal)) return null;
+                // Only a true-or-false: a number stored on several ways (Waterfall Giant's dominion's GetExplosiveAmount, 3, 4, 7 or 5 by its encounter)
+                // is the value of each way (LastStored), never "true" on every way (decision #701).
+                if (stored is not (0 or 1)) return null;
                 if (stored == 0) continue;
                 if (i >= _reached.Length || _reached[i] is not { } reached) return null;
                 flag = flag.Or(reached);

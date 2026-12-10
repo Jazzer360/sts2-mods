@@ -560,6 +560,40 @@ public static class SimReaders
     }
 
     /// <summary>
+    /// A fight's own listener's board field (decision #701: a test or a number of the room the fight is in, Waterfall Giant's dominion's is CombatRoom and
+    /// its Explosive's amount by the encounter), worked out on the game's objects with the fight read as the creatures' combat state: a test 1 or 0, a
+    /// number itself; null where the evaluator can't tell it.
+    /// </summary>
+    internal static decimal? FightBoardValue(AbstractModel model, string field, MegaCrit.Sts2.Core.Combat.ICombatState combat)
+    {
+        var modelName = model.GetType().Name;
+        if (HookReader.BoardTest(modelName, field) is not { } test) return null;
+        try
+        {
+            var parameters = new Dictionary<string, object?> { [Procs.Programs.ProgramEvaluator.TheFight] = combat };
+            var board = Procs.Programs.ProgramBoard.Of(model);
+            if (HookReader.IsBoardNumber(modelName, field))
+                return Procs.Programs.ProgramEvaluator.Value(test, board, Procs.Programs.ModelProgram.Empty, parameters) switch
+                {
+                    decimal number => number,
+                    int whole => whole,
+                    _ => null,
+                };
+            var asked = Procs.Programs.ProgramCondition.Of(new Procs.Programs.ConditionLiteral("board", test, Holds: true));
+            return Procs.Programs.ProgramEvaluator.Holds(asked, board, Procs.Programs.ModelProgram.Empty, parameters) switch
+            {
+                true => 1m,
+                false => 0m,
+                null => null,
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// A read model's field on the game's object: its own, a plain field of its own data ("Data.etherealCount": its _internalData's), or one of
     /// its own values its code stores ("Var.CardsLeft": DynamicVars["CardsLeft"]).
     /// </summary>

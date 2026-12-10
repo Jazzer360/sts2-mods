@@ -19,7 +19,7 @@ public class FightListenerTests
     /// <summary>
     /// Each dominion's AfterCreatureAddedToCombat is DominionModel's (creature.Side == Player returns; else its own AfterEnemiesEnteredCombat of the creature,
     /// a virtual its class overrides or not), Vantom's its own (the base's, then Slippery 1): read with the call dispatched to the override. Murderous's
-    /// is its own (Strength 3 on an enemy). Waterfall Giant's filters out a Minion and sets Explosive by the encounter: not read.
+    /// is its own (Strength 3 on an enemy). Waterfall Giant's filters out a Minion and sets Explosive by the encounter (decision #701): its own test below.
     /// </summary>
     [Fact]
     public void TheDominionsAndMurderousAreReadAsThePowersTheyGiveAnEnemyJoining()
@@ -34,7 +34,61 @@ public class FightListenerTests
         Assert.Equal(new[] { (PowerId.Slippery, 1) }, Given(GameType(Dominions + "VantomDominion")!));
         foreach (var none in new[] { "AeonglassDominion", "InsatiableDominion", "KinDominion", "KnowledgeDemonDominion", "LagavulinMatriarchDominion", "QueenDominion", "SoulFyshDominion" })
             Assert.Empty(Given(GameType(Dominions + none)!)!);
-        Assert.Null(SimAdapter.FightListenerPowers(GameType(Dominions + "WaterfallGiantDominion")!));
+    }
+
+    /// <summary>
+    /// Waterfall Giant's dominion (decision #701): Explosive on an enemy joining unless it has Minion as the hook runs (its Where over a list of one), on the
+    /// room the fight is in being a CombatRoom, of GetExplosiveAmount's number of its encounter, worked out on the board: 3 with more than one monster
+    /// slotted, else 4 in a weak fight, 7 in an elite one, 5 otherwise.
+    /// </summary>
+    [Fact]
+    public void WaterfallGiantsDominionGivesExplosiveByItsEncounterToAnEnemyJoiningThatIsntAMinion()
+    {
+        GameModels.EnsureLoaded();
+        if (GameType(Dominions + "WaterfallGiantDominion") is not { } waterfall) return; // main: no Dread
+        var rule = Assert.Single(SimAdapter.FightListenerRules(waterfall)!);
+        Assert.Equal(PowerId.Explosive, rule.Power);
+        Assert.Equal(PowerId.Minion, rule.Without);
+        Assert.IsType<HookField>(rule.Amount);
+        Assert.Single(rule.OnBoard);
+        var dominion = (AbstractModel)typeof(ModelDb).GetMethod(nameof(ModelDb.GetById))!.MakeGenericMethod(typeof(AbstractModel))
+            .Invoke(null, new object[] { typeof(ModelDb).GetMethod(nameof(ModelDb.GetId), Type.EmptyTypes)!.MakeGenericMethod(waterfall).Invoke(null, null)! })!;
+        Assert.Equal(3, AmountIn<MegaCrit.Sts2.Core.Models.Encounters.CultistsNormal>(dominion));
+        Assert.Equal(4, AmountIn<MegaCrit.Sts2.Core.Models.Encounters.ShrinkerBeetleWeak>(dominion));
+        Assert.Equal(7, AmountIn<MegaCrit.Sts2.Core.Models.Encounters.ByrdonisElite>(dominion));
+        Assert.Equal(5, AmountIn<MegaCrit.Sts2.Core.Models.Encounters.FrogKnightNormal>(dominion));
+    }
+
+    /// <summary>
+    /// The same shapes on a stand-in (decision #701: FilteredFortitude, a modifier written for the tests): a list of one filtered by a power, a ?. chain on
+    /// its first creature to the room the fight is in, and an own method's number of its encounter, kept in a local on each way, read as Strength unless
+    /// Minion, 2 in an elite fight, 3 in a weak one, else 1.
+    /// </summary>
+    [Fact]
+    public void AFilteredListOfOneAndANumberOfTheFightsRoomAreReadOnAStandIn()
+    {
+        GameModels.EnsureLoaded();
+        var rule = Assert.Single(SimAdapter.FightListenerRules(typeof(MegaCrit.TestRelics.FilteredFortitude))!);
+        Assert.Equal(PowerId.Strength, rule.Power);
+        Assert.Equal(PowerId.Minion, rule.Without);
+        // Never made through its constructor (an AbstractModel's maps itself into ModelDb): the board reads its class alone.
+        var modifier = (AbstractModel)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(MegaCrit.TestRelics.FilteredFortitude));
+        Assert.Equal(1, AmountIn<MegaCrit.Sts2.Core.Models.Encounters.CultistsNormal>(modifier));
+        Assert.Equal(3, AmountIn<MegaCrit.Sts2.Core.Models.Encounters.ShrinkerBeetleWeak>(modifier));
+        Assert.Equal(2, AmountIn<MegaCrit.Sts2.Core.Models.Encounters.ByrdonisElite>(modifier));
+    }
+
+    /// <summary>
+    /// What a fight listener's rule gives an enemy joining in a fight of <typeparamref name="TEncounter"/>'s room (its monsters generated, the room pushed on
+    /// the run): its amount, 0 where its tests of the room don't hold; null where the board can't tell.
+    /// </summary>
+    private static int? AmountIn<TEncounter>(AbstractModel listener) where TEncounter : EncounterModel
+    {
+        var fight = new GameFight();
+        var encounter = (EncounterModel)ModelDb.Encounter<TEncounter>().ToMutable();
+        encounter.GenerateMonstersWithSlots(fight.Run);
+        fight.Run.PushRoom(new MegaCrit.Sts2.Core.Rooms.CombatRoom(encounter, fight.Run));
+        return SimAdapter.FightListenerPowersOn(listener, fight.Combat) is { } given ? given.Sum(power => power.Amount) : null;
     }
 
     /// <summary>
@@ -69,7 +123,7 @@ public class FightListenerTests
     }
 
     private static (PowerId, int)[]? Given(Type type) =>
-        SimAdapter.FightListenerPowers(type)?.Items.Select(entry => (entry.Name, entry.Amount)).ToArray();
+        SimAdapter.FightListenerRules(type)?.Select(rule => (rule.Power, (int)Assert.IsType<HookConstant>(rule.Amount).Value)).ToArray();
 
     /// <summary>
     /// Every class of the game's that CombatState tells as the fight's own listener (any model but a creature's, a card's or a potion's) and that overrides
@@ -86,17 +140,14 @@ public class FightListenerTests
         {
             if (creatureKinds.Any(kind => kind.IsAssignableFrom(type))) continue;
             if (type.GetMethod(nameof(AbstractModel.AfterCreatureAddedToCombat)) is not { } method || method.DeclaringType == typeof(AbstractModel)) continue;
-            if (SimAdapter.FightListenerPowers(type) == null) found.Add(type.Name);
+            if (SimAdapter.FightListenerRules(type) == null) found.Add(type.Name);
         }
-        Assert.Equal(UnreadReviewed.Keys.Where(name => GameType(Dominions + name) != null || name != "WaterfallGiantDominion").Order(StringComparer.Ordinal), found);
+        Assert.Equal(UnreadReviewed.Keys.Order(StringComparer.Ordinal), found);
     }
 
     private static IEnumerable<Type> CoverageLedgerTypes() =>
         typeof(AbstractModel).Assembly.GetTypes().Where(type => type is { IsAbstract: false, IsClass: true, IsNested: false } && typeof(AbstractModel).IsAssignableFrom(type));
 
     /// <summary>The fight listeners whose AfterCreatureAddedToCombat isn't read, each with why (a creature joining is unknown wherever one is in the fight).</summary>
-    private static readonly Dictionary<string, string> UnreadReviewed = new(StringComparer.Ordinal)
-    {
-        ["WaterfallGiantDominion"] = "Explosive on an enemy joining that has no Minion yet (its own Minion lands before the hook; a move's Minion after it), of an amount by its encounter's slots, weakness and room type: a filter over the joining creature and a value of the encounter the reader doesn't read (TRACKER §21)",
-    };
+    private static readonly Dictionary<string, string> UnreadReviewed = new(StringComparer.Ordinal);
 }
