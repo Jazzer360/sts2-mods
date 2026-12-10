@@ -610,6 +610,22 @@ public class ProcModelTests
     }
 
     [Fact]
+    public void CacophonysCopiesEachCountTheirOwnDrawsAndDealTheirOwnAmount()
+    {
+        // CacophonyPower is Instanced (each application a copy of its own, decision #196): each copy's Cards counts down on its own and, at 0, deals that
+        // copy's amount (CreatureCmd.Damage of base.Amount) to a random hittable enemy, its Cards back to 33. Two copies, 7 with 2 draws to go and 4 with
+        // 3: three draws set off the first once (7), then the second once (4); the first is at 32 to go, the second at 33.
+        var state = Copy(State(), PowerId.Cacophony, amount: 7, ("Var.Cards", 2));
+        state.You.Powers = state.You.Powers.With(PowerId.Cacophony, 11);
+        state.You.Fields = state.You.Fields.With($"{PowerId.Cacophony.Name}@2", 4).With($"{PowerId.Cacophony.Name}@2.Var.Cards", 3);
+        var after = One(state, Events(Card("A", SimCardType.Skill), plays: 1, new CardEventAction(CardEvent.Drawn, Count: 3)));
+        Assert.Equal(89, after.Enemy(id: 0)!.Hp);
+        Assert.Equal(2, after.Fired["CacophonyPower"]);
+        Assert.Equal(32, after.You.Fields[$"{PowerId.Cacophony.Name}@1.Var.Cards"]);
+        Assert.Equal(33, after.You.Fields[$"{PowerId.Cacophony.Name}@2.Var.Cards"]);
+    }
+
+    [Fact]
     public void CreatedCardsSetOffTheirPowersByKind()
     {
         var state = Power(Power(Power(State(), PowerId.PillarOfCreation, amount: 2), PowerId.Smokestack, amount: 3), PowerId.AllIsWell, amount: 4);

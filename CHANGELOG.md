@@ -46,6 +46,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - With Hex on you, a card made during the prediction (Blade Dance's Shivs, a random card a play makes) is Hexed as it enters the fight, as in the game: it's Ethereal, so it exhausts as your turn ends, with what that sets off (Feel No Pain's block, Dark Embrace's draws, Charon's Ashes' damage), where the prediction kept it in your hand. A Power made with Galvanic on, a Skill made with Vital Spark on, plays afflicted in the prediction the same way.
 - With Eidolon or Knife Trap in your hand, a Make It So coming back to your hand from your exhaust pile, or a Howl from Beyond playing itself from there as your turn ends, leaves that pile in the prediction, so Eidolon or Knife Trap played later in it no longer shows `?`.
 - Apotheosis (or another card that upgrades every card in your exhaust pile) before Eidolon or Knife Trap in the same prediction: the cards they play from there play as their upgraded copies, where they showed `?`.
+- Kingly Kick drawn during a prediction costs 1 less, as the game makes it, read from the game's code: Simpleton's pick at the end of your turn, Mummified Hand's free card and Scrape's test of what it drew use its lowered cost, where they showed `?`.
 
 #### Changed
 - The play check holds the damage of a play that won the fight to its tags (to the enemies and to you), reading the hits the game leaves out of the fight's log from the killing hit on, where it skipped a shortfall.

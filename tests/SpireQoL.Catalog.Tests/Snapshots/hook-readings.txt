@@ -433,7 +433,7 @@ card EpicRetrieval: AfterArrowDislodged: read
 card Flatten: AfterAttack: unknown where it runs: Flatten's AfterAttack isn't followed (the engine runs no read card's AfterAttack) | AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow
 card HowlFromBeyond: AfterAutoPostPlayPhaseEntered: read
 card IAmInvincible: AfterAutoPostPlayPhaseEntered: not run: reviewed: plays itself from the top of its owner's draw pile as their turn ends, read from its code (decision #660): the engine's own rule (SimEngine.InvincibleFromPile), which follows the known top and else each card's chance of being there; its code asks whether it's the pile's first card, the draw pile's hidden order, which no read copy can answer (decision #553)
-card KinglyKick: AfterCardDrawn: unknown where it runs: KinglyKick's AfterCardDrawn isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))
+card KinglyKick: AfterCardDrawn: read
 card KinglyPunch: AfterCardDrawn: unknown where it runs: KinglyPunch's AfterCardDrawn isn't followed (gap: sets DynamicVar.BaseValue where the reader reads no store)
 card MakeItSo: AfterCardPlayedLate: read
 card Melancholy: AfterDeath: unknown where it runs: Melancholy's AfterDeath isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))

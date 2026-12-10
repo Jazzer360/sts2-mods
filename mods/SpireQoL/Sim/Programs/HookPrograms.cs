@@ -1514,6 +1514,14 @@ public sealed record AutoPlayDrawnStep : HookStep;
 public sealed record RollDrawnCostStep(int Choices) : HookStep;
 
 /// <summary>
+/// A card's own cost changed by its draw hook as it's drawn (decision #753: Kingly Kick's base.EnergyCost.AddThisCombat(-1) where card == this): a local
+/// modifier after its others (<see cref="Change"/> Add or Set, by <see cref="Amount"/>), on the card being drawn where its cost is read this turn
+/// (SimEngine.ChangeDrawnCost): Simpleton's and Mummified Hand's picks from your hand, Scrape's test of what it drew. A card that left the hand in the
+/// draw's early pass isn't read.
+/// </summary>
+public sealed record ChangeDrawnCostStep(CostChange Change, HookValue Amount) : HookStep;
+
+/// <summary>
 /// CardCmd.ApplyKeyword of the card played (cardPlay.Card), with the keyword named (the game's CardKeyword): it has it for its later plays in
 /// this card play (SimEngine.KeywordCardInPlay, decision #218).
 /// </summary>

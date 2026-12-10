@@ -32252,9 +32252,12 @@
         "Hook": "AfterCardDrawn",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "KinglyKick\u0027s AfterCardDrawn isn\u0027t followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))",
-            "Scope": "Costs",
+            "$kind": "ChangeDrawnCostStep",
+            "Change": "Add",
+            "Amount": {
+              "$kind": "HookConstant",
+              "Value": -1
+            },
             "When": {
               "$kind": "HookTest",
               "At": "KinglyKick.AfterCardDrawn:0002",

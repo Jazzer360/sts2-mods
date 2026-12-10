@@ -431,9 +431,15 @@ public static class ProgramReader
     {
         var body = Body(cardType, method);
         if (body == null) return new ModelProgram(cardType.Name, Array.Empty<ProgramStep>());
-        var steps = new Reader(cardType, read).Steps(body, depth: 0);
+        var steps = new Reader(cardType, read) { OwnCostActions = DrawHooks.Contains(method) }.Steps(body, depth: 0);
         return new ModelProgram(cardType.Name, steps);
     }
+
+    /// <summary>
+    /// The hooks a card's change to its own cost is read as a step in (decision #753: Kingly Kick's base.EnergyCost.AddThisCombat(-1) as it's drawn): the
+    /// draw's two passes, where the engine follows the drawn card's cost (SimEngine.ChangeDrawnCost). Its play's own cost changes stay its own state, read apart.
+    /// </summary>
+    private static readonly IReadOnlySet<string> DrawHooks = new HashSet<string>(StringComparer.Ordinal) { "AfterCardDrawn", "AfterCardDrawnEarly" };
 
     /// <summary>
     /// What reading a method's test-mode branch gives (decision #574): "same: ..." where its two ways do the same and the test way is read, "differ: ..." where
@@ -1003,6 +1009,12 @@ public static class ProgramReader
         /// <summary>A card's changes to itself are steps too (ReadWithOwnChanges, decision #524): a call on itself or a part of it, a property set on one.</summary>
         public bool OwnChanges { get; init; }
 
+        /// <summary>
+        /// A card's own cost's method called on its own cost is a card action step (decision #753: Kingly Kick's base.EnergyCost.AddThisCombat(-1) in its
+        /// AfterCardDrawn), as a power's call on a card's cost is: set by Read for a card's draw hooks.
+        /// </summary>
+        public bool OwnCostActions { get; init; }
+
         /// <summary>Both ways of a test-mode branch kept as the code has them (TestModeVerdict's reading).</summary>
         public bool BothTestModeWays { get; init; }
 
@@ -1400,7 +1412,11 @@ public static class ProgramReader
                 }
                 // A card's own action a power's or relic's code calls (SetToFreeThisTurn on a card in the hand): a step, with the card it's on.
                 // An enchantment's too (decision #725: Slither's base.Card.EnergyCost.SetThisCombat), its hooks read as a power's are.
-                if ((IsPowerOrRelic || IsEnchantment) && IsCardAction(member))
+                // A card's own cost changed in its draw hook (decision #753: Kingly Kick's base.EnergyCost.AddThisCombat(-1)): a step on its own cost.
+                if ((IsPowerOrRelic || IsEnchantment
+                        || OwnCostActions && !OwnChanges && IsPlayOrUse && member.DeclaringType == nameof(MegaCrit.Sts2.Core.Entities.Cards.CardEnergyCost)
+                            && IsOwnPart(flow.ReceiverValue(i, member.ParameterCount)))
+                    && IsCardAction(member))
                 {
                     into.Add(new CardActionStep(instruction.Offset, member, flow.ReceiverValue(i, member.ParameterCount)) { Condition = condition, Values = flow.ArgumentValues(i, member) });
                     continue;
@@ -1538,7 +1554,7 @@ public static class ProgramReader
                         // Its parameters are what this call passes (MadScience.ExecuteRider(TinkerTimeRider, ...): its tests of rider are tests
                         // of the card's rider). A generic one's type parameters are what this call names (Self-Help Book's SelectAndEnchant<Sharp>).
                         var passed = PassedTo(own.Called, flow.ArgumentValues(i, member));
-                        var inner = new Reader(_card, Instantiated(own.Called, member, _read)) { OwnChanges = OwnChanges }.Steps(own.Body, depth + 1).Select(step => Bound(step, passed));
+                        var inner = new Reader(_card, Instantiated(own.Called, member, _read)) { OwnChanges = OwnChanges, OwnCostActions = OwnCostActions }.Steps(own.Body, depth + 1).Select(step => Bound(step, passed));
                         into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     }
                     continue;

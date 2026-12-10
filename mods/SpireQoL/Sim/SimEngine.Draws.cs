@@ -1097,6 +1097,53 @@ public static partial class SimEngine
         return RollDrawnCost(state, player, card, state.DrawnCardId, choices);
     }
 
+    /// <summary>
+    /// The cost of the card being drawn changed by its own draw hook (decision #753: ChangeDrawnCostStep, Kingly Kick's base.EnergyCost.AddThisCombat(-1)
+    /// as it's drawn): a local modifier after its others (LocalCostModifier.Modify, at least 0; an X cost or one below 0 keeps its own), on the drawn card
+    /// where something reads its cost later this turn: its entry in its owner's followed hand (SimPlayer.AutoHand, UnplayableHand: Simpleton's and Mummified
+    /// Hand's picks) and Scrape's record of what it drew (SimState.DrawRecord, while its profile keeps its cost). A cost raised from 0 isn't known (it may
+    /// stand below 0 before the clamp): unknown there. A card that left its owner's hand in the draw's early pass (Hellraiser's Strike) isn't read.
+    /// </summary>
+    internal static IEnumerable<SimState> ChangeDrawnCost(SimState state, int player, CostChange change, int amount)
+    {
+        if (state.DrawnCardLeftHand || state.DrawnCard == null || state.Player(player) is not { } simPlayer) return new[] { state };
+        var id = state.DrawnCardId;
+        var action = new ChangeCostsAction(CostsOf.Picked, change, amount);
+        foreach (var unplayable in new[] { false, true })
+        {
+            var cards = unplayable ? simPlayer.UnplayableHand : simPlayer.AutoHand;
+            if (cards == null || cards.FindIndex(handCard => handCard.Id == id) is not (>= 0 and var index)) continue;
+            if (ChangedCost(cards[index], action) is not { } changed)
+            {
+                state.Unmodelled ??= CostChangeUnknown;
+                return new[] { state };
+            }
+            var changedCards = new List<SimHandCard>(cards) { [index] = changed };
+            if (unplayable) state.MutablePlayer(player).UnplayableHand = changedCards;
+            else state.MutablePlayer(player).AutoHand = changedCards;
+        }
+        // Scrape's record: the entry as the draw's listeners before this one left it (Confused's roll among your powers comes first).
+        var record = state.DrawRecord;
+        if (record != null && record.FindLastIndex(draw => draw.Id == id) is >= 0 and var recorded
+            && record[recorded].Item1 is { Free: not null, LocalCost: >= 0 and var local } recordedCard)
+        {
+            int? cost = change switch
+            {
+                CostChange.Set => Math.Max(0, amount),
+                CostChange.Add when amount > 0 && local == 0 => null,
+                CostChange.Add => Math.Max(0, local + amount),
+                _ => null,
+            };
+            if (cost == null)
+            {
+                state.Unmodelled ??= CostChangeUnknown;
+                return new[] { state };
+            }
+            state.DrawRecord = new List<(SimDrawCard, int)>(record) { [recorded] = (recordedCard with { LocalCost = cost }, id) };
+        }
+        return new[] { state };
+    }
+
     private static IEnumerable<SimState> RollDrawnCost(SimState state, int player, SimDrawCard card, int id, int choices)
     {
         var simPlayer = state.Player(player)!;

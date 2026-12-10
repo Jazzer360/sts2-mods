@@ -54,6 +54,8 @@ public class CardHookScanTests(ITestOutputHelper output)
         // #524: true wherever an auto-play asks it), and Epic Retrieval's AfterArrowDislodged and Wah Hammer's ModifyDamageMultiplicative on beta (decisions #529,
         // #537: main has neither card).
         Assert.Equal("run", statuses["Void.AfterCardDrawn"]);
+        // Kingly Kick's own cost as it's drawn (decision #753: ChangeDrawnCostStep).
+        Assert.Equal("run", statuses["KinglyKick.AfterCardDrawn"]);
         Assert.Equal("run", statuses["Enthralled.ShouldPlay"]);
         if (branch == "beta")
         {

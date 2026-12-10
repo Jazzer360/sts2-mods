@@ -3194,6 +3194,13 @@ public static partial class HookReader
                     try { return new[] { new RollDrawnCostStep(choices) { When = Condition(step.Condition) } }; }
                     finally { _drawnCostTestHolds = false; }
                 }
+                // A card's own cost changed by its draw hook where it runs for its own draw (decision #753: Kingly Kick's base.EnergyCost.AddThisCombat(-1)
+                // after its early return on card != this, HookFact.EventIsThisCard): the drawn card's cost, a local modifier after its others. Its four Add
+                // methods are one change in a simulated turn, its four Set methods another (each lasts the turn until the card is played: ChangeCostsAction).
+                case CardActionStep { Action.DeclaringType: "CardEnergyCost", Values: [var changedBy, ..] } own when _kind == ModelKind.Card && IsDrawHook(_hook)
+                    && NotReduceOnly(own.Values) && OwnCostChange(own.Action.Name) is { } change
+                    && Unstored(own.Card) is QueryValue { Name: "EnergyCost", Of: NamedValue { Name: "this" } } && HoldsForThisCard(step.Condition):
+                    return new[] { new ChangeDrawnCostStep(change, Value(changedBy)) { When = Condition(step.Condition) } };
                 case CardActionStep action:
                     throw new Gap(ReaderCapability.CardChanged, $"gap: changes {action.Card} ({action.Action.FullName})");
                 case FlashCall:
@@ -7540,6 +7547,23 @@ public static partial class HookReader
             condition is { IsNever: false } && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
                 && (compare.Op == Comparison.Equal) == literal.Holds
                 && (IsEventCard(Unstored(compare.Left)) && IsModelCard(compare.Right) || IsEventCard(Unstored(compare.Right)) && IsModelCard(compare.Left))));
+
+        /// <summary>
+        /// A step of a card's own draw hook runs only for its own draw (decision #753): its condition holds that the event's card is this card (Kingly Kick's
+        /// early return on card != this).
+        /// </summary>
+        private bool HoldsForThisCard(ProgramCondition? condition) =>
+            condition is { IsNever: false } && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
+                && (compare.Op == Comparison.Equal) == literal.Holds
+                && (IsEventCard(Unstored(compare.Left)) && Unstored(compare.Right) is NamedValue { Name: "this" } || IsEventCard(Unstored(compare.Right)) && Unstored(compare.Left) is NamedValue { Name: "this" })));
+
+        /// <summary>A card cost's own method as the change it makes in a simulated turn (decision #753): its Add methods Add, its Set methods Set; else null.</summary>
+        private static CostChange? OwnCostChange(string method) => method switch
+        {
+            "AddThisCombat" or "AddThisTurn" or "AddThisTurnOrUntilPlayed" or "AddUntilPlayed" => CostChange.Add,
+            "SetThisCombat" or "SetThisTurn" or "SetThisTurnOrUntilPlayed" or "SetUntilPlayed" => CostChange.Set,
+            _ => null,
+        };
 
         /// <summary>Whom an enchantment's own card is aimed at (base.Card.TargetType).</summary>
         private static bool IsModelCardTargets(ProgramValue value) => Unstored(value) is QueryValue { Name: "TargetType", Of: { } card } && IsModelCard(card);

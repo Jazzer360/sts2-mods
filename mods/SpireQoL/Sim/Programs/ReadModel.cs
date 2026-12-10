@@ -3161,6 +3161,13 @@ public sealed class ReadModel : SimModel
                 var choices = roll.Choices;
                 return args => SimEngine.RollDrawnCost(args.State, args.Player, choices);
             }
+            // A card's own cost changed as it's drawn (decision #753: Kingly Kick's AddThisCombat(-1)), where it's read this turn.
+            case ChangeDrawnCostStep changeDrawn:
+            {
+                var change = changeDrawn.Change;
+                var amount = Compile(changeDrawn.Amount);
+                return args => SimEngine.ChangeDrawnCost(args.State, args.Player, change, (int)amount(in args));
+            }
             // A card in its owner's hand made free this turn (Mummified Hand's pick): it acts when another card in that hand costs something (the
             // card played's fact, read as it was played), on a card the game picks at random (SimEngine.FreeInHand).
             // A copy of the card played made into its owner's hand (Music Box's): it joins the hand (SimEngine.AddToHand, Ethereal: it exhausts as the

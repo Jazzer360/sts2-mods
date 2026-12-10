@@ -106,6 +106,26 @@ public class DrawScanTests
     }
 
     /// <summary>
+    /// A card whose own draw hook changes its own cost (decision #753: Kingly Kick's base.EnergyCost.AddThisCombat(-1) as it's drawn) is read from its code to
+    /// its step (ChangeDrawnCostStep), every cost change its hook's code calls on its own cost one: a new one the reader stops in (unknown where it acts)
+    /// fails here, before its draw leaves a cost unknown.
+    /// </summary>
+    [Fact]
+    public void EveryCardChangingItsOwnCostAsItsDrawnIsRead()
+    {
+        var changing = DrawReactors().Select(name => typeof(AbstractModel).Assembly.GetTypes().First(type => type.Name == name && typeof(AbstractModel).IsAssignableFrom(type)))
+            .Where(type => typeof(CardModel).IsAssignableFrom(type) && OwnCostChanges(type) > 0).ToDictionary(type => type.Name, OwnCostChanges);
+        Assert.Contains(CardId.KinglyKick.Name, changing.Keys);
+        Assert.All(changing, entry => Assert.Equal(entry.Value, Read(entry.Key)?.Spec.Steps().Count(step => step is ChangeDrawnCostStep) ?? 0));
+        Assert.Equal(-1m, Assert.IsType<HookConstant>(Assert.Single(Read(CardId.KinglyKick.Name)!.Spec.Steps().OfType<ChangeDrawnCostStep>()).Amount).Value);
+    }
+
+    /// <summary>How many calls of a CardEnergyCost method <paramref name="card"/>'s draw hooks make (its own cost: no other card is reachable there but the drawn one).</summary>
+    private static int OwnCostChanges(Type card) => Hooks.Select(hook => card.GetMethod(hook, BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
+        .Where(method => method != null).Sum(method => SpireQoL.Diagnostics.GameCode.Instructions(method!).Count(instruction => instruction.operand is MethodInfo { DeclaringType.Name: "CardEnergyCost" } called
+            && !called.Name.StartsWith("get_", StringComparison.Ordinal)));
+
+    /// <summary>
     /// A card that uses what its own draw gave (decision #118: the result of CardPileCmd.Draw isn't thrown away), read from its
     /// compiled code: in an async method the draw's result comes out of its awaiter's GetResult, and a plain draw pops it.
     /// </summary>

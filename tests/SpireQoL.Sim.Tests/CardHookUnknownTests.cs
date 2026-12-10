@@ -83,10 +83,12 @@ public class CardHookUnknownTests
     }
 
     [Fact]
-    public void KinglyKicksCostIsUnknownOnlyAfterItsOwnDraw()
+    public void KinglyKicksCostAfterItsOwnDrawIsFollowed()
     {
-        // Its AfterCardDrawn: base.EnergyCost.AddThisCombat(-1) if card == this (decision #524).
-        Assert.Contains("KinglyKick's AfterCardDrawn isn't followed", Assert.Single(Played(DrawsItself(CardId.KinglyKick), Event(CardEvent.Drawn))).CostsUnknown);
+        // Its AfterCardDrawn: base.EnergyCost.AddThisCombat(-1) if card == this, read from its code since decision #753 (DrawnOwnCostTests), where it was
+        // unknown after its own draw (decision #524): no cost is unknown after its draw or another card's.
+        Assert.IsType<ReadModel>(SimModels.Get(CardId.KinglyKick.Name));
+        Assert.Null(Assert.Single(Played(DrawsItself(CardId.KinglyKick), Event(CardEvent.Drawn))).CostsUnknown);
         Assert.Null(Assert.Single(Played(Board(CardId.KinglyKick), Event(CardEvent.Drawn))).CostsUnknown);
     }
 
