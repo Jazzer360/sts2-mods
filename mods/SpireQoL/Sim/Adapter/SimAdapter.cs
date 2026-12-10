@@ -480,8 +480,17 @@ public static partial class SimAdapter
                 // Its play of itself from there (decision #657: CardCmd.AutoPlay of it, a card play whose block goes through the block math as it lands, its
                 // card what a listener's ShouldPlay asks: decision #476). Its play not built: unknown where it plays (SimEngine.PlayFromPile).
                 var top = drawPile[0];
-                player.InvincibleTop = new SimDrawCard($"{top.GetType().Name}+{top.CurrentUpgradeLevel}/{top.Enchantment?.GetType().Name}")
-                    { ActsFromTop = true, FromPile = FromPile(top, top, me, combat, ids, owner) };
+                SimDrawCard InvincibleProfile(CardModel card) => new($"{card.GetType().Name}+{card.CurrentUpgradeLevel}/{card.Enchantment?.GetType().Name}")
+                    { ActsFromTop = true, FromPile = FromPile(card, top, me, combat, ids, owner) };
+                player.InvincibleTop = InvincibleProfile(top);
+                // One that can be upgraded, with its upgraded copy's profile (decision #734), for an upgrade of every card of that pile.
+                if (Safe(() => top.IsUpgradable))
+                {
+                    SimDrawCard? upgradedTop;
+                    try { upgradedTop = InvincibleProfile(SpireQoL.Cards.UpgradedCopy.Of(top)); }
+                    catch { upgradedTop = null; }
+                    player.InvincibleTop = player.InvincibleTop with { Upgradable = true, UpgradedTo = upgradedTop };
+                }
                 player.InvincibleDrawPile = drawPile.Count;
             }
         }

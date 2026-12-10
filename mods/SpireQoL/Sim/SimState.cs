@@ -1336,7 +1336,7 @@ public sealed class SimPlayer
         key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(RevivedBy?.GetHashCode() ?? 0); key.Add(HeldBackBy?.GetHashCode() ?? 0); key.Add(HeldBackByOwner); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
         key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(MayRetain); key.Add(RetainIfUpgraded); key.Add(MaybeFlushed); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
         key.Add(DrawPileCount ?? -1); key.Add(DiscardPileCount ?? -1);
-        key.Add(OrbCapacity); key.Add(InvincibleTop == null ? 0 : 1); key.Add(InvincibleDrawPile);
+        key.Add(OrbCapacity); key.Add(InvincibleTop?.Key.GetHashCode() ?? 0); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
         Draw?.Hash(ref key);
         key.Add(TurnEndCards.Count);

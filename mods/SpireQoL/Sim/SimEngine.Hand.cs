@@ -63,9 +63,10 @@ public static partial class SimEngine
     /// runs no hook (UpgradeInternal, FinalizeUpgradeInternal on each card), so what it changes is what the simulator reads of an upgraded card later:
     /// in the hand (UpgradeInHand); in the draw and discard piles, a card drawn or taken from there, or played off the top, whose profile an upgrade
     /// could change (SimDrawCard.Upgradable: SimPlayer.PilesUpgraded makes that unknown); in the exhaust pile, a card that plays itself from there as the
-    /// turn ends (Howl from Beyond: a copy there whose own hook plays it, SimDrawCard.PlaysItself, decision #553) that can be upgraded. I Am Invincible on top of a draw pile not
-    /// followed by card (SimPlayer.InvincibleTop) is read at the board, so an upgrade of that pile with it there is unknown; on one followed, it plays as any card played
-    /// from that pile does (its upgraded profile where read, else unknown: decision #657).
+    /// turn ends (Howl from Beyond: a copy there whose own hook plays it, SimDrawCard.PlaysItself, decision #553) that can be upgraded, its upgraded profile where
+    /// it's read and every card there is upgraded (decision #734). I Am Invincible on top of a draw pile not followed by card (SimPlayer.InvincibleTop) the same:
+    /// its upgraded profile, unknown where random cards are upgraded or that isn't read (decision #734); on one followed, it plays as any card played from that
+    /// pile does (its upgraded profile where read, else unknown: decision #657).
     /// </summary>
     internal static void UpgradeCards(SimState state, int player, UpgradedPiles piles, string source, bool random = false, bool picked = false)
     {
@@ -87,8 +88,13 @@ public static partial class SimEngine
         if (piles.HasFlag(UpgradedPiles.Hand)) UpgradeInHand(state, player, source, every: !random);
         if ((piles & (UpgradedPiles.Draw | UpgradedPiles.Discard)) != 0)
         {
-            if (piles.HasFlag(UpgradedPiles.Draw) && simPlayer.InvincibleTop != null && simPlayer.Draw == null)
-                state.Unmodelled ??= $"{source} upgrades your draw pile, and I Am Invincible plays from its top as the turn ends";
+            // I Am Invincible alone in a draw pile not followed by card (decision #734): every card there upgraded, its upgraded profile where it's read; one
+            // that can't be upgraded changes nothing; else unknown (random ones, or its upgrade not read).
+            if (piles.HasFlag(UpgradedPiles.Draw) && simPlayer.InvincibleTop is { Upgradable: true } top && simPlayer.Draw == null)
+            {
+                if (!random && top.UpgradedTo is { } upgradedTop) state.MutablePlayer(player).InvincibleTop = upgradedTop;
+                else state.Unmodelled ??= $"{source} upgrades your draw pile, and I Am Invincible plays from its top as the turn ends";
+            }
             // Every card there upgraded, each one an upgrade could change read upgraded at the board (decision #363: SimDrawCard.UpgradedTo): its profile
             // now that one. Random cards, or one whose upgrade isn't read: what's drawn, taken or played from there that could have been isn't known.
             if (simPlayer.Draw != null && !simPlayer.PilesUpgraded)
@@ -98,8 +104,15 @@ public static partial class SimEngine
                 else state.MutablePlayer(player).PilesUpgraded = true;
             }
         }
-        if (piles.HasFlag(UpgradedPiles.Exhaust) && simPlayer.Copies?.Any(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.PlaysItself != null && copy.Card.Upgradable) == true)
-            state.Unmodelled ??= $"{source} upgrades your exhaust pile, and a card there that can be upgraded plays itself as the turn ends";
+        // A copy there that plays itself as the turn ends (Howl from Beyond, decision #553): every card there upgraded, the copies whose upgraded profile is read
+        // are that profile now (decision #734); random ones, or one whose upgrade isn't read, unknown.
+        if (piles.HasFlag(UpgradedPiles.Exhaust) && simPlayer.Copies is { } copies)
+        {
+            if (!random && copies.Any(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card is { Upgradable: true, UpgradedTo: not null }))
+                state.MutablePlayer(player).Copies = copies = UpgradedCopies(copies, SimCopyPile.Exhaust);
+            if (copies.Any(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.PlaysItself != null && copy.Card.Upgradable))
+                state.Unmodelled ??= $"{source} upgrades your exhaust pile, and a card there that can be upgraded plays itself as the turn ends";
+        }
         // The exhaust pile's cards a card auto-plays (decision #360): one that can be upgraded isn't known once played from there.
         if (piles.HasFlag(UpgradedPiles.Exhaust) && simPlayer.PileAutoPlays is { ExhaustCards: not null, ExhaustUpgraded: false } read) state.MutablePlayer(player).PileAutoPlays = read with { ExhaustUpgraded = true };
     }
@@ -295,10 +308,13 @@ public static partial class SimEngine
         }
         if (simPlayer.UpgradableAtTurnEnd > 0)
             state.Unmodelled ??= $"{source} upgrades cards in hand, and one that acts as the turn ends could be one";
-        // A copy there that plays itself from the exhaust pile as the turn ends (Howl from Beyond, decision #553): its play of itself is its profile's, built
-        // at the board, not its upgraded copy's. One that could be upgraded has none from now: unknown if it plays (SimEngine.CopyPlaysItself).
-        if (simPlayer.Copies?.Any(UpgradesItsPlayOfItself) == true)
-            state.MutablePlayer(player).Copies = simPlayer.Copies.Select(copy => UpgradesItsPlayOfItself(copy) ? copy with { Card = copy.Card with { PlaysItself = null } } : copy).ToList();
+        // A copy there that plays itself from the exhaust pile as the turn ends (Howl from Beyond, decision #553): every card upgraded, one whose upgraded
+        // profile is read is that profile now (decision #734). Otherwise its play of itself is its profile's, built at the board, not its upgraded copy's:
+        // one that could be upgraded has none from now, unknown if it plays (SimEngine.CopyPlaysItself).
+        if (every && simPlayer.Copies?.Any(copy => copy.Pile == SimCopyPile.Hand && copy.Card is { Upgradable: true, UpgradedTo: not null }) == true)
+            state.MutablePlayer(player).Copies = UpgradedCopies(simPlayer.Copies, SimCopyPile.Hand);
+        if (state.Player(player)!.Copies is { } copies && copies.Any(UpgradesItsPlayOfItself))
+            state.MutablePlayer(player).Copies = copies.Select(copy => UpgradesItsPlayOfItself(copy) ? copy with { Card = copy.Card with { PlaysItself = null } } : copy).ToList();
         if (!every)
         {
             // Random ones (Tune's): which isn't known, so one whose upgrade changes what it does as the turn ends (read at the board) isn't either.
@@ -320,6 +336,10 @@ public static partial class SimEngine
         // An Unplayable card's upgraded copy isn't read (only its cost is followed, for Mummified Hand's pick): one that could change makes the pick unknown.
         if (simPlayer.UnplayableHand?.Any(card => card.Card?.Upgradable != false) == true) state.AutoPlaysUnknown = true;
     }
+
+    /// <summary>The followed copies with each one in <paramref name="pile"/> that can be upgraded and whose upgraded profile is read as that profile (decision #734).</summary>
+    private static List<SimFollowedCopy> UpgradedCopies(IReadOnlyList<SimFollowedCopy> copies, SimCopyPile pile) =>
+        copies.Select(copy => copy.Pile == pile && copy.Card is { Upgradable: true, UpgradedTo: { } upgraded } ? copy with { Card = upgraded } : copy).ToList();
 
     private static bool UpgradesItsPlayOfItself(SimFollowedCopy copy) => copy.Pile == SimCopyPile.Hand && copy.Card.PlaysItself != null && copy.Card.Upgradable;
 

@@ -38,7 +38,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** co-op predictions for cards aimed at or acting through teammates; `?` where a teammate's Stampede decides.
 - **Risk:** medium to high; may need two rounds. Single-player golden untouched.
 
-### 6. Upgrades still unknown
+### 6. Upgrades still unknown — part done (round 193, decision #734)
+- **Done:** I Am Invincible alone in a draw pile not followed by card, and Howl from Beyond in your hand or exhaust pile, upgraded with every card there (decision #734). A card upgraded a second time looked at and left (its TRACKER note: only Dingy Dagger).
 - **Items:** "`CardCmd.Upgrade` still unknown" (I Am Invincible on top of an upgraded draw pile, Howl from Beyond in an upgraded exhaust pile, a card upgraded a second time); "Thrash's replay (its damage grows by the exhausted card's)".
 - **On screen:** fewer `?` after Apotheosis-like upgrades with those cards; Thrash replayed shows its outcome.
 - **Risk:** medium; rare cards.

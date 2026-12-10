@@ -164,13 +164,36 @@ public class UpgradeCardsTests
     }
 
     [Fact]
-    public void AnUpgradeOfTheDrawPileWithIAmInvincibleOnTopIsUnknown()
+    public void AnUpgradeOfTheDrawPileWithIAmInvincibleOnTopIsUnknownWhereItsUpgradeIsntRead()
     {
+        // A draw pile not followed by card (a teammate's) of I Am Invincible alone (SimPlayer.InvincibleTop): one that can be upgraded, its upgraded
+        // profile not read, is unknown once the pile's upgraded.
         var state = You();
-        state.You.InvincibleTop = ScriptBuilder.Invincible(block: 12);
+        state.You.InvincibleTop = ScriptBuilder.Invincible(block: 10) with { Upgradable = true };
         state.You.InvincibleDrawPile = 1;
         var outcome = SimEngine.Run(state, Upgrades(UpgradedPiles.Draw));
         Assert.Contains("I Am Invincible", Assert.Single(outcome.Branches).Unmodelled);
+    }
+
+    [Fact]
+    public void AnUpgradeOfTheDrawPileWithIAmInvincibleOnTopPlaysItsUpgradedProfile()
+    {
+        // Decision #734: its upgraded profile read at the board (I Am Invincible+: 13), every card there upgraded: it gains 13 as the turn ends. Random
+        // cards upgraded (Dampen's give-back): unknown, as which isn't followed. I Am Invincible+ (can't be upgraded): an upgrade changes nothing, 13.
+        var state = You();
+        state.You.InvincibleTop = ScriptBuilder.Invincible(block: 10) with { Upgradable = true, UpgradedTo = ScriptBuilder.Invincible(block: 13, key: "invincible+") };
+        state.You.InvincibleDrawPile = 1;
+        var every = Assert.Single(SimEngine.Run(state, Upgrades(UpgradedPiles.Draw)).Branches);
+        Assert.Null(every.Unmodelled);
+        Assert.Equal(13, every.You.Block);
+        var random = new SimPlay { Name = "Dampen", HandCard = 7, HandDelta = -1, Body = { new UpgradeCardsAction(UpgradedPiles.Draw, Source: "Dampen") { Random = true } } };
+        Assert.Contains("I Am Invincible", Assert.Single(SimEngine.Run(state, random).Branches).Unmodelled);
+        var upgraded = You();
+        upgraded.You.InvincibleTop = ScriptBuilder.Invincible(block: 13);
+        upgraded.You.InvincibleDrawPile = 1;
+        var kept = Assert.Single(SimEngine.Run(upgraded, random).Branches);
+        Assert.Null(kept.Unmodelled);
+        Assert.Equal(13, kept.You.Block);
     }
 
     // ---- an upgrade of every card read at the board (decision #363)

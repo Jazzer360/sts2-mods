@@ -71,6 +71,46 @@ public class HowlFromBeyondTests
         Assert.Equal(36, Assert.Single(outcome.Branches).Enemy(id: 1)!.Hp);
     }
 
+    /// <summary>Your copies of Howl from Beyond with their upgraded profile read at the board (a card of yours upgrades every card there: decision #734).</summary>
+    private static void UpgradedReadAs(SimState state, int damage)
+    {
+        var player = state.MutablePlayer(Who.You);
+        player.Copies = player.Copies!.Select(copy => copy with { Card = copy.Card with { UpgradedTo = HowlCopy(state, Who.You, damage) } }).ToList();
+    }
+
+    [Fact]
+    public void ACopyUpgradedInYourHandWithItsUpgradeReadPlaysItsUpgradedSelf()
+    {
+        // Apotheosis upgrades your hand, then the play exhausts it: Howl from Beyond+ plays itself for 14 as your turn ends (its upgraded profile read).
+        var play = new SimPlay
+        {
+            Name = "Apotheosis", HandCard = 7, HandDelta = -1,
+            Body = { new UpgradeCardsAction(UpgradedPiles.Hand, Source: "Apotheosis"), new TakeFromHandAction(HandTakeWay.Each) { Event = CardEvent.Exhausted } },
+        };
+        var state = Board(hp: 50);
+        GiveHowl(state, Who.You, damage: 10, pile: SimCopyPile.Hand, upgradable: true);
+        UpgradedReadAs(state, damage: 14);
+        var outcome = SimEngine.Run(state, play);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(36, Assert.Single(outcome.Branches).Enemy(id: 1)!.Hp);
+    }
+
+    [Fact]
+    public void ACopyInYourExhaustPileUpgradedWithItsUpgradeReadPlaysItsUpgradedSelf()
+    {
+        // Apotheosis with Howl from Beyond in your exhaust pile: it plays itself as Howl from Beyond+ (14), where it was `?`. Random cards upgraded
+        // there (Dampen's give-back) leave it unknown: which ones isn't followed.
+        var apotheosis = new SimPlay { Name = "Apotheosis", HandCard = 7, HandDelta = -1, Body = { new UpgradeCardsAction(UpgradedPiles.Hand | UpgradedPiles.Draw | UpgradedPiles.Discard | UpgradedPiles.Exhaust, Source: "Apotheosis") } };
+        var state = Board(hp: 50);
+        GiveHowl(state, Who.You, damage: 10, upgradable: true);
+        UpgradedReadAs(state, damage: 14);
+        var outcome = SimEngine.Run(state, apotheosis);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(36, Assert.Single(outcome.Branches).Enemy(id: 1)!.Hp);
+        var random = new SimPlay { Name = "Dampen", HandCard = 7, HandDelta = -1, Body = { new UpgradeCardsAction(UpgradedPiles.Exhaust, Source: "Dampen") { Random = true } } };
+        Assert.Contains(SimEngine.Run(state, random).UnmodelledReasons, reason => reason.Contains("exhaust pile", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void OnceACopyWinsTheFightTheRestStayInYourExhaustPile()
     {
