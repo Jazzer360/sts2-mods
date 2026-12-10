@@ -184,6 +184,37 @@ public class SimConditionTests
         Assert.Equal(0, Assert.Single(SimEngine.Run(state, again).Branches).You.HandCount);
     }
 
+    [Fact]
+    public void ARestlessnessReplayedFindsTheCardsItsFirstPlayDrew()
+    {
+        // Restlessness played twice, alone in your hand: the first play draws 2 and gains 2 energy; the second asks its test again (its own OnPlay) on the
+        // hand the first left, which holds the 2 drawn cards: no draw, no energy.
+        var alone = new CountCondition(SimCounted.HandCards, SimCompare.Equal, Than: 0) { At = "Restlessness:0008" };
+        var restlessness = Card("Restlessness", plays: 2,
+            new WhenAction(alone, new SimAction[] { Draw(cards: 2) }),
+            new WhenAction(alone, new SimAction[] { Energy(amount: 2) }));
+        var state = Board(hand: 1);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 10) } };
+        var branch = Assert.Single(SimEngine.Run(state, restlessness).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(2, branch.You.HandCount);
+        Assert.Equal(2, branch.You.Energy);
+    }
+
+    [Fact]
+    public void AScrawlReplayedFindsNoRoomItsFirstPlayFilled()
+    {
+        // Scrawl played twice: draw until your hand is full (its count, the hand's room, read as each play runs). The first play fills the hand; the
+        // second finds no room and draws nothing.
+        var scrawl = Card("Scrawl", plays: 2, new CardEventAction(CardEvent.Drawn, Count: int.MaxValue) { CountFrom = SimCount.HandRoom, Indirect = true, JoinsHand = true });
+        var state = Board(hand: 3);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 20) } };
+        var branch = Assert.Single(SimEngine.Run(state, scrawl).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(10, branch.You.HandCount);
+        Assert.Equal(20 - (10 - 2), branch.You.Draw!.Rest.Sum(group => group.Count));
+    }
+
     // ---- a test asked once, where the code asks it
 
     [Fact]
