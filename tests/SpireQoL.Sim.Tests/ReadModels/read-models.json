@@ -10604,9 +10604,94 @@
         "Hook": "AfterPlayerTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "ChoicesParadox\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a loop)",
-            "ForecastIgnores": true
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:0027",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:003F",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "MakeRandomInHandStep",
+            "Count": {
+              "$kind": "HookMath",
+              "Operation": "Min",
+              "Left": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Right": {
+                "$kind": "HookVar",
+                "Key": "Cards",
+                "Canonical": 5
+              }
+            },
+            "Type": "None",
+            "Pool": "YourCharacter",
+            "UpToPool": true,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:0027",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:003F",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Equal",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "TurnNumber"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 1
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:00B8",
+                "Test": {
+                  "$kind": "HookPoolHolds",
+                  "Pool": "YourCharacter"
+                }
+              }
+            }
           }
         ]
       }
@@ -69780,9 +69865,82 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "Toolbox\u0027s BeforeHandDraw isn\u0027t read (gap: a pick)",
-            "ForecastIgnores": true
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0027",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:003F",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "MakeRandomInHandStep",
+            "Count": {
+              "$kind": "HookMath",
+              "Operation": "Min",
+              "Left": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Right": {
+                "$kind": "HookVar",
+                "Key": "Cards",
+                "Canonical": 3
+              }
+            },
+            "Type": "None",
+            "Pool": "Named ColorlessCardPool",
+            "UpToPool": true,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:0027",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__4.MoveNext:003F",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -75595,9 +75753,74 @@
         "Hook": "AfterPlayerTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "VexingPuzzlebox\u0027s AfterPlayerTurnStart isn\u0027t read (gap: changes First(GetDistinctForCombat(this.Owner, this.Owner.Character.CardPool.GetUnlockedCards(this.Owner.UnlockState, this.Owner.RunState.CardMultiplayerConstraint), 1, this.Owner.RunState.Rng.CombatCardGeneration)) (CardModel.SetToFreeThisTurn))",
-            "ForecastIgnores": true
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__2.MoveNext:0020",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__2.MoveNext:0038",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "MakeRandomInHandStep",
+            "Count": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "Type": "None",
+            "Pool": "YourCharacter",
+            "UpToPool": true,
+            "FreeThisTurn": true,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__2.MoveNext:0020",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__2.MoveNext:0038",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
           }
         ]
       }

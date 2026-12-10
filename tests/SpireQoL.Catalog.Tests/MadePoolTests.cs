@@ -363,6 +363,59 @@ public class MadePoolTests
         Assert.DoesNotContain("Ancient", made.Pool, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("beta")]
+    [InlineData("main")]
+    public void TheFirstTurnRollsAreReadFromTheirCode(string branch)
+    {
+        // Decision #697: three relics act as your first turn starts (TurnNumber == 1), the same on beta and main. Toolbox: your pick on a choose-a-card screen you
+        // can't skip among a roll of its Cards colorless cards, made into your hand where it isn't null (only an empty roll gives none): one card of the colorless
+        // pool, the fewer of 1 and its Cards, its null test the step's own. Choices Paradox: where its roll of its Cards of your character's cards holds one, Retain
+        // on each (no step: only the hand's flush reads it), then your pick of exactly one on a grid, each card picked made into your hand. Vexing Puzzlebox: the
+        // first card of a roll of one of your character's cards, made free this turn, then made into your hand.
+        var specs = BranchCode.Of(branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath).Specs();
+        MakeRandomInHandStep Made(string relic, HookName hook)
+        {
+            var steps = Assert.Single(Assert.Single(specs, spec => spec.Name == relic).Hooks, reading => reading.Hook == hook).Steps;
+            Assert.All(steps, step => Assert.True(step is MakeRandomInHandStep or FlashStep, $"{relic}: {step.GetType().Name}"));
+            var made = Assert.Single(steps.OfType<MakeRandomInHandStep>());
+            Assert.True(made.UpToPool);
+            Assert.Contains(Parts(made.When), value => value is HookFactValue { Fact: HookFact.TurnNumber });
+            return made;
+        }
+        static void PickedOfCards(MakeRandomInHandStep made, HookValue picked)
+        {
+            var count = Assert.IsType<HookMath>(made.Count);
+            Assert.Equal(HookOperation.Min, count.Operation);
+            Assert.Equal(picked, count.Left);
+            Assert.Equal("Cards", Assert.IsType<HookVar>(count.Right).Key);
+        }
+        var toolbox = Made(nameof(MegaCrit.Sts2.Core.Models.Relics.Toolbox), HookName.BeforeHandDraw);
+        PickedOfCards(toolbox, new HookConstant(1m));
+        Assert.Equal("Named ColorlessCardPool", toolbox.Pool);
+        Assert.False(toolbox.FreeThisTurn);
+        var choicesParadox = Made(nameof(MegaCrit.Sts2.Core.Models.Relics.ChoicesParadox), HookName.AfterPlayerTurnStart);
+        PickedOfCards(choicesParadox, new HookConstant(1m));
+        Assert.Equal("YourCharacter", choicesParadox.Pool);
+        Assert.Contains(Parts(choicesParadox.When), value => value is HookPoolHolds { Pool: "YourCharacter" });
+        var vexingPuzzlebox = Made(nameof(MegaCrit.Sts2.Core.Models.Relics.VexingPuzzlebox), HookName.AfterPlayerTurnStart);
+        Assert.Equal(1m, Assert.IsType<HookConstant>(vexingPuzzlebox.Count).Value);
+        Assert.Equal("YourCharacter", vexingPuzzlebox.Pool);
+        Assert.True(vexingPuzzlebox.FreeThisTurn);
+    }
+
+    [Theory]
+    [InlineData(typeof(MegaCrit.TestRelics.SkippableToolbox))]
+    [InlineData(typeof(MegaCrit.TestRelics.HandToolbox))]
+    public void APickThatIsntOfARollOrMayBeSkippedStaysAGap(Type relic)
+    {
+        // Decision #697: Toolbox's pick is read because its screen can't be skipped and it offers a roll. One you may skip (whether you take a card is your pick)
+        // or among cards of your hand (not a roll's) isn't read: its hook is unknown where it runs, at the pick.
+        var reading = HookReader.Read(relic, RuntimeCode.Read).Hooks.Single(hook => hook.Hook == nameof(HookName.BeforeHandDraw));
+        Assert.False(reading.Translated);
+        Assert.Contains("a pick", reading.Gap ?? reading.Unknown, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void CallOfTheVoidsPoolKeepsACardInEveryRun()
     {

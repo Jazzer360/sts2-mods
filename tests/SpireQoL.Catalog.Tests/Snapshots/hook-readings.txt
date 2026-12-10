@@ -287,7 +287,7 @@ relic CentennialPuzzle: AfterCombatEnd: not run: after the fight: no prediction 
 relic Chandelier: AfterSideTurnStart: read
 relic CharonsAshes: AfterCardExhausted: read
 relic ChemicalX: BeforeCardPlayed: read | ModifyXValue: read
-relic ChoicesParadox: AfterPlayerTurnStart: unknown where it runs: gap: a loop
+relic ChoicesParadox: AfterPlayerTurnStart: read
 relic CloakClasp: BeforeSideTurnEnd: read
 relic ConductorsBaton: AfterCardPlayed: read | BeforeSideTurnStart: read
 relic CrackedCore: BeforeSideTurnStart: read
@@ -404,7 +404,7 @@ relic ThrowingAxe: AfterCombatEnd: not run: after the fight: no prediction reach
 relic Thumbscrew: ModifyAttackHitCount: gap: the simulator runs no read model's ModifyAttackHitCount
 relic Tingsha: AfterCardDiscarded: read
 relic ToastyMittens: AfterPlayerTurnStart: unknown where it runs: gap: a pick
-relic Toolbox: BeforeHandDraw: unknown where it runs: gap: a pick
+relic Toolbox: BeforeHandDraw: read
 relic TormentousCollar: BeforeSideTurnStart: unknown where it runs: gap: tests this.Owner.RunState.CurrentRoom
 relic ToughBandages: AfterCardDiscarded: read
 relic TungstenRod: AfterModifyingHpLostAfterOsty: read | ModifyHpLostAfterOsty: read
@@ -417,7 +417,7 @@ relic Vambrace: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight
 relic VelvetChoker: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterRoomEntered: not run: entering a room: outside the fight's turns | BeforeSideTurnStart: not run: nothing in its body acts | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy | ShouldPlay: read
 relic VenerableTeaSet: AfterEnergyReset: read | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic VeryHotCocoa: AfterSideTurnStart: read
-relic VexingPuzzlebox: AfterPlayerTurnStart: unknown where it runs: gap: changes First(GetDistinctForCombat(this.Owner, this.Owner.Character.CardPool.GetUnlockedCards(this.Owner.UnlockState, this.Owner.RunState.CardMultiplayerConstraint), 1, this.Owner.RunState.Rng.CombatCardGeneration)) (CardModel.SetToFreeThisTurn)
+relic VexingPuzzlebox: AfterPlayerTurnStart: read
 relic WhisperingEarring: AfterAutoPrePlayPhaseEnteredLate: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEnteredLate | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic WhittlingKnife: AfterShuffle: read
 relic Wuppy: AfterCurrentHpChanged: gap: CurrentHp's setter keeps what it's given on a condition or in several fields | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)

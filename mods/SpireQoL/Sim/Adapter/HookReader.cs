@@ -2904,6 +2904,13 @@ public static class HookReader
                     // no hook and which no simulation follows (SimAdapter.KeywordGivenOf, decision #348): no step, whichever cards it gives it to.
                     if (loop.Items is { } retainedItems && OwnersCardsFilter(retainedItems).IsOwnersCards && GivesEachRetainOnly(loop.Body))
                         return Array.Empty<HookStep>();
+                    // The same over a card factory's roll (Choices Paradox's Retain on each card it offers before your pick, decision #697): no step.
+                    if (loop.Items is { } rolledRetained && IsFactoryRoll(rolledRetained) && GivesEachRetainOnly(loop.Body))
+                        return Array.Empty<HookStep>();
+                    // Each card of your pick among a roll made into your hand (Choices Paradox's FromSimpleGrid of its roll, decision #697): that many cards of the
+                    // roll's pool, whichever you take.
+                    if (loop.Items is { } gridPicked && PicksOfARollMadeInHand(gridPicked, loop.Body, step.Condition) is { } pickedMade)
+                        return new HookStep[] { pickedMade with { When = Condition(step.Condition) } };
                     // A loop over its owner's hand exhausting each card (foreach over CardPile.GetCards(base.Owner, PileType.Hand).ToList(): CardCmd.Exhaust(each),
                     // on nothing else: Pael's Eye's, decision #486): its whole hand exhausted.
                     if (loop.Items is { } handItems && IsOwnersHandItems(handItems) && loop.Body is [CommandStep { Command.FullName: "CardCmd.Exhaust", Values: [_, var exhausted, ..] } exhaustEach]
@@ -2972,6 +2979,10 @@ public static class HookReader
                     try { return new[] { new FreeInHandStep { When = Condition(step.Condition) } }; }
                     finally { _handPickHolds = false; }
                 }
+                // The first card of a roll made free this turn before a make of the hook's makes it into its owner's hand (Vexing Puzzlebox's, decision #697): that
+                // make's FreeThisTurn (FirstOfRollMadeInHand), no step of its own.
+                case CardActionStep { Action.Name: "SetToFreeThisTurn", Values.Count: 0 } freedMade when FreedThenMadeInHand(freedMade):
+                    return Array.Empty<HookStep>();
                 case CardActionStep action:
                     throw new Gap(ReaderCapability.CardChanged, $"gap: changes {action.Card} ({action.Action.FullName})");
                 case FlashCall:
@@ -2987,6 +2998,9 @@ public static class HookReader
                 // its count the selector's. The loop over what it picked is read with it (no step of its own). Any other pick is a gap.
                 case ChoiceStep choice when PickedIntoHand(choice) is { } picked:
                     return new HookStep[] { new PickToHandStep(Value(picked)) { When = Condition(step.Condition) } };
+                // Your pick among a roll whose cards a make of the hook's reads (Toolbox's, Choices Paradox's: decision #697): that make's step, none of its own.
+                case ChoiceStep pickOfARoll when PickReadWithItsMake(pickOfARoll):
+                    return Array.Empty<HookStep>();
                 case ChoiceStep:
                     throw new Gap(ReaderCapability.Pick, "gap: a pick");
                 // A card its code makes (CombatState.CreateCard<T>) that a command of the body adds to a pile: that command's step makes it (MakeIntoDrawStep).
@@ -6581,7 +6595,11 @@ public static class HookReader
             if (values.Count < 3 || pileAt < 0 || creatorAt < 0 || values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand"
                 // Made by its owner, or by the hook's player tested to be its owner on every way to the make or around its loop (Mythic Form's, decision #692).
                 || !IsOwner(values[creatorAt]) && !(IsHookPlayer(values[creatorAt]) && (TestsHookPlayerIsOwnerOnEveryWay(add.Condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition)))) return null;
-            if (Unstored(values[0]) is QueryValue { Name: "FirstOrDefault" }) return FirstOfRoll(values[0], add.Condition);
+            // The first card of a roll, FirstOrDefault (Creative AI's) or First (Vexing Puzzlebox's, made free this turn first: decision #697).
+            if (Unstored(values[0]) is QueryValue { Name: "FirstOrDefault" or "First" })
+                return FirstOfRoll(values[0], add.Condition) is { } first ? first with { FreeThisTurn = FreedBeforeMade(values[0], add.Offset) } : null;
+            // Your pick of one card among a roll offered on a choose-a-card screen you can't skip (Toolbox's, decision #697).
+            if (PickOfARoll(values[0], add.Condition) is { } pickMade) return pickMade;
             // A card of a model a random pick takes from a list of cards (combatState.CreateCard(Rng.NextItem(Where(TarotCards.All, ...)), player): Mythic Form's,
             // decision #692), for its owner: one card of that list made, where the pick found one (NextItem of an empty list is null).
             if (Unstored(values[0]) is QueryValue { Name: "CreateCard", Arguments: [var picked, var player] } && Unstored(picked) is QueryValue { Name: "NextItem", Arguments: [_] }
@@ -6606,6 +6624,97 @@ public static class HookReader
             var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
             var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
             return RandomMake(new HookConstant(1m), type, shape) with { UpToPool = true };
+        }
+
+        /// <summary>
+        /// Whether the hook's code makes <paramref name="card"/> free this turn before the make at <paramref name="madeAt"/> (Vexing Puzzlebox's
+        /// cardModel.SetToFreeThisTurn() on its roll's first card, decision #697): that make's FreeThisTurn, no step of its own.
+        /// </summary>
+        private bool FreedBeforeMade(ProgramValue card, int madeAt) =>
+            _body != null && _body.All().OfType<CardActionStep>().Any(free => free is { Action.Name: "SetToFreeThisTurn", Values.Count: 0 } && free.Offset < madeAt && SameValue(free.Card, card));
+
+        /// <summary>
+        /// A card made free this turn (SetToFreeThisTurn) that a later make of the hook's code makes into its owner's hand as the first card of a roll (Vexing
+        /// Puzzlebox's, decision #697): read with that make (its FreeThisTurn).
+        /// </summary>
+        private bool FreedThenMadeInHand(CardActionStep free) =>
+            _body != null && _body.All().OfType<CommandStep>().Any(add => add.Command.FullName == "CardPileCmd.AddGeneratedCardToCombat" && add.Offset > free.Offset && add.Values.Count > 0
+                && SameValue(add.Values[0], free.Card) && FirstOfRollMadeInHand(add) is { FreeThisTurn: true });
+
+        /// <summary>
+        /// A card factory's roll for the hook's owner (CardFactory.GetDistinctForCombat or GetForCombat, listed or not, kept in a local or not): its count; null for
+        /// any other value.
+        /// </summary>
+        private ProgramValue? RollCountOf(ProgramValue value, ProgramCondition? condition)
+        {
+            var source = Unstored(value);
+            if (source is QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray", Arguments: [var listed] }) source = Unstored(listed);
+            return source is QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat", Arguments: [var player, _, var count, _] }
+                && (IsOwner(Unstored(player)) || IsHookPlayer(player) && (TestsHookPlayerIsOwnerOnEveryWay(condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition))) ? count : null;
+        }
+
+        /// <summary>
+        /// Your pick of one card among a roll offered on a choose-a-card screen (CardSelectCmd.FromChooseACardScreen(context, a roll of the hook's owner, its owner)
+        /// with no skip: Toolbox's colorless cards, decision #697), whose pool MadePools reads: one card of that pool, whichever you take, made where the roll
+        /// offers one (its count at least one, and the pool sure to hold one: UpToPool). Its test against null around the make is the step's own: the screen gives
+        /// none only for an empty roll. A pick you may skip is whether you take it, your pick: null, as for any other value.
+        /// </summary>
+        private MakeRandomInHandStep? PickOfARoll(ProgramValue picked, ProgramCondition? condition)
+        {
+            if (Unstored(picked) is not ResultValue { Command: "CardSelectCmd.FromChooseACardScreen", Arguments: [_, var offered, var picker, ..] } pick || pick.Arguments.Count > 4
+                || pick.Arguments.Count == 4 && Unstored(pick.Arguments[3]) is not ConstantValue { Value: 0 } || !IsOwner(Unstored(picker))) return null;
+            if (RollCountOf(offered, condition) is not { } rolled || _body == null || Procs.Programs.MadePools.Read(picked, _body) is not { } shape) return null;
+            return RandomMake(new HookMath(HookOperation.Min, new HookConstant(1m), Value(rolled)), TypeKeptBy(shape), shape) with { UpToPool = true };
+        }
+
+        /// <summary>
+        /// A loop over your pick among a roll offered on a simple grid (CardSelectCmd.FromSimpleGrid(context, a roll of the hook's owner, its owner, new
+        /// CardSelectorPrefs(prompt, n)): exactly n), making each card picked into its owner's hand and doing nothing else (Choices Paradox's, decision #697),
+        /// whose pool MadePools reads: n cards of that pool, whichever you take, no more than the roll offers (UpToPool). Null for any other loop.
+        /// </summary>
+        private MakeRandomInHandStep? PicksOfARollMadeInHand(ProgramValue items, IReadOnlyList<ProgramStep> body, ProgramCondition? condition)
+        {
+            if (Unstored(items) is not ResultValue { Command: "CardSelectCmd.FromSimpleGrid", Arguments: [_, var offered, var picker, var prefs] } || !IsOwner(Unstored(picker))) return null;
+            if (Unstored(prefs) is not QueryValue { Name: ".ctor", Type: "CardSelectorPrefs", Arguments: [_, var count] }) return null;
+            if (body is not [CommandStep { Command.FullName: "CardPileCmd.AddGeneratedCardToCombat" } add] || add.Condition is not (null or { IsAlways: true }) || add.Values.Count < 3
+                || Unstored(add.Values[0]) is not NamedValue { Name: "each" }) return null;
+            var types = add.Command.ParameterTypes;
+            var pileAt = IndexOf(types, "PileType");
+            var creatorAt = IndexOf(types, "Player");
+            if (pileAt < 0 || add.Values[pileAt] is not ConstantValue pile || EnumName(_type.Assembly, "PileType", pile.Value) != "Hand" || creatorAt < 0 || !IsOwner(add.Values[creatorAt])) return null;
+            if (RollCountOf(offered, condition) is not { } rolled || _body == null || Procs.Programs.MadePools.Read(items, _body) is not { } shape) return null;
+            return RandomMake(new HookMath(HookOperation.Min, Value(count), Value(rolled)), TypeKeptBy(shape), shape) with { UpToPool = true };
+        }
+
+        /// <summary>
+        /// A pick among a roll (CardSelectCmd.FromChooseACardScreen or FromSimpleGrid) whose cards a make of the hook's code reads (PickOfARoll, PicksOfARollMadeInHand:
+        /// Toolbox's, Choices Paradox's, decision #697): read with that make, no step of its own.
+        /// </summary>
+        private bool PickReadWithItsMake(ChoiceStep choice)
+        {
+            if (_body == null || choice.Command is not { DeclaringType: "CardSelectCmd", Name: "FromChooseACardScreen" or "FromSimpleGrid" } || choice.Values.Count < 2) return false;
+            bool OfThisPick(ProgramValue value) => Unstored(value) is ResultValue { Arguments.Count: > 1 } result && result.Command == choice.Command.FullName && SameValue(result.Arguments[1], choice.Values[1]);
+            return _body.All().Any(step => step switch
+            {
+                CommandStep { Command.FullName: "CardPileCmd.AddGeneratedCardToCombat" } add => add.Values.Count > 0 && OfThisPick(add.Values[0]) && PickOfARoll(add.Values[0], add.Condition) != null,
+                LoopStep { Items: { } items } loop => OfThisPick(items) && PicksOfARollMadeInHand(items, loop.Body, loop.Condition) != null,
+                _ => false,
+            });
+        }
+
+        /// <summary>The card type every part of a pool keeps (its filter's one type), else None.</summary>
+        private static SimCardType TypeKeptBy(Procs.Programs.MadePools.Shape shape)
+        {
+            var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
+            return kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
+        }
+
+        /// <summary>A loop's items that are a card factory's roll (listed or not, kept in a local or not).</summary>
+        private static bool IsFactoryRoll(ProgramValue items)
+        {
+            var source = Unstored(items);
+            if (source is QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray", Arguments: [var listed] }) source = Unstored(listed);
+            return source is QueryValue { Type: "CardFactory", Name: "GetDistinctForCombat" or "GetForCombat" };
         }
 
         /// <summary>

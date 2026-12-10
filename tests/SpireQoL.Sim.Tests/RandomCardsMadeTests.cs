@@ -345,6 +345,40 @@ public class PoolHoldsTests
         Assert.Equal(0, made.You.Fading);
         Assert.NotNull(Assert.Single(MythicForm(new SimCardPool(Attacks.Cards)).BeforeHandDraw(state, Who.You, Who.You)).Unmodelled);
     }
+
+    [Fact]
+    public void YourPickAmongARollMakesTheCardsYouTakeOfItsPool()
+    {
+        // Toolbox's BeforeHandDraw and Choices Paradox's AfterPlayerTurnStart as their code reads (decision #697): your pick among a roll of its Cards of a pool
+        // (Toolbox: one on a choose-a-card screen you can't skip; Choices Paradox: exactly one on a grid), made into your hand: the fewer of what you pick and
+        // what the roll offers, cards of its pool whichever you take, made where the pool is sure to hold them. A roll of none offers nothing to take.
+        // A model of its own for each roll's count.
+        static string Name(decimal rolled) => $"TestToolbox{rolled}Power";
+        static ReadModel Picker(SimCardPool pool, decimal rolled)
+        {
+            var cards = new SimPoolSource(pool);
+            return new ReadModel(new ModelSpec(Name(rolled), ModelKind.Power, new[]
+            {
+                new HookProgram(HookName.BeforeHandDraw, new HookStep[]
+                {
+                    new MakeRandomInHandStep(new HookMath(HookOperation.Min, new HookConstant(1m), new HookVar("Cards") { Canonical = rolled }), SimCardType.None) { UpToPool = true, Cards = cards },
+                }),
+            }));
+        }
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 50) } };
+        state.You.HandCount = 1;
+        state.You.Powers = state.You.Powers.With(new PowerId(Name(3)), 1).With(new PowerId(Name(0)), 1);
+        state.History = new[] { MadeAttacks };
+        var picked = Assert.Single(Picker(Attacks, rolled: 3).BeforeHandDraw(state.Clone(), Who.You, Who.You));
+        Assert.Null(picked.Unmodelled);
+        Assert.Equal(2, picked.You.HandCount);
+        Assert.Equal(1, SimEngine.HistoryCount(picked, Who.You, MadeAttacks));
+        var none = Assert.Single(Picker(Attacks, rolled: 0).BeforeHandDraw(state.Clone(), Who.You, Who.You));
+        Assert.Null(none.Unmodelled);
+        Assert.Equal(1, none.You.HandCount);
+        // A pool that can run short: unknown.
+        Assert.NotNull(Assert.Single(Picker(new SimCardPool(Attacks.Cards), rolled: 3).BeforeHandDraw(state.Clone(), Who.You, Who.You)).Unmodelled);
+    }
 }
 
 internal static class RandomCardsMadeBoards

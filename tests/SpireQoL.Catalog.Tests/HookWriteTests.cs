@@ -31,9 +31,10 @@ public class HookWriteTests
 
     /// <summary>
     /// The game's helpers that change nothing of the fight: TaskHelper.RunSafely awaits a task the code made (the class's own method that made
-    /// it is followed: its writes count), GodotTreeExtensions adds a node to the scene (what's shown).
+    /// it is followed: its writes count), GodotTreeExtensions adds a node to the scene (what's shown), Log writes the game's log and SentryService
+    /// reports an error (Choices Paradox's softlock report where its roll offers no card, decision #697).
     /// </summary>
-    private static readonly HashSet<string> Helpers = new(StringComparer.Ordinal) { "TaskHelper", "GodotTreeExtensions" };
+    private static readonly HashSet<string> Helpers = new(StringComparer.Ordinal) { "TaskHelper", "GodotTreeExtensions", "Log", "SentryService" };
 
     /// <summary>The commands' classes that only show or sound something (ProgramReader's: they change nothing).</summary>
     private static readonly HashSet<string> ShowCommands = new(StringComparer.Ordinal) { "Cmd", "SfxCmd", "VfxCmd", "TalkCmd", "ThinkCmd", "MelodyCmd" };
@@ -87,7 +88,8 @@ public class HookWriteTests
                 var flat = new ModelSpec(spec.Name, spec.Kind, new[] { new HookProgram(name, translated) }).Steps().ToList();
                 // A keyword applied to a copy the same hook then makes (Music Box's ApplyKeyword on cardPlay.Card.CreateClone()) is the made card's, one step with it.
                 var made = steps.OfType<CommandStep>().Where(step => step.Command.FullName == "CardPileCmd.AddGeneratedCardToCombat" && step.Values.Count > 0).Select(step => step.Values[0].ToString()).ToHashSet(StringComparer.Ordinal);
-                var folded = steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardCmd.ApplyKeyword" && step.Values.Count > 0 && made.Contains(step.Values[0].ToString()));
+                var folded = steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardCmd.ApplyKeyword" && step.Values.Count > 0 && made.Contains(step.Values[0].ToString())
+                    && !(step.Values.Count == 2 && GivesRetainOnly(step.Values[1], code)));
                 // A hook the code tells the list a kill went over is that kill's step's (KillEachStep.Tells: Doom's Hook.AfterDiedToDoom), and a command that
                 // changes nothing a simulation follows (MonsterModel.OnDieToDoom's looks) has no step.
                 var told = flat.OfType<KillEachStep>().Count(step => step.Tells != null);
@@ -99,10 +101,13 @@ public class HookWriteTests
                     ? steps.OfType<CommandStep>().Count(step => step.Command.FullName == "PowerCmd.Apply" && SimAdapter.MadeTarget(step) is { } madeTarget && added.Contains(madeTarget)) : 0;
                 // Retain given to its owner's cards (decision #492: main's Phantom Blades' loop over its Shivs): only the hand's flush as the turn ends reads it,
                 // which no simulation follows: no step.
+                // (Choices Paradox's Retain on each card of its roll before your pick among them, decision #697, too: counted here, not as a keyword folded into a make.)
                 var retained = steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardCmd.ApplyKeyword" && step.Values.Count == 2 && GivesRetainOnly(step.Values[1], code));
-                // Each card of a roll made free this turn before it's made (decision #690: Crossbow's loop of SetToFreeThisTurn) is that make's, its FreeThisTurn.
+                // Each card of a roll made free this turn before it's made (decision #690: Crossbow's loop of SetToFreeThisTurn; decision #697: Vexing Puzzlebox's
+                // roll's first, the card its make makes) is that make's, its FreeThisTurn.
                 var freed = flat.OfType<MakeRandomInHandStep>().Any(step => step.FreeThisTurn)
-                    ? steps.OfType<CardActionStep>().Count(step => step.Action.Name == "SetToFreeThisTurn" && StepValues.IsEach(step.Card is StoredValue stored ? stored.Value : step.Card)) : 0;
+                    ? steps.OfType<CardActionStep>().Count(step => step.Action.Name == "SetToFreeThisTurn" && (StepValues.IsEach(step.Card is StoredValue stored ? stored.Value : step.Card)
+                        || steps.OfType<CommandStep>().Any(add => add.Command.FullName == "CardPileCmd.AddGeneratedCardToCombat" && add.Values.Count > 0 && add.Values[0].ToString() == step.Card?.ToString()))) : 0;
                 // An array filled with rolled cards each given Ethereal, then made into the hand (decision #691: Call of the Void's): each card is made by its
                 // keyword step, the array's add none of its own.
                 var filled = flat.OfType<MakeRandomInHandStep>().Any(step => step.Ethereal)

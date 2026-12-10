@@ -47,3 +47,37 @@ internal sealed class SourcelessSting : RelicModel
             await MegaCrit.Sts2.Core.Commands.CreatureCmd.Damage(choiceContext, Owner.Creature, 3m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Unpowered, null, null);
     }
 }
+
+/// <summary>
+/// Toolbox's pick on a screen its owner can skip (decision #697): whether they take a card is their pick, so the hook stays a gap. Written for the tests, never in
+/// the game; read from its compiled code (RuntimeCode.Read), never made. Its roll takes no random generator (null): only the code is read.
+/// </summary>
+internal sealed class SkippableToolbox : RelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Common;
+
+    public override async Task BeforeHandDraw(MegaCrit.Sts2.Core.Entities.Players.Player player, MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext choiceContext, MegaCrit.Sts2.Core.Combat.ICombatState combatState)
+    {
+        if (player != Owner) return;
+        var cards = MegaCrit.Sts2.Core.Factories.CardFactory.GetDistinctForCombat(Owner, ModelDb.CardPool<MegaCrit.Sts2.Core.Models.CardPools.ColorlessCardPool>().GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), 3, null!).ToList();
+        var card = await MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromChooseACardScreen(choiceContext, cards, Owner, canSkip: true);
+        if (card != null) await MegaCrit.Sts2.Core.Commands.CardPileCmd.AddGeneratedCardToCombat(card, PileType.Hand, player);
+    }
+}
+
+/// <summary>
+/// The same pick, not skippable, among cards of its owner's hand, not a roll (decision #697): a card the pick takes from the hand isn't a roll's, so the hook stays a
+/// gap. Written for the tests, never in the game; read from its compiled code (RuntimeCode.Read), never made.
+/// </summary>
+internal sealed class HandToolbox : RelicModel
+{
+    public override RelicRarity Rarity => RelicRarity.Common;
+
+    public override async Task BeforeHandDraw(MegaCrit.Sts2.Core.Entities.Players.Player player, MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext choiceContext, MegaCrit.Sts2.Core.Combat.ICombatState combatState)
+    {
+        if (player != Owner) return;
+        var cards = PileTypeExtensions.GetPile(PileType.Hand, Owner).Cards.Take(3).ToList();
+        var card = await MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromChooseACardScreen(choiceContext, cards, Owner);
+        if (card != null) await MegaCrit.Sts2.Core.Commands.CardPileCmd.AddGeneratedCardToCombat(card, PileType.Hand, player);
+    }
+}
