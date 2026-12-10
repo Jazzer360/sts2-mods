@@ -150,10 +150,21 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
     private static readonly string[] CapHooks = { "ModifyDamageCap", "ModifyHpLostBeforeOsty", "ModifyHpLostBeforeOstyLate", "ModifyHpLostAfterOsty", "ModifyHpLostAfterOstyLate" };
 
     /// <summary>
-    /// Your powers that react to which card is drawn (draw more, auto-play it): the draw order is
-    /// hidden, so they're never predicted. When they fire on a play that drew cards, noted, not reported.
+    /// A relic or power that reacts to which card is drawn (its class overrides AfterCardDrawn or AfterCardDrawnEarly: Pagestorm, Iteration, Hellraiser,
+    /// Chains of Binding, Automation, Speedster...): the draw order is hidden, so its firing on a play that drew is held to the simulation's outcomes
+    /// where it can tell (some outcome set it off), noted where it can't. Read from its code (CodeIndex), where it was a list of names (decision #720).
     /// </summary>
-    private static readonly HashSet<string> DrawReactive = new() { nameof(PagestormPower), nameof(IterationPower), nameof(HellraiserPower), nameof(ChainsOfBindingPower) };
+    internal static bool DrawReactive(Type type) => CodeIndex.Does(type, Array.Empty<string>(), DrawHooks);
+
+    private static readonly string[] DrawHooks = { nameof(Sim.HookName.AfterCardDrawn), nameof(Sim.HookName.AfterCardDrawnEarly) };
+
+    /// <summary>
+    /// A draw reaction the simulator doesn't follow (DrawReactive, and no model of its class: read from its code or hand-written): what it draws or plays
+    /// isn't in the play's predicted draws, so a shuffle it may have caused excuses the shuffle check (decision #720). One the simulator follows (Pagestorm's
+    /// and Iteration's draws, Hellraiser's auto-play: read from their code) is in the prediction's draws and shuffles, every outcome of the draw order a branch,
+    /// so the shuffle check holds it, unless something in the play's simulation went unmodelled (an auto-play it couldn't build, a draw it couldn't read).
+    /// </summary>
+    internal static bool DrawReactiveUnfollowed(Type type) => DrawReactive(type) && Sim.SimModels.Get(type.Name) == null;
 
     /// <summary>An issue about the tabs the card's simulations gave (procs that fired or didn't, their block and damage).</summary>
     internal static bool SimDependent(string issue) =>

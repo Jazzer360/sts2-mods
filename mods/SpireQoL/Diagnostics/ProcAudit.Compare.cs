@@ -167,7 +167,7 @@ public sealed partial class ProcAudit
                 modelLines.Skip("no tab", SkipReason.FiredDuringRandomAutoPlays, otherModel.GetType().Name);
                 continue;
             }
-            if (DrawReactive.Contains(otherModel.GetType().Name) && entries.OfType<CardDrawnEntry>().Any(cardDrawnEntry => !cardDrawnEntry.FromHandDraw && cardDrawnEntry.Card.Owner == me))
+            if (DrawReactive(otherModel.GetType()) && entries.OfType<CardDrawnEntry>().Any(cardDrawnEntry => !cardDrawnEntry.FromHandDraw && cardDrawnEntry.Card.Owner == me))
             {
                 // Draws are branches (decisions #90, #95): excused when some outcome of the simulation set it off; reported when none did.
                 var had = SimHadIt(window, otherModel);

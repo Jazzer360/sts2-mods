@@ -135,7 +135,7 @@ public sealed partial class ProcAudit
         var key = SpireQoL.Sim.SimKeys.PlayEvent(SpireQoL.Sim.CardEvent.Shuffled);
         if (shuffled ? outcome.PlayFiredAny[key] > 0 : outcome.PlayFiredEvery[key] == 0) return;
         var autoPlayed = UnpredictedAutoPlay(window, entries, me);
-        var drawReactive = flashed.Any(otherModel => DrawReactive.Contains(otherModel.GetType().Name) || otherModel.GetType().Name is nameof(GremlinHorn) or nameof(UnceasingTop));
+        var drawReactive = flashed.Any(otherModel => DrawReactive(otherModel.GetType()) && (prediction.Unmodelled.Count > 0 || DrawReactiveUnfollowed(otherModel.GetType())) || otherModel.GetType().Name is nameof(GremlinHorn) or nameof(UnceasingTop));
         var draws = entries.OfType<CardDrawnEntry>().Count(cardDrawnEntry => !cardDrawnEntry.FromHandDraw && cardDrawnEntry.Card.Owner == me);
         var why = $"(draws: predicted {outcome.PlayFiredEvery[SpireQoL.Sim.SimKeys.PlayEvent(SpireQoL.Sim.CardEvent.Drawn)]}-{outcome.PlayFiredAny[SpireQoL.Sim.SimKeys.PlayEvent(SpireQoL.Sim.CardEvent.Drawn)]}{(prediction.Logged(nameof(MegaCrit.Sts2.Core.Models.Powers.NoDrawPower), window.Target) is { Most: > 0 } ? ", blocked" : "")}, actual {draws})";
         if (!shuffled && window.FightEnded)
