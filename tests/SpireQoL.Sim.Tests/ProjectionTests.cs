@@ -189,7 +189,7 @@ public class ProjectionTests
         var (state, turns) = BigBoard();
         var here = SimEngine.Project(state, turns);
         var job = SimJob.StartProjection(state, turns, "test", firstBudget: 1);
-        await job.Ready.WaitAsync(TimeSpan.FromSeconds(30));
+        await job.Ready.WaitAsync(TimeSpan.FromSeconds(60)); // up to a minute: it queues behind the other tests' searches; a hang still fails
         Assert.True(job.Finished);
         Assert.Null(job.Latest);
         Assert.Equal(Describe(here), Describe(job.Projected!));

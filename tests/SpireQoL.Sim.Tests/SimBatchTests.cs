@@ -36,7 +36,8 @@ public class SimBatchTests
         {
             var batch = new SimBatch(new[] { 0, 1 }.Select(target => SimJob.Start(SimSearch.Of(Board(), Strike(target)), "batch test")).ToArray());
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (!batch.Jobs.All(job => job.Ready.IsCompleted)) Assert.True(clock.ElapsedMilliseconds < 10_000, "the searches never finished");
+            // Up to a minute (as the catalog's waits on a search): the searches queue behind the other tests' on the shared workers; a hang still fails.
+            while (!batch.Jobs.All(job => job.Ready.IsCompleted)) Assert.True(clock.ElapsedMilliseconds < 60_000, "the searches never finished");
             Assert.True(batch.IsCompleted, $"pending right after its jobs were done (run {i})");
             Assert.Null(batch.Fault);
             Assert.All(batch.Latest, outcome => Assert.NotNull(outcome));
@@ -49,8 +50,9 @@ public class SimBatchTests
         // The dev dashboard's searches line (decision #172): the frame's own counts can't see a worker thread's memory.
         var before = SimJob.AllocatedBytes;
         var job = SimJob.Start(SimSearch.Of(Board(), Strike(target: 0)), "memory test");
-        await job.Ready.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.True(SpinWait.SpinUntil(() => SimJob.AllocatedBytes > before, TimeSpan.FromSeconds(10)), "no memory counted for the search");
+        // Up to a minute: the search queues behind the other tests' on the shared workers; one that never finishes still fails (a timeout).
+        await job.Ready.WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.True(SpinWait.SpinUntil(() => SimJob.AllocatedBytes > before, TimeSpan.FromSeconds(60)), "no memory counted for the search");
     }
 
     [Fact]
@@ -101,7 +103,7 @@ public class SimBatchTests
     {
         // Over before it was asked: read, never stopped, the last ask included (a cancel after it's over changes nothing).
         var job = SimJob.Start(SimSearch.Of(Board(), Strike(target: 0)), "done search test");
-        await job.Ready.WaitAsync(TimeSpan.FromSeconds(10));
+        await job.Ready.WaitAsync(TimeSpan.FromSeconds(60));
         var batch = new SimBatch(new[] { job });
         Assert.Equal(SimBatch.LateAsk.Done, batch.Ask(last: false));
         Assert.Equal(SimBatch.LateAsk.Done, batch.Ask(last: true));

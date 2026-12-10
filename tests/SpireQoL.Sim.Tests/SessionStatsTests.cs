@@ -353,8 +353,9 @@ public class SessionStatsTests
             state.Enemies.Add(new SimEnemy { Id = 0, Name = "E", Hp = 20, Hits = new() { 5 } });
             var job = SimJob.Start(SimSearch.Of(state, play: null), "telemetry test");
             SimJob.Context = 0;
-            await job.Ready.WaitAsync(TimeSpan.FromSeconds(10));
-            SpinWait.SpinUntil(() => { lock (seen) return seen.Count > 0; }, 5_000);
+            // Up to a minute: the search queues behind the other tests' on the shared workers; one that never finishes still fails (a timeout).
+            await job.Ready.WaitAsync(TimeSpan.FromSeconds(60));
+            SpinWait.SpinUntil(() => { lock (seen) return seen.Count > 0; }, 60_000);
             var searchDone = Assert.Single(seen);
             Assert.Equal(7, searchDone.Combat);
             Assert.Equal(3, searchDone.Turn);

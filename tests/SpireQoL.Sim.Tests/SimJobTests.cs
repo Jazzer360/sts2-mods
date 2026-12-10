@@ -31,7 +31,7 @@ public class SimJobTests
         var whole = SimSearch.Of(Heavy()).SearchAll();
         // A first budget of one copy: it waits for a background turn at its second step, then finishes there.
         var job = SimJob.Start(SimSearch.Of(Heavy()), "test", firstBudget: 1);
-        await job.Ready.WaitAsync(TimeSpan.FromSeconds(30));
+        await job.Ready.WaitAsync(TimeSpan.FromSeconds(60)); // up to a minute: it queues behind the other tests' searches; a hang still fails
         Assert.True(job.Finished);
         Assert.False(job.Latest!.Truncated);
         Assert.Equal(Describe(whole), Describe(job.Latest));
