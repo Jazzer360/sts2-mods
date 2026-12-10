@@ -26,6 +26,11 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** fewer `?` with Stampede, Simpleton, Eidolon and Knife Trap after a card is made or picked.
 - **Risk:** medium: hand lists and pile profiles, the performance tests' bytes.
 
+### 3b. One record of the exhaust pile (round 196 read it and left it: a round of its own)
+- **Items:** "Your exhaust pile's cards kept twice" (its TRACKER note has round 196's reading and the plan: one ordered list of exhausted profiles on `SimPlayer`, the followed copies a view of it, every move on it alone); then on that record, round 193's two: an upgrade of the exhaust pile giving each listed profile its `UpgradedTo` (today `ExhaustUpgraded`'s `?`), and Soul Storm's Souls a count of the list as the play goes ("Calculated damage and hit counts still read at the board"); then the exhausts still followed only by count ("Picked exhausts...": a card made and exhausted in one move, the turn-end Ethereal exhaust, an upgraded pile auto-play, `TakeAfterActing`).
+- **On screen:** nothing from the fold itself (the golden, snapshots and performance counts must hold); after it, fewer `?` for Eidolon and Knife Trap after an upgrade or a copy's return, Soul Storm's damage after a Soul exhausts in the same prediction.
+- **Risk:** medium to high: the state key's makeup (what merges) and the copies' identity change.
+
 ### 4. The Intent Forecast: an enemy that dies for certain in the coming enemy turn
 - **Items:** from "The intent check's skips": "projection: an enemy died, which a projection doesn't work out" (43 skips in the dev streams, the intent check's most frequent; Phantasmal Gardener and Exoskeleton dying to Poison as the enemies' turn starts). The item spells out the work: `SimState.EnemyLoses` letting a lethal loss through while `FollowsEnemyHp`; the death guards admitting an enemy's death there; `Certain` keeping an enemy alive where only some branches killed it; the check skipping only a death the projection didn't have.
 - **On screen:** an enemy certain to die in the coming enemy turn no longer has later turns in the Intent Forecast.
