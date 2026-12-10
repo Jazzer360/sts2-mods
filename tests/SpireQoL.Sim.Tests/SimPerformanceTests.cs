@@ -13,13 +13,12 @@ namespace SpireQoL.Sim.Tests;
 ///  - the scenarios: today's copies, steps and bytes allocated for the heavy fights, with headroom, so a
 ///    change that makes the simulator do more work fails on any machine. When a change is meant to cost
 ///    more, raise the limit in the same commit and say why.
-/// One timing limit is left, loose enough that only a disaster (something slow that neither copies nor
-/// allocates) trips it on a slow machine. The scenarios are kept small enough that the whole class runs in a
-/// few seconds: the busiest boards (four Defects with ten orbs each) are measured by hand, not here.
+/// No limit is on time (decision #708): a scenario's time per simulation is written to the test's output, a number to read (and tools/SimProfile's,
+/// on the Release build the game runs), never a pass or a fail, since the machine's load moves it and nothing else does. The scenarios are kept
+/// small enough that the whole class runs in a few seconds: the busiest boards (four Defects with ten orbs each) are measured by hand, not here.
 /// What's measured is the scenario's own work alone (decision #705): the class runs with no other test of the suite beside it (its collection's
-/// DisableParallelization: another test's garbage collections suspend this thread, and its threads take the cores), every play is warmed up before
-/// the measured pass (the first call's JIT and caches are what ran before, not the scenario's), and the time is the fastest of up to three passes
-/// (another process on the machine only ever adds to it; a disaster is slow on every pass).
+/// DisableParallelization: another test's garbage collections suspend this thread, and its threads take the cores), and every play is warmed up
+/// before the measured pass (the first call's JIT and caches are what ran before, not the scenario's).
 /// </summary>
 [Collection(nameof(SimPerformanceTests))]
 public class SimPerformanceTests
@@ -32,13 +31,10 @@ public class SimPerformanceTests
     private static SimOrb Frost() => new() { Kind = OrbKind.Frost, Passive = 2, Evoke = 5 };
     private static SimPlay Shatter() => new() { OrbOps = { new OrbOp { Op = OrbOp.Kind.EvokeAllTwice } } };
 
-    /// <summary>The most work any one of these simulations did, and the bytes all of them allocated.</summary>
+    /// <summary>The most work any one of these simulations did, the bytes all of them allocated, and their time a simulation (logged, never a limit).</summary>
     private sealed record Cost(int Copies, int Stepped, int Steps, int MaxStepCopies, int PeakHeld, long Bytes, double Ms);
 
-    /// <summary>Timed passes at most: the next is taken only while the fastest so far is past its limit.</summary>
-    private const int TimedPasses = 3;
-
-    private static Cost Measure(SimState state, IReadOnlyList<SimPlay?> plays, double msLimit = double.MaxValue)
+    private static Cost Measure(SimState state, IReadOnlyList<SimPlay?> plays)
     {
         // Warm up (JIT, first-call allocations) every play the way it would be after the first frame in game: a play left cold put its path's JIT in
         // the measured pass (a pick on a Dazed board: 3.6 ms a simulation where its run takes 0.3).
@@ -58,17 +54,7 @@ public class SimPerformanceTests
         }
         stopwatch.Stop();
         bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
-        var milliseconds = stopwatch.Elapsed.TotalMilliseconds / plays.Count;
-        for (var pass = 1; pass < TimedPasses && milliseconds >= msLimit; pass++) milliseconds = Math.Min(milliseconds, Timed(() => { foreach (var play in plays) SimEngine.Run(state, play); }) / plays.Count);
-        return new Cost(copies, stepped, steps, maxStep, held, bytes, milliseconds);
-    }
-
-    /// <summary>How long <paramref name="run"/> takes, in milliseconds.</summary>
-    private static double Timed(Action run)
-    {
-        var stopwatch = Stopwatch.StartNew();
-        run();
-        return stopwatch.Elapsed.TotalMilliseconds;
+        return new Cost(copies, stepped, steps, maxStep, held, bytes, stopwatch.Elapsed.TotalMilliseconds / plays.Count);
     }
 
     // ------------------------------------------------------------------ the scenarios
@@ -206,8 +192,9 @@ public class SimPerformanceTests
 
     /// <summary>
     /// Limits per scenario: the most state copies, branches stepped and steps of one simulation, and the
-    /// bytes allocated for all of them, and the time per simulation. Measured on the current simulator, plus about 25% (bytes
-    /// 50%: they move a little between .NET versions; time about five times: only a disaster).
+    /// bytes allocated for all of them. Measured on the current simulator, plus about 25% (bytes
+    /// 50%: they move a little between .NET versions). The times in the notes below are measurements; the time limits they speak of were
+    /// taken out of pass and fail by decision #708.
     /// </summary>
     public static IEnumerable<object[]> Scenarios() => new[]
     {
@@ -263,7 +250,7 @@ public class SimPerformanceTests
         // Stepped and steps lowered (2026-12-06, decision #635): Orichalcum's BeforeSideTurnEnd waits on its own field, unset as the enemies' turn ends, so
         // that hook is no step there: branch-heavy 5,235 stepped to 4,768 and 33 steps to 32 (110.47 MB to 109.42), Beacon of Hope and Juggernaut 381 to
         // 356 and 29 to 28; copies unchanged, the others unchanged. Limits unchanged.
-        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 162_000_000L, 150 },               // 1,913, 4,768, 32, 109.4 MB, 25 ms (was cut off at 128 branches: 926 copies)
+        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 162_000_000L },               // 1,913, 4,768, 32, 109.4 MB, 25 ms (was cut off at 128 branches: 926 copies)
         // four Defects' bytes: 1,170 MB from 1,140 (2026-11-24, decision #195): each SimPlayer and SimEnemy holds its models' fields (a reference more
         // in each copy), 1,144.6 MB measured, 1.3% more.
         // Bytes measured 2026-11-24 (decision #216: the branch key made by reference, nothing sorted that has no order to choose): branch-heavy
@@ -271,7 +258,7 @@ public class SimPerformanceTests
         // four Defects' time 3,000 ms from 1,500 (2026-12-02): it measures about 840 ms alone and 1,550 to 1,660 ms in the whole suite (dev's tip the same,
         // its copies, steps and bytes unchanged: 70,192, 35,905, 48, 858.7 MB), so the suite's run failed it about every other time; its work counts are
         // what hold it (decision #31). Its time has grown from the 294 ms below with no change in copies or branches stepped: worth a profile.
-        new object[] { "four Defects", 66_000, 45_000, 55, 591_000_000L, 2_000 },            // 52,643, 35,905, 48, 393.1 MB, 408 ms (six orbs each; ten: 460,000 copies, 2 s)
+        new object[] { "four Defects", 66_000, 45_000, 55, 591_000_000L },            // 52,643, 35,905, 48, 393.1 MB, 408 ms (six orbs each; ten: 460,000 copies, 2 s)
         // Beacon of Hope and Juggernaut's bytes 25.7 MB from 12.6 (2026-12-04, decision #559): both read from their code, each block gain runs every
         // listener's AfterBlockGained (a read model's run, its arguments and steps) and Juggernaut's hit goes through the damage pipeline (its terms, the
         // hit's hooks) where the engine's rule dealt a fixed amount; Beacon's share is a block gain of its own that runs them again. 8.35 MB to 17.12,
@@ -282,17 +269,17 @@ public class SimPerformanceTests
         // over without a merge, a proc's single block or hit makes no list of its terms. 17.12 MB to 9.39, 22 ms to 18 alone (30.7 to 17.7 in one run
         // side by side); branch keys worked out 5,919 to 3,925 a simulation (2,490 before decision #559); copies, stepped and steps unchanged. Branch-heavy
         // 108.5 MB to 105.6, four Defects 397.3 to 393.1, typical 255,648 bytes to 252,384. Bytes about 50% over, time about five times.
-        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 14_100_000L, 90 },          // 604, 356, 28, 9.61 MB, 18 ms (two players, two enemies)
-        new object[] { "typical fight", 4, 48, 27, 379_000L, 10 },                              // 3, 34, 21, 0.25 MB, 0.1 ms
+        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 14_100_000L },          // 604, 356, 28, 9.61 MB, 18 ms (two players, two enemies)
+        new object[] { "typical fight", 4, 48, 27, 379_000L },                              // 3, 34, 21, 0.25 MB, 0.1 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
         // Since decision #498: 30 copies, 154 stepped, 0.18 MB; 48 copies and 244 stepped with each order its own. Since decision #517: 0.17 MB (169,600 bytes; 167,576 since decision #527; 163,224 since #528; 162,824 since #541; 154,208 since #542; 152,752 since #543; 149,184 since #544; 150,600 since #546; 148,744 since #548).
-        new object[] { "a pick on a Dazed board", 38, 211, 58, 224_000L, 10 },
+        new object[] { "a pick on a Dazed board", 38, 211, 58, 224_000L },
         // Phrog Parasite's Wrigglers (2026-12-05, decision #580): the dev stream's board, 1,919 copies, 6,616 stepped, 23 steps, 2,400 held, 5.11 MB for
         // its two simulations and 29 ms each with every order of the four Wrigglers' starting HPs a branch (Release: 13.1 ms and 2.49 MB a simulation);
         // with the orders of the same HPs one, 124, 291, 23, 100 held, 503,328 bytes, 8 ms (Release 1.30 ms, 0.25 MB). Copies' and stepped limits about
         // 25% over, bytes 50%, time about five times.
-        new object[] { "Phrog Parasite's Wrigglers", 155, 365, 29, 755_000L, 40 },
+        new object[] { "Phrog Parasite's Wrigglers", 155, 365, 29, 755_000L },
     };
 
     internal static (SimState State, List<SimPlay?> Plays) Build(string name) => name switch
@@ -308,17 +295,15 @@ public class SimPerformanceTests
 
     [Theory]
     [MemberData(nameof(Scenarios))]
-    public void EachScenarioStaysInsideItsWork(string name, int maxCopies, int maxStepped, int maxSteps, long maxBytes, int maxMs)
+    public void EachScenarioStaysInsideItsWork(string name, int maxCopies, int maxStepped, int maxSteps, long maxBytes)
     {
         var (state, plays) = Build(name);
-        var cost = Measure(state, plays, msLimit: maxMs);
+        var cost = Measure(state, plays);
         _out.WriteLine($"{name}: copies {cost.Copies}, stepped {cost.Stepped}, steps {cost.Steps}, most copies in a step {cost.MaxStepCopies}, most held {cost.PeakHeld}, {cost.Bytes} bytes for {plays.Count} simulations, {cost.Ms:0.00} ms each");
         Assert.True(cost.Copies <= maxCopies, $"{name}: {cost.Copies} state copies (limit {maxCopies})");
         Assert.True(cost.Stepped <= maxStepped, $"{name}: {cost.Stepped} branches stepped (limit {maxStepped})");
         Assert.True(cost.Steps <= maxSteps, $"{name}: {cost.Steps} steps (limit {maxSteps})");
         Assert.True(cost.Bytes <= maxBytes, $"{name}: {cost.Bytes} bytes allocated (limit {maxBytes})");
-        // Only a disaster: about five times what a dev machine takes (GitHub's runners take about three times as long).
-        Assert.True(cost.Ms < maxMs, $"{name}: {cost.Ms:0.00} ms per simulation (limit {maxMs} ms)");
     }
 
     /// <summary>
@@ -335,8 +320,7 @@ public class SimPerformanceTests
         var projection = SimEngine.Project(state, turns);
         stopwatch.Stop();
         bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
-        var milliseconds = stopwatch.Elapsed.TotalMilliseconds;
-        for (var pass = 1; pass < TimedPasses && milliseconds >= ProjectionLimits.Ms; pass++) milliseconds = Math.Min(milliseconds, Timed(() => SimEngine.Project(state, turns)));
+        var milliseconds = stopwatch.Elapsed.TotalMilliseconds; // logged, never a limit (decision #708)
         _out.WriteLine($"projection of a big board: copies {projection.Copies}, stepped {projection.Stepped}, steps {projection.Steps}, most held {projection.PeakHeld}, {bytes} bytes, {milliseconds:0.00} ms");
         Assert.Null(projection.CapHit);
         Assert.True(projection.Copies <= ProjectionLimits.Copies, $"{projection.Copies} state copies (limit {ProjectionLimits.Copies})");
@@ -344,7 +328,6 @@ public class SimPerformanceTests
         Assert.True(projection.Steps <= ProjectionLimits.Steps, $"{projection.Steps} steps (limit {ProjectionLimits.Steps})");
         Assert.True(projection.PeakHeld <= ProjectionLimits.Held, $"{projection.PeakHeld} states held (limit {ProjectionLimits.Held})");
         Assert.True(bytes <= ProjectionLimits.Bytes, $"{bytes} bytes allocated (limit {ProjectionLimits.Bytes})");
-        Assert.True(milliseconds < ProjectionLimits.Ms, $"{milliseconds:0.00} ms (limit {ProjectionLimits.Ms} ms)");
     }
 
     /// <summary>
@@ -376,7 +359,7 @@ public class SimPerformanceTests
     /// <summary>
     /// The class runs with nothing beside it (decision #705): a scenario timed beside the suite's other tests (four Defects' 400 MB, a branch-heavy
     /// hand's 110 MB) took their garbage collections' pauses and their threads' cores into its time (a pick on a Dazed board: 10.3 ms a simulation
-    /// where it takes 0.3, past its 10 ms limit, in one of four suites run side by side).
+    /// where it takes 0.3, past what was its 10 ms limit, in one of four suites run side by side).
     /// </summary>
     [Fact]
     public void TheScenariosRunWithNoOtherTestBesideThem()
@@ -389,8 +372,8 @@ public class SimPerformanceTests
     }
 
     /// <summary>
-    /// The projection scenario's limits: measured plus about 25% (bytes 50%), as the scenarios above; time 60 ms as theirs, since one timed run of
-    /// about 1 ms is at the machine's mercy (a 15 ms limit failed once at 15.18 ms, 2026-11-25): the work counts are what hold it. Measured 2026-11-25 (decision #308: it follows only what the forecast shows, so the orbs' and Juggernaut's random targets, which change
+    /// The projection scenario's limits: measured plus about 25% (bytes 50%), as the scenarios above; no time limit (decision #708: one timed run of
+    /// about 1 ms is at the machine's mercy, and a 15 ms limit failed once at 15.18 ms, 2026-11-25): the work counts are what hold it. Measured 2026-11-25 (decision #308: it follows only what the forecast shows, so the orbs' and Juggernaut's random targets, which change
     /// only HP and block, are one branch, and each phase ends on what every outcome shares): 89 copies, 101 stepped, 84 steps, 12 states held at most
     /// (the last turn's six pick branches and the step making them), 0.44 MB, about 1.3 ms in a debug test run. Before (decision #305): 24,225 copies,
     /// 41,427 stepped, 68 steps, 11,628 held, 161.5 MB, about 680 ms. Bytes 450,000 from 670,000 (2026-12-03, decision #516: a read model's hook its code
@@ -406,7 +389,6 @@ public class SimPerformanceTests
     {
         public const int Copies = 200, Stepped = 390, Steps = 110, Held = 88;
         public const long Bytes = 565_000L;
-        public const int Ms = 60;
     }
 
     // ------------------------------------------------------------------ the bound

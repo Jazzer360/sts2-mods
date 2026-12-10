@@ -53,14 +53,37 @@ public class SimJobWaitTests
         Assert.True(SimJob.WaitAll(Array.Empty<Task>(), milliseconds: 0));
     }
 
+    /// <summary>
+    /// Task.WaitAll itself: a search that finishes while the wait is under way is waited for, and one that fails counts as finished. Each search is
+    /// finished by a thread of its own once this thread is blocked in the wait (decision #708): a Task.Delay or a Task.Run needs the thread pool to
+    /// finish it, and with four test suites run side by side the pool was starved past the 5 s budget (two of four runs failed). The wait's own
+    /// continuation runs on the finishing thread, so nothing here waits on the pool.
+    /// </summary>
     [Fact]
     public void TheGamesWaitEndsWhenTheSearchDoes()
     {
-        // Task.WaitAll itself: a search that finishes after a few milliseconds is waited for, and one that fails counts as finished.
-        var search = Task.Delay(millisecondsDelay: 5);
-        Assert.True(SimJob.WaitAll(new[] { search }, milliseconds: 5_000));
-        var failing = Task.Run(async () => { await Task.Delay(millisecondsDelay: 2); throw new InvalidOperationException("failed"); });
-        Assert.True(SimJob.WaitAll(new Task[] { failing }, milliseconds: 5_000));
+        var search = new TaskCompletionSource<bool>();
+        var finisher = FinishOnceWaiting(Thread.CurrentThread, () => search.SetResult(true));
+        Assert.True(SimJob.WaitAll(new[] { search.Task }, milliseconds: 60_000));
+        finisher.Join();
+        var failing = new TaskCompletionSource<bool>();
+        finisher = FinishOnceWaiting(Thread.CurrentThread, () => failing.SetException(new InvalidOperationException("failed")));
+        Assert.True(SimJob.WaitAll(new Task[] { failing.Task }, milliseconds: 60_000));
+        finisher.Join();
         Assert.False(SimJob.WaitAll(new[] { new TaskCompletionSource<bool>().Task }, milliseconds: 0));
+    }
+
+    /// <summary>A thread of its own that runs <paramref name="finish"/> once <paramref name="waiter"/> is blocked (in the wait), or after a second.</summary>
+    private static Thread FinishOnceWaiting(Thread waiter, Action finish)
+    {
+        var thread = new Thread(() =>
+        {
+            var clock = Stopwatch.StartNew();
+            Thread.Sleep(millisecondsTimeout: 5); // past Thread.Start's own wait for this thread to begin
+            while ((waiter.ThreadState & System.Threading.ThreadState.WaitSleepJoin) == 0 && clock.ElapsedMilliseconds < 1_000) Thread.Sleep(millisecondsTimeout: 1);
+            finish();
+        }) { IsBackground = true };
+        thread.Start();
+        return thread;
     }
 }
