@@ -702,8 +702,17 @@ public class ProcModelTests
         var noDraw = One(Drawing(Power(Power(State(), PowerId.DarkEmbrace, amount: 1), PowerId.NoDraw, amount: 1)), exhaust);
         Assert.Equal(4, noDraw.You.HandCount);
         Assert.Equal(0, noDraw.Fired.DataOf("DarkEmbracePower"));
+        // Read from their code (decision #702): No Draw's ShouldDraw flashes as it says no; Fiddle's AfterPreventingDraw, told to the one that stopped it.
+        Assert.True(noDraw.Fired.Has(PowerId.NoDraw.Name));
+        Assert.True(noDraw.Flashed.Has(PowerId.NoDraw.Name));
         var fiddle = One(Drawing(Relic(Power(State(), PowerId.DarkEmbrace, amount: 1), RelicId.Fiddle, amount: 0)), exhaust);
         Assert.Equal(4, fiddle.You.HandCount);
+        Assert.True(fiddle.Flashed.Has(RelicId.Fiddle.Name));
+        // Both: the first listener that says no stops it (Hook.ShouldDraw's modifier), and only it hears AfterPreventingDraw: No Draw, a power, comes before the relic (CombatState.IterateHookListeners: a creature's powers, then its player's relics).
+        var both = One(Drawing(Relic(Power(Power(State(), PowerId.DarkEmbrace, amount: 1), PowerId.NoDraw, amount: 1), RelicId.Fiddle, amount: 0)), exhaust);
+        Assert.Equal(4, both.You.HandCount);
+        Assert.True(both.Flashed.Has(PowerId.NoDraw.Name));
+        Assert.False(both.Flashed.Has(RelicId.Fiddle.Name));
         var free = One(Drawing(Power(State(), PowerId.DarkEmbrace, amount: 1)), exhaust);
         Assert.Equal(5, free.You.HandCount);
     }

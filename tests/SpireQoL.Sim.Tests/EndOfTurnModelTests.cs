@@ -62,6 +62,54 @@ public class EndOfTurnModelTests
     }
 
     [Fact]
+    public void NoDrawLeavesAsYourTurnEndsInListenerOrder()
+    {
+        // NoDrawPower.AfterSideTurnEnd: PowerCmd.Remove once its owner takes part, which you do as your side's turn ends (decision #702: read and run).
+        // Hook.AfterSideTurnEnd asks its listeners in order: Dark Embrace put on before No Draw draws for the Ethereal card while No Draw is still
+        // there (stopped: NoDrawPower.ShouldDraw), one put on after it draws once No Draw is gone. Before, No Draw's removal didn't run and it
+        // stopped the draw either way.
+        static SimState Ending(bool noDrawFirst)
+        {
+            var state = new SimState { Enemies = { Attacker(id: 0, hp: 50) } };
+            state.You.HandCount = 1;
+            state.You.Fading = 1;
+            state.You.Powers = noDrawFirst
+                ? state.You.Powers.With(PowerId.NoDraw, amount: 1).With(PowerId.DarkEmbrace, amount: 1)
+                : state.You.Powers.With(PowerId.DarkEmbrace, amount: 1).With(PowerId.NoDraw, amount: 1);
+            state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 5) } };
+            return state;
+        }
+        var stopped = Assert.Single(SimEngine.Run(Ending(noDrawFirst: false)).Branches);
+        Assert.Equal(0, stopped.You.Drawn);
+        Assert.False(stopped.You.Powers.Has(PowerId.NoDraw));
+        var drawn = Assert.Single(SimEngine.Run(Ending(noDrawFirst: true)).Branches);
+        Assert.Equal(1, drawn.You.Drawn);
+        Assert.False(drawn.You.Powers.Has(PowerId.NoDraw));
+    }
+
+    [Fact]
+    public void DrawStoppersAskTheirOwnerAndTheSide()
+    {
+        // CardPileCmd.DrawInternal asks Hook.ShouldDraw of the player drawing (decision #702). NoDrawPower.ShouldDraw: its owner's draws (player ==
+        // Owner.Player), on any side's turn; Fiddle.ShouldDraw: its owner's, while their side is the current one (Creature.Side == CurrentSide):
+        // a draw on the enemies' turn goes through. A teammate's draw goes through both.
+        static SimState Board(bool noDraw, bool enemiesTurn)
+        {
+            var state = new SimState { Enemies = { Attacker(id: 0, hp: 50) }, EnemyTurnNow = enemiesTurn };
+            state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60 });
+            if (noDraw) state.You.Powers = state.You.Powers.With(PowerId.NoDraw, amount: 1);
+            else state.You.Relics = state.You.Relics.With(RelicId.Fiddle, amount: 0);
+            return state;
+        }
+        Assert.True(SimEngine.DrawsStopped(Board(noDraw: true, enemiesTurn: false), Who.You));
+        Assert.True(SimEngine.DrawsStopped(Board(noDraw: true, enemiesTurn: true), Who.You));
+        Assert.False(SimEngine.DrawsStopped(Board(noDraw: true, enemiesTurn: false), Who.Teammate(0)));
+        Assert.True(SimEngine.DrawsStopped(Board(noDraw: false, enemiesTurn: false), Who.You));
+        Assert.False(SimEngine.DrawsStopped(Board(noDraw: false, enemiesTurn: true), Who.You));
+        Assert.False(SimEngine.DrawsStopped(Board(noDraw: false, enemiesTurn: false), Who.Teammate(0)));
+    }
+
+    [Fact]
     public void JossPapersEtherealCountJoinsAsTheTurnEnds()
     {
         // JossPaper.AfterCardExhausted: an Ethereal exhaust at the turn's end counts toward EtherealCount; AfterSideTurnEnd adds it to CardsExhausted

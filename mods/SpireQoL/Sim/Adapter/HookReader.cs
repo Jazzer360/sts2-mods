@@ -1741,6 +1741,16 @@ public static class HookReader
                         or HookName.ShouldClearBlock or HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn or HookName.ShouldPlay
                     && hook.ReturnType.Name == "Boolean")
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(WaysToTheGap(ProgramReader.ReadReturnedWays(_type, hook, _read), TestWay)) }, null, null);
+                // Whether a player draws (decision #702): its answer, and its code's Flash() as its steps (No Draw flashes as it says no), run where it stops a
+                // draw (ReadModel.AfterPreventingDraw); any other command in it is a gap.
+                if (name is HookName.ShouldDraw && hook.ReturnType.Name == "Boolean")
+                {
+                    var answer = Pruned(WaysToTheGap(ProgramReader.ReadReturnedWays(_type, hook, _read), TestWay));
+                    var flashes = BodySteps(hook);
+                    if (flashes.Gap is { } flashGap) return (null, flashGap, null);
+                    if (flashes.Steps!.Any(step => step is not FlashStep)) return (null, new GapOf(ReaderCapability.OtherHooks, "gap: a ShouldDraw that does more than flash"), null);
+                    return (new HookProgram(name, flashes.Steps!) { Returns = answer }, null, null);
+                }
                 // A Try hook (TryModifyPowerAmountReceived): its answer each way (true: it changed the amount), and the amount its out parameter holds there.
                 if (name is HookName.TryModifyPowerAmountReceived && hook.ReturnType.Name == "Boolean"
                     && hook.GetParameters().SingleOrDefault(parameter => parameter.IsOut) is { Name: { } outName })
@@ -4777,7 +4787,7 @@ public static class HookReader
                 // The card exhausted is an Ethereal one its owner's turn end exhausts (AfterCardExhausted's causedByEthereal).
                 case ParameterValue { Name: "causedByEthereal" } or NamedValue { Name: "causedByEthereal" } when _hook == "AfterCardExhausted":
                     return new HookFactValue(HookFact.CausedByEthereal);
-                case NamedValue { Name: "fromHandDraw" }:
+                case NamedValue { Name: "fromHandDraw" } or ParameterValue { Name: "fromHandDraw" }:
                     return new HookConstant(0m);
                 // A power application's card tested as there (Unsettling Lamp's cardSource == null, decision #494): a card's own application.
                 case var powersCard when IsPowersCard(powersCard):
@@ -5292,6 +5302,10 @@ public static class HookReader
                 return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.DeadIsApplier) : Not(new HookFactValue(HookFact.DeadIsApplier));
             if (compare.Op is Comparison.Equal or Comparison.NotEqual && IsSideOfPlayers(compare.Left, compare.Right))
                 return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.OwnersTurn) : Not(new HookFactValue(HookFact.OwnersTurn));
+            // The hook's player's side against the side whose turn it is (Fiddle's player.Creature.Side != CurrentSide, decision #702): a player is on the
+            // players' side, so it's the players' turn, not the enemies'.
+            if (compare.Op is Comparison.Equal or Comparison.NotEqual && IsHookPlayersSideAgainstCurrent(compare.Left, compare.Right))
+                return compare.Op == Comparison.Equal ? Not(new HookFactValue(HookFact.EnemiesTurn)) : new HookFactValue(HookFact.EnemiesTurn);
             // The compiler's range test of a card's type ((uint)(type - 1) > 1u: neither an Attack nor a Skill): the type is one of the game's values
             // from the one subtracted to it plus the bound (<=), or none of them (>).
             if (compare is { Unsigned: true, Op: Comparison.Greater or Comparison.LessOrEqual, Left: ArithmeticValue { Op: "sub", Left: var rangedType, Right: ConstantValue { Value: var low } }, Right: ConstantValue { Value: var span } }
@@ -5451,7 +5465,8 @@ public static class HookReader
             if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && (PlayersTurnStartHooks.Contains(_hook) || _hook is "ModifyHandDraw" or nameof(HookName.AfterAutoPostPlayPhaseEntered)))
                 return new HookFactValue(HookFact.EventIsOwners);
             // The player asked whether they take an extra turn (ShouldTakeExtraTurn's player): the hook's player, the one the engine asks it for.
-            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && _hook is nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn))
+            // The player drawing (ShouldDraw's player: decision #702): the hook's player too.
+            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && _hook is nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn) or nameof(HookName.ShouldDraw))
                 return new HookFactValue(HookFact.EventIsOwners);
             // Another creature the code names (a pet's player, a creature's player): the creatures' comparison (CreatureCompare).
             if (CreatureOf(other) != null) return null;
@@ -7272,6 +7287,14 @@ public static class HookReader
         private static bool IsSideOfPlayers(ProgramValue left, ProgramValue right)
         {
             static bool IsSide(ProgramValue value) => value is QueryValue { Name: "Side", Of: { } of } && (IsOwner(of) || CardOwnerOf(of) != null);
+            static bool IsCurrent(ProgramValue value) => value is QueryValue { Name: "CurrentSide" };
+            return IsSide(left) && IsCurrent(right) || IsCurrent(left) && IsSide(right);
+        }
+
+        /// <summary>CurrentSide against the Side of the hook's player's creature (player.Creature.Side, the hook's own parameter): a player's side.</summary>
+        private static bool IsHookPlayersSideAgainstCurrent(ProgramValue left, ProgramValue right)
+        {
+            static bool IsSide(ProgramValue value) => value is QueryValue { Name: "Side", Of: QueryValue { Name: "Creature", Of: ParameterValue { Name: "player" } or NamedValue { Name: "player" } } };
             static bool IsCurrent(ProgramValue value) => value is QueryValue { Name: "CurrentSide" };
             return IsSide(left) && IsCurrent(right) || IsCurrent(left) && IsSide(right);
         }

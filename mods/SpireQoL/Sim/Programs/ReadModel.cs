@@ -480,7 +480,8 @@ public sealed class ReadModel : SimModel
             _asksOnce[(int)program.Hook] = one.Steps().Any(step => step is StoreFieldStep) || _takes[(int)program.Hook] || GuardsSeveral(one);
             // A Modify hook's stores as it works out its value (decision #269) are run where a block gain's terms are worked out (CalcBlock, once a gain), by a
             // model kept as one; a damage's terms are asked for intents and previews too, where a store would run again.
-            if (program.Returns != null && program.Steps.Count > 0
+            // ShouldDraw's steps are the flash its code makes as it says no, run where it stops a draw (AfterPreventingDraw, decision #702), never as it answers.
+            if (program.Returns != null && program.Steps.Count > 0 && program.Hook != HookName.ShouldDraw
                 && (HasCopies || program.Steps.Any(step => step is not StoreFieldStep) || program.Hook is not (HookName.ModifyBlockAdditive or HookName.ModifyBlockMultiplicative)))
                 throw new InvalidOperationException($"{Name}: {program.Hook} changes its state as it works out its value, which the engine doesn't run there");
             if (program.Returns != null) _returns[(int)program.Hook] = Compile(program.Returns);
@@ -869,6 +870,8 @@ public sealed class ReadModel : SimModel
         HookName.ShouldStopCombatFromEnding => nameof(ShouldStopCombatFromEnding),
         HookName.AfterBlockBroken => nameof(AfterBlockBroken),
         HookName.ShouldClearBlock => nameof(ShouldClearBlock),
+        HookName.ShouldDraw => nameof(ShouldDraw),
+        HookName.AfterPreventingDraw => nameof(AfterPreventingDraw),
         HookName.ShouldTakeExtraTurnEarly => nameof(ShouldTakeExtraTurnEarly),
         HookName.ShouldTakeExtraTurn => nameof(ShouldTakeExtraTurn),
         HookName.ModifyCardPlayResultLocation => nameof(ModifyCardPlayResultLocation),
@@ -1583,6 +1586,20 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ShouldPlay of an auto-played card (decision #475): its code's answer, the card asked the play's (Smoggy's: not one of its owner's with Smog).</summary>
     public override bool ShouldPlay(SimState state, int owner, SimCardPlay play) =>
         _returns[(int)HookName.ShouldPlay] is not { } returns || returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldPlay, Play = play }) != 0m;
+
+    /// <summary>Hook.ShouldDraw of <paramref name="player"/>'s draw (decision #702): its code's answer (No Draw's and Fiddle's: no for their owner's).</summary>
+    public override bool ShouldDraw(SimState state, int owner, int player) =>
+        _returns[(int)HookName.ShouldDraw] is not { } returns || returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldDraw, Player = player }) != 0m;
+
+    /// <summary>
+    /// It stopped a draw (decision #702): the steps of its ShouldDraw (the Flash() its code makes as it says no: No Draw's), then its AfterPreventingDraw's
+    /// (Fiddle's Flash()), deterministic, on the state given.
+    /// </summary>
+    public override void AfterPreventingDraw(SimState state, int owner, int player)
+    {
+        RunHere(HookName.ShouldDraw, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hook = HookName.ShouldDraw, Player = player });
+        RunHere(HookName.AfterPreventingDraw, new HookArgs { State = state, Owner = owner, Play = state.CurrentPlay, Hook = HookName.AfterPreventingDraw, Player = player });
+    }
 
     /// <summary>Hook.ShouldCreatureBeRemovedFromCombatAfterDeath of <paramref name="creature"/>: its code's answer (Die For You keeps its own Osty).</summary>
     public override bool ShouldCreatureBeRemovedFromCombatAfterDeath(SimState state, int owner, int creature) =>

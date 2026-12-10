@@ -267,6 +267,14 @@ public enum HookName
     /// Wheel's on their turn, Sparkling Rouge's Strength and Dexterity on its owner's third turn.
     /// </summary>
     AfterBlockCleared,
+    /// <summary>
+    /// Hook.ShouldDraw (CardPileCmd.DrawInternal, before anything is drawn or shuffled, decision #702): whether the hook's player draws, every listener
+    /// asked in the game's order until one says no (No Draw's, Fiddle's); 1 they do. The hook's player the one drawing (HookFact.EventIsOwners); no simulated
+    /// draw is the turn's hand draw (fromHandDraw false). Its steps are the Flash() its code makes as it says no (No Draw's), run where it stops a draw.
+    /// </summary>
+    ShouldDraw,
+    /// <summary>Hook.AfterPreventingDraw: told to the listener whose ShouldDraw stopped a draw, and to it alone (Fiddle's flash).</summary>
+    AfterPreventingDraw,
 }
 
 /// <summary>When an orb's passive goes off: the OrbModel trigger hook its class overrides with a call of TriggerPassive (OrbQueue calls them).</summary>

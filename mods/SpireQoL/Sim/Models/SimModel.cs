@@ -664,6 +664,16 @@ public abstract class SimModel
     public virtual bool ShouldAllowHitting(SimState state, int owner, int creature) => true;
     /// <summary>Hook.ShouldPlay: whether <paramref name="play"/>'s card, auto-played, plays (CardCmd.AutoPlay; SimEngine.ShouldPlay asks it: decision #475). Pure.</summary>
     public virtual bool ShouldPlay(SimState state, int owner, SimCardPlay play) => true;
+    /// <summary>
+    /// Hook.ShouldDraw: whether <paramref name="player"/> draws (CardPileCmd.DrawInternal asks every listener first, the turn's hand draw never one a
+    /// simulation makes: SimEngine.DrawStopper, decision #702). Pure.
+    /// </summary>
+    public virtual bool ShouldDraw(SimState state, int owner, int player) => true;
+    /// <summary>
+    /// It stopped a draw (its ShouldDraw said no): the flash its ShouldDraw's code makes there (No Draw's), then Hook.AfterPreventingDraw, told to it alone
+    /// (Fiddle's flash). Deterministic, on the state given.
+    /// </summary>
+    public virtual void AfterPreventingDraw(SimState state, int owner, int player) { }
     /// <summary>The HP-loss pipeline (Hook.ModifyHpLost*): BeforeOsty, BeforeOstyLate, AfterOsty, AfterOstyLate.</summary>
     public virtual decimal ModifyHpLostBeforeOsty(SimState state, int owner, DamageCtx damage, decimal amount) => amount;
     public virtual decimal ModifyHpLostBeforeOstyLate(SimState state, int owner, DamageCtx damage, decimal amount) => amount;

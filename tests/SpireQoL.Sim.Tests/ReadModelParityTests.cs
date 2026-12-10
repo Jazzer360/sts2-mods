@@ -410,6 +410,7 @@ public class ReadModelParityTests
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting), nameof(SimModel.ShouldPlay),
         nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldStopCombatFromEnding),
         nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockCleared), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
+        nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
         nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative), nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.AfterModifyingPowerAmountGiven),
         nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.AfterModifyingPowerAmountReceived),
@@ -893,6 +894,18 @@ public class ReadModelParityTests
                 foreach (var player in new[] { Who.You, Who.Teammate(0) })
                     yield return ($"asked of {player}", (model, state) =>
                         $"{model.ShouldTakeExtraTurnEarly(state, owner, player)} {model.ShouldTakeExtraTurn(state, owner, player)}");
+                break;
+            case nameof(SimModel.ShouldDraw) or nameof(SimModel.AfterPreventingDraw):
+                // Asked of every player's draw (SimEngine.DrawStopper, decision #702), on the players' side and the enemies'; one it stops told AfterPreventingDraw.
+                foreach (var player in new[] { Who.You, Who.Teammate(0) })
+                    foreach (var enemiesSide in new[] { false, true })
+                        yield return ($"{player} draws{(enemiesSide ? ", on the enemies' turn" : "")}", (model, state) =>
+                        {
+                            state.EnemyTurnNow = enemiesSide;
+                            var draws = model.ShouldDraw(state, owner, player);
+                            if (!draws) model.AfterPreventingDraw(state, owner, player);
+                            return $"{draws} {Branches(new[] { state })}";
+                        });
                 break;
             case nameof(SimModel.ShouldClearBlock):
                 // Asked of every creature as its side's turn starts.

@@ -47,7 +47,9 @@ public static partial class SimEngine
 
     /// <summary>
     /// The hooks such a set of plays never runs: the turn's start and end, potions, orbs, powers applied (no play of the set applies one), damage to a
-    /// player (none is dealt), summons, arrows, costs. <c>AnyOrderAutoPlayTests.EveryHookIsPlacedForAPlayInAnyOrder</c> holds every hook of <see cref="SimModel"/> to one of the three lists, so a
+    /// player (none is dealt), summons, arrows, costs; and a draw's ShouldDraw and AfterPreventingDraw (decision #702: no play of the set draws, and a
+    /// listener's draw at its counter's threshold asks them the same in any order: they read their owner, the player drawing and the side, which no play
+    /// changes). <c>AnyOrderAutoPlayTests.EveryHookIsPlacedForAPlayInAnyOrder</c> holds every hook of <see cref="SimModel"/> to one of the three lists, so a
     /// new hook is placed before it's trusted.
     /// </summary>
     internal static readonly IReadOnlySet<string> HooksOutsideAnyOrderPlays = new HashSet<string>(StringComparer.Ordinal)
@@ -65,6 +67,7 @@ public static partial class SimEngine
         nameof(SimModel.BeforeSideTurnEndVeryEarly), nameof(SimModel.BeforeSideTurnStart), nameof(SimModel.ModifyOrbPassiveTriggerCounts), nameof(SimModel.ModifyOrbValue),
         nameof(SimModel.ModifyPowerAmountGiven), nameof(SimModel.ModifyPowerAmountGivenAdditive), nameof(SimModel.ModifyPowerAmountGivenMultiplicative),
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifySummonAmount), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldClearBlock),
+        nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw),
         nameof(SimModel.ShouldTakeExtraTurn), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.TryModifyEnergyCostInCombat),
         nameof(SimModel.TryModifyEnergyCostInCombatLate), nameof(SimModel.TryModifyPowerAmountReceived), nameof(SimModel.TryModifyStarCost),
     };

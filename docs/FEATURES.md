@@ -433,7 +433,7 @@ Beside the last number (the heart line when there is one): a skull when this mig
 | Orbit | cards whose energy finishes its count | trigger |
 | Automation | cards whose draws finish its count | trigger |
 | Corrosive Wave | cards that draw | trigger |
-| No Draw (Battle Trance) | cards that would draw (their own draws or ones they set off), which No Draw stops (decision #171) | plain, no number |
+| No Draw (Battle Trance) | cards that would draw (their own draws or ones they set off), which No Draw stops (decision #171; read from its code, decision #702: it comes off as your turn ends) | plain, no number |
 | Stratagem | cards whose draw causes a shuffle | trigger (read from its code: decision #488; the cards you pick from your draw pile as it shuffles join your hand in the simulation, a full hand sending the rest to your discard pile, each way you could pick followed) |
 | Vicious | cards that apply Vulnerable | trigger |
 | Arsenal, Trash to Treasure | cards that create cards (including a Forge card's first Sovereign Blade) / statuses | trigger |

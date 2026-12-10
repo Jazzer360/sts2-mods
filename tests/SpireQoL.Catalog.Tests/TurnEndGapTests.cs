@@ -45,9 +45,9 @@ public class TurnEndGapTests
     }
 
     /// <summary>
-    /// No Draw's AfterSideTurnEnd waits on its owner taking part (participants.Contains(base.Owner)), which no player does then. Doom's kill of the
-    /// doomed (DoomPower.BeforeSideTurnEnd) is read from its code (decision #310), and so is Battleworn Dummy's time limit (AfterSideTurnEnd: a Decrement,
-    /// or its escape, its encounter's RanOutOfTime only the event reads: decision #623), so neither is a gap.
+    /// No Draw is read from its code (decision #702), its AfterSideTurnEnd waiting on its owner taking part (participants.Contains(base.Owner)). Doom's kill
+    /// of the doomed (DoomPower.BeforeSideTurnEnd) is read from its code (decision #310), and so is Battleworn Dummy's time limit (AfterSideTurnEnd: a
+    /// Decrement, or its escape, its encounter's RanOutOfTime only the event reads: decision #623), so none is a gap.
     /// </summary>
     [Fact]
     public void WhoActsThereIsReadFromTheHooks()
@@ -55,8 +55,8 @@ public class TurnEndGapTests
         var gaps = ReadModels.TurnEndGaps(CoverageLedger.ModelTypes(), RuntimeCode.Read).ToDictionary(gap => gap.Name, StringComparer.Ordinal);
         Assert.DoesNotContain(PowerId.Doom.Name, gaps.Keys);
         Assert.DoesNotContain(PowerId.BattlewornDummyTimeLimit.Name, gaps.Keys);
-        Assert.False(gaps[PowerId.NoDraw.Name].ActsForAPlayer);
-        Assert.True(gaps[PowerId.NoDraw.Name].ActsForAnEnemy);
+        // No Draw is read from its code (decision #702: its ShouldDraw read): its AfterSideTurnEnd runs as a read model's, so it's no gap.
+        Assert.DoesNotContain(PowerId.NoDraw.Name, gaps.Keys);
     }
 
     /// <summary>
