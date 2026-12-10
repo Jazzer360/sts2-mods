@@ -12507,6 +12507,30 @@
     "HelpsOwner": false
   },
   {
+    "Name": "ConfusedPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterCardDrawn",
+        "Steps": [
+          {
+            "$kind": "RollDrawnCostStep",
+            "Choices": 4,
+            "When": {
+              "$kind": "HookTest",
+              "At": "ConfusedPower.AfterCardDrawn:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "ConquerorPower",
     "Kind": "Power",
     "Hooks": [

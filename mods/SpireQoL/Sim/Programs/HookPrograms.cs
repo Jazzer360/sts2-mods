@@ -1507,6 +1507,13 @@ public sealed record AutoPlayItselfStep : HookStep;
 public sealed record AutoPlayDrawnStep : HookStep;
 
 /// <summary>
+/// card.EnergyCost.SetThisCombat(roll) of the card a draw hook is told of, the roll its own method's (decision #719: ConfusedPower.AfterCardDrawn's
+/// NextEnergyCost, Rng.CombatEnergyCosts.NextInt(4)): each cost from 0 to <see cref="Choices"/> - 1 as likely, a branch each where the card's cost is
+/// read this turn (SimEngine.RollDrawnCost); an X cost or one below 0 keeps its own. A card that left the hand in the draw's early pass isn't read.
+/// </summary>
+public sealed record RollDrawnCostStep(int Choices) : HookStep;
+
+/// <summary>
 /// CardCmd.ApplyKeyword of the card played (cardPlay.Card), with the keyword named (the game's CardKeyword): it has it for its later plays in
 /// this card play (SimEngine.KeywordCardInPlay, decision #218).
 /// </summary>

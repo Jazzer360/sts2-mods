@@ -115,11 +115,11 @@ public class ProcAuditRuleTests
         var enemy = fight.Combat.CreateCreature(MegaCrit.Sts2.Core.Models.ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Seapunk>().ToMutable(),
             MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slot: null);
         var ids = new Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> { [enemy] = 0 };
-        Assert.Null(SimModels.Get(PowerId.Confused.Name));
+        Assert.Null(SimModels.Get(PowerId.Furnace.Name));
         SimState Board(int aim, int vulnerable, int confused, int enemyHp = 30)
         {
             var state = new SimState { You = { Hp = 50 }, Enemies = { new SimEnemy { Id = 0, Name = "Seapunk", Hp = enemyHp } } };
-            state.You.Powers = state.You.Powers.With(PowerId.Aim, aim).With(PowerId.Confused, confused);
+            state.You.Powers = state.You.Powers.With(PowerId.Aim, aim).With(PowerId.Furnace, confused);
             state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Vulnerable, vulnerable);
             return state;
         }

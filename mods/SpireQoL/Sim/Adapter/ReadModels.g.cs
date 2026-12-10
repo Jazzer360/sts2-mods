@@ -87,6 +87,7 @@ public static partial class ReadModels
         PowerId.Concoct.Name,
         RelicId.ConductorsBaton.Name,
         PowerId.ConductorsBaton.Name,
+        PowerId.Confused.Name,
         PowerId.Conqueror.Name,
         PowerId.Constrict.Name,
         PowerId.ConsumingShadow.Name,

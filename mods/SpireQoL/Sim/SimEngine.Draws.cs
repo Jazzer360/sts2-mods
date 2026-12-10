@@ -922,8 +922,8 @@ public static partial class SimEngine
         JoinHand(state, simPlayer, card, id);
         // Hook.AfterCardDrawn's early pass (an AfterCardDrawnEarly may auto-play it: Hellraiser's Strike, decision #718), then a cost set at random on a
         // card still in your hand (Confused, Slither: RandomDrawnCost), then the AfterCardDrawn pass (SimEngine.FireCardEvent).
-        var rolls = card.CostRolledWhenDrawn || simPlayer.Powers.Has(PowerId.Confused);
-        return FireCardEvent(state, CardEvent.Drawn, player, indirect, drawn: card,
+        var rolls = card.CostRolledWhenDrawn;
+        return FireCardEvent(state, CardEvent.Drawn, player, indirect, drawn: card, drawnId: id,
             afterEarly: rolls ? branch => branch.DrawnCardLeftHand ? new[] { branch } : RandomDrawnCost(branch, player, card, id) : null);
     }
 
@@ -944,8 +944,24 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> RandomDrawnCost(SimState state, int player, SimDrawCard card, int id)
     {
+        if (!card.CostRolledWhenDrawn) return new[] { state };
+        return RollDrawnCost(state, player, card, id, DrawnCostChoices);
+    }
+
+    /// <summary>
+    /// The cost of the card being drawn set to a roll by a draw hook read from its code (decision #719: RollDrawnCostStep, Confused's): as
+    /// RandomDrawnCost, of <paramref name="choices"/> costs. A card that left its owner's hand in the draw's early pass (Hellraiser's Strike) isn't read
+    /// this turn; a draw whose card isn't read (no profile) has no cost the simulation reads.
+    /// </summary>
+    internal static IEnumerable<SimState> RollDrawnCost(SimState state, int player, int choices)
+    {
+        if (state.DrawnCardLeftHand || state.DrawnCard is not { } card || state.Player(player) is null) return new[] { state };
+        return RollDrawnCost(state, player, card, state.DrawnCardId, choices);
+    }
+
+    private static IEnumerable<SimState> RollDrawnCost(SimState state, int player, SimDrawCard card, int id, int choices)
+    {
         var simPlayer = state.Player(player)!;
-        if (!card.CostRolledWhenDrawn && !simPlayer.Powers.Has(PowerId.Confused)) return new[] { state };
         var hand = simPlayer.Simpleton > 0 ? simPlayer.AutoHand : null;
         var inHand = hand?.FindIndex(handCard => handCard.Id == id) ?? -1;
         var auto = inHand >= 0 ? hand![inHand] : null;
@@ -959,11 +975,11 @@ public static partial class SimEngine
             state.Unmodelled ??= DrawnCostUnread;
             return new[] { state };
         }
-        var result = new List<SimState>(DrawnCostChoices);
-        var weight = state.Weight / DrawnCostChoices;
-        for (var cost = 0; cost < DrawnCostChoices; cost++)
+        var result = new List<SimState>(choices);
+        var weight = state.Weight / choices;
+        for (var cost = 0; cost < choices; cost++)
         {
-            var branch = state.Branch(last: cost == DrawnCostChoices - 1);
+            var branch = state.Branch(last: cost == choices - 1);
             branch.Weight = weight;
             if (auto != null) branch.MutablePlayer(player).AutoHand = new List<SimHandCard>(hand!) { [inHand] = auto.WithLocalCost(cost) };
             if (recorded >= 0) branch.DrawRecord = new List<(SimDrawCard, int)>(record!) { [recorded] = (card with { LocalCost = cost }, id) };

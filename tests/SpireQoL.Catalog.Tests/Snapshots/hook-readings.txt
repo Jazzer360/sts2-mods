@@ -31,7 +31,7 @@ power ColossusPower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power CompostPower: AfterDeath: read
 power ConcoctPower: AfterDamageGiven: read | AfterSideTurnEnd: read
 power ConductorsBatonPower: AfterSideTurnStart: read | ModifyDamageMultiplicative: read
-power ConfusedPower: AfterCardDrawn: gap: the reader can't follow it: a call on another object: CardEnergyCost.SetThisCombat
+power ConfusedPower: AfterCardDrawn: read
 power ConquerorPower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power ConstrictPower: AfterDeath: read | AfterSideTurnEnd: read
 power ConsumingShadowPower: AfterSideTurnEnd: read

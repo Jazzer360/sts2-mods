@@ -20,8 +20,7 @@ internal static partial class CoverageLedger
         ["MummifiedHand"] = RandomCostSources,
         ["Bookmark"] = RandomCostSources,
         ["JeweledMask"] = RandomCostSources,
-        ["ConfusedPower"] = RandomCostSources + "; and a reviewed draw reaction (SimAdapter.DrawReactions and RandomDrawnCosts, held by DrawScanTests): its AfterCardDrawn "
-            + "sets a drawn card's cost outside a command (CardEnergyCost.SetThisCombat), followed as a branch per cost where it's read (decision #525)",
+        ["ConfusedPower"] = RandomCostSources,
         ["ChainsOfBindingPower"] = "a reviewed draw reaction (SimAdapter.DrawReactions, held by DrawScanTests): what its AfterCardDrawn reads of a drawn card, for the draw "
             + "profile; its Bound (CardCmd.AfflictAndPreview) isn't translated, playability read live; its turn's end read (BeforeSideTurnEnd clears Bound as its owner's turn ends: nothing as the enemies' turn ends, decision #630)",
         ["StrengthPower"] = MoveRuleShape + "Queen's Burn Bright for Me, Strength to each living ally in a loop over them, its amount a local by the Dread ascension",

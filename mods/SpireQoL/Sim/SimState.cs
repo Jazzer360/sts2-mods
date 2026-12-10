@@ -2245,8 +2245,14 @@ public sealed class SimState
     /// </summary>
     internal SimDrawCard? DrawnCard;
     /// <summary>
+    /// Its id in its owner's hand (-1000 - Drawn as it joined: SimEngine.Drawn), for a listener that changes it there after other listeners' draws (decision
+    /// #719: Confused's cost roll, after Iteration's draw in listener order).
+    /// </summary>
+    internal int DrawnCardId;
+    /// <summary>
     /// The card being drawn left its owner's hand in Hook.AfterCardDrawn's early pass (an AfterCardDrawnEarly auto-played it: Hellraiser's Strike, decision
-    /// #718): a cost set at random between the passes isn't set on a card in the hand (SimEngine.Drawn). Cleared as the AfterCardDrawn pass starts.
+    /// #718): a cost set at random after the early pass isn't set on a card in the hand (SimEngine.Drawn, SimEngine.RollDrawnCost). The draw's own: a draw inside it
+    /// gives it back as it ends (SimEngine.FireCardEvent).
     /// </summary>
     internal bool DrawnCardLeftHand;
     /// <summary>
@@ -2775,6 +2781,7 @@ public sealed class SimState
         // Mid-draw (between AfterCardDrawn listeners), branches that drew different cards stay apart.
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
         if (DrawnCardLeftHand) key.Add(-7_000_001);
+        if (DrawnCardId != 0) key.Add(DrawnCardId);
         // Mid-evoke (before AfterOrbEvoked), branches whose evoke hit different enemies stay apart.
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
         // Mid-attack (before AfterAttack), branches whose hits landed differently stay apart (decision #421: its results).
@@ -2841,6 +2848,7 @@ public sealed class SimState
     {
         if (DrawnCard != null) key.Add(DrawnCard.Key.GetHashCode());
         if (DrawnCardLeftHand) key.Add(-7_000_001);
+        if (DrawnCardId != 0) key.Add(DrawnCardId);
         if (OrbTargets != null) { key.Add(-OrbTargets.Length - 1); foreach (var target in OrbTargets) key.Add(target); }
         AttackResult.Hash(AttackResults, ref key);
         key.Add(Unmodelled == null ? 0 : Unmodelled.GetHashCode());

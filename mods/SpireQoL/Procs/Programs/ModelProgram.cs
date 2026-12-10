@@ -785,11 +785,13 @@ public static class ProgramReader
         && !member.Name.StartsWith("get_", StringComparison.Ordinal) && !member.Name.StartsWith("set_", StringComparison.Ordinal) && !Asks(member.Name) && !ShowsOnly(member.Name);
 
     /// <summary>
-    /// A card's own action (CardModel.SetToFreeThisTurn): an instance method of CardModel that returns nothing or a task and isn't a question, a
-    /// property or a show.
+    /// A card's own action (CardModel.SetToFreeThisTurn), or its cost's (decision #719: CardEnergyCost.SetThisCombat, Confused's): an instance method of
+    /// CardModel or CardEnergyCost that returns nothing or a task and isn't a question, a property or a show.
     /// </summary>
     internal static bool IsCardAction(CodeMember member) =>
-        member is { Kind: CodeMemberKind.Method, HasThis: true, DeclaringType: nameof(MegaCrit.Sts2.Core.Models.CardModel), Namespace: "MegaCrit.Sts2.Core.Models" }
+        member is { Kind: CodeMemberKind.Method, HasThis: true }
+        && (member is { DeclaringType: nameof(MegaCrit.Sts2.Core.Models.CardModel), Namespace: "MegaCrit.Sts2.Core.Models" }
+            || member is { DeclaringType: nameof(MegaCrit.Sts2.Core.Entities.Cards.CardEnergyCost), Namespace: "MegaCrit.Sts2.Core.Entities.Cards" })
         && (member.ValueType == typeof(void).Name || member.ValueType == nameof(Task)) && !member.Name.StartsWith('<')
         && !member.Name.StartsWith("get_", StringComparison.Ordinal) && !member.Name.StartsWith("set_", StringComparison.Ordinal) && !Asks(member.Name) && !ShowsOnly(member.Name);
 

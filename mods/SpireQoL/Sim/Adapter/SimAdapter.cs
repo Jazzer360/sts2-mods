@@ -1126,24 +1126,23 @@ public static partial class SimAdapter
     internal static readonly IReadOnlyDictionary<string, string> DrawReactions = new Dictionary<string, string>
     {
         [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live); its BeforeSideTurnEnd clears Bound as its owner's turn ends, read from its code (nothing as the enemies' turn ends)",
-        [nameof(ConfusedPower)] = "a random cost, 0 to 3, on each card its owner draws (RandomDrawnCosts: a branch per cost where it's read, SimEngine.RandomDrawnCost)",
         [nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither)] = "a random cost, 0 to 3, on the card it enchants as it's drawn into your hand (RandomDrawnCosts: its profile's CostRolledWhenDrawn)",
         ["MockRemoveDrawnCardsFromCombatPower"] = "the game's test mock: never in a real fight",
     };
 
-    /// <summary>Whose drawn cards a draw reaction sets the cost of at random (RandomDrawnCosts).</summary>
-    internal enum DrawnCostRolledOn { OwnersCards, ItsCard }
+    /// <summary>Whose drawn cards a draw reaction sets the cost of at random (RandomDrawnCosts): the card it enchants (one read from its code, Confused's
+    /// on its owner's cards, rolls through its RollDrawnCostStep: decision #719).</summary>
+    internal enum DrawnCostRolledOn { ItsCard }
 
     /// <summary>
     /// The draw reactions that set a drawn card's cost at random (decision #525: CardEnergyCost.SetThisCombat of Rng.CombatEnergyCosts.NextInt(4), each
     /// cost from 0 to 3 as likely: SimEngine.DrawnCostChoices), followed as a branch per cost where the card's cost is read (SimEngine.RandomDrawnCost):
-    /// Confused on the player drawing, on any card of theirs (the engine asks the player's powers); Slither on the card it enchants (the card's profile:
-    /// SimDrawCard.CostRolledWhenDrawn). DrawScanTests (catalog tests) finds every draw reaction whose code rolls a cost and holds it to this list and
-    /// its number of costs.
+    /// Slither on the card it enchants (the card's profile: SimDrawCard.CostRolledWhenDrawn). Confused's, on any card its owner draws, is read from its
+    /// code (decision #719: RollDrawnCostStep). DrawScanTests (catalog tests) finds every draw reaction not read from its code whose code rolls a cost and
+    /// holds it to this list and its number of costs.
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, DrawnCostRolledOn> RandomDrawnCosts = new Dictionary<string, DrawnCostRolledOn>
     {
-        [nameof(ConfusedPower)] = DrawnCostRolledOn.OwnersCards,
         [nameof(MegaCrit.Sts2.Core.Models.Enchantments.Slither)] = DrawnCostRolledOn.ItsCard,
     };
 

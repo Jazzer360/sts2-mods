@@ -290,15 +290,23 @@ public static partial class SimEngine
     /// </summary>
     /// <param name="afterEarly">For a draw: what runs between Hook.AfterCardDrawn's two passes, on each branch the early one left (SimEngine.Drawn: a
     /// drawn card's cost set at random, unless the early pass played it).</param>
+    /// <param name="drawnId">For a draw: the drawn card's id in its owner's hand (SimState.DrawnCardId).</param>
     internal static List<SimState> FireCardEvent(SimState state, CardEvent cardEvent, int player, bool indirect, SimCard? card = null, SimDrawCard? drawn = null, bool causedByEthereal = false, int? amount = null,
-        SimCardPool? pool = null, Func<SimState, IEnumerable<SimState>>? afterEarly = null)
+        SimCardPool? pool = null, Func<SimState, IEnumerable<SimState>>? afterEarly = null, int drawnId = 0)
     {
         var outerCard = state.EventCard;
         var outerPool = state.EventPool;
         var outerDrawn = state.DrawnCard;
+        var outerDrawnId = state.DrawnCardId;
+        var outerLeftHand = state.DrawnCardLeftHand;
         state.EventCard = card;
         state.EventPool = pool;
-        if (cardEvent == CardEvent.Drawn) state.DrawnCard = drawn;
+        if (cardEvent == CardEvent.Drawn)
+        {
+            state.DrawnCard = drawn;
+            state.DrawnCardId = drawnId;
+            state.DrawnCardLeftHand = false;
+        }
         CountEvent(state, cardEvent, player, amount);
         var was = state.IndirectNow;
         var outerEthereal = state.EtherealNow;
@@ -314,11 +322,7 @@ public static partial class SimEngine
                 ? Hook(state, nameof(SimModel.AfterCardDrawnEarly), (model, owner, branch) => model.AfterCardDrawnEarly(branch, owner, player))
                 : new[] { state };
             if (afterEarly != null) early = Then(early, afterEarly);
-            after = Then(early, branch =>
-            {
-                branch.DrawnCardLeftHand = false;
-                return Hook(branch, nameof(SimModel.AfterCardEvent), (model, owner, listening) => model.AfterCardEvent(listening, owner, cardEvent, player));
-            });
+            after = Then(early, branch => Hook(branch, nameof(SimModel.AfterCardEvent), (model, owner, listening) => model.AfterCardEvent(listening, owner, cardEvent, player)));
         }
         else after = Hook(state, nameof(SimModel.AfterCardEvent), (model, owner, branch) => model.AfterCardEvent(branch, owner, cardEvent, player)).ToList();
         foreach (var branch in after)
@@ -328,6 +332,9 @@ public static partial class SimEngine
             branch.EventCard = outerCard;
             branch.EventPool = outerPool;
             branch.DrawnCard = outerDrawn;
+            if (cardEvent != CardEvent.Drawn) continue;
+            branch.DrawnCardId = outerDrawnId;
+            branch.DrawnCardLeftHand = outerLeftHand;
         }
         return after;
     }

@@ -99,10 +99,12 @@ public class DrawScanTests
     {
         var rolling = DrawReactors().Select(name => typeof(AbstractModel).Assembly.GetTypes().First(type => type.Name == name && typeof(AbstractModel).IsAssignableFrom(type)))
             .Where(type => CostsRolled(type) != null).ToDictionary(type => type.Name, type => CostsRolled(type)!.Value);
-        Assert.Equal(SimAdapter.RandomDrawnCosts.Keys.Order(), rolling.Keys.Order());
+        // One read from its code rolls through its own step (decision #719: Confused's RollDrawnCostStep), with the costs its code rolls.
+        var read = rolling.Where(entry => Read(entry.Key) != null).ToList();
+        Assert.All(read, entry => Assert.Contains(Read(entry.Key)!.Spec.Steps(), step => step is RollDrawnCostStep roll && roll.Choices == entry.Value));
+        Assert.Contains(PowerId.Confused.Name, read.Select(entry => entry.Key));
+        Assert.Equal(SimAdapter.RandomDrawnCosts.Keys.Order(), rolling.Keys.Where(name => Read(name) == null).Order());
         Assert.All(rolling, entry => Assert.Equal(SimEngine.DrawnCostChoices, entry.Value));
-        // The engine asks the drawing player's powers for Confused, and the card's profile for the rest.
-        Assert.Equal(new[] { PowerId.Confused.Name }, SimAdapter.RandomDrawnCosts.Where(entry => entry.Value == SimAdapter.DrawnCostRolledOn.OwnersCards).Select(entry => entry.Key));
     }
 
     /// <summary>

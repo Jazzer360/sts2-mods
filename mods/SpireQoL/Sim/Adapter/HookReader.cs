@@ -2692,6 +2692,34 @@ public static class HookReader
         /// <summary>While a hand pick's step is read: its condition's tests of the pick hold (Test).</summary>
         private bool _handPickHolds;
 
+        /// <summary>While a drawn card's cost roll is read (RollDrawnCostStep): its condition's test of the card's canonical cost is the step's own (Test).</summary>
+        private bool _drawnCostTestHolds;
+
+        /// <summary>
+        /// How many costs a method of its own rolls (decision #719: Confused's NextEnergyCost), read from its code as SimAdapter.CostsRolledBy reads Snecko
+        /// Oil's: its one roll of the fight's cost stream with a constant bound (Rng.CombatEnergyCosts.NextInt(n): n, each from 0 to n - 1 as likely); its
+        /// test override is set only by the game's own tests (its setter asserts TestMode.AssertOn). Null where it doesn't read that way.
+        /// </summary>
+        private int? CostsRolledBy(string method)
+        {
+            const BindingFlags own = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            if (_type.GetMethods(own).Where(candidate => candidate.Name == method && candidate.GetParameters().Length == 0).ToList() is not [var found]) return null;
+            List<CodeOp> ops;
+            try { ops = _read(found); }
+            catch (Exception) { return null; }
+            int? rolled = null;
+            for (var i = 0; i < ops.Count; i++)
+            {
+                if (ops[i].Member is not { Name: "get_CombatEnergyCosts" }) continue;
+                var roll = ops.FindIndex(i, instruction => instruction.Member is { Name: "NextInt", ParameterCount: 1 });
+                if (rolled != null || roll < 1 || ops[roll - 1].Integer is not { } bound || !ops[roll - 1].OpCode.Name!.StartsWith("ldc", StringComparison.Ordinal) || bound < 1) return null;
+                rolled = (int)bound;
+            }
+            return rolled;
+        }
+        /// <summary>A cost change's reduceOnly argument (CardEnergyCost.SetThisCombat(cost, reduceOnly)) is false, or not given.</summary>
+        private static bool NotReduceOnly(IReadOnlyList<ProgramValue> values) => values.Count < 2 || Unstored(values[1]) is ConstantValue { Value: 0 };
+
         /// <summary>The hook is the card played's own (BeforeCardPlayed, AfterCardPlayed): its card's facts are the play's.</summary>
         private static bool IsPlayHook(string? hook) => hook is "BeforeCardPlayed" or "AfterCardPlayed" or "AfterCardPlayedLate";
 
@@ -3061,6 +3089,18 @@ public static class HookReader
                 // make's FreeThisTurn (FirstOfRollMadeInHand), no step of its own.
                 case CardActionStep { Action.Name: "SetToFreeThisTurn", Values.Count: 0 } freedMade when FreedThenMadeInHand(freedMade):
                     return Array.Empty<HookStep>();
+                // The cost of the card a draw hook is told of set for the fight to a roll its own method makes (decision #719: Confused's
+                // card.EnergyCost.SetThisCombat(NextEnergyCost()), Rng.CombatEnergyCosts.NextInt(4), its test-only override never set in a fight: SimAdapter.CostsRolledBy,
+                // as Snecko Oil's, decision #533). Its test of the card's canonical cost (below 0: no roll) is the step's own (Test: SimEngine.RollDrawnCost
+                // keeps an X cost or one below 0), as a cost change's own test of the card's cost is.
+                case CardActionStep { Action.Name: "SetThisCombat", Values: [var rolled, ..] } roll when IsDrawHook(_hook) && NotReduceOnly(roll.Values)
+                    && Unstored(roll.Card) is QueryValue { Name: "EnergyCost", Of: { } rolledOn } && IsEventCard(Unstored(rolledOn))
+                    && Unstored(rolled) is QueryValue { Of: NamedValue { Name: "this" }, Arguments.Count: 0 } own && CostsRolledBy(own.Name) is { } choices:
+                {
+                    _drawnCostTestHolds = true;
+                    try { return new[] { new RollDrawnCostStep(choices) { When = Condition(step.Condition) } }; }
+                    finally { _drawnCostTestHolds = false; }
+                }
                 case CardActionStep action:
                     throw new Gap(ReaderCapability.CardChanged, $"gap: changes {action.Card} ({action.Action.FullName})");
                 case FlashCall:
@@ -4743,6 +4783,10 @@ public static class HookReader
         {
             switch (test)
             {
+                // The drawn card's canonical cost tested before its roll (Confused's card.EnergyCost.Canonical < 0: no roll, decision #719): the roll's own.
+                case CompareValue { Op: Comparison.Less or Comparison.GreaterOrEqual, Left: QueryValue { Name: "Canonical", Of: { } canonicalOf }, Right: ConstantValue { Value: 0 } } canonical
+                    when _drawnCostTestHolds && Unstored(canonicalOf) is QueryValue { Name: "EnergyCost", Of: { } costOf } && IsEventCard(Unstored(costOf)):
+                    return new HookConstant(canonical.Op == Comparison.Less ? 0m : 1m);
                 // A monster's next move compared with a move a property of its own holds (Queen's base.NextMove == BurnBrightForMeState: decision #427).
                 case CompareValue { Op: Comparison.Equal or Comparison.NotEqual } sameMove when _kind == ModelKind.Monster && NextMoveProperty(sameMove.Left, sameMove.Right) is { } moveProperty:
                 {

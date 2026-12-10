@@ -3138,6 +3138,12 @@ public sealed class ReadModel : SimModel
             // The card a draw hook is told of playing at once from its drawer's hand (decision #718: Hellraiser's CardCmd.AutoPlay(choiceContext, card, null)).
             case AutoPlayDrawnStep:
                 return args => SimEngine.AutoPlayDrawn(args.State, args.Player);
+            // The drawn card's cost set to a roll (decision #719: Confused's), a branch per cost where it's read.
+            case RollDrawnCostStep roll:
+            {
+                var choices = roll.Choices;
+                return args => SimEngine.RollDrawnCost(args.State, args.Player, choices);
+            }
             // A card in its owner's hand made free this turn (Mummified Hand's pick): it acts when another card in that hand costs something (the
             // card played's fact, read as it was played), on a card the game picks at random (SimEngine.FreeInHand).
             // A copy of the card played made into its owner's hand (Music Box's): it joins the hand (SimEngine.AddToHand, Ethereal: it exhausts as the
