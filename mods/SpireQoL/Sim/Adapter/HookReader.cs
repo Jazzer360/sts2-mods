@@ -1663,6 +1663,10 @@ public static class HookReader
             _hook = hook.Name;
             UnknownWhereItRuns = null;
             ReadToTheGap = null;
+            // The stores and the place of the body read before are another method's, at offsets of their own: a hook's returns read with none (decision #696:
+            // Surrounded's ModifyDamageMultiplicative read its switch on Facing against the store to Facing in the BeforePotionUsed read before it).
+            _stores = new List<StoreStep>();
+            _at = 0;
             if (NotRun.TryGetValue(hook.Name, out var why)) return (null, null, why);
             // A temporary stat power (decision #620: TemporaryPowers, read from its BeforeApplied) lands in a simulation as the power its BeforeApplied gives
             // (decision #400: SimAdapter.PowerTo, the ApplyPowerStep a hook makes), never as itself: its own landing and its amount changing never run
@@ -2843,7 +2847,9 @@ public static class HookReader
                         throw new Gap(ReaderCapability.OtherModelValueSet, $"gap: sets its owner's {creatureStore.Field[ProgramReader.OwnCreaturePrefix.Length..]}");
                     return Array.Empty<HookStep>();
                 // A change to a collection the code makes itself (Infested's wrigglers.Add(creature)): nothing of the fight's, and anything that reads it
-                // (a loop over it) is a gap of its own.
+                // (a loop over it) is a gap of its own. An item set into an array it made empty too (decision #696: ProgramReader.ArraySet): Call of the Void's
+                // rolls, whose array's make is read where its keyword steps make each card (FillsReadAsMade, decision #691) and a gap elsewhere; Personal Hive's
+                // results of its makes and Surrounded's creatures, which only what's shown reads.
                 case DataStep local when local.Data.StartsWith(ProgramReader.LocalPrefix, StringComparison.Ordinal):
                     return Array.Empty<HookStep>();
                 // A monster's own true-or-false or number with a setter (Queen's HasAmalgamDied = true: decision #427): its own state, kept in its enemy's
@@ -2863,6 +2869,10 @@ public static class HookReader
                     return new[] { Data(data) with { When = Condition(step.Condition) } };
                 case LoopStep loop:
                 {
+                    // A loop that only sets items of an array the code made empty (decision #696: Surrounded's array of its owner and its pets, which only
+                    // what's shown reads): nothing of the fight's, as such an item set outside a loop.
+                    if (loop.Body.Count > 0 && loop.Body.All(inner => inner is DataStep { Operation: ProgramReader.ArraySet } set && set.Data.StartsWith(ProgramReader.LocalPrefix, StringComparison.Ordinal)))
+                        return Array.Empty<HookStep>();
                     // A loop over items setting up the powers a creature its death adds starts with (Surprise's Heist on its Fat Gremlin for each Thievery
                     // instance of its owner's, decision #458): what the adapter reads with that creature (SimAdapter.SpawnsOf's starting powers), no step.
                     if (loop.Items != null && SetsUpAddedCreature(loop)) return Array.Empty<HookStep>();

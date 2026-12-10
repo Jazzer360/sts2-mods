@@ -6,7 +6,7 @@ namespace SpireQoL.Procs.Programs;
 /// The pool a made card whose class its code doesn't name is drawn from (decision #682), read from the value the make adds (MadeCards.Make.Pool): a
 /// card factory's roll (CardFactory.GetDistinctForCombat, GetForCombat) of a pool's cards (GetUnlockedCards of a character's CardPool or a
 /// ModelDb.CardPool&lt;T&gt;, or every character's pools through a SelectMany), a pick among those (CardSelectCmd.FromChooseACardScreen), their first,
-/// a list the code fills with them, or a copy of a card your pick from your hand took (CreateClone). A filter on the cards' type (Where(c =&gt; c.Type ==
+/// a list the code fills with them or an array it fills element by element (decision #696), or a copy of a card your pick from your hand took (CreateClone). A filter on the cards' type (Where(c =&gt; c.Type ==
 /// Attack), a pick's filter) or their rarity (Where(c =&gt; c.Rarity == Common), decision #689) is kept; any other filter is left out, so the pool read holds every card the make can give, and maybe more: a question
 /// every card of it answers the same way is settled, never one they don't. No card is named.
 /// </summary>
@@ -74,6 +74,14 @@ public static class MadePools
             var key = ProgramReader.LocalKey(stored);
             var fills = program.All().OfType<DataStep>().Where(fill => fill.Data == key && fill.Operation is "Add" or "AddRange").ToList();
             return Union(fills.Select(fill => fill.Values is [var added] ? PartsOf(added, program, depth + 1) : null).ToList());
+        }
+        // An array the code makes empty and fills element by element (Call of the Void's array[i] = First(GetDistinctForCombat(...)) each round, decision #696):
+        // what its items set give, read as a list's fills are. None read, or one that can't be: not read.
+        if (local is StoredValue { Value: ArrayValue { Items.Count: 0 } } array)
+        {
+            var key = ProgramReader.LocalKey(array);
+            var sets = program.All().OfType<DataStep>().Where(fill => fill.Data == key && fill.Operation == ProgramReader.ArraySet).ToList();
+            return Union(sets.Select(fill => fill.Values is [_, var item] ? PartsOf(item, program, depth + 1) : null).ToList());
         }
         switch (Unstored(value))
         {

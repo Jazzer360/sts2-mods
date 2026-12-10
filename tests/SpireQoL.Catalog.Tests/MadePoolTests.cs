@@ -154,7 +154,6 @@ public class MadePoolTests
         [nameof(MegaCrit.Sts2.Core.Models.Powers.JugglingPower)] = "a copy of the card played: its class is that card's",
         [nameof(MegaCrit.Sts2.Core.Models.Powers.NightmarePower)] = "a copy of the card its play picked (its data's selectedCard().CreateClone()): its class is that card's",
         [nameof(MegaCrit.Sts2.Core.Models.Relics.FuneraryMask)] = "a Soul (CombatState.CreateCard(ModelDb.Card<Soul>(), owner)): its class named through a value, not a type argument",
-        [nameof(MegaCrit.Sts2.Core.Models.Powers.CallOfTheVoidPower)] = "an array the code fills element by element (array[i] = First(GetDistinctForCombat(...))), which this scan's make doesn't follow: the hook reader reads each element's roll, with its pool, where it's given Ethereal (decision #691: CallOfTheVoidsRollIsReadFromItsCode)",
     };
 
     [Theory]
@@ -172,15 +171,83 @@ public class MadePoolTests
         // A character's pool (Big Hat's Ethereal cards, Vexing Puzzlebox's, Choices Paradox's pick among them), one filtered by type (Calamity's Attacks, Creative
         // AI's Powers, Crossbow's Attacks), every character's (Ocarina's), the colorless pool (Orange Dough's, Spectrum Shift's, Toolbox's pick). Hello World's
         // player is the hook's (player == base.Owner.Player tested first), read as any character's: a pool that holds every card it can give; its filter of the
-        // commons is read (decision #689). Mythic Form's (beta) is a random pick of a static list, TarotCards.All (decision #692).
+        // commons is read (decision #689). Mythic Form's (beta) is a random pick of a static list, TarotCards.All (decision #692). Call of the Void's is an array it
+        // fills element by element with rolls of its character's cards but Basic and Ancient (decision #696), read as a list's fills.
         Assert.Equal(new Dictionary<string, string>
         {
-            ["BigHat"] = "YourCharacter", ["CalamityPower"] = "YourCharacter of Attack", ["ChoicesParadox"] = "YourCharacter", ["CreativeAiPower"] = "EveryCharacter of Power",
+            ["BigHat"] = "YourCharacter", ["CalamityPower"] = "YourCharacter of Attack", ["CallOfTheVoidPower"] = "YourCharacter rarity None/Common/Uncommon/Rare/Event/Token/Status/Curse/Quest",
+            ["ChoicesParadox"] = "YourCharacter", ["CreativeAiPower"] = "EveryCharacter of Power",
             ["Crossbow"] = "YourCharacter of Attack", ["HelloWorldPower"] = "YourCharacter rarity Common", ["Ocarina"] = "EveryCharacter", ["OrangeDough"] = "Named ColorlessCardPool",
             ["MythicFormPower"] = "Listed TarotCards.All", ["SpectrumShiftPower"] = "Named ColorlessCardPool", ["Toolbox"] = "Named ColorlessCardPool", ["VexingPuzzlebox"] = "YourCharacter",
         }.Where(entry => branch == "beta" || entry.Key is not ("Ocarina" or "MythicFormPower")).ToDictionary(), read);
         // Each reviewed one is still made and still unread (a reason that no longer applies is dropped).
         Assert.All(PoolNotRead.Keys, name => Assert.Contains(makes, made => made.Type.Name == name && made.Make.Pool == null));
+    }
+
+    /// <summary>
+    /// A relic whose code is read, never run: arrays it makes empty and fills element by element, then makes into its owner's hand (decision #696). Its
+    /// rolls take no random generator (null): what's read is the code, and the mod never names the game's.
+    /// </summary>
+    private sealed class ArrayFillingRelic : MegaCrit.Sts2.Core.Models.RelicModel
+    {
+        public override MegaCrit.Sts2.Core.Entities.Relics.RelicRarity Rarity => MegaCrit.Sts2.Core.Entities.Relics.RelicRarity.Common;
+
+        private IEnumerable<CardModel> Attacks() => Owner.Character.CardPool.GetUnlockedCards(Owner.UnlockState, Owner.RunState.CardMultiplayerConstraint)
+            .Where(card => card.Type == MegaCrit.Sts2.Core.Entities.Cards.CardType.Attack);
+
+        /// <summary>Two rolls of its character's Attacks, one an element, kept across the await in the state machine's field.</summary>
+        public async Task FillsWithRolls()
+        {
+            var cards = new CardModel[2];
+            for (var i = 0; i < cards.Length; i++) cards[i] = MegaCrit.Sts2.Core.Factories.CardFactory.GetDistinctForCombat(Owner, Attacks(), 1, null!).First();
+            await MegaCrit.Sts2.Core.Commands.CardPileCmd.AddGeneratedCardsToCombat(cards, MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand, Owner);
+        }
+
+        /// <summary>
+        /// A roll of the colorless pool, set as a value too (Call of the Void's ApplyKeyword(array[i] = card, Ethereal), its keywords a params array's
+        /// initializer), and one of its character's Attacks, in a local.
+        /// </summary>
+        public Task FillsWithTwoPools()
+        {
+            var cards = new CardModel[2];
+            MegaCrit.Sts2.Core.Commands.CardCmd.ApplyKeyword(cards[0] = MegaCrit.Sts2.Core.Factories.CardFactory.GetDistinctForCombat(Owner, ModelDb.CardPool<MegaCrit.Sts2.Core.Models.CardPools.ColorlessCardPool>().AllCards, 1, null!).First(),
+                MegaCrit.Sts2.Core.Entities.Cards.CardKeyword.Ethereal);
+            cards[1] = MegaCrit.Sts2.Core.Factories.CardFactory.GetDistinctForCombat(Owner, Attacks(), 1, null!).First();
+            return MegaCrit.Sts2.Core.Commands.CardPileCmd.AddGeneratedCardsToCombat(cards, MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand, Owner);
+        }
+
+        /// <summary>A roll and a card of its owner's hand (not a roll: no pool read for it), so the array's pool can't be read.</summary>
+        public Task FillsWithACardOfTheHand()
+        {
+            var cards = new CardModel[2];
+            cards[0] = MegaCrit.Sts2.Core.Factories.CardFactory.GetDistinctForCombat(Owner, Attacks(), 1, null!).First();
+            cards[1] = MegaCrit.Sts2.Core.Entities.Cards.PileTypeExtensions.GetPile(MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand, Owner).Cards[0];
+            return MegaCrit.Sts2.Core.Commands.CardPileCmd.AddGeneratedCardsToCombat(cards, MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand, Owner);
+        }
+
+        /// <summary>An array never filled: nothing read.</summary>
+        public Task MakesAnEmptyArray() => MegaCrit.Sts2.Core.Commands.CardPileCmd.AddGeneratedCardsToCombat(new CardModel[2], MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand, Owner);
+    }
+
+    [Fact]
+    public void AnArrayFilledElementByElementHasThePoolOfItsFills()
+    {
+        // Decision #696: an item set into an array the code made empty is a step on it (ProgramReader.ArraySet: its index and item), and the make of the array
+        // has the pool its items' rolls are read from, as a list's fills are; an item the make can't read (a card of the hand), or none, leaves it unread, so
+        // the relic and power make scan fails a new one until it's read or reviewed.
+        static MadeCards.Make Made(string method) => Assert.Single(MadeCards.Of(ProgramReader.Read(typeof(ArrayFillingRelic), RuntimeCode.Read, method), typeof(ArrayFillingRelic)));
+        var program = ProgramReader.Read(typeof(ArrayFillingRelic), RuntimeCode.Read, nameof(ArrayFillingRelic.FillsWithRolls));
+        var set = Assert.Single(program.All().OfType<DataStep>(), step => step.Operation == ProgramReader.ArraySet);
+        Assert.StartsWith(ProgramReader.LocalPrefix, set.Data, StringComparison.Ordinal);
+        Assert.Equal(2, set.Values.Count);
+        Assert.Equal("YourCharacter of Attack", Made(nameof(ArrayFillingRelic.FillsWithRolls)).Pool?.ToString());
+        Assert.Equal("Named ColorlessCardPool + YourCharacter of Attack", Made(nameof(ArrayFillingRelic.FillsWithTwoPools)).Pool?.ToString());
+        Assert.Null(Made(nameof(ArrayFillingRelic.FillsWithACardOfTheHand)).Pool);
+        Assert.Null(Made(nameof(ArrayFillingRelic.MakesAnEmptyArray)).Pool);
+        // An array initializer's items are its value's, no step (ApplyKeyword's params array of keywords).
+        var twoPools = ProgramReader.Read(typeof(ArrayFillingRelic), RuntimeCode.Read, nameof(ArrayFillingRelic.FillsWithTwoPools));
+        Assert.Equal(2, twoPools.All().OfType<DataStep>().Count(step => step.Operation == ProgramReader.ArraySet));
+        Assert.Contains(twoPools.All().OfType<CommandStep>(), step => step.Command.FullName == "CardCmd.ApplyKeyword" && step.Values.Count == 2 && step.Values[1] is ArrayValue { Items.Count: 1 });
     }
 
     [Fact]

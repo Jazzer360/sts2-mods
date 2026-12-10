@@ -904,6 +904,11 @@ public static class ProgramReader
     /// </summary>
     public const string ItemPrefix = "Item.";
 
+    /// <summary>
+    /// The DataStep operation of an item set into an array the code made empty (array[index] = item: its Values the index and the item, decision #696).
+    /// </summary>
+    public const string ArraySet = "ArraySet";
+
     /// <summary>The DataStep key of a collection the code made in a local: its name, or where it was stored when the code keeps no name ("Local.@12").</summary>
     public static string LocalKey(StoredValue local) => LocalPrefix + (local.Name.Length > 0 ? local.Name : "@" + local.Offset.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
@@ -1205,6 +1210,15 @@ public static class ProgramReader
                     && IsOwnDataType(clearedField.DeclaringType) && IsOwnData(flow.ReceiverValue(i, arguments: 0)))
                 {
                     into.Add(new StoreStep(instruction.Offset, OwnDataPrefix + clearedField.Name, new ConstantValue(0)) { Condition = condition });
+                    continue;
+                }
+                // An item set into an array the code made empty itself (new CardModel[n]), held in a local or the state machine's field (Call of the Void's
+                // array[i] = First(GetDistinctForCombat(...)) each round, decision #696): a step on it, "Local.array" ArraySet, its index and item, which a make's
+                // pool reads as it reads a list's fills (MadePools). An array initializer's items (newarr; dup; index; item; stelem) are its value's, no step.
+                if (instruction.OpCode.Name!.StartsWith("stelem", StringComparison.Ordinal) && flow.ArrayItemSet(i) is { } set
+                    && Unaliased(set.Array) is StoredValue { Value: ArrayValue { Items.Count: 0 } } madeArray)
+                {
+                    into.Add(new DataStep(instruction.Offset, LocalKey(madeArray), ArraySet, new[] { set.Index, set.Item }) { Condition = condition });
                     continue;
                 }
                 if (!instruction.IsCall || instruction.Member is not { } member) continue;
@@ -2584,6 +2598,22 @@ public static class ProgramReader
             var cursor = at;
             for (var argument = 0; argument < arguments && cursor >= 0; argument++) cursor = ReadBack(cursor, depth: 0).Start;
             return cursor >= 0 ? ReadBack(cursor, depth: 0).Value : new UnknownValue("receiver");
+        }
+
+        /// <summary>
+        /// What an item set into an array at <paramref name="at"/> (a stelem: array[index] = item) is set on, at which index, and the item; null where any
+        /// can't be read. An item set as a value too (Call of the Void's ApplyKeyword(array[i] = card, ...): item; dup; stloc temporary; stelem, the
+        /// temporary read after) is what the dup copies.
+        /// </summary>
+        public (ProgramValue Array, ProgramValue Index, ProgramValue Item)? ArrayItemSet(int at)
+        {
+            var itemEnd = at >= 2 && Ops[at - 1].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal) && Ops[at - 2].OpCode == OpCodes.Dup ? at - 1 : at;
+            var item = ReadBack(itemEnd, depth: 0);
+            if (item.Start < 0) return null;
+            var index = ReadBack(item.Start, depth: 0);
+            if (index.Start < 0) return null;
+            var array = ReadBack(index.Start, depth: 0);
+            return array.Start < 0 ? null : (array.Value, index.Value, item.Value);
         }
 
         /// <summary>The values the call at <paramref name="callAt"/> passes, in order (unknown ones as UnknownValue).</summary>
