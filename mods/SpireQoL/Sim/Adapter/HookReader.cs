@@ -1651,7 +1651,14 @@ public static class HookReader
         /// off; a relic's (RelicCmd.Remove: events, the console) is.
         /// </summary>
         private bool OutsideFights(string hook) =>
-            Diagnostics.CoverageLedger.OutOfCombatHooks.Contains(hook) && !(hook == nameof(HookName.AfterRemoved) && _kind == ModelKind.Power);
+            Diagnostics.CoverageLedger.OutOfCombatHooks.Contains(OutOfCombatTemplates.GetValueOrDefault(hook, hook)) && !(hook == nameof(HookName.AfterRemoved) && _kind == ModelKind.Power);
+
+        /// <summary>
+        /// The protected templates a kind's own out-of-combat hook calls, by that hook (decision #714): beta's RelicModel.IsAllowed (whether the relic can be
+        /// offered) returns IsAllowedInternal, which Lasting Candy, Massive Scroll, Potion Belt, Silver Crucible and Winged Boots override. Not in the
+        /// hook lists, which hold the kinds' public hooks (CoverageHookListTests).
+        /// </summary>
+        private static readonly Dictionary<string, string> OutOfCombatTemplates = new(StringComparer.Ordinal) { ["IsAllowedInternal"] = "IsAllowed" };
 
         /// <summary>One hook body of a kind the engine runs no read program for, read to its first gap (ReadEffects).</summary>
         public HookReading Effect(MethodInfo hook)
