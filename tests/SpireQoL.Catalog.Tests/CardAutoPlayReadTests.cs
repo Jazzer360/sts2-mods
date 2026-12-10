@@ -96,6 +96,32 @@ public class CardAutoPlayReadTests
     }
 
     [Fact]
+    public void ACopyThatPlaysItselfFromYourExhaustPileLeavesTheListKnifeTrapReads()
+    {
+        // The board: Knife Trap in hand, Howl from Beyond and a Shiv in your exhaust pile. The list Knife Trap reads holds Howl from Beyond as the one
+        // unlisted profile, as its own profile says it is there (decision #743), and as your turn ends it plays itself out of the pile: the list is the Shiv
+        // alone, as the pile is. Before: the list kept Howl from Beyond, a card ahead of the pile's count.
+        GameModels.EnsureLoaded();
+        var gameFight = new GameFight();
+        var enemy = gameFight.Combat.CreateCreature(MegaCrit.Sts2.Core.Models.ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Axebot>().ToMutable(), MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(enemy);
+        enemy.SetMaxHpInternal(100);
+        enemy.SetCurrentHpInternal(100);
+        gameFight.Add<KnifeTrap>();
+        gameFight.Add<HowlFromBeyond>(PileType.Exhaust);
+        gameFight.Add<Shiv>(PileType.Exhaust);
+        var start = SimAdapter.Build(gameFight.Me, gameFight.Combat, out _);
+        var listed = start.You.PileAutoPlays!.ExhaustCards!;
+        Assert.Equal(2, listed.Count);
+        Assert.Same(SimDrawCard.UnlistedExhausted, listed[0]);
+        Assert.Same(SimDrawCard.UnlistedExhausted, Assert.Single(start.You.Copies!).Card.Exhausted);
+        var branch = Assert.Single(SimEngine.Run(start).Branches);
+        Assert.Equal(1, branch.AutoPlayed);
+        Assert.Equal(1, branch.You.ExhaustPile);
+        Assert.Equal(listed[1].Key, Assert.Single(branch.You.PileAutoPlays!.ExhaustCards!).Key);
+    }
+
+    [Fact]
     public void CatastrophePlaysARandomCardOfYourDrawPileEachRound()
     {
         // The board: Catastrophe in hand (2 cards), a Strike and a Defend to draw. Each round picks again from what's left: both are played, in either
