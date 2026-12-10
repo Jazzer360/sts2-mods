@@ -188,6 +188,13 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         tab == TabKind.Damage && !damageLanded && simulationFlashed == true;
 
     /// <summary>
+    /// A draw stopper's firing with no tab that needs none (No Draw: decision #710): its simulation at the target played at stopped a draw in some outcomes
+    /// but not every one (<paramref name="stoppedAtTarget"/>: the least and most it logged there), so its plain tab rightly didn't show. One every outcome
+    /// stopped had a tab due; one none stopped is a draw the simulation missed.
+    /// </summary>
+    internal static bool StoppedADrawByARoll((int Least, int Most)? stoppedAtTarget) => stoppedAtTarget is { Least: 0, Most: > 0 };
+
+    /// <summary>
     /// Sources whose tabs come from the outcome simulator (missing while its run was pending): asked the first time a play is checked, never as
     /// the class starts. A static initializer runs on the play check's first frame, on the main menu as the game starts, and asking the models
     /// there waits for their read on the game's thread (a dev review: 1.4 s on one frame at launch).
@@ -196,14 +203,25 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         SimModels.Names.Where(name => SimModels.Get(name) is { } model && (model.Tab != null || model.JudgedOnOutcome)).ToHashSet());
 
 
-    /// <summary>Your relics and powers that react to an enemy dying or being hit.</summary>
-    private static readonly HashSet<string> KillReactive = new() { nameof(GremlinHorn), nameof(CompostPower), nameof(MightyWings) };
+    /// <summary>
+    /// A relic or power that reacts to a death or a hit dealt (its class overrides AfterDeath or AfterDamageGiven: Gremlin Horn, Compost, Mighty Wings), which
+    /// a random kill can set off; read from its code (CodeIndex), where it was a list of names (decision #717).
+    /// </summary>
+    internal static bool KillReactive(Type type) => CodeIndex.Does(type, Array.Empty<string>(), KillHooks);
 
-    /// <summary>Your relics and powers that react to HP you lose (enemy Thorns hitting you back, from a random hit too).</summary>
-    private static readonly HashSet<string> HpLossReactive = new()
+    private static readonly string[] KillHooks = { nameof(HookName.AfterDeath), nameof(HookName.AfterDamageGiven) };
+
+    /// <summary>
+    /// A relic or power that reacts to damage its owner takes or HP they lose (its class overrides AfterDamageReceived, AfterCurrentHpChanged or an
+    /// AfterModifyingHpLost hook: Tungsten Rod, Self-Forming Clay, Red Skull, Rupture...), which an enemy's Thorns hitting you back after a random hit can
+    /// set off; read from its code (CodeIndex), where it was a list of names (decision #717).
+    /// </summary>
+    internal static bool HpLossReactive(Type type) => CodeIndex.Does(type, Array.Empty<string>(), HpLossHooks);
+
+    private static readonly string[] HpLossHooks =
     {
-        nameof(TungstenRod), nameof(SelfFormingClay), nameof(EmotionChip), nameof(CentennialPuzzle), nameof(DemonTongue), nameof(RedSkull),
-        nameof(InfernoPower), nameof(RupturePower),
+        nameof(HookName.AfterDamageReceived), nameof(HookName.AfterCurrentHpChanged), nameof(HookName.AfterModifyingHpLostBeforeOsty),
+        nameof(HookName.AfterModifyingHpLostAfterOsty),
     };
 
     /// <summary>

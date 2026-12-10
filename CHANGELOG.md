@@ -24,6 +24,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The cards you draw or get during your turn stay in your hand at its end in the prediction only if they have Retain, as in the game: a draw at the end of your turn (Dark Embrace's, Centennial Puzzle's) with a hand near ten no longer shows `?` for cards that go to your discard pile.
 - No Draw's tag (Battle Trance) comes from its prediction like every other proc tag: it shows the aim marker where only some targets would draw, and the play check holds the play to it.
 - Phantom Blades' Retain on your Shivs, and the Retain an upgrade gives Dredge, Scrawl and the other cards whose upgrade adds it, count as cards that may stay in your hand at the end of your turn in the prediction: a draw there that the room they leave decides shows `?` where it counted them gone.
+- The play check reports a No Draw play whose every outcome stopped a draw but showed no tag (it passed any play where No Draw stopped one), and asks a relic's or power's own code whether a random hit or kill could have set it off, where it went by a list of names.
 
 #### Changed
 - Lizard Tail is read from the game's code: whether it saves you at 0 HP, its heal of half your max HP and its use, as the game asks it after Fairy in a Bottle. Incoming Damage shows the same revive as before.

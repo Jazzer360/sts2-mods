@@ -123,9 +123,9 @@ public sealed partial class ProcAudit
             {
                 PowerModel { Owner.IsEnemy: true } power => RandomlyHit(power.Owner) || randomKill,
                 // HP lost to an enemy's Thorns that a random hit set off.
-                _ when HpLossReactive.Contains(otherModel.GetType().Name) => entries.OfType<DamageReceivedEntry>()
-                    .Any(damage => damage.Result.Receiver == me.Creature && damage.Dealer is { IsEnemy: true } dealer && RandomlyHit(dealer)),
-                _ => KillReactive.Contains(otherModel.GetType().Name) && randomKill,
+                _ => HpLossReactive(otherModel.GetType()) && entries.OfType<DamageReceivedEntry>()
+                        .Any(damage => damage.Result.Receiver == me.Creature && damage.Dealer is { IsEnemy: true } dealer && RandomlyHit(dealer))
+                    || KillReactive(otherModel.GetType()) && randomKill,
             };
             if (causedByRandom)
             {
@@ -151,11 +151,13 @@ public sealed partial class ProcAudit
                 modelLines.Add($"{otherModel.GetType().Name} fired on this play, but your end of turn sets it off anyway (no tab by design)");
                 continue;
             }
-            // No Draw flashes as it stops a draw (NoDrawPower.ShouldDraw): its simulation stopped one there too (SimEngine.DrawPrevented logs
-            // the flash at the target it was played at).
-            if (otherModel is NoDrawPower && window.Prediction?.Logged(nameof(NoDrawPower), window.Target) is { Most: > 0 })
+            // A source that flashes as it stops a draw (No Draw's ShouldDraw: its tab since decision #710) has its tab where every outcome of some aim
+            // stops one; fired with none, the play stopped one only in some outcomes at the target played at (SimEngine.DrawPrevented logs it there):
+            // a roll decided it (decision #95). Every outcome there stopping one with no tab is reported.
+            if (SimModels.Get(otherModel.GetType().Name) is { Tab: not null } drawStopper && drawStopper.Overrides(nameof(SimModel.ShouldDraw))
+                && StoppedADrawByARoll(window.Prediction?.Logged(otherModel.GetType().Name, window.Target)))
             {
-                modelLines.Add("NoDrawPower stopped the play's draws (predicted: none)");
+                modelLines.Add($"{otherModel.GetType().Name} stopped a draw in some outcomes of the play (a roll decided it: its tab needs every outcome)");
                 continue;
             }
             // Cards the play auto-plays at random (The Fool: random cards from your hand) set off what their own
