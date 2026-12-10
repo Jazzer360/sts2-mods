@@ -337,6 +337,33 @@ public class SimAutoPlayCardsTests
     }
 
     [Fact]
+    public void AnUpgradeOfYourExhaustPileGivesEachListedCardItsUpgradedProfile()
+    {
+        // Apotheosis, then Knife Trap: the Shiv in your exhaust pile plays as the Shiv+ it is now (its upgraded profile, read at the board: decision #363),
+        // where it was `?` (decision #744). A card there that can be upgraded whose upgrade isn't read, or random cards upgraded (Dampen's give-back), is
+        // still unknown once played from there; one that can't be upgraded plays as it is.
+        var shiv = ExhaustedShiv("shiv", damage: 4) with { Upgradable = true, UpgradedTo = ExhaustedShiv("shiv+", damage: 6) };
+        List<SimState> UpgradedThenPlayed(SimDrawCard exhausted, bool random = false)
+        {
+            var state = Board();
+            state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard> { exhausted } };
+            state.You.ExhaustPile = 1;
+            var play = Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0));
+            play.Body.Insert(0, new UpgradeCardsAction(UpgradedPiles.Exhaust, Source: "Apotheosis") { Random = random });
+            return SimEngine.Run(state, play).Branches.ToList();
+        }
+        var branch = Assert.Single(UpgradedThenPlayed(shiv));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(44, branch.Enemy(id: 1)!.Hp);
+        Assert.Equal("shiv+", Assert.Single(branch.You.PileAutoPlays!.ExhaustCards!).Key);
+        Assert.NotNull(Assert.Single(UpgradedThenPlayed(shiv with { UpgradedTo = null })).Unmodelled);
+        Assert.NotNull(Assert.Single(UpgradedThenPlayed(shiv, random: true)).Unmodelled);
+        var upgradedAlready = Assert.Single(UpgradedThenPlayed(ExhaustedShiv("shiv+", damage: 6)));
+        Assert.Null(upgradedAlready.Unmodelled);
+        Assert.Equal(44, upgradedAlready.Enemy(id: 1)!.Hp);
+    }
+
+    [Fact]
     public void ACardNoPlayFromYourExhaustPileListsIsPlainThere()
     {
         // Its profile there is the one unlisted profile: still plain, so it's no way of picking of its own (decision #735).

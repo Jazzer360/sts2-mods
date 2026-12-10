@@ -113,8 +113,33 @@ public static partial class SimEngine
             if (copies.Any(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.PlaysItself != null && copy.Card.Upgradable))
                 state.Unmodelled ??= $"{source} upgrades your exhaust pile, and a card there that can be upgraded plays itself as the turn ends";
         }
-        // The exhaust pile's cards a card auto-plays (decision #360): one that can be upgraded isn't known once played from there.
-        if (piles.HasFlag(UpgradedPiles.Exhaust) && simPlayer.PileAutoPlays is { ExhaustCards: not null, ExhaustUpgraded: false } read) state.MutablePlayer(player).PileAutoPlays = read with { ExhaustUpgraded = true };
+        // The exhaust pile's cards a card auto-plays (decision #360): every card there upgraded, each listed one an upgrade could change is its upgraded profile
+        // where that's read (SimDrawCard.UpgradedTo, decision #363), as the copies there are (decision #734). Random ones, or one whose upgrade isn't read: one
+        // that can be upgraded isn't known once played from there (ExhaustUpgraded).
+        if (piles.HasFlag(UpgradedPiles.Exhaust) && simPlayer.PileAutoPlays is { ExhaustCards: { } listed, ExhaustUpgraded: false } read)
+            state.MutablePlayer(player).PileAutoPlays = random ? read with { ExhaustUpgraded = true } : ExhaustListUpgraded(read, listed);
+    }
+
+    /// <summary>
+    /// Every card of the exhaust pile's list upgraded (decision #744): each one an upgrade could change (SimDrawCard.Upgradable) its upgraded profile where
+    /// it's read, the list unknown for the rest (ExhaustUpgraded) where one's isn't.
+    /// </summary>
+    private static SimPileAutoPlays ExhaustListUpgraded(SimPileAutoPlays read, IReadOnlyList<SimDrawCard> listed)
+    {
+        List<SimDrawCard>? upgraded = null;
+        var unread = false;
+        for (var i = 0; i < listed.Count; i++)
+        {
+            if (!listed[i].Upgradable) continue;
+            if (listed[i].UpgradedTo is not { } upgradedTo)
+            {
+                unread = true;
+                continue;
+            }
+            upgraded ??= listed.ToList();
+            upgraded[i] = upgradedTo;
+        }
+        return read with { ExhaustCards = upgraded ?? listed, ExhaustUpgraded = unread };
     }
 
     /// <summary>

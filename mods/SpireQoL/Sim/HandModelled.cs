@@ -30,7 +30,7 @@ public static class HandModelled
             new[] { "SimEngine.UpgradeCardInPlay", "SimEngine.KeywordCardInPlay", "SimEngine.WithKeywords" },
             new[] { "CardCmd.Upgrade", "CardModel.UpgradeInternal", "CardModel.FinalizeUpgradeInternal", "CardCmd.ApplyKeyword", "CardModel.AddKeyword" }),
         new("Cards in a player's piles upgraded (decision #347): no hook runs, so what changes is what a later step reads of them: a hand card acting as the turn ends or auto-played, a card of an upgraded pile drawn or played from it, a card playing itself from the exhaust pile; a roll of the discard pile's upgradable cards, a branch for each way it goes (decision #683)",
-            new[] { "SimEngine.UpgradeCards", "SimEngine.UpgradeInHand", "SimEngine.UpgradesItsPlayOfItself", "SimEngine.UpgradedCopies", "SimEngine.UpgradeRandomDiscarded", "SimEngine.UpgradedDiscards", "SimEngine.WaysToTake" },
+            new[] { "SimEngine.UpgradeCards", "SimEngine.UpgradeInHand", "SimEngine.UpgradesItsPlayOfItself", "SimEngine.UpgradedCopies", "SimEngine.ExhaustListUpgraded", "SimEngine.UpgradeRandomDiscarded", "SimEngine.UpgradedDiscards", "SimEngine.WaysToTake" },
             new[] { "CardCmd.Upgrade", "CardModel.UpgradeInternal", "CardModel.FinalizeUpgradeInternal" }),
         new("A card in a hand you pick made Ethereal (decision #348): one there not Ethereal on its own, which then exhausts as the turn ends",
             new[] { "SimEngine.EtherealInHand" },

@@ -15,7 +15,7 @@ A card changed during its play: an upgrade of the card in play makes its later p
   simulator: SimEngine.UpgradeCardInPlay, SimEngine.KeywordCardInPlay, SimEngine.WithKeywords
 Cards in a player's piles upgraded (decision #347): no hook runs, so what changes is what a later step reads of them: a hand card acting as the turn ends or auto-played, a card of an upgraded pile drawn or played from it, a card playing itself from the exhaust pile; a roll of the discard pile's upgradable cards, a branch for each way it goes (decision #683)
   game: CardCmd.Upgrade, CardModel.UpgradeInternal, CardModel.FinalizeUpgradeInternal
-  simulator: SimEngine.UpgradeCards, SimEngine.UpgradeInHand, SimEngine.UpgradesItsPlayOfItself, SimEngine.UpgradedCopies, SimEngine.UpgradeRandomDiscarded, SimEngine.UpgradedDiscards, SimEngine.WaysToTake
+  simulator: SimEngine.UpgradeCards, SimEngine.UpgradeInHand, SimEngine.UpgradesItsPlayOfItself, SimEngine.UpgradedCopies, SimEngine.ExhaustListUpgraded, SimEngine.UpgradeRandomDiscarded, SimEngine.UpgradedDiscards, SimEngine.WaysToTake
 A card in a hand you pick made Ethereal (decision #348): one there not Ethereal on its own, which then exhausts as the turn ends
   game: CardCmd.ApplyKeyword, CardModel.AddKeyword, CombatManager.DoTurnEnd
   simulator: SimEngine.EtherealInHand
