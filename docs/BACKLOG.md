@@ -69,6 +69,7 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **Risk:** medium.
 
 ### 10. Play check: a play's simulation at its target, and the fight's end
+- **Done (round 197):** a winning play's damage shortfalls (decision #742: its unlogged hits read as they're told to `Hook.AfterDamageGiven`; 34 skips in the dev streams).
 - **Items:** "'fired after a random hit or kill; no simulation to tell', ..." (the play's simulation at the target it was played at built when missing); "The fight's end, what's left" (a winning play's damage read from HP before and after, the power tabs' checks and Razor Tooth's on a play that ended the fight, a player's death stopping the simulation, the fight's end asked inside an action).
 - **On screen:** nothing shown, except a player's death stopping the simulation (what follows your death isn't predicted).
 - **Risk:** medium.

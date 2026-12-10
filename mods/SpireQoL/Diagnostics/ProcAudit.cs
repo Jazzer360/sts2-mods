@@ -70,6 +70,14 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         if (AccessTools.Method(typeof(CardSelectCmd), "LogChoice", new[] { typeof(Player), typeof(IEnumerable<CardModel>) }) is { } logChoice)
             harmony.Patch(logChoice, postfix: new HarmonyMethod(typeof(ProcAudit), nameof(ChoicePostfix)));
         else ModEntry.Log.Warn("[audit] CardSelectCmd.LogChoice not found: picks inside a play aren't read");
+        // Observe-only: the hits the game doesn't log as the fight ends (decision #742), told to Hook.AfterDamageGiven whatever the fight's state.
+        // Doesn't change the game. Missing (a game update renamed it): a winning play's damage shortfalls stay skipped, as before.
+        if (AccessTools.Method(typeof(MegaCrit.Sts2.Core.Hooks.Hook), nameof(MegaCrit.Sts2.Core.Hooks.Hook.AfterDamageGiven)) is { } damageGiven)
+        {
+            harmony.Patch(damageGiven, prefix: new HarmonyMethod(typeof(ProcAudit), nameof(DamageGivenPrefix)));
+            _unloggedHitsRead = true;
+        }
+        else ModEntry.Log.Warn("[audit] Hook.AfterDamageGiven not found: a winning play's unlogged hits aren't read");
     }
 
     public void Attach(OverlayHost host)
@@ -121,6 +129,8 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         /// it are missing: shortfalls against the prediction aren't checked.
         /// </summary>
         public bool FightEnded;
+        /// <summary>The play's hits the game didn't log as the fight was ending (decision #742): the damage checks count them with the history's.</summary>
+        public IReadOnlyList<UnloggedHit> Unlogged = Array.Empty<UnloggedHit>();
         /// <summary>See PlayRecord.RanDuringPause.</summary>
         public string? RanDuringPause;
         public Dictionary<(Creature, string), int>? PowersBefore, PowersAfter;

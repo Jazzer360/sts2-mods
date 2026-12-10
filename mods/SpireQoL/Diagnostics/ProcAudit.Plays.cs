@@ -50,6 +50,8 @@ public sealed partial class ProcAudit
         public string? RanDuringPause;
         /// <summary>Another action that ran during your choice, and the board around it (decision #741).</summary>
         public readonly ChoiceGap Gap = new();
+        /// <summary>The play's hits the game didn't log as the fight was ending (decision #742: DamageGivenPrefix).</summary>
+        public readonly List<UnloggedHit> Unlogged = new();
         /// <summary>Every power on every creature when the play started and when it finished.</summary>
         public Dictionary<(Creature, string), int>? PowersBefore, PowersAfter;
         /// <summary>Energy, stars, gold, HP, cards and relics when the play started and finished.</summary>
@@ -738,7 +740,7 @@ public sealed partial class ProcAudit
             Chosen = chosen, ChosenFrom = chosenFrom,
             Card = card, CardName = SafeTitle(card), Predicted = predicted, Prediction = prediction,
             Start = start, From = indices.Min(), To = indices.Max() + 1, Indices = indices,
-            Flashes = rec.Flashes, Shuffles = rec.Shuffles,
+            Flashes = rec.Flashes, Shuffles = rec.Shuffles, Unlogged = rec.Unlogged,
             Lag = captured ? rec.Lag : _ctx.Decor.LastSeenFrame.TryGetValue(card, out var seen) ? _ctx.Decor.Frame - seen : -1,
             Before = rec.Before, Target = target, UpgradeBefore = captured ? rec.UpgradeBefore : -1,
             After = rec.After, AfterIds = rec.AfterIds, AfterSkipped = rec.AfterSkipped, FightEnded = rec.FightEnded, RanDuringPause = rec.RanDuringPause,

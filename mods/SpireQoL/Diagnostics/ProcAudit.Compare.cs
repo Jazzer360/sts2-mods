@@ -389,8 +389,13 @@ public sealed partial class ProcAudit
         if (Procs.Programs.CardEffects.TriggersPoison(window.Card.GetType()))
             procDamage = procDamage.Where(damage => !(damage.Dealer == null && damage.Result.Receiver.IsEnemy)).ToList();
         int Dealt(DamageReceivedEntry damage) => damage.Result.TotalDamage + damage.Result.OverkillDamage;
-        var toEnemies = procDamage.Where(damage => damage.Result.Receiver.IsEnemy).Sum(Dealt);
-        var toMe = procDamage.Where(damage => damage.Result.Receiver == me.Creature).Sum(Dealt);
+        // A winning play's hits the game didn't log, from the killing hit on (decision #742): read as each was told to Hook.AfterDamageGiven, the same way.
+        var unloggedProcs = window.Unlogged.Where(hit => hit.CardSource == null
+            && !(Procs.Programs.CardEffects.TriggersPoison(window.Card.GetType()) && hit.Dealer == null && hit.Receiver.IsEnemy)).ToList();
+        var toEnemies = procDamage.Where(damage => damage.Result.Receiver.IsEnemy).Sum(Dealt) + unloggedProcs.Where(hit => hit.Receiver.IsEnemy).Sum(hit => hit.Dealt);
+        var toMe = procDamage.Where(damage => damage.Result.Receiver == me.Creature).Sum(Dealt) + unloggedProcs.Where(hit => hit.Receiver == me.Creature).Sum(hit => hit.Dealt);
+        // With them read, a winning play's damage is whole: a shortfall is held to the prediction like any play's.
+        var damageUnlogged = window.FightEnded && !_unloggedHitsRead;
         var enemyTabs = window.Predicted.Where(tab => tab.Kind == TabAmount.Damage && !tab.Crossed).ToList();
         var meTabs = window.Predicted.Where(tab => tab.Kind == TabAmount.Damage && tab.Crossed).ToList();
         var (eMin, eMax) = (enemyTabs.Sum(tab => tab.AuditMin), enemyTabs.Sum(tab => tab.AuditMax));
@@ -408,10 +413,10 @@ public sealed partial class ProcAudit
         var capped = flashed.Any(Caps);
         if (orbsUnread && (toEnemies < eMin || toEnemies > eMax)) modelLines.Skip("damage to enemies", SkipReason.OrbsNoOutcome, $"predicted {Range(eMin, eMax)}, actual {toEnemies}");
         else if (toEnemies < eMin && capped) modelLines.Add($"damage to enemies: predicted {Range(eMin, eMax)}, actual {toEnemies}, capped by {string.Join(", ", flashed.Where(Caps).Select(otherModel => otherModel.GetType().Name).Distinct())}");
-        else if (toEnemies < eMin && window.FightEnded) Shortfall("damage to enemies", Range(eMin, eMax), toEnemies);
+        else if (toEnemies < eMin && damageUnlogged) Shortfall("damage to enemies", Range(eMin, eMax), toEnemies);
         else if (toEnemies > eMax && UnpredictedAutoPlay(window, entries, me)) modelLines.Skip("damage to enemies", AutoPlayReason(window, entries, SkipReason.RandomAutoPlays), $"predicted {Range(eMin, eMax)}, actual {toEnemies}");
         else if (toEnemies < eMin || toEnemies > eMax) issues.Add($"damage to enemies: predicted {Range(eMin, eMax)}, actual {toEnemies}");
-        if (toMe < mMin && window.FightEnded) Shortfall("damage to you", Range(mMin, mMax), toMe);
+        if (toMe < mMin && damageUnlogged) Shortfall("damage to you", Range(mMin, mMax), toMe);
         else if (toMe < mMin || toMe > mMax) issues.Add($"damage to you: predicted {Range(mMin, mMax)}, actual {toMe}");
 
         // ---- budget: everything else the play caused
