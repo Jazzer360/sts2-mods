@@ -98,6 +98,7 @@ public class HookGapTests
 
         // ---- powers and relics: totals
         text.Append("## Powers and relics\n\n");
+        var betaPowersNeither = new List<string>();
         foreach (var (branch, code) in new[] { ("beta", beta), ("main", main) })
         {
             var types = code.Assembly.GetTypes();
@@ -107,9 +108,25 @@ public class HookGapTests
                 var withHooks = classes.Where(type => HookReader.Hooks(type).Any()).ToList();
                 var handWritten = classes.Count(type => SimModels.IsHandWritten(type.Name));
                 var fromCode = classes.Count(type => read.Contains(type.Name));
-                text.Append($"{branch} {kind}: {classes.Count} classes, {withHooks.Count} with hooks; read from code {fromCode}, hand-written {handWritten}, neither {withHooks.Count(type => !read.Contains(type.Name) && !SimModels.IsHandWritten(type.Name))} (each by its first gap: Snapshots/hook-readings.txt)\n");
+                // Neither read nor hand-written (round 182): read whole with every hook never run, each with why (nothing for a model to run: the next turn's
+                // hand draw, a max energy, after the fight), or stopped at a gap, which its ledger review says how the mod handles (an engine rule, an
+                // ignore with why, a turn's start or end gap).
+                var neither = withHooks.Where(type => !read.Contains(type.Name) && !SimModels.IsHandWritten(type.Name)).ToList();
+                var nothingToRun = neither.Where(type => HookReader.Read(type, code.Read) is { Whole: true } reading && reading.Spec.Hooks.Count == 0).ToList();
+                text.Append($"{branch} {kind}: {classes.Count} classes, {withHooks.Count} with hooks; read from code {fromCode}, hand-written {handWritten}, neither {neither.Count}: "
+                    + $"read whole with nothing to run {nothingToRun.Count}, stopped at a gap {neither.Count - nothingToRun.Count} (each by its first gap: Snapshots/hook-readings.txt)\n");
+                if (branch != "beta" || kind != "powers") continue;
+                foreach (var type in neither.OrderBy(type => type.Name, StringComparer.Ordinal))
+                {
+                    var reading = HookReader.Read(type, code.Read);
+                    var first = reading.Hooks.FirstOrDefault(hook => !hook.Read) is { } gap ? $"{gap.Hook}: {Shortened(gap.Gap ?? "")}" : "every hook never run, each with why";
+                    var review = CoverageLedger.ReviewedEntries.TryGetValue(type.Name, out var note) ? note.Split(':')[0] : "no review";
+                    betaPowersNeither.Add($"{type.Name} ({(nothingToRun.Contains(type) ? "nothing to run" : "a gap")}; ledger: {review}): {first}");
+                }
             }
         }
+        text.Append("\nbeta powers neither read nor hand-written, each with its first gap and how its ledger review says the mod handles it:\n");
+        foreach (var line in betaPowersNeither) text.Append("  ").Append(line).Append('\n');
 
         // ---- the other kinds
         var byClass = HandWrittenGaps(beta).Select(entry => (Class: entry.Class, entry.Gaps)).ToList();
