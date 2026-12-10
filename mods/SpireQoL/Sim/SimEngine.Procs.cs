@@ -269,6 +269,8 @@ public static partial class SimEngine
         // Your draws come from your draw pile (decision #90): which card matters.
         if (cardEvent == CardEvent.Drawn && DrawsStopped(state, player)) return DrawPrevented(state, player);
         if (cardEvent == CardEvent.Drawn && DrawsFromPile(state, player)) return DrawCards(state, player, count, indirect, onEach);
+        // A teammate's from their piles' counts (decision #730): their hand's room and their piles bound them, and each joins their hand.
+        if (cardEvent == CardEvent.Drawn && CountsPiles(state, player)) return DrawCountedCards(state, player, count, indirect, onEach);
         IEnumerable<SimState> states = new[] { state };
         for (var i = 0; i < count; i++) states = Then(states, branch => { onEach?.Invoke(branch); return FireCardEvent(branch, cardEvent, player, indirect, card, causedByEthereal: causedByEthereal, amount: amount, pool: pool); });
         return states;

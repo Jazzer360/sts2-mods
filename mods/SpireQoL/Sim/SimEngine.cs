@@ -2456,10 +2456,11 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Why a teammate's end-of-turn pick from their hand (Stampede, Simpleton) is unknown in what's shown (decision #729): their hand's cards are left out
-    /// (decision #25), so which card it plays, if any, isn't known; Count teammates' hands follows it.
+    /// Why a teammate's end-of-turn pick from their hand (Stampede, Simpleton) is unknown: their hand's cards are left out of what's shown (decision #729:
+    /// decision #25, Count teammates' hands follows it), or a card they drew joined it, which isn't read (decision #730: SimEngine.DrawCounted), so which
+    /// card it plays, if any, isn't known.
     /// </summary>
-    internal const string TeammatesPickUnknown = "a teammate's end-of-turn auto-play from their hand, whose cards aren't counted (Count teammates' hands is off)";
+    internal const string TeammatesPickUnknown = "a teammate's end-of-turn auto-play from their hand, whose cards aren't followed (left out of what's shown, or a card they drew)";
 
     /// <summary>
     /// One auto-play from a player's hand: a branch per card <paramref name="pick"/> allows, by its share (CombatCardSelection.NextItem: each equally
@@ -2474,8 +2475,8 @@ public static partial class SimEngine
         var hand = state.Player(player)!.AutoHand;
         if (hand == null)
         {
-            // A teammate's hand is left out of what's shown (decision #25: SimState.WithoutTeammateHands): with none in it, nothing to pick; else which card
-            // their pick takes, if any, isn't known without their cards (decision #729).
+            // A teammate's hand is left out of what's shown (decision #25: SimState.WithoutTeammateHands), or holds a card they drew that isn't read (decision
+            // #730): with none in it, nothing to pick; else which card their pick takes, if any, isn't known without their cards (decision #729).
             if (!yours && state.Player(player)!.HandCount <= 0) return new[] { state };
             // A pick is due from a hand the board never read for one (a card made during the turn gave the power): unknown, never no play.
             state.Unmodelled ??= yours ? "an end-of-turn auto-play from a hand not read for it" : TeammatesPickUnknown;

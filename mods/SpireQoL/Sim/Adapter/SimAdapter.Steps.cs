@@ -2065,7 +2065,7 @@ public static partial class SimAdapter
     /// <summary>
     /// A draw (CardPileCmd.Draw, CardCmd.DiscardAndDraw's draws): for you, its count its own argument (what a take of the play took, or your
     /// hand's room, read as it runs), times its loops' rounds; for the teammate it's aimed at or each player its loop goes over, their draws
-    /// (their piles on the board: a teammate's aren't simulated), yours as for you.
+    /// (from their piles' counts as the simulation stands: decision #730), yours as for you.
     /// </summary>
     private static List<SimAction> DrawsFrom(CardEffects.Found found, StepPlay play)
     {
@@ -2084,23 +2084,11 @@ public static partial class SimAdapter
             if (mates[teammateIndex].Creature is not { IsAlive: true } mate) continue;
             var who = Who.Teammate(teammateIndex);
             if (players != null ? !players.Contains(who) : yours != null || mate != play.Ally) continue;
-            actions.AddRange(TeammateDraws(mates[teammateIndex], who, cards));
+            // Their draws (decision #730): the simulator bounds them by their hand's room and their piles' counts as it runs (SimEngine.DrawCounted), so a
+            // replay's second play finds what the first drew, and their draw pile running out shuffles their discard pile in between draws.
+            if (cards > 0) actions.Add(new CardEventAction(CardEvent.Drawn, cards) { Player = who, Indirect = true });
         }
         return actions;
-    }
-
-    /// <summary>
-    /// A teammate's draws (their piles on the board: a teammate's aren't simulated): as many as their hand has room for and their piles hold; a
-    /// shuffle when the draw pile runs out.
-    /// </summary>
-    private static IEnumerable<SimAction> TeammateDraws(Player mate, int who, int cards)
-    {
-        var hand = PileType.Hand.GetPile(mate).Cards.Count;
-        var drawPile = PileType.Draw.GetPile(mate).Cards.Count;
-        var discard = PileType.Discard.GetPile(mate).Cards.Count;
-        var drawn = Math.Min(cards, Math.Min(Math.Max(0, CardPile.MaxCardsInHand - hand), drawPile + discard));
-        if (drawn > drawPile) yield return new CardEventAction(CardEvent.Shuffled, Count: 1) { Player = who, Indirect = true };
-        if (drawn > 0) yield return new CardEventAction(CardEvent.Drawn, drawn) { Player = who, Indirect = true };
     }
 
     /// <summary>

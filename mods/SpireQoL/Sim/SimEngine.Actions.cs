@@ -162,8 +162,12 @@ public static partial class SimEngine
     private static void PlayedOntoDrawPile(SimState state, CardPlayAction cardPlayAction)
     {
         var owner = cardPlayAction.Play.Owner;
-        if (!DrawsFromPile(state, owner)) return;
-        OnTop(state, owner, cardPlayAction.PileProfile ?? new SimDrawCard(UnreadOnTop) { Unread = UnreadOnTop });
+        if (!DrawsFromPile(state, owner))
+        {
+            IntoCountedDrawPile(state, owner, count: 1); // a teammate's piles by count (decision #730)
+            return;
+        }
+        OnTop(state, owner,cardPlayAction.PileProfile ?? new SimDrawCard(UnreadOnTop) { Unread = UnreadOnTop });
     }
 
     private const string UnreadOnTop = "a card played from your hand went on top of your draw pile, and what it is there isn't read";
@@ -176,8 +180,12 @@ public static partial class SimEngine
     private static void PlayedIntoDiscardPile(SimState state, CardPlayAction cardPlayAction)
     {
         var owner = cardPlayAction.Play.Owner;
-        if (!DrawsFromPile(state, owner)) return;
-        Discarded(state, owner, cardPlayAction.PileProfile ?? new SimDrawCard(UnreadDiscarded) { Unread = UnreadDiscarded });
+        if (!DrawsFromPile(state, owner))
+        {
+            IntoCountedDiscardPile(state, owner, count: 1); // a teammate's piles by count (decision #730)
+            return;
+        }
+        Discarded(state, owner,cardPlayAction.PileProfile ?? new SimDrawCard(UnreadDiscarded) { Unread = UnreadDiscarded });
     }
 
     private const string UnreadDiscarded = "a card played from your hand went to your discard pile, and what it is there isn't read";
@@ -2068,8 +2076,10 @@ public static partial class SimEngine
         for (var i = 0; i < cardEventAction.Count; i++)
         {
             // A draw from your draw pile (decision #90): a branch per card that matters, with its reactions.
-            // A branch whose pile stopped being followed (decision #684: SimEngine.UnbuiltFromPile) counts its draw, as one with no pile read does.
-            if (cardEventAction.Event == CardEvent.Drawn && branches.States.Any(branch => DrawsFromPile(branch, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You)))
+            // A branch whose pile stopped being followed (decision #684: SimEngine.UnbuiltFromPile) counts its draw, as one with no pile read does. A
+            // teammate's draw from their piles' counts (decision #730: Huddle Up's) joins their hand, bounded by its room and their piles.
+            if (cardEventAction.Event == CardEvent.Drawn && branches.States.Any(branch => (cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You) is var drawer
+                    && (DrawsFromPile(branch, drawer) || CountsPiles(branch, drawer))))
             {
                 branches.Each(branch => OneCardEvent(branch, cardEventAction, cardEventAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You));
                 continue;
@@ -2104,6 +2114,7 @@ public static partial class SimEngine
     {
         var cardEvent = cardEventAction.Event;
         if (cardEvent == CardEvent.Drawn && DrawsFromPile(state, player)) return DrawCards(state, player, count: 1, cardEventAction.Indirect);
+        if (cardEvent == CardEvent.Drawn && CountsPiles(state, player)) return DrawCounted(state, player, cardEventAction.Indirect);
         // Whose hand it joins: the event's player's, or a made card's owner's when someone else made it (IntoHandOf).
         var handOf = cardEvent == CardEvent.Drawn ? player : cardEventAction.IntoHandOf ?? player;
         if (cardEventAction.JoinsHand && state.Player(handOf) is { } simPlayer)
@@ -2129,6 +2140,7 @@ public static partial class SimEngine
             if (made && simPlayer.Draw != null)
                 state.MutablePlayer(handOf).Draw = simPlayer.Draw.WithDiscarded(
                     cardEventAction.MadeCard is { } madeName && simPlayer.MadeCards?.TryGetValue(madeName, out var madeProfile) == true ? madeProfile : UnreadMadeIntoDiscard);
+            else if (made) IntoCountedDiscardPile(state, handOf, count: 1); // a teammate's piles by count (decision #730)
             if (made) GivenToHand(state, handOf, joined: 0, turnedAway: 1, ifTaken: cardEventAction.YouMaySkip);
         }
         // A made card outside the hand (or into a full one: the discard pile) still counts for a take of every pile.

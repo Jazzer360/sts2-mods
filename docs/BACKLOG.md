@@ -29,7 +29,9 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** an enemy certain to die in the coming enemy turn no longer has later turns in the Intent Forecast.
 - **Risk:** medium to high (the projection's guards). **Ask first:** owner question 13 is about deaths in the projection's later turns; this is the first enemy turn's certain deaths only, but it's close enough that the owner should say it's in scope.
 
-### 5. Multiplayer: what a teammate's cards and piles do
+### 5. Multiplayer: what a teammate's cards and piles do — part done (round 191, decisions #729, #730)
+- **Done:** a teammate's Stampede and Simpleton `?` in what's shown while their hand holds cards (decision #729); "Replay: a teammate's draws (Huddle Up)" (their piles by count, decision #730); The Fool's Covering Fire and Compost struck as stale (read from their code); Ignition's Plasma found modelled (the item kept open as the skip for a card added later).
+- **Left:** the Death Skull on Teammate Incoming Damage (a new mark: the owner's call); a teammate's draw pile by card (what they draw: their cards aren't read, `?` where a pick reads them).
 - **Items:** "'aimed at a teammate; the simulator applies it to you' (Ignition's Plasma)" (the card's effects on the teammate it's aimed at); "Replay: a teammate's draws (Huddle Up)"; "The Fool, still open: Covering Fire and Compost (teammates)"; "Decision #93: what a teammate doesn't get yet" (their end-of-turn auto-plays and draw pile, the Death Skull on Teammate Incoming Damage); the Decision #92 sub-item that Incoming Damage, the Death Skull and lethal tabs should carry `?` while a teammate has Stampede (check first whether `WithoutTeammateHands` already does).
 - **On screen:** co-op predictions for cards aimed at or acting through teammates; `?` where a teammate's Stampede decides.
 - **Risk:** medium to high; may need two rounds. Single-player golden untouched.

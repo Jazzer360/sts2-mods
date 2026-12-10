@@ -39,7 +39,7 @@ public static partial class SimEngine
             // One that isn't Ethereal goes to the discard pile (CardPileCmd.Add, no discard hooks), as a card not read there (decision #707).
             if (!card.Ethereal && card.EtherealByPasses == null)
             {
-                if (DrawsFromPile(state, player)) states = Then(states, branch => new[] { UnreadIntoDiscardPile(branch, player, count: 1) });
+                if (DrawsFromPile(state, player) || CountsPiles(state, player)) states = Then(states, branch => new[] { UnreadIntoDiscardPile(branch, player, count: 1) });
                 continue;
             }
             var exhausted = (card.Source ?? new SimCard(card.Card, SimCardType.None)) with { Ethereal = true };
@@ -109,7 +109,8 @@ public static partial class SimEngine
     /// </summary>
     private static SimState UnreadIntoDiscardPile(SimState state, int player, int count)
     {
-        if (count <= 0 || state.Player(player)?.Draw is not { } pile) return state;
+        // A teammate's discard pile followed by count (decision #730): what a later draw of theirs shuffles in.
+        if (count <= 0 || state.Player(player)?.Draw is not { } pile) return IntoCountedDiscardPile(state, player, count);
         state.MutablePlayer(player).Draw = pile.WithDiscarded(UnreadFromHand, count);
         return state;
     }

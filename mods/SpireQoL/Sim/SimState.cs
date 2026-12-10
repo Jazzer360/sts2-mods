@@ -1067,6 +1067,13 @@ public sealed class SimPlayer
     public IReadOnlyDictionary<string, SimDrawCard>? MadeCards;
     /// <summary>The cards in their exhaust pile (Pact's End's test): read from the game, one more for each card exhausted (CardEvent.Exhausted).</summary>
     public int ExhaustPile;
+    /// <summary>
+    /// How many cards their draw pile holds, where their piles aren't followed card by card (Draw null: a teammate's, decision #730): on screen, read from
+    /// the game. Their draws take from it, their discard pile shuffled in as it runs out (SimEngine.DrawCounted). Null: not read (their draws counted alone).
+    /// </summary>
+    public int? DrawPileCount;
+    /// <summary>How many cards their discard pile holds, beside <see cref="DrawPileCount"/> (decision #730): what a draw from an empty draw pile shuffles in.</summary>
+    public int? DiscardPileCount;
     /// <summary>Cards drawn in this simulation (each drawn card's id in AutoHand).</summary>
     public int Drawn;
     /// <summary>Cards taken from your draw pile into your hand in this simulation (each one's id in AutoHand: TakenId).</summary>
@@ -1328,6 +1335,7 @@ public sealed class SimPlayer
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
         key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(RevivedBy?.GetHashCode() ?? 0); key.Add(HeldBackBy?.GetHashCode() ?? 0); key.Add(HeldBackByOwner); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
         key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(MayRetain); key.Add(RetainIfUpgraded); key.Add(MaybeFlushed); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
+        key.Add(DrawPileCount ?? -1); key.Add(DiscardPileCount ?? -1);
         key.Add(OrbCapacity); key.Add(InvincibleTop == null ? 0 : 1); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
         Draw?.Hash(ref key);

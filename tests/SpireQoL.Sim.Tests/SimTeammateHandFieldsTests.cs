@@ -68,6 +68,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.Turn), // the cards they played this turn: you watch them play
         nameof(SimPlayer.Fight), // the fight's log (decision #191): what happened, on screen
         nameof(SimPlayer.ExhaustPile), // their exhaust pile's count: you can look at it
+        nameof(SimPlayer.DrawPileCount), nameof(SimPlayer.DiscardPileCount), // their draw and discard piles' counts: you can look at both (decision #730)
         nameof(SimPlayer.PilesUpgraded), // their draw or discard pile upgraded by a card played in the simulation: a play everyone sees
         "_orbsShared",
         "_frozenKey", // its key kept while shared in a run (decision #498): no card of theirs
@@ -124,7 +125,7 @@ public class SimTeammateHandFieldsTests
     private static void Fill(FieldInfo field, SimPlayer player)
     {
         var type = field.FieldType;
-        if (type == typeof(int)) field.SetValue(player, 7);
+        if (type == typeof(int) || type == typeof(int?)) field.SetValue(player, 7);
         else if (type == typeof(string)) field.SetValue(player, "X");
         else if (type == typeof(bool)) field.SetValue(player, true);
         else if (type == typeof(List<(string, int)>)) field.SetValue(player, new List<(string, int)> { ("X", 3) });

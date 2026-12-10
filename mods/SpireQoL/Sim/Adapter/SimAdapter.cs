@@ -288,6 +288,16 @@ public static partial class SimAdapter
             foreach (var power in creature.Powers) SimReaders.AddVars(state, mateId, power);
             foreach (var relic in other.Relics) SimReaders.AddVars(state, mateId, relic);
             FillAutoPlays(player, other, combat, ids, mateId);
+            // Their draw and discard piles by count (decision #730: you can view both), for their draws in the simulation: their draw pile isn't followed by card.
+            // Unreadable, neither: their draws counted alone, as before (never an empty pile that stops them).
+            try
+            {
+                (player.DrawPileCount, player.DiscardPileCount) = (PileType.Draw.GetPile(other).Cards.Count, PileType.Discard.GetPile(other).Cards.Count);
+            }
+            catch
+            {
+                (player.DrawPileCount, player.DiscardPileCount) = (null, null);
+            }
             FillSurvival(player, other); // their potions show in the game's expanded player view, their relics on screen
             state.Teammates.Add(player);
             teamCreatures.Add(creature);

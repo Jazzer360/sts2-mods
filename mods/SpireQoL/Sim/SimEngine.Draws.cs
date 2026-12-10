@@ -70,6 +70,67 @@ public static partial class SimEngine
     internal static bool DrawsFromPile(SimState state, int player) => state.Player(player)?.Draw != null;
 
     /// <summary>
+    /// A player's draws come from piles followed by count alone (decision #730: a teammate's, SimPlayer.DrawPileCount): no draw pile followed card by card,
+    /// their piles' counts read.
+    /// </summary>
+    internal static bool CountsPiles(SimState state, int player) => state.Player(player) is { Draw: null, DrawPileCount: not null };
+
+    /// <summary>
+    /// <paramref name="count"/> draws of a player whose piles are followed by count (CountsPiles), one after another, each with its reactions (DrawCounted).
+    /// </summary>
+    internal static IEnumerable<SimState> DrawCountedCards(SimState state, int player, int count, bool indirect, Action<SimState>? onDrawn = null)
+    {
+        IEnumerable<SimState> states = new[] { state };
+        for (var i = 0; i < count; i++) states = Then(states, branch => DrawCounted(branch, player, indirect, onDrawn));
+        return states;
+    }
+
+    /// <summary>
+    /// One draw of a player whose piles are followed by count alone (decision #730: a teammate's), as CardPileCmd.Draw draws it and DrawOne follows yours:
+    /// none past ShouldDraw or into a full hand (their hand's room as the simulation stands: a replay's second Huddle Up finds what the first drew); their
+    /// discard pile shuffled in as their draw pile runs out (Hook.AfterShuffle), none from empty piles. The card joins their hand as a card not read (which
+    /// card it is isn't followed: their hand's lists of cards, AutoHand, no longer hold it, so a pick from it is unknown), then its reactions.
+    /// </summary>
+    internal static IEnumerable<SimState> DrawCounted(SimState state, int player, bool indirect, Action<SimState>? onDrawn = null)
+    {
+        if (DrawsStopped(state, player)) return DrawPrevented(state, player);
+        var simPlayer = state.Player(player)!;
+        if (RoomFor(state, simPlayer, wanted: 1) == 0) return new[] { state };
+        if (simPlayer.DrawPileCount is not > 0)
+        {
+            if (simPlayer.DiscardPileCount is not > 0) return new[] { state };
+            var shuffled = state.MutablePlayer(player);
+            (shuffled.DrawPileCount, shuffled.DiscardPileCount) = (shuffled.DiscardPileCount, 0);
+            return Then(ProcCardEvent(state, CardEvent.Shuffled, count: 1, player), branch => DrawCounted(branch, player, indirect, onDrawn));
+        }
+        var drawer = state.MutablePlayer(player);
+        drawer.DrawPileCount--;
+        // A draw pile of I Am Invincible alone (SimPlayer.InvincibleTop) draws one of them; drawn out, its top isn't known any more.
+        if (drawer.InvincibleTop != null && --drawer.InvincibleDrawPile <= 0) drawer.InvincibleTop = null;
+        drawer.HandCount++;
+        RetainJoins(state, player, card: null);
+        if (drawer.AutoHand != null || drawer.UnplayableHand != null) drawer.AutoHand = drawer.UnplayableHand = null;
+        onDrawn?.Invoke(state);
+        return FireCardEvent(state, CardEvent.Drawn, player, indirect);
+    }
+
+    /// <summary>
+    /// Cards join the discard pile of a player whose piles are followed by count (decision #730): what a later draw of theirs shuffles in. Nothing for one
+    /// whose piles aren't counted. The state given, changed.
+    /// </summary>
+    internal static SimState IntoCountedDiscardPile(SimState state, int player, int count)
+    {
+        if (count > 0 && state.Player(player) is { Draw: null, DiscardPileCount: { } discard }) state.MutablePlayer(player).DiscardPileCount = discard + count;
+        return state;
+    }
+
+    /// <summary>A card joins the draw pile of a player whose piles are followed by count (decision #730); nothing for one whose piles aren't counted.</summary>
+    internal static void IntoCountedDrawPile(SimState state, int player, int count)
+    {
+        if (count > 0 && state.Player(player) is { Draw: null, DrawPileCount: { } drawPile }) state.MutablePlayer(player).DrawPileCount = drawPile + count;
+    }
+
+    /// <summary>
     /// <paramref name="count"/> draws, one after another (CardPileCmd.Draw), each with its reactions before the next: the draw
     /// reactions (Speedster, Corrosive Wave, Automation...) and the draws they chain (Iteration, Pagestorm) come first, so with
     /// a hand nearly full the order is the game's.
@@ -916,7 +977,11 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> IntoDrawPile(SimState state, int player, string card)
     {
-        if (!DrawsFromPile(state, player)) return new[] { state };
+        if (!DrawsFromPile(state, player))
+        {
+            IntoCountedDrawPile(state, player, count: 1); // a teammate's piles by count (decision #730)
+            return new[] { state };
+        }
         var simPlayer = state.Player(player)!;
         if (simPlayer.MadeCards?.GetValueOrDefault(card) is not { } profile)
         {
