@@ -1053,7 +1053,10 @@ public static partial class SimAdapter
             {
                 var exhaustCards = PileType.Exhaust.GetPile(me).Cards;
                 var listedProfiles = new Dictionary<CardModel, SimDrawCard>(exhaustCards.Count, ReferenceEqualityComparer.Instance);
-                foreach (var card in exhaustCards) listedProfiles[card] = Profile(card, exhausted: true);
+                // A card no auto-play of that pile lists is the one unlisted profile there, as one exhausted from your hand is (SimDrawCard.Exhausted), so a
+                // copy held there (SimPlayer.Copies) is found in the list by what its own profile says it is there (TRACKER "kept twice").
+                foreach (var card in exhaustCards)
+                    listedProfiles[card] = AutoPlayedBy(card, exhaustSources) == null ? SimDrawCard.UnlistedExhausted : Profile(card, exhausted: true);
                 player.PileAutoPlays = player.PileAutoPlays! with { ExhaustCards = exhaustCards.Select(card => listedProfiles[card]).ToList() };
                 exhaustProfiles = listedProfiles;
             }

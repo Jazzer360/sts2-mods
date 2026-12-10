@@ -165,11 +165,7 @@ public static partial class SimEngine
             case SimCopyPile.Exhaust:
                 CopyLeaves(player, copy);
                 player.ExhaustPile = Math.Max(0, player.ExhaustPile - 1);
-                if (player.PileAutoPlays is { ExhaustCards: { } exhausted } piles && exhausted.ToList() is var left && left.FindIndex(exhaustedCard => exhaustedCard.Key == copy.Card.Key) is var at and >= 0)
-                {
-                    left.RemoveAt(at);
-                    player.PileAutoPlays = piles with { ExhaustCards = left };
-                }
+                LeavesExhaustList(player, copy.Card);
                 if (!room) pile = pile.WithDiscarded(copy.Card);
                 break;
         }
@@ -228,21 +224,48 @@ public static partial class SimEngine
         }
         var player = state.MutablePlayer(owner);
         player.ExhaustPile = Math.Max(0, player.ExhaustPile - 1);
-        // The exhaust pile's cards a card in the hand auto-plays from there (decision #360): it's no longer one of them, unless its play exhausts it again.
-        var listedThere = false;
-        if (player.PileAutoPlays is { ExhaustCards: { } exhausted } piles && exhausted.ToList() is var left && left.FindIndex(exhaustedCard => exhaustedCard.Key == copy.Card.Key) is var at and >= 0)
-        {
-            left.RemoveAt(at);
-            player.PileAutoPlays = piles with { ExhaustCards = left };
-            listedThere = true;
-        }
+        // The exhaust pile's cards a card in the hand auto-plays from there (decision #360): it's no longer one of them, unless its play exhausts it again,
+        // when it's back at the list's end as what it is there (its exhausted profile, never its pile profile).
+        var listedThere = LeavesExhaustList(player, copy.Card);
         return PlayFromPile(state, owner, copy.Card, forceExhaust: false, upgrade: false, playsAs: built,
             exhaustedBack: branch =>
             {
                 var exhausting = branch.MutablePlayer(owner);
-                if (listedThere && exhausting.PileAutoPlays is { ExhaustCards: { } cards } now) exhausting.PileAutoPlays = now with { ExhaustCards = new List<SimDrawCard>(cards) { copy.Card } };
+                if (listedThere != null && exhausting.PileAutoPlays is { ExhaustCards: { } cards } now) exhausting.PileAutoPlays = now with { ExhaustCards = new List<SimDrawCard>(cards) { listedThere } };
             });
     }
+
+    /// <summary>
+    /// A copy held in its owner's exhaust pile (SimPlayer.Copies, its pile profile) leaves that pile's list too, where it's followed card by card
+    /// (SimPileAutoPlays.ExhaustCards: Eidolon's, Knife Trap's): the two are one pile (TRACKER "Your exhaust pile's cards kept twice"). The list holds each
+    /// card as what it is there (SimDrawCard.Exhausted: decision #735, the one unlisted profile for a card no auto-play of that pile lists), so the copy is
+    /// found by that, the first of it in the pile's order (copies of one profile act alike). The entry it took, or null where the list isn't kept or
+    /// doesn't hold it (a card exhausted that joined only the count: the list behind its count, unknown as before).
+    /// </summary>
+    private static SimDrawCard? LeavesExhaustList(SimPlayer player, SimDrawCard copy)
+    {
+        if (player.PileAutoPlays is not { ExhaustCards: { } exhausted } piles) return null;
+        var key = ExhaustedKeyOf(copy);
+        for (var i = 0; i < exhausted.Count; i++)
+        {
+            if (exhausted[i].Key != key) continue;
+            var left = exhausted.ToList();
+            left.RemoveAt(i);
+            player.PileAutoPlays = piles with { ExhaustCards = left };
+            return exhausted[i];
+        }
+        return null;
+    }
+
+    /// <summary>The key a copy's card has in its exhaust pile's list (SimPileAutoPlays.ExhaustCards): its exhausted profile's, where it carries one.</summary>
+    private static string ExhaustedKeyOf(SimDrawCard copy) => (copy.Exhausted ?? copy).Key;
+
+    /// <summary>
+    /// The copy held in the exhaust pile that <paramref name="card"/>, taken from that pile, is: by its pile profile (its own hook playing it), or by what it is
+    /// there (an auto-play of the pile's list playing it: Eidolon's).
+    /// </summary>
+    private static SimFollowedCopy? HeldInExhaustPile(SimPlayer player, SimDrawCard card) =>
+        player.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Exhaust && (copy.Card.Key == card.Key || copy.Card.ListedOnceExhausted && copy.Card.Exhausted!.Key == card.Key));
 
     /// <summary>
     /// The discard pile once <paramref name="listed"/> has left its place there. Where the pile's order of followed copies is kept, it's the first of its
@@ -336,7 +359,7 @@ public static partial class SimEngine
     {
         if (!FollowsCopies(card.Listens) || state.Player(owner) == null) return false;
         var player = state.MutablePlayer(owner);
-        if (fromExhaust && player.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.Key == card.Key) is { } exhausted) CopyLeaves(player, exhausted);
+        if (fromExhaust && HeldInExhaustPile(player, card) is { } exhausted) CopyLeaves(player, exhausted);
         CopyGoes(player, new SimFollowedCopy(card, SimCopyPile.Play));
         return true;
     }
@@ -367,7 +390,7 @@ public static partial class SimEngine
     {
         if (!FollowsCopies(card.Listens) || state.Player(owner) == null) return;
         var player = state.MutablePlayer(owner);
-        if (fromExhaust && player.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Exhaust && copy.Card.Key == card.Key) is { } exhausted) CopyLeaves(player, exhausted);
+        if (fromExhaust && HeldInExhaustPile(player, card) is { } exhausted) CopyLeaves(player, exhausted);
         if (player.Draw == null) CopyGoes(player, new SimFollowedCopy(card, SimCopyPile.Unfollowed));
     }
 

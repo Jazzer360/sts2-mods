@@ -43,6 +43,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The Fool or Cho Chorus playing a Make It So, Right Hand Hand or Whistling Arrows from your hand: the card's own return to your hand later in the prediction is followed from where its play sent it, where it showed `?`.
 - A card made into your hand that gives energy as it's exhausted (Drum of Battle) gives it when your hand is exhausted later in the prediction.
 - With Hex on you, a card made during the prediction (Blade Dance's Shivs, a random card a play makes) is Hexed as it enters the fight, as in the game: it's Ethereal, so it exhausts as your turn ends, with what that sets off (Feel No Pain's block, Dark Embrace's draws, Charon's Ashes' damage), where the prediction kept it in your hand. A Power made with Galvanic on, a Skill made with Vital Spark on, plays afflicted in the prediction the same way.
+- With Eidolon or Knife Trap in your hand, a Make It So coming back to your hand from your exhaust pile, or a Howl from Beyond playing itself from there as your turn ends, leaves that pile in the prediction, so Eidolon or Knife Trap played later in it no longer shows `?`.
 
 #### Changed
 - The play check holds the damage of a play that won the fight to its tags (to the enemies and to you), reading the hits the game leaves out of the fight's log from the killing hit on, where it skipped a shortfall.
