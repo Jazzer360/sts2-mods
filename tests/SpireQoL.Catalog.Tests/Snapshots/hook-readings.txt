@@ -63,7 +63,7 @@ power DrawCardsNextTurnPower: AfterModifyingHandDraw: not run: the players' next
 power DuplicationPower: AfterModifyingCardPlayCount: read | AfterSideTurnEnd: read | ModifyCardPlayCount: read
 power EchoFormPower: AfterApplied: read | AfterCardPlayed: read | AfterModifyingCardPlayCount: read | AfterRemoved: read | BeforeSideTurnStart: not run: nothing in its body acts | ModifyCardPlayCount: read
 power EcstasyPower: AfterPlayerTurnStart: unknown where it runs: gap: a loop
-power EncorePower: AfterApplied: gap: the value Max(0, (this.Amount sub this.GetInternalData<Data>().numberOfCardsPlayedSinceApplied())) | AfterCardPlayed: gap: changes a collection (List`1.Remove) where the reader reads no step | AfterSideTurnEnd: read | BeforeCardPlayed: gap: changes its own data (cardsBeingPlayed.Add) | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldPlay: read
+power EncorePower: AfterApplied: read | AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldPlay: read
 power EnergyNextTurnPower: AfterEnergyReset: unknown where it runs: gap: energy for someone else
 power EnnuiPower: BeforeHandDraw: unknown where it runs: gap: makes a Sadness | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power EnragePower: AfterCardPlayed: read

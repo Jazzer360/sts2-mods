@@ -131,6 +131,7 @@ public static partial class ReadModels
         PowerId.EchoForm.Name,
         PowerId.Ecstasy.Name,
         RelicId.EmotionChip.Name,
+        PowerId.Encore.Name,
         PowerId.EnergyNextTurn.Name,
         PowerId.EnfeeblingTouch.Name,
         PowerId.Ennui.Name,

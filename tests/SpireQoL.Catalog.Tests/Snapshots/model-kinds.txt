@@ -3,7 +3,7 @@
 
 ## Powers and relics
 
-beta powers: 303 classes, 272 with hooks; read from code 261, hand-written 7, neither 28: read whole with nothing to run 11, stopped at a gap 17 (each by its first gap: Snapshots/hook-readings.txt)
+beta powers: 303 classes, 272 with hooks; read from code 262, hand-written 7, neither 27: read whole with nothing to run 11, stopped at a gap 16 (each by its first gap: Snapshots/hook-readings.txt)
 beta relics: 316 classes, 310 with hooks; read from code 150, hand-written 0, neither 160: read whole with nothing to run 147, stopped at a gap 13 (each by its first gap: Snapshots/hook-readings.txt)
 main powers: 265 classes, 235 with hooks; read from code 227, hand-written 7, neither 24: read whole with nothing to run 10, stopped at a gap 14 (each by its first gap: Snapshots/hook-readings.txt)
 main relics: 299 classes, 293 with hooks; read from code 138, hand-written 0, neither 155: read whole with nothing to run 149, stopped at a gap 6 (each by its first gap: Snapshots/hook-readings.txt)
@@ -15,7 +15,6 @@ beta powers neither read nor hand-written, each with its first gap and how its l
   CoolantPower (a gap; ledger: ignore): AfterSideTurnStart: gap: the value Count(GroupBy(this.Owner.Player.PlayerCombatState.OrbQueue.Orbs, orb => orb.Id))
   DemesnePower (nothing to run; ledger: ignore): every hook never run, each with why
   DrawCardsNextTurnPower (nothing to run; ledger: ignore): every hook never run, each with why
-  EncorePower (a gap; ledger: ignore): AfterApplied: gap: the value Max(0, (this.Amount sub this.GetInternalData<Data>().numberOfCardsPlayedSinceApplied()))
   ForbiddenGrimoirePower (nothing to run; ledger: no review): every hook never run, each with why
   FriendshipPower (nothing to run; ledger: ignore): every hook never run, each with why
   FurnacePower (a gap; ledger: ignore): AfterSideTurnStart: gap: ForgeCmd.Forge isn't translated

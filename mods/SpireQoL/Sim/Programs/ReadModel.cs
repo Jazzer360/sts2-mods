@@ -3590,6 +3590,16 @@ public sealed class ReadModel : SimModel
         return bound;
     }
 
+    /// <summary>How many card plays in progress it has bound (HookFact.BoundCount): its own key's entries among what's bound, whatever card play's.</summary>
+    private int BoundCount(in HookArgs args)
+    {
+        var prefix = BoundOwnerKey(in args) + "#";
+        var count = 0;
+        foreach (var entry in args.State.Bound.Items)
+            if (entry.Name.StartsWith(prefix, StringComparison.Ordinal)) count++;
+        return count;
+    }
+
     /// <summary>One of its own fields' key among its owner's (SimPlayer.Fields, SimEnemy.Fields): "Model.Field".</summary>
     public string FieldKey(string field) => Name + "." + field;
 
@@ -4326,6 +4336,7 @@ public sealed class ReadModel : SimModel
             case HookFact.TakesPart: return (in HookArgs args) => args.State.TakesPartInTheTurn(args.Owner) ? 1m : 0m;
             case HookFact.TakeBound: return (in HookArgs args) => Take(in args) ? 1m : 0m;
             case HookFact.BoundTaken: return (in HookArgs args) => args.Taken?[0] ?? 0;
+            case HookFact.BoundCount: return (in HookArgs args) => BoundCount(in args);
             case HookFact.HitUnblocked: return (in HookArgs args) => args.Hit?.Unblocked ?? 0;
             case HookFact.HitBlocked: return (in HookArgs args) => args.Hit?.Blocked ?? 0;
             // The damage's card is the card in play, bound (what its BeforeCardPlayed added for the play, still there).

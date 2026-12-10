@@ -444,6 +444,11 @@ public enum HookFact
     TakeBound,
     /// <summary>The amount this hook run took from what the model bound to the play (Remove's out value; 0 when none was).</summary>
     BoundTaken,
+    /// <summary>
+    /// How many card plays in progress the model has bound (its own list of the cards being played: Encore's cardsBeingPlayed.Count, each added at
+    /// BeforeCardPlayed and taken at AfterCardPlayed: decision #713): a play an auto-play starts inside counts.
+    /// </summary>
+    BoundCount,
     /// <summary>The card play's count as the listeners before it left it (ModifyCardPlayCount's playCount).</summary>
     PlayCountSoFar,
     /// <summary>

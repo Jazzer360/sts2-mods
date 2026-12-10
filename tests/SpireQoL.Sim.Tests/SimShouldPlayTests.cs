@@ -104,4 +104,45 @@ public class SimShouldPlayTests
         Assert.Equal(0, BlockAfter(state, Skill(), Skill(), Skill(), Skill(), Skill(), Cascade()));
         Assert.Equal(5, BlockAfter(state, Skill(), Skill(), Skill(), Skill(), Cascade()));
     }
+
+    /// <summary>Encore on you at an amount, the cards its owner played since it was applied its own field.</summary>
+    private static SimState WithEncore(int amount, int played)
+    {
+        var state = You();
+        state.You.Powers = state.You.Powers.With(PowerId.Encore, amount);
+        var encore = Assert.IsType<ReadModel>(SimModels.Get(PowerId.Encore.Name));
+        SimEngine.SetField(state, Who.You, encore.FieldKey("Data.numberOfCardsPlayedSinceApplied"), played);
+        return state;
+    }
+
+    [Fact]
+    public void EncoreCountsThePlayInProgressAgainstItsAmount()
+    {
+        // EncorePower.ShouldPlay (decision #713): numberOfCardsPlayedSinceApplied + cardsBeingPlayed.Count < Amount. Cascade is in progress as the Defend
+        // it plays is asked (its BeforeCardPlayed added it to cardsBeingPlayed): with one card played before at 2, the Defend is past the limit.
+        Assert.Equal(5, BlockAfter(WithEncore(amount: 2, played: 0), Cascade()));
+        Assert.Equal(0, BlockAfter(WithEncore(amount: 2, played: 1), Cascade()));
+        Assert.Equal(5, BlockAfter(WithEncore(amount: 3, played: 1), Cascade()));
+    }
+
+    [Fact]
+    public void EncoreCountsEachPlayOnceItsOver()
+    {
+        // Its AfterCardPlayed counts a play it saw start (cardsBeingPlayed.Remove(card) true): a Skill played first is one more, so Cascade's Defend is
+        // past 2 and within 3.
+        Assert.Equal(0, BlockAfter(WithEncore(amount: 2, played: 0), Skill(), Cascade()));
+        Assert.Equal(5, BlockAfter(WithEncore(amount: 3, played: 0), Skill(), Cascade()));
+    }
+
+    [Fact]
+    public void EncoreLetsAnotherPlayersAutoPlayThrough()
+    {
+        // Its ShouldPlay answers only for its owner's cards (card.Owner.Creature != base.Owner: true). On a teammate, your Cascade's Defend plays.
+        var state = You();
+        state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60 });
+        state.MutableTeammate(teammateIndex: 0).Powers = PowerSet.Empty.With(PowerId.Encore, amount: 1);
+        var encore = Assert.IsType<ReadModel>(SimModels.Get(PowerId.Encore.Name));
+        SimEngine.SetField(state, Who.Teammate(teammateIndex: 0), encore.FieldKey("Data.numberOfCardsPlayedSinceApplied"), 1);
+        Assert.Equal(5, BlockAfter(state, Cascade()));
+    }
 }

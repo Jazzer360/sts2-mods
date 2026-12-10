@@ -2024,7 +2024,8 @@ public static class HookReader
                     // enumerator, Calamity's made cards' List one, Dampen's Dictionary one; a sequence's through its interfaces, Chains of Binding's
                     // cards' IEnumerator<T>.Current and IEnumerator.MoveNext; any other collection's, a LINQ iterator, a custom one).
                     && !call.OfEnumerator
-                    && !(call.Name == "Remove" && call.ParameterCount == 2 && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop))
+                    && !(call.Name == "Remove" && (call.ParameterCount == 2 || call.ParameterCount == 1 && call.DeclaringType.StartsWith("List", StringComparison.Ordinal))
+                         && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop))
                     return new GapOf(ReaderCapability.OwnData, $"gap: changes a collection ({call.FullName}) where the reader reads no step");
                 if (instruction.IsCall && !stepsAt.Contains(instruction.Offset) && !(instruction.Member is { } acted && actionsAt.Contains((instruction.Offset, acted.FullName)))
                     && ChangesAGameObject(instruction.Member) && !FollowedOwnersMonsterCall(instruction, program)) return new GapOf(SetOn(instruction.Member!.DeclaringType, call: true), $"gap: changes a game object outside a command ({instruction.Member!.FullName})");
@@ -3382,14 +3383,33 @@ public static class HookReader
             return data.Operation switch
             {
                 "Add" when data.Values.Count == 2 => new BindStep(Value(data.Values[1])),
+                // The card played kept in a list of the cards in play (Encore's cardsBeingPlayed.Add(cardPlay.Card)): the play bound, its amount 1
+                // (decision #713).
+                "Add" when data.Values.Count == 1 => new BindStep(new HookConstant(1m)),
                 "Remove" => new UnbindStep(),
                 _ => throw new Gap(ReaderCapability.OwnData, $"gap: changes its own data ({data.Data}.{data.Operation})"),
             };
         }
 
-        /// <summary>Its own data's Remove(cardPlay.Card, out value): what it bound to the play in progress, taken.</summary>
+        /// <summary>
+        /// Its own data's list <paramref name="list"/> holds the cards being played: its BeforeCardPlayed adds the card played to it (Encore's
+        /// cardsBeingPlayed.Add(cardPlay.Card), a BindStep), so its count is the plays in progress it has bound.
+        /// </summary>
+        private bool BindsPlaysInto(string list)
+        {
+            if (_type.GetMethod(nameof(HookName.BeforeCardPlayed), Declared) == null) return false;
+            ModelProgram before;
+            try { before = ProgramReader.Read(_type, _read, nameof(HookName.BeforeCardPlayed)); }
+            catch (Exception) { return false; }
+            return before.All().OfType<DataStep>().Any(step => step is { Operation: "Add", Values: [var added] } && step.Data == list && IsPlayCard(added));
+        }
+
+        /// <summary>
+        /// Its own data's Remove(cardPlay.Card, out value), or a list's Remove(cardPlay.Card) tested (Encore's cardsBeingPlayed, decision #713): what it
+        /// bound to the play in progress, taken.
+        /// </summary>
         private bool IsTakeBound(ProgramValue value) =>
-            value is QueryValue { Name: "Remove", Of: QueryValue { Of: { } dataOf }, Arguments: [var key, _] } && ProgramReader.IsOwnData(dataOf) && IsPlayCard(key);
+            value is QueryValue { Name: "Remove", Of: QueryValue { Of: { } dataOf }, Arguments: { Count: 1 or 2 } arguments } && ProgramReader.IsOwnData(dataOf) && IsPlayCard(arguments[0]);
 
         // ---- commands
 
@@ -5715,6 +5735,11 @@ public static class HookReader
                 // The player of a card play its code keeps (Data.cardPlay.Player).
                 case var keptPlayer when KeptPlayPlayer(keptPlayer) is { } playerField:
                     return new HookField(playerField);
+                // How many cards its own list of the cards being played holds (Encore's cardsBeingPlayed.Count, the list its BeforeCardPlayed adds the card
+                // played to: decision #713): the plays in progress it has bound (HookFact.BoundCount).
+                case QueryValue { Name: "Count" or "get_Count", Arguments.Count: 0, Of: QueryValue { Name: var playsList, Of: { } playsListOf, Arguments.Count: 0 } }
+                    when ProgramReader.IsOwnData(playsListOf) && BindsPlaysInto(playsList):
+                    return new HookFactValue(HookFact.BoundCount);
                 // How many a collection of its own data holds (Intercept's coveredCreatures.Count): its state ("Data.coveredCreatures.Count"), which only its
                 // own methods another class calls change (InterceptPower.AddCoveredCreature, from Covered's AfterApplied: decision #270).
                 case QueryValue { Name: "Count" or "get_Count", Arguments.Count: 0, Of: QueryValue { Name: var collection, Of: { } collectionOf, Arguments.Count: 0 } } when ProgramReader.IsOwnData(collectionOf)
@@ -5858,8 +5883,9 @@ public static class HookReader
                     return new HookMath(operation, Value(left), Value(right));
                 case QueryValue { Type: "Decimal", Name: "op_Implicit", Arguments: [var inner] }:
                     return Value(inner);
-                // Math.Min and Math.Max of two values (PoisonPower.TriggerCount: Min(Amount, 1 + its opponents' Accelerant)).
-                case QueryValue { Type: "Math", Name: "Min" or "Max", Arguments: [var left, var right] } bounded:
+                // Math.Min and Math.Max of two values (PoisonPower.TriggerCount: Min(Amount, 1 + its opponents' Accelerant)), and Godot's Mathf's, the same
+                // (Encore's PlaysRemaining: Max(0, Amount - its plays since applied), decision #713).
+                case QueryValue { Type: "Math" or "Mathf", Name: "Min" or "Max", Arguments: [var left, var right] } bounded:
                     return new HookMath(bounded.Name == "Min" ? HookOperation.Min : HookOperation.Max, Value(left), Value(right));
                 // A power of a value (Shadowmeld's (decimal)Math.Pow(2.0, base.Amount)): worked out in doubles, as Math.Pow does, then made a decimal.
                 case QueryValue { Type: "Math", Name: "Pow", Arguments: [var basis, var exponent] }:
