@@ -838,7 +838,20 @@ public static partial class SimAdapter
             var takeFilters = handCards.SelectMany(TakeFiltersOf).ToList();
             // A card in your hand that discards from it (Acrobatics, Survivor, Prepared): a Sly card's play as it's discarded matters (decision #441).
             var discardsFromHand = handCards.Any(card => Procs.Programs.CardEffects.Discards(card.GetType()).Count > 0);
+            // A card in your hand that auto-plays cards of your exhaust pile (Eidolon, Knife Trap), that pile's cards followed one by one (decision #735): each
+            // card carries what it is there once a take of your hand exhausts it (SimDrawCard.Exhausted), so the pile's list keeps up with its count.
+            var exhaustSources = sources.Where(source => source.Read.Pile == SimPile.Exhaust).ToList();
             SimDrawCard Profile(CardModel card, bool exhausted = false, CardModel? original = null)
+            {
+                var profile = ProfileAsIs(card, exhausted, original);
+                if (exhausted || exhaustSources.Count == 0) return profile;
+                // One no auto-play of that pile lists is the one unlisted profile there, so cards that differ only in what they'd be there stay one profile,
+                // and plain (no way of picking of their own); one that may be listed carries its exhausted profile, in its key too.
+                if (AutoPlayedBy(card, exhaustSources) == null) return profile with { Exhausted = SimDrawCard.UnlistedExhausted };
+                var once = ProfileAsIs(card, exhausted: true, original);
+                return profile with { Key = profile.Key + "|exhausted " + once.Key, Exhausted = once };
+            }
+            SimDrawCard ProfileAsIs(CardModel card, bool exhausted, CardModel? original)
             {
                 // Its keywords read once (CardModel.Keywords builds a new set each time: a profile asked it up to four times).
                 var keywords = card.Keywords;

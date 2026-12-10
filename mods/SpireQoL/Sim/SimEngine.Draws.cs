@@ -405,11 +405,28 @@ public static partial class SimEngine
             simPlayer.Fading += added;
             simPlayer.FadingJoins(profile?.Type ?? SimCardType.None, added);
         }
+        // The ids in your hand of the cards that joined, where something follows them by id (their act when exhausted): one each, the picks' too (0: none yet).
+        var firstTaken = 0;
         if (added > 0 && profile != null)
         {
             if (profile.TurnEnd != null) simPlayer.TurnEndCards = simPlayer.TurnEndCards.Concat(Enumerable.Repeat(profile.TurnEnd, added)).ToList();
-            if (profile.Fading && !ethereal) { simPlayer.Fading += added; simPlayer.FadingJoins(profile.Type, added); }
+            if (profile.Fading && !ethereal)
+            {
+                simPlayer.Fading += added;
+                simPlayer.FadingJoins(profile.Type, added);
+                // Ethereal only through a keyword pass (decision #481), as a drawn card's (JoinHand): the pass is asked of it again as the turn ends.
+                if (profile.KeywordFading is { } keywordFading) for (var i = 0; i < added; i++) simPlayer.KeywordFadingJoins(keywordFading);
+            }
             if (profile.Upgradable && (profile.TurnEnd != null || profile.Fading)) simPlayer.UpgradableAtTurnEnd += added;
+            // It acts when it's exhausted (decision #736: Drum of Battle's energy), as a drawn card does: an exhaust of your hand later finds it, by its id.
+            if (profile.Exhausting is { } exhausting)
+            {
+                firstTaken = simPlayer.TakenToHand + 1;
+                var exhaustingInHand = new List<ExhaustingCard>(simPlayer.ExhaustingInHand.Count + added);
+                exhaustingInHand.AddRange(simPlayer.ExhaustingInHand);
+                for (var i = 0; i < added; i++) exhaustingInHand.Add(exhausting with { HandCard = TakenId(++simPlayer.TakenToHand) });
+                simPlayer.ExhaustingInHand = exhaustingInHand;
+            }
         }
         // Kept with the play's other changes to its owner's hand, as the card its profile is (decision #452), so a take from the hand later in the play
         // (a filtered take, a random exhaust, a pick) holds it as the card it is. One the make makes Ethereal that its profile doesn't say is Ethereal
@@ -418,7 +435,7 @@ public static partial class SimEngine
             && ReferenceEquals(simPlayer, state.Player(state.CurrentPlay?.Owner ?? Who.You)))
             state.PlayHandChanges = new List<SimDrawGroup>(changes) { new(profile, Count: added) };
         if (added > 0 && simPlayer.AutoHand != null && returned != null) simPlayer.AutoHand = new List<SimHandCard>(simPlayer.AutoHand) { returned };
-        else if (added > 0 && simPlayer.AutoHand != null) MadeJoinsAutoHand(state, simPlayer, profile, added, followed: profile != null && (!ethereal || profile.Fading) && !mayBeSkipped);
+        else if (added > 0 && simPlayer.AutoHand != null) MadeJoinsAutoHand(state, simPlayer, profile, added, followed: profile != null && (!ethereal || profile.Fading) && !mayBeSkipped, firstTaken);
         // Made cards: what each would be taken by (TakenBy), when known.
         for (var i = 0; i < added; i++) JoinsTakes(state, takenBy, known, intoHand: true, made: true);
     }
@@ -428,9 +445,9 @@ public static partial class SimEngine
     /// one a pick can take joins it as that card, each with an id of its own, its plays as the adapter built them for a card in your hand; one no pick
     /// takes (Stampede's non-Attacks) changes nothing the picks choose from. One whose profile isn't read, isn't the card it makes (made Ethereal where
     /// its profile isn't), may not join (a card you may skip taking), can't be read, or a pick could take with no play built, leaves the later picks
-    /// unknown, as before.
+    /// unknown, as before. <paramref name="firstTaken"/>: the cards already have ids in your hand from it on (their act when exhausted), else 0.
     /// </summary>
-    private static void MadeJoinsAutoHand(SimState state, SimPlayer simPlayer, SimDrawCard? profile, int added, bool followed)
+    private static void MadeJoinsAutoHand(SimState state, SimPlayer simPlayer, SimDrawCard? profile, int added, bool followed, int firstTaken)
     {
         if (!followed || profile == null || profile.Unread != null || profile.Pickable && profile.Auto == null)
         {
@@ -439,7 +456,7 @@ public static partial class SimEngine
         }
         if (!profile.Pickable) return;
         var hand = new List<SimHandCard>(simPlayer.AutoHand!);
-        for (var i = 0; i < added; i++) hand.Add(profile.Auto!.CopyWithId(TakenId(++simPlayer.TakenToHand)));
+        for (var i = 0; i < added; i++) hand.Add(profile.Auto!.CopyWithId(TakenId(firstTaken > 0 ? firstTaken + i : ++simPlayer.TakenToHand)));
         simPlayer.AutoHand = hand;
     }
 
@@ -931,7 +948,10 @@ public static partial class SimEngine
                 copy.RestoreFrame(frame);
                 switch (location)
                 {
-                    case SimResultLocation.Exhaust: exhaustedBack?.Invoke(copy); break;
+                    // One taken from your exhaust pile goes back its own way; one from your draw or discard pile joins that pile's listed cards as it is there
+                    // (decision #735), not upgraded first (its upgraded profile there isn't carried: the list falls behind its count, unknown as before).
+                    case SimResultLocation.Exhaust when exhaustedBack != null: exhaustedBack(copy); break;
+                    case SimResultLocation.Exhaust when playsAs == null && !upgrade: ExhaustedIntoPile(copy, player, new[] { card }, inOrder: true); break;
                     case SimResultLocation.DrawTop: OnTop(copy, player, card); break;
                     case SimResultLocation.Default: Discarded(copy, player, card); break;
                     // In your hand (SimEngine.RunCardPlay put it there), or nowhere (a Power).

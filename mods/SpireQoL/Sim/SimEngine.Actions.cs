@@ -204,6 +204,31 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// Cards exhausted as the cards they are (decision #735: a pick's, a roll's or a whole hand's of your hand; Cleanse's of your draw pile; one auto-played
+    /// from your draw or discard pile that exhausts) go to the end of your exhaust pile's listed cards (SimPileAutoPlays.ExhaustCards), each as its exhausted
+    /// profile (SimDrawCard.Exhausted), so Eidolon's or Knife Trap's play from there later in the simulation has them. In the order they go where it's held
+    /// (<paramref name="inOrder"/>: one card, a roll's in the order rolled); in an order
+    /// not held (several you pick, your whole hand) only where every card an auto-play of that pile may list is alike, so any order lists the same cards.
+    /// Otherwise, or where one's exhausted profile isn't read, none: the pile's list falls behind its count, and a play from there is unknown, as before.
+    /// </summary>
+    internal static void ExhaustedIntoPile(SimState state, int owner, IReadOnlyList<SimDrawCard> cards, bool inOrder)
+    {
+        if (cards.Count == 0 || state.Player(owner)?.PileAutoPlays is not { ExhaustCards: { } listed } piles) return;
+        string? listedKey = null;
+        foreach (var card in cards)
+        {
+            if (card.Exhausted is not { } exhausted) return;
+            if (inOrder || !card.ListedOnceExhausted) continue;
+            if (listedKey == null) listedKey = exhausted.Key;
+            else if (listedKey != exhausted.Key) return;
+        }
+        var exhaustCards = new List<SimDrawCard>(listed.Count + cards.Count);
+        exhaustCards.AddRange(listed);
+        foreach (var card in cards) exhaustCards.Add(card.Exhausted!);
+        state.MutablePlayer(owner).PileAutoPlays = piles with { ExhaustCards = exhaustCards };
+    }
+
+    /// <summary>
     /// One play of a card play (CardModel.OnPlayWrapper's loop body): BeforeCardPlayed, the play started, its body (OnPlay), its enchantment's
     /// OnPlay, the play finished, AfterCardPlayed, its enchantment's AfterCardPlayed, AfterCardPlayedLate; <paramref name="play"/>'s card as the plays before
     /// left it.
@@ -518,6 +543,8 @@ public static partial class SimEngine
         if (pickedOptions != null) return PickFromHand(state, owner, take, cardEvent!.Value, pickedHand!, candidates, count, count, Array.Empty<SimDrawCard>());
         if (rolled != null) return RollFromHand(state, owner, take, cardEvent!.Value, rolled, candidates, count, count, Array.Empty<SimDrawCard>());
         if (take.OntoDrawTop is { } handProfiles && count > 0) PutOntoDrawTop(state, owner, onTopHand ?? handProfiles, candidates, count);
+        // Your whole hand exhausted, where its cards are read (Fiend Fire): each joins your exhaust pile's listed cards as it is there (decision #735).
+        if (cardEvent == CardEvent.Exhausted && count > 0 && wholeHandCards.Count == count) ExhaustedIntoPile(state, owner, wholeHandCards, inOrder: count == 1);
         return TakenEvents(new[] { state }, take, cardEvent, count, wholeHandCards.Count > 0 ? wholeHandCards : null);
     }
 
@@ -678,6 +705,7 @@ public static partial class SimEngine
             PutBack(state, card);
         }
         if (cardEvent == CardEvent.Discarded) IntoDiscardPile(state, owner, cards, count);
+        if (cardEvent == CardEvent.Exhausted && cards.Count == count) ExhaustedIntoPile(state, owner, cards, inOrder: count == 1);
         return TakenEvents(new[] { state }, take, cardEvent, count, cards);
     }
 
@@ -711,8 +739,10 @@ public static partial class SimEngine
         // The cards discarded go to the discard pile (decision #442), each as the card it is; a Sly card is put there by its own play from the pile after.
         if (cardEvent == CardEvent.Discarded) IntoDiscardPile(state, owner, picked.Where(card => !card.Sly).ToList(), count - picked.Count(card => card.Sly));
         // Each card's event then, exhausted, its own energy (Drum of Battle's, decision #732): a roll's cards in the order rolled; several you pick, in an
-        // order not held.
-        var states = TakenEvents(new[] { state }, take, cardEvent, count, picked, giveActing: true, inOrder: take.Way == HandTakeWay.Random || count <= 1);
+        // order not held. Each exhausted joins your exhaust pile's listed cards first (decision #735).
+        var inOrder = take.Way == HandTakeWay.Random || count <= 1;
+        if (cardEvent == CardEvent.Exhausted && picked.Count == count) ExhaustedIntoPile(state, owner, picked, inOrder);
+        var states = TakenEvents(new[] { state }, take, cardEvent, count, picked, giveActing: true, inOrder: inOrder);
         if (cardEvent == CardEvent.Discarded)
             foreach (var card in picked)
                 if (card.Sly) states = Then(states, branch => SlyPlays(branch, owner, card));
@@ -1356,7 +1386,11 @@ public static partial class SimEngine
         IReadOnlyList<SimDrawCard> picked)
     {
         if (left <= 0 || state.Player(owner)?.Draw is not { Count: > 0 } pile)
+        {
+            // Each card exhausted joins your exhaust pile's listed cards as it is there (decision #735).
+            if (cardEvent == CardEvent.Exhausted && picked.Count == count) ExhaustedIntoPile(state, owner, picked, inOrder: count <= 1);
             return TakenEvents(new[] { state }, take, cardEvent, count, picked, giveActing: true, inOrder: count <= 1);
+        }
         var groups = pile.Top.Select(card => new SimDrawGroup(card, Count: 1)).Concat(pile.Rest).ToList();
         var ways = WaysOfPicking(groups);
         return Choose(state, ProfileOptions(ways), (branch, option) =>

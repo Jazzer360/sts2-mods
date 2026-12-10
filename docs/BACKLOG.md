@@ -20,7 +20,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** right numbers in rare plays (Mummified Hand's free card, Drum of Battle's energy at 0 energy with Dark Embrace).
 - **Risk:** low to medium: each is local, with the golden fights to hold single-player.
 
-### 3. `?`s after a made or picked card
+### 3. `?`s after a made or picked card — done (round 194, decisions #735, #736, #737)
+- **Done:** a made card's act when exhausted and keyword Ethereal read from its profile (decision #736; what Stampede or Simpleton could pick was read since decision #591); picked, rolled, whole-hand, Cleanse's and draw-pile auto-play exhausts joining `PileAutoPlays.ExhaustCards` (decision #735, round 192's plan); a copy that brings itself back auto-played from your hand followed (decision #737). Left as TRACKER notes: the exhausts still followed only by count (listed in "Picked exhausts..."), the copies whose pile needs your hand by card (the held refactor), part (h) (not cheap: `HandHeld` and `ListedHand` must hold Unplayable cards first), and a new finding, a card made into your hand with Hex on you (Hex's AfterCardEnteredCombat makes it Ethereal; the made profile isn't afflicted: a silent wrong, its own round).
 - **Items:** "Aeonglass upgrading the Withers..." second half (a made card's other hand facts read from its profile in `SimEngine.AddToHand`: acting when exhausted, what Stampede or Simpleton could pick); "Picked exhausts aren't in `PileAutoPlays.ExhaustCards`"; "Auto-plays of cards in your piles, what's left" (the exhaust pile followed only by count, a card a list's auto-play listed that left its pile); "Cards that bring themselves back to your hand, what's left `?`" (a copy whose pile isn't followed).
 - **On screen:** fewer `?` with Stampede, Simpleton, Eidolon and Knife Trap after a card is made or picked.
 - **Risk:** medium: hand lists and pile profiles, the performance tests' bytes.

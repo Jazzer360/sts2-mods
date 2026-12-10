@@ -39,6 +39,10 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Stack played later in a prediction than the board (Simpleton's pick of it as your turn ends, a card that plays it from a pile) gains the cards in your discard pile then, as the game does, where it gained what the pile held before your plays.
 - Apotheosis (or another card that upgrades every card in your hand or exhaust pile) with Howl from Beyond there: the prediction plays Howl from Beyond+ as your turn ends, where it showed `?`. A teammate's I Am Invincible alone in their draw pile, upgraded the same way, gains its upgraded block; one already upgraded is no longer `?` when random cards there are upgraded.
 
+- Eidolon and Knife Trap played after Burning Pact, True Grit, Fiend Fire, Cleanse or Havoc exhausted a card in the same prediction (a replay, Stampede's pick at the end of your turn) play that card from your exhaust pile, where they showed `?`.
+- The Fool or Cho Chorus playing a Make It So, Right Hand Hand or Whistling Arrows from your hand: the card's own return to your hand later in the prediction is followed from where its play sent it, where it showed `?`.
+- A card made into your hand that gives energy as it's exhausted (Drum of Battle) gives it when your hand is exhausted later in the prediction.
+
 #### Changed
 - Slither is read from the game's code: its random cost, 0 to 3, on its card as you draw it, rolled where the game rolls it (after Snecko Eye's Confused). The predictions show the same chances as before.
 - Lizard Tail is read from the game's code: whether it saves you at 0 HP, its heal of half your max HP and its use, as the game asks it after Fairy in a Bottle. Incoming Damage shows the same revive as before.

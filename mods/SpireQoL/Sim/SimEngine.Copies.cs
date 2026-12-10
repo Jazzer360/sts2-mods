@@ -371,7 +371,10 @@ public static partial class SimEngine
         if (player.Draw == null) CopyGoes(player, new SimFollowedCopy(card, SimCopyPile.Unfollowed));
     }
 
-    /// <summary>A card of a followed class in its owner's hand auto-played from there (AutoPlays' PlayFromHand): where it goes after isn't followed.</summary>
+    /// <summary>
+    /// A card of a followed class in its owner's hand auto-played from there that goes to the discard pile unplayed (AutoPlays' PlayFromHand: a ShouldPlay
+    /// saying no, no enemy to aim at) or whose play isn't built: where it goes after isn't followed. One that plays is followed as a hand card's play.
+    /// </summary>
     private static void HandCopyAutoPlayed(SimPlayer player, string card)
     {
         if (!FollowsCopies(card) || player.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Hand && copy.Card.Listens == card) is not { } held) return;

@@ -228,6 +228,122 @@ public class SimAutoPlayCardsTests
         Assert.NotNull(Assert.Single(outcome.Branches).Unmodelled);
     }
 
+    /// <summary>A Shiv as it is in your exhaust pile (listed: Knife Trap's Shivs, Eidolon's Ethereal cards), dealing <paramref name="damage"/>, exhausting itself.</summary>
+    private static SimDrawCard ExhaustedShiv(string key, int damage) =>
+        new(key) { AutoPlayedBy = Listed, FromPile = new SimHandCard { Name = "Shiv", IsAttack = true, Plays = { Hits(damage, exhausts: true) } } };
+
+    /// <summary>A card of your hand as its profile is, carrying what it is once exhausted (decision #735: SimDrawCard.Exhausted).</summary>
+    private static SimDrawCard InHandExhaustingAs(SimDrawCard exhausted) => new("in hand: " + exhausted.Key) { Type = SimCardType.Attack, Exhausted = exhausted };
+
+    private static readonly SimDrawCard Unlisted = new("unlisted") { Type = SimCardType.Skill, Exhausted = SimDrawCard.UnlistedExhausted };
+
+    /// <summary>
+    /// <paramref name="take"/> of your hand of <paramref name="hand"/> (the card played besides), then every card of your exhaust pile its filter lets through
+    /// (Knife Trap's Shivs), the exhaust pile empty before.
+    /// </summary>
+    private static List<SimState> ExhaustsThenPlaysTheExhaustPile(TakeFromHandAction take, params SimDrawGroup[] hand)
+    {
+        var state = Board();
+        state.You.HandCount = 1 + hand.Sum(group => group.Count);
+        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard>() };
+        var play = Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0));
+        play.Body.Insert(0, take with { Event = CardEvent.Exhausted, PickedFrom = hand });
+        return SimEngine.Run(state, play).Branches.ToList();
+    }
+
+    [Fact]
+    public void ACardYouPickToExhaustJoinsTheExhaustPilesListForALaterPlayFromThere()
+    {
+        // Burning Pact on a Shiv, then Knife Trap: the Shiv, exhausted as it is, plays from your exhaust pile and is back once it exhausts (decision #735).
+        // Before: it joined only the pile's count, and the play from there was unknown.
+        var shiv = ExhaustedShiv("shiv", damage: 4);
+        var after = ExhaustsThenPlaysTheExhaustPile(new TakeFromHandAction(HandTakeWay.Pick) { Most = 1 }, new SimDrawGroup(InHandExhaustingAs(shiv), Count: 1));
+        var branch = Assert.Single(after);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(46, branch.Enemy(id: 1)!.Hp);
+        Assert.Equal(1, branch.You.ExhaustPile);
+        Assert.Equal("shiv", Assert.Single(branch.You.PileAutoPlays!.ExhaustCards!).Key);
+    }
+
+    [Fact]
+    public void CardsRolledToExhaustJoinTheExhaustPilesListInTheOrderRolled()
+    {
+        // True Grit+ twice over a Shiv and a plain card (a roll: the order is the roll's), then Knife Trap: the Shiv plays from there in either order.
+        var after = ExhaustsThenPlaysTheExhaustPile(new TakeFromHandAction(HandTakeWay.Random) { Most = 2 },
+            new SimDrawGroup(InHandExhaustingAs(ExhaustedShiv("shiv", damage: 4)), Count: 1), new SimDrawGroup(Unlisted, Count: 1));
+        Assert.All(after, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(after, branch => Assert.Equal(46, branch.Enemy(id: 1)!.Hp));
+        Assert.All(after, branch => Assert.Equal(2, branch.You.PileAutoPlays!.ExhaustCards!.Count));
+    }
+
+    [Fact]
+    public void YourWholeHandExhaustedJoinsTheListWhereTheCardsListedThereAreAlike()
+    {
+        // Fiend Fire on two Shivs and a plain card, then Knife Trap: the hand's order isn't held, but every card a play from there lists is a Shiv, so
+        // any order lists the same cards: both play.
+        var shiv = ExhaustedShiv("shiv", damage: 4);
+        var alike = ExhaustsThenPlaysTheExhaustPile(new TakeFromHandAction(HandTakeWay.Each),
+            new SimDrawGroup(InHandExhaustingAs(shiv), Count: 2), new SimDrawGroup(Unlisted, Count: 1));
+        var branch = Assert.Single(alike);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(42, branch.Enemy(id: 1)!.Hp);
+        Assert.Equal(3, branch.You.PileAutoPlays!.ExhaustCards!.Count);
+
+        // A Shiv and a Shiv that deals more: which plays first isn't held, so the list isn't, and the play from there is unknown as before.
+        var differ = ExhaustsThenPlaysTheExhaustPile(new TakeFromHandAction(HandTakeWay.Each),
+            new SimDrawGroup(InHandExhaustingAs(shiv), Count: 1), new SimDrawGroup(InHandExhaustingAs(ExhaustedShiv("shiv+", damage: 6)), Count: 1));
+        Assert.All(differ, other => Assert.NotNull(other.Unmodelled));
+    }
+
+    [Fact]
+    public void SeveralCardsYouPickToExhaustJoinTheListOnlyWhereTheCardsListedThereAreAlike()
+    {
+        // Two Shivs that differ, picked: the order you pick them in isn't held, so a play from there is unknown; two alike, both play.
+        var differ = ExhaustsThenPlaysTheExhaustPile(new TakeFromHandAction(HandTakeWay.Pick) { Most = 2 },
+            new SimDrawGroup(InHandExhaustingAs(ExhaustedShiv("shiv", damage: 4)), Count: 1), new SimDrawGroup(InHandExhaustingAs(ExhaustedShiv("shiv+", damage: 6)), Count: 1));
+        Assert.All(differ, branch => Assert.NotNull(branch.Unmodelled));
+        var alike = ExhaustsThenPlaysTheExhaustPile(new TakeFromHandAction(HandTakeWay.Pick) { Most = 2 },
+            new SimDrawGroup(InHandExhaustingAs(ExhaustedShiv("shiv", damage: 4)), Count: 2), new SimDrawGroup(Unlisted, Count: 1));
+        Assert.All(alike, branch => Assert.Null(branch.Unmodelled));
+        Assert.Contains(alike, branch => branch.Enemy(id: 1)!.Hp == 42);
+    }
+
+    [Fact]
+    public void ACardExhaustedFromYourDrawPileJoinsTheList()
+    {
+        // Cleanse on the Shiv in your draw pile, then Knife Trap: the Shiv plays from your exhaust pile (decision #735).
+        var state = Board(rest: new() { new SimDrawGroup(InHandExhaustingAs(ExhaustedShiv("shiv", damage: 4)), Count: 1) });
+        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard>() };
+        var play = Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0));
+        play.Body.Insert(0, new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Exhausted, Most = 1, FromDrawPile = true });
+        var branch = Assert.Single(SimEngine.Run(state, play).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(46, branch.Enemy(id: 1)!.Hp);
+    }
+
+    [Fact]
+    public void ACardAutoPlayedFromYourDrawPileThatExhaustsJoinsTheList()
+    {
+        // Havoc plays the Strike on top of your draw pile and exhausts it, then Eidolon's way: the Strike plays again from your exhaust pile (decision #735).
+        // Before: it joined only the pile's count.
+        var strikeThere = Strike;
+        var state = Board(rest: new() { new SimDrawGroup(Strike with { Key = "strike in draw pile", Exhausted = strikeThere }, Count: 1) });
+        state.You.PileAutoPlays = state.You.PileAutoPlays! with { ExhaustCards = new List<SimDrawCard>() };
+        var play = Card(new AutoPlayCardsAction(Key, SimPile.Exhaust, AutoPlayWay.Each, Count: 0));
+        play.Body.Insert(0, new AutoPlayFromDrawAction(Count: 1) { ForceExhaust = true });
+        var branch = Assert.Single(SimEngine.Run(state, play).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(38, branch.Enemy(id: 1)!.Hp);
+    }
+
+    [Fact]
+    public void ACardNoPlayFromYourExhaustPileListsIsPlainThere()
+    {
+        // Its profile there is the one unlisted profile: still plain, so it's no way of picking of its own (decision #735).
+        Assert.True(new SimDrawCard("strike") { Exhausted = SimDrawCard.UnlistedExhausted }.Plain);
+        Assert.False(InHandExhaustingAs(ExhaustedShiv("shiv", damage: 4)).Plain);
+    }
+
     private static SimHandCard InHand(int id, SimPlay play, bool listed = true) =>
         new() { Id = id, Name = play.Name, IsAttack = play.IsAttack, AutoPlayedBy = listed ? Listed : null, Plays = { play } };
 

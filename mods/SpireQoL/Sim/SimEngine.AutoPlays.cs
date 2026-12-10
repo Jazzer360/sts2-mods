@@ -135,10 +135,10 @@ public static partial class SimEngine
             branch.Weight = weight;
             var simPlayer = branch.MutablePlayer(owner);
             simPlayer.AutoHand = simPlayer.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
-            HandCopyAutoPlayed(simPlayer, card.Name);
             // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
             if (RefusesToPlay(branch, card.Plays))
             {
+                HandCopyAutoPlayed(simPlayer, card.Name);
                 simPlayer.HandCount = Math.Max(0, simPlayer.HandCount - 1);
                 result.Add(branch);
                 continue;
@@ -146,6 +146,7 @@ public static partial class SimEngine
             if (yours) branch.AutoPlayed++;
             if (card.Plays.Count == 0)
             {
+                HandCopyAutoPlayed(simPlayer, card.Name);
                 branch.AutoPlaysUnknown = true;
                 branch.Unmodelled ??= $"{action.Key}: {card.Name} auto-played from your hand, a play that isn't simulated";
                 result.Add(branch);
@@ -158,10 +159,13 @@ public static partial class SimEngine
             if (plays.Count == 0)
             {
                 // No enemy to hit: it goes to the discard pile unplayed (CardCmd.AutoPlay).
+                HandCopyAutoPlayed(simPlayer, card.Name);
                 simPlayer.HandCount = Math.Max(0, simPlayer.HandCount - 1);
                 result.Add(branch);
                 continue;
             }
+            // Played: a copy whose own hooks act wherever it is goes from your hand to the play pile and then where its play sends it, as a card played from
+            // your hand does (decision #737: CopyPlayed, PlayedCopyResolves; the discard pile holding it as its profile where its play carries one).
             var targetWeight = branch.Weight / plays.Count;
             for (var j = 0; j < plays.Count; j++)
             {

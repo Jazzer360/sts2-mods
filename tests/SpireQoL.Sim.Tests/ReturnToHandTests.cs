@@ -140,6 +140,31 @@ public class ReturnToHandTests
         Assert.False(full.Fired.Has(SimKeys.JoinedHand)); // the draw joined it, which isn't a card given to it
     }
 
+    [Fact]
+    public void ACopyAutoPlayedFromYourHandIsFollowedWhereItsPlaySendsIt()
+    {
+        // The Fool's way (an auto-play of your hand's cards) plays the Make It So in your hand during your second Skill: it goes to your discard pile as its
+        // profile, as a card played from your hand does, so that Skill finishing (your third) brings it back (decision #737). Before: where it went after
+        // its auto-play wasn't followed, and its return was unknown.
+        const string key = "Card#0";
+        var makeItSo = Copy(CardId.MakeItSo);
+        var board = Board(hand: 5, skills: 1, held: new[] { new SimFollowedCopy(makeItSo, SimCopyPile.Hand) });
+        var itsPlay = Play(CardId.MakeItSo.Name, SimCardType.Skill, energy: 1);
+        itsPlay.HandCard = 21;
+        itsPlay.AutoPlay = true;
+        itsPlay.PileProfile = makeItSo;
+        itsPlay.Card = itsPlay.Card! with { Card = itsPlay.Card.Card with { HandId = 21 }, AutoPlay = true };
+        board.You.AutoHand = new() { new SimHandCard { Id = 21, Name = CardId.MakeItSo.Name, AutoPlayedBy = new[] { key }, Plays = { itsPlay } } };
+        board.You.PileAutoPlays = new SimPileAutoPlays(new[] { key }) { FromHand = true };
+        var skill = Skill();
+        skill.Body.Add(new AutoPlayCardsAction(key, SimPile.Hand, AutoPlayWay.Each, Count: 0));
+        var after = Assert.Single(Played(board, skill));
+        Assert.Null(after.Unmodelled);
+        Assert.True(Returned(after, CardId.MakeItSo));
+        Assert.Equal(0, Discarded(after, CardId.MakeItSo));
+        Assert.Single(after.You.Copies!, copy => copy.Pile == SimCopyPile.Hand);
+    }
+
     /// <summary>A copy of Make It So upgraded: another profile of the same class.</summary>
     private static SimDrawCard Upgraded(CardId card) => new(card.Name + "+1") { Listens = card.Name };
 

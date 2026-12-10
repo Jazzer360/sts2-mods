@@ -17,6 +17,20 @@ public sealed record SimDrawCard(string Key)
     public string? Listens { get; init; }
     /// <summary>It acts when it's exhausted (SimPlayer.ExhaustingInHand once drawn; its HandCard is set then).</summary>
     public ExhaustingCard? Exhausting { get; init; }
+    /// <summary>
+    /// What it is in your exhaust pile once a pick, a roll or a take of your hand exhausts it (decision #735), while a card on the board auto-plays cards
+    /// from there (Eidolon, Knife Trap: SimPileAutoPlays.ExhaustCards): its exhausted profile where such a source lists it (its AutoPlayedBy), else
+    /// <see cref="UnlistedExhausted"/>, the one profile of every card none lists (their order there changes nothing). Null where that pile isn't followed by
+    /// card: one exhausted from your hand then joins only its count.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SimDrawCard? Exhausted { get; init; }
+
+    /// <summary>The exhausted profile of a card no auto-play of your exhaust pile lists (<see cref="Exhausted"/>): nothing about it there is followed.</summary>
+    public static readonly SimDrawCard UnlistedExhausted = new("exhausted, listed by nothing");
+
+    /// <summary>Its <see cref="Exhausted"/> profile is one an auto-play of your exhaust pile may list (any but <see cref="UnlistedExhausted"/>).</summary>
+    internal bool ListedOnceExhausted => Exhausted is { } exhausted && !ReferenceEquals(exhausted, UnlistedExhausted);
     /// <summary>Ethereal, and it exhausts at the end of your turn (Feel No Pain, Charon's Ashes...).</summary>
     public bool Fading { get; init; }
     /// <summary>
@@ -172,7 +186,12 @@ public sealed record SimDrawCard(string Key)
     /// Nothing about it is followed (every field but its key at its default: the adapter's plain profile): moving it changes only a
     /// pile's count. A choice inside a play takes such a card when it can (decision #167).
     /// </summary>
-    public bool Plain => this == new SimDrawCard(Key) { PlainUpgradable = PlainUpgradable, UpgradedTo = PlainUpgradable ? UpgradedTo : null };
+    public bool Plain => this == new SimDrawCard(Key)
+    {
+        PlainUpgradable = PlainUpgradable, UpgradedTo = PlainUpgradable ? UpgradedTo : null,
+        // A card no auto-play of your exhaust pile lists is plain there too (decision #735): it isn't a way of picking of its own.
+        Exhausted = ReferenceEquals(Exhausted, UnlistedExhausted) ? Exhausted : null,
+    };
 }
 
 /// <summary>Cards of one profile in a pile, and how many.</summary>
