@@ -98,8 +98,51 @@ public class SimDrawnCardTests
     }
 
     [Fact]
-    public void ScrapeDiscardingASlyCardIsNotModelled()
+    public void ScrapesDiscardsJoinYourDiscardPile()
     {
+        // CardCmd.Discard puts each card it takes into your discard pile (decision #442): the Burn Scrape discards is there, the free card it keeps isn't.
+        var scrape = Playing("Scrape", new DrawnCardAction(Count: 1) { DiscardUnlessFree = true });
+        var burned = Assert.Single(SimEngine.Run(You(Pile((Burn, 1))), scrape).Branches);
+        var kept = Assert.Single(SimEngine.Run(You(Pile((FreeCard, 1))), scrape).Branches);
+        Assert.Equal(kept.You.Draw!.DiscardCount + 1, burned.You.Draw!.DiscardCount);
+    }
+
+    /// <summary>A Sly card that costs energy and deals 4 to the enemy it's played at, its play built at <paramref name="enemyId"/>.</summary>
+    private static SimDrawCard SlyHitting(int enemyId) => new("sly hitting") { Free = false, Sly = true, FromPile = new SimHandCard
+    {
+        Name = "Flick", IsAttack = true,
+        Plays =
+        {
+            new SimPlay
+            {
+                Name = "Flick", IsAttack = true, AutoPlay = true, HandDelta = 0, TargetId = enemyId,
+                Card = new SimCardPlay(new SimCard("Flick", SimCardType.Attack), Who.You, Target: enemyId, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+                Body = { new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 0m, SimProps.Move) { BaseOn = new Dictionary<int, decimal> { [enemyId] = 4 }, Fixed = true }) { TargetId = enemyId } },
+            },
+        },
+    } };
+
+    [Fact]
+    public void ASlyCardScrapeDiscardsPlaysItself()
+    {
+        // CardCmd.Discard (DiscardAndDraw with no draws): each card into your discard pile with its event, then each one Sly in your hand as the discard began
+        // plays itself (AutoPlay, AutoPlayType.SlyDiscard) from your discard pile, back there after its play. A Sly card that costs energy is discarded, hits
+        // the enemy for 4, and leaves your hand one card smaller than the free card Scrape keeps.
+        var outcome = SimEngine.Run(You(Pile((SlyHitting(enemyId: 1), 1), (FreeCard, 1))), Playing("Scrape", new DrawnCardAction(Count: 1) { DiscardUnlessFree = true }));
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(2, outcome.Branches.Count);
+        var played = Assert.Single(outcome.Branches, branch => branch.Enemy(id: 1)!.Hp == 46);
+        var kept = Assert.Single(outcome.Branches, branch => branch.Enemy(id: 1)!.Hp == 50);
+        Assert.Equal(kept.You.HandCount - 1, played.You.HandCount);
+        Assert.Equal(kept.You.Draw!.DiscardCount + 1, played.You.Draw!.DiscardCount);
+        Assert.Equal(1, played.PlayEvents[CardEvent.Discarded]);
+        Assert.Equal(0.5, played.Weight, precision: 9);
+    }
+
+    [Fact]
+    public void ASlyCardScrapeDiscardsWithNoPlayBuiltIsUnknown()
+    {
+        // Its play from the discard pile wasn't built (SimDrawCard.FromPile): what it does isn't known.
         var outcome = SimEngine.Run(You(Pile((SlyCard, 1), (FreeCard, 1))), Playing("Scrape", new DrawnCardAction(Count: 1) { DiscardUnlessFree = true }));
         Assert.Contains(outcome.Branches, branch => branch.Unmodelled != null);
         Assert.Contains(outcome.Branches, branch => branch.Unmodelled == null);

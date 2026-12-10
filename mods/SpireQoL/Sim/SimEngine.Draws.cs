@@ -121,8 +121,6 @@ public static partial class SimEngine
             if (!drawnCardAction.DiscardUnlessFree) return new[] { branch };
             var discard = drawn.Where(draw => FreeInHand(branch, player, draw.Card) == false).ToList();
             if (discard.Count == 0) return new[] { branch };
-            // A Sly card plays itself when discarded (CardModel.OnDiscard): not simulated.
-            if (discard.Any(draw => draw.Card.Sly)) branch.Unmodelled ??= "a Sly card discarded by Scrape plays itself";
             var simPlayer = branch.MutablePlayer(player);
             foreach (var (card, id) in discard)
             {
@@ -134,8 +132,27 @@ public static partial class SimEngine
                 if (simPlayer.AutoHand != null) simPlayer.AutoHand = simPlayer.AutoHand.Where(handCard => handCard.Id != id).ToList();
                 if (simPlayer.UnplayableHand != null) simPlayer.UnplayableHand = simPlayer.UnplayableHand.Where(handCard => handCard.Id != id).ToList();
             }
-            return ProcCardEvent(branch, CardEvent.Discarded, discard.Count, player);
+            // CardCmd.Discard (DiscardAndDraw with no draws): each card into your discard pile with its AfterCardDiscarded (decision #442: each as the card
+            // it is), then each Sly card among them, in your hand as the discard began (IsSlyThisTurn), plays itself (AutoPlay, AutoPlayType.SlyDiscard),
+            // its play from the discard pile putting it there (decision #700, as a pick's: SlyPlays).
+            var sly = discard.Where(draw => draw.Card.Sly).Select(draw => draw.Card).ToList();
+            IntoDiscardPile(branch, player, discard.Where(draw => !draw.Card.Sly).Select(draw => draw.Card).ToList(), discard.Count - sly.Count);
+            var shuffles = branch.PlayEvents[CardEvent.Shuffled];
+            var states = ProcCardEvent(branch, CardEvent.Discarded, discard.Count, player);
+            foreach (var card in sly) states = Then(states, playing => SlyPlaysUnlessShuffled(playing, player, card, shuffles));
+            return states;
         });
+    }
+
+    /// <summary>
+    /// A Sly card a discard took plays itself (SlyPlays), unless what the discard set off (a reaction's draw) shuffled your discard pile into your draw
+    /// pile since <paramref name="shuffles"/>: the card went with it, which the simulation doesn't follow (unknown).
+    /// </summary>
+    private static IEnumerable<SimState> SlyPlaysUnlessShuffled(SimState state, int player, SimDrawCard card, int shuffles)
+    {
+        if (state.PlayEvents[CardEvent.Shuffled] <= shuffles) return SlyPlays(state, player, card);
+        state.Unmodelled ??= SlyShuffled;
+        return new[] { state };
     }
 
     /// <summary>

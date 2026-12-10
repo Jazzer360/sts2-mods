@@ -90,8 +90,9 @@ public sealed record SimDrawCard(string Key)
     /// <summary>What the cost passes test of it (SimHandCard.Card), with <see cref="LocalCost"/>.</summary>
     public SimCard? Costed { get; init; }
     /// <summary>
-    /// It's Sly (it plays itself as it's discarded from your hand), while a card in your hand reads costs (Scrape: a Sly card it discards plays itself, not
-    /// simulated) or discards from your hand (decision #441: a pick that discards it plays it, SimEngine.SlyPlays, as its play from the pile, FromPile, is built).
+    /// It's Sly (it plays itself as it's discarded from your hand), while a card in your hand reads costs (Scrape: a Sly card it draws and discards plays
+    /// itself, decision #700) or discards from your hand (decision #441: a pick that discards it plays it), SimEngine.SlyPlays, as its play from the pile,
+    /// FromPile, is built.
     /// </summary>
     public bool Sly { get; init; }
     /// <summary>

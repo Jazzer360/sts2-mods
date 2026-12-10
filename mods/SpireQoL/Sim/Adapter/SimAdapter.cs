@@ -804,13 +804,14 @@ public static partial class SimAdapter
                 var unplayable = keywords.Contains(CardKeyword.Unplayable);
                 var pickable = picks && (!unplayable && (player.Simpleton > 0 || card.Type == CardType.Attack || handSources.Count > 0)
                                          || unplayable && handSources.Any(source => autoPlayedBy?.Contains(source.Key) == true || autoPlayedBy?.Contains(source.Key + "?") == true));
-                // A Sly card plays itself as it's discarded from your hand (CardCmd.DiscardAndDraw): where a card in your hand discards from it, it's Sly in its
-                // profile (even where costs aren't read) and its play from the discard pile is built, so a pick that discards it plays it (decision #441).
+                // A Sly card plays itself as it's discarded from your hand (CardCmd.DiscardAndDraw): where a card in your hand discards from it, or discards
+                // what it draws (Scrape: decision #700), it's Sly in its profile (even where costs aren't read) and its play from the discard pile is built, so
+                // a pick that discards it, or the draw's discard, plays it (decision #441).
                 var sly = (readsCost || discardsFromHand) && (keywords.Contains(CardKeyword.Sly) || Safe(() => card.IsSlyThisTurn));
                 // I Am Invincible plays itself from the top of your draw pile as your turn ends (decision #657: CardCmd.AutoPlay of it, as a pile's card
                 // plays): its play from there is built, its card what a listener's ShouldPlay asks (decision #476: Smoggy's Smog on its type).
                 var actsFromTop = ActsFromTopOfDrawPile(card);
-                var playsFromPile = topPlays || exhausted && exhaustPlays || sly && discardsFromHand || actsFromTop;
+                var playsFromPile = topPlays || exhausted && exhaustPlays || sly || actsFromTop;
                 // Its own hook plays it (decision #553: Howl from Beyond from your exhaust pile as your turn ends): its play of itself, wherever it is now.
                 var playsItself = PlaysItself(card);
                 // Its cost only where the card itself is kept (CardEnergyCost.GetResolved allocates).
