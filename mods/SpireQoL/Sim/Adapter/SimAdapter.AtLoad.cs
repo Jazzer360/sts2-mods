@@ -65,6 +65,14 @@ public static partial class SimAdapter
                 _ = HistoryLedger.QueriesOf(type);
                 programs++;
             }
+            // A fight listener's powers on a creature joining (a modifier's, a dominion's: decisions #695, #698), read once a class, so a Dread act's or a
+            // Murderous run's first board doesn't read it on the frame.
+            if ((typeof(ModifierModel).IsAssignableFrom(type) || type.Namespace == "MegaCrit.Sts2.Core.Models.Dread.Dominions")
+                && type.GetMethod(nameof(AbstractModel.AfterCreatureAddedToCombat))?.DeclaringType != typeof(AbstractModel))
+            {
+                _ = FightListenerPowers(type);
+                programs++;
+            }
         }
         // The intents: each move's powers and block (Intent Details, the intents' corners), each conditional branch's test (Intent Forecast).
         programs += MovePowers.ReadAtLoad(monsters);

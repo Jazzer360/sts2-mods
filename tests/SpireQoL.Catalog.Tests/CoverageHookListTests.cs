@@ -50,7 +50,20 @@ public class CoverageHookListTests
             && (method.ReturnType.FullName is "System.Boolean" or "System.Void" or "System.Decimal" or "System.Int32"
                 || method.ReturnType.FullName?.StartsWith("System.Threading.Tasks.Task", StringComparison.Ordinal) == true));
 
-    /// <summary>The hooks the game dispatches on this branch: each AbstractModel hook the Hook class's code calls, and each model kind's own.</summary>
+    /// <summary>
+    /// The templates a kind's own hooks call on the class (decision #698): DominionModel's (beta only) AfterEnemiesEnteredCombat, from its AfterRoomEntered
+    /// and AfterCreatureAddedToCombat, and AfterPlayersEnteredCombat, from its BeforeCombatStart. Protected virtuals a dominion overrides to act in a fight.
+    /// </summary>
+    private static readonly string[] TemplateKinds = { "Dread.DominionModel" };
+
+    /// <summary>A template kind's protected virtual methods that act (a Task), on a branch that has the kind.</summary>
+    private static IEnumerable<MethodInfo> TemplateHooks(BranchCode code, string kind) =>
+        code.Assembly.GetType("MegaCrit.Sts2.Core.Models." + kind) is { } type
+            ? type.GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .Where(method => method is { IsVirtual: true, IsFinal: false, IsFamily: true } && method.ReturnType.FullName?.StartsWith("System.Threading.Tasks.Task", StringComparison.Ordinal) == true)
+            : Enumerable.Empty<MethodInfo>();
+
+    /// <summary>The hooks the game dispatches on this branch: each AbstractModel hook the Hook class's code calls, each model kind's own, and each template kind's.</summary>
     private static SortedSet<string> Dispatched(BranchCode code)
     {
         var hooks = HooksOf(Named(code, "MegaCrit.Sts2.Core.Models.AbstractModel")).Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
@@ -62,6 +75,8 @@ public class CoverageHookListTests
                     if (instruction.IsCall && instruction.Member is { DeclaringType: "AbstractModel" } member && hooks.Contains(member.Name)) dispatched.Add(member.Name);
         foreach (var kind in Kinds)
             foreach (var method in KindHooks(code, kind)) dispatched.Add(method.Name);
+        foreach (var kind in TemplateKinds)
+            foreach (var method in TemplateHooks(code, kind)) dispatched.Add(method.Name);
         return dispatched;
     }
 
@@ -95,6 +110,7 @@ public class CoverageHookListTests
             var code = BranchCode.Of(path);
             hooks.UnionWith(HooksOf(Named(code, "MegaCrit.Sts2.Core.Models.AbstractModel")).Select(method => method.Name));
             foreach (var kind in Kinds) hooks.UnionWith(KindHooks(code, kind).Select(method => method.Name));
+            foreach (var kind in TemplateKinds) hooks.UnionWith(TemplateHooks(code, kind).Select(method => method.Name));
         }
         if (hooks.Count == 0) return;
         var reviewed = List("CoverageHooks.txt");

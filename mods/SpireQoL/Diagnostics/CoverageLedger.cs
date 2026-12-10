@@ -623,9 +623,38 @@ internal static partial class CoverageLedger
         ["GlassOrb"] = "covered: read from its code (ReadModel, OrbKind.Glass): Passive damages every hittable enemy and loses 1 of its value, BeforeTurnEndOrbTrigger runs it as its owner's turn ends; Evoke damages every hittable enemy",
         ["LightningOrb"] = "covered: read from its code (ReadModel, OrbKind.Lightning): Passive damages a random enemy (a branch each), BeforeTurnEndOrbTrigger runs it as its owner's turn ends; Evoke the same with its evoke value",
         ["PlasmaOrb"] = "covered: read from its code (ReadModel, OrbKind.Plasma): Passive energy, AfterTurnStartOrbTrigger runs it as its owner's turn starts; Evoke energy",
+
+        // ======== the fight's own listeners (CombatState.IterateHookListeners, after every creature's and card's: decision #698)
+        // The run's modifiers (custom runs). The rest act outside fights (map, rewards, shops, rest sites, Neow) or as a room is entered, before the
+        // fight's first decision: Terminal's Plating on each player, on the board the first decision reads.
+        ["Hoarder"] = "ignore: AfterCardChangedPiles clones a card added to its owner's deck (from no pile, now in the Deck pile, not itself a clone) twice into the deck (CardPileCmd.Add to PileType.Deck): the deck, not the fight's piles (as Bing Bong); main's also skips the clones it made by a set of its own",
+        ["Murderous"] = "covered: read from its code (decision #695: SimAdapter.FightListenerPowers): AfterCreatureAddedToCombat gives an enemy joining mid-fight 3 Strength by no one (a creature on the players' side returns), landed after the creatures' listeners as a death's spawn or a move's add joins (SimEngine.AddedToCombat), in a play's enemy turn and the Intent Forecast's later turns; its AfterRoomEntered Strength on every creature is the fight's start (on the board)",
+        // A Dread act's dominion (beta only), in every fight of its act but its boss's. DominionModel's own hooks: AfterRoomEntered calls the dominion's
+        // AfterEnemiesEnteredCombat with the room's enemies, AfterCreatureAddedToCombat with an enemy joining mid-fight (a player returns), and BeforeCombatStart
+        // its AfterPlayersEnteredCombat once; a dominion overrides these templates or AfterRoomEntered itself. Aeonglass's, The Insatiable's, the Kin's, Lagavulin
+        // Matriarch's and the Queen's override only AfterRoomEntered (each a power on every player as the fight starts, on the board, reviewed as a power), so
+        // the ledger lists none of them, and their AfterCreatureAddedToCombat (DominionModel's, of a template they don't override) gives a joining enemy nothing.
+        ["CeremonialBeastDominion"] = "covered: read from its code (decision #695: SimAdapter.FightListenerPowers, the template call dispatched to its override): AfterEnemiesEnteredCombat gives an enemy joining mid-fight 1 Ritual by no one (DominionModel's AfterCreatureAddedToCombat calling it), landed as a death's spawn or a move's add joins (SimEngine.AddedToCombat); the room's enemies get it as the fight starts (on the board)",
+        ["KaiserCrabDominion"] = "covered: read from its code (decision #695: SimAdapter.FightListenerPowers, the template call dispatched to its override): AfterEnemiesEnteredCombat gives an enemy joining mid-fight 7 Plating by no one (DominionModel's AfterCreatureAddedToCombat calling it; PowerCmd.Apply's scaling for the players applied as it lands), as a death's spawn or a move's add joins (SimEngine.AddedToCombat); the room's enemies get it as the fight starts (on the board)",
+        ["KnowledgeDemonDominion"] = "ignore: BeforeHandDraw, on its player's turn 1 only (PlayerCombatState.TurnNumber <= 1, alive), offers them Sloth or Amnesia to choose (CardSelectCmd.FromChooseACardScreen; the chosen card's OnChosen): before the fight's first decision, whose board reads what the pick left; a projection's next turn is never turn 1 (decision #306)",
+        ["SoulFyshDominion"] = "ignore: AfterPlayersEnteredCombat, once from DominionModel's BeforeCombatStart, adds a Beckon to each player's draw pile at a random spot (CardPileCmd.AddToCombatAndPreview): before the fight's first decision, the piles the board reads holding it",
+        ["TestSubjectDominion"] = "covered: read from its code (decision #695: SimAdapter.FightListenerPowers, the template call dispatched to its override): AfterEnemiesEnteredCombat gives an enemy joining mid-fight 3 Strength by no one (DominionModel's AfterCreatureAddedToCombat calling it), landed as a death's spawn or a move's add joins (SimEngine.AddedToCombat); the room's enemies get it as the fight starts (on the board)",
+        ["VantomDominion"] = "covered: read from its code (decision #695: SimAdapter.FightListenerPowers): AfterCreatureAddedToCombat runs DominionModel's (its AfterEnemiesEnteredCombat, not overridden: nothing), then gives an enemy joining mid-fight 1 Slippery by no one, in an elite fight too (the 2 is its AfterRoomEntered's, on the room's enemies as the fight starts: on the board), landed as a death's spawn or a move's add joins (SimEngine.AddedToCombat)",
+        ["WaterfallGiantDominion"] = "gap: AfterEnemiesEnteredCombat, which DominionModel's AfterCreatureAddedToCombat calls with an enemy joining mid-fight, gives it Explosive by no one where it has no Minion (a Where over the one-creature list), of an amount by the room's encounter (3 with several slots, else 4 weak, 7 elite, 5): not read, so what follows a creature joining in its act's fights is unknown, with why (SimAdapter.JoinUnread, TRACKER §21); its own AfterRoomEntered gives the room's enemies that Explosive as the fight starts (on the board)",
     };
 
-    private static readonly string[] Folders = { "Relics", "Powers", "Cards", "Monsters", "Orbs", "Potions", "Enchantments", "Afflictions" };
+    /// <summary>
+    /// The namespaces under MegaCrit.Sts2.Core.Models the ledger reviews: the models on creatures and cards, and the fight's own listeners
+    /// (CombatState.IterateHookListeners, decision #698): the run's modifiers and a Dread act's dominion. The dominions are beta only: on main the
+    /// namespace holds no class, so nothing of it is listed (decision #163).
+    /// </summary>
+    private static readonly string[] Folders = { "Relics", "Powers", "Cards", "Monsters", "Orbs", "Potions", "Enchantments", "Afflictions", "Modifiers", "Dread.Dominions" };
+
+    private const string ModelsNamespace = "MegaCrit.Sts2.Core.Models.";
+
+    /// <summary>A model class's folder as the ledger names it: its namespace past MegaCrit.Sts2.Core.Models. ("Powers", "Dread.Dominions").</summary>
+    private static string FolderOf(Type type) =>
+        type.Namespace is { } name && name.StartsWith(ModelsNamespace, StringComparison.Ordinal) ? name[ModelsNamespace.Length..] : type.Namespace ?? "";
 
     /// <summary>
     /// What an enchantment or affliction does on every play of its card, after the card (CardModel: EnchantmentModel.OnPlay,
@@ -663,7 +692,7 @@ internal static partial class CoverageLedger
             {
                 continue;
             }
-            var key = (type.Namespace?.Split('.').Last() ?? "", type.Name);
+            var key = (FolderOf(type), type.Name);
             var known = ledger.TryGetValue(key, out var folderType);
             if (!known && hooks.Length == 0) continue;
             Entry entry;
@@ -685,7 +714,7 @@ internal static partial class CoverageLedger
         try { all = typeof(AbstractModel).Assembly.GetTypes(); }
         catch (ReflectionTypeLoadException ex) { all = ex.Types.Where(type => type != null).ToArray()!; }
         return all.Where(type => type is { IsAbstract: false, IsClass: true } && typeof(AbstractModel).IsAssignableFrom(type)
-                              && Folders.Any(folder => type.Namespace == "MegaCrit.Sts2.Core.Models." + folder));
+                              && Folders.Any(folder => type.Namespace == ModelsNamespace + folder));
     }
 
     /// <summary>
@@ -837,9 +866,25 @@ public sealed class CoverageWatch : IFeature, IFrameFeature
         }
         var orbs = me.PlayerCombatState?.OrbQueue?.Orbs;
         if (orbs != null) for (var i = 0; i < orbs.Count; i++) Check(orbs[i]);
+        // The fight's own listeners (the run's modifiers, a Dread act's dominion: decision #698), set as the fight starts: looked at once a fight.
+        if (!_listenersLookedAt.TryGetTarget(out var lookedAt) || !ReferenceEquals(combat, lookedAt))
+        {
+            _listenersLookedAt.SetTarget(combat);
+            var modifiers = combat.Modifiers;
+            for (var i = 0; i < modifiers.Count; i++) Check(modifiers[i]);
+            if (DominionOf?.Invoke(combat) is { } dominion) Check(dominion);
+        }
     }
 
+    /// <summary>A Dread act's dominion in the fight (CombatState.Dominion, beta only: decision #163); main has none.</summary>
+    private static readonly Func<MegaCrit.Sts2.Core.Combat.CombatState, AbstractModel?>? DominionOf = BetaOnly.Gate<Func<MegaCrit.Sts2.Core.Combat.CombatState, AbstractModel?>>(Dominion);
+
+    [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static AbstractModel? Dominion(MegaCrit.Sts2.Core.Combat.CombatState combat) => combat.Dominion;
+
     private int _tabsLookedAt = -1, _lookedAt;
+    // Weak: the last fight isn't kept alive for this.
+    private readonly WeakReference<object> _listenersLookedAt = new(new object());
 
     private void CheckAll(IReadOnlyList<MegaCrit.Sts2.Core.Entities.Creatures.Creature> creatures)
     {

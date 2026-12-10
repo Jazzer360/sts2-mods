@@ -39,13 +39,15 @@ const lines = file => fs.readFileSync(file, "utf8").split(/\r?\n/).map(l => l.tr
 // that the mod calls (Hook.ModifyDamage, ModifyBlock, ModifyCardPlayCount, ModifyXValue,
 // ModifyOrbPassiveTriggerCounts, ShouldEtherealTrigger).
 const hooks = lines(path.join(diag, "CoverageHooks.txt"));
-const folders = ["Relics", "Powers", "Cards", "Monsters", "Orbs", "Potions", "Enchantments", "Afflictions"];
+// The fight's own listeners too (CombatState.IterateHookListeners): the run's modifiers (custom runs) and, in a Dread run (beta only), the act's dominion.
+const folders = ["Relics", "Powers", "Cards", "Monsters", "Orbs", "Potions", "Enchantments", "Afflictions", "Modifiers", "Dread.Dominions"];
 
 const rows = [];
 // An enchantment's or affliction's OnPlay acts on every play of its card, after the card (CardModel: EnchantmentModel.OnPlay):
 // reviewed like a hook. A card's own OnPlay is what PlayFacts reads, so it isn't one. Kept in step with CoverageLedger.OnCardHooks.
 const onCardHooks = { Enchantments: ["OnPlay"], Afflictions: ["OnPlay"] };
-const hookRe = new RegExp(`public override [^(=]*\\b(${hooks.join("|")})\\(`, "g");
+// Public or protected: a template hook a kind's own hook calls is protected (DominionModel's AfterEnemiesEnteredCombat).
+const hookRe = new RegExp(`(?:public|protected) override [^(=]*\\b(${hooks.join("|")})\\(`, "g");
 const combatHooksOf = (src, folder) => {
   const onCard = (onCardHooks[folder] || []).filter(h => new RegExp("public override [^(=]*\\b" + h + "\\(").test(src));
   return [...new Set([...src.matchAll(hookRe)].map(m => m[1]).concat(onCard))].sort();

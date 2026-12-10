@@ -165,3 +165,7 @@ AfterCreated
 AfterThisWasTransformedFrom
 AfterTransformedFrom
 AfterTransformedTo
+# A Dread act's dominion's own (DominionModel, beta only: protected templates its own hooks call on the class: AfterEnemiesEnteredCombat from
+# AfterCreatureAddedToCombat for an enemy joining and from AfterRoomEntered for the room's enemies, AfterPlayersEnteredCombat from BeforeCombatStart).
+AfterEnemiesEnteredCombat
+AfterPlayersEnteredCombat
