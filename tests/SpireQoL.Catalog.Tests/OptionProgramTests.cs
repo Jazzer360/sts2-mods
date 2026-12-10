@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Data;
 using SpireQoL.Features;
+using SpireQoL.Procs.Programs;
 using Xunit;
 
 namespace SpireQoL.Catalog.Tests;
@@ -30,15 +31,8 @@ public class OptionProgramTests
 
     /// <summary>The game's events on a branch (not its test mocks), by name.</summary>
     private static IEnumerable<Type> Events(Assembly game) => game.GetTypes()
-        .Where(type => !type.IsAbstract && !type.IsNested && Derives(type, "EventModel") && type.Namespace?.EndsWith(".Mocks", StringComparison.Ordinal) != true)
+        .Where(type => !type.IsAbstract && !type.IsNested && GameTypes.Derives(type, "EventModel") && type.Namespace?.EndsWith(".Mocks", StringComparison.Ordinal) != true)
         .OrderBy(type => type.Name, StringComparer.Ordinal);
-
-    private static bool Derives(Type type, string name)
-    {
-        for (var other = type.BaseType; other != null; other = other.BaseType)
-            if (other.Name == name) return true;
-        return false;
-    }
 
     /// <summary>A handler's name as a reader would say it: the method, or the method a lambda or local function is written in.</summary>
     private static string Label(Type eventType, MethodBase handler, Type? relic, Dictionary<string, int> seen)
@@ -87,7 +81,7 @@ public class OptionProgramTests
         var relics = new List<string>();
         var relicGaps = new Dictionary<string, int>();
         int relicsWhole = 0, relicsWhenShown = 0, relicsTotal = 0;
-        foreach (var relic in code.Assembly.GetTypes().Where(type => !type.IsAbstract && Derives(type, "RelicModel") && type.Namespace == "MegaCrit.Sts2.Core.Models.Relics").OrderBy(type => type.Name, StringComparer.Ordinal))
+        foreach (var relic in code.Assembly.GetTypes().Where(type => !type.IsAbstract && GameTypes.Derives(type, "RelicModel") && type.Namespace == "MegaCrit.Sts2.Core.Models.Relics").OrderBy(type => type.Name, StringComparer.Ordinal))
         {
             if (relic.GetMethod("AfterObtained", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) == null) continue;
             var reading = reader.ReadObtained(relic);

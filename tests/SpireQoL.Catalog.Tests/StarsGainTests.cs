@@ -37,7 +37,7 @@ public class StarsGainTests
                     var ok = amount switch
                     {
                         CardValue { Key: "Stars" } => true,
-                        QueryValue { Name: "Amount", Of: NamedValue { Name: "this" } } => Derives(type, "PowerModel"),
+                        QueryValue { Name: "Amount", Of: NamedValue { Name: "this" } } => GameTypes.Derives(type, "PowerModel"),
                         QueryValue { Name: "BaseValue", Of: QueryValue { Name: "Stars" } } => true,
                         _ => false,
                     };
@@ -58,10 +58,4 @@ public class StarsGainTests
         return vars?.TryGetValue("Stars", out var stars) == true ? stars.BaseValue : null;
     }
 
-    private static bool Derives(Type type, string baseName)
-    {
-        for (var at = type.BaseType; at != null; at = at.BaseType)
-            if (at.Name == baseName) return true;
-        return false;
-    }
 }

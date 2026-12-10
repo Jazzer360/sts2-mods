@@ -79,7 +79,7 @@ internal sealed class OwnerBoard
         }
         UnnamedPowers = _sites.Where(site => site.Power == null).Select(site => site.Owner.Name + "." + site.Method).Distinct().Order(StringComparer.Ordinal).ToList();
         // Each power's kinds, to a fixed point (a power applied to another power's owner is on what that one can be on).
-        var powerClasses = types.Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Powers" && !type.IsAbstract && Derives(type, "PowerModel")).Select(type => type.Name).ToList();
+        var powerClasses = types.Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Powers" && !type.IsAbstract && GameTypes.Derives(type, "PowerModel")).Select(type => type.Name).ToList();
         // A power applied nowhere the board reads (a game update's new way, a power the game adds otherwise): every kind.
         foreach (var power in powerClasses) _powers[power] = _sites.Any(site => site.Power == power) ? OwnerKinds.None : OwnerKinds.Any;
         for (var changed = true; changed;)
@@ -219,21 +219,21 @@ internal sealed class OwnerBoard
             return kinds;
         }
         if (IsOwnersCreature(value))
-            return Derives(owner, "PowerModel") ? PowerKinds(owner)
-                : Derives(owner, "CardModel") || Derives(owner, "RelicModel") || Derives(owner, "PotionModel") ? OwnerKinds.Player : OwnerKinds.Any;
+            return GameTypes.Derives(owner, "PowerModel") ? PowerKinds(owner)
+                : GameTypes.Derives(owner, "CardModel") || GameTypes.Derives(owner, "RelicModel") || GameTypes.Derives(owner, "PotionModel") ? OwnerKinds.Player : OwnerKinds.Any;
         // A monster's own creature: an enemy, or a pet (a monster the code adds as a player's pet: Osty).
-        if (value is QueryValue { Name: "Creature", Of: NamedValue { Name: "this" } } && Derives(owner, "MonsterModel"))
+        if (value is QueryValue { Name: "Creature", Of: NamedValue { Name: "this" } } && GameTypes.Derives(owner, "MonsterModel"))
             return _pets.Contains(owner.Name) ? OwnerKinds.Pet : OwnerKinds.Enemy;
         // The creatures a monster's move targets (MonsterModel.PerformMove: the CombatState's PlayerCreatures).
-        if (value is ParameterValue { Name: "targets" } or NamedValue { Name: "targets" } && Derives(owner, "MonsterModel")) return OwnerKinds.Player;
+        if (value is ParameterValue { Name: "targets" } or NamedValue { Name: "targets" } && GameTypes.Derives(owner, "MonsterModel")) return OwnerKinds.Player;
         // A power's own target as it's applied or lands (BeforeApplied's, AfterApplied's target): its owner.
-        if (value is ParameterValue { Name: "target" } or NamedValue { Name: "target" } && Derives(owner, "PowerModel") && method is "BeforeApplied" or "AfterApplied")
+        if (value is ParameterValue { Name: "target" } or NamedValue { Name: "target" } && GameTypes.Derives(owner, "PowerModel") && method is "BeforeApplied" or "AfterApplied")
             return PowerKinds(owner);
         // The enemies that entered the fight (AfterEnemiesEnteredCombat's creatures).
         if (value is ParameterValue { Name: "creatures" } or NamedValue { Name: "creatures" } && method == "AfterEnemiesEnteredCombat") return OwnerKinds.Enemy;
         // A card's target, a potion's target: by its TargetType.
-        if (value is QueryValue { Name: "Target", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } } && Derives(owner, "CardModel")) return ByTargetType(CardTargetType(owner));
-        if (value is ParameterValue { Name: "target" } or NamedValue { Name: "target" } && Derives(owner, "PotionModel") && method == "OnUse") return ByTargetType(PotionTargetType(owner));
+        if (value is QueryValue { Name: "Target", Of: NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" } } && GameTypes.Derives(owner, "CardModel")) return ByTargetType(CardTargetType(owner));
+        if (value is ParameterValue { Name: "target" } or NamedValue { Name: "target" } && GameTypes.Derives(owner, "PotionModel") && method == "OnUse") return ByTargetType(PotionTargetType(owner));
         // The enemies' and players' collections, and what's taken from them.
         switch (value)
         {
@@ -271,7 +271,7 @@ internal sealed class OwnerBoard
     /// temporary Strength power runs) every kind of the power classes deriving from it.
     /// </summary>
     private OwnerKinds PowerKinds(Type power) => _powers.TryGetValue(power.Name, out var kinds) ? kinds
-        : _code.Assembly.GetTypes().Where(type => !type.IsAbstract && _powers.ContainsKey(type.Name) && Derives(type, power.Name)).Aggregate(OwnerKinds.None, (all, type) => all | _powers[type.Name]);
+        : _code.Assembly.GetTypes().Where(type => !type.IsAbstract && _powers.ContainsKey(type.Name) && GameTypes.Derives(type, power.Name)).Aggregate(OwnerKinds.None, (all, type) => all | _powers[type.Name]);
 
     /// <summary>The model's owner's creature: base.Owner, base.Owner.Creature, base.Owner.Player.Creature.</summary>
     private static bool IsOwnersCreature(ProgramValue value) => Unstored(value) switch
@@ -321,12 +321,6 @@ internal sealed class OwnerBoard
         return null;
     }
 
-    private static bool Derives(Type type, string baseName)
-    {
-        for (var current = type.BaseType; current != null; current = current.BaseType)
-            if (current.Name == baseName) return true;
-        return false;
-    }
 
     /// <summary>Each site whose target it can't tell, for review: "Class.Method: Power on target".</summary>
     public IEnumerable<string> Untold() => _sites.Where(site => site.Power != null && !IsOwnersCreature(site.Target) && KindsOf(site.Target, site.Owner, site.Method, site.Loops, depth: 0) == OwnerKinds.Any)

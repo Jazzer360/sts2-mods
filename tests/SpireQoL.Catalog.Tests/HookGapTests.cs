@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using SpireQoL.Diagnostics;
+using SpireQoL.Procs.Programs;
 using SpireQoL.Sim;
 using Xunit;
 
@@ -183,7 +184,7 @@ public class HookGapTests
 
     /// <summary>A kind's classes on a branch, by name.</summary>
     private static Dictionary<string, Type> ClassesOf(BranchCode code, string folder, string baseName) =>
-        code.Assembly.GetTypes().Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models." + folder && !type.IsAbstract && !type.IsNested && Derives(type, baseName))
+        code.Assembly.GetTypes().Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models." + folder && !type.IsAbstract && !type.IsNested && GameTypes.Derives(type, baseName))
             .ToDictionary(type => type.Name, StringComparer.Ordinal);
 
     /// <summary>The mod's own code (not generated, not the ledger's reviews or the menu's words), by path from the mod's folder.</summary>
@@ -375,10 +376,4 @@ public class HookGapTests
     /// <summary>A gap's text cut short (a Modify hook's whole ways can run to pages: Vulnerable's).</summary>
     private static string Shortened(string gap) => gap.Length <= 160 ? gap : gap[..157] + "...";
 
-    private static bool Derives(Type type, string baseName)
-    {
-        for (var current = type.BaseType; current != null; current = current.BaseType)
-            if (current.Name == baseName) return true;
-        return false;
-    }
 }

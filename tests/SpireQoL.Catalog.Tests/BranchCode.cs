@@ -69,11 +69,11 @@ internal sealed class BranchCode
 
     /// <summary>Every card class on this branch.</summary>
     public IEnumerable<Type> Cards() => Assembly.GetTypes()
-        .Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Cards" && !type.IsAbstract && !type.IsNested && Derives(type, "CardModel"));
+        .Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Cards" && !type.IsAbstract && !type.IsNested && GameTypes.Derives(type, "CardModel"));
 
     /// <summary>Every monster class on this branch.</summary>
     public IEnumerable<Type> Monsters() => Assembly.GetTypes()
-        .Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Monsters" && !type.IsAbstract && !type.IsNested && Derives(type, "MonsterModel"));
+        .Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Monsters" && !type.IsAbstract && !type.IsNested && GameTypes.Derives(type, "MonsterModel"));
 
     /// <summary>Every model class on this branch (cards, relics, powers, potions, enchantments...), not nested.</summary>
     public IEnumerable<Type> Models() => Assembly.GetTypes()
@@ -85,13 +85,6 @@ internal sealed class BranchCode
         var type = Assembly.GetTypes().FirstOrDefault(candidate => candidate.IsEnum && candidate.Name == enumType && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true);
         return type?.GetFields(BindingFlags.Public | BindingFlags.Static)
             .FirstOrDefault(field => field.IsLiteral && Convert.ToInt64(field.GetRawConstantValue(), System.Globalization.CultureInfo.InvariantCulture) == value)?.Name;
-    }
-
-    private static bool Derives(Type type, string baseName)
-    {
-        for (var current = type.BaseType; current != null; current = current.BaseType)
-            if (current.Name == baseName) return true;
-        return false;
     }
 
     /// <summary>A method's instructions, decoded once a test run (as CodeOps' cache does for the running game): callers only read the list.</summary>
