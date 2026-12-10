@@ -109,6 +109,9 @@ public static class HookReader
         ["BeforeCombatStartLate"] = "before the fight: the state is read after it",
         ["AfterRoomEntered"] = "entering a room: outside the fight's turns",
         ["BeforeRoomEntered"] = "entering a room: outside the fight's turns",
+        // A Dread act's dominion's templates (DominionModel, beta only: decision #698), no hooks of the game's own: each read inside the hook that calls it.
+        ["AfterEnemiesEnteredCombat"] = "a dominion's template, read where DominionModel's own hooks call it: AfterCreatureAddedToCombat as an enemy joins (decision #695), AfterRoomEntered as the room is entered",
+        ["AfterPlayersEnteredCombat"] = "a dominion's template, called once from DominionModel's BeforeCombatStart: before the fight, the state read after it",
         ["AfterObtained"] = "when the relic is obtained: outside the fight's turns",
         // Decision #313: a potion discarded is no decision the simulator follows (a procure is: decision #362, AfterPotionProcured read).
         ["AfterPotionDiscarded"] = "a potion discarded: no simulated decision discards one",

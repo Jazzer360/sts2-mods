@@ -51,6 +51,23 @@ public class FightListenerTests
         Assert.Equal(new[] { "PowerCmd.Apply" }, program.All().OfType<CommandStep>().Select(step => step.Command.FullName));
     }
 
+    /// <summary>
+    /// A dominion's templates (decision #698) aren't hooks of the game's own: AfterEnemiesEnteredCombat is read inside the hook that calls it, AfterPlayersEnteredCombat
+    /// acts before the fight. Neither is listed as a hook the simulator runs no read model of.
+    /// </summary>
+    [Fact]
+    public void ADominionsTemplatesAreReadWhereTheyreCalledNotAsHooksOfTheirOwn()
+    {
+        GameModels.EnsureLoaded();
+        if (GameType(Dominions + "KaiserCrabDominion") == null) return; // main: no Dread
+        foreach (var (dominion, template) in new[] { ("KaiserCrabDominion", "AfterEnemiesEnteredCombat"), ("SoulFyshDominion", "AfterPlayersEnteredCombat") })
+        {
+            var reading = Assert.Single(HookReader.Read(GameType(Dominions + dominion)!, RuntimeCode.Read).Hooks, hook => hook.Hook == template);
+            Assert.Null(reading.Gap);
+            Assert.NotNull(reading.NotRun);
+        }
+    }
+
     private static (PowerId, int)[]? Given(Type type) =>
         SimAdapter.FightListenerPowers(type)?.Items.Select(entry => (entry.Name, entry.Amount)).ToArray();
 
