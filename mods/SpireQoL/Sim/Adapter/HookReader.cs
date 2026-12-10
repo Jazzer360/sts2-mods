@@ -3388,6 +3388,7 @@ public static class HookReader
             if (data is { Operation: "Add", Values: [var keptPower] } && IsPowerTold(Unstored(keptPower)) && KeptPowerList(data.Data) is { } powerList)
                 return new KeepPowerStep(powerList, Array.Empty<string>());
             if (data.Values.Count == 0 || !IsPlayCard(data.Values[0])) throw new Gap(ReaderCapability.OwnData, $"gap: changes its own data ({data.Data}.{data.Operation}) by {(data.Values.Count > 0 ? data.Values[0] : "nothing")}");
+            OneListBindsPlays();
             return data.Operation switch
             {
                 "Add" when data.Values.Count == 2 => new BindStep(Value(data.Values[1])),
@@ -3405,11 +3406,49 @@ public static class HookReader
         /// </summary>
         private bool BindsPlaysInto(string list)
         {
+            OneListBindsPlays();
             if (_type.GetMethod(nameof(HookName.BeforeCardPlayed), Declared) == null) return false;
             ModelProgram before;
             try { before = ProgramReader.Read(_type, _read, nameof(HookName.BeforeCardPlayed)); }
             catch (Exception) { return false; }
             return before.All().OfType<DataStep>().Any(step => step is { Operation: "Add", Values: [var added] } && step.Data == list && IsPlayCard(added));
+        }
+
+        /// <summary>
+        /// The simulator keeps what a model binds to a play in progress under the model and the play alone (ReadModel.BoundKey: decision #267), and counts
+        /// its plays bound over all of them (HookFact.BoundCount: decision #713), so a class whose code binds plays into two of its own collections would have
+        /// them mixed. None does on either branch (round 186); one that does is a gap, named, rather than a count of both (decision #716). Read once a class:
+        /// every method it declares, each collection its code adds a card played to, sets under it or takes it from (a DataStep whose first value is the
+        /// play's card).
+        /// </summary>
+        private void OneListBindsPlays()
+        {
+            _playBindingLists ??= PlayBindingLists();
+            if (_playBindingLists.Count > 1)
+                throw new Gap(ReaderCapability.OwnData, $"gap: binds the plays in progress into {_playBindingLists.Count} of its own collections ({string.Join(", ", _playBindingLists)}), which the simulator keeps as one");
+        }
+
+        private IReadOnlyList<string>? _playBindingLists;
+
+        private List<string> PlayBindingLists()
+        {
+            var lists = new SortedSet<string>(StringComparer.Ordinal);
+            // Each body read as its own hook: which value is the card played or the damage's card depends on the hook (IsPlayCard, IsSourceCard).
+            var reading = _hook;
+            try
+            {
+                foreach (var method in _type.GetMethods(Declared).Where(method => !method.IsSpecialName).Select(method => method.Name).Distinct(StringComparer.Ordinal))
+                {
+                    ModelProgram program;
+                    try { program = ProgramReader.Read(_type, _read, method); }
+                    catch (Exception) { continue; }
+                    _hook = method;
+                    foreach (var data in program.All().OfType<DataStep>())
+                        if (data.Values.Count > 0 && (IsPlayCard(data.Values[0]) || IsSourceCard(data.Values[0]))) lists.Add(data.Data);
+                }
+            }
+            finally { _hook = reading; }
+            return lists.ToList();
         }
 
         /// <summary>

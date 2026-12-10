@@ -464,46 +464,34 @@ public static partial class SimEngine
     /// ShouldPowerBeRemovedAfterOwnerDeath says no (StaysOnDeadOwner: Adaptable, Reattach, Die For You) or a listener in the fight answers
     /// Hook.ShouldPowerBeRemovedOnDeath no (Illusion's, for every buff and temporary debuff, whoever dies). The hook asks CombatState.IterateHookListeners:
     /// every creature the fight holds, its powers whether it lives or not (a dead player's that stayed, an enemy kept dead, the dying one), then a player's
-    /// relics and cards while their hooks are on, or the monster (<see cref="InTheFight"/>).
+    /// relics and cards while their hooks are on, or the monster. Its answers are pure, so which says no first doesn't matter: the kept listeners
+    /// (<see cref="Listeners"/>: the players', their pets', the living enemies', no copy made) that override it, then the dead the fight still holds that they
+    /// leave out (<see cref="DeadStillInTheFight"/>).
     /// </summary>
     internal static bool ComesOffAtDeath(SimState state, int dying, PowerId power)
     {
         if (SimModels.Get(power.Name)?.StaysOnDeadOwner(state, dying) == true) return false;
-        foreach (var (model, owner) in InTheFight(state, dying))
+        foreach (var (model, owner) in Listeners(state))
             if (model.Overrides(nameof(SimModel.ShouldPowerBeRemovedOnDeath)) && !model.ShouldPowerBeRemovedOnDeath(state, owner, power, dying)) return false;
+        foreach (var enemy in state.Enemies)
+        {
+            if (!DeadStillInTheFight(state, enemy, dying)) continue;
+            foreach (var entry in enemy.Powers.Items)
+                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } listener && listener.Overrides(nameof(SimModel.ShouldPowerBeRemovedOnDeath))
+                    && !listener.ShouldPowerBeRemovedOnDeath(state, enemy.Id, power, dying)) return false;
+            if (SimModels.Monster(enemy.Monster) is { } monster && monster.Overrides(nameof(SimModel.ShouldPowerBeRemovedOnDeath))
+                && !monster.ShouldPowerBeRemovedOnDeath(state, enemy.Id, power, dying)) return false;
+        }
         return true;
     }
 
     /// <summary>
-    /// Every listener the fight holds, in CombatState.IterateHookListeners' order (the players', their pets', the enemies'), the dead it still holds
-    /// included: a player out of the fight keeps the powers that stayed on them listening (their relics and cards don't); an enemy kept dead
-    /// (SimEnemy.KeptDead) and <paramref name="dying"/> keep theirs. An enemy dead and gone is out of the fight.
+    /// An enemy the fight still holds that the listeners leave out (CombatState.IterateHookListeners asks every creature the fight holds, alive or not): one
+    /// kept dead (SimEnemy.KeptDead) or <paramref name="dying"/>, its powers no longer listening. A player out of the fight keeps the powers that stayed on
+    /// them listening, which the listeners have; an enemy dead and gone is out of the fight.
     /// </summary>
-    private static IEnumerable<(SimModel Model, int Owner)> InTheFight(SimState state, int dying)
-    {
-        foreach (var id in state.PlayerIds)
-        {
-            var player = state.Player(id)!;
-            foreach (var entry in player.Powers.Items)
-                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } power) yield return (power, id);
-            if (player.HooksDeactivated) continue;
-            foreach (var entry in player.Relics.Items)
-                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } relic) yield return (relic, id);
-            foreach (var entry in player.Cards.Items)
-                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: true } card) yield return (card, id);
-        }
-        foreach (var id in state.PlayerIds)
-            foreach (var kind in PetKinds)
-                foreach (var entry in state.Player(id)!.PetPowers(kind).Items)
-                    if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } power) yield return (power, Who.PetOf(id, kind));
-        foreach (var enemy in state.Enemies)
-        {
-            if (!(enemy.Alive || enemy.KeptDead || enemy.Id == dying || Listening(state, enemy, alsoDead: dying))) continue;
-            foreach (var entry in enemy.Powers.Items)
-                if (SimModels.Get(entry.Name.Name) is { ListensAsACard: false } power) yield return (power, enemy.Id);
-            if (SimModels.Monster(enemy.Monster) is { } monster) yield return (monster, enemy.Id);
-        }
-    }
+    private static bool DeadStillInTheFight(SimState state, SimEnemy enemy, int dying) =>
+        !Listening(state, enemy, alsoDead: null) && (enemy.KeptDead || enemy.Id == dying);
 
     /// <summary>A player's relic counters by id.</summary>
     public static RelicSet RelicsOf(SimState state, int id) => state.Player(id)?.Relics ?? RelicSet.Empty;

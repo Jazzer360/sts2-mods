@@ -81,3 +81,42 @@ internal sealed class HandToolbox : RelicModel
         if (card != null) await MegaCrit.Sts2.Core.Commands.CardPileCmd.AddGeneratedCardToCombat(card, PileType.Hand, player);
     }
 }
+
+/// <summary>
+/// Encore's count of the cards being played (decision #713) kept in two lists of its own data: BeforeCardPlayed adds the card played to both, ShouldPlay counts
+/// one, AfterCardPlayed takes it from both. The simulator keeps a model's binds to a play as one (ReadModel.BoundKey, HookFact.BoundCount), so it's a gap
+/// (decision #716). Written for the tests, never in the game; read from its compiled code (RuntimeCode.Read), never made.
+/// </summary>
+internal sealed class TwoListEncore : MegaCrit.Sts2.Core.Models.PowerModel
+{
+    private sealed class PlaysKept
+    {
+        public readonly List<CardModel> cardsBeingPlayed = new();
+        public readonly List<CardModel> cardsSeen = new();
+    }
+
+    public override MegaCrit.Sts2.Core.Entities.Powers.PowerType Type => MegaCrit.Sts2.Core.Entities.Powers.PowerType.Debuff;
+
+    public override MegaCrit.Sts2.Core.Entities.Powers.PowerStackType StackType => MegaCrit.Sts2.Core.Entities.Powers.PowerStackType.Counter;
+
+    protected override object InitInternalData() => new PlaysKept();
+
+    public override Task BeforeCardPlayed(CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner.Creature != Owner) return Task.CompletedTask;
+        GetInternalData<PlaysKept>().cardsBeingPlayed.Add(cardPlay.Card);
+        GetInternalData<PlaysKept>().cardsSeen.Add(cardPlay.Card);
+        return Task.CompletedTask;
+    }
+
+    public override bool ShouldPlay(CardModel card, MegaCrit.Sts2.Core.Entities.Cards.AutoPlayType autoPlayType) =>
+        card.Owner.Creature != Owner || GetInternalData<PlaysKept>().cardsBeingPlayed.Count < Amount;
+
+    public override Task AfterCardPlayed(MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Card.Owner.Creature != Owner) return Task.CompletedTask;
+        GetInternalData<PlaysKept>().cardsSeen.Remove(cardPlay.Card);
+        if (GetInternalData<PlaysKept>().cardsBeingPlayed.Remove(cardPlay.Card)) Flash();
+        return Task.CompletedTask;
+    }
+}

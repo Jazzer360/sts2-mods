@@ -2933,7 +2933,7 @@ public static partial class SimEngine
     /// <summary>
     /// Creature.RemoveAllPowersAfterDeath of a player: every power that doesn't stay (ComesOffAtDeath: a buff or a temporary debuff stays while an
     /// Illusion is in the fight), each copy of a power kept in copies, off at once, then each one's AfterRemoved in the order they were on, told the
-    /// amount and Data it had. What stays goes on listening on the dead player (InTheFight, BuildListeners), as the game's listeners hold it.
+    /// amount and Data it had. What stays goes on listening on the dead player (BuildListeners), as the game's listeners hold it.
     /// </summary>
     private static void RemovePowersAtDeath(SimState state, int player)
     {
