@@ -73,6 +73,24 @@ public class AddReplaysTests
     }
 
     [Fact]
+    public void MonologueReplayedWithACopyAlreadyThereGivesEachCopysStrengthFromThePlayAfterItLands()
+    {
+        // MonologuePower: each copy binds its Strength value as a card play starts (BeforeCardPlayed) and gives it as it ends (AfterCardPlayed); a copy
+        // that lands during a play missed its start, so it gives nothing for that play. Copy 1 (Strength 2) is there; Monologue (Power 3) played twice:
+        // play 1: copy 1 gives 2, copy 2 lands and is set to 3; play 2: copy 1 gives 2 and copy 2 gives 3 (set before play 2 started), copy 3 lands.
+        // 7 Strength in all (TRACKER's "misses it by one": stale since decisions #196 and #434, each copy its own value, set on the copy that landed).
+        var monologue = Assert.IsType<ReadModel>(SimModels.Get(PowerId.Monologue.Name));
+        var state = new SimState { Enemies = { Enemy(hp: 50) } };
+        var apply = new ApplyPowerAction(PowerId.Monologue, Amount: 1) { To = ApplyPowerAction.Where.You };
+        var once = After(state, Play(Card("Monologue", SimCardType.Skill), target: Who.None, plays: 1, apply, new SetAppliedPowerVarAction(PowerId.Monologue, Var: "StrengthPower", Value: 2))).Single();
+        Assert.Equal(0, once.You.Powers[PowerId.Strength]);
+        var replayed = After(once, Play(Card("Monologue", SimCardType.Skill), target: Who.None, plays: 2, apply, new SetAppliedPowerVarAction(PowerId.Monologue, Var: "StrengthPower", Value: 3))).Single();
+        Assert.Equal(7, replayed.You.Powers[PowerId.Strength]);
+        Assert.Equal(3, SimEngine.FieldsOf(replayed, Who.You)[monologue.CopyFieldKey(copy: 3, HookField.VarPrefix + "StrengthPower")]);
+        Assert.Null(replayed.Unmodelled);
+    }
+
+    [Fact]
     public void AReplayNothingLaterInTheTurnCanPlayChangesNothing()
     {
         // No auto-play this turn and a plain draw pile: the replays wait for a later turn's play, which no simulation reaches.

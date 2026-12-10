@@ -302,14 +302,14 @@ public class SimDrawTests
     {
         // Reboot (decompile: CardPileCmd.Add of each hand card to the draw pile, CardPileCmd.Shuffle, CardPileCmd.Draw): a Burn in your
         // hand and one in your discard pile join the two plain cards, so its one draw is a Burn half the time.
-        var state = You();
+        var state = You(hand: 2); // Reboot and the Burn
         state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 2) }, Discard = { new SimDrawGroup(Burn, 1) } };
         var play = new SimPlay
         {
             Name = "Reboot", HandCard = 7, HandDelta = -1 + 1, Draws = 1,
             // Reboot exhausts itself (its Exhaust keyword): it isn't in your discard pile once played.
             Card = new SimCardPlay(new SimCard("Reboot", SimCardType.Skill) { ExhaustsSelf = true }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
-            Body = { new LeaveHandAction(Count: 0) { Whole = true }, new ShuffleDrawPileAction(new[] { new SimDrawGroup(Burn, 1) }), new CardEventAction(CardEvent.Drawn, 1) },
+            Body = { new TakeFromHandAction(HandTakeWay.Each) { Most = 1, Leaves = true }, new ShuffleDrawPileAction(new[] { new SimDrawGroup(Burn, 1) }), new CardEventAction(CardEvent.Drawn, 1) { Indirect = true, JoinsHand = true } },
         };
         var outcome = SimEngine.Run(state, play);
         var burnt = outcome.Chance(branch => branch.You.Taken > 0);
@@ -317,5 +317,43 @@ public class SimDrawTests
         // The piles as Reboot leaves them (the turn's end then flushes your hand into the discard pile).
         Assert.All(ThePlay.Leaves(state, play), branch => Assert.Equal(0, branch.You.Draw!.DiscardCount));
         Assert.All(ThePlay.Leaves(state, play), branch => Assert.Equal(3, branch.You.Draw!.Count));
+    }
+
+    /// <summary>Reboot played <paramref name="plays"/> times, drawing <paramref name="draws"/>, with a Burn the rest of your hand as the play starts.</summary>
+    private static SimPlay Reboot(int plays, int draws) => new()
+    {
+        Name = "Reboot", HandCard = 7, HandDelta = -1, Draws = draws, Plays = plays,
+        Card = new SimCardPlay(new SimCard("Reboot", SimCardType.Skill) { ExhaustsSelf = true }, Who.You, Who.None, PlayIndex: 0, PlayCount: plays, AutoPlay: false),
+        Body =
+        {
+            new TakeFromHandAction(HandTakeWay.Each) { Most = 1, Leaves = true },
+            new ShuffleDrawPileAction(new[] { new SimDrawGroup(Burn, 1) }),
+            new CardEventAction(CardEvent.Drawn, draws) { Indirect = true, JoinsHand = true },
+        },
+    };
+
+    [Fact]
+    public void RebootReplayedPutsTheHandItsFirstPlayDrewIntoYourDrawPile()
+    {
+        // Reboot played twice, drawing two: the first play puts your hand's Burn into your draw pile and draws two; the second puts those two in
+        // (CardPileCmd.Add of the hand as it is then), not the Burn again. Four cards in all, two drawn: two left, and the two Burns still among the four.
+        var state = You(hand: 2);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 2) }, Discard = { new SimDrawGroup(Burn, 1) } };
+        var leaves = ThePlay.Leaves(state, Reboot(plays: 2, draws: 2));
+        Assert.All(leaves, branch => Assert.Equal(2, branch.You.Draw!.Count));
+        Assert.All(leaves, branch => Assert.Equal(2, branch.You.Draw!.Rest.Where(group => group.Card == Burn).Sum(group => group.Count) + branch.You.TurnEndCards.Count));
+        Assert.All(leaves, branch => Assert.Null(branch.Unmodelled));
+    }
+
+    [Fact]
+    public void RebootReplayedAfterACardNotFollowedJoinedYourHandPutsACardNotKnownIntoYourDrawPile()
+    {
+        // The second play's hand holds a card made into it whose kind isn't read: it goes into your draw pile as a card not known, and drawing it is unknown.
+        var state = You(hand: 2);
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(Plain, 1) } };
+        var play = Reboot(plays: 2, draws: 1);
+        play.Body.Insert(2, new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true });
+        var leaves = ThePlay.Leaves(state, play);
+        Assert.Contains(leaves, branch => branch.Unmodelled != null);
     }
 }

@@ -273,9 +273,16 @@ public static partial class SimAdapter
     /// <summary>The one card the play makes, the game's own (its program's CreateSteps all make it); null for none, several or one not read.</summary>
     internal static CardModel? MadeCardOf(AbstractModel model)
     {
-        var made = Procs.Programs.CardPrograms.Of(model.GetType()).All().OfType<Procs.Programs.CreateStep>().Select(create => create.Card).Distinct().ToList();
+        var made = MadeClassesOf(model);
         return made.Count == 1 ? ModelDb.AllCards.FirstOrDefault(canonical => canonical.GetType().Name == made[0]) : null;
     }
+
+    /// <summary>
+    /// Every card class the play makes by name (its program's CreateSteps, each once, in its code's order: Brighten Up's Sadness and Joy), the game's own;
+    /// a make each class names is followed into your discard pile when your hand is full (decision #727: CardEventAction.MadeCard).
+    /// </summary>
+    internal static IReadOnlyList<string> MadeClassesOf(AbstractModel model) =>
+        Procs.Programs.CardPrograms.Of(model.GetType()).All().OfType<Procs.Programs.CreateStep>().Select(create => create.Card).Distinct().ToList();
 
     /// <summary>A take's test as asked of a card: of a card the play makes, without its tests of the card's pile (it's in a combat pile, never the exhaust pile).</summary>
     private static Procs.Programs.ProgramCondition Tests(Procs.Programs.ProgramCondition condition, bool made)

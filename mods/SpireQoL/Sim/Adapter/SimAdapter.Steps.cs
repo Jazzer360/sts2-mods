@@ -2668,7 +2668,10 @@ public static partial class SimAdapter
         if (count <= 0 && from == SimCount.Given) return new List<SimAction>();
         var intoHand = MadeCards.IntoHand(make);
         var takenBy = MadeTakenBy(play.Model);
-        var madeCard = MadeCardOf(play.Model)?.GetType().Name;
+        // The card this make makes, to follow into your discard pile when your hand is full (decision #727): the class its code names where the play's code
+        // makes it (each make its own: Brighten Up's Sadness, then its Joy), else the play's one made card where it makes one kind, never for a roll.
+        var madeCard = make.Card is { } named && MadeClassesOf(play.Model).Contains(named) ? named
+            : make.Card == null && make.Pool == null ? MadeCardOf(play.Model)?.GetType().Name : null;
         var actions = new List<SimAction>();
         foreach (var player in MadeFor(make, found, play))
         {

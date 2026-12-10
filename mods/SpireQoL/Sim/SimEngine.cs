@@ -2314,7 +2314,7 @@ public static partial class SimEngine
                     // Its draw pile's cards put back on top after it (Ki Chant, decision #703): the discard pile alone shuffled, beneath them. AfterShuffle
                     // runs before they're put back, with them shuffled in (decision #722: SimDrawPile.MixedTop), then they go back on top.
                     var keepsOnTop = shuffleDrawPileAction.KeepsDrawOnTop && shuffleDrawPileAction.WhenShorterThan > 0;
-                    branch.MutablePlayer(owner).Draw = keepsOnTop ? pile.ShuffledBeneath() : pile.ShuffledWithDiscard(shuffleDrawPileAction.HandIn);
+                    branch.MutablePlayer(owner).Draw = keepsOnTop ? pile.ShuffledBeneath() : pile.ShuffledWithDiscard(HandMovedIn(branch, shuffleDrawPileAction.HandIn));
                     var shuffled = ProcCardEvent(branch, CardEvent.Shuffled, count: 1, owner);
                     if (!keepsOnTop) return shuffled;
                     var putBack = shuffled.ToList();

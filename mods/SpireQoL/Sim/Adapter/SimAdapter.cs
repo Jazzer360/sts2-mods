@@ -1043,11 +1043,13 @@ public static partial class SimAdapter
             foreach (var creature in combat.Enemies.Append(me.Creature))
                 foreach (var power in creature.Powers) MadeBy(power);
             foreach (var relic in me.Relics) MadeBy(relic);
-            // The cards your hand's cards make into your hand: into a full one they go to your discard pile (CardEventAction.MadeCard).
+            // The cards your hand's cards make into your hand: into a full one they go to your discard pile (CardEventAction.MadeCard), each class a play
+            // makes (decision #727: Brighten Up's Sadness and Joy).
             foreach (var maker in handCards)
-                if (MadeCardOf(maker) is { } madeByPlay && !made.ContainsKey(madeByPlay.GetType().Name))
+                foreach (var cardClass in MadeClassesOf(maker))
                 {
-                    try { made[madeByPlay.GetType().Name] = Profile(madeByPlay); }
+                    if (made.ContainsKey(cardClass) || ModelDb.AllCards.FirstOrDefault(canonical => canonical.GetType().Name == cardClass) is not { } madeByPlay) continue;
+                    try { made[cardClass] = Profile(madeByPlay); }
                     catch { /* not built: it isn't followed into the pile */ }
                 }
             player.MadeCards = made.Count > 0 ? made : null;

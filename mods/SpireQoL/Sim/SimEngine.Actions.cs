@@ -895,7 +895,47 @@ public static partial class SimEngine
     /// The body has a pick from the hand whose cards are read by profile (onto the draw pile's top, TakeFromHandAction.OntoDrawTop, or to discard or
     /// exhaust, PickedFrom), its conditions' too: the card play keeps how its hand changes for it (SimState.PlayHandChanges: Acrobatics draws first).
     /// </summary>
-    private static bool KeepsHandChanges(IReadOnlyList<SimAction> body) => HasTake(body, onTop: true) || HasTake(body, onTop: false);
+    private static bool KeepsHandChanges(IReadOnlyList<SimAction> body) => HasTake(body, onTop: true) || HasTake(body, onTop: false) || MovesHandIn(body);
+
+    /// <summary>The body shuffles the hand it moved into your draw pile (Reboot: ShuffleDrawPileAction.HandIn), so a later play moves the hand it finds (decision #728).</summary>
+    private static bool MovesHandIn(IReadOnlyList<SimAction> body)
+    {
+        for (var i = 0; i < body.Count; i++)
+            if (body[i] is ShuffleDrawPileAction { HandIn.Count: > 0 }) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The cards a play moved from its owner's hand into their draw pile before its shuffle (Reboot's CardPileCmd.Add of every card in the hand, decision
+    /// #728): the hand as the card play started (<paramref name="handIn"/>, the board read's) with how it changed since (SimState.PlayHandChanges: a replay's
+    /// later plays find the cards the earlier ones drew), as many as the take moved (SimState.PlayTaken); a card that joined it unread (one made whose
+    /// profile isn't read) as a card of unknown kind, drawn later unknown. They've left the hand: a later play doesn't find them there.
+    /// </summary>
+    internal static IReadOnlyList<SimDrawGroup> HandMovedIn(SimState state, IReadOnlyList<SimDrawGroup> handIn)
+    {
+        if (handIn.Count == 0) return handIn;
+        var moved = WithChanges(handIn, state.PlayHandChanges);
+        var known = moved.Sum(group => group.Count);
+        if (known != state.PlayTaken)
+        {
+            var exact = new List<SimDrawGroup>(moved.Count + 1);
+            exact.AddRange(moved);
+            if (known < state.PlayTaken) exact.Add(new SimDrawGroup(UnreadHandMoved, state.PlayTaken - known));
+            else state.Unmodelled ??= UnreadHandMovedWhy;
+            moved = exact;
+        }
+        if (state.PlayHandChanges is { } changes)
+        {
+            var left = new List<SimDrawGroup>(changes);
+            foreach (var group in moved) left.Add(group with { Count = -group.Count });
+            state.PlayHandChanges = left;
+        }
+        return moved;
+    }
+
+    private static readonly SimDrawCard UnreadHandMoved = new(UnreadHandMovedWhy) { Unread = UnreadHandMovedWhy };
+
+    private const string UnreadHandMovedWhy = "a card of your hand moved into your draw pile, and what it is there isn't read";
 
     /// <summary>
     /// The body has a pick from the hand to discard or exhaust whose ways of picking are followed (TakeFromHandAction.PickedFrom, decision #441), its
@@ -2084,9 +2124,11 @@ public static partial class SimEngine
                 if (!made || !cardEventAction.YouMaySkip) return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, pool: cardEventAction.Pool);
                 return MadeYouMaySkip(state, handOf, cardEventAction, player);
             }
-            // Made into a full hand: it goes to the discard pile instead (CardPileCmd.Add), for a shuffle later in the turn.
-            if (made && cardEventAction.MadeCard is { } madeName && simPlayer.Draw != null && simPlayer.MadeCards?.TryGetValue(madeName, out var madeProfile) == true)
-                state.MutablePlayer(handOf).Draw = simPlayer.Draw.WithDiscarded(madeProfile);
+            // Made into a full hand: it goes to the discard pile instead (CardPileCmd.Add), for a shuffle later in the turn: as its profile where its class
+            // is known and read, else as a card of unknown kind there (decision #727: a roll from a pool, a profile not built), drawn later unknown.
+            if (made && simPlayer.Draw != null)
+                state.MutablePlayer(handOf).Draw = simPlayer.Draw.WithDiscarded(
+                    cardEventAction.MadeCard is { } madeName && simPlayer.MadeCards?.TryGetValue(madeName, out var madeProfile) == true ? madeProfile : UnreadMadeIntoDiscard);
             if (made) GivenToHand(state, handOf, joined: 0, turnedAway: 1, ifTaken: cardEventAction.YouMaySkip);
         }
         // A made card outside the hand (or into a full one: the discard pile) still counts for a take of every pile.
@@ -2094,6 +2136,11 @@ public static partial class SimEngine
             JoinsTakes(state, cardEventAction.TakenBy, known: cardEventAction.TakenBy != null, intoHand: false, made: true);
         return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, amount: cardEventAction.Amount, pool: cardEventAction.Pool);
     }
+
+    /// <summary>A card made into a full hand whose kind isn't known (decision #727), in the discard pile it went to: one drawn from there is unknown.</summary>
+    private static readonly SimDrawCard UnreadMadeIntoDiscard = new(UnreadMadeIntoDiscardWhy) { Unread = UnreadMadeIntoDiscardWhy };
+
+    private const string UnreadMadeIntoDiscardWhy = "a card made into a full hand went to your discard pile, and what it is there isn't read";
 
     /// <summary>
     /// A card you pick from cards offered, with the pick one you may skip (decision #408), joined the hand: counted as one you may not have taken
