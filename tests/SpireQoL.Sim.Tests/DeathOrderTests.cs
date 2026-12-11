@@ -165,13 +165,17 @@ public class DeathOrderTests
     public void AStoppedMovesPlaceCantBeChangedOnceKept()
     {
         // The branches that go on from a stopped move share its place (SimState.MoveStoppedAt): every part of it is read-only, so nothing a branch
-        // does can change where another goes on from or what the move asked as it started.
+        // does can change where another goes on from or what the move asked as it started. The attack it stopped inside (decision #773) is a record of
+        // values set as it's made: a monster's attack has no card.
         foreach (var property in typeof(MovePlace).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
         {
             var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
             Assert.True(type.IsPrimitive || type == typeof(System.Collections.Immutable.ImmutableArray<int>) || type == typeof(IReadOnlyDictionary<WhenAction, bool?>)
-                || property.Name == "EqualityContract", $"MovePlace.{property.Name} is a {type.Name}");
+                || type == typeof(AttackInfo) || property.Name == "EqualityContract", $"MovePlace.{property.Name} is a {type.Name}");
         }
+        foreach (var property in typeof(AttackInfo).GetProperties().Where(property => property.Name != "EqualityContract"))
+            Assert.True(property.SetMethod == null || property.SetMethod.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(System.Runtime.CompilerServices.IsExternalInit)),
+                $"AttackInfo.{property.Name} can be set once it's made");
         var asked = new Dictionary<WhenAction, bool?>(ReferenceEqualityComparer.Instance) { [new WhenAction(Condition: null!, Then: Array.Empty<SimAction>())] = true };
         Assert.IsNotType<Dictionary<WhenAction, bool?>>(MovePlace.Frozen(asked));
         Assert.Null(MovePlace.Frozen(asked: null));

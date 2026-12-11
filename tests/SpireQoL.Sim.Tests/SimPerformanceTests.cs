@@ -256,6 +256,9 @@ public class SimPerformanceTests
         // Bytes lowered (2026-12-11, decision #770: an attack's AttackInfo made once for the attack, not for each listener told of it): four Defects
         // 425,517,992 to 425,511,544, branch-heavy 112,903,952 to 112,903,232, typical 267,792 to 267,408, Phrog Parasite's Wrigglers 499,424 to 499,400;
         // the others unchanged (few attack listeners on these boards). Each byte limit lowered by its measured share.
+        // Decision #773 (an enemy's attack's AttackInfo kept with the place its move stops at, not made again for each hit it goes on from): no board's
+        // bytes moved past its run-to-run noise (four Defects 425,514,624 to 425,521,960 before, 425,515,960 to 425,518,416 after; the others the same),
+        // as these boards seldom stop an enemy's attack after a hit. Limits unchanged: there's no measured share to take off.
         new object[] { "branch-heavy hand", 2_400, 6_000, 34, 157_999_000L },               // 1,913, 4,768, 32, 109.4 MB, 25 ms (was cut off at 128 branches: 926 copies)
         // four Defects' bytes: 1,170 MB from 1,140 (2026-11-24, decision #195): each SimPlayer and SimEnemy holds its models' fields (a reference more
         // in each copy), 1,144.6 MB measured, 1.3% more.

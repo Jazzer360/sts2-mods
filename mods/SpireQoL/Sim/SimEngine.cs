@@ -3335,10 +3335,13 @@ public static partial class SimEngine
         var resumePath = from?.Path.ToArray();
         var resumeHit = from?.NextHit ?? -1;
         var resumeInside = from is { InsideTheHit: true } ? from : null;
+        // The attack it stopped inside, as its hooks were told of it as it started: the same one goes on (decision #773).
+        var resumeAttack = from?.Attack;
         // Where it stops now: built as the stop returns through the steps it's inside, innermost first.
         int[]? stoppedPath = null;
         var stoppedHit = -1;
         MovePlace? stoppedInsideTheHit = null;
+        AttackInfo? stoppedAttack = null;
         // One player takes one hit (CreatureCmd.Damage of each living player: decision #93), through the one damage on a player (Lands):
         // Thorns before it lands, Wuppy, block, Osty, HP, then Flame Barrier and Reflect, each read from its code, hitting the enemy back
         // through the damage on it (its block this turn, the read caps, the HP-loss pipeline, its damage hooks). Yours also feeds the breakdown.
@@ -3367,6 +3370,12 @@ public static partial class SimEngine
         // the next, or the one it's inside: stoppedInsideTheHit).
         // The hit on you: the intent through the damage pipeline as it lands, or the final number.
         int HitOnYou(SimEnemy attacker, int hit) => attacker.Intent != null ? IntentDamage(state, attacker, hit, Who.You) : attacker.Hits[hit];
+        // It stopped for what it set off: the place it goes on from keeps its attack.
+        bool Stopped(AttackInfo? attack)
+        {
+            stoppedAttack = attack;
+            return true;
+        }
         bool Attack(int firstHit, int hits, int fromHit, MovePlace? inside)
         {
             AttackInfo? attack = null;
@@ -3374,7 +3383,9 @@ public static partial class SimEngine
             if (fromHit >= 0)
             {
                 start = fromHit;
-                if (state.CurrentAttack != 0) attack = new AttackInfo(state.CurrentAttack, id, SimProps.Move, Card: null);
+                // Made once as the attack started and kept with the place it stopped at (decision #773): immutable, held by that place alone.
+                if (state.CurrentAttack != 0)
+                    attack = resumeAttack is { } kept && kept.Id == state.CurrentAttack && kept.Dealer == id ? kept : new AttackInfo(state.CurrentAttack, id, SimProps.Move, Card: null);
             }
             else if (state.Enemy(id)!.Alive)
             {
@@ -3386,7 +3397,7 @@ public static partial class SimEngine
                 if (state.HasPending)
                 {
                     stoppedHit = firstHit;
-                    return true;
+                    return Stopped(attack);
                 }
             }
             var end = Math.Min(firstHit + hits, HitCount(state.Enemy(id)!));
@@ -3441,7 +3452,7 @@ public static partial class SimEngine
                             InsideTheHit = true, NextPlayer = place + 1, OuterDeaths = outerDeaths, HitDeaths = state.DeathsAwaitingTheirDamage,
                         };
                         state.PlayersHitTogether = false;
-                        return true;
+                        return Stopped(attack);
                     }
                 }
                 // The players this hit killed die once it's over (CreatureCmd.Damage's Kill after its results loop), after the deaths a damage it
@@ -3451,7 +3462,7 @@ public static partial class SimEngine
                 if (state.HasPending)
                 {
                     stoppedHit = hit + 1;
-                    return true;
+                    return Stopped(attack);
                 }
             }
             if (attack == null) return false;
@@ -3588,7 +3599,7 @@ public static partial class SimEngine
         if (MoveActions(enemy.Move ?? WholeAttack, depth: 0))
         {
             // Read-only once it's kept (MovePlace): the branches that go on from it share what the move asked as it started.
-            var stoppedAt = new MovePlace(ImmutableArray.Create(stoppedPath!), stoppedHit, from?.AskedAtStart ?? MovePlace.Frozen(askedNow), landed, hitsLanded);
+            var stoppedAt = new MovePlace(ImmutableArray.Create(stoppedPath!), stoppedHit, from?.AskedAtStart ?? MovePlace.Frozen(askedNow), landed, hitsLanded) { Attack = stoppedAttack };
             return stoppedInsideTheHit == null ? stoppedAt
                 : stoppedAt with { InsideTheHit = true, NextPlayer = stoppedInsideTheHit.NextPlayer, OuterDeaths = stoppedInsideTheHit.OuterDeaths, HitDeaths = stoppedInsideTheHit.HitDeaths };
         }

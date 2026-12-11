@@ -3296,6 +3296,13 @@ internal sealed record MovePlace(ImmutableArray<int> Path, int NextHit, IReadOnl
     /// <summary>Inside a hit (InsideTheHit): the players it has killed so far, waiting for its end (a bit per player).</summary>
     internal int HitDeaths { get; init; }
 
+    /// <summary>
+    /// The attack it stopped inside (its BeforeAttack told of it as it started), told of again as it goes on (AfterAttack): made once for the attack
+    /// (decision #773). Null where it stopped outside an attack. Immutable, so the branches that go on from the place share it; not in the key, as the
+    /// state's CurrentAttack and the enemy moving say which attack it is.
+    /// </summary>
+    internal AttackInfo? Attack { get; init; }
+
     /// <summary>The tests a move asked as it started, made read-only for the place that keeps them (null: none).</summary>
     internal static IReadOnlyDictionary<WhenAction, bool?>? Frozen(Dictionary<WhenAction, bool?>? asked) =>
         asked?.ToFrozenDictionary(ReferenceEqualityComparer.Instance);
