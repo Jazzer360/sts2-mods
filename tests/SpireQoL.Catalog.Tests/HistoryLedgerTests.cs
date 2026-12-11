@@ -197,6 +197,81 @@ public class HistoryLedgerTests
     }
 
     /// <summary>
+    /// Which completion of the three melodies (decision #763: MelodyCmd.AllMelodiesCompletion, what Lullaby and Conductor's Baton pay once each for) is the
+    /// game's own on the turn counts the adapter reads from the fight's log: for the player now (SimKeys.MelodyCompletion(turn)) and for each play as it
+    /// starts, its own tags counted (SimKeys.MelodyCompletion(turn before it, its card): the engine's SimCardPlay.MelodyCompletion). The log: a Cho last
+    /// turn, then Wah, Cho, Ki (the first completion), a Wah held through it, Lose All Melodies, a teammate's Ki, Wah, Cho, Lose All Melodies again,
+    /// Ki, Wah, Cho (the third). Then Lullaby's AfterApplied marks the completion it's applied in as paid, and the adapter reads its set and Conductor's
+    /// Baton's as the bits the simulator keeps them in.
+    /// </summary>
+    [Fact]
+    public async Task TheMelodyCompletionIsTheGamesOwn()
+    {
+        var gameFight = new GameFight(teammates: 1);
+        var me = gameFight.Me;
+        var mate = gameFight.Teammates[0];
+        var combat = gameFight.Combat;
+        var enemy = combat.CreateCreature(ModelDb.Monster<Axebot>().ToMutable(), CombatSide.Enemy, slot: null);
+        combat.AddCreature(enemy);
+        var wahCard = gameFight.Add<WahTouch>();
+        var kiCard = gameFight.Add<KiChant>();
+        var choCard = gameFight.Add<ChoFirm>();
+        var theirs = gameFight.AddFor<KiChant>(mate, PileType.Hand);
+        var (round, side, players, history, entries) = (combat.RoundNumber, combat.CurrentSide, combat.Players, CombatManager.Instance.History, GameFight.Log);
+        entries.Clear();
+        try
+        {
+            using var inProgress = gameFight.InProgress();
+            entries.Add(new CardPlayStartedEntry(PlayOf(choCard, me), round - 1, side, history, players));
+            var completions = new List<int?>();
+            void Plays(CardModel card)
+            {
+                var before = SimReaders.Turn(me, combat);
+                var play = PlayOf(card, me);
+                entries.Add(new CardPlayStartedEntry(play, round, side, history, players));
+                Assert.Equal(MegaCrit.Sts2.Core.Commands.MelodyCmd.AllMelodiesCompletion(play), SimKeys.MelodyCompletion(before, SimReaders.CostedFacts(card)));
+                Assert.Equal(MegaCrit.Sts2.Core.Commands.MelodyCmd.AllMelodiesCompletion(me), SimKeys.MelodyCompletion(SimReaders.Turn(me, combat)));
+                completions.Add(SimKeys.MelodyCompletion(SimReaders.Turn(me, combat)));
+            }
+            void Lost()
+            {
+                entries.Add(new MelodiesLostEntry(me, round, side, history, players));
+                Assert.Equal(MegaCrit.Sts2.Core.Commands.MelodyCmd.AllMelodiesCompletion(me), SimKeys.MelodyCompletion(SimReaders.Turn(me, combat)));
+            }
+            Plays(wahCard);
+            Plays(choCard);
+            Plays(kiCard);
+            Plays(wahCard);
+            Lost();
+            entries.Add(new CardPlayStartedEntry(PlayOf(theirs, mate), round, side, history, players));
+            Plays(wahCard);
+            Plays(choCard);
+            Lost();
+            Plays(kiCard);
+            Plays(wahCard);
+            Plays(choCard);
+            Assert.Equal(new int?[] { null, null, 0, 0, null, null, null, null, 2 }, completions);
+            Assert.Equal(2, SimReaders.Turn(me, combat)[SimKeys.MelodiesLost]);
+
+            var lullaby = (LullabyPower)ModelDb.Power<LullabyPower>().ToMutable();
+            lullaby.ApplyInternal(me.Creature, amount: 5);
+            await lullaby.AfterApplied(applier: null, cardSource: null);
+            var baton = (MegaCrit.Sts2.Core.Models.Relics.ConductorsBaton)ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.ConductorsBaton>().ToMutable();
+            me.AddRelicInternal(baton);
+            var triggered = (HashSet<int>)typeof(MegaCrit.Sts2.Core.Models.Relics.ConductorsBaton).GetField("_triggeredCompletions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(baton)!;
+            triggered.Add(0);
+            triggered.Add(2);
+            var start = SimAdapter.Build(me, combat, out _);
+            Assert.Equal(1 << 2, start.You.Fields["LullabyPower.Data.paidCompletions"]);
+            Assert.Equal(0b101, start.You.Fields["ConductorsBaton._triggeredCompletions"]);
+        }
+        finally
+        {
+            entries.Clear();
+        }
+    }
+
+    /// <summary>
     /// Radiate's hits (decision #673): its multiplier, the stars its owner gained this turn (Sum of StarsModifiedEntry.Amount where e.Amount &gt; 0), is a
     /// logged amount of one question summing the entries' amounts, its count on the board the game's own: gains of 2 and 1 this turn, a spend of 1, a
     /// gain of 3 last turn, a teammate's gain of 2: 3 stars, the game's Calculate 0 + 3.

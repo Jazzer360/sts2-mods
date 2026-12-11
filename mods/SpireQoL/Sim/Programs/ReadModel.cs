@@ -491,7 +491,9 @@ public sealed class ReadModel : SimModel
             _takes[(int)program.Hook] = one.Steps().Any(step => step is UnbindStep) || one.Values().Any(value => value is HookFactValue { Fact: HookFact.TakeBound or HookFact.BoundTaken });
             // A test that guards more than one step is asked once too: the game asks it once at its branch, though the first step it guards
             // changes what it tests (if (Block == 0) { GainBlock; GainEnergy }). One that guards a single step can't tell.
-            _asksOnce[(int)program.Hook] = one.Steps().Any(step => step is StoreFieldStep) || _takes[(int)program.Hook] || GuardsSeveral(one);
+            // A number added to a set it keeps is a test with an effect too (decision #763: Lullaby's paidCompletions.Add, tested).
+            _asksOnce[(int)program.Hook] = one.Steps().Any(step => step is StoreFieldStep) || _takes[(int)program.Hook] || GuardsSeveral(one)
+                || one.Values().Any(value => value is HookKeptAdd);
             // A Modify hook's stores as it works out its value (decision #269) are run where a block gain's terms are worked out (CalcBlock, once a gain), by a
             // model kept as one; a damage's terms are asked for intents and previews too, where a store would run again.
             // ShouldDraw's steps are the flash its code makes as it says no, run where it stops a draw (AfterPreventingDraw, decision #702), never as it answers.
@@ -2992,6 +2994,16 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
+            // A number added to a set its own field keeps, the result unused (decision #763: Lullaby's AfterApplied marking the completion it's applied in).
+            case KeepNumberStep keepNumber:
+            {
+                var add = Compile(keepNumber.Add);
+                return args =>
+                {
+                    add(in args);
+                    return One(args.State);
+                };
+            }
             // The power told kept in a list of its own (decision #494: Unsettling Lamp's DoubledPowers.Add(power)): one more of its class, where a test of the
             // list reads that class (KeepPowerStep.Read), in its fields (or its copy's).
             case KeepPowerStep keep:
@@ -3931,6 +3943,30 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) => SimEngine.PreviewedHpLoss(args.State, amount(in args),
                     new DamageCtx(Dealer: null, CreatureOf(in args, target), (SimProps)(int)props(in args), Card: null, Play: null) { PoisonPreview = true });
             }
+            case HookKeptAdd kept:
+            {
+                // A number added to a set its own field keeps, a bit per number (decision #763): 1 when the set didn't hold it. A number past the bits, or a
+                // set the board couldn't read, is unknown (never a guess).
+                var key = FieldKey(kept.Field);
+                var name = kept.Field;
+                var number = Compile(kept.Number);
+                return (in HookArgs args) =>
+                {
+                    var at = args.Copy > 0 ? CopyFieldKey(args.Copy, name) : key;
+                    var set = SimEngine.FieldsOf(args.State, args.Owner)[at];
+                    var added = number(in args);
+                    if (set == HookField.Undecided || added < 0 || added >= HookKeptAdd.Capacity || added != decimal.Truncate(added))
+                    {
+                        args.State.Unmodelled ??= $"{Name}'s set {name} kept a number the simulator doesn't keep ({added})";
+                        return 0m;
+                    }
+                    var bit = 1 << (int)added;
+                    if ((set & bit) != 0) return 0m;
+                    if (args.Copy > 0) ListCopies(args.State, args.Owner);
+                    SimEngine.SetField(args.State, args.Owner, at, set | bit);
+                    return 1m;
+                };
+            }
             case HookOrbValue orbValue:
             {
                 // OrbModel.ModifyOrbValue: Hook.ModifyOrbValue on the value, every listener's term in turn.
@@ -4111,6 +4147,9 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) => args.State.Player(args.Owner) is { } holder && SimKeys.HoldsMelody(holder.Turn, melody) ? 1m : 0m;
             }
             case HookFact.MelodyCount: return (in HookArgs args) => args.State.Player(args.Owner) is { } holder ? SimKeys.MelodyCount(holder.Turn) : 0m;
+            // The completion of the three melodies (decision #763): the card played's as it started, or the owner's player's now; -1 for none.
+            case HookFact.MelodyCompletion when fact.Of == "Play": return (in HookArgs args) => args.Play?.MelodyCompletion ?? -1m;
+            case HookFact.MelodyCompletion: return (in HookArgs args) => args.State.Player(args.Owner) is { } completer ? SimKeys.MelodyCompletion(completer.Turn) ?? -1m : -1m;
             case HookFact.PoisonPreview: return (in HookArgs args) => args.Damage is { PoisonPreview: true } ? 1m : 0m;
             case HookFact.PlayIsLast: return (in HookArgs args) => args.Play is { } last && last.PlayIndex == last.PlayCount - 1 ? 1m : 0m;
             case HookFact.PlayIsAutoPlay: return (in HookArgs args) => args.Play is { AutoPlay: true } ? 1m : 0m;

@@ -35,12 +35,12 @@ public static partial class ReadModels
         PowerId.Heist.Name, // FatGremlin, SurprisePower
         PowerId.Hex.Name, // Hexed
         PowerId.Hibernate.Name, // FrostOrb
-        PowerId.Illusion.Name, // Parafright
+        PowerId.Illusion.Name, // Parafright, ShowOffPower
         PowerId.ImitationLearning.Name, // ImitationLearning
         PowerId.Impaled.Name, // ArrowCmd, CreatureCmd, EpicRetrieval, SerratedArrowsPower, ToughEgg, WahHammer
         PowerId.Intangible.Name, // NemesisPower, TestSubject
         PowerId.Intercept.Name, // CoveredPower
-        PowerId.Minion.Name, // IllusionPower, ToughEgg, WaterfallGiantDominion
+        PowerId.Minion.Name, // IllusionPower, ShowOffPower, ToughEgg, WaterfallGiantDominion
         PowerId.Parry.Name, // SovereignBlade
         PowerId.PersonalHive.Name, // Entomancer
         PowerId.Plating.Name, // AsleepPower, SlumberingBeetle

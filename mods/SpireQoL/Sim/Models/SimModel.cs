@@ -199,6 +199,13 @@ public sealed record SimCardPlay(SimCard Card, int Owner, [property: JsonConvert
     public int FirstThisTurn { get; init; }
 
     /// <summary>
+    /// Which completion of its player's three melodies it's in, set as it starts (SimKeys.MelodyCompletion: MelodyCmd.AllMelodiesCompletion(cardPlay),
+    /// v0.115.0, decision #763); null where they don't hold all three with it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int? MelodyCompletion { get; init; }
+
+    /// <summary>
     /// Which card play of the simulation it is (the game's CardPlay: every play of a replay shares it, a card played inside it has its own), set as
     /// its first play starts: what a model binds to the card played (its own data keyed by cardPlay.Card) is this card play's (decision #267).
     /// </summary>

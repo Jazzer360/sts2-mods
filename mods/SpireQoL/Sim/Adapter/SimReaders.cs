@@ -186,29 +186,31 @@ public static class SimReaders
 
     /// <summary>
     /// A player's turn counts with where they last lost all their melodies this turn (MelodyCmd.LoseAll's MelodiesLostEntry, as MelodyCmd.Walk reads the
-    /// fight's log: decision #759): each melody's plays started before that entry, in the log's order. Unchanged where they lost none.
+    /// fight's log: decision #759): each melody's plays started before that entry, in the log's order, and how many times they lost them this turn
+    /// (SimKeys.MelodiesLost: what names a completion of all three, decision #763). Unchanged where they lost none.
     /// </summary>
     [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static NamedCounts MelodiesLostAt(Player player, ICombatState combat, NamedCounts counts)
     {
         var started = NamedCounts.Empty;
         var lostAt = NamedCounts.Empty;
-        var lost = false;
+        var lost = 0;
         foreach (var entry in CombatManager.Instance.History.Entries)
         {
             if (!entry.HappenedThisTurn(combat)) continue;
             if (entry is MegaCrit.Sts2.Core.Combat.History.Entries.MelodiesLostEntry && entry.Actor == player.Creature)
             {
                 lostAt = started;
-                lost = true;
+                lost++;
             }
             else if (entry is MegaCrit.Sts2.Core.Combat.History.Entries.CardPlayStartedEntry cardPlayStartedEntry && cardPlayStartedEntry.CardPlay.Player == player)
                 started = SimKeys.CountPlay(started, PlayStage.Started, TypeOf(cardPlayStartedEntry.CardPlay.Card), TagsOf(cardPlayStartedEntry.CardPlay.Card));
         }
-        if (!lost) return counts;
+        if (lost == 0) return counts;
         foreach (var melody in SimKeys.Melodies)
             counts = counts.Add(SimKeys.MelodyLostAt(melody), delta: lostAt[SimKeys.Plays(PlayStage.Started, melody)] - counts[SimKeys.MelodyLostAt(melody)]);
-        return counts;
+        // How many times they lost them, which names a completion of all three (MelodyCmd.AllMelodiesCompletion's resets: decision #763).
+        return counts.Add(SimKeys.MelodiesLost, delta: lost - counts[SimKeys.MelodiesLost]);
     }
 
     private static readonly Func<Player, ICombatState, NamedCounts, NamedCounts>? MelodiesLostOf = BetaOnly.Gate<Func<Player, ICombatState, NamedCounts, NamedCounts>>(MelodiesLostAt);
@@ -484,6 +486,8 @@ public static class SimReaders
                     decimal number => (int)number,
                     // One of its class's own enums (Surrounded's Facing: Direction.Right 0, Left 1), by its number, as its code stores and compares it.
                     Enum named => Convert.ToInt32(named, System.Globalization.CultureInfo.InvariantCulture),
+                    // A set of whole numbers it keeps (decision #763: the melody completions Lullaby and Conductor's Baton paid), a bit per number (HookKeptAdd).
+                    HashSet<int> numbers => KeptNumbers(numbers),
                     // What an attack it keeps names (decision #228): its card by its identity (the HandId the simulator's cards carry), its attacker by id.
                     CardModel card when field.EndsWith(".ModelSource", StringComparison.Ordinal) => SimAdapter.HandId(card),
                     // A card it keeps (Pen Nib's AttackToDouble, Vambrace's TriggeringCard: decision #272), the identity of the card play it was kept from:
@@ -515,6 +519,21 @@ public static class SimReaders
     }
 
     private const string CountSuffix = ".Count";
+
+    /// <summary>
+    /// A set of whole numbers as the simulator keeps it in a field (HookKeptAdd): a bit per number; HookField.Undecided for one holding a number past the
+    /// bits (what reads it is then unknown, never a guess).
+    /// </summary>
+    internal static int KeptNumbers(HashSet<int> numbers)
+    {
+        var bits = 0;
+        foreach (var number in numbers)
+        {
+            if (number < 0 || number >= HookKeptAdd.Capacity) return HookField.Undecided;
+            bits |= 1 << number;
+        }
+        return bits;
+    }
 
     /// <summary>
     /// A board of <paramref name="target"/>'s copies of Impaled alone (decision #479: Ki Hop's later plays, SimEngine.PlaysStartingImpaled), read as the
@@ -584,6 +603,10 @@ public static class SimReaders
             if (type == typeof(bool)) return System.Linq.Expressions.Expression.Condition(value, System.Linq.Expressions.Expression.Constant(1), System.Linq.Expressions.Expression.Constant(0));
             if (type == typeof(int)) return value;
             if (type.IsEnum || type == typeof(long) || type == typeof(short) || type == typeof(byte) || type == typeof(decimal)) return System.Linq.Expressions.Expression.Convert(value, typeof(int));
+            // A set of whole numbers by what it holds (decision #763), as the board reads it: its own identity doesn't change as numbers join it.
+            if (type == typeof(HashSet<int>))
+                return System.Linq.Expressions.Expression.Condition(System.Linq.Expressions.Expression.Equal(value, System.Linq.Expressions.Expression.Constant(null, type)),
+                    System.Linq.Expressions.Expression.Constant(0), System.Linq.Expressions.Expression.Call(typeof(SimReaders).GetMethod(nameof(KeptNumbers), BindingFlags.Static | BindingFlags.NonPublic)!, value));
             if (!type.IsValueType)
                 return System.Linq.Expressions.Expression.Call(typeof(System.Runtime.CompilerServices.RuntimeHelpers).GetMethod(nameof(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode), new[] { typeof(object) })!,
                     System.Linq.Expressions.Expression.Convert(value, typeof(object)));

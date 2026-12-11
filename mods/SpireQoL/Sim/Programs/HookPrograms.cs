@@ -668,6 +668,12 @@ public enum HookFact
     HoldsMelody,
     /// <summary>The melodies the owner's player holds (MelodyCmd.MelodyCount, v0.115.0, decision #759: SimKeys.MelodyCount).</summary>
     MelodyCount,
+    /// <summary>
+    /// Which completion of the three melodies the owner's player is in (MelodyCmd.AllMelodiesCompletion, v0.115.0, decision #763): with Of "Play", as the
+    /// card played started, its own tags counted (SimCardPlay.MelodyCompletion); with none, now (SimKeys.MelodyCompletion). -1 where they don't hold all
+    /// three (the game's null: its HasValue is this at 0 or more).
+    /// </summary>
+    MelodyCompletion,
     /// <summary>The damage an HP-loss pass is asked of is a poison tick's preview (its timing DamagePreviewTiming.Poison: DamageCtx.PoisonPreview, decision #761), 1 or 0.</summary>
     PoisonPreview,
     /// <summary>
@@ -999,6 +1005,18 @@ public sealed record HookModifiedDamage(HookCreature Target, HookValue Amount, H
 /// </summary>
 public sealed record HookPreviewedHpLoss(HookCreature Target, HookValue Amount, HookValue Props) : HookValue;
 
+/// <summary>
+/// A number added to a set of small whole numbers one of its own fields keeps (decision #763: a HashSet&lt;int&gt; of its own data or its class,
+/// Lullaby's paidCompletions, Conductor's Baton's _triggeredCompletions), the set kept in that field as a bit per number (SimPlayer.Fields: the adapter
+/// reads the game's set so, SimReaders.Fields): 1 when the set didn't hold it (HashSet.Add's result), the set holding it after. A test with an effect,
+/// asked once a hook run (ReadModel's asks-once tests). A number outside the bits the field keeps (0 to 30), or a set the adapter couldn't read, is unknown.
+/// </summary>
+public sealed record HookKeptAdd(string Field, HookValue Number) : HookValue
+{
+    /// <summary>The numbers a set kept in a field can hold: one bit each of a whole number's 31 below its sign.</summary>
+    public const int Capacity = 31;
+}
+
 /// <summary>Not: 1 when the value is 0.</summary>
 public sealed record HookNot(HookValue Inner) : HookValue;
 
@@ -1278,6 +1296,12 @@ public sealed record PowerListStep(string Power, HookCreature On, string List, H
 
 /// <summary>A store to one of the model's own fields or properties a program reads (this.AttacksPlayedThisTurn = ... + 1).</summary>
 public sealed record StoreFieldStep(string Field, HookValue Value) : HookStep;
+
+/// <summary>
+/// A number added to a set of numbers one of its own fields keeps, its result unused (decision #763: Lullaby's AfterApplied marks the completion its owner
+/// is in as paid, paidCompletions.Add(...)): <paramref name="Add"/>, a HookKeptAdd, run for its effect. Its Clear is a StoreFieldStep of 0.
+/// </summary>
+public sealed record KeepNumberStep(HookValue Add) : HookStep;
 
 /// <summary>
 /// The power told kept in a list of powers one of the model's own properties holds (decision #494: Unsettling Lamp's DoubledPowers.Add(power) in its
@@ -2043,6 +2067,8 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         HookSum sum => new[] { value }.Concat(ValuesIn(sum.Before)).Concat(ValuesIn(sum.From)).Concat(ValuesIn(sum.Below)).Concat(ValuesIn(sum.Term)),
         HookModifiedDamage damage => new[] { value }.Concat(ValuesIn(damage.Amount)).Concat(ValuesIn(damage.Props)),
         HookPreviewedHpLoss previewed => new[] { value }.Concat(ValuesIn(previewed.Amount)).Concat(ValuesIn(previewed.Props)),
+        // The set it adds to is one of its own fields, read as such (seeded from the game: Fields).
+        HookKeptAdd kept => new[] { value, new HookField(kept.Field) }.Concat(ValuesIn(kept.Number)),
         _ => new[] { value },
     };
 
@@ -2069,6 +2095,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             LoseMaxHpStep maxHpLoss => Inside(maxHpLoss.Amount),
             ApplyPowerStep apply => Inside(apply.Amount),
             StoreFieldStep store => Inside(store.Value),
+            KeepNumberStep keep => Inside(keep.Add),
             MonsterStateStep monsterState => Inside(monsterState.Value),
             BindStep bind => Inside(bind.Value),
             BindAddStep added => Inside(added.Value),

@@ -2026,7 +2026,9 @@ public static partial class HookReader
             // A model action its code makes itself, at its own place (a power's base.Owner.Monster.SetMoveImmediate: Reattach's, decision #431): the step
             // there, translated or a gap.
             var actionsAt = program.All().OfType<CommandStep>().Where(step => ProgramReader.IsModelAction(step.Command)).Select(step => (step.Offset, step.Command.FullName)).ToHashSet();
-            var usesData = ops.Any(instruction => instruction.IsCall && instruction.Member is { Name: "GetInternalData" });
+            // A set of numbers a field of its class keeps (decision #763: Conductor's Baton's) is its data too: every call that changes it is a step or a test read.
+            var usesData = ops.Any(instruction => instruction.IsCall && instruction.Member is { Name: "GetInternalData" })
+                || ops.Any(instruction => instruction.Member is { Kind: CodeMemberKind.Field } ownField && ownField.DeclaringType == _type.Name && IsNumberSetField(ownField));
             var nested = Procs.CardCode.NestedTypes(_type).Where(type => !type.Name.StartsWith('<')).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
             for (var index = 0; index < ops.Count; index++)
             {
@@ -2044,7 +2046,9 @@ public static partial class HookReader
                     // cards' IEnumerator<T>.Current and IEnumerator.MoveNext; any other collection's, a LINQ iterator, a custom one).
                     && !call.OfEnumerator
                     && !(call.Name == "Remove" && (call.ParameterCount == 2 || call.ParameterCount == 1 && call.DeclaringType.StartsWith("List", StringComparison.Ordinal))
-                         && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop))
+                         && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop)
+                    // A set of numbers' Add whose result is tested: read where it's tested (HookKeptAdd, decision #763), or a gap there.
+                    && !(call.Name == "Add" && ProgramReader.IsNumberSetCall(call) && index + 1 < ops.Count && ops[index + 1].OpCode != System.Reflection.Emit.OpCodes.Pop))
                     return new GapOf(ReaderCapability.OwnData, $"gap: changes a collection ({call.FullName}) where the reader reads no step");
                 if (instruction.IsCall && !stepsAt.Contains(instruction.Offset) && !(instruction.Member is { } acted && actionsAt.Contains((instruction.Offset, acted.FullName)))
                     && ChangesAGameObject(instruction.Member) && !FollowedOwnersMonsterCall(instruction, program)) return new GapOf(SetOn(instruction.Member!.DeclaringType, call: true), $"gap: changes a game object outside a command ({instruction.Member!.FullName})");
@@ -2063,7 +2067,8 @@ public static partial class HookReader
                     return new GapOf(SetOn(storedField.DeclaringType, call: false), $"gap: stores {storedField.DeclaringType}.{storedField.Name} where the reader reads no store");
                 // One of its own fields: a plain one (a flag, a count) is its state, read and stored as its properties are; any other (a list, a
                 // card kept) is changed by calls on it the reader doesn't read.
-                if (instruction.Member is { Kind: CodeMemberKind.Field } field && field.DeclaringType == _type.Name && !field.Name.StartsWith('<') && !IsPlainField(field))
+                // A set of numbers is read as its calls are (a step, or a tested Add: decision #763).
+                if (instruction.Member is { Kind: CodeMemberKind.Field } field && field.DeclaringType == _type.Name && !field.Name.StartsWith('<') && !IsPlainField(field) && !IsNumberSetField(field))
                     return new GapOf(ReaderCapability.OwnData, $"gap: uses its own field ({field.Name}) directly: what a call on it changes isn't read");
             }
             return null;
@@ -3667,6 +3672,15 @@ public static partial class HookReader
             // counted in that list, what a test of the list's classes reads (KeptTemporaryApplies).
             if (data is { Operation: "Add", Values: [var keptPower] } && IsPowerTold(Unstored(keptPower)) && KeptPowerList(data.Data) is { } powerList)
                 return new KeepPowerStep(powerList, Array.Empty<string>());
+            // A set of whole numbers of its own (decision #763: the melody completions Lullaby and Conductor's Baton paid): a number added (Lullaby's
+            // AfterApplied), or every one taken out (their Clear as their owner's turn starts: a store of the empty set).
+            if (NumberSetField(data.Data) is { } numberSet)
+                return data switch
+                {
+                    { Operation: "Add", Values: [var addedNumber] } => new KeepNumberStep(new HookKeptAdd(numberSet, Value(addedNumber))),
+                    { Operation: "Clear", Values.Count: 0 } => new StoreFieldStep(numberSet, new HookConstant(0m)),
+                    _ => throw new Gap(ReaderCapability.OwnData, $"gap: changes its own set of numbers ({data.Data}.{data.Operation})"),
+                };
             if (data.Values.Count == 0 || !IsPlayCard(data.Values[0])) throw new Gap(ReaderCapability.OwnData, $"gap: changes its own data ({data.Data}.{data.Operation}) by {(data.Values.Count > 0 ? data.Values[0] : "nothing")}");
             OneListBindsPlays();
             return data.Operation switch
@@ -4587,6 +4601,9 @@ public static partial class HookReader
         /// <summary>A plain field of its own class (a flag, a count: bool, int, decimal), whose loads and stores are all there is to it.</summary>
         private static bool IsPlainField(CodeMember field) => field.ValueType is "Boolean" or "Int32" or "Decimal";
 
+        /// <summary>A field of its own class that keeps a set of whole numbers (a HashSet&lt;int&gt;: Conductor's Baton's _triggeredCompletions, decision #763).</summary>
+        private bool IsNumberSetField(CodeMember field) => field.Kind == CodeMemberKind.Field && IsNumberSet(OwnMemberType(_type, field.Name));
+
         /// <summary>One of its own plain fields read (this._triggeredThisTurn): the field's name, else null.</summary>
         private string? OwnPlainField(ProgramValue value) =>
             value is QueryValue { Of: NamedValue { Name: "this" }, IsProperty: false, Arguments.Count: 0, Name: var name, Type: var declaring, ValueType: "Boolean" or "Int32" or "Decimal" }
@@ -5213,6 +5230,10 @@ public static partial class HookReader
                 // Its own data's Remove(cardPlay.Card, out value): what it bound to the play is taken, 1 when there was one.
                 case var take when IsTakeBound(take):
                     return new HookFactValue(HookFact.TakeBound);
+                // A number added to a set of its own, its result tested (decision #763: Lullaby's paidCompletions.Add(completion), Conductor's Baton's
+                // _triggeredCompletions'): 1 when the set didn't hold it, the set holding it after.
+                case QueryValue { Name: "Add", Of: { } numberSetOf, Arguments: [var addedNumber] } when NumberSetOf(numberSetOf) is { } numberSet:
+                    return new HookKeptAdd(numberSet, Value(addedNumber));
                 // A true-or-false plain field of its own data (Yah's triggeredThisTurn): its state, 1 when set.
                 case QueryValue { Name: var dataField, Of: { } dataOf, Arguments.Count: 0, ValueType: "Int32" or "Boolean" or "Decimal" } when ProgramReader.IsOwnData(dataOf):
                     return new HookMath(HookOperation.NotEqual, new HookField(ProgramReader.OwnDataPrefix + dataField), new HookConstant(0m));
@@ -6380,8 +6401,66 @@ public static partial class HookReader
             if (Unstored(value) is QueryValue { Type: "MelodyCmd", Name: "IsFirstPlayOfMelody", Of: null, Arguments: [var played, var tag] } && IsPlayHook(_hook)
                 && Unstored(played) is ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" } && ProgramReader.MelodyTag(tag) is { } gained)
                 return new HookFactValue(HookFact.PlayGainsMelody) { Of = gained.ToString() };
+            // Which completion of the three melodies (MelodyCmd.AllMelodiesCompletion, decision #763), an int? the code asks HasValue and Value of: whether
+            // there is one (the fact at 0 or more), and its number.
+            if (Unstored(value) is QueryValue { Name: "HasValue" or "get_HasValue", Of: { } nullable, Arguments.Count: 0 } && MelodyCompletion(nullable) is { } completed)
+                return new HookMath(HookOperation.GreaterOrEqual, completed, new HookConstant(0m));
+            if (Unstored(value) is QueryValue { Name: "Value" or "get_Value", Of: { } valued, Arguments.Count: 0 } && MelodyCompletion(valued) is { } completion)
+                return completion;
             return null;
         }
+
+        /// <summary>
+        /// MelodyCmd.AllMelodiesCompletion (v0.115.0, decision #763): of the card played (cardPlay, in a play hook: as it started, its own tags counted), or of
+        /// its owner's player (now); null for anything else.
+        /// </summary>
+        private HookValue? MelodyCompletion(ProgramValue value) => Unstored(value) switch
+        {
+            QueryValue { Type: "MelodyCmd", Name: "AllMelodiesCompletion", Of: null, Arguments: [var played] } when IsPlayHook(_hook)
+                && Unstored(played) is ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" } => new HookFactValue(HookFact.MelodyCompletion) { Of = "Play" },
+            QueryValue { Type: "MelodyCmd", Name: "AllMelodiesCompletion", Of: null, Arguments: [var player] } when IsOwner(player) => new HookFactValue(HookFact.MelodyCompletion),
+            _ => null,
+        };
+
+        /// <summary>
+        /// The key of a set of whole numbers one of its own fields keeps (decision #763: a HashSet&lt;int&gt;): a field of its own data (Lullaby's
+        /// paidCompletions: "Data.paidCompletions") or of its class (Conductor's Baton's _triggeredCompletions, OwnPropertyPrefix for a DataStep's); null for
+        /// any other collection.
+        /// </summary>
+        private string? NumberSetField(string collection)
+        {
+            if (collection.StartsWith(ProgramReader.OwnPropertyPrefix, StringComparison.Ordinal))
+            {
+                var own = collection[ProgramReader.OwnPropertyPrefix.Length..];
+                return IsNumberSet(OwnMemberType(_type, own)) ? own : null;
+            }
+            return Procs.CardCode.NestedTypes(_type).Any(nested => IsNumberSet(nested.GetField(collection, Declared)?.FieldType)) ? ProgramReader.OwnDataPrefix + collection : null;
+        }
+
+        /// <summary>The type of a field or property its class (or a base class of it) declares by that name; null for none.</summary>
+        private static Type? OwnMemberType(Type type, string name)
+        {
+            const System.Reflection.BindingFlags members = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            return type.GetField(name, members)?.FieldType ?? type.GetProperty(name, members)?.PropertyType;
+        }
+
+        /// <summary>
+        /// A set of whole numbers (HashSet&lt;int&gt;), told by its names: a type read from an assembly file isn't the running one (BranchCode's main
+        /// assembly), so never by its identity.
+        /// </summary>
+        private static bool IsNumberSet(Type? type) =>
+            type is { IsGenericType: true } && type.GetGenericTypeDefinition().FullName == "System.Collections.Generic.HashSet`1"
+            && type.GetGenericArguments() is [{ FullName: "System.Int32" }];
+
+        /// <summary>
+        /// The set of whole numbers a value is, one of its own (its data's field, this.field: NumberSetField), by its key; null for any other.
+        /// </summary>
+        private string? NumberSetOf(ProgramValue value) => Unstored(value) switch
+        {
+            QueryValue { Name: var dataField, Of: { } dataOf, Arguments.Count: 0 } when ProgramReader.IsOwnData(dataOf) => NumberSetField(dataField),
+            QueryValue { Name: var ownField, Of: NamedValue { Name: "this" }, Arguments.Count: 0 } => NumberSetField(ProgramReader.OwnPropertyPrefix + ownField),
+            _ => null,
+        };
 
         /// <summary>
         /// A question to the fight's log, as the history ledger counts it (HistoryQueryReader, the one translation every card, power and relic

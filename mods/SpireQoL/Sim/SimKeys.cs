@@ -216,13 +216,39 @@ public static class SimKeys
 
     /// <summary>
     /// A player's turn counts once they lose all their melodies (MelodyCmd.LoseAll: Steady Cadence's, a MelodiesLostEntry in the fight's log): each
-    /// melody's plays so far set as where it was lost.
+    /// melody's plays so far set as where it was lost, and one more time they lost them (MelodiesLost).
     /// </summary>
     public static NamedCounts LoseMelodies(NamedCounts turn)
     {
         foreach (var tag in Melodies)
             turn = turn.Add(MelodyLostAt(tag), delta: turn[Plays(PlayStage.Started, tag)] - turn[MelodyLostAt(tag)]);
-        return turn;
+        return turn.Add(MelodiesLost, delta: 1);
+    }
+
+    /// <summary>
+    /// The times a player lost all their melodies this turn (their MelodiesLostEntry entries this turn), in their turn counts: what names a completion of
+    /// the three melodies (MelodyCmd.AllMelodiesCompletion, v0.115.0: decision #763).
+    /// </summary>
+    public const string MelodiesLost = "melody:lost";
+
+    /// <summary>
+    /// Which completion of the three melodies a player is in now (MelodyCmd.AllMelodiesCompletion(player), v0.115.0: decision #763): the times they lost all
+    /// their melodies this turn, while they hold all three; null while they don't. Melodies only build up between two losses, so they complete at most once
+    /// in each stretch, and that number names the completion.
+    /// </summary>
+    public static int? MelodyCompletion(NamedCounts turn) => MelodyCount(turn) == Melodies.Count ? turn[MelodiesLost] : null;
+
+    /// <summary>
+    /// Which completion of the three melodies a play about to start is in (MelodyCmd.AllMelodiesCompletion(cardPlay), v0.115.0: decision #763), from its
+    /// player's turn counts before it: the melodies they hold and the card's own melody tags make all three, its number the times they lost all their
+    /// melodies this turn before it; null otherwise. Read as of the play's start, as the game walks its log up to the play's own entry, so a play started
+    /// inside it (Lost Lute's) or a Lose All Melodies after it doesn't change the answer for it.
+    /// </summary>
+    public static int? MelodyCompletion(NamedCounts turnBefore, SimCard card)
+    {
+        foreach (var tag in Melodies)
+            if (!HoldsMelody(turnBefore, tag) && !card.Is(tag)) return null;
+        return turnBefore[MelodiesLost];
     }
 
     /// <summary>The melody tags, in the game's order.</summary>

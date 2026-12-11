@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 53 engine rules naming 271 game methods; 2 adapter rules; 7 hand-written models.
+# 53 engine rules naming 272 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -10,8 +10,8 @@ A potion's use (decision #313): it leaves its owner's belt, BeforePotionUsed, it
 A card play: its shape (play count, result location), each play's hooks and its body in its program's order
   game: CardModel.OnPlayWrapper, EnchantmentModel.OnPlay, Hook.ModifyCardPlayCount, Hook.AfterModifyingCardPlayCount, Hook.ModifyCardPlayResultLocation, Hook.BeforeCardPlayed, Hook.AfterCardPlayed, CardCmd.AutoPlay
   simulator: SimEngine.RunCardPlay, SimEngine.PlayOnce, SimEngine.RunEnchantment, SimEngine.DecideCardPlay, SimEngine.PlayedOntoDrawPile, SimEngine.PlayedIntoDiscardPile, SimEngine.PlayedIntoExhaustPile, SimEngine.ApplyPlay, SimEngine.ApplyPlayTo, SimEngine.RunScript, SimEngine.RunScriptTo, SimEngine.Count, SimEngine.CardResolved, SimEngine.RunFixedHits
-A player's melodies (beta, decision #759): a Wah, Cho or Ki play started this turn since their last Lose All Melodies holds that melody, a play gains one it didn't hold as it starts, and Lose All Melodies resets them (read where the code asks: SimKeys.HoldsMelody, MelodyCount, FirstOfMelody)
-  game: MelodyCmd.HasMelody (beta only), MelodyCmd.HasWahMelody (beta only), MelodyCmd.HasChoMelody (beta only), MelodyCmd.HasKiMelody (beta only), MelodyCmd.MelodyCount (beta only), MelodyCmd.IsFirstPlayOfMelody (beta only), MelodyCmd.LoseAll (beta only), MelodyCmd.Walk (beta only)
+A player's melodies (beta, decision #759): a Wah, Cho or Ki play started this turn since their last Lose All Melodies holds that melody, a play gains one it didn't hold as it starts, and Lose All Melodies resets them; the times they lost them this turn name each completion of all three (decision #763) (read where the code asks: SimKeys.HoldsMelody, MelodyCount, FirstOfMelody, MelodyCompletion)
+  game: MelodyCmd.HasMelody (beta only), MelodyCmd.HasWahMelody (beta only), MelodyCmd.HasChoMelody (beta only), MelodyCmd.HasKiMelody (beta only), MelodyCmd.MelodyCount (beta only), MelodyCmd.IsFirstPlayOfMelody (beta only), MelodyCmd.AllMelodiesCompletion (beta only), MelodyCmd.LoseAll (beta only), MelodyCmd.Walk (beta only)
   simulator: SimEngine.LoseMelodies
 A card changed during its play: an upgrade of the card in play makes its later plays its upgraded copy's (read by the adapter from an upgraded copy), a keyword added stays on it
   game: CardCmd.Upgrade, CardModel.UpgradeInternal, CardModel.FinalizeUpgradeInternal, CardCmd.ApplyKeyword, CardModel.AddKeyword

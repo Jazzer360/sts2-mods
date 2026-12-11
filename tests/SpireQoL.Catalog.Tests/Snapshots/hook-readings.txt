@@ -125,7 +125,7 @@ power LagavulinMatriarchDominionPower: AfterSideTurnEnd: read
 power LightningRodPower: AfterEnergyReset: read
 power LoopPower: AfterPlayerTurnStart: read
 power LostLutePower: AfterCardPlayed: read
-power LullabyPower: AfterApplied: gap: MelodyCmd.AllMelodiesCompletion isn't translated | AfterCardPlayed: gap: changes a collection (HashSet`1.Add) where the reader reads no step | BeforeSideTurnStart: gap: changes its own data (paidCompletions.Clear) by nothing | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
+power LullabyPower: AfterApplied: read | AfterCardPlayed: read | BeforeSideTurnStart: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power MachineLearningPower: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power MagicBombPower: AfterDeath: read | AfterSideTurnEnd: read
 power MasterPlannerPower: AfterCardPlayed: read
@@ -289,7 +289,7 @@ relic CharonsAshes: AfterCardExhausted: read
 relic ChemicalX: BeforeCardPlayed: read | ModifyXValue: read
 relic ChoicesParadox: AfterPlayerTurnStart: read
 relic CloakClasp: BeforeSideTurnEnd: read
-relic ConductorsBaton: AfterCardPlayed: gap: uses its own field (_triggeredCompletions) directly: what a call on it changes isn't read | BeforeSideTurnStart: unknown where it runs: gap: uses its own field (_triggeredCompletions) directly: what a call on it changes isn't read
+relic ConductorsBaton: AfterCardPlayed: read | BeforeSideTurnStart: read
 relic CrackedCore: BeforeSideTurnStart: read
 relic Crossbow: AfterSideTurnStart: read
 relic DarkstonePeriapt: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)

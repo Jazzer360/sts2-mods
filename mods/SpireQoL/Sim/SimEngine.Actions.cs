@@ -1519,8 +1519,10 @@ public static partial class SimEngine
     {
         if (state.Player(play.Owner) == null) return;
         var player = state.MutablePlayer(play.Owner);
-        // What it's the first of this turn, and the melodies it gains, as it starts (the game's log knows the play itself: MelodyCmd.IsFirstPlayOfMelody).
-        if (stage == PlayStage.Started && ReferenceEquals(state.CurrentPlay, play)) state.CurrentPlay = play with { FirstThisTurn = SimKeys.FirstThisTurn(player.Turn, play.Card) };
+        // What it's the first of this turn, the melodies it gains, and the completion of all three it's in, as it starts (the game's log knows the play
+        // itself: MelodyCmd.IsFirstPlayOfMelody, AllMelodiesCompletion).
+        if (stage == PlayStage.Started && ReferenceEquals(state.CurrentPlay, play))
+            state.CurrentPlay = play with { FirstThisTurn = SimKeys.FirstThisTurn(player.Turn, play.Card), MelodyCompletion = SimKeys.MelodyCompletion(player.Turn, play.Card) };
         player.Turn = SimKeys.CountPlay(player.Turn, stage, play.Card.Type, play.Card.Tags);
         if (state.History.Count > 0) RecordPlay(state, play, stage);
     }

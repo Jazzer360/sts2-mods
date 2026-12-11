@@ -11455,6 +11455,146 @@
     "HelpsOwner": false
   },
   {
+    "Name": "ConductorsBaton",
+    "Kind": "Relic",
+    "Hooks": [
+      {
+        "Hook": "AfterCardPlayed",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0055",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "GreaterOrEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "MelodyCompletion",
+                      "Of": "Play"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0069",
+                "Test": {
+                  "$kind": "HookKeptAdd",
+                  "Field": "_triggeredCompletions",
+                  "Number": {
+                    "$kind": "HookFactValue",
+                    "Fact": "MelodyCompletion",
+                    "Of": "Play"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "ConductorsBatonPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0055",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "GreaterOrEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "MelodyCompletion",
+                      "Of": "Play"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0069",
+                "Test": {
+                  "$kind": "HookKeptAdd",
+                  "Field": "_triggeredCompletions",
+                  "Number": {
+                    "$kind": "HookFactValue",
+                    "Fact": "MelodyCompletion",
+                    "Of": "Play"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforeSideTurnStart",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "_triggeredCompletions",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "ConductorsBaton.BeforeSideTurnStart:0011",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tab": "Trigger",
+    "HelpsOwner": false
+  },
+  {
     "Name": "ConductorsBatonPower",
     "Kind": "Power",
     "Hooks": [
@@ -37788,6 +37928,178 @@
       }
     ],
     "Tab": "Damage",
+    "HelpsOwner": false
+  },
+  {
+    "Name": "LullabyPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterApplied",
+        "Steps": [
+          {
+            "$kind": "KeepNumberStep",
+            "Add": {
+              "$kind": "HookKeptAdd",
+              "Field": "Data.paidCompletions",
+              "Number": {
+                "$kind": "HookFactValue",
+                "Fact": "MelodyCompletion"
+              }
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "LullabyPower.AfterApplied:0018",
+              "Test": {
+                "$kind": "HookMath",
+                "Operation": "GreaterOrEqual",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "MelodyCompletion"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 0
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "AfterCardPlayed",
+        "Steps": [
+          {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__10.MoveNext:002F",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__10.MoveNext:005A",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "GreaterOrEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "MelodyCompletion",
+                      "Of": "Play"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__10.MoveNext:0073",
+                "Test": {
+                  "$kind": "HookKeptAdd",
+                  "Field": "Data.paidCompletions",
+                  "Number": {
+                    "$kind": "HookFactValue",
+                    "Fact": "MelodyCompletion",
+                    "Of": "Play"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "GainBlockStep",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "Props": {
+              "$kind": "HookConstant",
+              "Value": 4
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__10.MoveNext:002F",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardPlayed\u003Ed__10.MoveNext:005A",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "GreaterOrEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "MelodyCompletion",
+                      "Of": "Play"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__10.MoveNext:0073",
+                "Test": {
+                  "$kind": "HookKeptAdd",
+                  "Field": "Data.paidCompletions",
+                  "Number": {
+                    "$kind": "HookFactValue",
+                    "Fact": "MelodyCompletion",
+                    "Of": "Play"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforeSideTurnStart",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.paidCompletions",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookTest",
+              "At": "LullabyPower.BeforeSideTurnStart:000C",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Tab": "Block",
     "HelpsOwner": false
   },
   {

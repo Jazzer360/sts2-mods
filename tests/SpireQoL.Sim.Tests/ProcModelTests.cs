@@ -414,11 +414,110 @@ public class ProcModelTests
         Assert.Equal(100, One(state, Play(wah, target: 0, plays: 1, Attack(baseDamage: 0))).Enemy(id: 0)!.Hp);
     }
 
+    /// <summary>Lullaby (5) and Conductor's Baton on you, Wah and Cho held this turn: the board their completion tests start from.</summary>
+    private static SimState LullabyAndBaton()
+    {
+        var state = Power(State(), PowerId.Lullaby, amount: 5);
+        Relic(state, RelicId.ConductorsBaton, data: 0);
+        state.You.Turn = Played(state.You.Turn, SimCardTag.Wah, SimCardTag.Cho);
+        return state;
+    }
+
+    [Fact]
+    public void LullabyAndConductorsBatonPayOnThePlayThatCompletesTheThreeMelodies()
+    {
+        // v0.115.0 (decision #763): LullabyPower.AfterCardPlayed and ConductorsBaton.AfterCardPlayed pay when MelodyCmd.AllMelodiesCompletion(cardPlay)
+        // has a value (the melodies held as the play started, its own tags counted, are all three: the times they were lost this turn before it names the
+        // completion) that their own set of completions paid this turn doesn't hold yet (paidCompletions.Add, _triggeredCompletions.Add, tested). Wah and
+        // Cho held: the Ki completes them, Lullaby's 5 block and the Baton's power.
+        var state = LullabyAndBaton();
+        var kiCard = Card("KiStep", SimCardType.Skill, SimCardTag.Ki);
+        var after = One(state, Events(kiCard, plays: 1));
+        Assert.Equal(5, after.You.Block);
+        Assert.Equal(1, after.Fired[RelicId.ConductorsBaton.Name]);
+        Assert.True(after.You.Powers.Has(PowerId.ConductorsBaton));
+        Assert.Equal(1, after.You.Fields["LullabyPower.Data.paidCompletions"] & 1);
+        // A Cho instead holds two of three: no completion, nothing.
+        var cho = One(state, Events(Card("ChoStep", SimCardType.Skill, SimCardTag.Cho), plays: 1));
+        Assert.Equal(0, cho.You.Block);
+        Assert.False(cho.You.Powers.Has(PowerId.ConductorsBaton));
+        // A card with no melody of its own, with all three held as it starts: the completion is there, and unpaid on this board (no AfterApplied marked it),
+        // so it pays: the payout follows the completion, not the card.
+        state.You.Turn = Played(state.You.Turn, SimCardTag.Ki);
+        Assert.Equal(5, One(state, Events(Card("Defend", SimCardType.Skill), plays: 1)).You.Block);
+    }
+
+    [Fact]
+    public void ACompletionPaysOnceUntilTheMelodiesAreLost()
+    {
+        // The completion paid stays in their sets for the turn: a later melody play holds all three still, the same completion (no loss since), and pays
+        // nothing. As the adapter reads the game's own set: Lullaby's paidCompletions holding 0 makes the next play of a completed turn pay nothing too.
+        var state = LullabyAndBaton();
+        var kiCard = Card("KiStep", SimCardType.Skill, SimCardTag.Ki);
+        var wah = Card("WahStep", SimCardType.Skill, SimCardTag.Wah);
+        var completed = One(state, Events(kiCard, plays: 1));
+        var again = One(completed, Events(wah, plays: 1));
+        Assert.Equal(5, again.You.Block);
+        Assert.Equal(1, again.Fired[RelicId.ConductorsBaton.Name]);
+        var seeded = LullabyAndBaton();
+        seeded.You.Turn = Played(seeded.You.Turn, SimCardTag.Ki);
+        seeded.You.Fields = seeded.You.Fields.With("LullabyPower.Data.paidCompletions", 1).With("ConductorsBaton._triggeredCompletions", 1);
+        var paid = One(seeded, Events(wah, plays: 1));
+        Assert.Equal(0, paid.You.Block);
+        Assert.False(paid.You.Powers.Has(PowerId.ConductorsBaton));
+        // Lost (Steady Cadence's Lose All Melodies), then held again by a Wah, a Cho and a Ki: the second completion (one loss before it) pays once more.
+        var lost = One(completed, Events(Card("SteadyCadence", SimCardType.Skill), plays: 1, new LoseMelodiesAction()));
+        Assert.Equal(1, lost.You.Turn[SimKeys.MelodiesLost]);
+        Assert.Null(SimKeys.MelodyCompletion(lost.You.Turn));
+        var regained = One(One(lost, Events(wah, plays: 1)), Events(Card("ChoStep", SimCardType.Skill, SimCardTag.Cho), plays: 1));
+        Assert.Equal(5, regained.You.Block);
+        var second = One(regained, Events(kiCard, plays: 1));
+        Assert.Equal(10, second.You.Block);
+        Assert.Equal(2, second.Fired[RelicId.ConductorsBaton.Name]);
+        Assert.Equal(1, SimKeys.MelodyCompletion(second.You.Turn));
+        Assert.Equal(0b11, second.You.Fields["LullabyPower.Data.paidCompletions"]);
+    }
+
+    [Fact]
+    public void TheTurnsStartForgetsTheCompletionsPaid()
+    {
+        // LullabyPower.BeforeSideTurnStart and ConductorsBaton.BeforeSideTurnStart clear their sets as their owner's turn starts (paidCompletions.Clear(),
+        // _triggeredCompletions.Clear(): a store of the empty set); the enemies' turn start leaves them.
+        var state = LullabyAndBaton();
+        foreach (var (name, key) in new[] { (PowerId.Lullaby.Name, "LullabyPower.Data.paidCompletions"), (RelicId.ConductorsBaton.Name, "ConductorsBaton._triggeredCompletions") })
+        {
+            var model = Assert.IsType<ReadModel>(SimModels.Get(name));
+            Assert.Equal(key, Assert.Single(model.OwnFields).Key);
+            state.You.Fields = state.You.Fields.With(key, 1);
+            var theirs = state.Clone();
+            theirs.SideStarting = TurnSide.Enemies;
+            Assert.Equal(1, Assert.Single(model.BeforeSideTurnStart(theirs, Who.You)).You.Fields[key]);
+            var yours = state.Clone();
+            yours.SideStarting = TurnSide.Players;
+            Assert.Equal(0, Assert.Single(model.BeforeSideTurnStart(yours, Who.You)).You.Fields[key]);
+        }
+        // Through the enemy turn of a card's simulation, yours stay paid.
+        var run = Assert.Single(SimEngine.Run(state, Events(Card("Defend", SimCardType.Skill), plays: 1)).Branches);
+        Assert.Equal(1, run.You.Fields["LullabyPower.Data.paidCompletions"]);
+    }
+
+    [Fact]
+    public void LullabyAppliedWithTheMelodiesCompleteCountsThatCompletionPaid()
+    {
+        // LullabyPower.AfterApplied: paidCompletions.Add(MelodyCmd.AllMelodiesCompletion(base.Owner.Player).Value) while its owner holds all three, so a
+        // Lullaby played after the completing card pays nothing until the next completion.
+        var state = State();
+        state.You.Turn = Played(state.You.Turn, SimCardTag.Wah, SimCardTag.Cho, SimCardTag.Ki);
+        var applied = One(state, Events(Card("Lullaby", SimCardType.Power), plays: 1, new ApplyPowerAction(PowerId.Lullaby, Amount: 5) { To = ApplyPowerAction.Where.You }));
+        Assert.Equal(1, applied.You.Fields["LullabyPower.Data.paidCompletions"]);
+        Assert.Equal(0, One(applied, Events(Card("WahStep", SimCardType.Skill, SimCardTag.Wah), plays: 1)).You.Block);
+    }
+
     [Fact]
     public void ConductorsBatonPowerCutsTheEnemyTurnsAttacks()
     {
         // ConductorsBatonPower.ModifyDamageMultiplicative is 0.75 on powered attacks on its owner until the owner's next turn: Aeonglass' 22 becomes 16,
-        // 18 × 2 becomes 13 × 2. (Conductor's Baton, which applies it, isn't read on v0.115.0: docs/TRACKER.md.)
+        // 18 × 2 becomes 13 × 2.
         var on = State();
         on.You.Powers = on.You.Powers.With(PowerId.ConductorsBaton, amount: 1);
         on.Enemies[0].Intent = new List<IntentHit> { new(Base: 22m) };

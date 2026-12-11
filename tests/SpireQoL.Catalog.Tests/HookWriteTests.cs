@@ -69,6 +69,8 @@ public class HookWriteTests
                 var steps = program.All().ToList();
                 // Its own data's Remove(cardPlay.Card, out amount) tested or taken for its value: a fact of the program (HookFact.TakeBound).
                 var takes = spec.Values().Any(value => value is HookFactValue { Fact: HookFact.TakeBound or HookFact.BoundTaken }) || spec.Steps().Any(step => step is UnbindStep);
+                // A set of numbers' Add tested (decision #763: Lullaby's paidCompletions.Add, Conductor's Baton's _triggeredCompletions'): a value of the program (HookKeptAdd).
+                var keeps = spec.Values().Any(value => value is HookKeptAdd);
                 // A field of the struct a hook returns, set on the copy it's given (ModifyCardPlayResultLocation's location.pileType): its returned value's
                 // (ProgramReader.ReadReturnedWays: the parameter with its fields set), read with its returns.
                 bool OfItsReturn(Write write) => write.Kind == "store" && hook.ReturnType.IsValueType && hook.ReturnType.GetField(write.Name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null
@@ -80,7 +82,7 @@ public class HookWriteTests
                 var removals = steps.Any(step => step.Condition?.Literals.Any(literal => ProgramReader.HoldsARemoval(literal.Test)) == true
                     || step is CommandStep command && command.Values.Any(ProgramReader.HoldsARemoval));
                 foreach (var write in Writes(type, ProgramReader.BodyOf(hook), code.Read, asked: BoardQuestions(spec)))
-                    if (!Maps(write, steps) && !(takes && write is { Kind: "data", Name: "Remove" }) && !(removals && write is { Kind: "data", Name: "RemoveAll" }) && !OfItsReturn(write) && !OfItsKeywords(write))
+                    if (!Maps(write, steps) && !(takes && write is { Kind: "data", Name: "Remove" }) && !(keeps && write is { Kind: "data", Name: "Add" }) && !(removals && write is { Kind: "data", Name: "RemoveAll" }) && !OfItsReturn(write) && !OfItsKeywords(write))
                         dropped.Add($"{type.Name}.{hook.Name}: {write} has no step");
                 // A Modify hook is its returns: nothing it runs is a step, so it may change nothing.
                 if (spec.Of(name) is { Returns: not null }) continue;
@@ -114,9 +116,9 @@ public class HookWriteTests
                     ? steps.OfType<CommandStep>().Count(step => step.Command.FullName == "CardPileCmd.AddGeneratedCardsToCombat" && step.Values.Count > 0 && step.Values[0] is StoredValue { Value: ArrayValue }) : 0;
                 var commands = steps.OfType<CommandStep>().Count(step => step.Condition is not { IsNever: true } && !SimAdapter.CommandsOutsideTheFight.ContainsKey(step.Command.FullName))
                     + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained - freed - filled;
-                // A power kept in a list of its own (decision #494: KeepPowerStep) is its collection's change, as a binding is its data's: no command. Its owner's
-                // HP bar set (decision #718: HpShownStep, Hardened Shell's base.Owner.HpDisplay) is a store to its owner, as a monster's state is.
-                var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or HpShownStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or RepeatStep or ForEachStep or LetStep or FlashStep));
+                // A power kept in a list of its own (decision #494: KeepPowerStep), or a number in a set of its own (decision #763: KeepNumberStep), is its
+                // collection's change, as a binding is its data's: no command. Its owner's HP bar set (decision #718: HpShownStep, Hardened Shell's base.Owner.HpDisplay) is a store to its owner, as a monster's state is.
+                var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or HpShownStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or KeepNumberStep or RepeatStep or ForEachStep or LetStep or FlashStep));
                 if (commands != commandSteps) dropped.Add($"{type.Name}.{hook.Name}: {commands} commands, {commandSteps} translated");
                 foreach (var store in steps.OfType<StoreStep>())
                     if (!flat.OfType<StoreFieldStep>().Any(step => step.Field == store.Field) && spec.Fields().Contains(store.Field))

@@ -463,7 +463,9 @@ Beside the last number (the heart line when there is one): a skull when this mig
 | Kusarigama, Letter Opener | completing card | damage |
 | Violent Chord (the Fool) | the play that gains you the Wah melody (v0.115.0: your first Wah since your melodies were last lost this turn; the play itself, as the game asks it: one Lost Lute auto-plays inside it leaves it the first; worked out from its code, decisions #253, #759) | damage to a random enemy (a branch each) |
 | Song Path (the Fool) | the play that gains you the Cho melody (as Violent Chord; worked out from its code, decisions #253, #759) | block |
+| Lullaby (the Fool) | the play that completes your Wah, Cho and Ki melodies (v0.115.0: once for each completion, so again once you've lost them and completed them again in the same turn; the play itself, its own melody counted as it starts; worked out from its code, decision #763) | block |
 | Motif, Lost Lute (the Fool) | the play that gains you a Wah, Cho or Ki melody (as Violent Chord; worked out from their code; Lost Lute's, decision #464) | trigger (draws / plays the top of your draw pile) |
+| Conductor's Baton | the play that completes your Wah, Cho and Ki melodies (as Lullaby; worked out from its code, decision #763) | trigger (powered attacks on you deal 75% until your next turn; Incoming Damage counts it from that play on) |
 | Explosive Arrows (the Fool) | Shoot cards, when you have an arrow to shoot | damage to every enemy |
 | Twine | cards that knock your arrows loose (every third of your hits on an enemy your arrow Impales, killing it, Recall, Uproot, Wrest) | block per arrow, from the simulated play (the shot impales after its attack; every third powered hit of yours knocks one loose; a dying enemy drops them all) |
 | Yah (the Fool) | cards that knock your arrows loose (each arrow: v0.115.0; the first time a turn before it), from the simulated play, kills included | trigger (energy) |

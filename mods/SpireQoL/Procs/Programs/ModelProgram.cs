@@ -663,7 +663,18 @@ public static class ProgramReader
 
     internal static bool IsCommand(CodeMember member) =>
         member.Kind == CodeMemberKind.Method && member.Namespace == "MegaCrit.Sts2.Core.Commands" && !ShowOnlyTypes.Contains(member.DeclaringType)
-        && !ShowsOnly(member.Name) && !Asks(member.Name);
+        && !ShowsOnly(member.Name) && !Asks(member.Name) && !AsksAHandModelledHelper(member);
+
+    /// <summary>A method of a set of whole numbers (HashSet&lt;int&gt;: decision #763's sets of the melody completions a model paid).</summary>
+    internal static bool IsNumberSetCall(CodeMember member) =>
+        member is { Kind: CodeMemberKind.Method, HasThis: true, DeclaringType: "HashSet`1", TypeArguments: ["Int32"] } && member.Namespace.StartsWith("System.Collections", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A question to one of the helpers the simulator keeps by hand (HandModelledHelpers): a method that returns a value other than a task
+    /// (MelodyCmd.AllMelodiesCompletion, decision #763), whatever its name: a value the readers name where the code uses it, never a step.
+    /// </summary>
+    private static bool AsksAHandModelledHelper(CodeMember member) =>
+        HandModelledHelpers.Contains(member.DeclaringType) && member.ReturnsValue && !member.ValueType.StartsWith("Task", StringComparison.Ordinal);
 
     /// <summary>
     /// A hook the code tells its listeners itself (Hook.AfterDiedToDoom, awaited by DoomPower.DoomKill): a static method of the game's Hook class
@@ -1323,6 +1334,14 @@ public static class ProgramReader
                     && flow.ReceiverValue(i, member.ParameterCount) is QueryValue { Of: NamedValue { Name: "this" }, Name: var ownCollection, IsProperty: true })
                 {
                     into.Add(new DataStep(instruction.Offset, OwnPropertyPrefix + ownCollection, member.Name, flow.ArgumentValues(i, member)) { Condition = condition });
+                    continue;
+                }
+                // A change to a set of numbers one of its own fields holds (decision #763: Conductor's Baton's _triggeredCompletions.Clear()), whose result isn't
+                // used: the same step, its collection the field's name with OwnPropertyPrefix.
+                if (IsNumberSetCall(member) && (!member.ReturnsValue || i + 1 < ops.Count && ops[i + 1].OpCode == OpCodes.Pop)
+                    && flow.ReceiverValue(i, member.ParameterCount) is QueryValue { Of: NamedValue { Name: "this" }, Name: var ownSet, IsProperty: false })
+                {
+                    into.Add(new DataStep(instruction.Offset, OwnPropertyPrefix + ownSet, member.Name, flow.ArgumentValues(i, member)) { Condition = condition });
                     continue;
                 }
                 // A change to a list the hook is given (ModifyShuffleOrder's cards: Perfect Fit's Remove and Insert), whose result isn't used.
