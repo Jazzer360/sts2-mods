@@ -106,7 +106,7 @@ public class OrbDamageModifierTests
     /// <summary>Why the term could answer something other than <paramref name="nothing"/> for the hit; null when it can't.</summary>
     private static string? Answers(HookValue returns, decimal nothing, OrbHit hit)
     {
-        var ways = returns is HookWays { Ways: var each } ? each : new[] { new HookWay(new HookConstant(1), returns) };
+        var ways = HookBound.Through(returns) is HookWays { Ways: var each } ? each : new[] { new HookWay(new HookConstant(1), returns) };
         foreach (var way in ways)
         {
             var holds = Truth(way.When, hit);
@@ -122,6 +122,7 @@ public class OrbDamageModifierTests
     {
         HookConstant { Value: var value } => value != 0,
         HookTest { Test: var inner } => Truth(inner, hit),
+        HookBound bound => Truth(bound.Value, hit),
         HookNot { Inner: var inner } => !Truth(inner, hit),
         HookMath { Operation: HookOperation.And, Left: var left, Right: var right } => And(Truth(left, hit), Truth(right, hit)),
         HookMath { Operation: HookOperation.Or, Left: var left, Right: var right } => Or(Truth(left, hit), Truth(right, hit)),

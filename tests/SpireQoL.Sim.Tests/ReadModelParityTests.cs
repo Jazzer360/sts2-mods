@@ -542,6 +542,7 @@ public class ReadModelParityTests
     {
         HookFactValue { Fact: HookFact.CreatureMonsterIs, Of: { } monsterClass } => monsterClass,
         HookTest test => MonsterClassNeeded(test.Test),
+        HookBound bound => MonsterClassNeeded(bound.Value),
         HookMath { Operation: HookOperation.And } both => MonsterClassNeeded(both.Left) ?? MonsterClassNeeded(both.Right),
         _ => null,
     };

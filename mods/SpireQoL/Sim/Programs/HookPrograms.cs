@@ -2236,6 +2236,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         HookBound bound => WaitsOnCopyInHand(bound.Value),
         HookMath { Operation: HookOperation.And } both => WaitsOnCopyInHand(both.Left) || WaitsOnCopyInHand(both.Right),
         HookNot { Inner: HookNot twice } => WaitsOnCopyInHand(twice.Inner),
+        HookNot { Inner: HookBound bound } when bound.Value is HookNot twice => WaitsOnCopyInHand(twice.Inner),
         _ => false,
     };
 

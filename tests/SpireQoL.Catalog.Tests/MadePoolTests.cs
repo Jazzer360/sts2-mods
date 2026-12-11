@@ -338,6 +338,7 @@ public class MadePoolTests
         HookMath math => new[] { value }.Concat(Parts(math.Left)).Concat(Parts(math.Right)),
         HookTest test => new[] { value }.Concat(Parts(test.Test)),
         HookNot not => new[] { value }.Concat(Parts(not.Inner)),
+        HookBound bound => new[] { value }.Concat(Parts(bound.Value)),
         _ => new[] { value },
     };
 

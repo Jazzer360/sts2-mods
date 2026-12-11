@@ -68,6 +68,7 @@ public class ProducedKindsTests
                 case HookMath math: Value(math.Left); Value(math.Right); break;
                 case HookNot not: Value(not.Inner); break;
                 case HookTest test: Value(test.Test); break;
+                case HookBound bound: Value(bound.Value); break;
                 case HookWays ways: foreach (var way in ways.Ways) { Value(way.When); Value(way.Value); } break;
                 case HookOrbValue orbValue: Value(orbValue.Base); break;
             }

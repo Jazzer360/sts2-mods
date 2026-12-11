@@ -226,7 +226,8 @@ public class HookBindingTests
             }),
         });
         var bound = HookBindings.Bound(spec);
-        Assert.Equal(new[] { "num", "num#2" }, Assert.Single(bound.Hooks).Bound!.Select(binding => binding.Name));
+        // The local's merges (its test, the same in both, is a binding of its own: decision #780).
+        Assert.Equal(new[] { "num", "num#2" }, Assert.Single(bound.Hooks).Bound!.Where(binding => binding.Value is HookWays).Select(binding => binding.Name));
         Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(bound) }));
     }
 
@@ -311,4 +312,102 @@ public class HookBindingTests
         kind.GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public).Where(property => property.SetMethod != null);
 
     private static void Set(object target, System.Reflection.PropertyInfo property, object value) => property.SetValue(target, value);
+
+    // ---- any value read more than once, by what it is (decision #780)
+
+    /// <summary>The owner's play asked at its place, and the played card an Attack: a test long enough to be worth binding, built anew at each read.</summary>
+    private static HookValue OwnersAttack() => new HookTest("TestBoundPower.AfterCardPlayed:0020", new HookMath(HookOperation.And,
+        new HookFactValue(HookFact.PlayIsOwners), new HookMath(HookOperation.Equal, new HookFactValue(HookFact.CardType), new HookConstant((int)SimCardType.Attack))));
+
+    /// <summary>A power whose AfterCardPlayed gains block on <paramref name="blockWhen"/> and energy on <paramref name="energyWhen"/>.</summary>
+    private static ModelSpec TwoSteps(HookValue blockWhen, HookValue energyWhen) => new("TestBoundPower", ModelKind.Power, new[]
+    {
+        new HookProgram(HookName.AfterCardPlayed, new HookStep[]
+        {
+            new GainBlockStep(new HookConstant(3m), Unpowered) { When = blockWhen },
+            new GainEnergyStep(new HookConstant(1m)) { When = energyWhen },
+        }),
+    });
+
+    [Fact]
+    public void ATestReadTwiceIsBoundOnceByWhatItIs()
+    {
+        // Two copies of one test (the reader translates each read anew: two objects, the same content) are one binding, named by its place.
+        var spec = TwoSteps(OwnersAttack(), OwnersAttack());
+        var bound = HookBindings.Bound(spec);
+        var program = Assert.Single(bound.Hooks);
+        var binding = Assert.Single(program.Bound!);
+        Assert.Equal("TestBoundPower.AfterCardPlayed:0020", binding.Name);
+        Assert.IsType<HookTest>(binding.Value);
+        Assert.All(program.Steps, step => Assert.Same(binding, Assert.IsType<HookBound>(step.When).Binding));
+        Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(bound) }));
+        var loaded = Assert.Single(HookProgramJson.Read(HookProgramJson.Write(new[] { bound })));
+        Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(loaded) }));
+    }
+
+    [Fact]
+    public void TwoTestsAtOnePlaceThatDifferAreTwoBindings()
+    {
+        // The same place asked of different things (a mapped copy): each its own binding, the second named after the first.
+        var other = new HookTest("TestBoundPower.AfterCardPlayed:0020", new HookMath(HookOperation.And,
+            new HookFactValue(HookFact.PlayIsOwners), new HookMath(HookOperation.Equal, new HookFactValue(HookFact.CardType), new HookConstant((int)SimCardType.Skill))));
+        var spec = new ModelSpec("TestBoundPower", ModelKind.Power, new[]
+        {
+            new HookProgram(HookName.AfterCardPlayed, new HookStep[]
+            {
+                new GainBlockStep(new HookConstant(3m), Unpowered) { When = OwnersAttack() },
+                new GainEnergyStep(new HookConstant(1m)) { When = OwnersAttack() },
+                new DrawStep(new HookConstant(1m)) { When = other },
+                new GainStarsStep(new HookConstant(1m)) { When = other with { } },
+            }),
+        });
+        var bound = HookBindings.Bound(spec);
+        Assert.Equal(new[] { "TestBoundPower.AfterCardPlayed:0020", "TestBoundPower.AfterCardPlayed:0020#2" }, Assert.Single(bound.Hooks).Bound!.Select(binding => binding.Name));
+        Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(bound) }));
+    }
+
+    [Fact]
+    public void AValueNoLongerThanTwoReadsOfItStaysWhereItsRead()
+    {
+        // not A: bound, its two reads by name would be longer than it is written twice.
+        var spec = TwoSteps(new HookNot(new HookField("A")), new HookNot(new HookField("A")));
+        Assert.Same(spec, HookBindings.Bound(spec));
+    }
+
+    [Fact]
+    public void AConstantOrAFactIsNeverBound()
+    {
+        // The checks that ask whether a value is a constant (or which fact it is) see it where it's read, however often it's read.
+        var monster = new HookFactValue(HookFact.CreatureMonsterIs) { Of = "AVeryLongMonsterClassNameThatWouldBeWorthBindingIfItWereBindable", Creature = new HookCreature(HookWho.Target) };
+        var spec = TwoSteps(monster, monster with { });
+        Assert.Same(spec, HookBindings.Bound(spec));
+    }
+
+    [Fact]
+    public void ATestOfAPoolsCardsStaysWhereItsRead()
+    {
+        // Its pool's cards are the reader's (no file holds them): two tests alike in what's written, of different pools' cards, stay apart.
+        HookValue Holds(SimPoolSource cards) => new HookTest("TestBoundPower.AfterCardPlayed:0030", new HookMath(HookOperation.And,
+            new HookFactValue(HookFact.PlayIsOwners), new HookPoolHolds("Named ColorlessCardPool") { Cards = cards }));
+        var (first, second) = (new SimPoolSource(pool: null), new SimPoolSource(pool: null));
+        var spec = TwoSteps(Holds(first), Holds(second));
+        var bound = HookBindings.Bound(spec);
+        var program = Assert.Single(bound.Hooks);
+        Assert.Null(program.Bound);
+        Assert.Same(first, Assert.Single(ModelSpec.ValuesIn(program.Steps[0].When).OfType<HookPoolHolds>()).Cards);
+        Assert.Same(second, Assert.Single(ModelSpec.ValuesIn(program.Steps[1].When).OfType<HookPoolHolds>()).Cards);
+    }
+
+    [Fact]
+    public void AValueAPayoutSharesStaysItsOwnWhileItsCopiesAreBound()
+    {
+        // A payout's condition stays the object its step holds (ReadModel.PaidAmount); another step's copy of it is bound, and the payout still finds its step.
+        var condition = OwnersAttack();
+        var spec = TwoSteps(condition, OwnersAttack()) with { Payouts = new[] { new Payout(nameof(HookName.AfterCardPlayed), condition) } };
+        var bound = HookBindings.Bound(spec);
+        var program = Assert.Single(bound.Hooks);
+        Assert.Same(condition, program.Steps[0].When);
+        Assert.Same(condition, Assert.Single(bound.Payouts!).Condition);
+        Assert.True(HookBindings.Alike(program.Steps[0].When, program.Steps[1].When));
+    }
 }

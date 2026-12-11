@@ -133,9 +133,11 @@ internal static class PlayFootprint
     /// <summary>A store that adds a constant to its own field, perhaps kept under a remainder by a constant: its add and remainder (0 for none).</summary>
     private static (decimal Add, decimal Modulo)? CounterOf(StoreFieldStep store, Reader reader)
     {
-        var (sum, modulo) = store.Value is HookMath { Operation: HookOperation.Remainder, Left: HookMath inner, Right: var divisor }
+        // A bound value (decisions #777, #780): its binding's.
+        var stored = HookBound.Through(store.Value);
+        var (sum, modulo) = stored is HookMath { Operation: HookOperation.Remainder, Left: var left, Right: var divisor } && HookBound.Through(left) is HookMath inner
             ? (inner, reader.Residual(divisor) is HookConstant { Value: not 0m and var remainder } ? remainder : -1m)
-            : (store.Value as HookMath, 0m);
+            : (stored as HookMath, 0m);
         if (modulo < 0m || sum is not { Operation: HookOperation.Add, Left: HookField { Field: var field } } || field != store.Field) return null;
         return reader.Residual(sum.Right) is HookConstant { Value: var add } ? (add, modulo) : null;
     }

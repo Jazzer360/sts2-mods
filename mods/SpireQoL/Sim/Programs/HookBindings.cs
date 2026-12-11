@@ -209,11 +209,15 @@ public static class HookBindings
     private static HookValue Written(HookValue value) => value is HookBound bound ? Written(bound.Value) : Inside(value, Written);
 
     /// <summary>
-    /// The spec with its hook programs bound (decision #777): each value the hook reader translated from a local's merged stores (HookWays.Local) is a
-    /// binding of its program, one for every value alike of that local (a different way to it, a mapped copy, is another), read by name wherever it's
-    /// read; one read in a single place stays where it is. A value its payouts share (a payout's condition, its command's) stays as it is, so the
-    /// payout still finds its command (ReadModel.PaidAmount). Each read is its own object: two values that were the same object read the same one, two
-    /// that weren't don't (HookBound's equality is its own), as the values themselves were.
+    /// The spec with its hook programs bound (decisions #777, #780): each value the hook reader translated from a local's merged stores (HookWays.Local)
+    /// is a binding of its program, one for every value alike of that local (a different way to it, a mapped copy, is another), and so is every other
+    /// value with values inside it (a test, a sum, a not...: <see cref="Bindable"/>) read in more than one place, one for every value alike in what it
+    /// is (its JSON), however many objects the reader made of it (Unsettling Lamp's test, read three times; One For All's, fifteen). Each is read by name
+    /// wherever it's read; one read in a single place stays where it is, and so does a value no longer than two reads of it by name, a value that holds
+    /// a test of a pool's cards (HookPoolHolds: the cards it keeps aren't in its JSON), and a constant, a fact or a field, which the checks that ask what
+    /// a value is see where they're read. A value its payouts share (a payout's condition, its command's) stays as it is, so the payout still finds its
+    /// command (ReadModel.PaidAmount). Each read is its own object (HookBound's equality is its own); two reads are alike by what they are
+    /// (<see cref="Alike"/>), as the values themselves were.
     /// </summary>
     public static ModelSpec Bound(ModelSpec spec)
     {
@@ -225,31 +229,56 @@ public static class HookBindings
 
     private static HookProgram BoundProgram(HookProgram program, IReadOnlyList<HookValue> shared)
     {
-        // Each value read once, inside out: a local's ways, with what's inside them read already, are a binding by the local and what they are.
+        // Each value read once, inside out: a value with values inside it, with what's inside it read already, is a binding by what it is (decision #780).
         var read = new Dictionary<HookValue, HookValue>(ReferenceEqualityComparer.Instance);
         foreach (var value in shared) read[value] = value;
+        var pools = new Dictionary<HookValue, bool>(ReferenceEqualityComparer.Instance);
         var table = new List<(string Name, HookValue Value)>();
-        var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        var byKey = new Dictionary<string, string?>(StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.Ordinal);
+        var tabled = new Dictionary<string, HookValue>(StringComparer.Ordinal);
+        // A value with every read of a binding of the table so far written where it's read.
+        HookValue WrittenOut(HookValue value) => value is HookBound bound ? WrittenOut(tabled[bound.Name]) : Inside(value, WrittenOut);
         HookValue Read(HookValue value)
         {
             if (read.TryGetValue(value, out var known)) return known;
             var inside = Inside(value, Read);
-            if (inside is HookWays { Local: { } local } ways)
+            if (Bindable(inside) && !HoldsAPool(value))
             {
-                var plain = ways with { Local = null };
+                var (local, plain) = inside is HookWays { Local: { } merged } ways ? (merged, ways with { Local = null }) : ("", inside);
                 var key = local + "\n" + System.Text.Json.JsonSerializer.Serialize<HookValue>(plain, KeyOptions);
                 if (!byKey.TryGetValue(key, out var name))
                 {
-                    name = local;
-                    for (var copy = 2; !names.Add(name); copy++) name = $"{local}#{copy}";
+                    var named = NameOf(inside);
+                    name = named;
+                    for (var copy = 2; names.Contains(name); copy++) name = $"{named}#{copy}";
+                    // A value no longer, written out, than two reads of it by name stays written where it's read: bound, it would only grow (a local's
+                    // merge is bound whatever its length, as decision #777 binds it). Its length with what's inside it written out, so a long test whose
+                    // inside is bound already is bound itself, not only its inside.
+                    var bindsAt = 2 * ReadLength(name);
+                    if (inside is HookWays { Local: not null } || key.Length - local.Length - 1 > bindsAt
+                        || System.Text.Json.JsonSerializer.Serialize<HookValue>(WrittenOut(plain), KeyOptions).Length > bindsAt)
+                    {
+                        names.Add(name);
+                        table.Add((name, plain));
+                        tabled[name] = plain;
+                    }
+                    else name = null;
                     byKey[key] = name;
-                    table.Add((name, plain));
                 }
-                inside = new HookBound(name);
+                if (name != null) inside = new HookBound(name);
             }
             read[value] = inside;
             return inside;
+        }
+        // A value that holds a test of a pool's cards (HookPoolHolds) keeps its pool's cards as the reader read them (no JSON holds them): written where it's read.
+        bool HoldsAPool(HookValue value)
+        {
+            if (pools.TryGetValue(value, out var holds)) return holds;
+            holds = value is HookPoolHolds;
+            if (!holds) Inside(value, inner => { holds |= HoldsAPool(inner); return inner; });
+            pools[value] = holds;
+            return holds;
         }
         var readProgram = Mapped(program, Read);
         if (table.Count == 0) return program;
@@ -285,6 +314,25 @@ public static class HookBindings
         }
         return Mapped(readProgram, Finish) with { Bound = kept.Count > 0 ? kept : null };
     }
+
+    /// <summary>
+    /// A value with values inside it, the kind a binding holds (decision #780): a sum, a test, a not, ways, a count or a first with a filter, a loop's sum, a
+    /// damage or an HP loss through a pipeline, a number added to a kept set, an orb's value. Not a constant, a fact, a field, one of its own values, a local,
+    /// a question to the fight's log or an orb's shown value: those stay where they're read (the checks that ask whether a value is a constant need them so).
+    /// </summary>
+    private static bool Bindable(HookValue value) => value is HookMath or HookNot or HookTest or HookWays or HookOrbValue or HookCount { Where: not null }
+        or HookFirst { Where: not null } or HookSum or HookModifiedDamage or HookPreviewedHpLoss or HookKeptAdd;
+
+    /// <summary>A binding's name: a local's merge its local's (decision #777), a test its place in the code, any other value its kind.</summary>
+    private static string NameOf(HookValue value) => value switch
+    {
+        HookWays { Local: { } local } => local,
+        HookTest test => test.At,
+        _ => value.GetType().Name.StartsWith("Hook", StringComparison.Ordinal) ? value.GetType().Name[4..] : value.GetType().Name,
+    };
+
+    /// <summary>How long a read of a binding by this name is, as the read models' file writes it.</summary>
+    private static int ReadLength(string name) => System.Text.Json.JsonSerializer.Serialize<HookValue>(new HookBound(name), KeyOptions).Length;
 
     /// <summary>The spec with every read of a binding written where it's read, and no tables: what it was before it was bound (the tests' check).</summary>
     public static ModelSpec Inlined(ModelSpec spec)

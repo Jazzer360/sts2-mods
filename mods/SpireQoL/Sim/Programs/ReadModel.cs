@@ -3661,7 +3661,7 @@ public sealed class ReadModel : SimModel
     /// An amount its code works out per card in its owner's hand (cards.Count * Block: Cloak Clasp's block, Obsidian Vice's damage): Incoming
     /// Damage's breakdown names it with the count, as "Cloak Clasp ×4" (the value's own factor, not the class: any model whose amount is so).
     /// </summary>
-    private static bool PerHandCard(HookValue amount) => amount is HookMath { Operation: HookOperation.Multiply } product
+    private static bool PerHandCard(HookValue amount) => HookBound.Through(amount) is HookMath { Operation: HookOperation.Multiply } product
         && (product.Left is HookFactValue { Fact: HookFact.OwnerHandCount } || product.Right is HookFactValue { Fact: HookFact.OwnerHandCount });
 
     /// <summary>Its name in Incoming Damage's breakdown with the cards its amount counts ("Cloak Clasp ×4").</summary>
