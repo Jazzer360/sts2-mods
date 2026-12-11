@@ -5,7 +5,8 @@
 
 .DESCRIPTION
   Runs the simulator tests with coverage (coverlet) over the simulator's own assembly (tests/SpireQoL.Simulator) and reads the report.
-  Lines a test never runs are where a broken rule wouldn't fail anything. The report stays in dist/coverage (not committed).
+  Lines a test never runs are where a broken rule wouldn't fail anything. The report stays in dist/coverage (not committed). Left out of
+  the count: the generated files (*.g.cs) and Sim/HandModelled.cs, which only the catalog tests read.
 
 .EXAMPLE
   ./scripts/coverage.ps1
@@ -35,6 +36,9 @@ $files = @{}
 foreach ($class in $xml.coverage.packages.package.classes.class) {
     $file = $class.filename
     if ($file -like "*.g.cs") { continue } # generated (the game's names): nothing to test
+    # The list of game rules the simulator keeps by hand (decision #209): data only the catalog tests read (HandModelledTests checks it against both
+    # branches' code), never run by a simulator test, so it would count as never run here by design.
+    if ($file -match '[\\/]Sim[\\/]HandModelled\.cs$') { continue }
     if (-not $files.ContainsKey($file)) { $files[$file] = @{ Lines = @{} } }
     foreach ($line in $class.lines.line) {
         $number = [int]$line.number
