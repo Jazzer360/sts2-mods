@@ -94,7 +94,7 @@ Neow.<RelicOption>g__OnChosen|0 [StoneHumidifier]: groups ?; cards ?; changes []
 Neow.<RelicOption>g__OnChosen|0 [CursedPearl]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [DowsingRod]: groups Certain/Uniform/?: 1 [Dowsing]; cards 1 [Dowsing]; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [HeftyTablet]: groups Certain/Uniform/?: 1 [Injury] + Reward/Uniform/3: 25 #5a747e33; cards 26 #0a4ea4bc; changes []; attack 0.6452; rare 1; cannon 0; lighter no
-Neow.<RelicOption>g__OnChosen|0 [LargeCapsule]: groups Certain/Uniform/?: 2 [DefendIronclad,StrikeIronclad] + Pool/Uniform/?: 80 #65d074b2 + Pool/Uniform/?: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 1; rare ?; cannon 0; lighter no
+Neow.<RelicOption>g__OnChosen|0 [LargeCapsule]: groups Certain/Uniform/?: 2 [DefendIronclad,StrikeIronclad]; cards 2 [DefendIronclad,StrikeIronclad]; changes []; attack 1; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [LeafyPoultice]: groups ?; cards 80 #65d074b2; changes []; attack 0.425; rare 0.3125; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [NeowsBones]: groups Pool/Uniform/?: 18 #c4d33548; cards 18 #c4d33548; changes []; attack 0; rare 0; cannon 0; lighter no
 Neow.<RelicOption>g__OnChosen|0 [NeowsSacrifice]: groups Certain/Uniform/?: 1 [Guilty]; cards 1 [Guilty]; changes []; attack 0; rare 0; cannon 0; lighter no
@@ -120,7 +120,7 @@ Orobas.<RelicOption>g__OnChosen|0 [SandCastle]: groups ?; cards ?; changes [] up
 Orobas.<RelicOption>g__OnChosen|0 [SeaGlass]: groups ?; cards ?; changes []; attack ?; rare ?; cannon ?; lighter no
 Orobas.<RelicOption>g__OnChosen|0 [PrismaticGem]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Orobas.<RelicOption>g__OnChosen|0 [TouchOfOrobas]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
-Orobas.<RelicOption>g__OnChosen|0 [ArchaicTooth]: groups Certain/Uniform/?/up: 13 #f012f6ed; cards 13 #f012f6ed; changes [] gives upgraded; attack 1; rare 0; cannon 1; lighter reaches
+Orobas.<RelicOption>g__OnChosen|0 [ArchaicTooth]: groups Certain/Uniform/?/up: 7 #e5ebb448; cards 7 #e5ebb448; changes [] gives upgraded; attack 1; rare 0; cannon 1; lighter reaches
 Pael.<RelicOption>g__OnChosen|0 [PaelsClaw]: groups ?; cards ?; changes [Goopy]; attack 0; rare 0; cannon 0; lighter no
 Pael.<RelicOption>g__OnChosen|0 [PaelsTooth]: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 Pael.<RelicOption>g__OnChosen|0 [PaelsGrowth]: groups ?; cards ?; changes [Clone]; attack 0; rare 0; cannon 0; lighter reaches
@@ -271,7 +271,7 @@ ZenWeaver.EmotionalAwareness: groups ?; cards ?; changes []; attack 0; rare 0; c
 ZenWeaver.ArachnidAcupuncture: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic AlchemicalCoffer: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
 relic ArcaneScroll: groups Reward/Uniform/1: 25 #5a747e33; cards 25 #5a747e33; changes []; attack 0.28; rare 1; cannon 0; lighter no
-relic ArchaicTooth: groups Certain/Uniform/?/up: 13 #f012f6ed; cards 13 #f012f6ed; changes [] gives upgraded; attack 1; rare 0; cannon 1; lighter reaches
+relic ArchaicTooth: groups Certain/Uniform/?/up: 7 #e5ebb448; cards 7 #e5ebb448; changes [] gives upgraded; attack 1; rare 0; cannon 1; lighter reaches
 relic Astrolabe: groups Transform/Uniform/1/up: 80 #65d074b2; cards 80 #65d074b2; changes [] gives upgraded picks transform; attack 0.425; rare 0.3125; cannon 0.425; lighter no
 relic BeautifulBracelet: groups ?; cards ?; changes [Swift]; attack 0; rare 0; cannon 0; lighter reaches
 relic BeltBuckle: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no
@@ -303,7 +303,7 @@ relic HeftyTablet: groups Certain/Uniform/?: 1 [Injury] + Reward/Uniform/3: 25 #
 relic JewelryBox: groups Certain/Uniform/?: 1 [Apotheosis]; cards 1 [Apotheosis]; changes []; attack 0; rare 0; cannon 0; lighter no
 relic Kaleidoscope: groups ?; cards 400 #7d1432dd; changes []; attack ?; rare ?; cannon ?; lighter no
 relic Kifuda: groups ?; cards ?; changes [Adroit]; attack 0; rare 0; cannon 0; lighter reaches
-relic LargeCapsule: groups Certain/Uniform/?: 2 [DefendIronclad,StrikeIronclad] + Pool/Uniform/?: 80 #65d074b2 + Pool/Uniform/?: 80 #65d074b2; cards 85 #712ae6c6; changes []; attack 1; rare ?; cannon 0; lighter no
+relic LargeCapsule: groups Certain/Uniform/?: 2 [DefendIronclad,StrikeIronclad]; cards 2 [DefendIronclad,StrikeIronclad]; changes []; attack 1; rare 0; cannon 0; lighter no
 relic LeadPaperweight: groups Reward/RegularEncounter/2: 54 #7a345a81; cards 54 #7a345a81; changes []; attack 0.5322; rare 0.0591; cannon 0; lighter no
 relic LeafyPoultice: groups ?; cards 80 #65d074b2; changes []; attack 0.425; rare 0.3125; cannon 0; lighter no
 relic LeesWaffle: groups ?; cards ?; changes []; attack 0; rare 0; cannon 0; lighter no

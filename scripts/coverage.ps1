@@ -73,11 +73,11 @@ foreach ($class in $xml.coverage.packages.package.classes.class) {
     if ($file -match '(^|[\\/])Sim[\\/]HandModelled\.cs$') { continue }
     if (-not $files.ContainsKey($file)) {
         $source = if ([IO.Path]::IsPathRooted($file)) { $file } else { Join-Path ($xml.coverage.sources.source | Select-Object -First 1) $file }
-        $files[$file] = @{ Lines = @{}; Empty = (EmptyVirtualLines $source) }
+        $files[$file] = @{ Lines = @{}; Empty = (EmptyVirtualLines $source); LeftOut = @{} }
     }
     foreach ($line in $class.lines.line) {
         $number = [int]$line.number
-        if ($files[$file].Empty.ContainsKey($number)) { continue }
+        if ($files[$file].Empty.ContainsKey($number)) { $files[$file].LeftOut[$number] = $true; continue }
         $hit = [int]$line.hits -gt 0
         $files[$file].Lines[$number] = ($files[$file].Lines[$number] -or $hit)
     }
@@ -96,9 +96,15 @@ $rows = foreach ($file in $files.Keys) {
 
 $total = ($rows | Measure-Object -Property Lines -Sum).Sum
 $missed = ($rows | Measure-Object -Property Missed -Sum).Sum
-$leftOut = ($files.Values | ForEach-Object { $_.Empty.Count } | Measure-Object -Sum).Sum
+$leftOut = ($files.Values | ForEach-Object { $_.LeftOut.Count } | Measure-Object -Sum).Sum
 Write-Host ("Simulator: {0:N1}% of {1} lines run by a test ({2} never; {3} lines of empty virtual bodies left out)." -f (100.0 * ($total - $missed) / [math]::Max(1, $total)), $total, $missed, $leftOut) -ForegroundColor Cyan
 Write-Host "Most lines never run, by file:"
 $rows | Where-Object { $_.Missed -gt 0 } | Sort-Object -Property Missed -Descending | Select-Object -First $Top |
-    Format-Table -AutoSize File, Missed, Lines, @{ Label = 'Covered %'; Expression = { $_.Covered } }
+    Format-Table -AutoSize File, Missed, Lines, @{ Label = 'Covered %'; Expression = { $_.Covered } } | Out-Host
+# The empty virtual lines left out, by file: found from the source's text, so a reformat that stops them matching shows here as a drop (and as
+# lines never run in the table above), not as a quiet change in the figure.
+Write-Host "Empty virtual lines left out, by file:"
+$files.Keys | Where-Object { $files[$_].LeftOut.Count -gt 0 } | ForEach-Object {
+    [pscustomobject]@{ File = ($_ -replace '.*[\\/]mods[\\/]SpireQoL[\\/]', ''); LeftOut = $files[$_].LeftOut.Count }
+} | Sort-Object -Property LeftOut -Descending | Format-Table -AutoSize File, @{ Label = 'Left out'; Expression = { $_.LeftOut } } | Out-Host
 Write-Host "Report: $($report.FullName)"

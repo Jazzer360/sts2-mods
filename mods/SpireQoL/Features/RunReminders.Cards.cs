@@ -252,8 +252,11 @@ public sealed partial class RunReminders
         private readonly List<(Type Card, ProgramCondition When, Type Owner)> _onCondition = new();
         /// <summary>The parameters of the helpers read that the code gives your player (its Owner: the option is yours to take), by name.</summary>
         private readonly HashSet<string> _you = new();
-        /// <summary>The model's own static helpers whose programs were read (GenerateRandomBundles).</summary>
-        private readonly List<MethodInfo> _helpers = new();
+        /// <summary>
+        /// The cards the program takes as the first of a pool's cards a filter holds for (decision #775: Large Capsule's Basic Strike of your character's
+        /// pool, First(character.CardPool.AllCards, c =&gt; ...)): the pool, the filter and whose code it is; one card each, for the character it's read for.
+        /// </summary>
+        private readonly List<(ProgramValue Pool, bool Unlocked, LambdaValue Filter, Type Owner)> _firstOf = new();
         private readonly HashSet<Type> _enchantments = new();
         private readonly List<RewardSource> _rewards = new();
         /// <summary>The pools the program takes cards from without a reward (the Museum's curses), each with whose code it is: read on the objects it runs on.</summary>
@@ -340,7 +343,6 @@ public sealed partial class RunReminders
                     var parameters = helper.GetParameters();
                     for (var i = 0; i < parameters.Length; i++)
                         if (parameters[i].ParameterType == typeof(Player) && call.Arguments[i] is QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } }) _you.Add(parameters[i].Name!);
-                    _helpers.Add(helper);
                     ModelProgram program;
                     try { program = ProgramReader.ReadMethod(step.Owner, helper, OptionReader.Game.Code); }
                     catch { continue; }
@@ -359,13 +361,15 @@ public sealed partial class RunReminders
         /// GetStrikeForCharacter) is read as its own program: each way it returns, its parameters what the call passes, once each. A pool a reward's
         /// CardCreationOptions takes is the reward's (read from the program as one), one the code compares with is a test (Kaleidoscope's p !=
         /// Owner.Character.CardPool: decision #619), and one a method of its own returns is its caller's (Scroll Boxes' GetCardPool: decision #624).
+        /// What only the game's test mode runs (a step or a way on TestMode.IsOn) is left out (decision #775), as no player's game takes it.
         /// </summary>
         private void ReadNamed(IReadOnlyList<OptionStep> steps)
         {
-            var read = new HashSet<MethodBase>();
+            var read = new HashSet<(MethodBase, DictionaryTaken)>();
             var pools = new HashSet<(MethodBase? From, string Pool)>();
             foreach (var step in steps)
             {
+                if (step.Condition is { } condition && !TestModeBranches.CanHoldOutsideTestMode(condition)) continue;
                 switch (step.Step)
                 {
                     case CommandStep { Command: { Name: "TransformTo" or "CreateCard", GenericArguments: [var named] } }:
@@ -398,11 +402,19 @@ public sealed partial class RunReminders
         /// The cards and pools <paramref name="value"/> names (<see cref="ReadNamed"/>), in <paramref name="owner"/>'s code (<paramref name="from"/>: the
         /// method of its own whose program it is; null for the steps').
         /// </summary>
-        private void Named(ProgramValue value, Type owner, MethodBase? from, HashSet<MethodBase> read, HashSet<(MethodBase?, string)> pools, int depth)
+        private void Named(ProgramValue value, Type owner, MethodBase? from, HashSet<(MethodBase, DictionaryTaken)> read, HashSet<(MethodBase?, string)> pools, int depth)
         {
             var parts = value.Parts().ToList();
-            // A reward's pools (its CardCreationOptions' arguments) and a pool compared with: not one the code takes cards from.
+            // A reward's pools (its CardCreationOptions' arguments), a pool compared with, and the pool a First takes its one card of: not one the code
+            // takes cards from.
             var notTaken = new HashSet<ProgramValue>(ReferenceEqualityComparer.Instance);
+            // What the code takes from a dictionary (decision #775): by how it uses it.
+            var taken = new Dictionary<ProgramValue, DictionaryTaken>(ReferenceEqualityComparer.Instance);
+            void Take(ProgramValue dictionary, DictionaryTaken what)
+            {
+                var own = Unstored(dictionary);
+                taken[own] = taken.GetValueOrDefault(own) | what;
+            }
             foreach (var part in parts)
                 switch (part)
                 {
@@ -416,6 +428,26 @@ public sealed partial class RunReminders
                     case QueryValue { Name: "op_Equality" or "op_Inequality" or "Equals" } equality:
                         if (equality.Of != null) notTaken.Add(equality.Of);
                         foreach (var argument in equality.Arguments) notTaken.Add(argument);
+                        break;
+                    // The first card of a pool's a filter holds for (Large Capsule's Basic Strike): that one card, not the pool.
+                    case QueryValue { Type: "Enumerable", Name: "First" or "FirstOrDefault", Arguments: [var source, LambdaValue filter] } when PoolCards(source) is var (pool, unlocked) && pool != null:
+                        foreach (var inner in source.Parts()) notTaken.Add(inner);
+                        if (!_firstOf.Any(known => known.Owner == owner && known.Unlocked == unlocked && known.Pool.Equals(pool) && known.Filter.Equals(filter)))
+                            _firstOf.Add((pool, unlocked, filter, owner));
+                        break;
+                    // A dictionary looked up (ContainsKey, TryGetValue's test) gives nothing; its value out of TryGetValue, its indexer's or its Values gives its
+                    // values; its Keys its keys (Archaic Tooth's TranscendenceUpgrades: the starter cards it's looked up by, the cards it makes of them).
+                    case OutValue { Call: QueryValue { Name: "TryGetValue", Of: { } dictionary }, Parameter: 1 }:
+                        Take(dictionary, DictionaryTaken.Values);
+                        break;
+                    case QueryValue { Name: "TryGetValue" or "ContainsKey", Of: { } dictionary }:
+                        Take(dictionary, DictionaryTaken.Nothing);
+                        break;
+                    case QueryValue { Name: "Item" or "Values", Of: { } dictionary }:
+                        Take(dictionary, DictionaryTaken.Values);
+                        break;
+                    case QueryValue { Name: "Keys", Of: { } dictionary }:
+                        Take(dictionary, DictionaryTaken.Keys);
                         break;
                 }
             foreach (var part in parts)
@@ -431,9 +463,56 @@ public sealed partial class RunReminders
                     case QueryValue { Name: "CardPool", IsProperty: true, Of: not null } characterPool when !notTaken.Contains(part) && IsCharacterClass(characterPool.Type):
                         if (pools.Add((from, part.ToString()!))) _loosePools.Add((part, owner));
                         break;
-                    case QueryValue own when depth < 6 && OwnMethod(own, owner) is { } method && read.Add(method):
-                        WaysOf(own, method, owner, read, pools, depth);
+                    case QueryValue own when depth < 6 && OwnMethod(own, owner) is { } method && taken.GetValueOrDefault(own, DictionaryTaken.Whole) is var what && read.Add((method, what)):
+                        WaysOf(own, method, what, owner, read, pools, depth);
                         break;
+                }
+        }
+
+        /// <summary>What the code takes from a dictionary a method of its own gives: its keys, its values, both (any other use of it), or nothing (a lookup).</summary>
+        [Flags]
+        private enum DictionaryTaken
+        {
+            Nothing = 0,
+            Keys = 1,
+            Values = 2,
+            Whole = Keys | Values,
+        }
+
+        /// <summary>
+        /// A pool's cards a query goes over: its AllCards (every card of it) or its GetUnlockedCards (those your run has unlocked), with the pool; no pool
+        /// for anything else.
+        /// </summary>
+        private static (ProgramValue? Pool, bool Unlocked) PoolCards(ProgramValue source) => Unstored(source) switch
+        {
+            QueryValue { Name: "AllCards", IsProperty: true, Of: { } pool } when IsPool(pool) => (pool, false),
+            QueryValue { Name: "GetUnlockedCards", Of: { } pool } when IsPool(pool) => (pool, true),
+            _ => (null, false),
+        };
+
+        /// <summary>A pool the program names: the game's (ModelDb.CardPool&lt;T&gt;) or a character's (its CardPool).</summary>
+        private static bool IsPool(ProgramValue value) => Unstored(value) switch
+        {
+            QueryValue { Type: "ModelDb", Name: "CardPool", GenericArguments: [_] } => true,
+            QueryValue { Name: "CardPool", IsProperty: true, Of: not null } characterPool => IsCharacterClass(characterPool.Type),
+            _ => false,
+        };
+
+        /// <summary>A dictionary the code builds with its items (new Dictionary { { key, value }, ... }: Add on Add): each key and value; null for any other value.</summary>
+        private static List<(ProgramValue Key, ProgramValue Value)>? DictionaryItems(ProgramValue value)
+        {
+            var items = new List<(ProgramValue, ProgramValue)>();
+            for (var built = Unstored(value); ; )
+                switch (built)
+                {
+                    case QueryValue { Name: "Add", Of: { } inner, Arguments: [var key, var item] } add when add.Type.StartsWith("Dictionary", StringComparison.Ordinal):
+                        items.Insert(0, (key, item));
+                        built = Unstored(inner);
+                        break;
+                    case QueryValue { Name: ".ctor", Of: null } made when made.Type.StartsWith("Dictionary", StringComparison.Ordinal):
+                        return items;
+                    default:
+                        return null;
                 }
         }
 
@@ -443,27 +522,44 @@ public sealed partial class RunReminders
 
         /// <summary>
         /// The ways a method of the model's own returns (decision #772: a property's getter, a helper), each read for the cards and pools it names, its
-        /// parameters what <paramref name="call"/> passes; a pool it returns whole is its caller's (Scroll Boxes' GetCardPool).
+        /// parameters what <paramref name="call"/> passes; a pool it returns whole is its caller's (Scroll Boxes' GetCardPool). A way only the game's test
+        /// mode takes is left out (decision #775: Large Capsule's Strike for the test character); of a dictionary it builds, what the code takes from it
+        /// (<paramref name="what"/>: its values out of a lookup, Archaic Tooth's).
         /// </summary>
-        private void WaysOf(QueryValue call, MethodBase method, Type owner, HashSet<MethodBase> read, HashSet<(MethodBase?, string)> pools, int depth)
+        private void WaysOf(QueryValue call, MethodBase method, DictionaryTaken what, Type owner, HashSet<(MethodBase, DictionaryTaken)> read, HashSet<(MethodBase?, string)> pools, int depth)
         {
             WaysValue ways;
             try { ways = ProgramReader.ReadReturnedWays(owner, method, OptionReader.Game.Code); }
             catch { return; }
+            foreach (var (when, returned) in ways.Ways)
+            {
+                if (!TestModeBranches.CanHoldOutsideTestMode(when)) continue;
+                foreach (var literal in when.Literals) Named(BoundTo(literal.Test, call, method), owner, method, read, pools, depth + 1);
+                var value = BoundTo(returned, call, method);
+                if (Unstored(value) is QueryValue { Name: "CardPool" }) continue;
+                if (what != DictionaryTaken.Whole && DictionaryItems(value) is { } items)
+                {
+                    foreach (var (key, item) in items)
+                    {
+                        if (what.HasFlag(DictionaryTaken.Keys)) Named(key, owner, method, read, pools, depth + 1);
+                        if (what.HasFlag(DictionaryTaken.Values)) Named(item, owner, method, read, pools, depth + 1);
+                    }
+                    continue;
+                }
+                Named(value, owner, method, read, pools, depth + 1);
+            }
+        }
+
+        /// <summary>A value of a method's program with its parameters what <paramref name="call"/> passes them.</summary>
+        private static ProgramValue BoundTo(ProgramValue value, QueryValue call, MethodBase method)
+        {
             var parameters = method.GetParameters();
-            ProgramValue? Given(ProgramValue part)
+            return value.Map(part =>
             {
                 for (var i = 0; i < parameters.Length && i < call.Arguments.Count; i++)
                     if (IsName(part, parameters[i].Name!)) return call.Arguments[i];
                 return null;
-            }
-            foreach (var (when, returned) in ways.Ways)
-            {
-                foreach (var literal in when.Literals) Named(literal.Test.Map(Given), owner, method, read, pools, depth + 1);
-                var value = returned.Map(Given);
-                if (Unstored(value) is QueryValue { Name: "CardPool" }) continue;
-                Named(value, owner, method, read, pools, depth + 1);
-            }
+            });
         }
 
         private static ProgramValue Unstored(ProgramValue value) => value is StoredValue stored ? Unstored(stored.Value) : value;
@@ -862,6 +958,7 @@ public sealed partial class RunReminders
                 if (card != null) set.Add(card);
             }
             foreach (var card in MadeFromValues()) set.Add(card);
+            foreach (var card in FirstOfFor(me, out var untold).Concat(untold)) set.Add(card);
             foreach (var (card, _) in OnConditionFor(me)) set.Add(card);
             foreach (var reward in _rewards)
             {
@@ -977,6 +1074,10 @@ public sealed partial class RunReminders
             }
             var madeFrom = MadeFromValues();
             if (madeFrom.Any(applies)) return (1, 1);
+            // The first card of a pool a filter holds for (decision #775): the card it is, certain; one that can't be told, unknown where any card of its pool applies.
+            var firstOf = FirstOfFor(me, out var firstUntold);
+            if (firstOf.Any(applies)) return (1, 1);
+            if (firstUntold.Any(applies)) return null;
             // A card a helper names on a condition (decision #624): certain only where the condition surely holds (Scroll Boxes' Claws are a roll's).
             foreach (var (card, surely) in OnConditionFor(me))
                 if (applies(card)) return surely ? (1, 1) : null;
@@ -985,7 +1086,7 @@ public sealed partial class RunReminders
                 if (Unlocked(PoolOf(pool, owner, me), me).Any(applies)) return null;
             }
             // A reward the program doesn't hold, or an upgraded card it gives that the reading can't name (Dusty Tome's): unknown.
-            if (RewardsUnread || GivesUpgraded && _fixed.Count == 0 && madeFrom.Count == 0 && _rewards.Count == 0 && _loosePools.Count == 0 && !_transformRandom) return null;
+            if (RewardsUnread || GivesUpgraded && _fixed.Count == 0 && madeFrom.Count == 0 && _firstOf.Count == 0 && _rewards.Count == 0 && _loosePools.Count == 0 && !_transformRandom) return null;
             // A reward per pool a loop goes over (Kaleidoscope's, a roll's pick of the pools: decision #619): its cards are known, its odds aren't read.
             if (_rewards.Any(reward => reward.PoolItems != null)) return null;
             var chances = new List<double>();
@@ -1104,6 +1205,10 @@ public sealed partial class RunReminders
             var groups = new List<DrawGroup>();
             var fixedCards = _fixed.Select(type => ModelDb.AllCards.FirstOrDefault(card => card.GetType() == type)).OfType<CardModel>().ToList();
             fixedCards.AddRange(MadeFromValues().Where(card => !fixedCards.Contains(card)));
+            // The first card of a pool a filter holds for (decision #775: Large Capsule's Strike and Defend): one that can't be told leaves the groups unread.
+            var firstOf = FirstOfFor(me, out var firstUntold);
+            if (firstUntold.Count > 0) return null;
+            fixedCards.AddRange(firstOf.Where(card => !fixedCards.Contains(card)));
             if (fixedCards.Count > 0) groups.Add(new DrawGroup(DrawKind.Certain, fixedCards, CardRarityOddsType.Uniform, Count: null, GivesUpgraded));
             foreach (var reward in _rewards)
             {
@@ -1336,20 +1441,21 @@ public sealed partial class RunReminders
         /// A pool as the program's value names it: the game's (ModelDb.CardPool&lt;ColorlessCardPool&gt;), a character's (yours: a player's Character; the
         /// model's own: Sea Glass's), or one passed in (Colorful Philosophers' pool, the one the option's delegate holds). Null when it can't be told.
         /// </summary>
-        private CardPoolModel? PoolOf(ProgramValue pool, Type owner, Player me)
+        private CardPoolModel? PoolOf(ProgramValue pool, Type owner, Player me, int depth = 0)
         {
+            if (depth > 4) return null;
             try
             {
                 return pool switch
                 {
-                    StoredValue stored => PoolOf(stored.Value, owner, me),
+                    StoredValue stored => PoolOf(stored.Value, owner, me, depth),
                     QueryValue { Type: "ModelDb", Name: "CardPool", GenericArguments: [var name] } =>
                         typeof(CardPoolModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == name && typeof(CardPoolModel).IsAssignableFrom(type)) is { } poolType
                             ? typeof(ModelDb).GetMethod(nameof(ModelDb.CardPool))!.MakeGenericMethod(poolType).Invoke(null, null) as CardPoolModel : null,
                     QueryValue { Name: "CardPool", Of: { } character } => CharacterOf(character, owner, me)?.CardPool,
                     NamedValue { Name: not "this" } or ParameterValue => OptionPool(),
-                    // A local the program reader leaves unread in a helper read for the option (Scroll Boxes' cardPool, decision #624).
-                    UnknownValue => HelperPool(owner, me),
+                    // A pool a method of the model's own gives (Scroll Boxes' GetCardPool(player.Character): decisions #624, #775).
+                    QueryValue own when OwnMethod(own, owner) is MethodInfo { ReturnType: var returned } method && typeof(CardPoolModel).IsAssignableFrom(returned) => OwnPool(own, method, owner, me, depth),
                     _ => null,
                 };
             }
@@ -1357,48 +1463,54 @@ public sealed partial class RunReminders
         }
 
         /// <summary>
-        /// The pool a helper read for the option keeps in a local the program reader leaves unread (decision #624: Scroll Boxes' GetCardPool(player.Character)):
-        /// the one call in the helpers' code to a static method of the model's own that gives a CardPoolModel for your character (its argument your
-        /// player's Character), worked out from that method's code on the way it takes outside test mode (Deprived's pool there is a test's), with your
-        /// character. Null when there isn't exactly one, or it can't be told.
+        /// The pool a method of the model's own gives (decision #775: Scroll Boxes' GetCardPool(player.Character)), from its program: the one way it takes
+        /// outside the game's test mode (Deprived's pool there is a test's), its parameters what the call passes. Null where more than one way is left, or it
+        /// can't be told.
         /// </summary>
-        private CardPoolModel? HelperPool(Type owner, Player me)
+        private CardPoolModel? OwnPool(QueryValue call, MethodInfo method, Type owner, Player me, int depth)
         {
-            var calls = new List<MethodInfo>();
-            foreach (var helper in _helpers.Where(helper => helper.DeclaringType == owner))
-            {
-                List<CodeInstruction> code;
-                try { code = SpireQoL.Diagnostics.GameCode.Instructions(helper); }
-                catch { return null; }
-                var parameters = helper.GetParameters();
-                for (var index = 2; index < code.Count; index++)
-                    if (code[index].opcode == OpCodes.Call && code[index].operand is MethodInfo { IsStatic: true } called && called.DeclaringType == owner
-                        && typeof(CardPoolModel).IsAssignableFrom(called.ReturnType) && called.GetParameters() is [{ ParameterType: var characterType }] && typeof(CharacterModel).IsAssignableFrom(characterType)
-                        && code[index - 1].operand is MethodInfo { Name: "get_Character" } getter && getter.DeclaringType == typeof(Player)
-                        && code[index - 2].IsLdarg() && ArgumentOf(code[index - 2], parameters) is { } given && _you.Contains(given) && !calls.Contains(called))
-                        calls.Add(called);
-            }
-            if (calls.Count != 1) return null;
-            var pool = calls[0];
-            try
-            {
-                // Outside test mode: TestMode.IsOn doesn't hold.
-                var ways = ProgramReader.ReadReturnedWays(owner, pool, RuntimeCode.Read).Ways
-                    .Where(way => !way.When.Answered(test => TestModeBranches.TestModeWhenHolds(test) is { } onInTest ? !onInTest : null).IsNever).ToList();
-                if (ways.Count != 1) return null;
-                var parameters = new Dictionary<string, object?> { [pool.GetParameters()[0].Name!] = me.Character };
-                return ProgramEvaluator.Value(ways[0].Value, ProgramBoard.Of(HolderOf(owner) ?? new object()), ModelProgram.Empty, parameters) as CardPoolModel;
-            }
-            catch { return null; }
+            var ways = ProgramReader.ReadReturnedWays(owner, method, OptionReader.Game.Code).Ways.Where(way => TestModeBranches.CanHoldOutsideTestMode(way.When)).ToList();
+            return ways.Count == 1 ? PoolOf(BoundTo(ways[0].Value, call, method), owner, me, depth + 1) : null;
         }
 
-        /// <summary>The name of the parameter an ldarg loads (a static method's: no this).</summary>
-        private static string? ArgumentOf(CodeInstruction load, ParameterInfo[] parameters)
+        /// <summary>
+        /// The card each First of a pool's cards the program takes is for you (decision #775: Large Capsule's Basic Strike and Defend of your character's
+        /// pool), as the code finds it: the first card of the pool, in its order, its filter holds for. Where the filter can't be told on a card before one
+        /// holds, or the pool can't be, every card of the pool is one it may be (<paramref name="untold"/>).
+        /// </summary>
+        private List<CardModel> FirstOfFor(Player me, out List<CardModel> untold)
         {
-            var slot = load.opcode == OpCodes.Ldarg_0 ? 0 : load.opcode == OpCodes.Ldarg_1 ? 1 : load.opcode == OpCodes.Ldarg_2 ? 2 : load.opcode == OpCodes.Ldarg_3 ? 3
-                : load.operand is ParameterInfo parameter ? parameter.Position : load.operand is int number ? number : load.operand is short shortNumber ? shortNumber : -1;
-            return slot >= 0 && slot < parameters.Length ? parameters[slot].Name : null;
+            var found = new List<CardModel>();
+            untold = new List<CardModel>();
+            foreach (var (poolValue, unlocked, filter, owner) in _firstOf)
+            {
+                if (PoolOf(poolValue, owner, me) is not { } pool) continue;
+                var cards = (unlocked ? Unlocked(pool, me) : pool.AllCards).ToList();
+                var board = ProgramBoard.Of(HolderOf(owner) ?? new object());
+                CardModel? first = null;
+                var told = true;
+                foreach (var card in cards)
+                {
+                    bool? holds;
+                    try { holds = ProgramEvaluator.Passes(filter, card, board, ModelProgram.Empty); }
+                    catch { holds = null; }
+                    if (holds == false) continue;
+                    if (holds == true) first = card;
+                    else told = false;
+                    break;
+                }
+                if (!told)
+                {
+                    foreach (var card in cards)
+                        if (!untold.Contains(card)) untold.Add(card);
+                }
+                else if (first != null && !found.Contains(first)) found.Add(first.IsCanonical ? first : first.CanonicalInstance);
+            }
+            return found;
         }
+
+        /// <summary>For the tests: the cards the program takes as the first of a pool's a filter holds for, for <paramref name="me"/> (decision #775).</summary>
+        internal IReadOnlyList<CardModel> FirstOfRead(Player me) => FirstOfFor(me, out _);
 
         /// <summary>
         /// The character whose pool a reward takes: the model's own (this.Character: Sea Glass's, on the object running the code), else a player's,

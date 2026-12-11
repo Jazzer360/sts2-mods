@@ -61,6 +61,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Predictions take a little less memory (about 3% on the busiest boards).
 - On v0.115.0, killed by an enemy's Thorns during Echoing Slash, Omnislice, Rain Shot or Timber, your powers come off at once, as the game takes them (those cards' hits aren't an attack the game marks as yours), so your Vigor no longer raises their later hits on the other enemies in the prediction.
 - A fight's first frame no longer reads the game's code for the cards in your piles (the powers their plays apply, the cards they make) and the enemies' own counters while you wait: it's read as the mod loads, as the rest of that code is.
+- Run Reminders: Large Capsule's cards are your character's Basic Strike and Defend, the ones it adds, where it counted every card of your pool (and the Ironclad's Strike and Defend for every character), so a card relic's icon and chance on it go by those two.
+- Run Reminders: Archaic Tooth's cards are the ones it can turn your starter card into (Break, Suppress, Protector, Meteor Shower, Quadcast, Divine Shot, or Doubt), no longer the starter cards themselves.
 
 #### Changed
 - Game v0.115.0 (beta) support.

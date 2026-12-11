@@ -17,6 +17,12 @@ internal static class TestModeBranches
             ? name switch { "IsOn" or "get_IsOn" => true, "IsOff" or "get_IsOff" => false, _ => null }
             : null;
 
+    /// <summary>
+    /// Whether a condition can hold outside the game's test mode (decision #775): false for a way only test mode takes (Large Capsule's Strike for the test
+    /// character, Scroll Boxes' pool for it), which no player's game reaches; true for a condition that tests nothing of test mode.
+    /// </summary>
+    internal static bool CanHoldOutsideTestMode(ProgramCondition condition) => !condition.Answered(Answer(testMode: false)).IsNever;
+
     /// <summary>A test's answer with the game in test mode (<paramref name="testMode"/>) or not; null for a test that isn't of it.</summary>
     private static Func<ProgramValue, bool?> Answer(bool testMode) => test => TestModeWhenHolds(test) is { } on ? on == testMode : null;
 

@@ -2947,7 +2947,7 @@ public static class ProgramReader
                     return (LoopSumValue.Round, at);
                 // A sum a counter loop before the read adds up (decision #562): its value, not the add's last round.
                 if (instruction.Slot is { } sumSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && LoopSum(sumSlot, at, depth) is { } sum) return (sum, at);
-                if (instruction.Slot is { } slot && StoredOnce(slot) is { } store && ReadBack(store, depth + 1) is { Start: >= 0 } stored)
+                if (instruction.Slot is { } slot && StoredOnce(slot) is { } store && StoredRead(store, depth) is { Start: >= 0 } stored)
                     // A name (the card itself, kept in a local by the state machine) is the same wherever it's read; anything else is as it
                     // was where it was stored. One stored just before it's read (stloc x; ldloca x: a nullable's GetValueOrDefault) is a temporary
                     // whose code starts where the stored value's does, so what's under it on the stack is read from there.
@@ -3746,6 +3746,33 @@ public static class ProgramReader
                         return ReadBack(call + 1, depth + 1, merge: false) is { Start: >= 0 } made ? new OutValue(made.Value, parameter) : null;
             }
             return null;
+        }
+
+        /// <summary>What a local stored once was given at its store, read once per store (decision #774); null where it's being read already (a store whose value reads the local itself).</summary>
+        private readonly Dictionary<int, (ProgramValue Value, int Start)> _storedReads = new();
+        private readonly HashSet<int> _storesReading = new();
+
+        /// <summary>
+        /// The value stored at <paramref name="store"/>, the one store of a local (decision #774): what it was given there, the same wherever the local is
+        /// read, so read once, its own depth from there (a chain of locals each stored once, Scroll Boxes' cardPool under its options under its lists, reads
+        /// to its end). A store whose value reads the same local again is unknown there. Inside a counter loop's round (LoopSum) it's read as before, at the
+        /// read's depth: a round reads its counter as its own.
+        /// </summary>
+        private (ProgramValue Value, int Start) StoredRead(int store, int depth)
+        {
+            if (_round != null) return ReadBack(store, depth + 1);
+            if (_storedReads.TryGetValue(store, out var known)) return known;
+            if (!_storesReading.Add(store)) return (new UnknownValue("value"), -1);
+            try
+            {
+                var read = ReadBack(store, depth: 0);
+                _storedReads[store] = read;
+                return read;
+            }
+            finally
+            {
+                _storesReading.Remove(store);
+            }
         }
 
         /// <summary>The one instruction that stores local <paramref name="slot"/>, when only one does (else null: which value is meant isn't straight).</summary>

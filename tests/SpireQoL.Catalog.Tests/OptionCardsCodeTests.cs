@@ -16,7 +16,8 @@ namespace SpireQoL.Catalog.Tests;
 /// or a method of its model's own read as its own program (the Trash Heap's Cards, Archaic Tooth's TranscendenceUpgrades), a pool in no reward (the
 /// Museum's curses). Before, those were read from the code's instructions, every body the reading read with the calls it makes into its own model's
 /// code. That walk is kept here as the check: over every event option and every relic's obtaining on the installed game, the program names the same
-/// cards and the same pools, in the same order, for each character.
+/// cards and the same pools, in the same order, for each character, but where it reads the code closer than the walk could, each such difference
+/// reviewed with its reason (<see cref="Deliberate"/>, decision #775).
 /// </summary>
 [Collection(GameFightCollection.Name)]
 public class OptionCardsCodeTests
@@ -27,7 +28,7 @@ public class OptionCardsCodeTests
     private sealed class Named
     {
         public readonly HashSet<Type> Cards = new();
-        public readonly List<(MethodBase Pool, MethodBase? Character)> Pools = new();
+        public readonly List<(MethodBase Pool, MethodBase? Character, Type? In)> Pools = new();
     }
 
     private static Type? OuterType(MethodBase body)
@@ -64,15 +65,15 @@ public class OptionCardsCodeTests
         List<CodeInstruction> code;
         try { code = SpireQoL.Diagnostics.GameCode.Instructions(body); }
         catch { return; }
-        var pools = new List<(MethodBase, MethodBase?)>();
+        var pools = new List<(MethodBase, MethodBase?, Type?)>();
         MethodBase? character = null;
         for (var index = 0; index < code.Count; index++)
         {
             var ins = code[index];
             if (ins.operand is not MethodBase called || called.DeclaringType is not { } type) continue;
             if (ins.opcode != OpCodes.Call && ins.opcode != OpCodes.Callvirt && ins.opcode != OpCodes.Newobj) continue;
-            if (called.Name == "get_CardPool" && typeof(CharacterModel).IsAssignableFrom(type)) { if (!Compared(code, index) && !Returned(code, index)) pools.Add((called, character)); }
-            else if (type == typeof(ModelDb) && called is MethodInfo { IsGenericMethod: true } poolMethod && poolMethod.Name == nameof(ModelDb.CardPool)) pools.Add((called, null));
+            if (called.Name == "get_CardPool" && typeof(CharacterModel).IsAssignableFrom(type)) { if (!Compared(code, index) && !Returned(code, index)) pools.Add((called, character, OuterType(body))); }
+            else if (type == typeof(ModelDb) && called is MethodInfo { IsGenericMethod: true } poolMethod && poolMethod.Name == nameof(ModelDb.CardPool)) pools.Add((called, null, OuterType(body)));
             else if (called is MethodInfo { IsGenericMethod: true } generic && generic.Name is "Card" or "CreateCard" or "TransformTo"
                      && generic.GetGenericArguments()[0] is { } card && typeof(CardModel).IsAssignableFrom(card) && !card.IsAbstract && !card.IsGenericParameter)
                 named.Cards.Add(card);
@@ -97,7 +98,7 @@ public class OptionCardsCodeTests
     private static bool Returned(List<CodeInstruction> code, int index) => index + 1 < code.Count && code[index + 1].opcode == OpCodes.Ret;
 
     /// <summary>A pool the instructions name, as it is for <paramref name="me"/>: the game's, or a character's (yours, or the model's own on the objects its code runs on).</summary>
-    private static CardPoolModel? PoolOf((MethodBase Pool, MethodBase? Character) source, Player me, IReadOnlyList<object> holders)
+    private static CardPoolModel? PoolOf((MethodBase Pool, MethodBase? Character, Type? In) source, Player me, IReadOnlyList<object> holders)
     {
         try
         {
@@ -144,6 +145,27 @@ public class OptionCardsCodeTests
         return closure;
     }
 
+    /// <summary>
+    /// Where the program reads a relic's code closer than the walk could (decision #775), and why: the cards the walk named that the program doesn't give,
+    /// and whether the pools the walk named in the relic's own code are each the one card a First of it finds instead. Each must still differ: a reviewed
+    /// difference the program no longer makes, or one that isn't the walk's, fails here.
+    /// </summary>
+    private static readonly Dictionary<Type, (Func<IReadOnlyCollection<Type>> Cards, bool PoolsAreFirstOf, string Why)> Deliberate = new()
+    {
+        [typeof(MegaCrit.Sts2.Core.Models.Relics.LargeCapsule)] = (() => new[] { typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad), typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad) }, PoolsAreFirstOf: true,
+            "its Strike and Defend for the test character (TestMode.IsOn && character is Deprived) are only test mode's; its Basic Strike and Defend are "
+            + "the one card First(character.CardPool.AllCards, filter) finds in your character's pool, not the pool"),
+        [typeof(MegaCrit.Sts2.Core.Models.Relics.ArchaicTooth)] = (TranscendenceKeys, PoolsAreFirstOf: false,
+            "TranscendenceUpgrades' keys are the starter cards it's looked up by (ContainsKey, TryGetValue's test); only its values are made (TryGetValue's out value)"),
+    };
+
+    /// <summary>The cards Archaic Tooth's TranscendenceUpgrades is keyed by (by their ids), as the installed game has them.</summary>
+    private static IReadOnlyCollection<Type> TranscendenceKeys()
+    {
+        var upgrades = (System.Collections.IDictionary)typeof(MegaCrit.Sts2.Core.Models.Relics.ArchaicTooth).GetProperty("TranscendenceUpgrades", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        return upgrades.Keys.Cast<ModelId>().Select(id => ModelDb.AllCards.First(card => card.Id == id).GetType()).ToList();
+    }
+
     [Fact]
     public void TheProgramNamesTheCardsAndPoolsTheCodeNames()
     {
@@ -151,6 +173,7 @@ public class OptionCardsCodeTests
         var players = new[] { PlayerOf<Ironclad>(), PlayerOf<Silent>(), PlayerOf<Defect>(), PlayerOf<Necrobinder>(), PlayerOf<Regent>() };
         var differ = new List<string>();
         var named = 0;
+        var reviewedSeen = new HashSet<Type>();
         foreach (var (label, reading, target, relic) in Readings())
         {
             var cards = RunReminders.CardsFrom(reading).For(target, relic, Array.Empty<object>());
@@ -160,18 +183,35 @@ public class OptionCardsCodeTests
                 .OfType<Type>()).ToHashSet();
             codeCards.ExceptWith(cards.OnConditionRead);
             var programCards = cards.FixedRead.ToHashSet();
+            var codePoolSources = code.Pools.ToList();
+            if (relic?.GetType() is { } relicType && Deliberate.TryGetValue(relicType, out var deliberate))
+            {
+                reviewedSeen.Add(relicType);
+                var reviewedCards = deliberate.Cards();
+                if (!reviewedCards.All(codeCards.Contains) || reviewedCards.Any(programCards.Contains))
+                    differ.Add($"{label}: reviewed as the walk naming {string.Join(",", reviewedCards.Select(card => card.Name).OrderBy(name => name))} and the program not, which no longer holds ({deliberate.Why})");
+                codeCards.ExceptWith(reviewedCards);
+                if (deliberate.PoolsAreFirstOf)
+                {
+                    var own = codePoolSources.Where(source => source.In == relicType).ToList();
+                    if (own.Count == 0 || players.Any(me => cards.FirstOfRead(me).Count == 0))
+                        differ.Add($"{label}: reviewed as the walk's pools being the one card a First finds, which no longer holds ({deliberate.Why})");
+                    codePoolSources = codePoolSources.Except(own).ToList();
+                }
+            }
             if (!programCards.SetEquals(codeCards))
                 differ.Add($"{label}: cards {string.Join(",", programCards.Select(card => card.Name).OrderBy(name => name))} where the code names {string.Join(",", codeCards.Select(card => card.Name).OrderBy(name => name))}");
             foreach (var me in players)
             {
                 var programPools = cards.LoosePoolsFor(me).Select(pool => pool?.GetType().Name ?? "?").ToList();
-                var codePools = code.Pools.Select(source => PoolOf(source, me, cards.HoldersRead)?.GetType().Name ?? "?").ToList();
+                var codePools = codePoolSources.Select(source => PoolOf(source, me, cards.HoldersRead)?.GetType().Name ?? "?").ToList();
                 if (!programPools.SequenceEqual(codePools))
                     differ.Add($"{label} ({me.Character.GetType().Name}): pools [{string.Join(",", programPools)}] where the code names [{string.Join(",", codePools)}]");
             }
             if (code.Cards.Count > 0 || code.Pools.Count > 0) named++;
         }
         Assert.True(named > 20, $"only {named} options name cards or pools: the walk reads nothing");
+        Assert.True(Deliberate.Keys.All(reviewedSeen.Contains), "a reviewed difference names a relic no option reads: " + string.Join(", ", Deliberate.Keys.Except(reviewedSeen).Select(type => type.Name)));
         Assert.True(differ.Count == 0, "the program names other cards or pools than the code:\n" + string.Join("\n", differ.Take(60)));
     }
 }

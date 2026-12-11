@@ -177,6 +177,52 @@ public class OptionCardsTests
     }
 
     /// <summary>
+    /// Large Capsule's Strike and Defend (decision #775): GetStrikeForCharacter returns First(character.CardPool.AllCards, c =&gt; c.Rarity == Basic &amp;&amp;
+    /// c.Tags.Contains(Strike)), the Defend the same, so the cards it gives are your character's Basic Strike and Defend, certain, and no other card of
+    /// your pool; its test-mode way (the test character's Ironclad cards) is no player's. Failing when a First of a pool was read as the pool, or the
+    /// test-mode way as cards it gives.
+    /// </summary>
+    [Fact]
+    public void LargeCapsuleGivesYourCharactersBasicStrikeAndDefend()
+    {
+        var capsule = Relics()["LargeCapsule"];
+        var cards = RunReminders.CardsFrom(OptionReader.Game.ReadObtained(capsule))
+            .For(target: null, ModelDb.AllRelics.First(relic => relic.GetType() == capsule), Array.Empty<object>());
+        foreach (var character in new CharacterModel[] { ModelDb.Character<Ironclad>(), ModelDb.Character<Silent>(), ModelDb.Character<Defect>(), ModelDb.Character<Necrobinder>(), ModelDb.Character<Regent>() })
+        {
+            var me = OptionCardsSnapshotTests.Ironclad();
+            typeof(Player).GetField("<Character>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(me, character);
+            var basics = character.CardPool.AllCards.Where(card => card.Rarity == CardRarity.Basic && (card.Tags.Contains(CardTag.Strike) || card.Tags.Contains(CardTag.Defend)))
+                .GroupBy(card => card.Tags.Contains(CardTag.Strike)).Select(group => group.First()).ToList();
+            Assert.Equal(2, basics.Count);
+            var candidates = cards.Candidates(me);
+            Assert.NotNull(candidates);
+            Assert.Equal(basics.Select(card => card.Id).OrderBy(id => id.ToString()), candidates!.Select(card => card.Id).OrderBy(id => id.ToString()));
+            Assert.Equal((1d, 1d), cards.Chance(me, card => card.Tags.Contains(CardTag.Strike)));
+            Assert.Equal((0d, 0d), cards.Chance(me, card => card.Rarity == CardRarity.Rare));
+        }
+    }
+
+    /// <summary>
+    /// Archaic Tooth's cards (decision #775): it transforms the starter card TranscendenceUpgrades is keyed by into the card it holds for it
+    /// (TryGetValue's out value), Doubt where none is; the keys are only looked up (ContainsKey, TryGetValue's test), so they're no card it gives.
+    /// </summary>
+    [Fact]
+    public void ArchaicToothGivesItsDictionarysValuesNotItsKeys()
+    {
+        var tooth = Relics()["ArchaicTooth"];
+        var cards = RunReminders.CardsFrom(OptionReader.Game.ReadObtained(tooth))
+            .For(target: null, ModelDb.AllRelics.First(relic => relic.GetType() == tooth), Array.Empty<object>());
+        var upgrades = (System.Collections.IDictionary)tooth.GetProperty("TranscendenceUpgrades", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        var keys = upgrades.Keys.Cast<ModelId>().ToList();
+        var values = upgrades.Values.Cast<CardModel>().Select(card => card.Id).Append(ModelDb.Card<Doubt>().Id).ToList();
+        var candidates = cards.Candidates(OptionCardsSnapshotTests.Ironclad());
+        Assert.NotNull(candidates);
+        Assert.Equal(values.OrderBy(id => id.ToString()), candidates!.Select(card => card.Id).OrderBy(id => id.ToString()));
+        Assert.DoesNotContain(candidates!, card => keys.Contains(card.Id));
+    }
+
+    /// <summary>
     /// What a card reward can offer (decision #625), read from CardFactory.CreateForReward: with uniform odds, its filter's cards (no Basic, no Ancient); with a
     /// rarity roll, the rarities the roll lands on and its wrapping reaches (Common, Uncommon, Rare). Card candidates keep only those (Brain Leech's Share
     /// Knowledge, a regular reward from your pool, listed your Basic cards).
