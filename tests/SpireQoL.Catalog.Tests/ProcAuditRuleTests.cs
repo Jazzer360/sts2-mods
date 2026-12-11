@@ -90,6 +90,19 @@ public class ProcAuditRuleTests
     }
 
     [Fact]
+    public void APowerThePlayAppliedExplainsTheKeywordsItsCodeGives()
+    {
+        // 2.0.1's issue #583 (Phantom Blades' play, Silent): the Shivs in your piles gained Retain as Phantom Blades landed (beta: its TryModifyKeywordsInCombat
+        // pass; main: its AfterApplied's CardCmd.ApplyKeyword), and the play check found no code that ran to explain it: "untracked card keywords: Shiv
+        // [Exhaust]→[Exhaust,Retain] (could be: PhantomBladesPower)". A power the play applied is code that ran (decision #758); one taken away isn't.
+        var explaining = ProcAudit.AppliedInThePlay(new[] { (typeof(PhantomBladesPower), 8m), (typeof(WeakPower), -1m), (typeof(PhantomBladesPower), 8m) }).ToList();
+        Assert.Equal(new[] { typeof(PhantomBladesPower) }, explaining);
+        Assert.True(PlaySnapshot.ChangesKeywords(typeof(PhantomBladesPower)));
+        // The card itself doesn't: only its power does.
+        Assert.False(PlaySnapshot.ChangesKeywords(typeof(MegaCrit.Sts2.Core.Models.Cards.PhantomBlades)));
+    }
+
+    [Fact]
     public void TheStateAfterAPlayHoldsYourHp()
     {
         // A play's prediction of your HP is paired with the HP the play left you (the contract, decision #92): Explosive's blast on you as the

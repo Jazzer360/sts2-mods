@@ -433,6 +433,12 @@ public sealed class TurnEndModel
     public static (ForecastStart Start, TurnEndModel Model)? ComputeLive()
         => BeginNow(ownBudget: true) is { } begun && Finish(begun, ownBudget: true) is { } model ? (begun, model) : null;
 
+    /// <summary>
+    /// The board right now, uncached, as a pending forecast (decision #747: its board and its search, no outcome yet), never waited for: the board
+    /// your turn's end begins from where no frame saw it (decision #757: an action's end inside the game's callback, the forecast check freezing it).
+    /// </summary>
+    internal static TurnEndModel? Live() => BeginNow(ownBudget: true) is { } begun ? PendingFrom(begun) : null;
+
     /// <summary>Reads the board and starts (or keeps) the forecast's search, without waiting for it. Null outside combat.</summary>
     private static ForecastStart? BeginNow(bool ownBudget)
     {

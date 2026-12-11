@@ -481,6 +481,28 @@ public class PlayBehaviourTests
     }
 
     [Fact]
+    public void SurvivorDiscardingFlickFlackPlaysItIntoAnEnemysThorns()
+    {
+        // 2.0.1's issue #582 (Survivor against the Toadpoles): you picked Flick-Flack to discard, it played itself (Sly) at every enemy, and the Toadpole's
+        // Thorns 2 hit you back into Survivor's block; the prediction had no damage to you. Since decision #441 (2.1.0) each way of picking is a branch and a
+        // Sly card discarded plays itself: picking Flick-Flack takes 2 of your 8 block, picking the Strike none (the play check holds the play to your pick:
+        // decision #438).
+        var gameFight = Fight();
+        var enemy = Enemy(gameFight);
+        Power<ThornsPower>(enemy, amount: 2);
+        var card = gameFight.Add<Survivor>();
+        gameFight.Add<FlickFlack>();
+        gameFight.Add<StrikeSilent>();
+        Cards<DefendSilent>(gameFight, count: 5, PileType.Draw);
+        var block = Sts2Mods.Core.Game.Sts2State.Var(card, "Block", fallback: 8);
+        var branches = PlayOut(gameFight, card);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.Equal(StartHp, branch.You.Hp));
+        Assert.Contains(branches, branch => branch.You.Block == block - 2);
+        Assert.Contains(branches, branch => branch.You.Block == block);
+    }
+
+    [Fact]
     public void TheHermitWithACurseAndAnotherCardTakesOneCard()
     {
         // TheHermit.OnPlay: the card you pick is exhausted if it's a Curse, else discarded. With both in hand, one card leaves; which way

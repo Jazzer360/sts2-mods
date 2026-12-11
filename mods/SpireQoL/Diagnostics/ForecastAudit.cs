@@ -51,6 +51,32 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private int _lastTurn;
     private bool _wasPlayerTurn;
 
+    /// <summary>The game's action executor, watched for each action's end (decision #757).</summary>
+    private MegaCrit.Sts2.Core.GameActions.ActionExecutor? _executor;
+
+    /// <summary>
+    /// An action is about to finish (ActionExecutor.JustBeforeActionFinishedExecuting, a game callback): where your turn's end begins as it leaves the
+    /// queue (TurnEndBoard), the board now is the last of your turn, read here, since no frame comes between (decision #757: Void Form's play ends your
+    /// turn, and Afterimage's block after it was in no frame's board).
+    /// </summary>
+    private void OnActionFinishing(MegaCrit.Sts2.Core.GameActions.GameAction action)
+    {
+        try
+        {
+            if (_history == null || !Sts2State.InCombat
+                || !TurnEndBoard.ReadAsActionFinishes(Sts2State.IsPlayerTurn, CombatManager.Instance.AllPlayersReadyToEndTurn())) return;
+            if (TurnEndModel.Live() is not { } live) return;
+            _last = live;
+            _lastHistoryCount = _history.Entries.Count();
+            _lastTurn = Sts2State.TurnNumber;
+        }
+        catch (Exception ex)
+        {
+            // Called from the game's action code: an exception here would surface there.
+            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, "forecast-audit:action-end");
+        }
+    }
+
     /// <summary>
     /// Your creature, watched for its Died event (Creature.InvokeDiedEvent: raised only when nothing prevents the death). HP 0 alone
     /// isn't a death: Fairy in a Bottle and Lizard Tail heal you from 0 a few frames later (Hook.ShouldDie, AfterPreventingDeath).
@@ -929,6 +955,14 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _wasPlayerTurn = false;
             _history = null;
             return;
+        }
+
+        var executor = MegaCrit.Sts2.Core.Runs.RunManager.Instance?.ActionExecutor;
+        if (executor != null && !ReferenceEquals(executor, _executor))
+        {
+            if (_executor != null) _executor.JustBeforeActionFinishedExecuting -= OnActionFinishing;
+            _executor = executor;
+            _executor.JustBeforeActionFinishedExecuting += OnActionFinishing;
         }
 
         var history = CombatManager.Instance.History;

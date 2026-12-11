@@ -121,6 +121,29 @@ public class KeptDeadTests
     }
 
     /// <summary>
+    /// 2.0.1's issues #584 and #585 (Thrumming Hatchet's 16 killing a Test Subject at 16 HP, Afterimage 1 on you): the fight held open by its Adaptable
+    /// goes on, so the play's AfterCardPlayed runs and Afterimage gives its 1 block; 2.0.1 predicted none (the fight ended at the kill: fixed by decision
+    /// #563 in 2.1.0). With nothing holding the fight open, no hook after the play runs.
+    /// </summary>
+    [Fact]
+    public void AfterimageGivesItsBlockAfterAPlayKillsATestSubjectThatWaitsToRespawn()
+    {
+        foreach (var adaptable in new[] { true, false })
+        {
+            var state = Fight();
+            state.You.Powers = state.You.Powers.With(PowerId.Afterimage, amount: 1);
+            var subject = new SimEnemy { Id = 0, Name = "Test Subject", Monster = "TestSubject", Hp = 6, MaxHp = 111, Hits = new List<int> { 60 }, IntendsToAttack = true, NextMoveId = "BITE_MOVE" };
+            if (adaptable) subject.Powers = subject.Powers.With(PowerId.Adaptable, amount: 1);
+            subject.SetMoves = new Dictionary<string, SimMove?> { ["DeadState"] = new SimMove(Array.Empty<int>(), Actions: null) { Id = "RESPAWN_MOVE" } };
+            state.Enemies.Add(subject);
+            var branch = Assert.Single(SimEngine.Run(state, Strike(target: 0)).Branches);
+            Assert.Null(branch.Unmodelled);
+            Assert.False(branch.Enemy(0)!.Alive);
+            Assert.Equal(adaptable ? 1 : 0, branch.BlockAtEnemyTurn);
+        }
+    }
+
+    /// <summary>
     /// The Test Subject killed by your Thorns in the middle of its Multi Claw (the owner's Fool run, 2026-12-08: 18 HP, eleven hits of 6, Thorns 3; a
     /// crash in two searches): its Adaptable keeps it in the fight and its death sets its next move to its Respawn, which has no hits. The game's
     /// attack stops at a dead attacker (AttackCommand's loop: Attacker.IsDead, break), so the hits after its sixth deal nothing; the simulator read

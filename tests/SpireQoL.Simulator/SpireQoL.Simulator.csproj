@@ -16,6 +16,8 @@
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\ForecastCheckTiming.cs" LinkBase="Diagnostics" />
     <!-- Your turn's end inside a play's action (decision #569): pure C#, so a play's history can be played through it. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\TurnEndInPlay.cs" LinkBase="Diagnostics" />
+    <!-- The board your turn's end begins from, which the forecast check freezes (decision #757): pure C#, so its rule can be tested outside the game. -->
+    <Compile Include="..\..\mods\SpireQoL\Diagnostics\TurnEndBoard.cs" LinkBase="Diagnostics" />
     <!-- The forecast check's creatures that join mid-fight (decision #596): pure C#, so its rule can be tested outside the game. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\JoinedCheck.cs" LinkBase="Diagnostics" />
     <!-- The intent check's projection held to what its move dealt (decision #610): pure C#, so its rule can be tested outside the game. -->

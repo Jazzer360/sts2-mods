@@ -105,7 +105,9 @@ internal sealed class PlaySnapshot
         new[] { "TryModifyEnergyCostInCombat", "TryModifyEnergyCostInCombatLate", "TryModifyStarCost" });
     private static readonly Kind Upgrade = new("card upgraded", new[] { "CardCmd.Upgrade", "CardCmd.Downgrade" }, Array.Empty<string>());
     private static readonly Kind Keyword = new("card keywords", new[] { "CardCmd.ApplyKeyword", "CardCmd.RemoveKeyword" }, new[] { "TryModifyKeywordsInCombat" });
-    private static readonly Kind Affliction = new("card affliction", new[] { "CardCmd.Afflict", "CardCmd.AfflictAndPreview", "CardCmd.ClearAffliction" }, Array.Empty<string>());
+    /// <summary>The class's code changes a card's keywords (a command, or a keyword pass): what explains a keyword change in the play check.</summary>
+    internal static bool ChangesKeywords(Type type) => CodeIndex.Does(type, Keyword.Calls, Keyword.Overrides);
+    private static readonly Kind Affliction =new("card affliction", new[] { "CardCmd.Afflict", "CardCmd.AfflictAndPreview", "CardCmd.ClearAffliction" }, Array.Empty<string>());
     private static readonly Kind Enchant = new("card enchantment", new[] { "CardCmd.Enchant" }, Array.Empty<string>());
     private static readonly Kind Move = new("card moved", new[] { "CardPileCmd.Add", "CardPileCmd.AutoPlayFromDrawPile", "CardCmd.AutoPlay" }, new[] { "ModifyCardPlayResultLocation" });
 

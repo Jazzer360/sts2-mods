@@ -49,6 +49,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Kingly Kick drawn during a prediction costs 1 less, as the game makes it, read from the game's code: Simpleton's pick at the end of your turn, Mummified Hand's free card and Scrape's test of what it drew use its lowered cost, where they showed `?`.
 - With both Simpleton and Stampede on you, the one you got first picks first as your turn ends, as in the game, where Stampede's pick always came first: Simpleton playing your only Attack leaves Stampede nothing to play. A Simpleton or Stampede you get during those picks doesn't pick that turn, as in the game, and Simpleton playing a Simpleton card picks once more, as in the game, where it stopped.
 - Once a fight is won as your turn ends (by Stampede's or Simpleton's pick, Howl from Beyond, or the card you played), the picks still due and I Am Invincible no longer play in the prediction, as in the game: no block from a Skill Simpleton would have picked, and no `?` for a teammate's pick the game never makes.
+- The enemy turn's check no longer reports a turn ended by a card's own play (Void Form) with Afterimage on you one block short: it holds the forecast from the board as that play finishes, Afterimage's block included, where it took the board from partway through the play.
+- The play check no longer reports Phantom Blades' Retain on your Shivs as a change nothing explains: a power the play applies explains what its code changes.
 
 #### Changed
 - Stampede and Simpleton are read from the game's code: their end-of-turn picks from your hand, each as many times as its amount as it picks, before I Am Invincible and Howl from Beyond. The predictions show the same picks as before.

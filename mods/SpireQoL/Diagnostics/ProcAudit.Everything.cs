@@ -63,6 +63,8 @@ public sealed partial class ProcAudit
             // Orbs the play may have evoked (channelling into full slots, evoke cards): Plasma's energy.
             .Concat(entries.OfType<OrbChanneledEntry>().Any() || CodeIndex.Does(window.Card.GetType(), new[] { "OrbCmd.Evoke*" }, Array.Empty<string>()) ? window.FullBefore.Orbs : Enumerable.Empty<Type>())
             .Concat(deathReactors)
+            // Powers the play applied (decision #758): their AfterApplied ran and their passes act from then on (Phantom Blades' Retain on its owner's Shivs).
+            .Concat(AppliedInThePlay(entries.OfType<PowerReceivedEntry>().Select(received => (received.Power.GetType(), received.Amount))))
             // Your powers a play uses up (Free Attack, Free Skill, Free Power): the costs they lowered go back up.
             .Concat(window.PowersBefore?.Keys.Where(key => key.Item1 == me.Creature && SpentByAnyPlay.Contains(key.Item2)).Select(key => PowerTypeNamed(key.Item2)).OfType<Type>() ?? Enumerable.Empty<Type>())
             .Distinct().ToList();
@@ -105,6 +107,14 @@ public sealed partial class ProcAudit
             }
         }
     }
+
+    /// <summary>
+    /// The powers a play applied, each received with a positive amount (decision #758): code that ran, so what it changes is explained. A power lands with
+    /// its AfterApplied (main's Phantom Blades gives its owner's Shivs Retain there with CardCmd.ApplyKeyword), and its passes act from then on (beta's
+    /// Phantom Blades gives it in TryModifyKeywordsInCombat): issue #583's "untracked card keywords: Shiv [Exhaust]→[Exhaust,Retain]" on Phantom Blades' play.
+    /// </summary>
+    internal static IEnumerable<Type> AppliedInThePlay(IEnumerable<(Type Power, decimal Amount)> received)
+        => received.Where(power => power.Amount > 0).Select(power => power.Power).Distinct();
 
     /// <summary>
     /// The classes of the sources with a tab, which ran in the play: the models present after it, and the powers present as it began, whose
