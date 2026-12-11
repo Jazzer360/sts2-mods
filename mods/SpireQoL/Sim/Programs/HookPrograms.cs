@@ -2240,6 +2240,18 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         _ => false,
     };
 
+    /// <summary>An AfterAttack that takes the power's own stacks (Decrement, Remove: Gigantification's, Quietus'): the attack spent it, the power acting.</summary>
+    public static bool SpentByAnAttack(HookProgram program) =>
+        program.Hook == HookName.AfterAttack && new ModelSpec("", ModelKind.Power, new[] { program }).Steps().Any(step => step is DecrementPowerStep or RemovePowerStep);
+
+    /// <summary>
+    /// A power an attack spends: its AfterAttack takes its own stacks (Decrement, Remove: Gigantification's) or changes its own amount
+    /// (PowerCmd.ModifyAmount(this, ...): Vigor's, by what it started the attack with). Asked of a read model's spec, bound or not (ProcAudit.SpentByAttack).
+    /// </summary>
+    public bool SpentByAnAttack() =>
+        Kind == ModelKind.Power && Of(HookName.AfterAttack) is { } afterAttack
+        && (SpentByAnAttack(afterAttack) || new ModelSpec(Name, Kind, new[] { afterAttack }).Steps().Any(step => step is ApplyPowerStep { Target: HookTarget.Owner } own && own.Power == Name));
+
     /// <summary>The program of a hook, or null when it doesn't override it.</summary>
     public HookProgram? Of(HookName hook)
     {

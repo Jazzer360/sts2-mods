@@ -496,7 +496,7 @@ public static partial class ReadModels
         // One that acts in its owner's hand as the turn ends, not modelled, is unread unless its review says why not (decision #510: Doubt's Weak, Shame's
         // Frail and Debt's gold, unfollowed): what it does there would otherwise silently be nothing.
         var reviewedInHand = Diagnostics.CardCoverage.ActsInHandReviewed.ContainsKey(name);
-        if (HookReader.ActsInHand(reading) && !reviewedInHand)
+        if (reading.ActsInHand() && !reviewedInHand)
             return (CardReadStatus.Unread, $"{name} acts in your hand as your turn ends, and its code there isn't read: what it does isn't simulated ({string.Join("; ", gaps)})");
         if (notCompiled == null && reviewedInHand
             && reading.Hooks.Where(hook => !hook.Read).All(hook => hook.Hook is ReadModel.TurnEndInHandCommand or HookReader.ActsInHandReading))

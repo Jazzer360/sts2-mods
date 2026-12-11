@@ -318,9 +318,9 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
 
     /// <summary>
     /// Your powers an attack uses up (BeforeAttack marks the command, AfterAttack spends it: Vigor, Gigantification), read from their code (their
-    /// AfterAttack takes their own stacks: HookReader.SpentByAnAttack). One a card's play count spends (One-Two Punch) is the play-count check's.
+    /// AfterAttack takes their own stacks: ModelSpec.SpentByAnAttack). One a card's play count spends (One-Two Punch) is the play-count check's.
     /// </summary>
-    internal static bool SpentByAttack(string type) => SimModels.Get(type) is ReadModel { Spec: var spec } && HookReader.SpentByAnAttack(spec);
+    internal static bool SpentByAttack(string type) => SimModels.Get(type) is ReadModel { Spec: var spec } && spec.SpentByAnAttack();
 
     /// <summary>Your stats a source that changes powers can take away (Tender: 1 Strength and Dexterity per card).</summary>
     private static readonly HashSet<string> Stats = new() { nameof(StrengthPower), nameof(DexterityPower), nameof(FocusPower) };

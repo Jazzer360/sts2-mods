@@ -15,6 +15,9 @@ public static class HookBindings
         HookValue? Optional(HookValue? inner) => inner == null ? null : map(inner);
         switch (value)
         {
+            // A read by name: what it reads is its program's binding, mapped where the table is (Mapped, Resolved), never through the read.
+            case HookBound read:
+                return read;
             case HookMath math:
             {
                 var (left, right) = (map(math.Left), map(math.Right));
@@ -199,7 +202,8 @@ public static class HookBindings
     {
         if (ReferenceEquals(one, other)) return true;
         if (one == null || other == null) return false;
-        var (first, second) = (HookBound.Through(one), HookBound.Through(other));
+        var first = HookBound.Through(one);
+        var second = HookBound.Through(other);
         if (ReferenceEquals(first, second)) return true;
         if (first.GetType() != second.GetType() || first is HookTest test && second is HookTest otherTest && test.At != otherTest.At) return false;
         return Key(first) == Key(second);
@@ -243,22 +247,24 @@ public static class HookBindings
         {
             if (read.TryGetValue(value, out var known)) return known;
             var inside = Inside(value, Read);
-            if (Bindable(inside) && !HoldsAPool(value))
+            // What the binder reads is a program not bound yet (Bound passes a bound one by), so a value here is never a read by name: seen through all the same.
+            var seen = HookBound.Through(inside);
+            if (Bindable(seen) && !HoldsAPool(value))
             {
-                var (local, plain) = inside is HookWays { Local: { } merged } ways ? (merged, ways with { Local = null }) : ("", inside);
+                var (local, plain) = seen is HookWays { Local: { } merged } ways ? (merged, ways with { Local = null }) : ("", inside);
                 var key = local + "\n" + System.Text.Json.JsonSerializer.Serialize<HookValue>(plain, KeyOptions);
                 if (!byKey.TryGetValue(key, out var name))
                 {
                     // Named for now by its kind and its number among the values of its kind tabled so far: its name once the table is final, numbered
                     // again without the values read in one place (decision #783), is never longer.
-                    var kind = KindOf(inside);
+                    var kind = KindOf(seen);
                     var number = ofKind.GetValueOrDefault(kind) + 1;
                     name = Named(kind, number);
                     // A value no longer, written out, than two reads of it by name stays written where it's read: bound, it would only grow (a local's
                     // merge is bound whatever its length, as decision #777 binds it). Its length with what's inside it written out, so a long test whose
                     // inside is bound already is bound itself, not only its inside.
                     var bindsAt = 2 * ReadLength(name);
-                    if (inside is HookWays { Local: not null } || key.Length - local.Length - 1 > bindsAt
+                    if (seen is HookWays { Local: not null } || key.Length - local.Length - 1 > bindsAt
                         || System.Text.Json.JsonSerializer.Serialize<HookValue>(WrittenOut(plain), KeyOptions).Length > bindsAt)
                     {
                         ofKind[kind] = number;
@@ -331,7 +337,7 @@ public static class HookBindings
     /// damage or an HP loss through a pipeline, a number added to a kept set, an orb's value. Not a constant, a fact, a field, one of its own values, a local,
     /// a question to the fight's log or an orb's shown value: those stay where they're read (the checks that ask whether a value is a constant need them so).
     /// </summary>
-    private static bool Bindable(HookValue value) => Kinds.Contains(value.GetType()) && value is not (HookCount { Where: null } or HookFirst { Where: null });
+    private static bool Bindable(HookValue value) => Kinds.Contains(value.GetType()) && HookBound.Through(value) is not (HookCount { Where: null } or HookFirst { Where: null });
 
     /// <summary>
     /// The kinds of value a binding can hold (<see cref="Bindable"/>; a count or a first only with a filter): a read model's value of one of these kinds can
@@ -348,7 +354,7 @@ public static class HookBindings
     /// The kind a binding is named by (decision #783): a local's merge "Local", any other value its kind ("Test", "Math", "Not", "Ways"...). Never anything
     /// of where the code is (an offset, a local's slot), which a game update moves though the code read is the same.
     /// </summary>
-    private static string KindOf(HookValue value) => value switch
+    private static string KindOf(HookValue value) => HookBound.Through(value) switch
     {
         HookWays { Local: not null } => "Local",
         _ => value.GetType().Name.StartsWith("Hook", StringComparison.Ordinal) ? value.GetType().Name[4..] : value.GetType().Name,

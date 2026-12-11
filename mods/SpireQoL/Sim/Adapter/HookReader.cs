@@ -35,7 +35,7 @@ public sealed record HookReading(string Hook, string? Gap)
     public override string ToString() => Hook + (Gap != null ? ": " + Gap + InPart : NotRun != null ? ": not run: " + NotRun : Unknown != null ? ": unknown where it runs: " + Unknown : ": read");
 
     /// <summary>How many of its ways are read before its gap, where any are.</summary>
-    private string InPart => ReadToTheGap is HookWays { Ways: var ways } && ways.Count(way => way.Value is not HookUnknown) is var read
+    private string InPart => ReadToTheGap is { } gap && HookBound.Through(gap) is HookWays { Ways: var ways } && ways.Count(way => way.Value is not HookUnknown) is var read
         ? $" (read to the gap: {read} {(read == 1 ? "way" : "ways")} before it)" : "";
 }
 
@@ -46,6 +46,12 @@ public sealed record ModelReading(ModelSpec Spec, IReadOnlyList<HookReading> Hoo
     public bool Whole => Hooks.All(hook => hook.Read);
 
     public IEnumerable<string> Gaps => Hooks.Where(hook => !hook.Read).Select(hook => hook.ToString());
+
+    /// <summary>
+    /// The card acts, or may act, in its owner's hand as the turn ends (decision #510): its reading holds its OnTurnEndInHand, or a gap on whether it acts
+    /// there at all (HookReader.ActsInHandReading).
+    /// </summary>
+    public bool ActsInHand() => Hooks.Any(hook => hook.Hook is ReadModel.TurnEndInHandCommand or HookReader.ActsInHandReading);
 
     /// <summary>A monster's own state its hooks store that only its looks read, its stores left out (decision #430: Lagavulin Matriarch's IsShellAwake).</summary>
     public IReadOnlyList<string> LooksOnlyState { get; init; } = Array.Empty<string>();
@@ -370,7 +376,7 @@ public static partial class HookReader
     /// A Modify damage hook of its code returns a term (ModifyDamageAdditive, Multiplicative, MultiplicativeLate, Cap) and it answers nothing where
     /// the game tells it the term changed a damage (no AfterModifyingDamageAmount of its own): the term changing a damage is what it does there.
     /// </summary>
-    internal static bool TermActsOf(IReadOnlyList<HookProgram> programs) =>
+    private static bool TermActsOf(IReadOnlyList<HookProgram> programs) =>
         programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyDamageAdditive or HookName.ModifyDamageMultiplicative or HookName.ModifyDamageMultiplicativeLate or HookName.ModifyDamageCap)
         && programs.All(program => program.Hook != HookName.AfterModifyingDamageAmount)
         // A Modify block hook's term (Pael's Legion's doubled block): the game tells it changed a block (Hook.AfterModifyingBlockAmount), whatever its code
@@ -617,13 +623,6 @@ public static partial class HookReader
 
     /// <summary>A card's reading of whether it acts in its owner's hand as the turn ends, where its HasTurnEndInHandEffect isn't a constant (decision #510).</summary>
     public const string ActsInHandReading = "(acts in hand)";
-
-    /// <summary>
-    /// The card acts, or may act, in its owner's hand as the turn ends (decision #510): its reading holds its OnTurnEndInHand, or a gap on whether it acts
-    /// there at all.
-    /// </summary>
-    public static bool ActsInHand(ModelReading reading) =>
-        reading.Hooks.Any(hook => hook.Hook is ReadModel.TurnEndInHandCommand or ActsInHandReading);
 
     /// <summary>A card class's own OnTurnEndInHand (its override, or an abstract card class's it's built on); null where it has none but CardModel's.</summary>
     private static MethodInfo? TurnEndInHandOf(Type type)
@@ -988,7 +987,7 @@ public static partial class HookReader
     /// side (KillsAnother: Crab Rage), one on the other side (KillsOne: Gremlin Horn). Null when it has no AfterDeath step, or one on
     /// none of these.
     /// </summary>
-    internal static HookOutcome? OutcomeOf(IReadOnlyList<HookProgram> programs)
+    private static HookOutcome? OutcomeOf(IReadOnlyList<HookProgram> programs)
     {
         static bool DeadAndOwner(HookFactValue fact) => fact.Fact == HookFact.SameSide && fact.Creature is { } one && fact.Other is { } other
             && new[] { one.Who, other.Who }.OrderBy(who => who).SequenceEqual(new[] { HookWho.Owner, HookWho.Dead }) && !one.PetOwner && !other.PetOwner;
@@ -1049,7 +1048,7 @@ public static partial class HookReader
     /// the next turn's start as the players' turn is over where all it reads is settled then (decision #483), else left out; one no play can change
     /// (Stone Calendar's turn number) is left out too.
     /// </summary>
-    internal static List<Payout> PayoutsOf(IReadOnlyList<HookProgram> programs, IReadOnlyList<(string Hook, IReadOnlyList<HookStep>? Steps)> nextTurn)
+    private static List<Payout> PayoutsOf(IReadOnlyList<HookProgram> programs, IReadOnlyList<(string Hook, IReadOnlyList<HookStep>? Steps)> nextTurn)
     {
         var payouts = new List<Payout>();
         void Add(string hook, IEnumerable<HookStep> steps, bool next, int turnEndHooksBefore, int nextTurnHooksBefore)
@@ -1240,7 +1239,7 @@ public static partial class HookReader
     /// result.UnblockedDamage &gt; 0 (or &gt;= 1), and nothing it does is a tab's amount (block, damage, cards drawn, energy: those are the play
     /// log's tabs, Centennial Puzzle's draw): its tab is judged on how the turn ends (HookOutcome.ReactsToHpLoss).
     /// </summary>
-    internal static bool ReactsToHpLoss(IReadOnlyList<HookProgram> programs)
+    private static bool ReactsToHpLoss(IReadOnlyList<HookProgram> programs)
     {
         if (programs.FirstOrDefault(program => program.Hook == HookName.AfterDamageReceived) is not { } received) return false;
         var steps = new ModelSpec("", ModelKind.Power, new[] { received }).Steps().ToList();
@@ -1274,7 +1273,7 @@ public static partial class HookReader
     /// A read model's tab, from what its commands give (decision #132's kinds): block, damage, cards drawn or energy, by its first command that
     /// gives one; a trigger for one that acts otherwise; none for a model that only changes the damage or block math.
     /// </summary>
-    internal static TabKind? TabOf(IReadOnlyList<HookProgram> programs)
+    private static TabKind? TabOf(IReadOnlyList<HookProgram> programs)
     {
         var steps = new ModelSpec("", ModelKind.Power, programs).Steps().ToList();
         foreach (var step in steps)
@@ -1294,7 +1293,7 @@ public static partial class HookReader
             || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyHpLostBeforeOsty or HookName.ModifyHpLostBeforeOstyLate or HookName.ModifyHpLostAfterOsty or HookName.ModifyHpLostAfterOstyLate)
             // An X pass that changes the X of the card being played acts on that play (decision #489: Chemical X).
             || programs.Any(program => program.Returns != null && program.Hook == HookName.ModifyXValue)
-            || programs.Any(SpentByAnAttack)
+            || programs.Any(ModelSpec.SpentByAnAttack)
             // A term that changed a damage, told so (Hook.AfterModifyingDamageAmount: Slow's, Hard to Kill's flash): it acts there (decision #229).
             || programs.Any(program => program.Hook == HookName.AfterModifyingDamageAmount)
             // A play that changes the state its damage term reads (Slow's count of the cards played) acts on that play.
@@ -1322,24 +1321,12 @@ public static partial class HookReader
             .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps()).Any(step => step is StoreFieldStep store && termFields.Contains(store.Field));
     }
 
-    /// <summary>An AfterAttack that takes the power's own stacks (Decrement, Remove: Gigantification's, Quietus'): the attack spent it, the power acting.</summary>
-    internal static bool SpentByAnAttack(HookProgram program) =>
-        program.Hook == HookName.AfterAttack && new ModelSpec("", ModelKind.Power, new[] { program }).Steps().Any(step => step is DecrementPowerStep or RemovePowerStep);
-
-    /// <summary>
-    /// A power an attack spends: its AfterAttack takes its own stacks (Decrement, Remove: Gigantification's) or changes its own amount
-    /// (PowerCmd.ModifyAmount(this, ...): Vigor's, by what it started the attack with).
-    /// </summary>
-    internal static bool SpentByAnAttack(ModelSpec spec) =>
-        spec.Kind == ModelKind.Power && spec.Of(HookName.AfterAttack) is { } afterAttack
-        && (SpentByAnAttack(afterAttack) || new ModelSpec(spec.Name, spec.Kind, new[] { afterAttack }).Steps().Any(step => step is ApplyPowerStep { Target: HookTarget.Owner } own && own.Power == spec.Name));
-
     /// <summary>
     /// A play anyone makes sets off something that helps the model's owner: a play hook's block for its owner, or a buff on it, on a condition
     /// that doesn't need the play to be its owner's (Enrage's Strength on every Skill, Sneaky's block on another's Attack). On an enemy, that's
     /// your play helping it: a crossed tab (CLAUDE.md "Plain vs crossed"); on a teammate, your play helping your side: plain (ReadModel.HarmfulFor).
     /// </summary>
-    internal static bool HelpsOwnerOf(IReadOnlyList<HookProgram> programs) =>
+    private static bool HelpsOwnerOf(IReadOnlyList<HookProgram> programs) =>
         programs.Where(program => program.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed)
             .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps())
             .Any(step => step is GainBlockStep or ApplyPowerStep { Target: HookTarget.Owner, Debuff: false } && !Needs(step.When, HookFact.PlayIsOwners))
@@ -1355,7 +1342,7 @@ public static partial class HookReader
     /// down on each card you play). On a player, that's the play hurting you or your side: a crossed tab (CLAUDE.md "Plain vs crossed");
     /// on an enemy, it helps you: plain (ReadModel.HarmfulFor).
     /// </summary>
-    internal static bool HurtsOwnerOf(IReadOnlyList<HookProgram> programs) =>
+    private static bool HurtsOwnerOf(IReadOnlyList<HookProgram> programs) =>
         programs.Where(program => program.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed)
             .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps())
             .Any(step => step is ApplyPowerStep { Target: HookTarget.Owner, Debuff: true }
@@ -1371,7 +1358,7 @@ public static partial class HookReader
     /// whoever plays a Galvanized card). That's the play hurting you, whoever owns the model: a crossed tab (CLAUDE.md "Plain vs crossed",
     /// ReadModel.HarmfulFor), its own kind of tab kept (a damage tab's amount).
     /// </summary>
-    internal static bool HurtsPlayOwnerOf(IReadOnlyList<HookProgram> programs) =>
+    private static bool HurtsPlayOwnerOf(IReadOnlyList<HookProgram> programs) =>
         programs.Where(program => program.Hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed)
             .SelectMany(program => new ModelSpec("", ModelKind.Power, new[] { program }).Steps())
             .Any(step => step is DamageStep { Target: HookTarget.PlayOwner } or ApplyPowerStep { Target: HookTarget.PlayOwner, Debuff: true })
