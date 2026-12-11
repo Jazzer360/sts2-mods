@@ -110,9 +110,12 @@ public static class StepValues
     };
 
 
-    /// <summary>The card value a counter loop goes up to (i &lt; CalculatedChannels: Voltaic's), or null.</summary>
+    /// <summary>
+    /// The card value a counter loop goes up to (i &lt; CalculatedChannels: Voltaic's), its counter from 0 by one so its rounds are that value; null for any
+    /// other loop (decision #539: one counting otherwise goes round some other number of times).
+    /// </summary>
     public static string? LoopBoundKey(LoopStep loop) =>
-        loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] } && Unstored(bound.Right) is CardValue { Key: var key }
+        loop.Counter is null or { CountsFromZeroByOne: true } && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] } && Unstored(bound.Right) is CardValue { Key: var key }
             ? key : null;
 
     /// <summary>The condition without its tests of your orbs (an evoke with none evokes nothing).</summary>

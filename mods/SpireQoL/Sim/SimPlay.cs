@@ -86,7 +86,10 @@ public sealed class SimPlay
     public bool AutoPlay;
     /// <summary>Times the card plays (Sneaky reacts to each).</summary>
     public int Plays = 1;
-    /// <summary>Your hand's size change (-1 for the card, plus the cards it draws or creates).</summary>
+    /// <summary>
+    /// Your hand's size change as the play resolves: -1 for the card (0 played from a pile). The cards it draws or makes join your hand as they happen
+    /// (SimEngine.RoomIn, decision #189); a positive count is the tests' shorthand for them.
+    /// </summary>
     public int HandDelta = -1;
     /// <summary>
     /// What the card itself would do in your hand as the turn ends (a playable one: Beckon's HP loss, OnTurnEndInHand), which leaves your hand

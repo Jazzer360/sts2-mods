@@ -80,6 +80,29 @@ public class CardPlaySnapshotTests
     private const string OutcomesFileName = "card-outcomes.txt";
 
     /// <summary>
+    /// The room in your hand is one rule in the engine (SimEngine.RoomIn, decision #189): every card a play draws, makes or takes into your hand joins it as
+    /// it happens, so a play's own hand change (SimPlay.HandDelta, SimEngine.CardResolved) is only the card leaving (-1, or 0 for one played from a pile)
+    /// and it counts no draws (SimPlay.Draws). A count of cards added after the play would go round that rule: none is, on any board.
+    /// </summary>
+    [Fact]
+    public void EveryPlaysHandChangeIsOnlyTheCardLeaving()
+    {
+        GameModels.EnsureLoaded();
+        var counted = new List<string>();
+        foreach (var canon in ModelDb.AllCards.OrderBy(card => card.GetType().Name, StringComparer.Ordinal).ToList())
+            foreach (var board in PlayBoards)
+            {
+                var text = Read(canon, board).Play;
+                if (!text.StartsWith("play ", StringComparison.Ordinal)) continue;
+                using var json = JsonDocument.Parse(text["play ".Length..]);
+                var handDelta = json.RootElement.TryGetProperty("HandDelta", out var delta) ? delta.GetInt32() : -1;
+                var draws = json.RootElement.TryGetProperty("Draws", out var drawn) ? drawn.GetInt32() : 0;
+                if (handDelta is not (-1 or 0) || draws != 0) counted.Add($"{canon.GetType().Name} [{board}]: HandDelta {handDelta}, Draws {draws}");
+            }
+        Assert.True(counted.Count == 0, "Plays that count cards joining your hand after the play, outside SimEngine.RoomIn:\n" + string.Join("\n", counted));
+    }
+
+    /// <summary>
     /// A card with a damage value above 0 attacks for more than 0 on the standard board: each attack in its play hits the enemy for
     /// something. The snapshots only say a play is unchanged; this says it's right. Osty's cards (OstyDamageVar, not a DamageVar)
     /// were read as 0 damage and the snapshot was regenerated over it (2.0.0's audits: Bone Shards, Snap, Right Hand Hand).

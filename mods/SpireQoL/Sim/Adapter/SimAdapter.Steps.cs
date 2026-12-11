@@ -193,6 +193,10 @@ public static partial class SimAdapter
                 case LoopStep loop when KillsEachItem(loop):
                     into.Add(KillEachFrom(loop, play));
                     break;
+                // A counter loop whose rounds can't be told from its bound (decision #539: its counter's start or step not a constant): unknown where it runs.
+                case LoopStep loop when ProgramEvaluator.CounterNotFollowed(loop):
+                    into.Add(new NotModelledAction($"{play.Name} loops by a counter that starts at or goes up by a value its translation can't tell ({loop.Counter})"));
+                    break;
                 case LoopStep loop:
                     Walk(loop.Body, play, into, inner);
                     break;

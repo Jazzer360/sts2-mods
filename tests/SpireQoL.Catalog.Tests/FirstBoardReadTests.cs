@@ -95,7 +95,7 @@ public class FirstBoardReadTests
         var presence = (WitheringPresencePower)ModelDb.Power<WitheringPresencePower>().ToMutable();
         presence.Target = fight.Me.Creature;
         presence.ApplyInternal(creature, amount: 6m);
-        // What else a first board reads alone is the test above's (run alone, it reads some the load doesn't: TRACKER §24); this board's own read is held here.
+        // What else a first board reads is the test above's; this board's own read is held here.
         _ = SimAdapter.Build(fight.Me, fight.Combat, out _);
 
         var (runtimeReads, harmonyReads) = (RuntimeCode.ReadsOnThisThread, GameCode.ReadsOnThisThread);

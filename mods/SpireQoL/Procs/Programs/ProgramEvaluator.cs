@@ -126,15 +126,46 @@ public static class ProgramEvaluator
             if (Items(loop.Items, board, program) is { } items) return items.Count;
             return FactoryCount(loop.Items) is { } asked && Number(asked, board, program) is { } count ? Math.Max(0, (int)count) : 1;
         }
-        if (loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] }
-            && Number(bound.Right, board, program) is { } most)
-            return Math.Max(0, (int)most + (bound.Op == Comparison.LessOrEqual ? 1 : 0));
-        // decimal's own comparison (i < a card value as a decimal: Self-Deprecate's Joy, Brighten Up's).
-        if (loop.While is { Terms: [[{ Holds: true, Test: QueryValue { Name: "op_LessThan" or "op_LessThanOrEqual", Arguments: [_, var limit] } decimalBound }]] }
-            && Number(limit, board, program) is { } decimalMost)
-            return Math.Max(0, (int)decimalMost + (decimalBound.Name == "op_LessThanOrEqual" ? 1 : 0));
+        // A counter loop: its counter's rounds up to its bound (i < n, i <= n, or decimal's own comparison: (decimal)i < a card value, Self-Deprecate's Joy).
+        if (CounterBound(loop) is { } counted && Number(counted.Bound, board, program) is { } most)
+            return CounterRounds(loop.Counter, (int)most, counted.Inclusive) ?? Math.Max(0, (int)most + (counted.Inclusive ? 1 : 0));
         return board.Vars?.ContainsKey(loop.Over) == true ? Sts2Mods.Core.Game.Sts2State.Var(board.Model!, loop.Over) : 1;
     }
+
+    /// <summary>
+    /// What a counter loop compares its counter with each round (i &lt; n, i &lt;= n, decimal's op_LessThan or op_LessThanOrEqual), and whether it includes
+    /// it; null for a foreach or a loop with any other test.
+    /// </summary>
+    public static (ProgramValue Bound, bool Inclusive)? CounterBound(LoopStep loop)
+    {
+        if (loop.Items != null && loop.Over.StartsWith("each of", StringComparison.Ordinal)) return null;
+        return loop.While switch
+        {
+            { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] } => (bound.Right, bound.Op == Comparison.LessOrEqual),
+            { Terms: [[{ Holds: true, Test: QueryValue { Name: "op_LessThan" or "op_LessThanOrEqual", Arguments: [_, var limit] } decimalBound }]] } =>
+                (limit, decimalBound.Name == "op_LessThanOrEqual"),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// How many rounds a counter loop goes up to <paramref name="bound"/> (decision #539: its counter's start and step as its code has them, constants going up:
+    /// for (i = 1; i &lt; n; i += 2) goes round (n - 1) / 2 times, rounded up); from 0 by one with no counter read (decimal's comparison, a field the reader
+    /// doesn't follow). Null where its start or step isn't a constant, or its step doesn't go up: <see cref="CounterNotFollowed"/>.
+    /// </summary>
+    public static int? CounterRounds(LoopCounter? counter, int bound, bool inclusive)
+    {
+        var end = bound + (inclusive ? 1 : 0);
+        if (counter == null || counter.CountsFromZeroByOne) return Math.Max(0, end);
+        if (counter is not { Start: ConstantValue { Value: var start }, Step: ConstantValue { Value: > 0 and var step } }) return null;
+        return end <= start ? 0 : (int)((end - start + step - 1) / step);
+    }
+
+    /// <summary>
+    /// A counter loop whose rounds can't be told from its bound (decision #539): its counter starts at a value or goes up by a step that isn't a constant,
+    /// or goes down; what its body does that many times is unknown where it runs, never taken as from 0 by one.
+    /// </summary>
+    public static bool CounterNotFollowed(LoopStep loop) => CounterBound(loop) != null && CounterRounds(loop.Counter, bound: 0, inclusive: false) == null;
 
     /// <summary>
     /// The count a card factory's collection is asked for (CardFactory.GetForCombat, GetDistinctForCombat(player, pool, count, rng): its

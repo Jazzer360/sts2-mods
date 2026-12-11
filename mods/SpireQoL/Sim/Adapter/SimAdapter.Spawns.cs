@@ -457,7 +457,8 @@ public static partial class SimAdapter
     private static int? CounterRounds(LoopStep loop, ProgramBoard board, ModelProgram program, IReadOnlyDictionary<string, object?> parameters)
     {
         if (loop.Items != null || loop.While is not { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] }) return null;
-        return Number(ProgramEvaluator.Value(bound.Right, board, program, parameters)) is { } most ? Math.Max(0, (int)most + (bound.Op == Comparison.LessOrEqual ? 1 : 0)) : null;
+        // Its counter's start and step as its code has them (decision #539): one that isn't a constant going up can't be told.
+        return Number(ProgramEvaluator.Value(bound.Right, board, program, parameters)) is { } most ? ProgramEvaluator.CounterRounds(loop.Counter, (int)most, bound.Op == Comparison.LessOrEqual) : null;
     }
 
     /// <summary>

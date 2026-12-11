@@ -57,6 +57,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Compost gives its energy on every death, your side's too, Yah its energy for every arrow of yours knocked loose, Ki Verse lasts until its replays are used, Tainted comes off as its owner's next turn starts, Suck no longer counts a hit Osty took for you, and Fabricator adds no bot once its own Fabricating Strike's hit back kills it, as v0.115.0 changed them. Optimism's draw (its Cards for each Sadness it exhausts) is followed, where replaying it showed `?`.
 - On v0.115.0, your Buffer taken by an enemy's explosion (or your hit back) as a hit is dealt leaves that hit to meet no Buffer in Incoming Damage, as the game now orders it.
 - The enemy turn's check holds the poison an enemy with Hard to Kill or Hardened Shell is about to take to v0.115.0's preview, which caps each tick there.
+- A fight's first frame no longer reads the game's code for the cards in your piles (the powers their plays apply, the cards they make) and the enemies' own counters while you wait: it's read as the mod loads, as the rest of that code is.
 
 #### Changed
 - Game v0.115.0 (beta) support.

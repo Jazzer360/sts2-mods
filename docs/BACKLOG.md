@@ -100,7 +100,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** right Intent Forecast turns for Decimillipede and Knowledge Demon where they depend on these.
 - **Risk:** medium.
 
-### 15. Reader and scan robustness
+### 15. Reader and scan robustness — part done (round 208, decision #766)
+- **Done:** counter loops' start and step asked by every reader (decision #766); the first board's reads the load missed (the cards' powers applied and cards made, the monsters' own counters), so `FirstBoardReadTests` passes alone; "Hand room outside the engine's rule" struck as stale (a catalog check holds every play's hand change to the card leaving). **Left:** the value-key scan on main's models (main's DynamicVars keys can't be asked of a loaded game: they'd be read from each class's `CanonicalVars` code, its var classes' default keys from their constructors) and the adapter's own value keys (today's literal keys in the adapter are generic card values asked of any card: `Cards`, `Energy`, `CalculationBase`...); the card reading's IL walk (`RunReminders.CardsFrom`: a refactor of the run reminders' card reading onto the program).
 - **Items:** "Counter loops' start and step" (ask `CountsFromZeroByOne` where readers assume it); "The value-key scan on main's models, and the adapter's own value keys"; "The card reading still reads from the IL what the program doesn't hold"; "`FirstBoardReadTests.AfterTheLoadsReadTheFirstBoardReadsNoCode` run alone fails"; "Hand room outside the engine's rule" (likely stale since decision #189's made cards through `SimEngine.RoomIn`: check `PerPlayRuleTests`' review of the clamp, then strike).
 - **On screen:** nothing: a game update caught before players meet it.
 - **Risk:** low.

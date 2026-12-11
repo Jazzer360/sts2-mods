@@ -3284,6 +3284,8 @@ public static partial class HookReader
                     // Its bound compared as an int (i < n) or as a decimal ((decimal)i < DynamicVars.Cards.BaseValue: Centennial Puzzle's).
                     var (bounded, inclusive) = loop.Items == null && loop.While is { Terms: [[{ Holds: true, Test: var whileTest }]] } ? CounterBound(whileTest) : (null, false);
                     if (bounded == null) throw new Gap(ReaderCapability.LoopOverItems, "gap: a loop");
+                    // n rounds for a counter from 0 by one (decision #539); one that starts elsewhere or steps by another is a gap.
+                    if (loop.Counter is { CountsFromZeroByOne: false } counter) throw new Gap(ReaderCapability.LoopOverItems, $"gap: a counter loop {counter}");
                     var times = Value(bounded);
                     if (inclusive) times = new HookMath(HookOperation.Add, times, new HookConstant(1m));
                     // Its body's steps run only where the loop's own condition holds (Loop's player == base.Owner.Player around its passives: decision #587).
