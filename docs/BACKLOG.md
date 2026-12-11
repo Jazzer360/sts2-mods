@@ -106,7 +106,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** nothing: a game update caught before players meet it.
 - **Risk:** low.
 
-### 16. Performance: board reads and copies
+### 16. Performance: board reads and copies — part done (round 208, decision #767)
+- **Done:** §24 item 8, the board's own facts one shared object (about 3% less memory a simulation). **Left:** Simpleton's draw-pile profiles (keeping a card's play between reads needs to know what its play read, and building it only once a draw is possible needs every draw a turn could make told: each a round's design of its own); the merged locals as a sequence (a reader change); §24 item 9 (an enemy's fixed parts: its fields go through the branch reuse guard's own Read and Written, so a shared part needs the guard taught first) and item 13 with it.
 - **Items:** "Simpleton's draw-pile profiles" (9 ms a board read with 40 cards: keep each card's play between reads); "A read model's merged locals as a sequence" (Vulnerable's 42 KB); §24 items 8 and 9 (the board's facts and an enemy's fixed parts as shared objects), item 13 (reason strings in the key) only with them.
 - **On screen:** smoother frames on Simpleton boards; less memory per state.
 - **Risk:** medium; the performance tests' counts move by design (each with its reason).

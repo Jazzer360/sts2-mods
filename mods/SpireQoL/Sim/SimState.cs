@@ -1834,7 +1834,7 @@ public sealed class SimState
     /// null in every prediction shown. Where they're known, a pick follows only the options they match (SimEngine.Choose), so the outcome is the play
     /// as you picked it. Never changed in place (shared between clones).
     /// </summary>
-    [JsonIgnore] public IReadOnlyList<IReadOnlyList<SimPickedCard>>? MadePicks;
+    [JsonIgnore] public IReadOnlyList<IReadOnlyList<SimPickedCard>>? MadePicks { get => _board.MadePicks; set => BoardToChange().MadePicks = value; }
     /// <summary>
     /// How the playing player's hand changed during this card play, by profile, in order: a card that joined it from their piles (Count 1) or that a pick
     /// put on top of their draw pile (Count -1). Kept while the card play has a pick from that hand onto their draw pile's top (decisions #439, #440:
@@ -2004,7 +2004,7 @@ public sealed class SimState
     public List<SimPlayer> Teammates = new();
 
     /// <summary>How many teammates come before you in player order (their orbs fire before yours).</summary>
-    public int TeammatesBeforeMe;
+    public int TeammatesBeforeMe { get => _board.TeammatesBeforeMe; set { if (value != _board.TeammatesBeforeMe) BoardToChange().TeammatesBeforeMe = value; } }
 
     // Branches share their teammates until one changes them (Glass and Dark passives, Consuming
     // Shadow): copying them on every branch made multiplayer fights slow.
@@ -2014,17 +2014,17 @@ public sealed class SimState
     /// The values of relics and powers (their DynamicVars), read from the game: "owner:Name:Var" → value. Shared by every branch
     /// and never changed; models read them with SimEngine.Var.
     /// </summary>
-    public Dictionary<string, int> Vars = new();
+    public Dictionary<string, int> Vars { get => _board.Vars; set => BoardToChange().Vars = value; }
 
     /// <summary>
     /// The values among Vars that aren't whole numbers (Vulnerable's DamageIncrease 1.5, Colossus' DamageDecrease 0.5), as the game has them:
     /// Vars holds their whole part. Shared by every branch and never changed; read models read them with SimEngine.VarValue.
     /// </summary>
-    public Dictionary<string, decimal> Fractions = new();
+    public Dictionary<string, decimal> Fractions { get => _board.Fractions; set => BoardToChange().Fractions = value; }
 
     /// <summary>The rules the running game does main's way (decision #169); None: beta's. Read once from the game, never changed.</summary>
     [JsonConverter(typeof(MainRuleJson))]
-    public MainRule MainRules;
+    public MainRule MainRules { get => _board.MainRules; set { if (value != _board.MainRules) BoardToChange().MainRules = value; } }
 
     /// <summary>
     /// The fight's multiplayer scaling (MultiplayerScalingModel.GetMultiplayerScaling(encounter, act), the game's own math, read by the adapter):
@@ -2049,17 +2049,17 @@ public sealed class SimState
     /// The players' turn number this turn (PlayerCombatState.TurnNumber: 1 on the fight's first), read from the game. Constant: a simulation
     /// never reaches the players' next turn.
     /// </summary>
-    public int TurnNumber;
+    public int TurnNumber { get => _board.TurnNumber; set { if (value != _board.TurnNumber) BoardToChange().TurnNumber = value; } }
     /// <summary>
     /// The encounter's slots (EncounterModel.Slots' count: decision #411, what SimCounted.FreeSlots counts against); null where not read, or once a
     /// creature joined the simulation whose slot isn't read.
     /// </summary>
-    public int? EncounterSlots;
+    public int? EncounterSlots { get => _board.EncounterSlots; set { if (value != _board.EncounterSlots) BoardToChange().EncounterSlots = value; } }
     /// <summary>
     /// The fight's round (CombatState.RoundNumber: 1 on its first, one more as each round's players' turn starts, not for an extra turn), read from
     /// the game. Constant: a simulation never reaches the players' next turn.
     /// </summary>
-    public int RoundNumber;
+    public int RoundNumber { get => _board.RoundNumber; set { if (value != _board.RoundNumber) BoardToChange().RoundNumber = value; } }
     /// <summary>
     /// The run is on the Dread ascension (AscensionHelper.IsDread, read from the game: beta only, decision #163), which a monster's code asks (Ceremonial
     /// Beast's RitualAmount, as Plow stuns it: decision #275). A player knows it. Constant in a simulation.
@@ -2136,7 +2136,7 @@ public sealed class SimState
     /// board ask, each player's count of it seeded by the adapter (SimPlayer.Turn, SimPlayer.Fight) and counted forward by the simulator's
     /// own events (SimEngine.Record). Shared by every branch and never changed.
     /// </summary>
-    public IReadOnlyList<HistoryQuery> History = Array.Empty<HistoryQuery>();
+    public IReadOnlyList<HistoryQuery> History { get => _board.History; set => BoardToChange().History = value; }
 
     /// <summary>A card event is being dispatched (draw, exhaust, discard...): what fires then is an indirect proc (the Indirect procs setting).</summary>
     internal bool IndirectNow;
@@ -2250,7 +2250,7 @@ public sealed class SimState
     /// <summary>Your side's turn is ending (EndOfTurn): block and damage from models go into the Incoming Damage breakdown.</summary>
     internal bool EndOfTurnNow;
     /// <summary>Relics' and powers' names as the game shows them ("id:Name"), and a card's that plays as your turn ends ("card:Name": I Am Invincible's), for the Incoming Damage breakdown. Shared, never changed.</summary>
-    public Dictionary<string, string> Titles = new();
+    public Dictionary<string, string> Titles { get => _board.Titles; set => BoardToChange().Titles = value; }
     /// <summary>
     /// What models bound to a card play at BeforeCardPlayed (the game's amountsForPlayedCards: Afterimage, Gravity, Strangle...),
     /// "Name@owner" → amount; taken at AfterCardPlayed. A power the play itself applies isn't bound, so it doesn't fire on it.
@@ -2435,6 +2435,39 @@ public sealed class SimState
     }
 
     private PlayInProgress? _play;
+
+    /// <summary>
+    /// The board's own facts (decision #767): what the adapter reads once and a run (almost) never changes (the fight's log questions, the models' values
+    /// and titles, the main-branch rules, the turn and round, the encounter's slots, the teammates before you, the picks you made), held in one object
+    /// every copy shares until one changes a fact (copy on write, as the play in progress is: <see cref="BoardToChange"/>), so a copy carries one
+    /// reference for them. A collection in it is shared as it was when each was a field of its own (never changed in place during a run). Only SimState
+    /// reads or writes it, through the properties named like its fields.
+    /// </summary>
+    private sealed class BoardFacts
+    {
+        public IReadOnlyList<HistoryQuery> History = Array.Empty<HistoryQuery>();
+        public Dictionary<string, int> Vars = new();
+        public Dictionary<string, decimal> Fractions = new();
+        public Dictionary<string, string> Titles = new();
+        public IReadOnlyList<IReadOnlyList<SimPickedCard>>? MadePicks;
+        public int? EncounterSlots;
+        public MainRule MainRules;
+        public int TurnNumber, RoundNumber, TeammatesBeforeMe;
+
+        public BoardFacts Copy() => (BoardFacts)MemberwiseClone();
+    }
+
+    private BoardFacts _board = new();
+    /// <summary>The board's facts are shared with another copy: the next change copies them first.</summary>
+    private bool _boardShared;
+
+    /// <summary>The board's facts, to change: copied for this state first where they're shared.</summary>
+    private BoardFacts BoardToChange()
+    {
+        if (_boardShared) _board = _board.Copy();
+        _boardShared = false;
+        return _board;
+    }
     /// <summary>The play in progress is shared with another copy (or a frame put aside): the next change copies it first.</summary>
     private bool _playShared;
 
@@ -2813,10 +2846,12 @@ public sealed class SimState
     private SimState Copy(bool shareEnemies)
     {
         if (_play != null) _playShared = true; // the copy shares the play in progress until either changes it
+        _boardShared = true; // and the board's facts
         var state = (SimState)MemberwiseClone();
         state.You = You.Clone();
         _teammatesShared = true;
         state._teammatesShared = true;
+        state._boardShared = true;
         if (shareEnemies)
         {
             // Inside a run (decision #545): the copy holds the same enemies, each copied for a state only as that state changes it (MutableEnemy).

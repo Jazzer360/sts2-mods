@@ -35,7 +35,7 @@ public class StateJsonCarriesTests
     /// <summary>Copy-on-write sharing, caches and the work count: rebuilt on demand, nothing a rule reads.</summary>
     private static readonly string[] Bookkeeping =
     [
-        "SimState._teammatesShared", "SimState._play", "SimState._playShared", "SimState.ListenerCache", "SimState.ListenerStampsBuiltFrom",
+        "SimState._teammatesShared", "SimState._play", "SimState._playShared", "SimState._board", "SimState._boardShared", "SimState.ListenerCache", "SimState.ListenerStampsBuiltFrom",
         "SimState.ListenersCheckedAt", "SimState.Work", "SimState._spent", "SimState._spentInto",
         "SimPlayer.ListenerStamp", "SimPlayer._orbsShared", "SimPlayer._frozenKey",
         "SimEnemy._alsoHeldBy", "SimEnemy._retired", "SimEnemy.ListenerStamp", "SimEnemy._keptKey",

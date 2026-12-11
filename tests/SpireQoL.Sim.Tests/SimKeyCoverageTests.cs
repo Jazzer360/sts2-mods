@@ -24,7 +24,8 @@ public class SimKeyCoverageTests
         ["SimState.Weight"] = "the branch's share of the rolls: identical branches add theirs when they merge",
         ["SimState.Log"] = Bookkeeping, ["SimState.Work"] = Bookkeeping, ["SimState.ListenerCache"] = Bookkeeping, ["SimState.ListenerStampsBuiltFrom"] = Bookkeeping, ["SimState.ListenersCheckedAt"] = Bookkeeping,
         ["SimPlayer.ListenerStamp"] = Bookkeeping, ["SimEnemy.ListenerStamp"] = Bookkeeping,
-        ["SimState._teammatesShared"] = Bookkeeping, ["SimPlayer._orbsShared"] = Bookkeeping, ["SimState._playShared"] = Bookkeeping,
+        ["SimState._teammatesShared"] = Bookkeeping, ["SimPlayer._orbsShared"] = Bookkeeping, ["SimState._playShared"] = Bookkeeping, ["SimState._boardShared"] = Bookkeeping,
+        ["SimState._board"] = "the board's own facts (decision #767): its fields are changed one by one here (BoardFacts.*)",
         ["SimState._play"] = "the card play in progress (decision #527): its fields are changed one by one here (PlayInProgress.*)",
 #if DEBUG
         ["SimState._spent"] = "the test switch's mark of a state a roll rolled from once its last option had it (SimState.Branch, the Debug build only): never a branch's",
@@ -44,7 +45,7 @@ public class SimKeyCoverageTests
         ["SimState.EnemyIdsFrom"] = "only a projection's branch without a creature there by a chance has it, and the creature it lacks tells it apart already (decision #601)",
         ["SimState.CardPlaysStarted"] = "a card play's identity within the run (SimCardPlay.Serial): what a model binds is keyed by it, and every bound entry is scratch",
         // Read from the game once and never changed.
-        ["SimState.Vars"] = Constant, ["SimState.Fractions"] = Constant, ["SimState.TurnNumber"] = Constant, ["SimState.RoundNumber"] = Constant, ["SimState.Dread"] = Constant, ["SimState.HeldOpenByTheDead"] = Constant, ["SimState.RemovedByItsHook"] = Scratch, ["SimState.PerformingMove"] = "the engine's scratch around a move: held across steps only while the move is stopped (SimState.MoveStoppedAt and EnemyTurnNext, both keyed, name it)", ["SimState.AttackingPlayer"] = Scratch, ["SimState.AttackingOsty"] = Scratch, ["SimState.PlayersHitTogether"] = Scratch, ["SimState.DeathsAwaitingTheirDamage"] = "the engine's scratch around a damage: held across steps only while a move is stopped inside a hit on every player (SimState.MoveStoppedAt, keyed, holds them: MovePlace.HitDeaths)", ["SimState.DamagesRunning"] = Scratch, ["SimState.EnemiesActing"] = Scratch, ["SimState.PoisonedAtTheirTurnStart"] = Scratch, ["SimState.MainRules"] = Constant, ["SimState.History"] = Constant, ["SimState.Titles"] = Constant, ["SimState.TeammatesBeforeMe"] = Constant,
+        ["BoardFacts.Vars"] = Constant, ["BoardFacts.Fractions"] = Constant, ["BoardFacts.TurnNumber"] = Constant, ["BoardFacts.RoundNumber"] = Constant, ["SimState.Dread"] = Constant, ["SimState.HeldOpenByTheDead"] = Constant, ["SimState.RemovedByItsHook"] = Scratch, ["SimState.PerformingMove"] = "the engine's scratch around a move: held across steps only while the move is stopped (SimState.MoveStoppedAt and EnemyTurnNext, both keyed, name it)", ["SimState.AttackingPlayer"] = Scratch, ["SimState.AttackingOsty"] = Scratch, ["SimState.PlayersHitTogether"] = Scratch, ["SimState.DeathsAwaitingTheirDamage"] = "the engine's scratch around a damage: held across steps only while a move is stopped inside a hit on every player (SimState.MoveStoppedAt, keyed, holds them: MovePlace.HitDeaths)", ["SimState.DamagesRunning"] = Scratch, ["SimState.EnemiesActing"] = Scratch, ["SimState.PoisonedAtTheirTurnStart"] = Scratch, ["BoardFacts.MainRules"] = Constant, ["BoardFacts.History"] = Constant, ["BoardFacts.Titles"] = Constant, ["BoardFacts.TeammatesBeforeMe"] = Constant,
         ["SimEnemy.Name"] = Constant, ["SimEnemy.Monster"] = Constant, ["SimEnemy.Hittable"] = Constant, ["SimEnemy.SetMoves"] = Constant,
         ["SimEnemy.StartedAlive"] = Constant, ["SimEnemy.AddedBy"] = "set as a creature a death adds joins, beside its Id (in the key), and never changed",
         ["SimEnemy.Intent"] = SetByAMove, ["SimEnemy.TeammateHits"] = SetByAMove, ["SimEnemy.Move"] = SetByAMove,
@@ -62,7 +63,7 @@ public class SimKeyCoverageTests
         ["SimState.HandLeftOut"] = "the same in every branch of a search: set as a projection's next turn starts, never in a card's simulation (decision #306)",
         ["SimState.EndOfTurnNow"] = Scratch, ["SimState.Bound"] = Scratch, ["SimState.Pending"] = Scratch, ["SimState.PendingIntoDraw"] = Scratch, ["SimState.PendingSpawns"] = Scratch, ["SimState.PendingPowers"] = Scratch, ["SimState.AttackDealt"] = Scratch, ["SimState.ArrowAwayAt"] = Scratch,
         ["SimState.MadeAutoPlays"] = "the same on every branch of a run while the play runs: the cards the game shows auto-played inside it, given at its start (decision #738), and null on every branch once it's over; where each branch is in them is keyed (MadeAutoPlayAt)",
-        ["SimState.MadePicks"] ="the same on every branch of a run: the picks the game shows you made, given at its start (decision #438); where each branch is in them is keyed (MadePickAt, MadePickUsed)",
+        ["BoardFacts.MadePicks"] ="the same on every branch of a run: the picks the game shows you made, given at its start (decision #438); where each branch is in them is keyed (MadePickAt, MadePickUsed)",
         ["PlayInProgress.PickedCost"] = "the same on every branch of a play: its cost change on its pick from a pile, set before the take that uses it (decision #437)",
         ["PlayInProgress.HandChangesBy"] = "the same on every branch of a card play: the serial of the one keeping PlayHandChanges, set as its first play starts (decision #440)",
         ["PlayInProgress.FromAutoHand"] = "the same on every branch of a card play: the card it took from the hand an end-of-turn pick takes from, set as it starts (decision #606)",
@@ -82,7 +83,7 @@ public class SimKeyCoverageTests
         ["SimEnemy.InSlot"] = "as the adapter read the board, or the slot a joining creature's code puts it in (decision #416), the same on every branch where it joined: never different between branches of one run",
         ["SimEnemy.MaxHp"] = "as the adapter read the board, or a joining creature's HP, changed only by a move's SetMaxHp (decision #417), which every branch where the move ran runs alike: its HP, which is keyed, differs first",
         ["SimEnemy.Escaped"] = "set with its HP at 0 and its death handled (decision #417), both keyed: nothing the simulator runs reads it",
-        ["SimState.EncounterSlots"] = "the encounter's slots, forgotten as a creature joins: the branches that differ there differ in their enemies too",
+        ["BoardFacts.EncounterSlots"] = "the encounter's slots, forgotten as a creature joins: the branches that differ there differ in their enemies too",
         ["SimEnemy.Rules"] = "fixed during a run, shared by every branch: the adapter's read of its move rules (decision #307)",
         ["SimEnemy.CanTransitionAway"] = "changes only with its next move (a stun, a hook setting it: decision #427), whose id is keyed (NextMoveId) or whose stun is (Stunned)",
     };
@@ -179,6 +180,10 @@ public class SimKeyCoverageTests
         var play = typeof(SimState).GetNestedType("PlayInProgress", BindingFlags.NonPublic)!;
         var toChange = typeof(SimState).GetMethod("PlayToChange", BindingFlags.Instance | BindingFlags.NonPublic)!;
         foreach (var field in MembersOf(play)) yield return ($"PlayInProgress.{field.Name}", branch => toChange.Invoke(branch, null)!, field);
+        // The board's own facts (decision #767): SimState's own, copied for the branch by its BoardToChange.
+        var board = typeof(SimState).GetNestedType("BoardFacts", BindingFlags.NonPublic)!;
+        var boardToChange = typeof(SimState).GetMethod("BoardToChange", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        foreach (var field in MembersOf(board)) yield return ($"BoardFacts.{field.Name}", branch => boardToChange.Invoke(branch, null)!, field);
     }
 
     /// <summary>A copy's change to the play in progress it shares reaches neither the state it was copied from nor a frame put aside (decision #527).</summary>
@@ -197,6 +202,29 @@ public class SimKeyCoverageTests
         var again = copy.Clone();
         again.PlayTaken = 5;
         Assert.Equal(3, copy.PlayTaken);
+    }
+
+    /// <summary>
+    /// A copy's change to the board's facts it shares (the turn's start counting the turn on, a creature joining forgetting the slots) reaches neither
+    /// the state it was copied from nor another copy of it (decision #767); copies that change nothing share one.
+    /// </summary>
+    [Fact]
+    public void TheBoardsFactsAreCopiedBeforeABranchChangesThem()
+    {
+        var start = Board();
+        start.TurnNumber = 2;
+        start.EncounterSlots = 4;
+        var copy = start.Clone();
+        var sibling = start.Clone();
+        copy.TurnNumber++;
+        copy.EncounterSlots = null;
+        Assert.Equal((2, 4), (start.TurnNumber, start.EncounterSlots));
+        Assert.Equal((2, 4), (sibling.TurnNumber, sibling.EncounterSlots));
+        Assert.Equal((3, (int?)null), (copy.TurnNumber, copy.EncounterSlots));
+        var again = copy.Clone();
+        again.RoundNumber = 9;
+        Assert.NotEqual(9, copy.RoundNumber);
+        Assert.Same(start.Vars, sibling.Vars);
     }
 
     /// <summary>A card play's end lets its context go, but where a card played from a pile goes and the hand's changes a play around it keeps.</summary>
