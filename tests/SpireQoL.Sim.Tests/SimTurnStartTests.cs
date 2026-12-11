@@ -37,15 +37,4 @@ public class SimTurnStartTests
         Assert.Equal(15, outcome.TakenMax);
         Assert.True(Assert.Single(outcome.Branches).You.Powers.Has(PowerId.ConductorsBaton));
     }
-
-    [Fact]
-    public void APlayersTurnStartStoreDoesNothingAsTheEnemiesTurnStarts()
-    {
-        // LullabyPower.BeforeSideTurnStart: if (participants.Contains(base.Owner)) ProccdThisTurn = false. Yours stays set through the enemy turn.
-        var state = Board();
-        state.You.Powers = state.You.Powers.With(PowerId.Lullaby, amount: 5);
-        SimEngine.SetField(state, Who.You, key: "LullabyPower.ProccdThisTurn", value: 1);
-        var after = Assert.Single(SimEngine.Run(state).Branches);
-        Assert.Equal(1, after.You.Fields["LullabyPower.ProccdThisTurn"]);
-    }
 }

@@ -313,6 +313,9 @@ public static class ConditionReader
             return Simulated(new CountCondition(SimCounted.OwnerPower, SimCompare.Greater, Than: 0) { Power = PowerId.Of(ownPower) });
         if (test is QueryValue { Name: "IntendsToAttack", Of: QueryValue { Name: "Monster", Of: { } monster } } && IsTarget(monster))
             return Simulated(new TargetIntendsToAttackCondition());
+        // You hold a melody (MelodyCmd.HasWahMelody(base.Owner), HasMelody(owner, tag): Ki Rest's Retain Hand on a Cho, decision #759).
+        if (ProgramReader.MelodyAsked(test, IsOwner) is { } melody)
+            return Simulated(new CountCondition(SimCounted.OwnerMelodies, SimCompare.Greater, Than: 0) { Melody = melody });
         // Every power on the target answers that its death sets off Fatal (cardPlay.Target.Powers.All(p => p.ShouldOwnerDeathTriggerFatal()): The
         // Hunt's reward): the target's own answer, read from its powers' code (SimEnemy.DeathSetsOffFatal), asked as the step runs.
         if (test is QueryValue { Type: "Enumerable", Name: "All", Arguments: [QueryValue { Name: "Powers", Of: { } powersOf }, LambdaValue { Body.Terms: [[{ Holds: true, Test: QueryValue { Name: "ShouldOwnerDeathTriggerFatal", Of: ParameterValue asked } }]] } fatal] }

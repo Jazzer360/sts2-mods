@@ -137,6 +137,9 @@ internal static class MoveConditions
             // this.Creature.HasPower<T>(): its amount of the power above 0.
             case QueryValue { Name: "HasPower", GenericArguments: [var power] } has when IsItsCreature(has.Of):
                 return new CountCondition(SimCounted.MonsterPower, SimCompare.Greater, Than: 0) { Power = PowerId.Of(power) };
+            // this.Creature.IsDead, asked as a step of its move runs (decision #760: Fabricator's SpawnBot after its own attack, whose Thorns may kill it).
+            case QueryValue { Name: "IsDead" } dead when IsItsCreature(dead.Of):
+                return new CountCondition(SimCounted.MonsterAlive, SimCompare.Equal, Than: 0);
             // Every other creature of its side that holds a power dead (decision #431: Reattach's AreAllOtherSegmentsDead, read where Decimillipede's
             // ReattachMove calls DoReattach: All(GetOtherSegments(), s => s.IsDead)): none of them alive.
             case QueryValue { Type: "Enumerable", Name: "All", Arguments: [var items, LambdaValue each] } when IsDeadTest(each) && OthersHolding(items, monster) is { } holding:
@@ -221,6 +224,12 @@ internal static class MoveConditions
 
     /// <summary>A test of the encounter's next free slot of either kind (FreeSlotHolds): asked of the state as the step runs.</summary>
     internal static bool IsAFreeSlotTest(ProgramValue test) => FreeSlotHolds(test) != null;
+
+    /// <summary>A test of its own creature's death (this.Creature.IsDead: Fabricator's SpawnBot after its own attack, decision #760), asked as the step runs.</summary>
+    internal static bool IsItsOwnDeathTest(ProgramValue test) => test is QueryValue { Name: "IsDead" } dead && IsItsCreature(dead.Of);
+
+    /// <summary>A test a move's step asks of the state as it runs (MoveSpawn): the encounter's free slots, its own death.</summary>
+    internal static bool IsAskedAsTheStepRuns(ProgramValue test) => IsAFreeSlotTest(test) || IsItsOwnDeathTest(test);
 
     /// <summary>
     /// The encounter's next slot no enemy stands in, as the code gets it: EncounterModel.GetNextSlot(CombatState) (whose code is Slots.FirstOrDefault(s =&gt;

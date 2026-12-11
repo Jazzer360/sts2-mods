@@ -29,10 +29,12 @@ internal static class BranchRules
         "every damage modifier, and main's ThornsPower answers it anyway (cardSource is Omnislice): told by that Thorns case, made in the same change");
 
     public static readonly BranchRule DamageWorkedOutFirst = new(nameof(DamageWorkedOutFirst),
-        new CodeFact(typeof(MegaCrit.Sts2.Core.Commands.CreatureCmd), "GetDamageResults", Mentions: null), OnBeta: true, MainRule.ReceivedBeforeTheResults,
-        "beta's CreatureCmd.Damage works out what a damage does first (GetDamageResults: its redirects, block and HP loss, a dry run), then tells " +
-        "Hook.BeforeDamageReceived, then applies the results and tells the HP-loss changes (ApplyDamageResults); main's tells BeforeDamageReceived first and " +
-        "each HP-loss change as it's made: a Thorns kill whose death hits back (Explosive) meets the hit's Buffer and block before it, or after it");
+        new CodeFact(typeof(MegaCrit.Sts2.Core.Commands.CreatureCmd), "GetDamageResults", Mentions: null), OnBeta: true, MainRule.HpLossToldAsMade,
+        "beta's CreatureCmd.Damage works out what a damage does (GetDamageResults: its redirects, block and HP loss, a dry run) once Hook.BeforeDamageReceived " +
+        "is told (v0.115.0 works it out again after the hook; v0.114.0 used what it worked out before), then applies the results and tells the HP-loss " +
+        "changes (ApplyDamageResults), Osty's result after his player's; main's works it out as it applies it, each HP-loss change told as it's made, and " +
+        "lists Osty's result first: what a model does as it's told of its change (Buffer loses a stack) counts for the phases worked out after it on " +
+        "main, and for none of the hit's on beta");
 
     public static readonly BranchRule DebuffTickSkippedOnTheEnemiesTurnOnly = new(nameof(DebuffTickSkippedOnTheEnemiesTurnOnly),
         new CodeFact(typeof(MegaCrit.Sts2.Core.Commands.PowerCmd), nameof(MegaCrit.Sts2.Core.Commands.PowerCmd.Apply), "get_CurrentSide"), OnBeta: true, MainRule.DebuffSkipsTickOnAnyTurn,

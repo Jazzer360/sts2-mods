@@ -669,6 +669,9 @@ public static class CardEffects
         var value = Unstored(multiplier);
         if (value is QueryValue { Name: "Block", Of: QueryValue { Name: "Creature", Of: var owner } } && IsCardsOwner(owner))
             return Counting(SpireQoL.Sim.SimCounted.OwnerBlock);
+        // Its owner's melodies (MelodyCmd.MelodyCount(card.Owner): Steady Cadence's draws, Rhythm Strike's, decision #759).
+        if (value != null && ProgramReader.MelodyCounted(value, IsCardsOwner))
+            return Counting(SpireQoL.Sim.SimCounted.OwnerMelodies);
         // Its owner's orbs (card.Owner.PlayerCombatState.OrbQueue.Orbs.Count: Barrage's hits, decision #669).
         if (value is QueryValue { Name: "Count", Of: QueryValue { Name: "Orbs", Of: QueryValue { Name: "OrbQueue", Of: QueryValue { Name: "PlayerCombatState", Of: var orbsOwner } } } }
             && IsCardsOwner(orbsOwner))

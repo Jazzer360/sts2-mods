@@ -27,8 +27,19 @@ public class LoopSumReadingTests
         Assert.Equal("0", sum.Before.ToString());
         Assert.Equal("0", sum.From.ToString());
         Assert.Equal("Min(this.Amount, this.TriggerCount)", sum.Below.ToString());
+        var term = sum.Term is StoredValue stored ? stored.Value : sum.Term;
+        // Beta (v0.115.0, decision #761): each tick's HP as a preview of its results at DamagePreviewTiming.Poison (the Sum of their TotalDamage and
+        // OverkillDamage), its amount the tick's Hook.ModifyDamage.
+        if (branch == "beta")
+        {
+            var previewSum = Assert.IsType<QueryValue>(term);
+            Assert.Equal(("Enumerable", "Sum"), (previewSum.Type, previewSum.Name));
+            var results = Assert.IsType<QueryValue>(previewSum.Arguments[0] is StoredValue kept ? kept.Value : previewSum.Arguments[0]);
+            Assert.Equal(("CreatureCmd", "GetDamageResultsPreview"), (results.Type, results.Name));
+            term = results.Arguments[3] is StoredValue amount ? amount.Value : results.Arguments[3];
+        }
         // Each tick: Hook.ModifyDamage of the stacks less the ticks before it, on the owner from no dealer, Unblockable | Unpowered, from no card.
-        var tick = Assert.IsType<QueryValue>(sum.Term is StoredValue stored ? stored.Value : sum.Term);
+        var tick = Assert.IsType<QueryValue>(term);
         Assert.Equal(("Hook", "ModifyDamage"), (tick.Type, tick.Name));
         Assert.Equal("(this.Amount sub " + LoopSumValue.RoundName + ")", tick.Arguments[4].ToString());
         Assert.Equal("this.Owner", tick.Arguments[2].ToString());

@@ -53,7 +53,7 @@ internal static class TestRelics
     {
         public override RelicRarity Rarity => RelicRarity.Common;
 
-        public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource) =>
+        public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing) =>
             target == Owner.Creature ? amount + 1 : amount;
     }
 
@@ -70,7 +70,7 @@ internal static class TestRelics
     {
         public override RelicRarity Rarity => RelicRarity.Common;
 
-        public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource) =>
+        public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing) =>
             target == Owner.Creature ? 0m : amount;
     }
 }

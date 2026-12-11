@@ -54,6 +54,7 @@ public static partial class SimAdapter
         ["CardPileCmd.AutoPlayFromDrawPile"] = "AutoPlayFromDrawAction: its count, exhaust and upgrading callback",
         ["PotionCmd.TryToProcure"] = "ProcurePotionAction: a potion into the card's owner's belt while it has room, then AfterPotionProcured, when Hook.ShouldProcurePotion lets every potion it could be through on the board and none is a Fairy in a Bottle (ProcureFrom)",
         ["PlayerCmd.GainGold"] = "GainGoldAction: AfterGoldGained for the card's owner, when Hook.ModifyGoldGained leaves some of its amount on the board (GoldFrom)",
+        ["MelodyCmd.LoseAll"] = "LoseMelodiesAction: every melody of the card's owner lost (their turn counts: SimKeys.LoseMelodies, decision #759)",
         ["CardCmd.AutoPlay"] = "AutoPlayCardsAction: the cards of your pile its card argument names (each of a list, one at random, a shuffled list's first so many), filtered as its code filters them, at a random enemy or the play's target (CardAutoPlayOf); a card you pick, then played, is unknown (decision #188)",
         ["CardPileCmd.AddGeneratedCardToCombat"] = "CardEventAction(Generated), about the card it makes when its code names it (its class and type), for its creator, one, into the pile it names (MadeCards)",
         ["CardPileCmd.AddGeneratedCardsToCombat"] = "the same, as many as its list holds: a Create's count, a card factory's count, the rounds of the loop that filled it",
@@ -369,7 +370,7 @@ public static partial class SimAdapter
             var take = CardEffects.ExhaustsOfOthers(type).Concat(CardEffects.Discards(type)).Concat(CardEffects.Transforms(type))
                 .Concat(CardEffects.TakesIntoHandOf(type)).Any(taken => ReferenceEquals(taken.Command, command));
             var takenFrom = command.Values.Concat(found?.Loops.Select(loop => loop.Items).OfType<ProgramValue>() ?? Array.Empty<ProgramValue>()).ToList();
-            var counts = CountsReadAsItRuns(type, command);
+            var counts = CountsReadAsItRuns(model, command);
             var withoutOwn = Without(condition, literal => TestsOwnRoll(literal, command) || TestsOwnTake(literal, takenFrom, take)
                                                            || TestsOwnCount(literal, counts) || TestsOwnTargets(literal, command, TargetTypeOf(model)));
             if (!ReferenceEquals(withoutOwn, condition)) reading = PlayConditions.Reading(model, condition = withoutOwn);
@@ -392,8 +393,9 @@ public static partial class SimAdapter
     /// it), a take into your hand's (a pick's most, a roll's count), each one that reads your hand's room or the cards a take of the play
     /// took (SimCount.HandRoom, SimCount.CardsTaken), which the action counts on the state as it runs.
     /// </summary>
-    private static List<ProgramValue> CountsReadAsItRuns(Type type, CommandStep command)
+    private static List<ProgramValue> CountsReadAsItRuns(AbstractModel model, CommandStep command)
     {
+        var type = model.GetType();
         var counts = new List<ProgramValue>();
         foreach (var draw in CardEffects.DrawsForYou(type))
             if (ReferenceEquals(draw.Command, command)) counts.Add(draw.Count);
@@ -402,9 +404,23 @@ public static partial class SimAdapter
         foreach (var intoHand in CardEffects.TakesIntoHandOf(type))
             if (ReferenceEquals(intoHand.Command, command) && (intoHand.Way == CardEffects.TakeWay.Picked ? intoHand.PerPick : intoHand.RollCount) is { } taken) counts.Add(taken);
         if (counts.Count == 0) return counts;
+        counts = counts.Select(count => Unscaled(model, count)).ToList();
         var takes = CardEffects.ExhaustsOfOthers(type).Concat(CardEffects.Discards(type)).ToList();
         return counts.Where(count => CardEffects.ReadsHandRoom(count) || takes.Any(take => CardEffects.CountsTaken(count, take))).ToList();
     }
+
+    /// <summary>
+    /// A count times a value of the card's own above none (Optimism's Sadness taken times its Cards, v0.115.0) is above none exactly when the count
+    /// is: the count; any other count as it is.
+    /// </summary>
+    private static ProgramValue Unscaled(AbstractModel model, ProgramValue count) =>
+        Unstored(count) is ArithmeticValue { Op: "mul", Left: var left, Right: var right } && model is CardModel card
+            ? Unstored(right) is CardValue rightValue && Positive(card, rightValue) ? left
+            : Unstored(left) is CardValue leftValue && Positive(card, leftValue) ? right : count
+            : count;
+
+    /// <summary>The card's value above none, as it is now.</summary>
+    private static bool Positive(CardModel card, CardValue value) => card.DynamicVars.TryGetValue(value.Key, out var held) && held.BaseValue > 0;
 
     /// <summary>
     /// The test is that a count the step's action reads as it runs is above none (The Moon's room, Storm of Steel's hand, Optimism's Sadness,
@@ -553,6 +569,10 @@ public static partial class SimAdapter
                 return ProcureFrom(found, play);
             case ("PlayerCmd", "GainGold"):
                 return GoldFrom(found, play);
+            // Every melody of the card's owner lost (MelodyCmd.LoseAll(base.Owner): Steady Cadence's, decision #759); another player's isn't followed.
+            case ("MelodyCmd", "LoseAll"):
+                return StepValues.IsOwner(ValueAt(found.Command, 0)) ? (new List<SimAction> { new LoseMelodiesAction() }, null)
+                    : (Unknown(play, "MelodyCmd.LoseAll of a player other than the card's owner: not followed"), null);
             case ("CardCmd", "AutoPlay"):
                 return AutoPlayCardsFrom(found, play);
             case ("CardPileCmd", "AutoPlayFromDrawPile"):

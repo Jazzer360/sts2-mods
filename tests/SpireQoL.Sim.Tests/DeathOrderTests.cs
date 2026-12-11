@@ -22,7 +22,8 @@ public class DeathOrderTests
     {
         // The enemy's hit lands on you, then on your teammate (one CreatureCmd.Damage of every living player). It kills you (5 HP); your teammate's
         // Thorns kills the 3-HP enemy before their result (its own command, killing it as it ends). The enemy's death comes first: your Compost, still
-        // listening (you're killed only once the enemy's damage is over), gives the living teammate its energy. A second enemy keeps the fight going
+        // listening (you're killed only once the enemy's damage is over), gives the living teammate its energy, and again for your own death (v0.115.0:
+        // every death not held back, told before a dead creature's powers come off: CreatureCmd.Kill). A second enemy keeps the fight going
         // (PlayerCmd.GainEnergy gives nothing once the fight is ending).
         var state = new SimState { TurnNumber = 1 };
         state.You.Hp = 5;
@@ -35,7 +36,7 @@ public class DeathOrderTests
         var after = Assert.Single(SimEngine.Run(state).Branches);
         Assert.True(after.You.Died);
         Assert.False(after.Enemy(id: 0)!.Alive);
-        Assert.Equal(1, after.Teammates[0].Energy);
+        Assert.Equal(2, after.Teammates[0].Energy);
     }
 
     private static SimEnemy Parasite(int hp, params int[] hits) => new()

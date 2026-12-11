@@ -657,11 +657,19 @@ public enum HookFact
     /// </summary>
     CreatureHp,
     /// <summary>
-    /// The card played is the first its player started this turn of the plays named in Of ("" every play, "Type:Attack", "Tag:Cho"): the game's
-    /// FirstOrDefault(CardPlaysStarted, e =&gt; this turn, its player's, ...)?.CardPlay == cardPlay (MelodyCmd.IsFirstPlayThisTurn), the play itself,
-    /// as it started (SimCardPlay.FirstThisTurn).
+    /// The card played gains its player the melody named in Of ("Wah", "Cho", "Ki"): MelodyCmd.IsFirstPlayOfMelody (v0.115.0, decision #759), as it
+    /// started (SimCardPlay.FirstThisTurn: SimKeys.FirstOfMelody).
     /// </summary>
-    PlayIsFirst,
+    PlayGainsMelody,
+    /// <summary>
+    /// The player Of names holds the melody named in Of's tag ("Wah", "Cho", "Ki"): MelodyCmd.HasMelody (v0.115.0, decision #759) of the owner's player
+    /// (their turn counts: SimKeys.HoldsMelody).
+    /// </summary>
+    HoldsMelody,
+    /// <summary>The melodies the owner's player holds (MelodyCmd.MelodyCount, v0.115.0, decision #759: SimKeys.MelodyCount).</summary>
+    MelodyCount,
+    /// <summary>The damage an HP-loss pass is asked of is a poison tick's preview (its timing DamagePreviewTiming.Poison: DamageCtx.PoisonPreview, decision #761), 1 or 0.</summary>
+    PoisonPreview,
     /// <summary>
     /// The identity of the card play the hook names (its cardPlay: a play hook's, a Modify or AfterModifying hook's block's or damage's), as a model keeps
     /// it (a CardPlay kept in its own data or a field: Stretch's, Pael's Legion's): SimCardPlay.Serial, 0 for none (decision #269).
@@ -983,6 +991,13 @@ public sealed record HookSum(HookValue Before, HookValue From, HookValue Below, 
 /// card: every listener's additive, multiplicative, late and cap terms, then Max(0, the amount), as a decimal (SimEngine.ModifyDamage).
 /// </summary>
 public sealed record HookModifiedDamage(HookCreature Target, HookValue Amount, HookValue Props) : HookValue;
+
+/// <summary>
+/// The HP a poison tick's preview takes (v0.115.0: the Sum of TotalDamage + OverkillDamage over CreatureCmd.GetDamageResultsPreview's results at
+/// DamagePreviewTiming.Poison, decision #761): an Unblockable amount through the HP-loss pipeline on the creature as a poison preview (DamageCtx.PoisonPreview),
+/// with nothing told, from no dealer and no card (SimEngine.PreviewedHpLoss).
+/// </summary>
+public sealed record HookPreviewedHpLoss(HookCreature Target, HookValue Amount, HookValue Props) : HookValue;
 
 /// <summary>Not: 1 when the value is 0.</summary>
 public sealed record HookNot(HookValue Inner) : HookValue;
@@ -1467,13 +1482,6 @@ public sealed record ChannelStep(OrbKind Orb) : HookStep;
 /// upgraded copy's (SimEngine.UpgradeCardInPlay, decision #218).
 /// </summary>
 public sealed record UpgradeCardStep : HookStep;
-
-/// <summary>
-/// CardCmd.Upgrade of <paramref name="Count"/> random upgradable cards in its owner's hand (foreach over TakeRandom(the hand's upgradable cards,
-/// Count): TunePower.AfterCardPlayed, v0.114.0). Within the turn only a card acting as it ends could change (SimPlayer.UpgradableAtTurnEnd): with
-/// none, nothing; with any, which ones a roll picks isn't followed (SimState.Unmodelled).
-/// </summary>
-public sealed record UpgradeRandomInHandStep(HookValue Count) : HookStep;
 
 /// <summary>
 /// CardCmd.Afflict of each of its owner's cards (a loop over PlayerCombatState.AllCards, every pile's, or a Where of them) of a type with no affliction
@@ -2034,6 +2042,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         HookFirst first => new[] { value }.Concat(ValuesIn(first.Where)),
         HookSum sum => new[] { value }.Concat(ValuesIn(sum.Before)).Concat(ValuesIn(sum.From)).Concat(ValuesIn(sum.Below)).Concat(ValuesIn(sum.Term)),
         HookModifiedDamage damage => new[] { value }.Concat(ValuesIn(damage.Amount)).Concat(ValuesIn(damage.Props)),
+        HookPreviewedHpLoss previewed => new[] { value }.Concat(ValuesIn(previewed.Amount)).Concat(ValuesIn(previewed.Props)),
         _ => new[] { value },
     };
 
@@ -2068,7 +2077,6 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             LetStep let => Inside(let.Value),
             MakeIntoDrawStep make => Inside(make.For),
             MakeIntoHandStep intoHand => Inside(intoHand.For).Concat(Inside(intoHand.Count)),
-            UpgradeRandomInHandStep upgrade => Inside(upgrade.Count),
             MakeRandomInHandStep random => Inside(random.Count),
             _ => Array.Empty<HookValue>(),
         });

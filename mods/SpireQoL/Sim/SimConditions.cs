@@ -119,8 +119,18 @@ public enum SimCounted
     TargetHp,
     /// <summary>The play owner's amount of a power (CountCondition.Power: their HasPower, GetPowerAmount: Cho Ki's Stretch).</summary>
     OwnerPower,
+    /// <summary>
+    /// The melodies the play's owner holds (MelodyCmd.MelodyCount, v0.115.0: Steady Cadence's draws, decision #759), or with CountCondition.Melody
+    /// whether they hold that one (MelodyCmd.HasMelody: Ki Rest's Retain Hand on a Cho), 1 or 0.
+    /// </summary>
+    OwnerMelodies,
     /// <summary>The HP of the monster whose code asks (decision #195: a conditional move branch's CurrentHp), 0 when it's dead.</summary>
     MonsterHp,
+    /// <summary>
+    /// 1 while the monster whose code asks is alive, 0 once it's dead (its own Creature.IsDead, v0.115.0: Fabricator's SpawnBot, after its own attack's
+    /// Thorns may have killed it, decision #760).
+    /// </summary>
+    MonsterAlive,
     /// <summary>The asking monster's amount of a power (CountCondition.Power: its HasPower: Lagavulin Matriarch's Asleep), 0 when it's dead.</summary>
     MonsterPower,
     /// <summary>
@@ -225,6 +235,9 @@ public sealed record CountCondition(SimCounted Counted, SimCompare Compare, int 
 
     /// <summary>SideNextMove: the move id its teammates' next moves are compared with ("CALL_FOR_BACKUP_MOVE").</summary>
     public string? Move { get; init; }
+
+    /// <summary>OwnerMelodies: the one melody asked of (Wah, Cho or Ki), 1 while it's held; null for how many are.</summary>
+    public SimCardTag? Melody { get; init; }
 }
 
 /// <summary>A test decided when it was read (SimTest.Known): a monster's own flag the simulator doesn't follow, the slot it stands in.</summary>

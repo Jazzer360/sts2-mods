@@ -207,7 +207,14 @@ public sealed record SimCardPlay(SimCard Card, int Owner, [property: JsonConvert
 }
 
 /// <summary>A damage calculation's inputs (Hook.ModifyDamage): who deals it to whom, its props, and the card it's from.</summary>
-public sealed record DamageCtx(int? Dealer, int Target, SimProps Props, SimCard? Card, SimCardPlay? Play);
+public sealed record DamageCtx(int? Dealer, int Target, SimProps Props, SimCard? Card, SimCardPlay? Play)
+{
+    /// <summary>
+    /// A preview of a poison tick, not a damage dealt (v0.115.0's DamagePreviewTiming.Poison, which PoisonPower's preview passes the HP-loss pipeline:
+    /// Hardened Shell caps it at its whole amount, decision #761). Every damage the simulator deals is DamagePreviewTiming.None.
+    /// </summary>
+    public bool PoisonPreview { get; init; }
+}
 
 /// <summary>A block calculation's inputs (Hook.ModifyBlock): who gains it, its props, and the card it's from.</summary>
 public sealed record BlockCtx(int Target, SimProps Props, SimCard? Card, SimCardPlay? Play);

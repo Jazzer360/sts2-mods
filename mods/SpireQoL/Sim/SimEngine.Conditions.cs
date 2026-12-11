@@ -165,6 +165,11 @@ public static partial class SimEngine
                 return state.Enemy(state.CurrentPlay?.Target ?? Who.None) is { Alive: true } debuffed ? LastingDebuffs(state, debuffed) : 0;
             case SimCounted.OwnerPower:
                 return counted.Power is { } owned ? PowerOn(state, owner, owned) : 0;
+            case SimCounted.OwnerMelodies:
+            {
+                if (state.Player(owner) is not { } singer) return 0;
+                return counted.Melody is { } melody ? SimKeys.HoldsMelody(singer.Turn, melody) ? 1 : 0 : SimKeys.MelodyCount(singer.Turn);
+            }
             case SimCounted.TargetHp:
             {
                 var hpOf = state.CurrentPlay?.Target ?? Who.None;
@@ -174,6 +179,8 @@ public static partial class SimEngine
             }
             case SimCounted.MonsterHp:
                 return state.Enemy(monster) is not { Alive: true } asking ? 0 : HpRollRead(state, asking, "its move tests it") ? null : asking.Hp;
+            case SimCounted.MonsterAlive:
+                return state.Enemy(monster) is { Alive: true } ? 1 : 0;
             // A dead one kept in the fight holds the powers that stay on it (decision #607: Adaptable on the Test Subject, its Respawn's GetPower<T>()).
             case SimCounted.MonsterPower:
                 return counted.Power is { } its && state.Enemy(monster) is { } holder && (holder.Alive || holder.KeptDead) ? holder.Powers[its] : 0;

@@ -40,13 +40,13 @@
 39 osty; e0 5 str 0; you 23/0 osty 0; mate 19/0 osty 0; suck 0
 40 e0 28 str 12; e1 29 str 0; e2 11 str 0; you 0/0 osty 0; suck 1
 41 e0 31 str -2; you 46/0 osty 0; suck 0
-42 osty; e0 19 str 6; e1 33 str 4; e2 19 str 0; you 56/1 osty 0; mate 1/0 osty 0; suck 1
+42 osty; e0 19 str 3; e1 33 str 4; e2 19 str 0; you 56/1 osty 0; mate 1/0 osty 0; suck 1
 43 e0 22 str 3; e1 38 str 8; you 5/0 osty 0; mate 0/0 osty 0; suck 1
 44 e0 14 str 0; e1 13 str 8; e2 24 str 8; you 27/0 osty 0; mate 21/0 osty 0; suck 1
 45 osty; e0 26 str 2; e1 10 str 0; you 52/0 osty 0; suck 1
 46 e0 9 str 9; e1 7 str 12; e2 25 str 12; you 0/0 osty 0; suck 1
 47 osty; e0 33 str 0; e1 10 str 0; you 47/0 osty 0; suck 0
-48 osty; e0 14 str 0; e1 19 str 4; e2 31 str 4; you 0/0 osty 0; suck 1
+48 osty; e0 14 str 0; e1 19 str 0; e2 31 str 4; you 0/0 osty 0; suck 1
 49 osty; e0 23 str 7; e1 28 str -2; you 34/0 osty 0; mate 5/0 osty 0; suck 1
 50 e0 10 str 16; you 19/0 osty 0; suck 1
 51 e0 10 str 0; e1 34 str 0; you 48/0 osty 0; suck 0
@@ -58,7 +58,7 @@
 57 e0 14 str 0; e1 24 str 2; e2 27 str 3; you 0/0 osty 0; suck 1
 58 e0 7 str 0; you 49/10 osty 0; suck 0
 59 osty; e0 0 str 3; e1 13 str 0; e2 25 str 0; you 49/0 osty 10; suck 0
-60 osty; e0 5 str 7; you 45/0 osty 0; suck 1
+60 osty; e0 5 str 4; you 45/0 osty 0; suck 1
 61 e0 10 str 0; e1 5 str 0; e2 14 str 4; you 6/0 osty 0; suck 1
 62 e0 13 str 1; you 35/0 osty 0; suck 1
 63 e0 39 str 3; e1 27 str 0; e2 38 str 0; you 0/0 osty 0; mate 0/0 osty 0; suck 1
@@ -106,7 +106,7 @@
 105 e0 32 str 0; e1 10 str 9; e2 12 str 0; you 0/0 osty 0; mate 0/0 osty 0; suck 1
 106 e0 22 str 5; you 39/0 osty 0; suck 1
 107 e0 31 str 8; e1 21 str 0; e2 8 str 16; you 31/0 osty 0; mate 6/0 osty 0; suck 1
-108 osty; e0 9 str 12; e1 32 str 0; you 38/1 osty 0; mate 32/0 osty 0; suck 1
+108 osty; e0 9 str 0; e1 32 str 0; you 38/1 osty 0; mate 32/0 osty 0; suck 0
 109 osty; e0 29 str 1; e1 12 str 0; e2 8 str 0; you 32/1 osty 2; mate 29/2 osty 0; suck 0
 110 e0 8 str 2; e1 25 str 0; you 46/0 osty 0; mate 12/0 osty 0; suck 0
 111 e0 37 str 3; e1 24 str 4; e2 26 str 2; you 9/0 osty 0; mate 2/0 osty 0; suck 1
@@ -122,7 +122,7 @@
 121 osty; e0 28 str 2; you 45/2 osty 5; mate 5/0 osty 0; suck 1
 122 osty; e0 19 str 12; e1 12 str 9; you 24/0 osty 0; suck 1
 123 osty; e0 14 str 0; you 28/0 osty 5; suck 0
-124 osty; e0 18 str 2; e1 6 str 8; e2 31 str 8; you 0/0 osty 0; mate 0/0 osty 0; suck 1
+124 osty; e0 18 str 0; e1 6 str 8; e2 31 str 8; you 0/0 osty 0; mate 0/0 osty 0; suck 1
 125 e0 31 str -2; you 27/0 osty 0; mate 22/0 osty 0; suck 0
 126 e0 25 str -1; e1 34 str 2; e2 30 str -2; you 32/10 osty 0; suck 0
 127 e0 20 str 5; you 51/0 osty 0; suck 1
@@ -166,7 +166,7 @@
 165 e0 25 str 0; you 29/0 osty 0; mate 11/0 osty 0; suck 0
 166 e0 9 str 6; e1 -1 str 0; you 1/0 osty 0; suck 1
 167 osty; e0 13 str 0; you 42/0 osty 7; suck 0
-168 osty; e0 15 str 2; e1 16 str 2; e2 10 str 6; you 0/0 osty 0; mate 1/0 osty 0; suck 1
+168 osty; e0 15 str 1; e1 16 str 2; e2 10 str 6; you 0/0 osty 0; mate 1/0 osty 0; suck 1
 169 e0 14 str 6; you 30/0 osty 0; suck 1
 170 e0 17 str 0; e1 11 str 16; e2 34 str 0; you 12/0 osty 0; mate 0/0 osty 0; suck 1
 171 e0 23 str 0; you 32/0 osty 0; suck 0
@@ -174,13 +174,13 @@
 173 e0 14 str 16; you 12/0 osty 0; mate 0/0 osty 0; suck 1
 174 e0 10 str 0; e1 31 str 10; e2 38 str 6; you 13/0 osty 0; suck 1
 175 e0 17 str 1; e1 22 str 1; you 23/0 osty 0; suck 1
-176 osty; e0 26 str 6; e1 37 str 3; e2 9 str 0; you 42/2 osty 3; mate 0/0 osty 0; suck 1
+176 osty; e0 26 str 4; e1 37 str 3; e2 9 str 0; you 42/2 osty 3; mate 0/0 osty 0; suck 1
 177 e0 8 str 0; e1 16 str 0; you 46/8 osty 0; suck 0
 178 e0 33 str 0; e1 15 str 0; e2 -1 str 0; you 22/0 osty 0; suck 0
 179 e0 17 str 6; e1 20 str 0; you 33/0 osty 0; mate 29/0 osty 0; suck 1
 180 e0 18 str 16; e1 39 str 0; e2 13 str 8; you 2/0 osty 0; suck 1
 181 e0 27 str 3; e1 32 str 4; you 34/0 osty 0; suck 1
-182 osty; e0 26 str 2; e1 9 str -1; e2 23 str 0; you 56/0 osty 1; suck 1
+182 osty; e0 26 str 0; e1 9 str -1; e2 23 str -2; you 56/0 osty 1; suck 0
 183 e0 30 str 4; e1 26 str 4; you 15/0 osty 0; suck 1
 184 e0 9 str 0; you 27/4 osty 0; mate 22/2 osty 0; suck 0
 185 e0 38 str 6; e1 36 str 0; you 8/0 osty 0; suck 1
@@ -196,12 +196,12 @@
 195 e0 27 str 2; e1 39 str 6; e2 27 str 0; you 0/0 osty 0; suck 1
 196 e0 12 str 4; you 22/0 osty 0; suck 1
 197 e0 5 str 16; e1 31 str -2; e2 8 str 0; you 16/0 osty 0; suck 1
-198 osty; e0 14 str 0; e1 6 str 6; you 38/0 osty 0; suck 1
+198 osty; e0 14 str 0; e1 6 str 4; you 38/0 osty 0; suck 1
 199 e0 15 str 0; e1 10 str 1; e2 18 str 3; you 19/0 osty 0; suck 1
 200 e0 17 str 6; e1 37 str 16; you 0/0 osty 0; suck 1
 201 osty; e0 5 str 0; e1 18 str 1; e2 33 str 6; you 22/0 osty 0; suck 1
-202 osty; e0 27 str 2; e1 11 str 6; you 16/0 osty 0; suck 1
-203 osty; e0 14 str 2; e1 38 str 12; e2 12 str 0; you 13/0 osty 0; suck 1
+202 osty; e0 27 str 0; e1 11 str 6; you 16/0 osty 0; suck 1
+203 osty; e0 14 str 0; e1 38 str 9; e2 12 str 0; you 13/0 osty 0; suck 1
 204 osty; e0 8 str -2; e1 10 str 12; you 7/0 osty 0; mate 3/0 osty 0; suck 1
 205 e0 30 str 1; you 32/0 osty 0; mate 10/0 osty 0; suck 0
 206 e0 38 str 0; e1 39 str 0; you 27/0 osty 0; suck 0
@@ -225,7 +225,7 @@
 224 e0 8 str 6; e1 7 str 8; e2 28 str 8; you 0/0 osty 0; mate 0/0 osty 0; suck 1
 225 e0 32 str 1; e1 39 str 1; you 41/0 osty 0; suck 1
 226 osty; e0 11 str 1; e1 36 str -1; e2 22 str 0; you 41/0 osty 0; mate 7/0 osty 0; suck 1
-227 osty; e0 15 str 2; e1 27 str 12; you 24/0 osty 0; suck 1
+227 osty; e0 15 str 0; e1 27 str 12; you 24/0 osty 0; suck 1
 228 osty; e0 36 str 3; you 56/1 osty 0; mate 23/4 osty 3; suck 0
 229 e0 24 str 1; e1 14 str 4; you 5/0 osty 0; mate 2/0 osty 0; suck 1
 230 osty; e0 37 str 15; you 5/0 osty 0; mate 15/0 osty 0; suck 1
@@ -235,7 +235,7 @@
 234 e0 19 str 12; you 41/0 osty 0; mate 15/0 osty 0; suck 1
 235 e0 32 str 0; e1 19 str 0; e2 10 str 6; you 11/0 osty 0; suck 1
 236 e0 35 str 0; you 47/0 osty 0; mate 6/0 osty 0; suck 0
-237 osty; e0 0 str 0; e1 34 str 7; e2 35 str 0; you 16/0 osty 0; suck 1
+237 osty; e0 0 str 0; e1 34 str 3; e2 35 str 0; you 16/0 osty 0; suck 0
 238 e0 35 str 0; you 35/0 osty 0; suck 0
 239 osty; e0 -1 str 0; e1 27 str 3; e2 14 str 0; you 24/2 osty 9; suck 0
 240 e0 33 str 2; you 30/0 osty 0; suck 1
@@ -275,8 +275,8 @@
 274 e0 10 str 6; you 32/0 osty 0; mate 23/0 osty 0; suck 1
 275 e0 38 str 0; e1 10 str 0; you 50/2 osty 0; suck 0
 276 e0 12 str 0; you 59/11 osty 0; mate 11/3 osty 0; suck 0
-277 osty; e0 22 str 8; e1 17 str 3; you 35/0 osty 0; mate 5/0 osty 0; suck 1
-278 osty; e0 35 str 12; you 27/0 osty 0; mate 13/0 osty 0; suck 1
+277 osty; e0 22 str 0; e1 17 str 3; you 35/0 osty 0; mate 5/0 osty 0; suck 1
+278 osty; e0 35 str 8; you 27/0 osty 0; mate 13/0 osty 0; suck 1
 279 e0 23 str 0; e1 8 str 3; e2 14 str 0; you 36/0 osty 0; suck 1
 280 e0 30 str 6; you 28/0 osty 0; suck 1
 281 e0 22 str 6; e1 30 str 9; e2 18 str -1; you 0/0 osty 0; suck 1
@@ -286,12 +286,12 @@
 285 e0 39 str 6; e1 23 str 0; e2 1 str 1; you 29/0 osty 0; mate 25/0 osty 0; suck 1
 286 e0 19 str 0; you 54/13 osty 0; suck 0
 287 e0 14 str 0; e1 8 str 1; e2 31 str 1; you 8/0 osty 0; suck 1
-288 osty; e0 22 str 2; e1 20 str 6; you 3/0 osty 0; suck 1
+288 osty; e0 22 str 1; e1 20 str 6; you 3/0 osty 0; suck 1
 289 e0 13 str 8; e1 36 str 0; e2 10 str 4; you 2/0 osty 0; suck 1
 290 osty; e0 37 str 0; e1 21 str 0; you 31/8 osty 3; suck 0
-291 osty; e0 28 str 1; e1 27 str 4; e2 13 str 9; you 54/0 osty 0; suck 1
+291 osty; e0 28 str 1; e1 27 str 0; e2 13 str 9; you 54/0 osty 0; suck 1
 292 e0 25 str 0; e1 20 str 4; you 11/0 osty 0; suck 1
-293 osty; e0 16 str 0; e1 22 str 0; e2 35 str 1; you 46/0 osty 5; suck 1
+293 osty; e0 16 str 0; e1 22 str 0; e2 35 str 0; you 46/0 osty 5; suck 0
 294 e0 11 str 7; e1 6 str 6; you 31/0 osty 0; suck 1
 295 osty; e0 30 str 8; you 38/0 osty 0; suck 1
 296 osty; e0 19 str 1; e1 7 str 0; you 42/6 osty 10; suck 0

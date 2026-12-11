@@ -702,7 +702,7 @@ public sealed class ReadModel : SimModel
         {
             // A power an attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play too (decision #228).
             // A play that changes the state its damage term reads (Slow's SlowAmount++ on every card) acts on that play too (decision #229).
-            var acts = step is DrawStep or AutoPlayFromDrawStep or PickToHandStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep or EscapeStep
+            var acts = step is DrawStep or AutoPlayFromDrawStep or PickToHandStep or GainEnergyStep or GainStarsStep or SummonStep or ApplyPowerStep or ChannelStep or EvokeLastStep or UpgradeCardStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoDrawStep or MakeIntoHandStep or StunStep or MonsterStateStep or KillStep or KillEachStep or EscapeStep
                 || hook == HookName.AfterAttack && step is DecrementPowerStep or RemovePowerStep
                 // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
@@ -3143,19 +3143,6 @@ public sealed class ReadModel : SimModel
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     return One(args.State);
                 };
-            // Random cards in its owner's hand upgraded (Tune's, on the turn's first Ki): fired (its plain tab); followed only when none of that hand acts as
-            // the turn ends and could be upgraded.
-            case UpgradeRandomInHandStep upgradeRandom:
-            {
-                var count = Compile(upgradeRandom.Count);
-                return args =>
-                {
-                    if ((int)count(in args) <= 0) return One(args.State);
-                    if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    SimEngine.UpgradeInHand(args.State, args.Owner, Name);
-                    return One(args.State);
-                };
-            }
             // Its owner's cards of a type or every one afflicted, or an affliction taken off them all (a loop over their cards: Smoggy's, decision #475;
             // Hex's, Ringing's and Tangled's, decision #478).
             case AfflictCardsStep afflict:
@@ -3935,6 +3922,15 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) => SimEngine.ModifyDamage(args.State, amount(in args),
                     new DamageCtx(Dealer: null, CreatureOf(in args, target), (SimProps)(int)props(in args), Card: null, Play: null), captured: null, modifiers: null);
             }
+            case HookPreviewedHpLoss previewed:
+            {
+                // A poison tick's preview through the HP-loss pipeline (decision #761): its amount on the target as a preview, nothing told.
+                var target = previewed.Target;
+                var amount = Compile(previewed.Amount);
+                var props = Compile(previewed.Props);
+                return (in HookArgs args) => SimEngine.PreviewedHpLoss(args.State, amount(in args),
+                    new DamageCtx(Dealer: null, CreatureOf(in args, target), (SimProps)(int)props(in args), Card: null, Play: null) { PoisonPreview = true });
+            }
             case HookOrbValue orbValue:
             {
                 // OrbModel.ModifyOrbValue: Hook.ModifyOrbValue on the value, every listener's term in turn.
@@ -4103,14 +4099,19 @@ public sealed class ReadModel : SimModel
             case HookFact.CardDupe: return (in HookArgs args) => args.Play?.Card.Dupe == true ? 1m : 0m;
             // An auto-play pays nothing (CardCmd.AutoPlay: no SpendResources), so its StarsSpent is 0 (Beat Down's Guiding Star sets off no Black Hole).
             case HookFact.PlayStars: return (in HookArgs args) => args.Play is { AutoPlay: false } play ? play.Card.Stars : 0;
-            case HookFact.PlayIsFirst:
+            // The melodies (decision #759): the play's own gain as it started (its bit of FirstThisTurn), what the owner's player holds now.
+            case HookFact.PlayGainsMelody:
             {
-                // Its bit of the play's FirstThisTurn: the first play at all, of a type, with a tag (read once, never per call).
-                var firstOf = fact.Of ?? "";
-                var bit = firstOf.StartsWith("Type:", StringComparison.Ordinal) ? SimKeys.FirstOfType(Enum.Parse<SimCardType>(firstOf[5..]))
-                    : firstOf.StartsWith("Tag:", StringComparison.Ordinal) ? SimKeys.FirstWithTag(Enum.Parse<SimCardTag>(firstOf[4..])) : 1;
-                return (in HookArgs args) => args.Play is { } first && (first.FirstThisTurn & bit) != 0 ? 1m : 0m;
+                var bit = SimKeys.FirstOfMelody(Enum.Parse<SimCardTag>(fact.Of!));
+                return (in HookArgs args) => args.Play is { } gaining && (gaining.FirstThisTurn & bit) != 0 ? 1m : 0m;
             }
+            case HookFact.HoldsMelody:
+            {
+                var melody = Enum.Parse<SimCardTag>(fact.Of!);
+                return (in HookArgs args) => args.State.Player(args.Owner) is { } holder && SimKeys.HoldsMelody(holder.Turn, melody) ? 1m : 0m;
+            }
+            case HookFact.MelodyCount: return (in HookArgs args) => args.State.Player(args.Owner) is { } holder ? SimKeys.MelodyCount(holder.Turn) : 0m;
+            case HookFact.PoisonPreview: return (in HookArgs args) => args.Damage is { PoisonPreview: true } ? 1m : 0m;
             case HookFact.PlayIsLast: return (in HookArgs args) => args.Play is { } last && last.PlayIndex == last.PlayCount - 1 ? 1m : 0m;
             case HookFact.PlayIsAutoPlay: return (in HookArgs args) => args.Play is { AutoPlay: true } ? 1m : 0m;
             // The card play the hook names (a play hook's, a block's or damage's: HookArgs.Play, none for a gain from no play), by its identity (decision #269).

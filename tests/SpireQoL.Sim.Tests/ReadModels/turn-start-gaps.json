@@ -6,6 +6,13 @@
     "ForecastIgnores": true
   },
   {
+    "Name": "ConductorsBaton",
+    "Why": "ConductorsBaton acts as your turn starts and isn\u0027t simulated there: BeforeSideTurnStart (gap: uses its own field (_triggeredCompletions) directly: what a call on it changes isn\u0027t read)",
+    "ActsForAnEnemy": true,
+    "ActsForAPlayer": true,
+    "ForecastIgnores": true
+  },
+  {
     "Name": "CoolantPower",
     "Why": "CoolantPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: the value Count(GroupBy(this.Owner.Player.PlayerCombatState.OrbQueue.Orbs, orb =\u003E orb.Id)))",
     "ActsForAPlayer": true,
@@ -14,6 +21,12 @@
   {
     "Name": "FurnacePower",
     "Why": "FurnacePower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: ForgeCmd.Forge isn\u0027t translated)",
+    "ActsForAPlayer": true,
+    "ForecastIgnores": true
+  },
+  {
+    "Name": "LullabyPower",
+    "Why": "LullabyPower acts as your turn starts and isn\u0027t simulated there: BeforeSideTurnStart (gap: changes its own data (paidCompletions.Clear) by nothing)",
     "ActsForAPlayer": true,
     "ForecastIgnores": true
   },

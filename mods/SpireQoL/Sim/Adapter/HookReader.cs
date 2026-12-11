@@ -1290,7 +1290,7 @@ public static partial class HookReader
             }
         // A pass of the HP-loss pipeline changes the HP a hit takes: it acts (the hand-written models' trigger: Tungsten Rod, The Boot). A power an
         // attack spends (its AfterAttack takes its own stacks: Gigantification's Decrement) acts on that play (decision #228).
-        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or UpgradeRandomInHandStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoHandStep or AutoPlayFromDrawStep or PickToHandStep)
+        return steps.Any(step => step is ApplyPowerStep or ChannelStep or GainStarsStep or UpgradeCardStep or AfflictCardsStep or ApplyKeywordStep or FreeInHandStep or MakeCopyStep or MakeRandomInHandStep or MakeIntoHandStep or AutoPlayFromDrawStep or PickToHandStep)
             || programs.Any(program => program.Returns != null && program.Hook is HookName.ModifyHpLostBeforeOsty or HookName.ModifyHpLostBeforeOstyLate or HookName.ModifyHpLostAfterOsty or HookName.ModifyHpLostAfterOstyLate)
             // An X pass that changes the X of the card being played acts on that play (decision #489: Chemical X).
             || programs.Any(program => program.Returns != null && program.Hook == HookName.ModifyXValue)
@@ -3261,10 +3261,6 @@ public static partial class HookReader
                         var where = filter.Body.IsAlways ? null : ItemTest(filter, isResult: false);
                         return each.Count == 0 ? Array.Empty<HookStep>() : new[] { new ForEachStep(HookItems.Teammates, each) { When = Condition(step.Condition), Where = where } };
                     }
-                    // A loop upgrading random cards of its owner's hand (foreach over TakeRandom(hand.Cards.Where(c => c.IsUpgradable), n): TunePower's,
-                    // v0.114.0): UpgradeRandomInHandStep, n its count. Which cards is a roll, never read.
-                    if (loop.Items is { } rolled && UpgradesRandomHandCards(rolled, loop.Body) is { } upgradeCount)
-                        return new HookStep[] { new UpgradeRandomInHandStep(Value(upgradeCount)) { When = Condition(step.Condition) } };
                     // A loop making each of a few random cards of a type into its owner's hand (foreach over CardFactory.GetForCombat(owner, the
                     // character's pool of that type, n, rng): Calamity's): MakeRandomInHandStep, n its count. Which cards is a roll, never read.
                     if (loop.Items is { } made && RandomCardsMadeInHand(made, loop.Body) is { } madeRandom)
@@ -5428,6 +5424,9 @@ public static partial class HookReader
                 // A creature's block tested as there (Sturdy Clamp's block != 0 of the creature whose block it kept, decision #706).
                 case QueryValue { Name: "Block", Of: { } blockedOf } when CreatureOf(blockedOf) is { } blocked:
                     return new HookMath(HookOperation.NotEqual, CreatureFact(HookFact.CreatureBlock, blocked), new HookConstant(0m));
+                // A melody held, or gained by the card played (decision #759): 1 or 0.
+                case var melodyTest when Melody(melodyTest) is { } melody:
+                    return melody;
                 default:
                     throw new Gap(ReaderCapabilities.OfValue(test), $"gap: tests {test}");
             }
@@ -5675,7 +5674,6 @@ public static partial class HookReader
             if (AttackCompare(compare) is { } attacks) return attacks;
             if (SourceCompare(compare) is { } sources) return sources;
             if (CostedPileCompare(compare) is { } costedPile) return costedPile;
-            if (FirstPlayCompare(compare) is { } firstPlay) return firstPlay;
             // The stars a gain gave against none (AfterStarsGained's amount > 0: Black Hole's): the simulator raises a stars-gained event for a
             // PlayerCmd.GainStars alone, and every one in the game gains a Stars value or a power's amount, at least 1 (StarsGainTests holds it to the
             // code). Any other comparison of it is a gap: the simulator keeps no count of stars.
@@ -6124,6 +6122,11 @@ public static partial class HookReader
                 case NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } when _hook == "AfterStarsSpent": return new HookFactValue(HookFact.StarsSpent);
                 // An HP-loss pass's amount: the HP the hit would take as the passes before it left it (Hook.ModifyHpLost*).
                 case NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } when _hook.StartsWith("ModifyHpLost", StringComparison.Ordinal): return new HookFactValue(HookFact.HpLostSoFar);
+                // When a previewed damage would be dealt (v0.115.0's DamagePreviewTiming timing, decision #761: Hardened Shell's whole amount on a poison
+                // tick's preview): Poison's number on a poison preview (DamageCtx.PoisonPreview), else None (0), as CreatureCmd.Damage passes it.
+                case NamedValue { Name: "timing" } or ParameterValue { Name: "timing" } when _hook.StartsWith("ModifyHpLost", StringComparison.Ordinal):
+                    return GameEnum("DamagePreviewTiming", "Poison") is { } poisonTiming ? new HookMath(HookOperation.Multiply, new HookFactValue(HookFact.PoisonPreview), new HookConstant(poisonTiming))
+                        : throw new Gap(ReaderCapability.HookAmount, "gap: a damage's timing, with no DamagePreviewTiming.Poison in the game");
                 // The floor of a quotient (Mathf.FloorToInt((float)a / (float)b): Galactic Dust's blocks per Stars spent): (a - a rem b) / b, for counts.
                 case QueryValue { Type: "Mathf", Name: "FloorToInt", Arguments: [ArithmeticValue { Op: "div" } quotient] }:
                 {
@@ -6272,6 +6275,12 @@ public static partial class HookReader
                 case QueryValue { Type: "Hook", Name: "ModifyDamage", Arguments: [_, _, var damaged, NullValue, var amount, var props, NullValue, NullValue, ConstantValue hookType, ConstantValue previewMode, _] }
                     when hookType.Value == GameEnum("ModifyDamageHookType", "All") && previewMode.Value == GameEnum("CardPreviewMode", "None") && CreatureOf(damaged) is { } damagedCreature:
                     return new HookModifiedDamage(damagedCreature, Value(amount), Value(props));
+                // The HP a previewed damage takes (v0.115.0's poison tick preview, decision #761): Sum(CreatureCmd.GetDamageResultsPreview(runState, combatState,
+                // target, amount, props, null, null, DamagePreviewTiming.Poison), d => d.TotalDamage + d.OverkillDamage), from no dealer and no card.
+                case QueryValue { Type: "Enumerable", Name: "Sum", Arguments: [var results, LambdaValue each] }
+                    when Unstored(results) is QueryValue { Type: "CreatureCmd", Name: "GetDamageResultsPreview", Arguments: [_, _, var previewed, var previewAmount, var previewProps, NullValue, NullValue, ConstantValue timing] }
+                    && timing.Value == GameEnum("DamagePreviewTiming", "Poison") && CreatureOf(previewed) is { } previewedCreature && SumsWholeResults(each):
+                    return new HookPreviewedHpLoss(previewedCreature, Value(previewAmount), Value(previewProps));
                 // x-- and x++ on a decimal (Panache's DynamicVars["CardsLeft"].BaseValue--).
                 case QueryValue { Type: "Decimal", Name: "op_Decrement" or "op_Increment", Arguments: [var stepped] } step:
                     return new HookMath(step.Name == "op_Decrement" ? HookOperation.Subtract : HookOperation.Add, Value(stepped), new HookConstant(1m));
@@ -6350,56 +6359,28 @@ public static partial class HookReader
             if (value is WaysValue ways)
                 return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), Value(way.Value))).ToList());
             if (value is QueryValue { Of: { } receiver } call && ModelCall(call, receiver) is { } called) return called;
+            if (Melody(value) is { } melody) return melody;
             throw new Gap(ReaderCapabilities.OfValue(value), $"gap: the value {value}");
         }
 
-        /// <summary>
-        /// The card played compared with the play of the first entry of the fight's log a FirstOrDefault finds (MelodyCmd.IsFirstPlayThisTurn's
-        /// FirstOrDefault(CardPlaysStarted, e =&gt; this turn, a tag, its player's)?.CardPlay == cardPlay, read where its helper is called): the play is
-        /// that first one (HookFact.PlayIsFirst). Every way of the value is null (none found: never the play) or that entry's play. Null for any other
-        /// comparison.
-        /// </summary>
-        private HookValue? FirstPlayCompare(CompareValue compare)
-        {
-            if (compare.Op is not (Comparison.Equal or Comparison.NotEqual) || !IsPlayHook(_hook)) return null;
-            foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
-            {
-                if (Unstored(other) is not (ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" })) continue;
-                var values = Unstored(one) is WaysValue ways ? ways.Ways.Select(way => Unstored(way.Value)).ToList() : new List<ProgramValue> { Unstored(one) };
-                QueryValue? first = null;
-                foreach (var value in values)
-                {
-                    if (value is NullValue) continue;
-                    if (value is not QueryValue { Name: "CardPlay", Of: { } foundOf } || Unstored(foundOf) is not QueryValue { Name: "FirstOrDefault" } found || !ProgramReader.ReadsHistory(found)) return null;
-                    if (first != null && found.ToString() != first.ToString()) return null;
-                    first = found;
-                }
-                if (first == null) return null;
-                var isFirst = FirstPlay(first);
-                return compare.Op == Comparison.Equal ? isFirst : Not(isFirst);
-            }
-            return null;
-        }
+        /// <summary>A damage result's whole amount (d =&gt; d.TotalDamage + d.OverkillDamage: the HP it took past block, its block's share and its overkill).</summary>
+        private static bool SumsWholeResults(LambdaValue each) =>
+            each.Returned(LambdaValue.Item) is { } returned && Unstored(returned) is ArithmeticValue { Op: "add", Left: var left, Right: var right }
+            && new[] { Unstored(left), Unstored(right) } is [QueryValue { Name: var first, Of: NamedValue { Name: LambdaValue.ItemName } }, QueryValue { Name: var second, Of: NamedValue { Name: LambdaValue.ItemName } }]
+            && new[] { first, second }.Order(StringComparer.Ordinal).SequenceEqual(new[] { "OverkillDamage", "TotalDamage" });
 
         /// <summary>
-        /// The first entry a FirstOrDefault of the fight's log finds is the card played (HookFact.PlayIsFirst): an entry of the plays started this turn,
-        /// its player's (e.CardPlay.Player == cardPlay.Player: the turn counts the play's FirstThisTurn is read from are its player's), of every play,
-        /// of a type or with a tag (the ledger's own reading of the rest of its tests). Anything else is a gap.
+        /// A melody question (MelodyCmd, v0.115.0, kept by hand: decision #759): its owner's player holds one (HasWahMelody(base.Owner), HasMelody), how
+        /// many they hold (MelodyCount), the card played gains its player one (IsFirstPlayOfMelody(cardPlay, tag), in a play hook); null for anything else.
         /// </summary>
-        private HookValue FirstPlay(QueryValue first)
+        private HookValue? Melody(ProgramValue value)
         {
-            if (first.Arguments is not [var source, LambdaValue lambda] || lambda.Body.Terms is not [var tests]) throw new Gap(ReaderCapability.FightLog, $"gap: the fight's log's first entry of {first}");
-            bool IsEntryPlayer(ProgramValue value) => Unstored(value) is QueryValue { Name: "Player", Of: QueryValue { Name: "CardPlay", Of: ParameterValue { Name: var entry } } } && entry == lambda.Parameter;
-            static bool IsPlayPlayer(ProgramValue value) => value is QueryValue { Name: "Player", Of: ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" } };
-            bool PlaysPlayer(ConditionLiteral literal) => literal.Holds && literal.Test is CompareValue { Op: Comparison.Equal } player
-                && (IsEntryPlayer(player.Left) && IsPlayPlayer(player.Right) || IsEntryPlayer(player.Right) && IsPlayPlayer(player.Left));
-            if (tests.Count(PlaysPlayer) != 1) throw new Gap(ReaderCapability.FightLog, $"gap: the fight's log's first entry, not of the play's player: {first}");
-            var rest = tests.Where(literal => !PlaysPlayer(literal)).Aggregate(ProgramCondition.Always, (condition, literal) => condition.And(literal));
-            var reading = HistoryQueryReader.Read(first with { Name = "Count", Arguments = new ProgramValue[] { source, lambda with { Body = rest } } }, (enumType, number) => EnumName(_game, enumType, number));
-            if (reading.Query is not { Kind: HistoryKind.CardPlayStarted, Scope: HistoryScope.ThisTurn, Whose: HistoryWhose.Anyone, Details: HistoryDetail.None, Power: null, Card: null, Orb: null } query
-                || query.CardType != SimCardType.None && query.CardTag != null)
-                throw new Gap(ReaderCapability.FightLog, $"gap: the fight's log's first entry ({reading.Gap ?? "not a first play"}: {reading.Why}): {first}");
-            return new HookFactValue(HookFact.PlayIsFirst) { Of = query.CardTag is { } tag ? "Tag:" + tag : query.CardType != SimCardType.None ? "Type:" + query.CardType : "" };
+            if (ProgramReader.MelodyAsked(value, IsOwner) is { } held) return new HookFactValue(HookFact.HoldsMelody) { Of = held.ToString() };
+            if (ProgramReader.MelodyCounted(value, IsOwner)) return new HookFactValue(HookFact.MelodyCount);
+            if (Unstored(value) is QueryValue { Type: "MelodyCmd", Name: "IsFirstPlayOfMelody", Of: null, Arguments: [var played, var tag] } && IsPlayHook(_hook)
+                && Unstored(played) is ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" } && ProgramReader.MelodyTag(tag) is { } gained)
+                return new HookFactValue(HookFact.PlayGainsMelody) { Of = gained.ToString() };
+            return null;
         }
 
         /// <summary>
@@ -7125,24 +7106,6 @@ public static partial class HookReader
         /// <summary>The owner's front orb (base.Owner.PlayerCombatState.OrbQueue.Orbs[0]).</summary>
         private static bool IsOwnersFrontOrb(ProgramValue value) =>
             Unstored(value) is QueryValue { Name: "Item" or "get_Item", Of: { } orbs, Arguments: [ConstantValue { Value: 0 }] } && IsOwnersOrbs(orbs);
-
-        /// <summary>
-        /// The count of a loop that upgrades each of a random few of its owner's hand's upgradable cards and does nothing else: its items a
-        /// TakeRandom (of the hand's cards filtered on IsUpgradable, then how many), its body one CardCmd.Upgrade of the item. Null otherwise.
-        /// </summary>
-        private static ProgramValue? UpgradesRandomHandCards(ProgramValue items, IReadOnlyList<ProgramStep> body)
-        {
-            if (Unstored(items) is not QueryValue { Name: "TakeRandom", Arguments: [var from, var count, ..] }) return null;
-            if (body is not [CommandStep { Command.FullName: "CardCmd.Upgrade", Values: [var upgraded, ..] }] || Unstored(upgraded) is not NamedValue { Name: "each" }) return null;
-            var source = Unstored(from);
-            if (source is QueryValue { Name: "ToList", Arguments: [var listed] }) source = Unstored(listed);
-            if (source is not QueryValue { Name: "Where", Arguments: [var cards, LambdaValue filter] }) return null;
-            var handPile = ((int)MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var ofTheHand = cards.Parts().Any(part => part is QueryValue { Name: "GetPile" } pile && pile.Parts().Any(inner => inner is ConstantValue constant && constant.ToString() == handPile))
-                            && cards.Parts().Any(part => part is QueryValue { Name: "Owner" });
-            var upgradable = filter.Body.Literals.Any(literal => literal.Holds && literal.Test.Parts().Any(part => part is QueryValue { Name: "IsUpgradable" }));
-            return ofTheHand && upgradable ? count : null;
-        }
 
         /// <summary>
         /// The count and type of a loop that makes each of a few random cards into its owner's hand and does nothing else: its items a

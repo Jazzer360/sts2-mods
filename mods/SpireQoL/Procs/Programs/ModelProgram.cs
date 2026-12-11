@@ -368,7 +368,39 @@ public static class ProgramReader
     private const int MaxDepth = 3;
 
     /// <summary>Commands that only show or sound something: they change nothing.</summary>
-    private static readonly HashSet<string> ShowOnlyTypes = new() { "Cmd", "SfxCmd", "VfxCmd", "TalkCmd", "ThinkCmd", "MelodyCmd" };
+    private static readonly HashSet<string> ShowOnlyTypes = new() { "Cmd", "SfxCmd", "VfxCmd", "TalkCmd", "ThinkCmd" };
+
+    /// <summary>
+    /// The game's helpers the simulator keeps by hand (decision #759: MelodyCmd, whose answers walk the fight's log past each Lose All Melodies): never read
+    /// through, each call kept as the code makes it, for the readers to name (MelodyAsked, MelodyCounted); their commands are steps of their own (LoseAll).
+    /// </summary>
+    internal static readonly IReadOnlySet<string> HandModelledHelpers = new HashSet<string> { "MelodyCmd" };
+
+    /// <summary>
+    /// The melody a call asks whether a player holds (MelodyCmd.HasWahMelody(player), HasChoMelody, HasKiMelody, HasMelody(player, tag), v0.115.0), its
+    /// player one <paramref name="isPlayer"/> accepts; null for anything else.
+    /// </summary>
+    internal static SpireQoL.Sim.SimCardTag? MelodyAsked(ProgramValue test, Func<ProgramValue, bool> isPlayer)
+    {
+        if (StepValues.Unstored(test) is not QueryValue { Type: "MelodyCmd", Of: null } call || call.Arguments.Count == 0 || !isPlayer(call.Arguments[0])) return null;
+        return call switch
+        {
+            { Name: "HasWahMelody", Arguments.Count: 1 } => SpireQoL.Sim.SimCardTag.Wah,
+            { Name: "HasChoMelody", Arguments.Count: 1 } => SpireQoL.Sim.SimCardTag.Cho,
+            { Name: "HasKiMelody", Arguments.Count: 1 } => SpireQoL.Sim.SimCardTag.Ki,
+            { Name: "HasMelody", Arguments: [_, var tag] } => MelodyTag(tag),
+            _ => null,
+        };
+    }
+
+    /// <summary>A melody tag the code names (a CardTag constant: Wah, Cho or Ki), or null.</summary>
+    internal static SpireQoL.Sim.SimCardTag? MelodyTag(ProgramValue tag) =>
+        StepValues.Unstored(tag) is ConstantValue { Value: var number } && HistoryQueryReader.LoadedEnumName("CardTag", number) is { } name
+        && Enum.TryParse<SpireQoL.Sim.SimCardTag>(name, out var parsed) && SpireQoL.Sim.SimKeys.IsMelody(parsed) ? parsed : null;
+
+    /// <summary>A call counting a player's melodies (MelodyCmd.MelodyCount(player), v0.115.0), its player one <paramref name="isPlayer"/> accepts.</summary>
+    internal static bool MelodyCounted(ProgramValue value, Func<ProgramValue, bool> isPlayer) =>
+        StepValues.Unstored(value) is QueryValue { Type: "MelodyCmd", Name: "MelodyCount", Of: null, Arguments: [var player] } && isPlayer(player);
 
     /// <summary>
     /// A property of <paramref name="type"/>'s own, <paramref name="property"/>, whose type is one of the engine's (Godot's: a node, a tween): kept for
@@ -1093,7 +1125,7 @@ public static class ProgramReader
         /// </summary>
         private ProgramValue? HelperValue(CodeMember member, IReadOnlyList<ProgramValue> passed)
         {
-            // A static helper of the game's that asks the fight's log (MelodyCmd.PlayedChoThisTurn(Owner): PlayedThisTurn(player, Cho)): what it
+            // A static helper of the game's that asks the fight's log (v0.114.0's MelodyCmd.PlayedChoThisTurn(Owner): PlayedThisTurn(player, Cho)): what it
             // returns, with its parameters bound to what the call passes (decision #191).
             if (member is { Kind: CodeMemberKind.Method, ReturnsValue: true, HasThis: false } && member.DeclaringType != _card.Name && _helperDepth < 2
                 && member.Namespace.StartsWith("MegaCrit.Sts2.Core", StringComparison.Ordinal) && !member.ValueType.StartsWith("Task", StringComparison.Ordinal)
@@ -1132,6 +1164,7 @@ public static class ProgramReader
         public bool IsGameHelperAskingTheLog(CodeMember member) =>
             member is { Kind: CodeMemberKind.Method, ReturnsValue: true, HasThis: false } && member.DeclaringType != _card.Name
             && member.Namespace.StartsWith("MegaCrit.Sts2.Core", StringComparison.Ordinal) && !member.ValueType.StartsWith("Task", StringComparison.Ordinal)
+            && !HandModelledHelpers.Contains(member.DeclaringType)
             && _card.Assembly.GetType(member.Namespace + "." + member.DeclaringType) is { } owner && AsksTheLog(owner, member);
 
         private bool AsksTheLog(Type owner, CodeMember member) => HelperAsks.GetOrAdd((owner, member.Name, member.ParameterCount), key =>

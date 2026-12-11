@@ -434,7 +434,8 @@ public static partial class SimAdapter
     {
         if (add.Command.GenericArguments.Count != 1 && (add.Values.Count == 0 || PickOf(add.Values[0]) == null)) return "a monster picked";
         // A test of the encounter's free slots (decision #416: Call for Backup's room for a rat) is asked of the state as the step runs.
-        if (add.Condition != null && add.Condition.Literals.Any(literal => !FixedForTheFight(literal.Test) && !MoveConditions.IsAFreeSlotTest(literal.Test))) return "a test a play can change";
+        // So is its own death (decision #760: Fabricator's SpawnBot, after its own attack).
+        if (add.Condition != null && add.Condition.Literals.Any(literal => !FixedForTheFight(literal.Test) && !MoveConditions.IsAskedAsTheStepRuns(literal.Test))) return "a test a play can change";
         // Its creature used later in the move: only a power applied to it (decision #379: Fabricator's Minion) is followed, as it joins.
         if (program.All().Any(step => step != add && StepParts(step).Any(part => part is ResultValue { Command: "CreatureCmd.Add" })
             && (step is not CommandStep apply || AddedBy(apply, program) is not { } made || ReferenceEquals(made, add) && AfterJoinGap(apply, add) != null))) return "used once joined";
@@ -1260,9 +1261,10 @@ public static partial class SimAdapter
     {
         var gap = MoveSpawnGap(add, context.Program);
         SimCondition? when = null;
-        if (gap == null && add.Condition != null && add.Condition.Literals.Any(literal => MoveConditions.IsAFreeSlotTest(literal.Test)))
+        if (gap == null && add.Condition != null && add.Condition.Literals.Any(literal => MoveConditions.IsAskedAsTheStepRuns(literal.Test)))
         {
-            // On a free slot (decision #416), the rest of its test fixed for the fight: asked of the state as the step runs.
+            // On a free slot (decision #416) or its own creature alive (decision #760), the rest of its test fixed for the fight: asked of the state as
+            // the step runs.
             when = context.Board.Self is MonsterModel adder ? MoveConditions.OfStep(adder, add.Condition) : null;
             if (when == null) gap = "unread value";
         }
@@ -1284,7 +1286,8 @@ public static partial class SimAdapter
             }
             var lastNow = pick.Field == null ? null
                 : context.Board.Self?.GetType().GetField(pick.Field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.GetValue(context.Board.Self) as MonsterModel;
-            return new SimAction[] { new MovePickSpawnAction(options!, pick.Field, lastNow?.GetType().Name) { AfterJoin = afterJoin } };
+            var picks = new MovePickSpawnAction(options!, pick.Field, lastNow?.GetType().Name) { AfterJoin = afterJoin };
+            return new SimAction[] { when == null ? picks : new WhenAction(when, new SimAction[] { picks }) };
         }
         var type = gap == null ? MonsterType(add.Command.GenericArguments[0]) : null;
         var spawn = type != null ? JoiningSpawn(type, add, context, afterJoin) : null;

@@ -703,4 +703,30 @@ public class MoveAddsTests
         var untouched = Assert.Single(SimEngine.Run(Board()).Branches);
         Assert.Equal((6, false), (untouched.Enemy(id: 3)!.Hp, untouched.Enemy(id: 3)!.HpRolled));
     }
+
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(30, 2)]
+    public void ABotJoinsOnlyWhileTheFabricatorLivesThroughItsOwnStrike(int hp, int enemies)
+    {
+        // Fabricating Strike: its attack, then SpawnBot, which on v0.115.0 adds no bot once the Fabricator is dead (!base.Creature.IsDead, decision #760):
+        // your Thorns (3) kills a 3-HP one on its own hit, so no bot joins; a 30-HP one lives and makes one, Zapbot or Stabbot.
+        var fabricator = new SimEnemy
+        {
+            Id = 0, Name = "Fabricator", Monster = "Fabricator", Hp = hp, Hits = new() { 5 }, Intent = new List<IntentHit> { new(Base: 5) }, IntendsToAttack = true,
+            Move = new SimAction[]
+            {
+                new MoveAttackAction(FirstHit: 0, Hits: 1),
+                new WhenAction(new NotCondition(new CountCondition(SimCounted.MonsterAlive, SimCompare.Equal, Than: 0)), new SimAction[]
+                {
+                    new MovePickSpawnAction(new[] { Bot("Zapbot"), Bot("Stabbot") }, Field: "_lastSpawned", LastNow: null) { AfterJoin = PowerSet.Empty.With(PowerId.Minion, amount: 1) },
+                }),
+            },
+        };
+        var state = Fight(fabricator);
+        state.You.Thorns = 3;
+        var branches = SimEngine.Run(state).Branches;
+        Assert.All(branches, branch => Assert.Equal((enemies, (string?)null), (branch.Enemies.Count, branch.Unmodelled)));
+        Assert.Equal(1.0, branches.Sum(branch => branch.Weight), precision: 9);
+    }
 }

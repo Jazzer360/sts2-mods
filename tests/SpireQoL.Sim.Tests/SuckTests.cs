@@ -58,34 +58,32 @@ public class SuckTests
     }
 
     [Fact]
-    public void APetsResultStandsInForItsOwners()
+    public void APetsResultIsntCounted()
     {
-        // Die For You sends the HP past your block to Osty: the hit's result on him, its result on you left out (the code's RemoveAll of the pet's
-        // owner). Block 3 takes the first hit whole, so none reaches him; the second's 3 does: one hit through.
+        // v0.115.0: an attack counts where a result on a creature that isn't a pet got HP through (r.UnblockedDamage > 0 && !receiver.IsPet); before,
+        // a pet's result stood in for its owner's. Die For You sends the HP past your block to Osty: the hits that get through are his alone, so
+        // Suck gives nothing, with block (the second hit's 3 reaching him) or without (both).
         var state = Stalker(suck: 2, 3, 3);
         state.You.WithOsty(hp: 10);
         state.You.Block = 3;
         var after = AfterTheTurn(state);
         Assert.Equal(7, after.You.OstyHp);
-        Assert.Equal(2, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
-        // No block: both hits reach him.
+        Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.Strength));
         state.You.Block = 0;
-        Assert.Equal(4, AfterTheTurn(state).Enemy(id: 0)!.Powers[PowerId.Strength]);
+        Assert.False(AfterTheTurn(state).Enemy(id: 0)!.Powers.Has(PowerId.Strength));
     }
 
     [Fact]
-    public void AHitThatKillsOstyCounts()
+    public void AHitThatKillsOstyIsntCountedButOneOnYouIs()
     {
-        // Osty with 7 HP takes the first hit's 7 whole and dies (CreatureCmd.GetDamageResults: his unblocked redirect, and your result of 0 beside it,
-        // taken out); the second hit's 2 is yours (a dead Osty takes nothing: Die For You). Both hits got HP through: 2 × 2. AfterDamageReceived isn't
-        // told of a result that killed its receiver, but the attack's results hold it (the hand-written model counted one hit, 2: Cases/suck-parity.txt's
-        // scenario 66).
+        // Osty with 7 HP takes the first hit's 7 whole and dies (his result, a pet's: not counted since v0.115.0); the second hit's 2 is yours (a dead
+        // Osty takes nothing: Die For You), which counts: 2 × 1.
         var state = Stalker(suck: 2, 7, 2);
         state.You.WithOsty(hp: 7);
         var after = AfterTheTurn(state);
         Assert.Equal(0, after.You.OstyHp);
         Assert.Equal(state.You.Hp - 2, after.You.Hp);
-        Assert.Equal(4, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
+        Assert.Equal(2, after.Enemy(id: 0)!.Powers[PowerId.Strength]);
     }
 
     [Fact]

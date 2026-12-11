@@ -26,7 +26,13 @@ namespace SpireQoL.Catalog.Tests;
 public class KeptCountCheckTests
 {
     /// <summary>A card the scan finds counted but can't check this way, and why. Each one must still be counted (a stale entry fails).</summary>
-    private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
+    {
+        // A plain CalculatedVar (a count of block gains, of cards drawn), which this check doesn't read; its count is the game's own in
+        // HistoryLedgerTests.TheMelodiesHeldAreAKeptCountOfTheGamesOwn, on a turn that holds a melody (this board holds none).
+        ["HarmonicShield"] = "its block gains, MelodyCmd.MelodyCount: checked against the game's in HistoryLedgerTests on a board holding a melody",
+        ["SteadyCadence"] = "its cards drawn, MelodyCmd.MelodyCount: checked against the game's in HistoryLedgerTests on a board holding a melody",
+    };
 
     /// <summary>The block bases a gain reads from a calculated value as it runs (not the board's number).</summary>
     private static readonly SimBlockBase[] AskedAsItRuns = { SimBlockBase.TargetBlock, SimBlockBase.OwnerBlock, SimBlockBase.EnemiesPower };

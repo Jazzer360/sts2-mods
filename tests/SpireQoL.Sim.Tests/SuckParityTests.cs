@@ -8,7 +8,9 @@ namespace SpireQoL.Sim.Tests;
 /// sometimes a teammate with block, an Osty (who takes the HP past block with Die For You), Intangible or Buffer, some with a card of yours played
 /// first (an attack on an enemy: not Suck's owner's attack). Each simulated, and every branch's enemies' Strength and HP, each player's and Osty's HP
 /// and block, and the times Suck acted, written out. Recorded with the hand-written model (Cases/suck-parity.txt, SPIREQOL_RECORD_SUCK=path writes
-/// it): read from its code (decision #422) it must give the same, but where a hit kills an Osty (OstyKilled, reviewed).
+/// it): read from its code (decision #422) it must give the same. Re-recorded at v0.115.0 by the read model, where Suck stopped letting a pet's result
+/// stand in for its owner's (an attack counts where any result not on a pet got HP through): every line that changed is a scenario with Osty, and the
+/// scenarios where a hit killed an Osty (reviewed as differing until then: the read model counted the hit the hand-written one missed) now count none.
 /// </summary>
 public class SuckParityTests
 {
@@ -30,25 +32,10 @@ public class SuckParityTests
         var changed = new List<string>();
         for (var scenario = 0; scenario < actual.Count; scenario++)
         {
-            var reviewed = OstyKilled.Contains(scenario);
-            // A reviewed scenario: the same but for the enemies' Strength, which differs.
-            var same = reviewed
-                ? WithoutStrength(Distinct(actual[scenario])) == WithoutStrength(Distinct(expected[scenario])) && Distinct(actual[scenario]) != Distinct(expected[scenario])
-                : Distinct(actual[scenario]) == Distinct(expected[scenario]);
-            if (!same) changed.Add($"{expected[scenario]}\n  now: {actual[scenario]}{(reviewed ? " (reviewed: only its Strength differs)" : "")}");
+            if (Distinct(actual[scenario]) != Distinct(expected[scenario])) changed.Add($"{expected[scenario]}\n  now: {actual[scenario]}");
         }
         Assert.True(changed.Count == 0, $"the outcomes changed in {changed.Count} of {actual.Count} scenarios:\n{string.Join("\n", changed.Take(20))}");
     }
-
-    /// <summary>
-    /// Scenarios reviewed (decision #422): a hit kills an Osty. His result is one of the attack's (AttackCommand.Results: Die For You's unblocked
-    /// redirect, his owner's result beside it taken out), so Suck's code counts the hit; the hand-written model heard each result through
-    /// AfterDamageReceived, which the game doesn't tell of a result that killed its receiver, and missed it. Read from its code, Suck gives its amount
-    /// more for each such hit (SuckTests.AHitThatKillsOstyCounts): a fix. Held to differing.
-    /// </summary>
-    private static readonly HashSet<int> OstyKilled = new() { 66, 108, 151, 198, 202, 226, 227, 252, 277, 291, 299 };
-
-    private static string WithoutStrength(string line) => System.Text.RegularExpressions.Regex.Replace(line, @" str -?\d+", "");
 
     [Fact]
     public void TheScenariosShowEachWay()

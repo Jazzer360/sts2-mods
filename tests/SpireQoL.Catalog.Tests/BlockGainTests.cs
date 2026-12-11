@@ -49,11 +49,12 @@ public class BlockGainTests
     [MemberData(nameof(CardEffectsTests.Branches), MemberType = typeof(CardEffectsTests))]
     public void RepeatedGainsAreTheCardsTheTableListed(string branch)
     {
-        // PlayFacts.RepeatedBlockCards, as it was when it was deleted: the cards that can gain block more than once in a play.
+        // PlayFacts.RepeatedBlockCards, as it was when it was deleted: the cards that can gain block more than once in a play; and v0.115.0's
+        // Harmonic Shield (a gain per melody you hold, and one more).
         var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
         if (!File.Exists(path)) return;
         var code = BranchCode.Of(path);
-        var table = new[] { "ChoFirm", "ChoLimbs", "DeathsDoor", "EvilEye", "Rally", "SecondWind" };
+        var table = new[] { "ChoFirm", "ChoLimbs", "DeathsDoor", "EvilEye", "HarmonicShield", "Rally", "SecondWind" };
         var found = code.Cards().Where(type => CardEffects.BlockGains(ProgramReader.Read(type, code.Read)) is var gains
                                                 && (gains.Count > 1 || gains.Any(gain => gain.Loops.Count > 0)))
             .Select(type => type.Name).Order(StringComparer.Ordinal).ToList();

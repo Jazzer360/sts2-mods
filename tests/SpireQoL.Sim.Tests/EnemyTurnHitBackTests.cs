@@ -68,29 +68,31 @@ public class EnemyTurnHitBackTests
         Assert.Equal(-8, HpAfter(Board(PowerId.FlameBarrier, PowerId.Reflect)));
     }
 
-    [Fact]
-    public void AnAttackerKilledByThornsExplodesBeforeTheHitLandsAsWorkedOut()
+    [Theory]
+    [InlineData(MainRule.None)]
+    [InlineData(MainRule.HpLossToldAsMade)]
+    public void TheExplosionSpendsBufferBeforeTheHitIsWorkedOut(MainRule rules)
     {
-        // v0.114.0 (CreatureCmd.GetDamageResults, then Hook.BeforeDamageReceived, then ApplyDamageResults): the hit (5) is worked out first, your
-        // Buffer taking it to 0 HP (BufferPower.ModifyHpLostAfterOstyLate) with its stack spent only as the hit is applied. Your Thorns then kills the
-        // 2-HP attacker in BeforeDamageReceived; its CreatureCmd.Kill runs ExplosivePower.AfterDeath there and then, whose 6 is worked out with Buffer
-        // still on (0) and spends it. The hit lands as worked out: 0. Before v0.114.0 the explosion spent Buffer first and the hit's 5 got through.
-        var state = new SimState { Enemies = { Enemy(id: 0, hp: 2, hits: [5]) } };
+        // CreatureCmd.Damage tells Hook.BeforeDamageReceived before it works out what the hit does: your Thorns kills the 2-HP attacker there, and its
+        // CreatureCmd.Kill runs ExplosivePower.AfterDeath there and then, whose 6 spends your Buffer (BufferPower.ModifyHpLostAfterOstyLate, its stack
+        // lost as that damage's results are applied). The hit (5) is worked out after: you take 5. Beta works it out again after the hook (v0.115.0:
+        // GetDamageResults); v0.114.0 used what it had worked out before it, Buffer still on, and you took 0. Main works it out as it applies it.
+        // Another enemy keeps the fight going (the last one's explosion would land as the fight ends too, CreatureCmd.Damage having no guard at
+        // its start: decision #469).
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 2, hits: [5]), ScriptBuilder.Bystander(id: 1) }, MainRules = rules };
         state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Explosive, amount: 6);
         state.You.Hp = 50;
         state.You.Thorns = 3;
         state.You.Powers = state.You.Powers.With(PowerId.Buffer, amount: 1);
-        Assert.Equal(0, Assert.Single(SimEngine.Run(state).Branches).Taken);
+        Assert.Equal(5, Assert.Single(SimEngine.Run(state).Branches).Taken);
     }
 
     [Fact]
-    public void OnMainTheExplosionSpendsBufferBeforeTheHitIsWorkedOut()
+    public void TheLastAttackersExplosionSpendsBufferBeforeTheHitToo()
     {
-        // Main (MainRule.ReceivedBeforeTheResults, BranchRules.DamageWorkedOutFirst): CreatureCmd.Damage tells BeforeDamageReceived first, so your Thorns
-        // kills the attacker and its explosion (6) spends your Buffer before the hit (5) is worked out: you take 5.
-        // Another enemy keeps the fight going (the last one's explosion would land as the fight ends too, CreatureCmd.Damage having no guard at
-        // its start: decision #469).
-        var state = new SimState { Enemies = { Enemy(id: 0, hp: 2, hits: [5]), ScriptBuilder.Bystander(id: 1) }, MainRules = MainRule.ReceivedBeforeTheResults };
+        // The same with the attacker alone: the fight is won as it dies, and its explosion and the hit still land (CreatureCmd.Damage has no guard
+        // past its start: decision #469), the hit worked out once the explosion spent Buffer (v0.115.0).
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 2, hits: [5]) } };
         state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Explosive, amount: 6);
         state.You.Hp = 50;
         state.You.Thorns = 3;
@@ -101,9 +103,9 @@ public class EnemyTurnHitBackTests
     [Fact]
     public void YourResultIsToldBeforeOstysOnBetaAndAfterItOnMain()
     {
-        // CreatureCmd.Damage's results loop, in DamageResults.AllResults' order on beta (v0.114.0): your result (Flame Barrier hits back its 3), then
+        // CreatureCmd.Damage's results loop, in DamageResults.AllResults' order on beta (v0.114.0 on): your result (Flame Barrier hits back its 3), then
         // Osty's (Hook.AfterCurrentHpChanged: Necro Mastery's 2 × the 5 he lost to every enemy). A 10-HP attacker: 3, then 10, ends at -3. Main's
-        // CreatureCmd.Damage lists Osty's result first (MainRule.ReceivedBeforeTheResults): Necro Mastery's 10 kills it, Flame Barrier finds it dead: 0.
+        // CreatureCmd.Damage lists Osty's result first (MainRule.HpLossToldAsMade): Necro Mastery's 10 kills it, Flame Barrier finds it dead: 0.
         SimState Board(MainRule rules)
         {
             var state = new SimState { Enemies = { Enemy(id: 0, hp: 10, hits: [12]) }, MainRules = rules };
@@ -114,7 +116,7 @@ public class EnemyTurnHitBackTests
             return state;
         }
         Assert.Equal(-3, HpAfter(Board(MainRule.None)));
-        Assert.Equal(0, HpAfter(Board(MainRule.ReceivedBeforeTheResults)));
+        Assert.Equal(0, HpAfter(Board(MainRule.HpLossToldAsMade)));
     }
 
     [Fact]

@@ -13,6 +13,7 @@ namespace SpireQoL.Sim.Tests;
 /// (Cases/arrow-tab-parity.txt, SPIREQOL_RECORD_ARROW_TABS=path writes it): each class read from its code must show the same. Re-recorded once for a
 /// fix of the engine's (decision #549): a shot at a dead target tells no one (ArrowCmd.ShootArrowAtTarget returns before TryShootArrow), so a replay at
 /// the enemy the first play killed gives no Covering Fire block (5 scenarios' teammate block, no tab changed).
+/// Re-recorded at v0.115.0, where Yah lost its once a turn (every arrow knocked loose gives its energy): every line that changed is one with Yah.
 /// </summary>
 public class ArrowTabParityTests
 {

@@ -654,6 +654,7 @@ public static partial class SimEngine
         {
             CountCondition { Counted: SimCounted.MonsterPower, Power: { } power } => _powers.TryGetValue(enemyId, out var powers) && powers.Contains(power),
             CountCondition { Counted: SimCounted.MonsterHp } => _hp.Contains(enemyId),
+            CountCondition { Counted: SimCounted.MonsterAlive } => _whoIsAlive,
             CountCondition { Counted: SimCounted.MonsterState or SimCounted.MonsterCounter, Field: { } field } => _fields.TryGetValue(enemyId, out var fields) && fields.Contains(field),
             // Its side's living creatures: who's alive, and where it counts only those holding a power, who holds it.
             CountCondition { Counted: SimCounted.MonsterSideAlive } count => _whoIsAlive || count.Power is { } held && _powers.Values.Any(powers => powers.Contains(held)),

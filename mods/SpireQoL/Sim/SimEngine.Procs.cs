@@ -216,7 +216,7 @@ public static partial class SimEngine
     /// <summary>
     /// Damage to <paramref name="player"/>'s Osty from a creature's proc (an enemy's Thorns as Osty attacks it), while he lives: CreatureCmd.Damage of
     /// him, so the damage math with him as its target; his player's block takes it first unless it's Unblockable (a pet's damage is blocked by its
-    /// owner's block: GetDamageResults' target.PetOwner?.Creature, the blockRedirect result), the HP-loss pipeline on him, BeforeDamageReceived, his HP;
+    /// owner's block: GetDamageResults' target.PetOwner?.Creature, the blockRedirect result), BeforeDamageReceived, the HP-loss pipeline on him, his HP;
     /// then his result in the fight's log and told to the hooks (Necro Mastery's AfterCurrentHpChanged, AfterDamageGiven, AfterDamageReceived), and
     /// on beta the player's block result after it (DamageResults.AllResults: Reflect hits back what their block took); main has none. Logged with
     /// the damage, as every proc's is.
@@ -231,15 +231,14 @@ public static partial class SimEngine
         state.LogFired(name, amount, owner);
         if (modifiers.List is { } changed) foreach (var (model, listener) in changed) model.AfterModifyingDamageAmount(state, listener, card: null);
         if (amount <= 0) return new[] { state };
-        // Worked out first, then BeforeDamageReceived, then applied (beta, v0.114.0: CreatureCmd.GetDamageResults); main tells BeforeDamageReceived
-        // first (MainRule.ReceivedBeforeTheResults).
-        var receivedFirst = (state.MainRules & MainRule.ReceivedBeforeTheResults) != 0;
-        if (receivedFirst) foreach (var (model, listener) in Listeners(state)) model.BeforeDamageReceived(state, listener, damage, amount);
+        // BeforeDamageReceived first, then what it does worked out on what it left and applied (beta, v0.115.0: CreatureCmd.GetDamageResults again after
+        // the hook, the HP-loss changes told as the results are applied; main tells each as it's made: MainRule.HpLossToldAsMade).
+        var toldAsMade = (state.MainRules & MainRule.HpLossToldAsMade) != 0;
+        foreach (var (model, listener) in Listeners(state)) model.BeforeDamageReceived(state, listener, damage, amount);
         var blocked = props.Has(SimProps.Unblockable) ? 0 : Math.Min(state.Player(player)!.Block, amount);
         var notes = default(HpLossNotes);
         var rest = amount - blocked;
         var lost = rest <= 0 ? 0 : Listeners(state).Count == 0 ? rest : Math.Max(0, (int)HpLossFor(state, damage, rest, out notes));
-        if (!receivedFirst) foreach (var (model, listener) in Listeners(state)) model.BeforeDamageReceived(state, listener, damage, amount);
         if (blocked > 0)
         {
             var petOwner = state.MutablePlayer(player);
@@ -250,10 +249,10 @@ public static partial class SimEngine
         var ostyLost = OstyDrops(state, player, lost);
         // His result's WasFullyBlocked: not Unblockable, his player's block took some, no HP lost past the pipeline; the block redirect's the same.
         RecordOstyHit(state, player, props, ostyLost, fullyBlocked: !props.Has(SimProps.Unblockable) && blocked > 0 && lost == 0);
-        if (!receivedFirst && blocked > 0) RecordDamageReceived(state, player, props, lost: 0, fullyBlocked: lost == 0);
+        if (!toldAsMade && blocked > 0) RecordDamageReceived(state, player, props, lost: 0, fullyBlocked: lost == 0);
         TellOstyHit(state, player, dealer, props, card: null, ostyLost, killed: hpBefore > 0 && lost >= hpBefore);
         // The block redirect's result (WasFullyBlocked: its player's block took some and Osty lost no HP).
-        if (!receivedFirst && blocked > 0) PlayerDamaged(state, player, dealer, props, blocked, lost: 0, card: null, fullyBlocked: lost == 0, hpLost: 0);
+        if (!toldAsMade && blocked > 0) PlayerDamaged(state, player, dealer, props, blocked, lost: 0, card: null, fullyBlocked: lost == 0, hpLost: 0);
         return new[] { state };
     }
 

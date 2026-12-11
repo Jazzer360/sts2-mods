@@ -37,9 +37,9 @@ public class ConditionTranslationTests
         ("Sacrifice", "CreatureCmd.GainBlock", 0, "not OstyMissing", false),
         ("BoneShards", "CreatureCmd.Kill", 0, "all(not OstyMissing, not OstyMissing)", false),
         ("Fetch", "DamageCmd.Attack", 0, "not OstyMissing", false),
-        // The fight's log (decision #191): an exhaust this turn, a Cho played this turn (MelodyCmd's helper, its tag bound from the caller).
+        // The fight's log (decision #191): an exhaust this turn; the melodies you hold (MelodyCmd's helpers, kept by the simulator).
         ("ForgottenRitual", "PlayerCmd.GainEnergy", 0, "History>0", false),
-        ("KiRest", "PowerCmd.Apply", 1, "any(History>0, History>0)", false),
+        ("KiRest", "PowerCmd.Apply", 1, "any(OwnerMelodies>0, OwnerMelodies>0)", false), // v0.115.0: a Wah or Cho melody held (decision #759)
         ("TrickShot", "CardPileCmd.Draw", 0, "ShotHadArrowCondition", false), // v0.114.0: draws when its shot had an arrow
         // The board the simulator keeps: the target's powers and intent, your exhaust pile.
         ("BubbleBubble", "PowerCmd.Apply", 0, "TargetPower>0", false),

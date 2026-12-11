@@ -109,8 +109,17 @@ public class CardEffectsTests
             "Stack.CalculatedBlock: DiscardPile × 1",
             "TimesUp.CalculatedDamage: TargetPower DoomPower × 1",
             "Unleash.CalculatedDamage: OstyHp × 1",
-        }, found);
+        }.Concat(branch == "beta" ? MelodyCounts : Array.Empty<string>()).Order(StringComparer.Ordinal), found);
     }
+
+    /// <summary>Beta's cards counting the melodies their owner holds (MelodyCmd.MelodyCount, v0.115.0: decision #759).</summary>
+    private static readonly string[] MelodyCounts =
+    {
+        "HarmonicShield.CalculatedBlockGains: OwnerMelodies × 1",
+        "MelodicShot.CalculatedHits: OwnerMelodies × 1",
+        "RhythmStrike.CalculatedHits: OwnerMelodies × 1",
+        "SteadyCadence.CalculatedCards: OwnerMelodies × 1",
+    };
 
     [Theory]
     [MemberData(nameof(Branches))]

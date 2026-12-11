@@ -800,15 +800,6 @@ internal static class Melodies
     public static bool First(SimState state, SimCardPlay play, SimCardTag tag) => play.Card.Is(tag) && SimEngine.TurnOf(state, play.Owner)[SimKeys.Plays(PlayStage.Started, tag)] == 1;
 
     public static bool AnyFirst(SimState state, SimCardPlay play) => Tags.Any(simCardTag => First(state, play, simCardTag));
-
-    /// <summary>Melodies finished this turn, with this play (AfterCardPlayed) and without it.</summary>
-    public static (int Before, int After) Finished(SimState state, SimCardPlay play)
-    {
-        var turn = SimEngine.TurnOf(state, play.Owner);
-        var after = Tags.Count(simCardTag => turn[SimKeys.Plays(PlayStage.Finished, simCardTag)] > 0);
-        var before = Tags.Count(simCardTag => turn[SimKeys.Plays(PlayStage.Finished, simCardTag)] - (play.Card.Is(simCardTag) ? 1 : 0) > 0);
-        return (before, after);
-    }
 }
 
 /// <summary>
@@ -961,23 +952,6 @@ public sealed class StoneCalendar : EndOfTurnRelic
 }
 
 // ---- own plain fields and data, copies, AfterApplied (round five, deleted 2026-11-24)
-
-/// <summary>
-/// ConductorsBaton.AfterCardPlayed: once a turn (RelicUse.UsedThisTurn), the play that completes Wah, Cho and Ki applies
-/// ConductorsBatonPower (1) to its owner.
-/// </summary>
-public sealed class ConductorsBaton : RelicProc
-{
-    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play)
-    {
-        if (!Mine(play, owner) || UsedThisTurn(state, owner)) return One(state);
-        var (before, after) = Melodies.Finished(state, play);
-        if (before >= 3 || after < 3) return One(state);
-        MarkUsedThisTurn(state, owner);
-        SimEngine.ApplyPower(state, owner, owner, PowerId.ConductorsBaton, amount: 1, debuff: false);
-        return Fire(state, owner);
-    }
-}
 
 /// <summary>
 /// TheBombPower.BeforeSideTurnEnd: ticks down (amount: turns left); on its last its Damage to every hittable enemy, then it goes.
@@ -1216,20 +1190,6 @@ public sealed class ConductorsBatonPower : SimModel
 {
     public override decimal ModifyDamageMultiplicative(SimState state, int owner, DamageCtx damage) =>
         damage.Target == owner && damage.Props.IsPoweredAttack() ? 0.75m : 1m;
-}
-
-/// <summary>LullabyPower.AfterCardPlayed: once a turn (Data 1: already), the play that completes Wah, Cho and Ki gains its amount of block.</summary>
-public sealed class LullabyPower : ProcModel
-{
-    public override TabKind? Tab => TabKind.Block;
-    public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play)
-    {
-        if (!Mine(play, owner) || UsedThisTurn(state, owner)) return One(state);
-        var (before, after) = Melodies.Finished(state, play);
-        if (before >= 3 || after < 3) return One(state);
-        MarkUsedThisTurn(state, owner);
-        return Block(state, owner, Amount(state, owner));
-    }
 }
 
 /// <summary>

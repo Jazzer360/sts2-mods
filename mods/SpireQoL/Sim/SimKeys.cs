@@ -171,8 +171,9 @@ public static class SimKeys
 
     /// <summary>
     /// What a play about to start is the first of this turn among its player's plays, from their turn counts before it (SimCardPlay.FirstThisTurn):
-    /// the first play at all (bit 0), the first of its type (bit 1 + its SimCardType), the first with each of its tags (bit 8 + its SimCardTag).
-    /// The game's log answers it by the play itself (MelodyCmd.IsFirstPlayThisTurn: the first such entry is this play), so a play started inside
+    /// the first play at all (bit 0), the first of its type (bit 1 + its SimCardType), the first with each of its tags (bit 8 + its SimCardTag), and
+    /// each melody it gains (FirstOfMelody, decision #759). The game's log answers it by the play itself (MelodyCmd.IsFirstPlayOfMelody, and
+    /// IsFirstPlayThisTurn until v0.115.0: the first such entry is this play), so a play started inside
     /// this one (Lost Lute's auto-play in its AfterCardPlayed) doesn't change it, as a count after it would.
     /// </summary>
     public static int FirstThisTurn(NamedCounts turnBefore, SimCard card)
@@ -180,9 +181,52 @@ public static class SimKeys
         var bits = turnBefore[Plays(PlayStage.Started)] == 0 ? 1 : 0;
         if (card.Type != SimCardType.None && turnBefore[Plays(PlayStage.Started, card.Type)] == 0) bits |= FirstOfType(card.Type);
         foreach (var tag in card.Tags)
+        {
             if (turnBefore[Plays(PlayStage.Started, tag)] == 0) bits |= FirstWithTag(tag);
+            if (IsMelody(tag) && !HoldsMelody(turnBefore, tag)) bits |= FirstOfMelody(tag);
+        }
         return bits;
     }
+
+    /// <summary>
+    /// The bit of FirstThisTurn for a play that gains its player a melody (MelodyCmd.IsFirstPlayOfMelody, v0.115.0: a play with the tag and no play of
+    /// theirs with it since their last Lose All Melodies this turn, decision #759).
+    /// </summary>
+    public static int FirstOfMelody(SimCardTag tag) => 1 << (17 + (int)tag);
+
+    /// <summary>The melody tags (MelodyCmd.IsMelodyTag: Wah, Cho, Ki).</summary>
+    public static bool IsMelody(SimCardTag tag) => tag is SimCardTag.Wah or SimCardTag.Cho or SimCardTag.Ki;
+
+    /// <summary>
+    /// A player's plays started this turn with a melody's tag as they last lost all their melodies (their turn count of those plays then), in their turn
+    /// counts: the melody is held while more have started since (decision #759).
+    /// </summary>
+    public static string MelodyLostAt(SimCardTag tag) => MelodyLostAtKeys[(int)tag];
+
+    private static readonly string[] MelodyLostAtKeys = Enum.GetValues<SimCardTag>().Select(tag => "melody:lost-at:" + tag).ToArray();
+
+    /// <summary>
+    /// The player holds the melody (MelodyCmd.HasMelody, v0.115.0: a play of theirs with its tag started this turn since they last lost all their melodies).
+    /// </summary>
+    public static bool HoldsMelody(NamedCounts turn, SimCardTag tag) => turn[Plays(PlayStage.Started, tag)] > turn[MelodyLostAt(tag)];
+
+    /// <summary>The melodies the player holds (MelodyCmd.MelodyCount: Wah, Cho and Ki, each once).</summary>
+    public static int MelodyCount(NamedCounts turn) =>
+        (HoldsMelody(turn, SimCardTag.Wah) ? 1 : 0) + (HoldsMelody(turn, SimCardTag.Cho) ? 1 : 0) + (HoldsMelody(turn, SimCardTag.Ki) ? 1 : 0);
+
+    /// <summary>
+    /// A player's turn counts once they lose all their melodies (MelodyCmd.LoseAll: Steady Cadence's, a MelodiesLostEntry in the fight's log): each
+    /// melody's plays so far set as where it was lost.
+    /// </summary>
+    public static NamedCounts LoseMelodies(NamedCounts turn)
+    {
+        foreach (var tag in Melodies)
+            turn = turn.Add(MelodyLostAt(tag), delta: turn[Plays(PlayStage.Started, tag)] - turn[MelodyLostAt(tag)]);
+        return turn;
+    }
+
+    /// <summary>The melody tags, in the game's order.</summary>
+    public static readonly IReadOnlyList<SimCardTag> Melodies = new[] { SimCardTag.Wah, SimCardTag.Cho, SimCardTag.Ki };
 
     /// <summary>The bit of FirstThisTurn for the first play of a type.</summary>
     public static int FirstOfType(SimCardType type) => 1 << (1 + (int)type);

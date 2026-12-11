@@ -122,8 +122,8 @@ public sealed record LoggedAmount(HistoryQuery Query, decimal Per, int AtStart)
     public bool Any { get; init; }
 
     /// <summary>
-    /// The multiplier's other questions, each added to <see cref="Query"/>'s (decision #671: MelodyCmd.MelodiesThisTurn, whether a Wah, a Cho and a Ki
-    /// card were played this turn, one each); null: Query's alone. <see cref="AtStart"/> is then their sum on the board.
+    /// The multiplier's other questions, each added to <see cref="Query"/>'s (decision #671: v0.114.0's MelodyCmd.MelodiesThisTurn, whether a Wah, a
+    /// Cho and a Ki card were played this turn, one each); null: Query's alone. <see cref="AtStart"/> is then their sum on the board.
     /// </summary>
     public IReadOnlyList<LoggedTerm>? Also { get; init; }
 
@@ -804,6 +804,12 @@ public sealed record ProcurePotionAction() : SimAction;
 /// the board): Hook.AfterGoldGained (Dragon Fruit's max HP). The gold itself isn't followed: nothing in a fight reads it.
 /// </summary>
 public sealed record GainGoldAction() : SimAction;
+
+/// <summary>
+/// MelodyCmd.LoseAll of the play's owner (v0.115.0: Steady Cadence's, decision #759): a reset in the fight's log, so every melody they held is lost and the
+/// next Wah, Cho or Ki play gains it again (SimKeys.LoseMelodies). No hook is told.
+/// </summary>
+public sealed record LoseMelodiesAction() : SimAction;
 
 /// <summary>A player's pile a card's auto-play takes the cards it plays from (CardCmd.AutoPlay of cards there).</summary>
 public enum SimPile { Hand, Draw, Discard, Exhaust }

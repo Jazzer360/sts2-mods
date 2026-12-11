@@ -10,6 +10,8 @@ namespace SpireQoL.Sim.Tests;
 /// (CardTabs: every tab's key, crossing, number, chance and aim marker, in order, and what the play check holds the play to), with each player's
 /// energy at the end of the play. Recorded with the hand-written model (Cases/kill-reward-tab-parity.txt, SPIREQOL_RECORD_KILL_REWARD_TABS=path
 /// writes it): read from its code, it shows the same tabs, but where its code places them otherwise (ReviewedTabs: each a fix, with the game's line).
+/// Re-recorded at v0.115.0, where Compost went from an enemy's death to every death not held back (its own side's too): every line that changed is
+/// one with Compost.
 /// </summary>
 public class KillRewardTabParityTests
 {

@@ -372,47 +372,59 @@ public class ProcModelTests
         Assert.Equal(97, after.Enemy(id: 0)!.Hp);
     }
 
-    [Fact]
-    public void LullabyAndConductorsBatonFireOnTheThirdMelody()
+    /// <summary>A turn whose plays so far started (and finished) one card with each of <paramref name="tags"/>.</summary>
+    private static NamedCounts Played(NamedCounts turn, params SimCardTag[] tags)
     {
-        // v0.114.0: MelodyCmd.PlayedThisTurn counts the turn's plays started (History.CardPlaysStarted), the card being played among them.
-        var card = Card("KiStep", SimCardType.Skill, SimCardTag.Ki);
-        var state = Power(State(), PowerId.Lullaby, amount: 5);
-        Relic(state, RelicId.ConductorsBaton, data: 0);
-        state.You.Turn = state.You.Turn.Add(SimKeys.Plays(PlayStage.Started, SimCardTag.Wah), delta: 1).Add(SimKeys.Plays(PlayStage.Started, SimCardTag.Cho), delta: 1);
-        var after = One(state, Events(card, plays: 1));
-        Assert.Equal(5, after.You.Block);
-        Assert.True(after.Fired.Has("ConductorsBaton"));
-        // Already complete: Lullaby's own ProccdThisTurn is set (by the play that completed them, or its AfterApplied), as the adapter reads it.
-        state.You.Turn = state.You.Turn.Add(SimKeys.Plays(PlayStage.Started, SimCardTag.Ki), delta: 1);
-        SimEngine.SetField(state, Who.You, key: "LullabyPower.ProccdThisTurn", value: 1);
-        Assert.Equal(0, One(state, Events(card, plays: 1)).You.Block);
+        foreach (var tag in tags)
+            turn = SimKeys.CountPlay(SimKeys.CountPlay(turn, PlayStage.Started, SimCardType.Skill, new[] { tag }), PlayStage.Finished, SimCardType.Skill, new[] { tag });
+        return turn;
+    }
+
+    [Fact]
+    public void AMelodyLostIsGainedAgainByTheNextPlay()
+    {
+        // v0.115.0 (decision #759): a melody is held from a play started with its tag until Lose All Melodies (MelodyCmd.Walk: a reset clears what's
+        // held), and MelodyCmd.IsFirstPlayOfMelody asks whether the play gains one it didn't hold. Song Path (4) on a Cho: nothing while a Cho played
+        // earlier this turn is held; its block once the melodies were lost since.
+        var cho = Card("ChoStep", SimCardType.Skill, SimCardTag.Cho);
+        var state = Power(State(), PowerId.SongPath, amount: 4);
+        state.You.Turn = Played(state.You.Turn, SimCardTag.Cho);
+        Assert.Equal(0, One(state, Events(cho, plays: 1)).You.Block);
+        state.You.Turn = SimKeys.LoseMelodies(state.You.Turn);
+        Assert.False(SimKeys.HoldsMelody(state.You.Turn, SimCardTag.Cho));
+        var after = One(state, Events(cho, plays: 1));
+        Assert.Equal(4, after.You.Block);
+        Assert.True(SimKeys.HoldsMelody(after.You.Turn, SimCardTag.Cho));
+        Assert.Equal(1, SimKeys.MelodyCount(after.You.Turn));
+    }
+
+    [Fact]
+    public void LoseAllMelodiesInAPlayResetsWhatYouHold()
+    {
+        // MelodyCmd.LoseAll(base.Owner) (Steady Cadence's last step: LoseMelodiesAction): the melodies held before it, the play's own included, are lost;
+        // a Wah played after it in the turn gains its melody again (Violent Chord's damage).
+        var state = Power(State(), PowerId.ViolentChord, amount: 3);
+        state.You.Turn = Played(state.You.Turn, SimCardTag.Wah, SimCardTag.Ki);
+        Assert.Equal(2, SimKeys.MelodyCount(state.You.Turn));
+        var cadence = Card("SteadyCadence", SimCardType.Skill);
+        var after = One(state, Events(cadence, plays: 1, new LoseMelodiesAction()));
+        Assert.Equal(0, SimKeys.MelodyCount(after.You.Turn));
+        var wah = Card("WahSlap", SimCardType.Attack, SimCardTag.Wah);
+        Assert.Equal(97, One(after, Play(wah, target: 0, plays: 1, Attack(baseDamage: 0))).Enemy(id: 0)!.Hp);
+        Assert.Equal(100, One(state, Play(wah, target: 0, plays: 1, Attack(baseDamage: 0))).Enemy(id: 0)!.Hp);
     }
 
     [Fact]
     public void ConductorsBatonPowerCutsTheEnemyTurnsAttacks()
     {
-        // ConductorsBaton.AfterCardPlayed applies ConductorsBatonPower (1); its ModifyDamageMultiplicative is 0.75 on powered
-        // attacks on its owner until the owner's next turn: Aeonglass' 22 becomes 16, 18 × 2 becomes 13 × 2.
-        var card = Card("KiStep", SimCardType.Skill, SimCardTag.Ki);
-        var state = State();
-        Relic(state, RelicId.ConductorsBaton, data: 0);
-        state.Enemies[0].Intent = new List<IntentHit> { new(Base: 22m) };
-        state.You.Turn = state.You.Turn.Add(SimKeys.Plays(PlayStage.Started, SimCardTag.Wah), delta: 1).Add(SimKeys.Plays(PlayStage.Started, SimCardTag.Cho), delta: 1);
-        var outcome = SimEngine.Run(state, Events(card, plays: 1));
-        Assert.Equal(16, outcome.TakenMax);
-        Assert.True(One(state, Events(card, plays: 1)).You.Powers.Has(PowerId.ConductorsBaton));
-        state.Enemies[0].Intent = new List<IntentHit> { new(Base: 18m), new(Base: 18m) };
-        Assert.Equal(26, SimEngine.Run(state, Events(card, plays: 1)).TakenMax);
-
-        // Already on you (applied by an earlier play): read as a power, it cuts the intent the same way.
+        // ConductorsBatonPower.ModifyDamageMultiplicative is 0.75 on powered attacks on its owner until the owner's next turn: Aeonglass' 22 becomes 16,
+        // 18 × 2 becomes 13 × 2. (Conductor's Baton, which applies it, isn't read on v0.115.0: docs/TRACKER.md.)
         var on = State();
         on.You.Powers = on.You.Powers.With(PowerId.ConductorsBaton, amount: 1);
         on.Enemies[0].Intent = new List<IntentHit> { new(Base: 22m) };
         Assert.Equal(16, SimEngine.Run(on, Events(Card("Defend", SimCardType.Skill), plays: 1)).TakenMax);
-        // Not yet three melodies: no power, the full intent.
-        state.You.Turn = NamedCounts.Empty.Add(SimKeys.Plays(PlayStage.Started, SimCardTag.Wah), delta: 1);
-        Assert.Equal(36, SimEngine.Run(state, Events(card, plays: 1)).TakenMax);
+        on.Enemies[0].Intent = new List<IntentHit> { new(Base: 18m), new(Base: 18m) };
+        Assert.Equal(26, SimEngine.Run(on, Events(Card("Defend", SimCardType.Skill), plays: 1)).TakenMax);
     }
 
     [Fact]
@@ -429,12 +441,12 @@ public class ProcModelTests
         state.You.Arrows = 0;
         Assert.Equal(95, One(state, shot).Enemy(id: 0)!.Hp);
 
-        // Recall pulls both arrows out: Yah once a turn, Twine per arrow; the arrows come back.
+        // Recall pulls both arrows out: Yah and Twine per arrow (Yah once a turn until v0.115.0); the arrows come back.
         var branch = Power(State(), PowerId.Yah, amount: 1);
         Relic(branch, RelicId.Twine, vars: ("Block", 2));
         ScriptBuilder.Impale(branch, enemyId: 0, applier: Who.You, arrows: 2, hitCounter: 3);
         var recalled = One(branch, Play(Card("Recall", SimCardType.Skill), target: 0, plays: 1, new DislodgeAllAction()));
-        Assert.Equal(1, recalled.Fired["YahPower"]);
+        Assert.Equal(2, recalled.Fired["YahPower"]);
         Assert.Equal(4, recalled.You.Block);
         Assert.Equal(2, recalled.You.Arrows);
         Assert.False(SimEngine.IsImpaled(recalled, enemy: 0));

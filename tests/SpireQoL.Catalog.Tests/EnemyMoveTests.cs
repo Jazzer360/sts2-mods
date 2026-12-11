@@ -108,7 +108,7 @@ public class EnemyMoveTests
         var fight = new GameFight();
         var fabricator = Enemy<Fabricator>(fight, "FABRICATE_MOVE");
         var state = Read(fight, out var ids);
-        var picks = state.Enemy(ids[fabricator])!.Move!.OfType<MovePickSpawnAction>().ToList();
+        var picks = state.Enemy(ids[fabricator])!.Move!.Select(action => action is WhenAction { Then: [var guarded] } ? guarded : action).OfType<MovePickSpawnAction>().ToList();
         Assert.Equal(new[] { "Guardbot,Noisebot", "Stabbot,Zapbot" }, picks.Select(pick => string.Join(",", pick.Options.Select(option => option.Monster).Order(StringComparer.Ordinal))));
         Assert.All(picks, pick => Assert.Equal(("_lastSpawned", 1), (pick.Field, pick.AfterJoin[PowerId.Minion])));
         var branches = SimEngine.Run(state).Branches;

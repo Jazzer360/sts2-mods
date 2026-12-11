@@ -40,6 +40,15 @@ public class ReadModelParityTests
     };
 
     /// <summary>
+    /// Classes whose tab the game's code changed since their hand-written model was frozen: the read model's tab, its own log's kind, where the
+    /// hand-written one was judged on the turn's outcome (its other differences reviewed hook by hook, in Reviewed); what they do is compared as before.
+    /// </summary>
+    private static readonly Dictionary<string, TabKind> ChangedByTheGame = new(StringComparer.Ordinal)
+    {
+        ["CompostPower"] = TabKind.Energy, // v0.115.0: its energy on every death, not a kill reward (Reviewed: CompostPower.AfterDeath)
+    };
+
+    /// <summary>
     /// Classes given a settings row since their conversion whose tab is the read model's own log (its commands' kind): new where the hand-written model
     /// had none (IterationTabTests holds it to its code); what they do is compared as before.
     /// </summary>
@@ -127,7 +136,6 @@ public class ReadModelParityTests
         ["BurstPower.AfterSideTurnEnd"] = "PowerCmd.Remove(this) when its owner takes part: it goes as your turn ends. No card of yours plays after it (the auto-plays come before): no prediction changes",
         ["DuplicationPower.AfterSideTurnEnd"] = "PowerCmd.Remove(this) when its owner takes part: as Burst's",
         ["OneTwoPunchPower.AfterSideTurnEnd"] = "PowerCmd.Remove(this) when its owner takes part: as Burst's",
-        ["KiVersePower.AfterSideTurnEnd"] = "PowerCmd.Remove(this) when its owner takes part: as Burst's",
         ["CorrosiveWavePower.AfterSideTurnEnd"] = "PowerCmd.Remove(this) when its owner takes part: it goes as your turn ends. You draw nothing after it this turn: no prediction changes",
         ["SleightOfFleshPower.AfterPowerApplied"] = "!(power is ITemporaryPower): a temporary power landing (Dark Shackles) doesn't set it off, the Strength its BeforeApplied applies does. The simulator lands a temporary Strength power as that Strength (SimAdapter.PowersFrom), which both count: no prediction changes",
         ["ShroudPower.AfterPowerApplied"] = "applier == base.Owner && power is DoomPower, with no test of the target: Doom you put on a player sets it off too (the hand-written model wanted an enemy). Nothing of yours puts Doom on a player today",
@@ -177,7 +185,9 @@ public class ReadModelParityTests
         ["ShadowmeldPower.AfterSideTurnEnd"] = "participants.Contains(base.Owner): PowerCmd.Remove(this), it goes as its owner's side's turn ends, where the hand-written model kept it. The block gained as your turn ends (BeforeSideTurnEnd's Plating, Orichalcum) comes before it and is still multiplied; a block its owner gains in the enemies' turn after it is no longer (a fix, as its code has it); no simulated card plays after it, and its tabs and every creature's HP are as recorded (ShadowmeldTabParityTests)",
         ["InsatiableDominionPower.AfterApplied"] = "RefreshDamage(): base.DynamicVars.Damage.BaseValue = DisplayAmount, 2 + (base.Owner.Player?.PlayerCombatState?.TurnNumber).GetValueOrDefault(): a new Insatiable Dominion sets its Damage from the turn number as it lands (2 on the board's turn 0), where the hand-written model dealt the value the adapter read. Only Insatiable Dominion (the Dread dominion) applies it, as a fight's room is entered, before any simulation: no prediction changes; its tabs and every creature's HP are as recorded (InsatiableDominionTabParityTests)",
         ["MagicBombPower.AfterDeath"] = "!wasRemovalPrevented && creature == base.Applier: PowerCmd.Remove(this), it goes as its applier dies, where the hand-written model kept it and dealt nothing as the turn ended with its applier dead (its AfterSideTurnEnd waits on `base.Applier != null && !base.Applier.IsDead`, as the read model's does). Nothing is dealt either way (the scenario's turn end shows it; MagicBombTabParityTests holds every player's HP as recorded): no prediction changes",
-        ["CompostPower.AfterDeath"] = "target.Side != base.Owner.Side: Flash(), then PlayerCmd.GainEnergy(base.Amount, item.Player) for each living player on its owner's side (queued until the hit is over, as the hand-written model did): the same energy for the same players; the read model logs a firing for each player's energy (its acting steps), where the hand-written model logged one with the energy's amount. Its tab is judged on the outcome (a kill in every branch), not on the log, and is as recorded (KillRewardTabParityTests): what's shown doesn't change",
+        ["CompostPower.AfterDeath"] = "v0.115.0: if (wasRemovalPrevented) return; Flash(), then PlayerCmd.GainEnergy(base.Amount, item.Player) for each living player on its owner's side, on every death (its own side's too), where the hand-written model, frozen at v0.114.0, gave it only on an enemy's death: the read model is the new code, its tab the energy its code logs (ChangedByTheGame; KillRewardTabParityTests re-recorded)",
+        ["TaintedPower.BeforeSideTurnStart"] = "v0.115.0 moved its removal from the enemies' turn end (AfterSideTurnEnd) to its owner's next turn start (participants.Contains(base.Owner): PowerCmd.Remove(this)): the read model is the new code, the hand-written one removed it a side's turn earlier",
+        ["YahPower.AfterCardEvent"] = "v0.115.0 dropped its once a turn (Data.triggeredThisTurn): every arrow of its owner's knocked loose gives its energy, where the hand-written model gave it once a turn (ArrowTabParityTests re-recorded)",
         ["InfestedPower.ShouldStopCombatFromEnding"] = "return true: the fight goes on while its owner's death brings its Wrigglers in, where the hand-written model answered nothing. The engine asks it where the fight may end (SimEngine.FightEnding: an enemy's move stops once no primary enemy is alive and no listener holds the end back), of an enemy that died during its own move too: a fix (decision #276)",
         ["StockPower.ShouldStopCombatFromEnding"] = "return true, as Infested's: your Thorns killing the last Axebot during its attack leaves the rest of its move going on (its Weak and Frail land), as the next Axebot comes in (a fix, decision #276)",
         ["SteamEruptionPower.ShouldStopCombatFromEnding"] = "return true, as Infested's",
@@ -332,17 +342,17 @@ public class ReadModelParityTests
         var read = Assert.IsType<ReadModel>(SimModels.Get(name));
         var judgedOnTheOutcome = JudgedOnTheTurnsOutcome.ContainsKey(name);
         if (RemovedTabs.ContainsKey(name) || judgedOnTheOutcome) Assert.Null(read.Tab);
-        else if (NewLogTabs.TryGetValue(name, out var newTab)) Assert.Equal(newTab, read.Tab);
+        else if (NewLogTabs.TryGetValue(name, out var newTab) || ChangedByTheGame.TryGetValue(name, out newTab)) Assert.Equal(newTab, read.Tab);
         // A row that shows its tab with no amount (TabShows.Unnumbered, decision #573: Unceasing Top's draw) shows a trigger's tab, as the hand-written model had.
         else if ((TabRowsFile.ShowsOf(name) & TabShows.Unnumbered) != TabShows.None && read.Tab is { } counted && counted != TabKind.Trigger) Assert.Equal(hand.Tab, TabKind.Trigger);
         else Assert.Equal(hand.Tab, read.Tab);
         Assert.Equal(hand.Instanced, read.Instanced);
         if (judgedOnTheOutcome) Assert.True(read.JudgedOnOutcome && read.PaysWhereItsDecided, $"{name}: not judged on the turn's outcome");
-        else if (!NewTabs.ContainsKey(name)) Assert.Equal(hand.JudgedOnOutcome, read.JudgedOnOutcome);
+        else if (!NewTabs.ContainsKey(name) && !ChangedByTheGame.ContainsKey(name)) Assert.Equal(hand.JudgedOnOutcome, read.JudgedOnOutcome);
         // A tab judged on the outcome: the same rule for each owner (none, or a warning or a bonus, set off by the play or later).
         foreach (var owner in OwnersOf(read))
         {
-            if (judgedOnTheOutcome) break;
+            if (judgedOnTheOutcome || ChangedByTheGame.ContainsKey(name)) break;
             // Crossed for each owner as the hand-written model was (a read model's crossing is by whose side it helps: decision #198).
             if (!ReviewedCrossing.ContainsKey(name))
                 Assert.True(hand.HarmfulFor(owner) == read.HarmfulFor(owner), $"{name}: crossed {read.HarmfulFor(owner)} for owner {owner}, the hand-written model {hand.HarmfulFor(owner)}");

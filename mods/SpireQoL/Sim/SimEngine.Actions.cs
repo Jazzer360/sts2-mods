@@ -1502,12 +1502,24 @@ public static partial class SimEngine
 
     private const string UnreadHandPick = "you choose which card of your hand goes on top of your draw pile, and the simulation follows each of them";
 
+    /// <summary>
+    /// The play's owner loses every melody they hold (MelodyCmd.LoseAll, v0.115.0: Steady Cadence's, decision #759): where each melody's plays stand now is
+    /// where it was lost, in their turn counts (SimKeys.LoseMelodies).
+    /// </summary>
+    private static void LoseMelodies(SimState state)
+    {
+        var owner = state.CurrentPlay?.Owner ?? Who.You;
+        if (state.Player(owner) == null) return;
+        var player = state.MutablePlayer(owner);
+        player.Turn = SimKeys.LoseMelodies(player.Turn);
+    }
+
     /// <summary>The play's turn counters on its owner (SimPlayer.Turn): all, by type, by tag.</summary>
     private static void Count(SimState state, SimCardPlay play, PlayStage stage)
     {
         if (state.Player(play.Owner) == null) return;
         var player = state.MutablePlayer(play.Owner);
-        // What it's the first of this turn, as it starts (the game's log knows the play itself: MelodyCmd.IsFirstPlayThisTurn).
+        // What it's the first of this turn, and the melodies it gains, as it starts (the game's log knows the play itself: MelodyCmd.IsFirstPlayOfMelody).
         if (stage == PlayStage.Started && ReferenceEquals(state.CurrentPlay, play)) state.CurrentPlay = play with { FirstThisTurn = SimKeys.FirstThisTurn(player.Turn, play.Card) };
         player.Turn = SimKeys.CountPlay(player.Turn, stage, play.Card.Type, play.Card.Tags);
         if (state.History.Count > 0) RecordPlay(state, play, stage);

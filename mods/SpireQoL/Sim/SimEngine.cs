@@ -1195,8 +1195,8 @@ public static partial class SimEngine
     /// <summary>
     /// Damage to an enemy (CreatureCmd.Damage, its hooks in SimPipelines), in the game's order: the damage caps (Hard to Kill,
     /// Intangible: the damage math applies them, amounts given as final numbers get them here, the cap flashing when it changes
-    /// one), what the hit does worked out (its block's share, the HP-loss pipeline: Hardened Shell, Slippery, The Boot...), BeforeDamageReceived
-    /// (Thorns hits the dealer back; v0.114.0 tells it once the results are worked out, as CreatureCmd.GetDamageResults does), the results applied: its
+    /// one), BeforeDamageReceived (Thorns hits the dealer back), what the hit does worked out on what that left (its block's share, the HP-loss
+    /// pipeline: Hardened Shell, Slippery, The Boot...; v0.115.0 works it out again after the hook: CreatureCmd.GetDamageResults), the results applied: its
     /// block, its HP, AfterBlockBroken when its block broke (Burrowed, Hand Drill), then AfterDamageGiven and AfterDamageReceived
     /// (Envenom, Mighty Wings, Asleep, Slumber, Plow, Shriek, Flutter, The Gambit...), even when its block took it all. Returns the HP
     /// it lost (overkill included).
@@ -1229,27 +1229,18 @@ public static partial class SimEngine
         {
             amount = (int)cap;
             capper!.Value.Model.AfterModifyingDamageAmount(state, capper.Value.Owner, card);
-            enemy = state.Enemy(id)!;
         }
-        // What the hit does, worked out first (beta, v0.114.0: CreatureCmd.GetDamageResults, a dry run): its block's share and the HP the pipeline
-        // leaves; then Hook.BeforeDamageReceived (Thorns hits the dealer back), then the results applied as worked out (ApplyDamageResults). Main
-        // (MainRule.ReceivedBeforeTheResults): BeforeDamageReceived first, then the same worked out on what it left.
-        var receivedFirst = ReceivedFirst(state);
-        if (receivedFirst)
-        {
-            foreach (var (simModel, o) in listeners) simModel.BeforeDamageReceived(state, o, ctx, amount);
-            enemy = state.Enemy(id)!;
-            if (!enemy.Alive) return 0;
-        }
+        // Hook.BeforeDamageReceived first (Thorns hits the dealer back), then what the hit does worked out on what it left: its block's share and the
+        // HP the pipeline leaves. Beta (v0.115.0) works the results out again after the hook (CreatureCmd.GetDamageResults, a dry run: the one before
+        // it only picks the hit's effects) and applies them, the HP-loss changes told as they're applied (ApplyDamageResults); main works them out as
+        // it applies them, each HP-loss change told as it's made (MainRule.HpLossToldAsMade).
+        foreach (var (simModel, o) in listeners) simModel.BeforeDamageReceived(state, o, ctx, amount);
+        enemy = state.Enemy(id)!;
+        if (!enemy.Alive) return 0;
         var hadBlock = enemy.Block > 0;
         var absorbed = props.Has(SimProps.Unblockable) ? 0 : Math.Min(enemy.Block, amount);
         var notes = default(HpLossNotes);
         var toHp = amount - absorbed > 0 ? Math.Max(0, (int)HpLossFor(state, ctx, amount - absorbed, out notes)) : 0;
-        if (!receivedFirst)
-        {
-            foreach (var (simModel, o) in listeners) simModel.BeforeDamageReceived(state, o, ctx, amount);
-            if (!state.Enemy(id)!.Alive) return 0;
-        }
         enemy = state.MutableEnemy(id)!;
         enemy.Block -= Math.Min(enemy.Block, absorbed);
         var blockBroken = hadBlock && absorbed > 0 && enemy.Block == 0;
@@ -1358,14 +1349,14 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// The models whose HP-loss terms changed a damage's (whole-number) amount, to be told as its results are applied (CreatureCmd.ApplyDamageResults,
-    /// v0.114.0: after Hook.BeforeDamageReceived): BeforeOsty's (Hook.AfterModifyingHpLostBeforeOsty: Hardened Shell) and AfterOsty's
+    /// The models whose HP-loss terms changed a damage's (whole-number) amount, to be told as its results are applied (beta's CreatureCmd.ApplyDamageResults,
+    /// after Hook.BeforeDamageReceived and the results worked out again: v0.115.0): BeforeOsty's (Hook.AfterModifyingHpLostBeforeOsty: Hardened Shell) and AfterOsty's
     /// (AfterModifyingHpLostAfterOsty: most flash, Buffer loses a stack). Null: none.
     /// </summary>
     internal readonly record struct HpLossNotes(List<(SimModel Model, int Owner)>? BeforeOsty, List<(SimModel Model, int Owner)>? AfterOsty);
 
     /// <summary>
-    /// Hook.ModifyHpLost* as main's CreatureCmd.Damage runs it (MainRule.ReceivedBeforeTheResults), each change told as it's made: every listener's
+    /// Hook.ModifyHpLost* as main's CreatureCmd.Damage runs it (MainRule.HpLossToldAsMade), each change told as it's made: every listener's
     /// BeforeOsty then BeforeOstyLate term, the models that changed it there told (AfterModifyingHpLostBeforeOsty: Hardened Shell), then every AfterOsty
     /// and AfterOstyLate term and theirs (AfterModifyingHpLostAfterOsty: most flash, Buffer loses a stack).
     /// </summary>
@@ -1415,8 +1406,8 @@ public static partial class SimEngine
         return amount;
     }
 
-    /// <summary>Main's CreatureCmd.Damage tells BeforeDamageReceived and each HP-loss change before working out the results (MainRule.ReceivedBeforeTheResults).</summary>
-    private static bool ReceivedFirst(SimState state) => (state.MainRules & MainRule.ReceivedBeforeTheResults) != 0;
+    /// <summary>Main's CreatureCmd.Damage tells each HP-loss change as it's made, working the results out as it applies them (MainRule.HpLossToldAsMade).</summary>
+    private static bool ToldAsMade(SimState state) => (state.MainRules & MainRule.HpLossToldAsMade) != 0;
 
     /// <summary>
     /// The HP a damage past block comes to as the running game's CreatureCmd.Damage works it out: beta's dry run, its changes in <paramref name="notes"/>
@@ -1425,7 +1416,19 @@ public static partial class SimEngine
     internal static decimal HpLossFor(SimState state, DamageCtx ctx, decimal amount, out HpLossNotes notes)
     {
         notes = default;
-        return ReceivedFirst(state) ? HpLossPipeline(state, ctx, amount) : HpLossAmount(state, ctx, amount, out notes);
+        return ToldAsMade(state) ? HpLossPipeline(state, ctx, amount) : HpLossAmount(state, ctx, amount, out notes);
+    }
+
+    /// <summary>
+    /// The HP a previewed damage would take (CreatureCmd.GetDamageResultsPreview, v0.115.0: PoisonPower's preview of a tick at DamagePreviewTiming.Poison,
+    /// decision #761): its amount past the creature's block (none for an Unblockable one) through the HP-loss pipeline, nothing told; its results' TotalDamage
+    /// and OverkillDamage summed are that whole amount. A redirect (Wuppy, Osty) takes only powered hits, so none takes a poison tick.
+    /// </summary>
+    internal static decimal PreviewedHpLoss(SimState state, decimal amount, DamageCtx damage)
+    {
+        var block = damage.Props.Has(SimProps.Unblockable) ? 0 : state.Enemy(damage.Target)?.Block ?? state.Player(damage.Target)?.Block ?? 0;
+        var past = Math.Max(0m, amount - block);
+        return past <= 0 ? Math.Min(amount, block) : Math.Min(amount, block) + Math.Max(0, (int)HpLossAmount(state, damage, past, out _));
     }
 
     /// <summary>The models that changed a damage's HP loss told, as its results are applied (Hook.AfterModifyingHpLostBeforeOsty, then AfterOsty).</summary>
@@ -1600,7 +1603,7 @@ public static partial class SimEngine
         static (model, owner, state, gain) => model.AfterBlockGained(state, owner, gain.Gainer, gain.Amount, gain.Card);
 
     /// <summary>
-    /// What a damage past a player's block does to their HP and their Osty's, as CreatureCmd.GetDamageResults works it out (decompile v0.114.0; main's
+    /// What a damage past a player's block does to their HP and their Osty's, as CreatureCmd.GetDamageResults works it out (decompile v0.115.0; main's
     /// CreatureCmd.Damage the same, each phase told as it's made): Hook.ModifyHpLost's BeforeOsty phase on the player; then, for a powered attack while
     /// their Osty lives with Die For You (Hook.ModifyUnblockedDamageTarget: DieForYouPower), the AfterOsty phase with Osty as the target and his HP
     /// taking it (Creature.LoseHpInternal), what he can't take (his overkill) through the AfterOsty phase again on the player; otherwise the AfterOsty
@@ -1694,8 +1697,8 @@ public static partial class SimEngine
 
     /// <summary>
     /// CreatureCmd.Damage landing on a player once its amount is worked out, for every damage to a player (decision #219), in the game's order:
-    /// what it does worked out first (v0.114.0: CreatureCmd.GetDamageResults), then Hook.BeforeDamageReceived (Thorns hits the dealer back, read from its
-    /// code; the damage still lands as worked out), then the results applied: the creature Hook.ModifyPreBlockDamageTarget names first (Wuppy's
+    /// Hook.BeforeDamageReceived first (Thorns hits the dealer back, read from its code; the damage still lands), then what it does worked out on what
+    /// that left (v0.115.0: CreatureCmd.GetDamageResults again after the hook), then the results applied: the creature Hook.ModifyPreBlockDamageTarget names first (Wuppy's
     /// Loyalty, read from its code: a powered attack while Wuppy lives; only what it doesn't take goes on), their block unless it's Unblockable
     /// (Creature.DamageBlockInternal), the one Hook.ModifyUnblockedDamageTarget names for what got past it (Die For You's Osty, read from its code), the
     /// HP-loss pipeline, their HP, then the hit's reactions (Flame Barrier and Reflect hit back, read from their code). The same for every player
@@ -1712,11 +1715,16 @@ public static partial class SimEngine
         var listeners = Listeners(state);
         var yours = player == Who.You;
         var unblockable = props.Has(SimProps.Unblockable);
-        // What the hit does, worked out first (beta, v0.114.0: CreatureCmd.GetDamageResults, a dry run): Wuppy's share, the block's, Osty's, the HP
-        // the pipeline leaves; then Hook.BeforeDamageReceived (Thorns hits the dealer back), then the results applied as worked out
-        // (ApplyDamageResults). Main (MainRule.ReceivedBeforeTheResults): BeforeDamageReceived first, then the same worked out on what it left.
-        var receivedFirst = ReceivedFirst(state);
-        if (receivedFirst) TellReceived(state, listeners, player, amount, props, dealer, card);
+        // Hook.BeforeDamageReceived first (Thorns hits the dealer back), then what the hit does worked out on what it left: Wuppy's share, the block's,
+        // Osty's, the HP the pipeline leaves. Beta (v0.115.0) works the results out again after the hook (CreatureCmd.GetDamageResults, a dry run: the one
+        // before it only picks the hit's effects) and applies them (ApplyDamageResults), the HP-loss changes told then; main tells each as it's made
+        // (MainRule.HpLossToldAsMade). The listeners asked again once the hook ran (Thorns hitting back may have killed); with none, nothing ran.
+        var toldAsMade = ToldAsMade(state);
+        if (listeners.Count > 0)
+        {
+            TellReceived(state, listeners, player, amount, props, dealer, card);
+            listeners = Listeners(state);
+        }
         var before = state.Player(player)!;
         var blockBefore = before.Block;
         // Hook.ModifyPreBlockDamageTarget: a creature that takes the damage whole before the player's block (Wuppy's Loyalty, read from its code), its
@@ -1737,11 +1745,9 @@ public static partial class SimEngine
         // Hook.ModifyUnblockedDamageTarget: who takes what got past the block (Die For You's Osty, read from its code).
         var receiver = RedirectTarget(state, listeners, preBlock: false, player, through, props, dealer, card);
         var redirect = receiver != player;
-        // The listeners asked as it started, unless main's BeforeDamageReceived came first (Thorns hitting back may have killed): working out what
-        // it does changes no set they're built from (decision #502: a check of the listener cache fewer on every hit on a player).
-        var hpLoss = HpLossOnPlayer(state, receivedFirst ? Listeners(state) : listeners, player, through, redirect, redirect ? PetHp(state, receiver) : 0, dealer, props, card, tellNow: receivedFirst);
+        // Working out what it does changes no set the listeners are built from (decision #502: a check of the listener cache fewer on every hit on a player).
+        var hpLoss = HpLossOnPlayer(state, listeners, player, through, redirect, redirect ? PetHp(state, receiver) : 0, dealer, props, card, tellNow: toldAsMade);
         var lost = hpLoss.Lost;
-        if (!receivedFirst) TellReceived(state, listeners, player, amount, props, dealer, card);
         var simPlayer = state.MutablePlayer(player);
         if (toPreBlock > 0)
         {
@@ -1777,7 +1783,7 @@ public static partial class SimEngine
         // Each result in the fight's log, then each told to the hooks (the results loop): beta's results are the player's, the pre-block redirect's
         // (Wuppy's), then Osty's (DamageResults.AllResults: the original, the pre-block redirect, the unblocked redirect); main's Osty's, then the
         // player's (main has no pre-block redirect).
-        var ostyFirst = receivedFirst && redirect;
+        var ostyFirst = toldAsMade && redirect;
         // DamageResult.WasFullyBlocked: not Unblockable, block before it or block that took some, no HP lost past the pipeline (Osty's when he takes it).
         // The redirects' own results (Osty's unblocked one, Wuppy's before the block) never have it set.
         var fullyBlocked = !unblockable && (blocked > 0 || blockBefore > 0) && hpLoss.ToOsty == 0 && lost == 0;
@@ -2302,6 +2308,7 @@ public static partial class SimEngine
             case AutoPlayCardsAction autoPlayCardsAction: RunAutoPlayCards(branches, autoPlayCardsAction); break;
             case ProcurePotionAction: RunProcurePotion(branches); break;
             case GainGoldAction: HookStep(branches, nameof(SimModel.AfterGoldGained), (model, owner, branch) => model.AfterGoldGained(branch, owner, branch.CurrentPlay?.Owner ?? Who.You)); break;
+            case LoseMelodiesAction: branches.Do(LoseMelodies); break;
             case AutoPlayFromDrawAction autoPlayFromDrawAction:
                 branches.Each(branch => AutoPlayFromDraw(branch, branch.CurrentPlay?.Owner ?? Who.You, CountOf(branch, autoPlayFromDrawAction.CountFrom, autoPlayFromDrawAction.Count), autoPlayFromDrawAction.ForceExhaust, autoPlayFromDrawAction.Upgrade));
                 break;
@@ -3652,7 +3659,7 @@ public static partial class SimEngine
                 var ways = new List<(List<SimAction> Move, NamedCounts Fields, double Chance, int Picked)> { (new List<SimAction>(), branch.Enemies[index].Fields, 1.0, 0) };
                 foreach (var action in move)
                 {
-                    if (action is not MovePickSpawnAction pick)
+                    if (PickIn(action, out var guard) is not { } pick)
                     {
                         foreach (var way in ways) way.Move.Add(action);
                         continue;
@@ -3665,7 +3672,8 @@ public static partial class SimEngine
                         if (options.Count == 0) options = pick.Options.ToList(); // the game's NextItem of an empty list throws: not a case its sets reach
                         foreach (var option in options)
                         {
-                            var chosen = new List<SimAction>(actions) { new MoveSpawnAction(option) { AfterJoin = pick.AfterJoin } };
+                            var spawn = new MoveSpawnAction(option) { AfterJoin = pick.AfterJoin };
+                            var chosen = new List<SimAction>(actions) { guard == null ? spawn : new WhenAction(guard, new SimAction[] { spawn }) };
                             var stored = pick.Field != null && option.Monster != null ? fields.With(pick.Field, MovePickSpawnAction.MonsterCode(option.Monster)) : fields;
                             // Every pick in order, for the branch key (SimEnemy.Picked): the field keeps the last alone.
                             var pickedCode = unchecked(code * 31 + MovePickSpawnAction.MonsterCode(option.Monster ?? option.Name));
@@ -3690,11 +3698,28 @@ public static partial class SimEngine
         return branches ?? (IEnumerable<SimState>)new[] { state };
     }
 
-    /// <summary>A move with a random pick of the creature it adds at its top level (PickSpawns).</summary>
+    /// <summary>A move with a random pick of the creature it adds at its top level, or alone under a test (PickSpawns).</summary>
     private static bool HasPick(IReadOnlyList<SimAction> move)
     {
-        for (var i = 0; i < move.Count; i++) if (move[i] is MovePickSpawnAction) return true;
+        for (var i = 0; i < move.Count; i++) if (PickIn(move[i], out _) != null) return true;
         return false;
+    }
+
+    /// <summary>
+    /// The random pick an action is: the pick itself, or the one pick a test guards (decision #760: Fabricator's SpawnBot while it's alive), its test in
+    /// <paramref name="guard"/>, asked as the step runs (the branch's spawn stays under it). Picking first is the same either way: a pick its test then
+    /// stops changes only the field of a creature that's dead.
+    /// </summary>
+    private static MovePickSpawnAction? PickIn(SimAction action, out SimCondition? guard)
+    {
+        guard = null;
+        if (action is MovePickSpawnAction pick) return pick;
+        if (action is WhenAction { Then: [MovePickSpawnAction guarded] } when)
+        {
+            guard = when.Condition;
+            return guarded;
+        }
+        return null;
     }
 
     /// <summary>

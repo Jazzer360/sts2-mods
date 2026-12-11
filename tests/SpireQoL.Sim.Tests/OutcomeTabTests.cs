@@ -20,7 +20,7 @@ public class OutcomeTabTests
     {
         var expected = new[]
         {
-            "ArtOfWar", "AsleepPower", "BurrowedPower", "CloakClasp", "CompostPower", "CrabRagePower", "DemonTongue", "EmotionChip", "ExplosivePower", "ExtraTurnUntilAPlayForTestsRelic", "FakeOrichalcum", "FlutterPower",
+            "ArtOfWar", "AsleepPower", "BurrowedPower", "CloakClasp", "CrabRagePower", "DemonTongue", "EmotionChip", "ExplosivePower", "ExtraTurnUntilAPlayForTestsRelic", "FakeOrichalcum", "FlutterPower",
             "GremlinHorn", "HailstormPower", "HandDrill", "ImbalancedPower", "InfestedPower", "ObsidianVice", "Orichalcum", "PaelsEye", "PaelsTears", "ParryingShield", "PaysForAHandForTestsRelic", "PlowPower", "Pocketwatch", "RavenousPower", "RedSkull", "RippleBasin",
             "RupturePower", "ScreamingFlagon", "SelfFormingClay", "ShriekPower", "SlipperyPower", "SlumberPower", "SteamEruptionPower", "StockPower",
             "SurprisePower", "TheGambitPower",
@@ -169,11 +169,11 @@ public class OutcomeTabTests
     }
 
     [Fact]
-    public void YourRelicsRulesAreYoursAndCompostIsAnyPlayers()
+    public void YourRelicsRulesAreYoursAndCompostsEnergyIsLogged()
     {
         Assert.Null(Model("HandDrill").OutcomeTab(new SimState(), Ended(), Who.Teammate(teammateIndex: 0)));
         Assert.NotNull(Model("HandDrill").OutcomeTab(new SimState(), Ended(), Who.You));
-        Assert.NotNull(Model("CompostPower").OutcomeTab(new SimState(), Ended(), Who.Teammate(teammateIndex: 0)));
-        Assert.Null(Model("CompostPower").OutcomeTab(new SimState(), Ended(), owner: 0)); // never an enemy's
+        // Compost (v0.115.0): every death not held back gives its energy, whoever dies, so its tab is the energy its code logs, not a kill reward.
+        Assert.Equal(((TabKind?)TabKind.Energy, false), (Model("CompostPower").Tab, Model("CompostPower").JudgedOnOutcome));
     }
 }

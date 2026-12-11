@@ -117,7 +117,7 @@ internal static class HistoryLedger
 
     /// <summary>
     /// A multiplier that is a count of the log (Count(...)), plus a constant (1 + Count(...): Rattle, Tear Asunder): the count and its factor. Or a sum of
-    /// such questions, each a count or whether one has any entry (Any(...) taken as 1 or 0: MelodyCmd.MelodiesThisTurn's PlayedWahThisTurn ? 1 : 0 for
+    /// such questions, each a count or whether one has any entry (Any(...) taken as 1 or 0: v0.114.0's MelodyCmd.MelodiesThisTurn's PlayedWahThisTurn ? 1 : 0 for
     /// each melody, read through as Any(...) &gt; 0, decision #671), with a constant: the questions, each with whether it's asked with Any.
     /// Or such a sum on two ways, the second lowered by its card's own play's energy while that play is in progress (Helix Drill's, decision #674:
     /// <see cref="OwnPlayLowered"/>), with what it takes away. <paramref name="enumName"/>: an enum member's name on the code's branch (PileType).
@@ -146,7 +146,7 @@ internal static class HistoryLedger
                 return Terms(whole, questions, ref less, enumName);
             case ConstantValue:
                 return true;
-            // A sum kept in a local as it adds up (MelodiesThisTurn's num += ...).
+            // A sum kept in a local as it adds up (v0.114.0's MelodiesThisTurn's num += ...).
             case StoredValue stored:
                 return Terms(stored.Value, questions, ref less, enumName);
             case QueryValue { Type: "Enumerable", Name: "Count" } count when ProgramReader.ReadsHistory(count):

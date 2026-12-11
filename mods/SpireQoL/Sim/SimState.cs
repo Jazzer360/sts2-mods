@@ -18,11 +18,11 @@ public enum MainRule
     /// <summary>Omnislice's splash is unpowered (Unpowered | Move) through every damage modifier, and Thorns answers it (beta: a powered hit, caps only).</summary>
     SplashIsUnpowered = 2,
     /// <summary>
-    /// CreatureCmd.Damage tells Hook.BeforeDamageReceived (Thorns hits the dealer back) before it works out what the damage does, and each HP-loss
-    /// change is told as it's made (beta, v0.114.0: the results are worked out first, CreatureCmd.GetDamageResults, then BeforeDamageReceived, then
-    /// they're applied with the changes told: ApplyDamageResults).
+    /// CreatureCmd.Damage works out what the damage does as it applies it, each HP-loss change told as it's made, and lists Osty's result before
+    /// his player's (beta: the results are worked out first, CreatureCmd.GetDamageResults, then applied with the changes told: ApplyDamageResults;
+    /// from v0.115.0 after Hook.BeforeDamageReceived, as main, where v0.114.0 worked them out before it).
     /// </summary>
-    ReceivedBeforeTheResults = 8,
+    HpLossToldAsMade = 8,
     /// <summary>
     /// A debuff new on a creature of the players' side skips its next duration tick whenever it lands (PowerCmd.Apply sets SkipNextDurationTick on
     /// any side's turn; beta, v0.114.0: only during the enemies' turn, CombatState.CurrentSide == CombatSide.Enemy).
@@ -1078,8 +1078,8 @@ public sealed class SimPlayer : IJsonOnDeserialized
     }
     /// <summary>
     /// Cards in hand an upgrade could change as the turn ends: upgradable, and Ethereal or acting in hand at end of turn (Burn). A random
-    /// upgrade of cards in hand (TunePower.AfterCardPlayed: TakeRandom of the upgradable ones) can't be followed while there are any
-    /// (UpgradeRandomInHandStep); with none, nothing it upgrades acts before the turn is over.
+    /// upgrade of cards in hand (a card's CardCmd.Upgrade of random ones: SimEngine.UpgradeInHand) can't be followed while there are any;
+    /// with none, nothing it upgrades acts before the turn is over.
     /// </summary>
     public int UpgradableAtTurnEnd;
     /// <summary>

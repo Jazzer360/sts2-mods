@@ -29,16 +29,4 @@ public class ReadModelPropsTests
         Assert.Equal(1m, noBlock.ModifyBlockMultiplicative(state, Who.You, new BlockCtx(Who.You, SimProps.Move, Card: null, Play: null)));
         Assert.Equal(1m, noBlock.ModifyBlockMultiplicative(state, Who.You, new BlockCtx(0, SimProps.Move, defend, play)));
     }
-
-    [Fact]
-    public void DislikeYouRaisesAPoweredArrowAttackOnItsOwner()
-    {
-        // DislikeYouPower.ModifyDamageMultiplicative: target == base.Owner, props.IsPoweredAttack(), props.HasFlag(ValueProp.FromArrow): 1 + Amount / 100.
-        var dislike = Assert.IsType<ReadModel>(SimModels.Get(PowerId.DislikeYou.Name));
-        var state = Board();
-        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.DislikeYou, amount: 50);
-        Assert.Equal(1.5m, dislike.ModifyDamageMultiplicative(state, owner: 0, new DamageCtx(Who.You, Target: 0, SimProps.Move | SimProps.FromArrow, Card: null, Play: null)));
-        Assert.Equal(1m, dislike.ModifyDamageMultiplicative(state, owner: 0, new DamageCtx(Who.You, Target: 0, SimProps.Move, Card: null, Play: null)));
-        Assert.Equal(1m, dislike.ModifyDamageMultiplicative(state, owner: 0, new DamageCtx(Who.You, Target: 0, SimProps.Move | SimProps.Unpowered | SimProps.FromArrow, Card: null, Play: null)));
-    }
 }

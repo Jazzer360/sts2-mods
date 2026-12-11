@@ -46,6 +46,7 @@ public class FightEndTests
         ["CardCmd.ApplySingleTurnRetain"] = "Retain on a card for the turn: nothing it changes (the flush as the turn ends) follows a fight that's over",
         ["CreatureCmd.Stun"] = "the stunned creature's next move: no move follows a fight that's over",
         ["PowerCmd.Remove"] = "a power off a creature: no turn follows a fight that's over for it to change",
+        ["MelodyCmd.LoseAll"] = "a reset of your melodies in the fight's log (MelodiesLostEntry): no play follows a fight that's over to ask them",
     };
 
     [Theory]

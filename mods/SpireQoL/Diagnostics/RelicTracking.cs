@@ -127,6 +127,7 @@ internal static class RelicTracking
         ["ObsidianVice"] = "none: end of turn, damage per card in hand to a random enemy (simulator: lethal, Death Skull)",
 
         // ---- other
+        ["ConductorsBaton"] = "gap: v0.115.0: its power on the play that completes Wah, Cho and Ki, once per completion since your melodies were last lost (MelodyCmd.AllMelodiesCompletion), which the simulator doesn't keep: a proc tab on that play once it does (docs/TRACKER.md); the power, once on you, is read in the intents (ConductorsBatonPower)",
         ["Fiddle"] = "none: blocks your draws during your turn (the Shuffle Tag and draw counts account for it)",
         ["LizardTail"] = "none: saves you from dying once (simulator; Incoming Damage shows it when it will)",
         ["LavaLamp"] = "none: notes damage taken for its end-of-combat upgrade",

@@ -1194,6 +1194,7 @@ public static partial class SimAdapter
     {
         [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live); its BeforeSideTurnEnd clears Bound as its owner's turn ends, read from its code (nothing as the enemies' turn ends)",
         ["MockRemoveDrawnCardsFromCombatPower"] = "the game's test mock: never in a real fight",
+        ["MockAfterCardDrawnPower"] = "the game's test mock (v0.115.0): never in a real fight",
     };
 
     /// <summary>

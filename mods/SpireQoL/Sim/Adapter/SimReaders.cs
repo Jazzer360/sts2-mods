@@ -174,6 +174,8 @@ public static class SimReaders
                 if (!cardPlayFinishedEntry.HappenedThisTurn(combat) || cardPlayFinishedEntry.CardPlay.Player != player) continue;
                 counts = SimKeys.CountPlay(counts, PlayStage.Finished, TypeOf(cardPlayFinishedEntry.CardPlay.Card), TagsOf(cardPlayFinishedEntry.CardPlay.Card));
             }
+            // Where they last lost all their melodies this turn (beta, v0.115.0: decision #759); main has no melodies to lose.
+            if (MelodiesLostOf != null) counts = MelodiesLostOf(player, combat, counts);
         }
         catch
         {
@@ -181,6 +183,35 @@ public static class SimReaders
         }
         return counts;
     }
+
+    /// <summary>
+    /// A player's turn counts with where they last lost all their melodies this turn (MelodyCmd.LoseAll's MelodiesLostEntry, as MelodyCmd.Walk reads the
+    /// fight's log: decision #759): each melody's plays started before that entry, in the log's order. Unchanged where they lost none.
+    /// </summary>
+    [BetaOnly, System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static NamedCounts MelodiesLostAt(Player player, ICombatState combat, NamedCounts counts)
+    {
+        var started = NamedCounts.Empty;
+        var lostAt = NamedCounts.Empty;
+        var lost = false;
+        foreach (var entry in CombatManager.Instance.History.Entries)
+        {
+            if (!entry.HappenedThisTurn(combat)) continue;
+            if (entry is MegaCrit.Sts2.Core.Combat.History.Entries.MelodiesLostEntry && entry.Actor == player.Creature)
+            {
+                lostAt = started;
+                lost = true;
+            }
+            else if (entry is MegaCrit.Sts2.Core.Combat.History.Entries.CardPlayStartedEntry cardPlayStartedEntry && cardPlayStartedEntry.CardPlay.Player == player)
+                started = SimKeys.CountPlay(started, PlayStage.Started, TypeOf(cardPlayStartedEntry.CardPlay.Card), TagsOf(cardPlayStartedEntry.CardPlay.Card));
+        }
+        if (!lost) return counts;
+        foreach (var melody in SimKeys.Melodies)
+            counts = counts.Add(SimKeys.MelodyLostAt(melody), delta: lostAt[SimKeys.Plays(PlayStage.Started, melody)] - counts[SimKeys.MelodyLostAt(melody)]);
+        return counts;
+    }
+
+    private static readonly Func<Player, ICombatState, NamedCounts, NamedCounts>? MelodiesLostOf = BetaOnly.Gate<Func<Player, ICombatState, NamedCounts, NamedCounts>>(MelodiesLostAt);
 
     // ------------------------------------------------------------------ cards
 

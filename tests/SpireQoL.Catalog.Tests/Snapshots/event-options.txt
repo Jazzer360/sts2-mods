@@ -262,9 +262,9 @@ WaterfallOfObviousSecrets.Negotiate: GoldLoss PlayerCmd.LoseGold(NegotiateCostKe
 WaterloggedScriptorium.BloodyInk: Heal, MaxHpGain CreatureCmd.GainMaxHp(MaxHp)
 WaterloggedScriptorium.TentacleQuill: GoldLoss PlayerCmd.LoseGold(Gold); EnchantCard CardSelectCmd.FromDeckForEnchantment; EnchantCard CardCmd.Enchant(Decimal.One) if FirstOrDefault(result of CardSelectCmd.FromDeckForEnchantment)
 WaterloggedScriptorium.PricklySponge: GoldLoss PlayerCmd.LoseGold(PricklySpongeGold); EnchantCard CardSelectCmd.FromDeckForEnchantment; EnchantCard CardCmd.Enchant(Decimal.One)
-WelcomeToWongos.BuyBargainBin: GoldLoss PlayerCmd.LoseGold(BargainBinCost); RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain if ((Instance.Progress.WongoPoints rem 2000) add 32) >= 2000; ? obtains a relic its code picks as you choose
-WelcomeToWongos.BuyFeaturedItem: GoldLoss PlayerCmd.LoseGold(FeaturedItemCost); RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain if ((Instance.Progress.WongoPoints rem 2000) add 16) >= 2000; ? obtains a relic the event holds
-WelcomeToWongos.BuyMysteryBox: GoldLoss PlayerCmd.LoseGold(MysteryBoxCost); RelicGain RelicCmd.Obtain; RelicGain RelicCmd.Obtain if ((Instance.Progress.WongoPoints rem 2000) add 8) >= 2000
+WelcomeToWongos.BuyBargainBin: GoldLoss PlayerCmd.LoseGold(BargainBinCost); RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain if ((this.Owner.UnlockState.WongoPoints rem 2000) add 32) >= 2000; ? obtains a relic its code picks as you choose
+WelcomeToWongos.BuyFeaturedItem: GoldLoss PlayerCmd.LoseGold(FeaturedItemCost); RelicGain RelicCmd.Obtain(-1); RelicGain RelicCmd.Obtain if ((this.Owner.UnlockState.WongoPoints rem 2000) add 16) >= 2000; ? obtains a relic the event holds
+WelcomeToWongos.BuyMysteryBox: GoldLoss PlayerCmd.LoseGold(MysteryBoxCost); RelicGain RelicCmd.Obtain; RelicGain RelicCmd.Obtain if ((this.Owner.UnlockState.WongoPoints rem 2000) add 8) >= 2000
 WelcomeToWongos.Leave: other: CardCmd.Downgrade
 Wellspring.Bottle: Potion PotionCmd.TryToProcure(-1) via reward PotionReward if this.Owner.PlayerRng.Rewards.NextItem<PotionModel>(Concat(this.Owner.Character.PotionPool.GetUnlockedPotions(this.Own...; other: RewardsCmd.OfferCustom
 Wellspring.Bathe: CardRemoval CardSelectCmd.FromDeckForRemoval; CardRemoval CardPileCmd.RemoveFromDeck; CurseToDeck CardPileCmd.AddCursesToDeck

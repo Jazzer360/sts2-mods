@@ -145,12 +145,13 @@ public class HistoryLedgerTests
     };
 
     /// <summary>
-    /// Rhythm Strike's and Melodic Shot's hits (decision #671): their multiplier, MelodyCmd.MelodiesThisTurn read through as one Any of the turn's plays
-    /// per melody tag, is a logged amount of the three questions asked with Any, its count on the board the game's own: two Wah plays and a Ki play
-    /// this turn, a Cho play last turn, a teammate's Cho play: 2 melodies, the game's Calculate 1 + 2.
+    /// Rhythm Strike's and Melodic Shot's hits, Harmonic Shield's block gains and Steady Cadence's draw (decision #759, v0.115.0): their multiplier,
+    /// MelodyCmd.MelodyCount(card.Owner), is a count the simulator keeps (the owner's melodies: SimCounted.OwnerMelodies), on the turn counts the adapter reads from the fight's log as MelodyCmd.Walk does: two Wah
+    /// plays, your Lose All Melodies, a Ki play this turn, a Cho play last turn, a teammate's Cho play: the Ki alone held, the game's Calculate its base plus 1 (KeptCountCheckTests reviews them here: its board holds no melody).
+    /// Before: v0.114.0 counted the turn's Wah, Cho and Ki plays with no reset (decision #671's logged amount).
     /// </summary>
     [Fact]
-    public void TheMelodiesPlayedThisTurnAreALoggedAmountOfTheGamesCount()
+    public void TheMelodiesHeldAreAKeptCountOfTheGamesOwn()
     {
         var gameFight = new GameFight(teammates: 1);
         var me = gameFight.Me;
@@ -171,20 +172,22 @@ public class HistoryLedgerTests
         try
         {
             using var inProgress = gameFight.InProgress();
-            foreach (var play in new[] { PlayOf(wahCard, me), PlayOf(wahCard, me), PlayOf(kiCard, me), PlayOf(theirs, mate) })
-                entries.Add(new CardPlayStartedEntry(play, round, side, history, players));
             entries.Add(new CardPlayStartedEntry(PlayOf(choCard, me), round - 1, side, history, players));
-            foreach (var card in new CardModel[] { gameFight.Add<RhythmStrike>(), gameFight.Add<MelodicShot>() })
+            entries.Add(new CardPlayStartedEntry(PlayOf(wahCard, me), round, side, history, players));
+            entries.Add(new CardPlayStartedEntry(PlayOf(wahCard, me), round, side, history, players));
+            entries.Add(new MelodiesLostEntry(me, round, side, history, players));
+            entries.Add(new CardPlayStartedEntry(PlayOf(kiCard, me), round, side, history, players));
+            entries.Add(new CardPlayStartedEntry(PlayOf(theirs, mate), round, side, history, players));
+            var turn = SimReaders.Turn(me, combat);
+            Assert.Equal((false, false, true), (SimKeys.HoldsMelody(turn, SimCardTag.Wah), SimKeys.HoldsMelody(turn, SimCardTag.Cho), SimKeys.HoldsMelody(turn, SimCardTag.Ki)));
+            Assert.Equal(MegaCrit.Sts2.Core.Commands.MelodyCmd.MelodyCount(me), SimKeys.MelodyCount(turn));
+            foreach (var (card, key) in new (CardModel, string)[] { (gameFight.Add<RhythmStrike>(), "CalculatedHits"), (gameFight.Add<MelodicShot>(), "CalculatedHits"), (gameFight.Add<HarmonicShield>(), "CalculatedBlockGains"), (gameFight.Add<SteadyCadence>(), "CalculatedCards") })
             {
-                var calculated = (MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)card.DynamicVars["CalculatedHits"];
-                var logged = HistoryLedger.LoggedOf(card, "CalculatedHits", combat);
-                Assert.NotNull(logged);
-                Assert.True(logged.Any);
-                Assert.Equal(new[] { SimCardTag.Wah, SimCardTag.Cho, SimCardTag.Ki }, new[] { logged.Query }.Concat(logged.Also!.Select(term => term.Query)).Select(query => query.CardTag!.Value));
-                Assert.All(logged.Also!, term => Assert.True(term.Any));
-                Assert.Equal(2, logged.AtStart);
-                Assert.Equal(1m, logged.Per);
-                Assert.Equal(calculated.Calculate(enemy), 1 + logged.AtStart);
+                var calculated = (MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)card.DynamicVars[key];
+                var kept = CardEffects.KeptCountOf(card.GetType(), key);
+                Assert.NotNull(kept);
+                Assert.Equal((SimCounted.OwnerMelodies, (SimCardTag?)null, 1m), (kept.Count.Counted, kept.Count.Melody, kept.Per));
+                Assert.Equal(calculated.Calculate(enemy), card.DynamicVars.CalculationBase.BaseValue + card.DynamicVars.CalculationExtra.BaseValue * SimKeys.MelodyCount(turn));
             }
         }
         finally

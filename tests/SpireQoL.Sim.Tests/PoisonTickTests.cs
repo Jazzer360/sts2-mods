@@ -63,4 +63,18 @@ public class PoisonTickTests
         ShellTabParityTests.Shell(state.Enemies[0], amount: 3, taken: 3);
         Assert.Equal(27, EnemyTurnOver(state).Enemy(id: 1)!.Hp);
     }
+
+    [Fact]
+    public void ThePoisonPreviewMeetsAWholeShell()
+    {
+        // v0.115.0 (decision #761): PoisonPower's preview of a tick is the HP its results take (CreatureCmd.GetDamageResultsPreview at
+        // DamagePreviewTiming.Poison), through the HP-loss pipeline, where Hardened Shell caps a poison preview at its whole amount whatever it took this
+        // turn (it resets before the tick): 4 poison on a shell of 3 previews 3, spent or not. Without the shell, the whole 4.
+        var state = Poisoned(hp: 30, stacks: 4);
+        Assert.Equal(4, SimEngine.PoisonPreview(state, creature: 1));
+        ShellTabParityTests.Shell(state.Enemies[0], amount: 3, taken: 3);
+        Assert.Equal(3, SimEngine.PoisonPreview(state, creature: 1));
+        ShellTabParityTests.Shell(state.Enemies[0], amount: 3, taken: 0);
+        Assert.Equal(3, SimEngine.PoisonPreview(state, creature: 1));
+    }
 }

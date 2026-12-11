@@ -9,7 +9,8 @@ namespace SpireQoL.Sim.Tests;
 /// this turn or none, each simulated against ending the turn now and read into its tabs by the rules the game shows them by (CardTabs: every tab's
 /// key, crossing, number, chance and aim marker, in order, and what the play check holds the play to). Recorded with the hand-written models
 /// (Cases/melody-tab-parity.txt, SPIREQOL_RECORD_MELODY_TABS=path writes it): a class read from its code must show the same tabs. No play here
-/// starts another inside it (where the read models follow the game and the hand-written ones didn't: ProcModelTests).
+/// starts another inside it (where the read models follow the game and the hand-written ones didn't: ProcModelTests). Re-recorded at v0.115.0, where
+/// Violent Chord's damage went from every hittable enemy to a random one (a branch each): every line that changed is one with Violent Chord.
 /// </summary>
 public class MelodyTabParityTests
 {
@@ -37,7 +38,7 @@ public class MelodyTabParityTests
     /// </summary>
     private static readonly Dictionary<string, string> ReviewedChecks = new(StringComparer.Ordinal)
     {
-        [PowerId.ViolentChord.Name] = "its code flashes before its damage to every hittable enemy, so on a first Wah that has killed every enemy it still flashes (the game's Flash(), then CreatureCmd.Damage on none), where the hand-written model logged nothing with no enemy to hit; its tab is unchanged",
+        [PowerId.ViolentChord.Name] = "its code flashes before its damage to a random hittable enemy, so on a first Wah that has killed every enemy it still flashes (the game's Flash(), then no enemy to pick), where the hand-written model logged nothing with no enemy to hit; its tab is unchanged",
     };
 
     /// <summary>A scenario's line as compared: the play check's entry for a reviewed class left out.</summary>
