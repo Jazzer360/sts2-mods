@@ -1856,9 +1856,9 @@ public static class HookOutcomes
     {
         HookTest test => AtMostOnEveryWay(test.Test),
         HookBound bound => AtMostOnEveryWay(bound.Value),
-        HookNot { Inner: HookTest inner } => AtMostOnEveryWay(new HookNot(inner.Test)),
         HookNot { Inner: HookBound inner } => AtMostOnEveryWay(new HookNot(inner.Value)),
-        HookNot { Inner: HookMath { Operation: HookOperation.Greater, Left: var hp, Right: var bound } } when IsOwnersHp(hp) => bound,
+        HookNot { Inner: var negated } when HookBound.Through(negated) is HookTest inner => AtMostOnEveryWay(new HookNot(inner.Test)),
+        HookNot { Inner: var negated } when HookBound.Through(negated) is HookMath { Operation: HookOperation.Greater, Left: var hp, Right: var bound } && IsOwnersHp(hp) => bound,
         HookMath { Operation: HookOperation.LessOrEqual, Left: var hp, Right: var bound } when IsOwnersHp(hp) => bound,
         HookMath { Operation: HookOperation.And, Left: var left, Right: var right } => AtMostOnEveryWay(left) ?? AtMostOnEveryWay(right),
         HookMath { Operation: HookOperation.Or, Left: var left, Right: var right } => AtMostOnEveryWay(left) is { } either && HookBindings.Alike(either, AtMostOnEveryWay(right)) ? either : null,
@@ -2062,7 +2062,8 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     public static HashSet<string> TermFieldsOfAPlay(IEnumerable<HookProgram> programs)
     {
         var fields = new HashSet<string>(StringComparer.Ordinal);
-        static bool OutsideThePlay(HookValue atom) => atom is HookNot { Inner: HookFactValue { Fact: HookFact.SourceInPlay } or HookTest { Test: HookFactValue { Fact: HookFact.SourceInPlay } } };
+        static bool OutsideThePlay(HookValue atom) => HookBound.Through(atom) is HookNot { Inner: var negated }
+            && HookBound.Through(negated) is HookFactValue { Fact: HookFact.SourceInPlay } or HookTest { Test: HookFactValue { Fact: HookFact.SourceInPlay } };
         // A test as its alternatives, each the conditions that all hold in it (a bounded disjunctive form; a test's own wrapper and a negated atom as they are).
         static List<List<HookValue>> Alternatives(HookValue value, int depth)
         {
@@ -2071,8 +2072,8 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             {
                 case HookTest test: return Alternatives(test.Test, depth + 1);
                 case HookBound bound: return Alternatives(bound.Value, depth + 1);
-                case HookNot { Inner: HookTest inner }: return Alternatives(new HookNot(inner.Test), depth + 1);
                 case HookNot { Inner: HookBound inner }: return Alternatives(new HookNot(inner.Value), depth + 1);
+                case HookNot { Inner: var negated } when HookBound.Through(negated) is HookTest inner: return Alternatives(new HookNot(inner.Test), depth + 1);
                 case HookMath { Operation: HookOperation.Or } either: return Alternatives(either.Left, depth + 1).Concat(Alternatives(either.Right, depth + 1)).ToList();
                 case HookMath { Operation: HookOperation.And } both:
                     var left = Alternatives(both.Left, depth + 1);
@@ -2235,8 +2236,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         HookTest test => WaitsOnCopyInHand(test.Test),
         HookBound bound => WaitsOnCopyInHand(bound.Value),
         HookMath { Operation: HookOperation.And } both => WaitsOnCopyInHand(both.Left) || WaitsOnCopyInHand(both.Right),
-        HookNot { Inner: HookNot twice } => WaitsOnCopyInHand(twice.Inner),
-        HookNot { Inner: HookBound bound } when bound.Value is HookNot twice => WaitsOnCopyInHand(twice.Inner),
+        HookNot { Inner: var negated } when HookBound.Through(negated) is HookNot twice => WaitsOnCopyInHand(twice.Inner),
         _ => false,
     };
 

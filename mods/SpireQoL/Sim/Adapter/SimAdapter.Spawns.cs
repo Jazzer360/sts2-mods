@@ -413,8 +413,8 @@ public static partial class SimAdapter
                             when boardField.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal):
                             rule = rule with { OnBoard = rule.OnBoard.Append((boardField, true)).ToList() };
                             break;
-                        case HookNot { Inner: HookMath { Operation: HookOperation.NotEqual, Left: HookField { Field: var notBoardField }, Right: HookConstant { Value: 0m } } }
-                            when notBoardField.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal):
+                        case HookNot { Inner: var negated } when HookBound.Through(negated) is HookMath { Operation: HookOperation.NotEqual, Left: HookField { Field: var notBoardField }, Right: HookConstant { Value: 0m } }
+                            && notBoardField.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal):
                             rule = rule with { OnBoard = rule.OnBoard.Append((notBoardField, false)).ToList() };
                             break;
                         case HookConstant { Value: not 0m }:

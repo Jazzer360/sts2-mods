@@ -320,8 +320,18 @@ public static class HookBindings
     /// damage or an HP loss through a pipeline, a number added to a kept set, an orb's value. Not a constant, a fact, a field, one of its own values, a local,
     /// a question to the fight's log or an orb's shown value: those stay where they're read (the checks that ask whether a value is a constant need them so).
     /// </summary>
-    private static bool Bindable(HookValue value) => value is HookMath or HookNot or HookTest or HookWays or HookOrbValue or HookCount { Where: not null }
-        or HookFirst { Where: not null } or HookSum or HookModifiedDamage or HookPreviewedHpLoss or HookKeptAdd;
+    private static bool Bindable(HookValue value) => Kinds.Contains(value.GetType()) && value is not (HookCount { Where: null } or HookFirst { Where: null });
+
+    /// <summary>
+    /// The kinds of value a binding can hold (<see cref="Bindable"/>; a count or a first only with a filter): a read model's value of one of these kinds can
+    /// be a read by name (HookBound) wherever it stands, so every match on one sees through a read first (HookBound.Through, or a HookBound arm: decision
+    /// #781, held by a scan of the source, HookBoundScanTests).
+    /// </summary>
+    public static readonly IReadOnlySet<Type> Kinds = new HashSet<Type>
+    {
+        typeof(HookMath), typeof(HookNot), typeof(HookTest), typeof(HookWays), typeof(HookOrbValue), typeof(HookCount), typeof(HookFirst), typeof(HookSum),
+        typeof(HookModifiedDamage), typeof(HookPreviewedHpLoss), typeof(HookKeptAdd),
+    };
 
     /// <summary>A binding's name: a local's merge its local's (decision #777), a test its place in the code, any other value its kind.</summary>
     private static string NameOf(HookValue value) => value switch
