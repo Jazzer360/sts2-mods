@@ -1861,7 +1861,7 @@ public static class HookOutcomes
         HookNot { Inner: HookMath { Operation: HookOperation.Greater, Left: var hp, Right: var bound } } when IsOwnersHp(hp) => bound,
         HookMath { Operation: HookOperation.LessOrEqual, Left: var hp, Right: var bound } when IsOwnersHp(hp) => bound,
         HookMath { Operation: HookOperation.And, Left: var left, Right: var right } => AtMostOnEveryWay(left) ?? AtMostOnEveryWay(right),
-        HookMath { Operation: HookOperation.Or, Left: var left, Right: var right } => AtMostOnEveryWay(left) is { } either && Equals(either, AtMostOnEveryWay(right)) ? either : null,
+        HookMath { Operation: HookOperation.Or, Left: var left, Right: var right } => AtMostOnEveryWay(left) is { } either && HookBindings.Alike(either, AtMostOnEveryWay(right)) ? either : null,
         _ => null,
     };
 

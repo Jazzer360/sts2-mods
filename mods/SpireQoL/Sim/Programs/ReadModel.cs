@@ -445,13 +445,22 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public string? InHandValue { get; }
 
-    public ReadModel(ModelSpec spec) : base(spec.Name, spec.Hooks.Select(program => SimHookOf(program.Hook))
+    public ReadModel(ModelSpec spec) : this(spec, matches: null)
+    {
+    }
+
+    /// <summary>
+    /// A read model that writes, as it's made, what each of its matches of one value with another decided (decision #778: a payout's step, the steps on one
+    /// condition that log one firing, its low-HP bound): the catalog tests' check that a spec read live and one loaded from the read models' file match alike.
+    /// </summary>
+    internal ReadModel(ModelSpec spec, List<string>? matches) : base(spec.Name, spec.Hooks.Select(program => SimHookOf(program.Hook))
         .Append(spec.Outcome != null || spec.Payouts?.Count > 0 ? nameof(OutcomeTab) : "")
         // A payout decided where it's paid runs in its hook; one of the next turn's start, or an extra turn, is asked as the players' turn is over.
         .Concat(spec.Payouts?.Where(payout => !payout.NextTurn && !payout.ExtraTurn && Enum.TryParse<HookName>(payout.Hook, out _))
             .Select(payout => SimHookOf(Enum.Parse<HookName>(payout.Hook))) ?? Array.Empty<string>())
         .Where(hook => hook.Length > 0).Distinct())
     {
+        _matches = matches;
         Spec = spec;
         InHandValue = ModelSpec.InHandValueOf(spec);
         HasCopies = spec.Kind == ModelKind.Power && spec.Copies != PowerCopies.One;
@@ -473,7 +482,7 @@ public sealed class ReadModel : SimModel
                 _paidNextTurn = _paidNextTurn.Append((Compile(atTheTurnsEnd), Compile(payout.Amount ?? new HookConstant(1m)), hook)).ToArray();
             else if (hook is { } paidIn && !payout.NextTurn)
                 _paidWhere[paidIn] = (_paidWhere.TryGetValue(paidIn, out var those) ? those : Array.Empty<(Evaluate, Evaluate)>())
-                    .Append((Compile(payout.Condition), Compile(PaidAmount(spec, paidIn, payout.Condition)))).ToArray();
+                    .Append((Compile(payout.Condition), Compile(PaidAmount(spec, paidIn, payout.Condition, matches)))).ToArray();
             else throw new InvalidOperationException($"{Name}: a payout in {payout.Hook} that can't be judged from a simulation");
         }
         foreach (var program in spec.Hooks) _fieldGates[(int)program.Hook] = FieldGatesOf(program.Hook, spec.Payouts);
@@ -524,7 +533,11 @@ public sealed class ReadModel : SimModel
             var one = new ModelSpec(spec.Name, spec.Kind, new[] { new HookProgram(HookName.OwnCommand, command.Steps) });
             _commands[command.Method] = (CompileSteps(command.Steps, new List<HookStep>(), firstRound: true), one.Steps().Any(step => step is StoreFieldStep) || GuardsSeveral(one));
         }
+        matches?.Add($"low-HP bound: {(HookOutcomes.LowHpBound(spec.Hooks) is { } lowHp ? HookBindings.Key(lowHp) : "none")}");
     }
+
+    /// <summary>Where it writes what its matches decided (the catalog tests' read model only: null in play).</summary>
+    private readonly List<string>? _matches;
 
     /// <summary>
     /// A power class's amount as PowerCmd.Apply scales a new one on an enemy for the players (PowerRule.ScaledForPlayers: decision #234), compiled
@@ -718,7 +731,9 @@ public sealed class ReadModel : SimModel
                 // Not a store of 0, which lets go of what it kept (Pen Nib's AttackToDouble = null as its 10th Attack ends: decision #272).
                 || hook is HookName.BeforeCardPlayed or HookName.AfterCardPlayed && step is StoreFieldStep { Field: var termField, Value: not HookConstant { Value: 0m } } && _termFields.Contains(termField);
             // An enchantment's effects are its card's (no tab of its own, nothing in the play log: its card's play shows them).
-            var fires = firstRound && acts && Spec.Kind != ModelKind.Enchantment && !firing.Any(earlier => Equals(earlier.When, step.When));
+            var onTheSame = acts ? firing.FindIndex(earlier => HookBindings.Alike(earlier.When, step.When)) : -1;
+            var fires = firstRound && acts && Spec.Kind != ModelKind.Enchantment && onTheSame < 0;
+            if (acts) _matches?.Add($"{hook?.ToString() ?? "(inner)"} {step.GetType().Name} {firing.Count}: {(onTheSame < 0 ? "its own condition" : $"the condition of {onTheSame}")}");
             if (acts) firing.Add(step);
             var runner = Runner(step, fires, firing);
             // A game command with a guard at its start returns there once the fight is ending (decisions #301, #469): a listener the game still tells then (AfterCardPlayed,
@@ -1470,10 +1485,16 @@ public sealed class ReadModel : SimModel
     /// energy, cards drawn, a heal, stars, a power's amount), as its code works it out; 1 for one with no amount (a channel). Kept with the payout in
     /// each branch, so a play that makes it smaller shows.
     /// </summary>
-    private static HookValue PaidAmount(ModelSpec spec, HookName hook, HookValue condition)
+    private static HookValue PaidAmount(ModelSpec spec, HookName hook, HookValue condition, List<string>? matches)
     {
-        foreach (var step in spec.Of(hook)?.Steps ?? (IReadOnlyList<HookStep>)Array.Empty<HookStep>())
-            if (Equals(step.When, condition) && GivenBy(step) is { } amount) return amount;
+        var steps = spec.Of(hook)?.Steps ?? (IReadOnlyList<HookStep>)Array.Empty<HookStep>();
+        for (var at = 0; at < steps.Count; at++)
+            if (HookBindings.Alike(steps[at].When, condition) && GivenBy(steps[at]) is { } amount)
+            {
+                matches?.Add($"payout in {hook}: step {at}'s amount");
+                return amount;
+            }
+        matches?.Add($"payout in {hook}: no step's amount");
         return new HookConstant(1m);
     }
 

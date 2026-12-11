@@ -185,6 +185,30 @@ public static class HookBindings
     private static readonly System.Text.Json.JsonSerializerOptions KeyOptions = new(HookProgramJson.Options) { WriteIndented = false };
 
     /// <summary>
+    /// What a value is as the read models' file holds it, each binding it reads written where it's read (decision #778): the same for a value read live and
+    /// the same value loaded from the file, whatever objects either is made of.
+    /// </summary>
+    public static string Key(HookValue value) => System.Text.Json.JsonSerializer.Serialize(Written(value), KeyOptions);
+
+    /// <summary>
+    /// Two values are alike: the same as the read models' file holds them (<see cref="Key"/>), bindings read through (decision #778). A test of two values
+    /// being the same (a payout finding its command by its condition, the steps on one condition) answers so, never by which objects they are: a spec loaded
+    /// from the file holds a separate object wherever the one read live may hold one object twice (a HookWays' list, a HookBound).
+    /// </summary>
+    public static bool Alike(HookValue? one, HookValue? other)
+    {
+        if (ReferenceEquals(one, other)) return true;
+        if (one == null || other == null) return false;
+        var (first, second) = (HookBound.Through(one), HookBound.Through(other));
+        if (ReferenceEquals(first, second)) return true;
+        if (first.GetType() != second.GetType() || first is HookTest test && second is HookTest otherTest && test.At != otherTest.At) return false;
+        return Key(first) == Key(second);
+    }
+
+    /// <summary>The value with every read of a binding written where it's read.</summary>
+    private static HookValue Written(HookValue value) => value is HookBound bound ? Written(bound.Value) : Inside(value, Written);
+
+    /// <summary>
     /// The spec with its hook programs bound (decision #777): each value the hook reader translated from a local's merged stores (HookWays.Local) is a
     /// binding of its program, one for every value alike of that local (a different way to it, a mapped copy, is another), read by name wherever it's
     /// read; one read in a single place stays where it is. A value its payouts share (a payout's condition, its command's) stays as it is, so the
@@ -265,8 +289,7 @@ public static class HookBindings
     /// <summary>The spec with every read of a binding written where it's read, and no tables: what it was before it was bound (the tests' check).</summary>
     public static ModelSpec Inlined(ModelSpec spec)
     {
-        HookValue Write(HookValue value) => value is HookBound bound ? Write(bound.Value) : Inside(value, Write);
-        return spec with { Hooks = spec.Hooks.Select(program => Mapped(program, Write) with { Bound = null }).ToList() };
+        return spec with { Hooks = spec.Hooks.Select(program => Mapped(program, Written) with { Bound = null }).ToList() };
     }
 
     /// <summary>
