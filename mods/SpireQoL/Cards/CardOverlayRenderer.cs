@@ -85,6 +85,8 @@ public sealed class CardOverlayRenderer
     /// <summary>The hand's cards this frame, and the entries to drop: kept, not made every frame (decision #177).</summary>
     private readonly List<(NCard Node, MegaCrit.Sts2.Core.Models.CardModel Card)> _hand = new();
     private readonly List<ulong> _dead = new();
+    /// <summary>The game's hand card numbers, raised above the tabs.</summary>
+    private readonly HandIndexLift _indexLift = new();
 
     public void Render()
     {
@@ -102,6 +104,11 @@ public sealed class CardOverlayRenderer
                 entry.Seen = true;
                 Apply(entry, decor);
             }
+            if (TabRise(_hand) is { } rise) _indexLift.Apply(_hand, rise, DefaultCardSize.Y / 2f);
+        }
+        else
+        {
+            _indexLift.Restore();
         }
 
         if (!_host.HideAll)
@@ -138,6 +145,22 @@ public sealed class CardOverlayRenderer
         foreach (var id in dead) _entries.Remove(id);
 
         _frame.Clear();
+    }
+
+    /// <summary>
+    /// How far a row of tabs sticks up above a hand card's top edge, from the enchantment tab the tabs copy (as <see cref="ApplyTabs"/>
+    /// lays them out); null with no card to read it from.
+    /// </summary>
+    private static float? TabRise(List<(NCard Node, MegaCrit.Sts2.Core.Models.CardModel Card)> hand)
+    {
+        foreach (var (node, _) in hand)
+        {
+            var template = node.EnchantmentTab;
+            if (template == null || !GodotObject.IsInstanceValid(template)) continue;
+            var tagH = template.Size.X * template.Scale.X;
+            return tagH * (1f - TabOverlap - TagDrop);
+        }
+        return null;
     }
 
     private Entry? GetOrCreate(NCard card)
