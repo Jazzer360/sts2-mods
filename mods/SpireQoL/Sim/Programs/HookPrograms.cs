@@ -1030,7 +1030,43 @@ public sealed record HookNot(HookValue Inner) : HookValue;
 public sealed record HookWay(HookValue When, HookValue Value);
 
 /// <summary>What a method returns: the value of the first of its ways whose test holds (each return of the code, in order).</summary>
-public sealed record HookWays(IReadOnlyList<HookWay> Ways) : HookValue;
+public sealed record HookWays(IReadOnlyList<HookWay> Ways) : HookValue
+{
+    /// <summary>
+    /// The local whose stores these ways are (a LocalWaysValue's name, decision #776: Vulnerable's num), where the hook reader translated one; null for
+    /// any other. What a read model's binding is made from (HookBindings.Bound, decision #777); never written.
+    /// </summary>
+    [JsonIgnore]
+    public string? Local { get; init; }
+}
+
+/// <summary>
+/// A value worked out once in its program's bindings (HookProgram.Bound, decision #777: a local's merged stores, read again wherever the code reads the
+/// local), read here by name: what <see cref="Value"/> works out, each time it's read, as the value itself would be. Each read is its own object, equal
+/// only to itself, as the tree it stands for was (HookWays compares its ways by reference).
+/// </summary>
+public sealed record HookBound(string Name) : HookValue
+{
+    /// <summary>The binding it reads (set by HookBindings: as a spec is bound, and from its program's table by name as the JSON loads).</summary>
+    [JsonIgnore]
+    public HookBinding? Binding { get; init; }
+
+    /// <summary>The binding's value; a binding not resolved yet is a mistake of whoever made the program.</summary>
+    [JsonIgnore]
+    public HookValue Value => Binding?.Value ?? throw new InvalidOperationException($"the binding {Name} isn't resolved");
+
+    public bool Equals(HookBound? other) => ReferenceEquals(this, other);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    public override string ToString() => $"HookBound {{ Name = {Name} }}";
+
+    /// <summary>The value read through any bindings it is (a binding's value, then its value's if it's one too).</summary>
+    public static HookValue Through(HookValue value) => value is HookBound bound ? Through(bound.Value) : value;
+}
+
+/// <summary>One of a program's bindings (decision #777): its name, and the value read wherever a HookBound names it.</summary>
+public sealed record HookBinding(string Name, HookValue Value);
 
 /// <summary>Who a hook's command acts on.</summary>
 public enum HookTarget
@@ -1743,6 +1779,12 @@ public sealed record HookProgram(HookName Hook, IReadOnlyList<HookStep> Steps)
     /// any other hook.
     /// </summary>
     public HookValue? Modifies { get; init; }
+
+    /// <summary>
+    /// The values its code works out once and reads in more than one place (decision #777: a local's merged stores, Vulnerable's num), each read by
+    /// name (HookBound), in the order they're first read, each after those it reads; null: none.
+    /// </summary>
+    public IReadOnlyList<HookBinding>? Bound { get; init; }
 }
 
 /// <summary>
@@ -1813,7 +1855,9 @@ public static class HookOutcomes
     private static HookValue? AtMostOnEveryWay(HookValue? when) => when switch
     {
         HookTest test => AtMostOnEveryWay(test.Test),
+        HookBound bound => AtMostOnEveryWay(bound.Value),
         HookNot { Inner: HookTest inner } => AtMostOnEveryWay(new HookNot(inner.Test)),
+        HookNot { Inner: HookBound inner } => AtMostOnEveryWay(new HookNot(inner.Value)),
         HookNot { Inner: HookMath { Operation: HookOperation.Greater, Left: var hp, Right: var bound } } when IsOwnersHp(hp) => bound,
         HookMath { Operation: HookOperation.LessOrEqual, Left: var hp, Right: var bound } when IsOwnersHp(hp) => bound,
         HookMath { Operation: HookOperation.And, Left: var left, Right: var right } => AtMostOnEveryWay(left) ?? AtMostOnEveryWay(right),
@@ -2026,7 +2070,9 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             switch (value)
             {
                 case HookTest test: return Alternatives(test.Test, depth + 1);
+                case HookBound bound: return Alternatives(bound.Value, depth + 1);
                 case HookNot { Inner: HookTest inner }: return Alternatives(new HookNot(inner.Test), depth + 1);
+                case HookNot { Inner: HookBound inner }: return Alternatives(new HookNot(inner.Value), depth + 1);
                 case HookMath { Operation: HookOperation.Or } either: return Alternatives(either.Left, depth + 1).Concat(Alternatives(either.Right, depth + 1)).ToList();
                 case HookMath { Operation: HookOperation.And } both:
                     var left = Alternatives(both.Left, depth + 1);
@@ -2040,7 +2086,9 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             .Values().OfType<HookField>().Select(field => field.Field));
         foreach (var program in programs)
         {
-            if (program.Returns is not { } returns || program.Hook is not (HookName.ModifyDamageAdditive or HookName.ModifyDamageMultiplicative or HookName.ModifyDamageMultiplicativeLate or HookName.ModifyDamageCap)) continue;
+            if (program.Returns is not { } read || program.Hook is not (HookName.ModifyDamageAdditive or HookName.ModifyDamageMultiplicative or HookName.ModifyDamageMultiplicativeLate or HookName.ModifyDamageCap)) continue;
+            // A bound value (decision #777): its binding's ways.
+            var returns = HookBound.Through(read);
             if (returns is not HookWays ways)
             {
                 Read(returns);
@@ -2075,6 +2123,8 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
         HookPreviewedHpLoss previewed => new[] { value }.Concat(ValuesIn(previewed.Amount)).Concat(ValuesIn(previewed.Props)),
         // The set it adds to is one of its own fields, read as such (seeded from the game: Fields).
         HookKeptAdd kept => new[] { value, new HookField(kept.Field) }.Concat(ValuesIn(kept.Number)),
+        // A binding read (decision #777): its binding's value, wherever it's read.
+        HookBound bound => new[] { value }.Concat(ValuesIn(bound.Value)),
         _ => new[] { value },
     };
 
@@ -2183,6 +2233,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     {
         HookFactValue { Fact: HookFact.CopyInHand } => true,
         HookTest test => WaitsOnCopyInHand(test.Test),
+        HookBound bound => WaitsOnCopyInHand(bound.Value),
         HookMath { Operation: HookOperation.And } both => WaitsOnCopyInHand(both.Left) || WaitsOnCopyInHand(both.Right),
         HookNot { Inner: HookNot twice } => WaitsOnCopyInHand(twice.Inner),
         _ => false,
@@ -2342,7 +2393,9 @@ public static class HookProgramJson
 
     public static string Write(IEnumerable<ModelSpec> specs) => System.Text.Json.JsonSerializer.Serialize(specs.OrderBy(spec => spec.Name, StringComparer.Ordinal).ToList(), Options);
 
-    public static List<ModelSpec> Read(string json) => System.Text.Json.JsonSerializer.Deserialize<List<ModelSpec>>(json, Options) ?? new List<ModelSpec>();
+    /// <summary>The specs a file holds, each program's reads of its bindings pointed at its table's (decision #777: HookBindings.Resolved).</summary>
+    public static List<ModelSpec> Read(string json) =>
+        (System.Text.Json.JsonSerializer.Deserialize<List<ModelSpec>>(json, Options) ?? new List<ModelSpec>()).Select(HookBindings.Resolved).ToList();
 
     public static string WriteRules(IEnumerable<PowerRule> rules) => System.Text.Json.JsonSerializer.Serialize(rules.OrderBy(rule => rule.Name, StringComparer.Ordinal).ToList(), Options);
 

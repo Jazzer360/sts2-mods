@@ -151,7 +151,7 @@ public sealed class ReadModel : SimModel
         && (Spec with { Hooks = Spec.Hooks.Where(program => SimEngine.TermHooks.Contains(SimHookOf(program.Hook))).ToList(), Commands = null, Payouts = null, OrbValues = null })
             .Values().All(value => value switch
             {
-                HookConstant or HookVar or HookField or HookLocal or HookMath or HookNot or HookTest or HookWays => true,
+                HookConstant or HookVar or HookField or HookLocal or HookMath or HookNot or HookTest or HookWays or HookBound => true,
                 HookFactValue fact => KeptFacts.Contains(fact.Fact),
                 _ => false,
             });
@@ -225,6 +225,7 @@ public sealed class ReadModel : SimModel
     private static HookField? FieldSetOf(HookValue? when) => when switch
     {
         HookTest test => FieldSetOf(test.Test),
+        HookBound bound => FieldSetOf(bound.Value),
         HookField field when IsPlainField(field) => field,
         HookMath { Operation: HookOperation.NotEqual, Left: HookField field, Right: HookConstant { Value: 0m } } when IsPlainField(field) => field,
         HookMath { Operation: HookOperation.NotEqual, Left: HookConstant { Value: 0m }, Right: HookField field } when IsPlainField(field) => field,
@@ -258,6 +259,7 @@ public sealed class ReadModel : SimModel
     private static bool WaitsOnItsOwnerTold(HookValue? when) => when switch
     {
         HookTest test => WaitsOnItsOwnerTold(test.Test),
+        HookBound bound => WaitsOnItsOwnerTold(bound.Value),
         HookFactValue { Fact: HookFact.SameCreature, Creature: { Who: HookWho.Asked, PetOwner: false }, Other: { Who: HookWho.Owner, PetOwner: false } } => true,
         HookFactValue { Fact: HookFact.SameCreature, Creature: { Who: HookWho.Owner, PetOwner: false }, Other: { Who: HookWho.Asked, PetOwner: false } } => true,
         HookMath { Operation: HookOperation.And } both => WaitsOnItsOwnerTold(both.Left) || WaitsOnItsOwnerTold(both.Right),
@@ -275,6 +277,7 @@ public sealed class ReadModel : SimModel
     private static bool WaitsOnTakingPart(HookValue? when) => when switch
     {
         HookTest test => WaitsOnTakingPart(test.Test),
+        HookBound bound => WaitsOnTakingPart(bound.Value),
         HookFactValue { Fact: HookFact.TakesPart } => true,
         HookMath { Operation: HookOperation.And } both => WaitsOnTakingPart(both.Left) || WaitsOnTakingPart(both.Right),
         _ => false,
@@ -355,6 +358,7 @@ public sealed class ReadModel : SimModel
             HookMath { Operation: HookOperation.LessOrEqual, Left: HookFactValue { Fact: HookFact.Amount }, Right: HookConstant constant } => (int)constant.Value,
             HookMath math => AtMost(math.Left) ?? AtMost(math.Right),
             HookTest test => AtMost(test.Test),
+            HookBound bound => AtMost(bound.Value),
             _ => null,
         };
         foreach (var step in spec.Steps())
@@ -456,6 +460,10 @@ public sealed class ReadModel : SimModel
         CountdownAt = CountdownOf(spec);
         _termFields = ModelSpec.TermFieldsOfAPlay(spec.Hooks);
         foreach (var test in spec.Values().OfType<HookTest>()) _testSlots.TryAdd(test.At, _testSlots.Count);
+        // Each binding compiled once, before what reads it (decision #777: each table in the order its bindings are first read).
+        foreach (var program in spec.Hooks)
+            if (program.Bound is { Count: > 0 } bound)
+                foreach (var binding in bound) (_bindings ??= new Dictionary<HookBinding, Evaluate>(ReferenceEqualityComparer.Instance))[binding] = Compile(binding.Value);
         foreach (var let in spec.Steps().OfType<LetStep>()) _localSlots.TryAdd(let.Name, _localSlots.Count);
         foreach (var payout in spec.Payouts ?? Array.Empty<Payout>())
         {
@@ -684,6 +692,7 @@ public sealed class ReadModel : SimModel
             HookTest test => new[] { test.At }.Concat(Tests(test.Test)),
             HookMath math => Tests(math.Left).Concat(Tests(math.Right)),
             HookNot not => Tests(not.Inner),
+            HookBound bound => Tests(bound.Value),
             _ => Array.Empty<string>(),
         };
         var places = new HashSet<string>(StringComparer.Ordinal);
@@ -1514,7 +1523,7 @@ public sealed class ReadModel : SimModel
     /// card in their hand may (SimEngine.RetainGivenAsItJoins, RetainWholeHand). Worked out once.
     /// </summary>
     public bool GivesRetain => _givesRetain ??= Spec.GivesRetain
-        || Spec.Of(HookName.TryModifyKeywordsInCombat)?.Returns is HookWays { Ways: var ways } && ways.Any(way => way.Value is HookConstant { Value: var keyword } && keyword == (int)SimKeyword.Retain);
+        || Spec.Of(HookName.TryModifyKeywordsInCombat)?.Returns is { } keywords && HookBound.Through(keywords) is HookWays { Ways: var ways } && ways.Any(way => way.Value is HookConstant { Value: var keyword } && keyword == (int)SimKeyword.Retain);
     private bool? _givesRetain;
 
     /// <summary>It keeps its applier as its Data (its code asks base.Applier): the engine lands it so (SimEngine.ApplyPower). Worked out once.</summary>
@@ -3753,10 +3762,18 @@ public sealed class ReadModel : SimModel
     /// <summary>The owners a value's key is made for once: the players (-1 to -4) and the enemies a fight can have.</summary>
     private const int FirstKeyedOwner = -4, KeyedOwners = 24;
 
+    /// <summary>
+    /// Its programs' bindings (decision #777), each compiled once as the model is made: a read of one calls it, working its value out each time it's read,
+    /// as the value written there would be (no answer kept between reads). Only read after the model is made, so any thread may; null where it has none.
+    /// </summary>
+    private readonly Dictionary<HookBinding, Evaluate>? _bindings;
+
     private Evaluate Compile(HookValue value)
     {
         switch (value)
         {
+            case HookBound bound:
+                return bound.Binding is { } binding && _bindings is { } bindings && bindings.TryGetValue(binding, out var once) ? once : Compile(bound.Value);
             case HookConstant constant:
             {
                 var number = constant.Value;

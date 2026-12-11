@@ -45,6 +45,8 @@ public static class HpLossReaches
     private static HpLossReach OfPass(HookValue? returns)
     {
         if (returns == null) return HpLossReach.None;
+        // A bound value (decision #777): its binding's ways.
+        returns = HookBound.Through(returns);
         var ways = returns is HookWays all ? all.Ways : new[] { new HookWay(new HookConstant(1m), returns) };
         bool anyChange = false, ownerOnly = true, dealerOnly = true;
         for (var i = 0; i < ways.Count; i++)
@@ -58,7 +60,7 @@ public static class HpLossReaches
     }
 
     /// <summary>The pass gives back the HP lost as it came (Hook.ModifyHpLost*'s amount).</summary>
-    private static bool Unchanged(HookValue value) => value is HookFactValue { Fact: HookFact.HpLostSoFar };
+    private static bool Unchanged(HookValue value) => HookBound.Through(value) is HookFactValue { Fact: HookFact.HpLostSoFar };
 
     /// <summary>Way <paramref name="index"/> isn't reached when the <paramref name="facts"/> all fail: an earlier way's test then holds, or its own fails.</summary>
     private static bool Unreached(IReadOnlyList<HookWay> ways, int index, IReadOnlyList<HookFact> facts)
@@ -73,6 +75,7 @@ public static class HpLossReaches
     {
         HookFactValue fact => facts.Contains(fact.Fact) && !result,
         HookTest test => Forces(test.Test, facts, result),
+        HookBound bound => Forces(bound.Value, facts, result),
         HookNot not => Forces(not.Inner, facts, !result),
         HookMath { Operation: HookOperation.And } both => result ? Forces(both.Left, facts, true) && Forces(both.Right, facts, true)
             : Forces(both.Left, facts, false) || Forces(both.Right, facts, false),

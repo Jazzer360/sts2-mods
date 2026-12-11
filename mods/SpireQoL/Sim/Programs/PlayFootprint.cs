@@ -275,6 +275,7 @@ internal static class PlayFootprint
                 case HookMath math: Walk(math.Left); Walk(math.Right); break;
                 case HookNot not: Walk(not.Inner); break;
                 case HookTest test: Walk(test.Test); break;
+                case HookBound bound: Walk(bound.Value); break;
                 case HookWays ways:
                     foreach (var way in ways.Ways) { Walk(way.When); Walk(way.Value); }
                     break;
@@ -294,6 +295,7 @@ internal static class PlayFootprint
         HookMath math => Kept(math.Left) && Kept(math.Right),
         HookNot not => Kept(not.Inner),
         HookWays ways => ways.Ways.All(way => Kept(way.When) && Kept(way.Value)),
+        HookBound bound => Kept(bound.Value),
         _ => false,
     };
 
@@ -305,6 +307,7 @@ internal static class PlayFootprint
         HookMath math => $"({Text(math.Left)} {math.Operation} {Text(math.Right)})",
         HookNot not => $"!{Text(not.Inner)}",
         HookWays ways => "ways{" + string.Join("; ", ways.Ways.Select(way => $"{Text(way.When)} => {Text(way.Value)}")) + "}",
+        HookBound bound => Text(bound.Value),
         _ => value.GetType().Name,
     };
 
@@ -372,6 +375,9 @@ internal static class PlayFootprint
                     return Known(fact) is { } known ? new HookConstant(known) : value;
                 case HookTest test:
                     return Residual(test.Test);
+                // A binding read (decision #777): what's left of its value.
+                case HookBound bound:
+                    return Residual(bound.Value);
                 case HookNot not:
                     return Residual(not.Inner) is HookConstant { Value: var inner } ? new HookConstant(inner == 0m ? 1m : 0m) : new HookNot(Residual(not.Inner));
                 case HookMath math:

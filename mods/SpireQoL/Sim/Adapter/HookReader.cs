@@ -1231,7 +1231,7 @@ public static partial class HookReader
         HookTest test => test with { Test = Substituted(test.Test, field, stored) },
         HookNot not => new HookNot(Substituted(not.Inner, field, stored)),
         HookMath math => math with { Left = Substituted(math.Left, field, stored), Right = Substituted(math.Right, field, stored) },
-        HookWays ways => new HookWays(ways.Ways.Select(way => new HookWay(Substituted(way.When, field, stored), Substituted(way.Value, field, stored))).ToList()),
+        HookWays ways => ways with { Ways = ways.Ways.Select(way => new HookWay(Substituted(way.When, field, stored), Substituted(way.Value, field, stored))).ToList() },
         _ => value,
     };
 
@@ -6381,8 +6381,9 @@ public static partial class HookReader
             // A nullable's value or its default ((x?.y?.Z).GetValueOrDefault(): Insatiable Dominion's turn number): each way's value, 0 where it's null.
             if (value is QueryValue { Name: "GetValueOrDefault", Arguments.Count: 0, Of: { } nullable }) return Value(OrDefault(Unstored(nullable)));
             // A value of several ways (a local set on each branch: Vulnerable's num after Paper Phrog, then Cruelty): the first way that holds.
+            // A local's merged stores keep its name (decision #777): what a read model binds once (HookBindings.Bound).
             if (value is WaysValue ways)
-                return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), Value(way.Value))).ToList());
+                return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), Value(way.Value))).ToList()) { Local = (ways as LocalWaysValue)?.Name };
             if (value is QueryValue { Of: { } receiver } call && ModelCall(call, receiver) is { } called) return called;
             if (Melody(value) is { } melody) return melody;
             throw new Gap(ReaderCapabilities.OfValue(value), $"gap: the value {value}");
@@ -6892,7 +6893,7 @@ public static partial class HookReader
                         (holds, fails) = Known(when, holds, fails, truth: false);
                     }
                     if (kept.Count == 0) return new HookConstant(0m);
-                    return kept[0].When is HookConstant ? kept[0].Value : new HookWays(kept);
+                    return kept[0].When is HookConstant ? kept[0].Value : ways with { Ways = kept };
                 }
                 default:
                     return value;

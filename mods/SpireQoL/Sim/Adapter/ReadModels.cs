@@ -32,7 +32,7 @@ public static partial class ReadModels
         {
             if (SimModels.IsHandWritten(type.Name)) continue;
             ModelReading reading;
-            try { reading = HookReader.Read(type, read); }
+            try { reading = Bound(HookReader.Read(type, read)); }
             catch (Exception exception)
             {
                 reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Power, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
@@ -59,7 +59,7 @@ public static partial class ReadModels
         foreach (var type in MonsterCode.Monsters(all).Where(type => !type.IsAbstract).OrderBy(type => type.Name, StringComparer.Ordinal))
         {
             ModelReading reading;
-            try { reading = HookReader.Read(type, read); }
+            try { reading = Bound(HookReader.Read(type, read)); }
             catch (Exception exception)
             {
                 reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Monster, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
@@ -82,7 +82,7 @@ public static partial class ReadModels
         {
             if (SimModels.IsHandWritten(type.Name)) continue;
             ModelReading reading;
-            try { reading = HookReader.ReadCard(type, read); }
+            try { reading = Bound(HookReader.ReadCard(type, read)); }
             catch (Exception exception)
             {
                 reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Card, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
@@ -99,7 +99,7 @@ public static partial class ReadModels
         foreach (var type in HookReader.Orbs(all).OrderBy(type => type.Name, StringComparer.Ordinal))
         {
             ModelReading reading;
-            try { reading = HookReader.ReadOrb(type, read); }
+            try { reading = Bound(HookReader.ReadOrb(type, read)); }
             catch (Exception exception)
             {
                 reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Orb, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
@@ -119,7 +119,7 @@ public static partial class ReadModels
         foreach (var type in HookReader.Enchantments(all).OrderBy(type => type.Name, StringComparer.Ordinal))
         {
             ModelReading reading;
-            try { reading = HookReader.ReadEnchantment(type, read); }
+            try { reading = Bound(HookReader.ReadEnchantment(type, read)); }
             catch (Exception exception)
             {
                 reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Enchantment, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
@@ -146,7 +146,7 @@ public static partial class ReadModels
         foreach (var type in HookReader.Afflictions(all).OrderBy(type => type.Name, StringComparer.Ordinal))
         {
             ModelReading reading;
-            try { reading = HookReader.ReadAffliction(type, read); }
+            try { reading = Bound(HookReader.ReadAffliction(type, read)); }
             catch (Exception exception)
             {
                 reading = new ModelReading(new ModelSpec(type.Name, ModelKind.Affliction, Array.Empty<HookProgram>()), new[] { new HookReading("(the class)", $"gap: not read ({exception.GetType().Name}: {exception.Message})") });
@@ -163,6 +163,12 @@ public static partial class ReadModels
         }
         return specs;
     }
+
+    /// <summary>
+    /// A class's reading with its hook programs bound (decision #777: HookBindings.Bound): a local's merged stores held once in their program's table and
+    /// read by name wherever the code reads them, what the simulator compiles and the read models' file holds.
+    /// </summary>
+    private static ModelReading Bound(ModelReading reading) => reading with { Spec = HookBindings.Bound(reading.Spec) };
 
     /// <summary>The running game's power classes' rules (PowerRule, decision #234), for SimModels (on a worker, with the models).</summary>
     public static IEnumerable<PowerRule> PowerRules() => PowerRules(Diagnostics.CoverageLedger.ModelTypes(), RuntimeCode.Read, unread: Unread);
@@ -432,6 +438,7 @@ public static partial class ReadModels
             case null: return 1m;
             case HookConstant constant: return constant.Value;
             case HookTest test: return Holds(test.Test, enemyOwner, enemiesSide);
+            case HookBound bound: return Holds(bound.Value, enemyOwner, enemiesSide);
             case HookNot not: return Holds(not.Inner, enemyOwner, enemiesSide) is { } inner ? Truth(inner == 0m) : null;
             case HookFactValue { Fact: HookFact.EnemiesTurn }: return Truth(enemiesSide);
             case HookFactValue { Fact: HookFact.TakesPart or HookFact.OwnersTurn }: return Truth(enemyOwner == enemiesSide);

@@ -440,6 +440,7 @@ public static partial class SimAdapter
     {
         null => Array.Empty<HookValue>(),
         HookTest { Test: var test } => AllOf(test),
+        HookBound bound => AllOf(bound.Value),
         HookMath { Operation: HookOperation.And, Left: var left, Right: var right } => AllOf(left).Concat(AllOf(right)),
         _ => new[] { when },
     };
@@ -448,6 +449,7 @@ public static partial class SimAdapter
     private static HookValue Plain(HookValue test) => test switch
     {
         HookTest { Test: var inner } => Plain(inner),
+        HookBound bound => Plain(bound.Value),
         HookNot { Inner: var negated } => Plain(negated) is HookNot { Inner: var twice } ? twice : new HookNot(Plain(negated)),
         _ => test,
     };
