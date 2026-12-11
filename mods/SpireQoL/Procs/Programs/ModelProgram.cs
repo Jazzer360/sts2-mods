@@ -3125,13 +3125,29 @@ public static class ProgramReader
                 var array = ReadBack(at, depth + 1);
                 return array.Start < 0 ? (new UnknownValue(name), -1) : (new QueryValue("Array", "Length", array.Value, Array.Empty<ProgramValue>(), "Int32"), array.Start);
             }
+            // An array initializer (newarr; dup; index; item; stelem, for each item, decision #784): read item by item back to the array it fills, each at
+            // the same depth, where the array before an item is the item before's set in straight code (nothing jumping to the copy); a read of that set
+            // through ReadBack would go one deeper per item, and a pool of ninety cards past the depth limit.
             if (name.StartsWith("stelem", StringComparison.Ordinal))
             {
-                var item = ReadBack(at, depth + 1);
-                var index = item.Start >= 0 ? ReadBack(item.Start, depth + 1) : item;
-                if (index.Start < 1 || Ops[index.Start - 1].OpCode != OpCodes.Dup) return (new UnknownValue("array"), -1);
-                var array = ReadBack(index.Start - 1, depth + 1);
-                return array.Value is ArrayValue filled ? (new ArrayValue(filled.Items.Append(item.Value).ToList()), array.Start) : (new UnknownValue("array"), -1);
+                var items = new List<ProgramValue>();
+                var set = at;
+                while (true)
+                {
+                    var item = ReadBack(set, depth + 1);
+                    var index = item.Start >= 0 ? ReadBack(item.Start, depth + 1) : item;
+                    if (index.Start < 1 || Ops[index.Start - 1].OpCode != OpCodes.Dup) return (new UnknownValue("array"), -1);
+                    items.Add(item.Value);
+                    var copy = index.Start - 1;
+                    if (copy >= 1 && Ops[copy - 1].OpCode.Name!.StartsWith("stelem", StringComparison.Ordinal) && !_jumpsTo.ContainsKey(copy))
+                    {
+                        set = copy - 1;
+                        continue;
+                    }
+                    var array = ReadBack(copy, depth + 1);
+                    items.Reverse();
+                    return array.Value is ArrayValue filled ? (new ArrayValue(filled.Items.Concat(items).ToList()), array.Start) : (new UnknownValue("array"), -1);
+                }
             }
             if (instruction.OpCode == OpCodes.Newobj && at > 0 && Ops[at - 1].OpCode == OpCodes.Ldftn)
             {
@@ -3161,9 +3177,30 @@ public static class ProgramReader
             ProgramValue? of = null;
             if (member.HasThis && instruction.OpCode != OpCodes.Newobj)
             {
+                // A collection filled as it's made (new List<T> { a, b }: newobj; dup; a; callvirt Add; dup; b; callvirt Add, decision #784): the fills before
+                // this one read back to the collection one by one, each at the same depth, then each called on what's before it as ReadBack would read
+                // it, one deeper per fill (Neow's options past the depth limit).
+                var fills = new List<(CodeMember Fill, ProgramValue[] Arguments)>();
+                while (cursor >= 2 && Ops[cursor - 1].OpCode == OpCodes.Dup && !_jumpsTo.ContainsKey(cursor) && !_jumpsTo.ContainsKey(cursor - 1)
+                       && Ops[cursor - 2] is { IsCall: true, Member: { HasThis: true, ReturnsValue: false } fill } fillCall && fillCall.OpCode != OpCodes.Newobj
+                       && fill.Namespace.StartsWith("System.Collections", StringComparison.Ordinal))
+                {
+                    var fillArguments = new ProgramValue[fill.ParameterCount];
+                    var fillCursor = cursor - 2;
+                    for (var parameter = fill.ParameterCount - 1; parameter >= 0; parameter--)
+                    {
+                        var argument = ReadBack(fillCursor, depth + 1);
+                        if (argument.Start < 0) return (new UnknownValue(member.Name), -1);
+                        fillArguments[parameter] = argument.Value;
+                        fillCursor = argument.Start;
+                    }
+                    fills.Add((fill, fillArguments));
+                    cursor = fillCursor;
+                }
                 var receiver = ReadBack(cursor, depth + 1);
                 if (receiver.Start < 0) return (new UnknownValue(member.Name), -1);
                 of = receiver.Value;
+                for (var i = fills.Count - 1; i >= 0; i--) of = _helperOf?.Invoke(fills[i].Fill, fills[i].Arguments) ?? CallValue(fills[i].Fill, of, fills[i].Arguments);
                 cursor = receiver.Start;
             }
             // DynamicVars.Cards.BaseValue, DynamicVars["PlayMax"].IntValue: the card's value.
@@ -3182,10 +3219,16 @@ public static class ProgramReader
             if (member.IsEnumeratorCurrent) return (new NamedValue("each"), cursor);
             // A helper of the card's own that works out a value: what it returns.
             if (_helperOf?.Invoke(member, arguments) is { } helped) return (helped, cursor);
+            return (CallValue(member, of, arguments), cursor);
+        }
+
+        /// <summary>A call's value: what it's asked of, the member and its arguments (a getter as its property).</summary>
+        private static QueryValue CallValue(CodeMember member, ProgramValue? receiver, ProgramValue[] arguments)
+        {
             var property = member.Name.StartsWith("get_", StringComparison.Ordinal);
             // A constructor of a generic type keeps the type's arguments (new PowerVar<AimPower>(12): AimPower).
-            return (new QueryValue(member.DeclaringType, property ? member.Name[4..] : member.Name, of, arguments, member.ValueType)
-                { IsProperty = property && arguments.Length == 0, GenericArguments = member.Name == ".ctor" && member.GenericArguments.Count == 0 ? member.TypeArguments : member.GenericArguments }, cursor);
+            return new QueryValue(member.DeclaringType, property ? member.Name[4..] : member.Name, receiver, arguments, member.ValueType)
+                { IsProperty = property && arguments.Length == 0, GenericArguments = member.Name == ".ctor" && member.GenericArguments.Count == 0 ? member.TypeArguments : member.GenericArguments };
         }
 
         /// <summary>
@@ -3520,8 +3563,10 @@ public static class ProgramReader
             var straight = true;
             for (var i = lastStore; i < loadAt && straight; i++)
                 straight = !Ops[i].IsBranch && !_jumpsTo.ContainsKey(i + 1);
+            // Read once, from its own depth, as a local stored once is (decision #784): the same wherever it's read, so a local counted up in straight code
+            // (a collection expression's index, Darv's num2++ eleven times) reads its last store whole, not one deeper per store.
             if (stores.Count == 1 || straight)
-                return ReadBack(lastStore, depth + 1) is { Start: >= 0 } only ? new StoredValue("", only.Value, Ops[lastStore].Offset) : null;
+                return StoredRead(lastStore, depth) is { Start: >= 0 } only ? new StoredValue("", only.Value, Ops[lastStore].Offset) : null;
             return MergedLocal(stores, depth);
         }
 

@@ -18,33 +18,13 @@ public class ReaderCutTests
 
     /// <summary>
     /// The models whose reading is cut, by name: how many of their methods each kind cuts (Cycles: the cycle guard; PastTheDepth: the depth limit), the
-    /// branch it's cut on when only one, and why. None feeds a reading: raised to 64, the limit changed no snapshot (round 212).
+    /// branch it's cut on when only one, and why. None feeds a reading: raised to 64, the limit changed no snapshot. The collections filled element by element
+    /// (the pools' GenerateAll*, the acts' encounters, Neow's options, Darv's relic sets) read whole at one depth (decision #784).
     /// </summary>
     private static readonly Dictionary<string, (int Cycles, int PastTheDepth, string? OnlyOn, string Why)> Reviewed = new(StringComparer.Ordinal)
     {
         ["FiendFire"] = (Cycles: 1, PastTheDepth: 0, OnlyOn: null, "its OnPlay's BeforeDamage lambda does scale += 0.1f: the closure field's one store reads the field (the cycle guard; the lambda only scales a VFX)"),
         ["CardModel"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "its OnPlayWrapper's state machine, a chain of values read back each through the last (reads whole by 64)"),
-        ["ModelDb"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "AllSharedEvents: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["Darv"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "its static constructor: its relic sets filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["Neow"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "AllPossibleOptions: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["BadgePool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "CreateAll: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["Glory"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllEncounters: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["Hive"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllEncounters: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["Overgrowth"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllEncounters: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["Underdocks"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllEncounters: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["SharedPotionPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllPotions: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["EventRelicPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllRelics: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["SharedRelicPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllRelics: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["ColorlessCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["CurseCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["DefectCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["EventCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (reads whole by 64)"),
-        ["FoolCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: "beta", "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["IroncladCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["NecrobinderCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["RegentCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["SilentCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (past 64 too)"),
-        ["TokenCardPool"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: "beta", "GenerateAllCards: its collection filled element by element, each read one deeper than the one before (reads whole by 64; main's is shorter)"),
     };
 
     [Theory]
@@ -89,6 +69,35 @@ public class ReaderCutTests
         Assert.NotNull(ways);
         Assert.DoesNotContain(ways!.Ways, way => way.Value.Parts().Any(part => part is UnknownValue));
         Assert.Contains(ways.Ways, way => way.Value.Parts().Any(part => part is ConstantValue { Value: 2 }));
+    }
+
+    /// <summary>
+    /// A collection filled as it's made reads whole, each item at one depth (decision #784): an array initializer of ninety cards (Ironclad's pool, each
+    /// item ModelDb.Card&lt;T&gt;()), a list filled by Add and AddRange as it's made (Neow's options) and a list filled through its span with a counter
+    /// counted up in straight code (Darv's relic sets: span[num2] = ..., num2++ eleven times), none cut, every item read.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void ACollectionFilledAsItsMadeReadsWholeAtOneDepth(string branch)
+    {
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        const BindingFlags declared = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var pool = code.Models().Single(type => type.Name == "IroncladCardPool");
+        var cuts = new ReadCuts();
+        var cards = ProgramReader.ReadReturnedWays(pool, pool.GetMethods(declared).Single(method => method.Name == "GenerateAllCards"), code.Read, cuts);
+        Assert.Equal(0, cuts.Count);
+        var array = Assert.IsType<ArrayValue>(Assert.Single(cards.Ways).Value);
+        Assert.True(array.Items.Count > 80, $"{array.Items.Count} cards");
+        Assert.All(array.Items, item => Assert.True(item is QueryValue { Name: "Card" }, item.ToString()));
+        var neow = code.Models().Single(type => type.Name == "Neow");
+        var options = ProgramReader.ReadReturnedWays(neow, neow.GetMethods(declared).Single(method => method.Name == "get_AllPossibleOptions"), code.Read, cuts);
+        Assert.Equal(0, cuts.Count);
+        var fills = Assert.Single(options.Ways).Value.Parts().OfType<QueryValue>().Count(query => query.Name is "Add" or "AddRange");
+        Assert.True(fills >= 7, $"{fills} fills of Neow's options");
+        Assert.DoesNotContain(Assert.Single(options.Ways).Value.Parts(), part => part is UnknownValue);
+        ProgramReader.HistoryQueries(code.Models().Single(type => type.Name == "Darv"), code.Read, cuts);
+        Assert.Equal(0, cuts.Count);
     }
 
     /// <summary>A model's code read every way the readers read a model, its cuts counted.</summary>
