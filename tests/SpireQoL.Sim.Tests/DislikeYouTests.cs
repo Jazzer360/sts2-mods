@@ -81,7 +81,7 @@ public class DislikeYouTests
     {
         // Rain Shot's hit is a CreatureCmd.Damage inside an attack context: the context's command is aimed at every opponent with ValueProp.Move, so
         // BeforeAttack keeps nothing (Rain Shot's own code removes the power after its hit). Its arrow damage is still raised.
-        var after = After(Board(), target: 0, Attack(baseDamage: 10, props: Arrow) with { InAttackContext = true });
+        var after = After(Board(), target: 0, Attack(baseDamage: 10, props: Arrow) with { Command = SimAttackCommand.Context });
         Assert.True(after.Enemies[0].Powers.Has(PowerId.DislikeYou));
         Assert.Equal(85, after.Enemies[0].Hp);
     }

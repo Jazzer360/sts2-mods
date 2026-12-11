@@ -1467,13 +1467,15 @@ public static partial class SimAdapter
     }
 
     /// <summary>
-    /// The damage's results are a hit of an attack context its play makes (AttackContext.AddHit given them, the context made by
-    /// AttackCommand.CreateContextAsync: Echoing Slash, Omnislice, Rain Shot, Timber): the attack its hooks are told of is the context's
-    /// (AttackAction.InAttackContext).
+    /// The attack command an attack card's CreatureCmd.Damage is part of: an attack context its play makes where its results are given to
+    /// AttackContext.AddHit (the context made by AttackCommand.CreateContextAsync: Echoing Slash, Omnislice, Rain Shot, Timber), the attack its hooks
+    /// are told of the context's; none otherwise, as CreatureCmd.Damage runs no BeforeAttack or AfterAttack on either branch (decision #768).
     /// </summary>
-    private static bool HitOfAttackContext(CommandStep damage, ModelProgram program) =>
+    private static SimAttackCommand AttackCommandOf(CommandStep damage, ModelProgram program) =>
         program.All().OfType<OtherCallStep>().Any(call => call.Name == "AttackContext.AddHit"
-            && call.Values.Any(value => value.Parts().Any(part => part is ResultValue { Command: "CreatureCmd.Damage" } result && result.Offset == damage.Offset)));
+            && call.Values.Any(value => value.Parts().Any(part => part is ResultValue { Command: "CreatureCmd.Damage" } result && result.Offset == damage.Offset)))
+            ? SimAttackCommand.Context
+            : SimAttackCommand.None;
 
     /// <summary>
     /// CreatureCmd.Damage: on its owner, the HP the card costs (LoseHpAction, its amount its third argument); on the target, inside a shot,
@@ -1491,18 +1493,18 @@ public static partial class SimAdapter
                 ? new List<SimAction> { new LoseHpAction(Number(play, ValueAt(command, 2), Sts2State.Var(card, "HpLoss"))) }
                 : new List<SimAction> { new NotModelledAction($"{card.GetType().Name} damages its owner with props its code doesn't give an HP cost") };
         var key = ValueKey(ValueAt(command, 2));
-        // An attack card's damage to every enemy (Echoing Slash), or to its target (Omnislice, a shot's: Rain Shot) is simulated as its attack
-        // (with the splash or the repeats its table names: docs/CARD_PROGRAMS.md A5), as the adapter has; CreatureCmd.Damage runs no
-        // BeforeAttack or AfterAttack in the game (TRACKER).
+        // An attack card's damage to every enemy (Echoing Slash), or to its target (Omnislice, a shot's: Rain Shot) is simulated as its attack's hits
+        // (with the splash or the repeats its table names: docs/CARD_PROGRAMS.md A5): an attack context's, or hits with no attack hooks where no
+        // context is around it (CreatureCmd.Damage runs no BeforeAttack or AfterAttack: AttackCommandOf).
         if (card.Type == CardType.Attack && IsEveryEnemy(whom))
-            return new List<SimAction> { AttackAction(card, key, SimPlay.Target.All, hits: 1, byOsty: false, play) with { InAttackContext = HitOfAttackContext(command, play.Program) } };
+            return new List<SimAction> { AttackAction(card, key, SimPlay.Target.All, hits: 1, byOsty: false, play) with { Command = AttackCommandOf(command, play.Program) } };
         // Damage to anyone else (every enemy from a card that isn't an attack, a creature its code picks): unknown where it runs, never left out.
         if (!IsTarget(whom)) return new List<SimAction> { new NotModelledAction($"{card.GetType().Name} damages a creature its translation doesn't name ({whom})") };
         if (play.Aimed is not { } target || !play.Ids.TryGetValue(target, out var targetId)) return new List<SimAction>();
         if (card.Type == CardType.Attack || InsideShot(command, play))
             return new List<SimAction>
             {
-                AttackAction(card, key, SimPlay.Target.Single, hits: 1, byOsty: false, play) with { NeedsArrow = InsideShot(command, play), InAttackContext = HitOfAttackContext(command, play.Program) },
+                AttackAction(card, key, SimPlay.Target.Single, hits: 1, byOsty: false, play) with { NeedsArrow = InsideShot(command, play), Command = AttackCommandOf(command, play.Program) },
             };
         // Its amount and props as a potion's are read (decision #343): a damage value given whole (its BaseValue and its own Props), or an amount and
         // the props its code passes after it.

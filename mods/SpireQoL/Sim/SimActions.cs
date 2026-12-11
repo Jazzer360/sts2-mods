@@ -194,7 +194,8 @@ public sealed record LoggedTerm(HistoryQuery Query, bool Any)
 
 /// <summary>
 /// An attack (AttackCommand): BeforeAttack, its hits (each through BeforeDamageReceived, the damage pipeline, block and HP
-/// loss, AfterDamageGiven and AfterDamageReceived), then AfterAttack. Dealer: you unless the play is Osty's.
+/// loss, AfterDamageGiven and AfterDamageReceived), then AfterAttack. Dealer: you unless the play is Osty's. Its hits without the attack's hooks
+/// where no attack command is around them (<see cref="Command"/>).
 /// </summary>
 public sealed record AttackAction(int Hits, SimPlay.Target Mode, DamageSpec Damage) : SimAction
 {
@@ -234,12 +235,31 @@ public sealed record AttackAction(int Hits, SimPlay.Target Mode, DamageSpec Dama
     /// TotalDamage + OverkillDamage: blocked, unblocked and overkill), none when it didn't happen (a shot with no arrow).
     /// </summary>
     public bool StretchFromDamage { get; init; }
+    /// <summary>The attack command its hits are part of: its own (the default), an attack context's, or none.</summary>
+    public SimAttackCommand Command { get; init; }
+}
+
+/// <summary>
+/// The attack command an attack's hits are part of, which decides what BeforeAttack and AfterAttack are told of (decisions #765, #768). Only
+/// AttackCommand.Execute and an attack context (AttackContext.CreateAsync, and its disposal) run Hook.BeforeAttack and Hook.AfterAttack, on both
+/// branches; CreatureCmd.Damage runs neither.
+/// </summary>
+public enum SimAttackCommand
+{
+    /// <summary>Its own attack (DamageCmd.Attack ... Execute): aimed at its target alone where its Targeting set one, with its damage's props.</summary>
+    Own,
     /// <summary>
-    /// Its hits are CreatureCmd.Damage calls inside an attack context (AttackCommand.CreateContextAsync, their results given to AttackContext.AddHit:
-    /// Echoing Slash, Omnislice, Rain Shot, Timber): the attack its BeforeAttack and AfterAttack are told of is the context's, built aimed at every
-    /// opponent with ValueProp.Move (no single target, and none of its damage's own props), whatever its hits are aimed at.
+    /// CreatureCmd.Damage calls inside an attack context (AttackCommand.CreateContextAsync, their results given to AttackContext.AddHit: Echoing
+    /// Slash, Omnislice, Rain Shot, Timber): the attack its BeforeAttack and AfterAttack are told of is the context's, built aimed at every opponent
+    /// with ValueProp.Move (no single target, and none of its damage's own props), whatever its hits are aimed at.
     /// </summary>
-    public bool InAttackContext { get; init; }
+    Context,
+    /// <summary>
+    /// An attack card's CreatureCmd.Damage with no attack context around it: no BeforeAttack and no AfterAttack, no attack logged (the
+    /// CreatureAttackedEntry is AttackCommand's), its dealer not attacking (Creature.IsAttacking); what its damage dealt and killed is still the
+    /// play's (a block from the damage dealt, WasTargetKilled).
+    /// </summary>
+    None,
 }
 
 /// <summary>

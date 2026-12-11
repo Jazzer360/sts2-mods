@@ -58,6 +58,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - On v0.115.0, your Buffer taken by an enemy's explosion (or your hit back) as a hit is dealt leaves that hit to meet no Buffer in Incoming Damage, as the game now orders it.
 - The enemy turn's check holds the poison an enemy with Hard to Kill or Hardened Shell is about to take to v0.115.0's preview, which caps each tick there.
 - Predictions take a little less memory (about 3% on the busiest boards).
+- On v0.115.0, killed by an enemy's Thorns during Echoing Slash, Omnislice, Rain Shot or Timber, your powers come off at once, as the game takes them (those cards' hits aren't an attack the game marks as yours), so your Vigor no longer raises their later hits on the other enemies in the prediction.
 - A fight's first frame no longer reads the game's code for the cards in your piles (the powers their plays apply, the cards they make) and the enemies' own counters while you wait: it's read as the mod loads, as the rest of that code is.
 
 #### Changed
