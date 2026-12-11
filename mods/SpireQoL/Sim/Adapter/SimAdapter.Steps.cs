@@ -657,7 +657,7 @@ public static partial class SimAdapter
         ["CreatureCmd.LoseBlock"] = "block taken from a creature other than the card's target: not followed",
         ["PlayerCmd.GainStars"] = "stars gained by a player other than the card's owner or its target's player: not followed",
         ["PowerCmd.Remove"] = "a power taken off a creature other than the card's owner or its target: not followed",
-        ["DamageCmd.Attack"] = "an attack aimed at a creature its code picks by an order other than the enemy you can hit with the least HP: not followed",
+        ["DamageCmd.Attack"] = "an attack aimed at a creature its code picks (a roll's, or by an order other than the enemy you can hit with the least HP): the game aims it at that creature alone, which the simulator doesn't follow",
     };
 
     /// <summary>
@@ -678,8 +678,10 @@ public static partial class SimAdapter
             "CardCmd.ApplyKeyword" or "CardCmd.ApplySingleTurnSly" or "CardCmd.ApplySingleTurnRetain" => KeywordGivenOf(command, program) != null,
             "PlayerCmd.GainStars" => Argument(command, 1) is "Owner" or "cardPlay.Target.Player",
             "PowerCmd.Remove" => RemovesTargetsPower(command) || command.Command.GenericArguments.Count == 1 && IsYou(ValueAt(command, 0)),
-            // Its Targeting's creature: one its code picks by an order is read only as the least-HP enemy (SimPlay.Target.LeastHp).
-            "DamageCmd.Attack" => command.TargetValue is not { } aimedAt || !PicksByOrder(aimedAt) || IsLeastHpEnemy(aimedAt),
+            // Its Targeting's creature (decisions #765, #769): the card's target (SimPlay.Target.Single), or the least-HP enemy its code picks by an order
+            // (SimPlay.Target.LeastHp). Any other creature its code picks (a roll's: NextItem of the enemies, then Targeting(it)) is the command's single
+            // target, every hit at it, which ModeOf would read as the card's targeting (a random enemy rolled per hit, or the card's target).
+            "DamageCmd.Attack" => command.TargetValue is not { } aimedAt || IsTarget(aimedAt) || IsLeastHpEnemy(aimedAt),
             _ => true,
         };
         return followed ? null : ShapesNotFollowed[command.Command.FullName];

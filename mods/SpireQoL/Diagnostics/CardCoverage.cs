@@ -244,6 +244,11 @@ internal static class CardCoverage
         // evaluated from its program): one the evaluator can't read (a test of something the play itself gives) isn't checked.
         if (Procs.Programs.CardEffects.DrawsForYou(card.GetType()).Any(draw => !Procs.Programs.ProgramEvaluator.CanEvaluate(draw.Condition)))
             issues.Add("draws only on a condition its program's evaluator can't read (not checked in Procs.Programs.BoardCounts.CardsDrawn)");
+        // An attack aimed at a creature its code picks (a roll's: NextItem of the enemies, then Targeting(it)): the game aims every hit at it alone, its
+        // single target (decision #769). The translation follows the card's target and the least-HP enemy only (SimAdapter.ShapeNotFollowed): any other
+        // is `?` where it runs, and is flagged here before anyone plays it.
+        if (AimsAtACreatureItPicks(cardType))
+            issues.Add("aims its attack at a creature its code picks (Targeting a roll's or another pick: its single target), which the simulator doesn't follow (SimAdapter.ShapeNotFollowed)");
         // An attack on a condition, on a card that glows gold: is the glow that condition (Pact's End)? Its hits must say.
         // Its attack's hits are its program's (Procs.Programs.BoardCounts.HitsPerPlay): the attack's condition and hit count, evaluated on the board.
         if (Procs.Programs.CardEffects.Attacks(card.GetType()) is [var attack, ..]
@@ -374,6 +379,16 @@ internal static class CardCoverage
             issues.Add("gains stars (not counted for Black Hole)");
         return issues;
     }
+
+    /// <summary>
+    /// An attack of the card's code (DamageCmd.Attack) aimed with Targeting at a creature the translation doesn't follow (decision #769): neither the
+    /// card's target nor the least-HP enemy (SimAdapter.ShapeNotFollowed's reading of the step).
+    /// </summary>
+    internal static bool AimsAtACreatureItPicks(Type cardType) => AimsAtACreatureItPicks(Procs.Programs.CardPrograms.Of(cardType));
+
+    /// <inheritdoc cref="AimsAtACreatureItPicks(Type)"/>
+    internal static bool AimsAtACreatureItPicks(Procs.Programs.ModelProgram program) =>
+        program.Commands.Any(command => command.Command.FullName == "DamageCmd.Attack" && Sim.SimAdapter.ShapeNotFollowed(command, program) != null);
 
     /// <summary>A block gain's amount the adapter reads whole: a card value (DynamicVars.Block, a calculated block), or a constant.</summary>
     private static bool BlockAmountGiven(Procs.Programs.ProgramValue amount) =>

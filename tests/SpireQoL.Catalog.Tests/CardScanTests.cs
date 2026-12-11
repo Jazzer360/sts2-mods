@@ -90,6 +90,29 @@ public class CardScanTests
         Assert.Contains("whether it acts in its owner's hand as the turn ends (its HasTurnEndInHandEffect) isn't a constant", fickle.Unread, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// An attack aimed with Targeting at a creature its code rolls (decision #769): the game aims every hit at it alone (AttackCommand.SingleTarget), which
+    /// the translation would read as the card's targeting (a random enemy per hit, or the card's target). No card does it on either branch
+    /// (StepTranslationTests holds every card step on both), so the scan is held to one: Memento Mori's attack aimed at a roll among the enemies you can hit
+    /// instead of the least-HP one. The card's target (Mad Science's, through its own method) and the least-HP enemy (Memento Mori's) are followed.
+    /// </summary>
+    [Fact]
+    public void AnAttackAimedAtARolledCreatureIsFlagged()
+    {
+        GameModels.EnsureLoaded();
+        var mementoMori = Procs.Programs.CardPrograms.Of(typeof(MegaCrit.Sts2.Core.Models.Cards.MementoMori));
+        var attack = mementoMori.Commands.Single(command => command.Command.FullName == "DamageCmd.Attack");
+        var enemies = new Procs.Programs.QueryValue("ICombatState", "HittableEnemies", new Procs.Programs.NamedValue("CombatState"), Array.Empty<Procs.Programs.ProgramValue>(), "IReadOnlyList`1");
+        var roll = new Procs.Programs.QueryValue("Rng", "NextItem", new Procs.Programs.NamedValue("CombatTargets"), new Procs.Programs.ProgramValue[] { enemies }, "Creature");
+        var rolled = new Procs.Programs.ModelProgram("RolledStrike", new Procs.Programs.ProgramStep[] { attack with { TargetValue = roll } });
+        Assert.True(CardCoverage.AimsAtACreatureItPicks(rolled));
+        Assert.StartsWith("an attack aimed at a creature its code picks", SpireQoL.Sim.SimAdapter.ShapeNotFollowed(rolled.Commands.Single(), rolled));
+        Assert.False(CardCoverage.AimsAtACreatureItPicks(mementoMori));
+        Assert.False(CardCoverage.AimsAtACreatureItPicks(typeof(MegaCrit.Sts2.Core.Models.Cards.MadScience)));
+        Assert.False(CardCoverage.AimsAtACreatureItPicks(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad)));
+        Assert.DoesNotContain(Issues(), entry => entry.Value.Any(issue => issue.StartsWith("aims its attack at a creature its code picks", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void TheScanSeesWhatItsChecksLookFor()
     {
