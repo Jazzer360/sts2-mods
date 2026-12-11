@@ -261,7 +261,7 @@ public sealed record ConditionValue(ProgramCondition Condition) : ProgramValue
 /// A value two or more ways through the code leave in one place (x = a ? 3 : 2; target?.GetPowerAmount()): each way's condition and value,
 /// in the code's order. It's the value of the first way whose condition holds.
 /// </summary>
-public sealed record WaysValue(IReadOnlyList<(ProgramCondition When, ProgramValue Value)> Ways) : ProgramValue
+public record WaysValue(IReadOnlyList<(ProgramCondition When, ProgramValue Value)> Ways) : ProgramValue
 {
     public override IEnumerable<ProgramValue> Parts()
     {
@@ -294,8 +294,16 @@ public sealed record WaysValue(IReadOnlyList<(ProgramCondition When, ProgramValu
         when.Terms.Count > 0 && when.Terms.All(term => term.Any(literal => literal.Test is NullValue && literal.Holds
             || literal.Test is QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } } && !literal.Holds));
 
-    public override string ToString() => "{" + string.Join("; ", Ways.Select(way => (way.When.IsAlways ? "" : way.When + ": ") + way.Value)) + "}";
+    public sealed override string ToString() => "{" + string.Join("; ", Ways.Select(way => (way.When.IsAlways ? "" : way.When + ": ") + way.Value)) + "}";
 }
+
+/// <summary>
+/// A local the code stores on several ways, read where its stores merge (decision #776: Vulnerable's num, stored four times): each way's store as a
+/// <see cref="WaysValue"/>, and which local it is, <paramref name="Name"/> (the method, the local's slot or field, and its last store's offset before the
+/// read). The reader makes one per local and stores merged in a reading, so the same local read again where the same stores reach it is the same object:
+/// what the hook reader binds once (HookBound). Everything that reads a WaysValue reads it as one.
+/// </summary>
+public sealed record LocalWaysValue(string Name, IReadOnlyList<(ProgramCondition When, ProgramValue Value)> Ways) : WaysValue(Ways);
 
 /// <summary>An array the code builds (new[] { a, b }: a pile list given to a query).</summary>
 public sealed record ArrayValue(IReadOnlyList<ProgramValue> Items) : ProgramValue

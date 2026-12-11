@@ -3480,6 +3480,42 @@ public static class ProgramReader
                 straight = !Ops[i].IsBranch && !_jumpsTo.ContainsKey(i + 1);
             if (stores.Count == 1 || straight)
                 return ReadBack(lastStore, depth + 1) is { Start: >= 0 } only ? new StoredValue("", only.Value, Ops[lastStore].Offset) : null;
+            return MergedLocal(stores, depth);
+        }
+
+        /// <summary>A local's stores merged where they meet (decision #776), by the stores: read once per reading (<see cref="MergedLocal"/>).</summary>
+        private readonly Dictionary<string, ProgramValue?> _merges = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _mergesReading = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// A local stored on several ways, read where <paramref name="stores"/> (its stores the read can come from, in the code's order) meet: each store's
+        /// value on the ways it's the last store made (no later one reached), a condition where every store is a true-or-false, else a
+        /// <see cref="LocalWaysValue"/> named for the local and its last store (decision #776). Read once per reading for the same stores and kept, so a
+        /// second read of the local where they meet is the same object (each later store reading the earlier merge again, Vulnerable's num, holds it once);
+        /// inside a counter loop's round (LoopSum) it's read again, as a round reads its counter as its own. Null where a store isn't reached yet or can't
+        /// be read, or the merge is being read already (a store whose value reads the same merge).
+        /// </summary>
+        private ProgramValue? MergedLocal(List<int> stores, int depth)
+        {
+            if (_round != null) return MergedLocalNow(stores, depth);
+            var key = string.Join(",", stores);
+            if (_merges.TryGetValue(key, out var known)) return known;
+            if (!_mergesReading.Add(key)) return null;
+            try
+            {
+                // Its own depth, as a local stored once is read (decision #774): the same wherever it's read.
+                var merged = MergedLocalNow(stores, depth: -1);
+                _merges[key] = merged;
+                return merged;
+            }
+            finally
+            {
+                _mergesReading.Remove(key);
+            }
+        }
+
+        private ProgramValue? MergedLocalNow(List<int> stores, int depth)
+        {
             var value = ProgramCondition.Never;
             var later = ProgramCondition.Never;
             var ways = new List<(ProgramCondition When, ProgramValue Value)>();
@@ -3497,7 +3533,10 @@ public static class ProgramReader
                 if (AsCondition(stored.Value, $"{_site}:{Ops[store].Offset:X4}:stored") is { } holds) value = value.Or(last.And(holds));
                 else truths = false;
             }
-            return truths ? new ConditionValue(value) : new WaysValue(ways);
+            if (truths) return new ConditionValue(value);
+            // The local: its slot or its field, and where its last store before the read is.
+            var lastStore = Ops[stores[^1]];
+            return new LocalWaysValue($"{_site}:{lastStore.Member?.Name ?? "local" + lastStore.Slot}@{lastStore.Offset:X4}", ways);
         }
 
         /// <summary>

@@ -144,7 +144,7 @@ public class CardProgramTests
         var code = BranchCode.Of(PathOf(branch));
         if (code.Cards().FirstOrDefault(type => type.Name == "Catastrophe") is not { } catastrophe) return;
         var autoPlay = ProgramReader.Read(catastrophe, code.Read).Commands.Single(command => command.Command.FullName == "CardCmd.AutoPlay");
-        var ways = Assert.IsType<WaysValue>(autoPlay.Values[1]);
+        var ways = Assert.IsAssignableFrom<WaysValue>(autoPlay.Values[1]);
         Assert.Equal(2, ways.Ways.Count);
         Assert.DoesNotContain(ways.Parts(), part => part is UnknownValue);
     }
