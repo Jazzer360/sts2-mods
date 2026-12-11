@@ -1,0 +1,36 @@
+namespace SpireQoL.Procs.Programs;
+
+/// <summary>
+/// What the program reader cut short in one reading (decision #779): a read of a value that came back into itself, which the cycle guard stops at once,
+/// and a read past the depth limit (16 nested reads), each counted by the method whose code it was reading. One per reading, made where the reading
+/// starts and handed to every reader and flow it makes, so nothing is shared between readings (decision #107); the catalog tests hold each model's
+/// count (ReaderCutTests), so a new cut fails a test where it would have passed as an unknown with no reason.
+/// </summary>
+public sealed class ReadCuts
+{
+    /// <summary>The unknown a read that came back into itself gives (the cycle guard's cut).</summary>
+    public const string IntoItself = "value read into itself";
+
+    /// <summary>The unknown a read past the depth limit gives.</summary>
+    public const string PastTheDepthLimit = "value past the depth limit";
+
+    private readonly Dictionary<string, int> _cycles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _pastTheDepthLimit = new(StringComparer.Ordinal);
+
+    /// <summary>The reads the cycle guard stopped, by the method whose code was read ("RuinedHelmet.TryModifyPowerAmountReceived").</summary>
+    public IReadOnlyDictionary<string, int> Cycles => _cycles;
+
+    /// <summary>The reads the depth limit stopped, by the method whose code was read.</summary>
+    public IReadOnlyDictionary<string, int> PastTheDepth => _pastTheDepthLimit;
+
+    /// <summary>Every cut, of either kind.</summary>
+    public int Count => _cycles.Values.Sum() + _pastTheDepthLimit.Values.Sum();
+
+    internal void Cycle(string site) => _cycles[site] = _cycles.GetValueOrDefault(site) + 1;
+
+    internal void PastTheLimit(string site) => _pastTheDepthLimit[site] = _pastTheDepthLimit.GetValueOrDefault(site) + 1;
+
+    /// <summary>What it cut, each method once, by kind ("cycle RuinedHelmet.TryModifyPowerAmountReceived"), in order: what a test holds.</summary>
+    public IEnumerable<string> Sites() => _cycles.Keys.Select(site => "cycle " + site).Concat(_pastTheDepthLimit.Keys.Select(site => "depth " + site))
+        .OrderBy(site => site, StringComparer.Ordinal);
+}

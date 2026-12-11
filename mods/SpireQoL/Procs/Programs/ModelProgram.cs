@@ -459,11 +459,11 @@ public static class ProgramReader
         return true;
     }
 
-    public static ModelProgram Read(Type cardType, Func<MethodBase, List<CodeOp>> read, string method = "OnPlay")
+    public static ModelProgram Read(Type cardType, Func<MethodBase, List<CodeOp>> read, string method = "OnPlay", ReadCuts? cuts = null)
     {
         var body = Body(cardType, method);
         if (body == null) return new ModelProgram(cardType.Name, Array.Empty<ProgramStep>());
-        var steps = new Reader(cardType, read) { OwnCostActions = DrawHooks.Contains(method) }.Steps(body, depth: 0);
+        var steps = new Reader(cardType, read, cuts ?? new ReadCuts()) { OwnCostActions = DrawHooks.Contains(method) }.Steps(body, depth: 0);
         return new ModelProgram(cardType.Name, steps);
     }
 
@@ -477,15 +477,15 @@ public static class ProgramReader
     /// What reading a method's test-mode branch gives (decision #574): "same: ..." where its two ways do the same and the test way is read, "differ: ..." where
     /// they don't (read as the code has them), null where nothing it does tests test mode.
     /// </summary>
-    public static string? TestModeVerdict(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
-        TestModeBranches.Read(new Reader(owner, read) { BothTestModeWays = true }.Steps(BodyOf(method), depth: 0)).Verdict;
+    public static string? TestModeVerdict(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null) =>
+        TestModeBranches.Read(new Reader(owner, read, cuts ?? new ReadCuts()) { BothTestModeWays = true }.Steps(BodyOf(method), depth: 0)).Verdict;
 
     /// <summary>
     /// One method as its code runs it, read with <paramref name="owner"/> as the model whose code it is (an event option's handler, a lambda or a
     /// local function nested in the event's class or a base class's: decision #350), so its calls into the owner's own methods are followed.
     /// </summary>
-    public static ModelProgram ReadMethod(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
-        new(owner.Name, new Reader(owner, read).Steps(BodyOf(method), depth: 0));
+    public static ModelProgram ReadMethod(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null) =>
+        new(owner.Name, new Reader(owner, read, cuts ?? new ReadCuts()).Steps(BodyOf(method), depth: 0));
 
     /// <summary>
     /// A card's hook read with its changes to itself as steps too (decision #524): a method called on itself or a part of it (Pinpoint's
@@ -493,28 +493,28 @@ public static class ProgramReader
     /// each at its place with its condition, its own methods followed the same way. Only for where a card's hook the engine doesn't run acts
     /// (HookReader.UnknownWhereItActs); a play's own changes stay its own state, read apart.
     /// </summary>
-    public static ModelProgram ReadWithOwnChanges(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
-        new(owner.Name, new Reader(owner, read) { OwnChanges = true }.Steps(BodyOf(method), depth: 0));
+    public static ModelProgram ReadWithOwnChanges(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null) =>
+        new(owner.Name, new Reader(owner, read, cuts ?? new ReadCuts()) { OwnChanges = true }.Steps(BodyOf(method), depth: 0));
 
     /// <summary>
     /// A model's constructor (the one taking nothing), as its code runs it: its field initializers' stores (GlassOrb's _passiveVal = 4m), the
     /// fields a new instance starts with.
     /// </summary>
-    public static ModelProgram ReadConstructor(Type owner, Func<MethodBase, List<CodeOp>> read)
+    public static ModelProgram ReadConstructor(Type owner, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null)
     {
         var constructor = owner.GetConstructors(All).FirstOrDefault(candidate => !candidate.IsStatic && candidate.GetParameters().Length == 0);
-        return constructor == null ? new ModelProgram(owner.Name, Array.Empty<ProgramStep>()) : new ModelProgram(owner.Name, new Reader(owner, read).Steps(constructor, depth: 0));
+        return constructor == null ? new ModelProgram(owner.Name, Array.Empty<ProgramStep>()) : new ModelProgram(owner.Name, new Reader(owner, read, cuts ?? new ReadCuts()).Steps(constructor, depth: 0));
     }
 
     /// <summary>
     /// What a property of a card's type (or a base type's) returns, as a condition, read from its getter's code (Ftl.CanDrawCard: the plays
     /// finished this turn, fewer than PlayMax); null when there's no such property.
     /// </summary>
-    public static ProgramCondition? ReadProperty(Type cardType, string property, Func<MethodBase, List<CodeOp>> read)
+    public static ProgramCondition? ReadProperty(Type cardType, string property, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null)
     {
         for (var type = cardType; type != null; type = type.BaseType)
             if (type.GetProperty(property, All) is { GetMethod: { } getter })
-                return new Reader(cardType, read).Returned(getter);
+                return new Reader(cardType, read, cuts ?? new ReadCuts()).Returned(getter);
         return null;
     }
 
@@ -522,26 +522,26 @@ public static class ProgramReader
     /// What a method of a model returns, as a condition (a monster's conditional move branch's lambda: Frog Knight's
     /// HasBeetleCharged || CurrentHp &gt;= MaxHp / 2), read with <paramref name="owner"/> as the model whose code it is.
     /// </summary>
-    public static ProgramCondition ReadReturned(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
-        new Reader(owner, read).Returned(BodyOf(method));
+    public static ProgramCondition ReadReturned(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null) =>
+        new Reader(owner, read, cuts ?? new ReadCuts()).Returned(BodyOf(method));
 
     /// <summary>What a method of a model returns, as a value (Living Shield's GetAllyCount: a count of its living side but itself); null when no one way returns it.</summary>
-    public static ProgramValue? ReadReturnedValue(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
-        new Reader(owner, read).ReturnedValue(BodyOf(method));
+    public static ProgramValue? ReadReturnedValue(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null) =>
+        new Reader(owner, read, cuts ?? new ReadCuts()).ReturnedValue(BodyOf(method));
 
     /// <summary>
     /// What a method of a model returns on each way to a return (a Modify hook's early returns: Strength's 0 for another dealer, 0 for an
     /// unpowered hit, else base.Amount), in the code's order: the value of the first way whose condition holds (decision #195).
     /// </summary>
-    public static WaysValue ReadReturnedWays(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
-        new Reader(owner, read).ReturnedWays(BodyOf(method));
+    public static WaysValue ReadReturnedWays(Type owner, MethodBase method, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null) =>
+        new Reader(owner, read, cuts ?? new ReadCuts()).ReturnedWays(BodyOf(method));
 
     /// <summary>
     /// The value a method's out parameter holds at each of its returns (a Try hook's modifiedAmount), each way on the condition it's reached on;
     /// null when it has no out parameter of that name.
     /// </summary>
-    public static WaysValue? ReadOutWays(Type owner, MethodBase method, string parameter, Func<MethodBase, List<CodeOp>> read) =>
-        new Reader(owner, read).OutWays(BodyOf(method), parameter);
+    public static WaysValue? ReadOutWays(Type owner, MethodBase method, string parameter, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null) =>
+        new Reader(owner, read, cuts ?? new ReadCuts()).OutWays(BodyOf(method), parameter);
 
     /// <summary>
     /// The questions to the game's log of the fight (CombatManager.Instance.History) a model type's code asks (decision #191), each the value
@@ -549,10 +549,10 @@ public static class ProgramReader
     /// outermost value a call there works out that reads the log. One that uses a parameter of a helper of the type's own (Spite's
     /// LostHpThisTurn(creature)) is read where the helper is called, with what its caller passes.
     /// </summary>
-    public static IReadOnlyList<(string Method, ProgramValue Query)> HistoryQueries(Type owner, Func<MethodBase, List<CodeOp>> read)
+    public static IReadOnlyList<(string Method, ProgramValue Query)> HistoryQueries(Type owner, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null)
     {
         var found = new List<(string Method, ProgramValue Query)>();
-        var reader = new Reader(owner, read);
+        var reader = new Reader(owner, read, cuts ?? new ReadCuts());
         var methods = new List<(Type Type, MethodBase Method, List<CodeOp> Ops)>();
         foreach (var type in new[] { owner }.Concat(CardCode.NestedTypes(owner)))
             foreach (var method in type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All)))
@@ -589,7 +589,7 @@ public static class ProgramReader
     /// What each calculated value of a card multiplies its extra value by (CalculatedVar.WithMultiplier's lambda in its CanonicalVars: Finisher's
     /// Attacks finished this turn, Murder's cards drawn), by the value's name ("CalculatedHits", "CalculatedDamage"), as the lambda returns it.
     /// </summary>
-    public static IReadOnlyDictionary<string, ProgramValue> CalculatedMultipliers(Type cardType, Func<MethodBase, List<CodeOp>> read)
+    public static IReadOnlyDictionary<string, ProgramValue> CalculatedMultipliers(Type cardType, Func<MethodBase, List<CodeOp>> read, ReadCuts? cuts = null)
     {
         var found = new Dictionary<string, ProgramValue>();
         for (var type = cardType; type != null && found.Count == 0; type = type.BaseType)
@@ -598,7 +598,7 @@ public static class ProgramReader
             List<CodeOp> ops;
             try { ops = read(getter); }
             catch { break; }
-            foreach (var (createdValue, returned) in new Reader(cardType, read).MultiplierValues(getter, ops))
+            foreach (var (createdValue, returned) in new Reader(cardType, read, cuts ?? new ReadCuts()).MultiplierValues(getter, ops))
             {
                 // The value the multiplier is set on, past the builder calls made on it first (Unleash's new CalculatedDamageVar(Move).FromOsty():
                 // each returns the value it's called on).
@@ -1024,10 +1024,14 @@ public static class ProgramReader
         /// <summary>How deep in game helpers this reader is (a static helper of the game's it follows for a question to the fight's log).</summary>
         private readonly int _helperDepth;
 
-        public Reader(Type card, Func<MethodBase, List<CodeOp>> read, int helperDepth = 0)
+        /// <summary>What this reading cut short (decision #779): one for the reading, handed to every reader and flow it makes.</summary>
+        private readonly ReadCuts _cuts;
+
+        public Reader(Type card, Func<MethodBase, List<CodeOp>> read, ReadCuts cuts, int helperDepth = 0)
         {
             _card = card;
             _read = read;
+            _cuts = cuts;
             _helperDepth = helperDepth;
         }
 
@@ -1066,7 +1070,7 @@ public static class ProgramReader
             List<CodeOp> ops;
             try { ops = _read(method); }
             catch (Exception ex) { return new List<ProgramStep> { new UnknownStep(0, $"{method.Name} can't be read ({ex.GetType().Name})") }; }
-            var flow = Flow.Of(ops, method, depth < MaxDepth ? LambdaOf : null, depth < MaxDepth ? HelperValue : null, VarKeyOf);
+            var flow = Flow.Of(ops, method, _cuts, depth < MaxDepth ? LambdaOf : null, depth < MaxDepth ? HelperValue : null, VarKeyOf);
             var steps = new List<ProgramStep>();
             Parse(flow, 0, flow.Ops.Count, steps, outer: null, depth);
             // A test-mode branch whose two ways do the same: the test way read (decision #574).
@@ -1074,15 +1078,15 @@ public static class ProgramReader
         }
 
         /// <summary>What a method returns, as a condition (a getter's value).</summary>
-        public ProgramCondition Returned(MethodBase method) => Flow.Of(_read(method), method, LambdaOf, HelperValue, VarKeyOf).Returned();
+        public ProgramCondition Returned(MethodBase method) => Flow.Of(_read(method), method, _cuts, LambdaOf, HelperValue, VarKeyOf).Returned();
 
         /// <summary>What a method returns, as a value (null when no one way returns it).</summary>
-        public ProgramValue? ReturnedValue(MethodBase method) => Flow.Of(_read(method), method, LambdaOf, HelperValue, VarKeyOf).ReturnedValue();
+        public ProgramValue? ReturnedValue(MethodBase method) => Flow.Of(_read(method), method, _cuts, LambdaOf, HelperValue, VarKeyOf).ReturnedValue();
 
         /// <summary>What a method returns on each way to a return, in order.</summary>
-        public WaysValue ReturnedWays(MethodBase method) => Flow.Of(_read(method), method, LambdaOf, HelperValue, VarKeyOf).ReturnedWays();
+        public WaysValue ReturnedWays(MethodBase method) => Flow.Of(_read(method), method, _cuts, LambdaOf, HelperValue, VarKeyOf).ReturnedWays();
 
-        public WaysValue? OutWays(MethodBase method, string parameter) => Flow.Of(_read(method), method, LambdaOf, HelperValue, VarKeyOf).OutWays(parameter);
+        public WaysValue? OutWays(MethodBase method, string parameter) => Flow.Of(_read(method), method, _cuts, LambdaOf, HelperValue, VarKeyOf).OutWays(parameter);
 
         /// <summary>
         /// Each WithMultiplier call in a method's code (a card's CanonicalVars): the calculated value it's asked of, and what its lambda
@@ -1091,7 +1095,7 @@ public static class ProgramReader
         /// </summary>
         public List<(ProgramValue Created, ProgramValue Returned)> MultiplierValues(MethodBase method, List<CodeOp> ops)
         {
-            var flow = Flow.Of(ops, method, LambdaOf, HelperValue, VarKeyOf);
+            var flow = Flow.Of(ops, method, _cuts, LambdaOf, HelperValue, VarKeyOf);
             var values = new List<(ProgramValue, ProgramValue)>();
             for (var i = 0; i < flow.Ops.Count; i++)
             {
@@ -1103,7 +1107,7 @@ public static class ProgramReader
                     for (var back = i - 1; back >= 0 && back >= i - 8 && pointer == null; back--)
                         if (flow.Ops[back].OpCode == OpCodes.Ldftn) pointer = flow.Ops[back].Member;
                     if (pointer == null || Lambda(pointer) is not { } body) continue;
-                    var bodyFlow = Flow.Of(_read(body), body, LambdaOf, HelperValue, VarKeyOf);
+                    var bodyFlow = Flow.Of(_read(body), body, _cuts, LambdaOf, HelperValue, VarKeyOf);
                     if ((bodyFlow.ReturnedValue() ?? bodyFlow.ReturnedWays()) is { } returned) values.Add((created, returned));
                 }
                 catch
@@ -1117,7 +1121,7 @@ public static class ProgramReader
         /// <summary>The values the calls in a method's code work out that read the game's log of the fight (decision #191).</summary>
         public List<ProgramValue> HistoryValues(MethodBase method, List<CodeOp> ops)
         {
-            var flow = Flow.Of(ops, method, LambdaOf, HelperValue, VarKeyOf);
+            var flow = Flow.Of(ops, method, _cuts, LambdaOf, HelperValue, VarKeyOf);
             var values = new List<ProgramValue>();
             for (var i = 0; i < flow.Ops.Count; i++)
             {
@@ -1142,7 +1146,7 @@ public static class ProgramReader
                 && member.Namespace.StartsWith("MegaCrit.Sts2.Core", StringComparison.Ordinal) && !member.ValueType.StartsWith("Task", StringComparison.Ordinal)
                 && _card.Assembly.GetType(member.Namespace + "." + member.DeclaringType) is { } helperOwner && IsGameHelperAskingTheLog(member))
             {
-                var helped = new Reader(helperOwner, _read, _helperDepth + 1).HelperValue(member, passed);
+                var helped = new Reader(helperOwner, _read, _cuts, _helperDepth + 1).HelperValue(member, passed);
                 return helped != null && ReadsHistory(helped) ? helped : null;
             }
             if (member.Kind != CodeMemberKind.Method || !member.ReturnsValue || member.Name.StartsWith("get_", StringComparison.Ordinal) || member.DeclaringType != _card.Name) return null;
@@ -1150,7 +1154,7 @@ public static class ProgramReader
                 || BodyOf(found) != found) return null;
             try
             {
-                var flow = Flow.Of(_read(found), found, LambdaOf, helperOf: _helperDepth is > 0 and < 3 ? new Reader(_card, _read, _helperDepth + 1).HelperValue : null, varKeyOf: VarKeyOf);
+                var flow = Flow.Of(_read(found), found, _cuts, LambdaOf, helperOf: _helperDepth is > 0 and < 3 ? new Reader(_card, _read, _cuts, _helperDepth + 1).HelperValue : null, varKeyOf: VarKeyOf);
                 // Two ways to a return that are a ?. chain (Frantic Escape's CombatState?.Enemies.FirstOrDefault(...): null where its CombatState isn't
                 // there): both, each on its condition (decision #322), where its value is read. Only that shape: any other helper's ways stay unread.
                 var returned = flow.ReturnedValue() ?? (flow.ReturnedWays() is { Ways.Count: 2 } ways && ConditionReader.Chained(ways) is { } chained && !chained.Parts().Any(part => part is UnknownValue) ? ways : null);
@@ -1207,7 +1211,7 @@ public static class ProgramReader
             try
             {
                 // A lambda inside it is read too (Book Repair Knife's c => c.Powers.All(p => p.ShouldOwnerDeathTriggerFatal())).
-                var flow = Flow.Of(_read(body), body, lambdaOf: _lambdaDepth < 3 ? NestedLambdaOf : null, helperOf: null, varKeyOf: VarKeyOf);
+                var flow = Flow.Of(_read(body), body, _cuts, lambdaOf: _lambdaDepth < 3 ? NestedLambdaOf : null, helperOf: null, varKeyOf: VarKeyOf);
                 var parameter = body.GetParameters() is { Length: > 0 } parameters ? parameters[0].Name ?? "x" : "x";
                 return new LambdaValue(parameter, flow.Returned());
             }
@@ -1297,7 +1301,7 @@ public static class ProgramReader
                     && depth < MaxDepth && ForEachLambda(ops, i) is { } eachLambda)
                 {
                     var itemParameter = eachLambda.GetParameters() is [var item] ? item.Name ?? "x" : "x";
-                    var lambdaSteps = new Reader(_card, _read) { ItemParameter = itemParameter }.Steps(eachLambda, depth + 1);
+                    var lambdaSteps = new Reader(_card, _read, _cuts) { ItemParameter = itemParameter }.Steps(eachLambda, depth + 1);
                     ProgramValue? Captured(ProgramValue value) => value is NamedValue { Name: var name } && flow.Captured(name) is { } stored ? stored : null;
                     var body = lambdaSteps.Select(step => step is StoreStep store ? store with { Value = store.Value.Map(Captured) } : step).ToList();
                     into.Add(new LoopStep(instruction.Offset, itemParameter, body) { Condition = condition, Items = flow.ReceiverValue(i, member.ParameterCount) });
@@ -1451,7 +1455,7 @@ public static class ProgramReader
                 {
                     if (depth < MaxDepth)
                     {
-                        var inner = new Reader(_card, _read).Steps(implementation, depth + 1);
+                        var inner = new Reader(_card, _read, _cuts).Steps(implementation, depth + 1);
                         into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     }
                     continue;
@@ -1545,7 +1549,7 @@ public static class ProgramReader
                     {
                         var receiver = flow.ReceiverValue(i, member.ParameterCount);
                         var passed = PassedTo(powerMethod.Called, flow.ArgumentValues(i, member));
-                        var inner = new Reader(powerMethod.Owner, _read) { ForMonster = true }.Steps(powerMethod.Body, depth + 1)
+                        var inner = new Reader(powerMethod.Owner, _read, _cuts) { ForMonster = true }.Steps(powerMethod.Body, depth + 1)
                             .Select(step => AsPowers(Bound(step, value => value is NamedValue { Name: "this" } ? receiver : passed(value)), powerMethod.Owner.Name) with { Offset = instruction.Offset });
                         into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     }
@@ -1568,7 +1572,7 @@ public static class ProgramReader
                         if (depth < MaxDepth && PowerMethod(member) is { } otherPower)
                         {
                             var passed = PassedTo(otherPower.Called, flow.ArgumentValues(i, member));
-                            called = new Reader(otherPower.Owner, _read).Steps(otherPower.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
+                            called = new Reader(otherPower.Owner, _read, _cuts).Steps(otherPower.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
                         }
                     }
                     into.Add(new CommandStep(instruction.Offset, member, Arguments(flow, i, member))
@@ -1587,7 +1591,7 @@ public static class ProgramReader
                     else
                     {
                         var passed = PassedTo(monsterMethod.Called, flow.ArgumentValues(i, member));
-                        var inner = new Reader(monsterMethod.Owner, _read) { ForOwnersPower = true }.Steps(monsterMethod.Body, depth + 1)
+                        var inner = new Reader(monsterMethod.Owner, _read, _cuts) { ForOwnersPower = true }.Steps(monsterMethod.Body, depth + 1)
                             .Select(step => AsOwnersMonsters(Bound(step, value => value is NamedValue { Name: "this" } ? OwnersMonster : passed(value)), monsterMethod.Owner.Name) with { Offset = instruction.Offset });
                         into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     }
@@ -1606,7 +1610,7 @@ public static class ProgramReader
                         // Its parameters are what this call passes (MadScience.ExecuteRider(TinkerTimeRider, ...): its tests of rider are tests
                         // of the card's rider). A generic one's type parameters are what this call names (Self-Help Book's SelectAndEnchant<Sharp>).
                         var passed = PassedTo(own.Called, flow.ArgumentValues(i, member));
-                        var inner = new Reader(_card, Instantiated(own.Called, member, _read)) { OwnChanges = OwnChanges, OwnCostActions = OwnCostActions }.Steps(own.Body, depth + 1).Select(step => Bound(step, passed));
+                        var inner = new Reader(_card, Instantiated(own.Called, member, _read), _cuts) { OwnChanges = OwnChanges, OwnCostActions = OwnCostActions }.Steps(own.Body, depth + 1).Select(step => Bound(step, passed));
                         into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     }
                     continue;
@@ -1616,7 +1620,7 @@ public static class ProgramReader
                 if (depth < MaxDepth && GameHelper(member) is { } helper)
                 {
                     var passed = PassedTo(helper.Called, flow.ArgumentValues(i, member));
-                    var inner = new Reader(helper.Owner, _read).Steps(helper.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
+                    var inner = new Reader(helper.Owner, _read, _cuts).Steps(helper.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
                     if (Acts(inner)) into.AddRange(condition == null ? inner : inner.Select(step => step with { Condition = And(condition, step.Condition) }));
                     continue;
                 }
@@ -1633,7 +1637,7 @@ public static class ProgramReader
                     if (IsPowerChange(member) && depth < MaxDepth && PowerMethod(member) is { } calledPower)
                     {
                         var passed = PassedTo(calledPower.Called, values);
-                        powerSteps = new Reader(calledPower.Owner, _read).Steps(calledPower.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
+                        powerSteps = new Reader(calledPower.Owner, _read, _cuts).Steps(calledPower.Body, depth + 1).Select(step => Bound(step, passed)).ToList();
                     }
                     into.Add(new OtherCallStep(instruction.Offset, member, calledOn) { Condition = condition, Values = values, Inner = powerSteps });
                     continue;
@@ -1676,7 +1680,7 @@ public static class ProgramReader
                 if (instruction.OpCode == OpCodes.Newobj && i > 0 && ops[i - 1].OpCode == OpCodes.Ldftn && ops[i - 1].Member is { } lambda && Lambda(lambda) is { } lambdaBody
                     && depth < MaxDepth)
                 {
-                    var inner = new Reader(_card, _read).Steps(lambdaBody, depth + 1);
+                    var inner = new Reader(_card, _read, _cuts).Steps(lambdaBody, depth + 1);
                     if (Acts(inner))
                     {
                         if (callback != null) into.Add(new UnknownStep(instruction.Offset, "commands in a callback") { Condition = condition });
@@ -2082,7 +2086,7 @@ public static class ProgramReader
             var method = type.GetMethods(declared).FirstOrDefault(candidate => candidate.Name == member.Name && candidate.GetParameters().Length == member.ParameterCount && !candidate.IsAbstract);
             if (method == null || method.IsVirtual && !method.IsFinal && !type.IsSealed) return false;
             Flow flow;
-            try { flow = Flow.Of(_read(BodyOf(method)), method, lambdaOf: null, helperOf: null, varKeyOf: null); }
+            try { flow = Flow.Of(_read(BodyOf(method)), method, _cuts, lambdaOf: null, helperOf: null, varKeyOf: null); }
             catch { return false; }
             bool Own(string declaring)
             {
@@ -2237,14 +2241,24 @@ public static class ProgramReader
         /// <summary>The key a property of DynamicVarSet looks its value up by (ProgramReader.DynamicVarKey); its own name when there is none.</summary>
         private readonly Func<string, string>? _varKeyOf;
 
-        private Flow(List<CodeOp> ops, System.Reflection.MethodBase? method, Func<CodeMember, LambdaValue?>? lambdaOf,
+        /// <summary>What the reading it's part of cut short (decision #779): the reader's, counted here as a read is cut.</summary>
+        private readonly ReadCuts _cuts;
+
+        /// <summary>The method read, as a cut names it: its class with the classes it's nested in (a lambda's closure in its model: "FiendFire.&lt;&gt;c__DisplayClass8_0.&lt;OnPlay&gt;b__0").</summary>
+        private readonly string _cutSite;
+
+        private static string NestedName(Type? type) => type == null ? "" : type.DeclaringType == null ? type.Name : NestedName(type.DeclaringType) + "." + type.Name;
+
+        private Flow(List<CodeOp> ops, System.Reflection.MethodBase? method, ReadCuts cuts, Func<CodeMember, LambdaValue?>? lambdaOf,
             Func<CodeMember, IReadOnlyList<ProgramValue>, ProgramValue?>? helperOf, Func<string, string>? varKeyOf)
         {
             Ops = ops;
+            _cuts = cuts;
             for (var i = 0; i < ops.Count; i++) _indexOf[ops[i].Offset] = i;
             _noise = new bool[ops.Count];
             _method = method;
             _site = method == null ? "" : method.DeclaringType?.Name + "." + method.Name;
+            _cutSite = method == null ? "" : NestedName(method.DeclaringType) + "." + method.Name;
             _lambdaOf = lambdaOf;
             _helperOf = helperOf;
             _varKeyOf = varKeyOf;
@@ -2256,10 +2270,10 @@ public static class ProgramReader
         public ProgramCondition? ReachedAt(int index) => index < _reached.Length ? _reached[index] : null;
         public ProgramCondition? LoopEntry(int start) => _loopEntries.TryGetValue(start, out var entry) ? entry : null;
 
-        public static Flow Of(List<CodeOp> ops, System.Reflection.MethodBase? method = null, Func<CodeMember, LambdaValue?>? lambdaOf = null,
+        public static Flow Of(List<CodeOp> ops, System.Reflection.MethodBase? method, ReadCuts cuts, Func<CodeMember, LambdaValue?>? lambdaOf = null,
             Func<CodeMember, IReadOnlyList<ProgramValue>, ProgramValue?>? helperOf = null, Func<string, string>? varKeyOf = null)
         {
-            var flow = new Flow(ops, method, lambdaOf, helperOf, varKeyOf);
+            var flow = new Flow(ops, method, cuts, lambdaOf, helperOf, varKeyOf);
             flow.MarkMachinery();
             flow.FindLoops();
             flow.FindStackDepths();
@@ -2910,15 +2924,43 @@ public static class ProgramReader
         /// <summary>What the code stored in a closure's field <paramref name="field"/> (a local a lambda captures), when one store sets it; null otherwise.</summary>
         public ProgramValue? Captured(string field) => FieldStoredOnce(field) is { } store && ReadBack(store, depth: 0) is { Start: >= 0 } stored ? stored.Value : null;
 
+        /// <summary>How many reads deep a read may go (each read of a value it's made of one deeper; a local stored once, or its merge, reads from its own).</summary>
+        private const int ReadDepthLimit = 16;
+
+        /// <summary>
+        /// The reads in progress (decision #779): where each ends, whether it may read a merge there, the counter loop whose round it's in, and how many
+        /// stores and merges were being read as it started. A read that comes back to one of these with nothing else changed would read itself again
+        /// whole at every depth to the limit: the cycle guard stops it at once, an unknown saying so (Fiend Fire's BeforeDamage lambda, scale += 0.1f: the closure field's one store reads the field).
+        /// </summary>
+        private readonly HashSet<(int End, bool Merge, (int Start, int Increment, int Slot)? Round, int Reading)> _reading = new();
+
         /// <summary>
         /// The value the code just before <paramref name="end"/> leaves, and where its code starts (-1 when it can't be read): constants,
         /// the card's values, properties and methods of what they're asked of, comparisons, arithmetic, a lambda, a local or a field
-        /// stored once (what was stored), and what an awaited command gave back.
+        /// stored once (what was stored), and what an awaited command gave back. A read that comes back into itself, or goes past the depth limit, is cut
+        /// there (decision #779), counted in the reading's cuts.
         /// </summary>
         private (ProgramValue Value, int Start) ReadBack(int end, int depth, bool merge = true)
         {
+            if (end - 1 < 0) return (new UnknownValue("value"), -1);
+            if (depth > ReadDepthLimit)
+            {
+                _cuts.PastTheLimit(_cutSite);
+                return (new UnknownValue(ReadCuts.PastTheDepthLimit), -1);
+            }
+            var key = (end, merge, _round, _storesReading.Count + _mergesReading.Count);
+            if (!_reading.Add(key))
+            {
+                _cuts.Cycle(_cutSite);
+                return (new UnknownValue(ReadCuts.IntoItself), -1);
+            }
+            try { return ReadBackNow(end, depth, merge); }
+            finally { _reading.Remove(key); }
+        }
+
+        private (ProgramValue Value, int Start) ReadBackNow(int end, int depth, bool merge)
+        {
             var at = end - 1;
-            if (at < 0 || depth > 16) return (new UnknownValue("value"), -1);
             // Two ways meeting here with a value each (bool flag = a && b): the value is each way's, on its condition.
             if (merge && Merged(end, depth) is { } merged) return merged;
             var instruction = Ops[at];
@@ -3721,9 +3763,12 @@ public static class ProgramReader
             var stores = new List<int>();
             for (var i = 0; i < Ops.Count; i++)
             {
-                if (!isStore(i)) continue;
-                if (_loopEnds.Any(loop => loop.Key <= loadAt && loadAt <= loop.Value && loop.Key <= i && i <= loop.Value)) return new UnknownValue($"{given} set in a loop");
-                if (i < loadAt) stores.Add(i);
+                // A store after the read reaches it only round a loop they're both in: one after it in straight code isn't asked (decision #779: asking it
+                // read Ruined Helmet's modifiedAmount *= 2 back into itself, its value reading the parameter this asks about).
+                var looped = _loopEnds.Any(loop => loop.Key <= loadAt && loadAt <= loop.Value && loop.Key <= i && i <= loop.Value);
+                if (i >= loadAt && !looped || !isStore(i)) continue;
+                if (looped) return new UnknownValue($"{given} set in a loop");
+                stores.Add(i);
             }
             if (stores.Count == 0) return null;
             var later = ProgramCondition.Never;
