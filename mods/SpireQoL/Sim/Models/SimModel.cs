@@ -227,7 +227,15 @@ public sealed record DamageCtx(int? Dealer, int Target, SimProps Props, SimCard?
 public sealed record BlockCtx(int Target, SimProps Props, SimCard? Card, SimCardPlay? Play);
 
 /// <summary>An attack (AttackCommand) for BeforeAttack and AfterAttack: its id in this simulation, who makes it, its props and card.</summary>
-public sealed record AttackInfo(int Id, int Dealer, SimProps Props, SimCard? Card);
+public sealed record AttackInfo(int Id, int Dealer, SimProps Props, SimCard? Card)
+{
+    /// <summary>
+    /// The creature it's aimed at alone (AttackCommand.SingleTarget, which the command's Targeting sets): an attack's at one enemy (a card's at its
+    /// target, Memento Mori's at the least-HP enemy, Osty's); Who.None for one at every opponent or at random ones (TargetingAllOpponents,
+    /// TargetingRandomOpponents), a monster's (FromMonster aims at every opponent) and an attack context's (AttackCommand.CreateContextAsync: every opponent).
+    /// </summary>
+    public int SingleTarget { get; init; } = Who.None;
+}
 
 /// <summary>
 /// A damage event (DamageResult) for the hooks around it. <paramref name="FullyBlocked"/>: DamageResult.WasFullyBlocked, as

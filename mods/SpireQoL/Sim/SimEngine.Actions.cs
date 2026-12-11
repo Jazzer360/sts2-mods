@@ -1571,7 +1571,12 @@ public static partial class SimEngine
             else if (Who.IsPet(DealerOf(branch)) && PetHp(branch, DealerOf(branch)) > 0) branch.AttackingOsty = DealerOf(branch);
         });
         int DealerOf(SimState state) => state.CurrentPlay?.Owner is { } playOwner ? at.ByOsty ? Who.OstyOf(playOwner) : playOwner : dealer;
-        AttackInfo Info(SimState state) => new(state.CurrentAttack, DealerOf(state), at.Damage.Props, state.CurrentPlay?.Card);
+        // The attack the hooks are told of, as the game's command is built: aimed at its one target alone where its Targeting set one (Mode Single,
+        // Memento Mori's least-HP enemy run as that); an attack context's at every opponent, with ValueProp.Move whatever its hits deal.
+        AttackInfo Info(SimState state) => new(state.CurrentAttack, DealerOf(state), at.InAttackContext ? SimProps.Move : at.Damage.Props, state.CurrentPlay?.Card)
+        {
+            SingleTarget = at.Mode == SimPlay.Target.Single && !at.InAttackContext ? at.TargetId >= 0 ? at.TargetId : state.CurrentPlay?.Target ?? Who.None : Who.None,
+        };
         HookStep(branches, nameof(SimModel.BeforeAttack), (model, owner, branch) => model.BeforeAttack(branch, owner, Info(branch)));
         for (var i = 0; i < mostHits; i++)
         {

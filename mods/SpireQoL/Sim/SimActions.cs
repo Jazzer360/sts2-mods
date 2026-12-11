@@ -234,6 +234,12 @@ public sealed record AttackAction(int Hits, SimPlay.Target Mode, DamageSpec Dama
     /// TotalDamage + OverkillDamage: blocked, unblocked and overkill), none when it didn't happen (a shot with no arrow).
     /// </summary>
     public bool StretchFromDamage { get; init; }
+    /// <summary>
+    /// Its hits are CreatureCmd.Damage calls inside an attack context (AttackCommand.CreateContextAsync, their results given to AttackContext.AddHit:
+    /// Echoing Slash, Omnislice, Rain Shot, Timber): the attack its BeforeAttack and AfterAttack are told of is the context's, built aimed at every
+    /// opponent with ValueProp.Move (no single target, and none of its damage's own props), whatever its hits are aimed at.
+    /// </summary>
+    public bool InAttackContext { get; init; }
 }
 
 /// <summary>

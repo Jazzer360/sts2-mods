@@ -4716,6 +4716,7 @@ public sealed class ReadModel : SimModel
             HookWho.Outer => args.Outer,
             HookWho.Attacker => args.Attack?.Dealer ?? Who.None,
             HookWho.AttackCardOwner => args.Attack?.Card != null ? args.Play?.Owner ?? Who.None : Who.None,
+            HookWho.AttackSingleTarget => args.Attack?.SingleTarget ?? Who.None,
             HookWho.PlayOwner => args.Play?.Owner ?? Who.None,
             // A hit's card's player (decision #477: AfterDamageReceived's source.Owner): the card play under way's, as its card is the one played (an attack's
             // card's player, AttackCardOwner, is read the same way).

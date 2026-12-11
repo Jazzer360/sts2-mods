@@ -1463,6 +1463,15 @@ public static partial class SimAdapter
     }
 
     /// <summary>
+    /// The damage's results are a hit of an attack context its play makes (AttackContext.AddHit given them, the context made by
+    /// AttackCommand.CreateContextAsync: Echoing Slash, Omnislice, Rain Shot, Timber): the attack its hooks are told of is the context's
+    /// (AttackAction.InAttackContext).
+    /// </summary>
+    private static bool HitOfAttackContext(CommandStep damage, ModelProgram program) =>
+        program.All().OfType<OtherCallStep>().Any(call => call.Name == "AttackContext.AddHit"
+            && call.Values.Any(value => value.Parts().Any(part => part is ResultValue { Command: "CreatureCmd.Damage" } result && result.Offset == damage.Offset)));
+
+    /// <summary>
     /// CreatureCmd.Damage: on its owner, the HP the card costs (LoseHpAction, its amount its third argument); on the target, inside a shot,
     /// the shot's hit (Rain Shot: with the splash its next damage gives every other enemy); on the target otherwise, damage that isn't an
     /// attack (DamageAction: Capture Spirit). With no card (a potion's), the damage as CreatureCmd.Damage deals it with none (DamageWithoutCard).
@@ -1482,12 +1491,15 @@ public static partial class SimAdapter
         // (with the splash or the repeats its table names: docs/CARD_PROGRAMS.md A5), as the adapter has; CreatureCmd.Damage runs no
         // BeforeAttack or AfterAttack in the game (TRACKER).
         if (card.Type == CardType.Attack && IsEveryEnemy(whom))
-            return new List<SimAction> { AttackAction(card, key, SimPlay.Target.All, hits: 1, byOsty: false, play) };
+            return new List<SimAction> { AttackAction(card, key, SimPlay.Target.All, hits: 1, byOsty: false, play) with { InAttackContext = HitOfAttackContext(command, play.Program) } };
         // Damage to anyone else (every enemy from a card that isn't an attack, a creature its code picks): unknown where it runs, never left out.
         if (!IsTarget(whom)) return new List<SimAction> { new NotModelledAction($"{card.GetType().Name} damages a creature its translation doesn't name ({whom})") };
         if (play.Aimed is not { } target || !play.Ids.TryGetValue(target, out var targetId)) return new List<SimAction>();
         if (card.Type == CardType.Attack || InsideShot(command, play))
-            return new List<SimAction> { AttackAction(card, key, SimPlay.Target.Single, hits: 1, byOsty: false, play) with { NeedsArrow = InsideShot(command, play) } };
+            return new List<SimAction>
+            {
+                AttackAction(card, key, SimPlay.Target.Single, hits: 1, byOsty: false, play) with { NeedsArrow = InsideShot(command, play), InAttackContext = HitOfAttackContext(command, play.Program) },
+            };
         // Its amount and props as a potion's are read (decision #343): a damage value given whole (its BaseValue and its own Props), or an amount and
         // the props its code passes after it.
         var (amount, props) = DamageOf(command, play);

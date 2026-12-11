@@ -121,6 +121,7 @@ public static partial class ReadModels
         RelicId.DiamondDiadem.Name,
         PowerId.DieForYou.Name,
         PowerId.Disintegration.Name,
+        PowerId.DislikeYou.Name,
         RelicId.DivineDestiny.Name,
         PowerId.Doom.Name,
         PowerId.DoubleDamage.Name,

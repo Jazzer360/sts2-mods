@@ -868,6 +868,12 @@ public enum HookWho
     PotionTarget,
     /// <summary>The first creature of a list the code works out (list[0], First(list): Surrounded's first hittable enemy), its list the creature's Listed; none when it's empty.</summary>
     FirstListed,
+    /// <summary>
+    /// The creature the attack is aimed at alone (BeforeAttack's and AfterAttack's command.SingleTarget: AttackInfo.SingleTarget), set where the game's
+    /// command is built with Targeting; none for an attack at every opponent or at random ones (TargetingAllOpponents, TargetingRandomOpponents, a
+    /// monster's, an attack context's).
+    /// </summary>
+    AttackSingleTarget,
 }
 
 /// <summary>A creature a hook's code names (HookWho), or the player who owns it when it's a pet (creature.PetOwner.Creature: Osty's player).</summary>

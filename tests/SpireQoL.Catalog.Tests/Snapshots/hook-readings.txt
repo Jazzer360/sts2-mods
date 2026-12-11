@@ -56,7 +56,7 @@ power DemonFormPower: AfterApplied: read | AfterRemoved: read | AfterSideTurnSta
 power DevourLifePower: AfterCardPlayed: read
 power DieForYouPower: ModifyUnblockedDamageTarget: read | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read
 power DisintegrationPower: AfterSideTurnEndLate: read
-power DislikeYouPower: AfterAttack: read | BeforeAttack: gap: compares the owner with command.SingleTarget | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageMultiplicative: read
+power DislikeYouPower: AfterAttack: read | BeforeAttack: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageMultiplicative: read
 power DoomPower: AfterSideTurnEnd: read | BeforeSideTurnEnd: read
 power DoubleDamagePower: AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power DrawCardsNextTurnPower: AfterModifyingHandDraw: not run: the players' next turn's hand draw, which no simulation makes | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)

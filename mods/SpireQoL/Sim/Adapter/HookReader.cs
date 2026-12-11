@@ -5559,6 +5559,8 @@ public static partial class HookReader
             // The attack's attacker (command.Attacker), and its card's owner (cardModel.Owner, the player whose card it is).
             if (value is QueryValue { Name: "Attacker", Of: { } attackOf } && IsAttack(attackOf)) return new HookCreature(HookWho.Attacker);
             if (value is QueryValue { Name: "Owner", Of: { } attackCardOf } && IsAttackCard(attackCardOf)) return new HookCreature(HookWho.AttackCardOwner);
+            // The creature the attack is aimed at alone (command.SingleTarget: Dislike You's), none for one at every opponent or random ones.
+            if (value is QueryValue { Name: "SingleTarget", Of: { } singleOf } && IsAttack(singleOf)) return new HookCreature(HookWho.AttackSingleTarget);
             // The player who played the card (cardPlay.Card.Owner, its Creature: Withering Presence's Wither into their hand).
             if (value is QueryValue { Name: "Owner", Of: { } playCardOf } && IsPlayCard(playCardOf)) return new HookCreature(HookWho.PlayOwner);
             // The creature the card play is aimed at (a play hook's cardPlay.Target: Surrounded's), none for a card aimed at no one.
