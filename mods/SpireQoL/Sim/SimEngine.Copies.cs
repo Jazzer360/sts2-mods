@@ -464,16 +464,6 @@ public static partial class SimEngine
         }
     }
 
-    /// <summary>
-    /// A copy of a followed class left its owner's draw or discard pile by a way that doesn't follow it (an auto-play from there, an exhaust from the draw pile):
-    /// held where it went, or in no pile followed.
-    /// </summary>
-    private static void CopyLeftPile(SimState state, int owner, SimDrawCard card)
-    {
-        if (!FollowsCopies(card.Listens) || state.Player(owner) == null) return;
-        CopyGoes(state.MutablePlayer(owner), new SimFollowedCopy(card, SimCopyPile.Unknown));
-    }
-
     private static void CopyLeaves(SimPlayer player, SimFollowedCopy copy)
     {
         var copies = player.Copies!.ToList();

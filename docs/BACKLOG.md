@@ -117,8 +117,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** those boards' tabs settle instead of stopping at a cap (violet).
 - **Risk:** high; likely two rounds or more.
 
-### 18. Tests where the simulator is least held — part done (round 208)
-- **Done:** the auto-plays of your piles' cards' unfollowed cases (`Sim/SimEngine.AutoPlays.cs` 79.5% to 90.1%). **Left:** the followed copies' moves (`Sim/SimEngine.Copies.cs`), the hand-written models' helpers (`Sim/Models/SimModel.cs`), and mutation testing file by file (a run per file is long: a round of its own).
+### 18. Tests where the simulator is least held — part done (rounds 208, 209)
+- **Done:** the auto-plays of your piles' cards' unfollowed cases (`Sim/SimEngine.AutoPlays.cs` 79.5% to 90.1%); the followed copies' moves (`Sim/SimEngine.Copies.cs` 87.6% to 96.2%, round 209); the hand-written models' helpers' one rule left unheld, which classes decide a play's count (round 209: the rest of `Sim/Models/SimModel.cs`'s misses are empty base hook bodies, line-chasing). **Left:** mutation testing file by file (a run per file is long: a round of its own).
 - **Items:** "Tests: the simulator files coverage shows least run" (BlockModels, EnemyModels, ProcRelicModels); "Tests: mutation testing ... file by file".
 - **On screen:** nothing.
 - **Risk:** low.
