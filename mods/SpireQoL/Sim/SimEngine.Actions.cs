@@ -1581,11 +1581,20 @@ public static partial class SimEngine
         int DealerOf(SimState state) => state.CurrentPlay?.Owner is { } playOwner ? at.ByOsty ? Who.OstyOf(playOwner) : playOwner : dealer;
         // The attack the hooks are told of, as the game's command is built: aimed at its one target alone where its Targeting set one (Mode Single,
         // Memento Mori's least-HP enemy run as that); an attack context's at every opponent, with ValueProp.Move whatever its hits deal.
+        // Made once for the attack and kept while the next branch's is the same (its id, dealer, card and single target), so no listener of no branch
+        // makes one (decision #770). Kept in this run of the attack alone: nothing shared between runs (decision #107).
         var inContext = at.Command == SimAttackCommand.Context;
-        AttackInfo Info(SimState state) => new(state.CurrentAttack, DealerOf(state), inContext ? SimProps.Move : at.Damage.Props, state.CurrentPlay?.Card)
+        var props = inContext ? SimProps.Move : at.Damage.Props;
+        AttackInfo? told = null;
+        AttackInfo Info(SimState state)
         {
-            SingleTarget = at.Mode == SimPlay.Target.Single && !inContext ? at.TargetId >= 0 ? at.TargetId : state.CurrentPlay?.Target ?? Who.None : Who.None,
-        };
+            var id = state.CurrentAttack;
+            var attacker = DealerOf(state);
+            var card = state.CurrentPlay?.Card;
+            var single = at.Mode == SimPlay.Target.Single && !inContext ? at.TargetId >= 0 ? at.TargetId : state.CurrentPlay?.Target ?? Who.None : Who.None;
+            if (told is { } kept && kept.Id == id && kept.Dealer == attacker && ReferenceEquals(kept.Card, card) && kept.SingleTarget == single) return kept;
+            return told = new AttackInfo(id, attacker, props, card) { SingleTarget = single };
+        }
         if (hasCommand) HookStep(branches, nameof(SimModel.BeforeAttack), (model, owner, branch) => model.BeforeAttack(branch, owner, Info(branch)));
         for (var i = 0; i < mostHits; i++)
         {
@@ -1598,19 +1607,19 @@ public static partial class SimEngine
                     {
                         var target = at.TargetId >= 0 ? at.TargetId : branch.CurrentPlay?.Target ?? Who.None;
                         if (!Hits(branch, hit) || branch.Enemy(target) is not { Alive: true }) return new[] { branch };
-                        return HitOnce(branch, Info(branch).Dealer, target, at);
+                        return HitOnce(branch, DealerOf(branch), target, at);
                     });
                     break;
                 case SimPlay.Target.All:
                     branches.Each(branch => Hits(branch, hit) ? HitAllRound(branch, rounds: 1) : new[] { branch });
                     break;
                 case SimPlay.Target.Random:
-                    branches.Each(branch => Hits(branch, hit) ? RandomTarget(branch, (copy, id) => HitOnce(copy, Info(copy).Dealer, id, at)) : new[] { branch });
+                    branches.Each(branch => Hits(branch, hit) ? RandomTarget(branch, (copy, id) => HitOnce(copy, DealerOf(copy), id, at)) : new[] { branch });
                     break;
             }
         }
         // Execute logs the attack (CreatureAttackedEntry, its attacker) before AfterAttack (decision #191: Rattle and Flatten count Osty's).
-        if (executed) branches.Do(branch => { if (branch.History.Count > 0) Record(branch, new HistoryEvent(HistoryKind.CreatureAttacked, Info(branch).Dealer)); });
+        if (executed) branches.Do(branch => { if (branch.History.Count > 0) Record(branch, new HistoryEvent(HistoryKind.CreatureAttacked, DealerOf(branch))); });
         if (hasCommand) HookStep(branches, nameof(SimModel.AfterAttack), (model, owner, branch) => model.AfterAttack(branch, owner, Info(branch)));
         // AttackCommand.Execute's end: a player its own attack got killed is put out of the fight now (beta). A step only where one was.
         if (executed && branches.States.Any(branch => branch.AttackingPlayer != Who.None && branch.Player(branch.AttackingPlayer) is { Died: true })) branches.Do(AttackOver);
@@ -1632,7 +1641,7 @@ public static partial class SimEngine
             // the same order, then the deaths together (CreatureCmd.Kill of the killed after the results loop): a death's AfterDeath (Possess
             // Strength giving your Strength back) comes after every target's hit.
             var deferred = new List<DeferredHit>();
-            var dealer = Info(state).Dealer;
+            var dealer = DealerOf(state);
             // The damage runs from its first target to its kills: an enemy it killed waits for its end (SimState.DamagesRunning), whatever a target's
             // hit back sets off on the way (Thorns hitting you, your Inferno hitting every enemy for it).
             state.DamagesRunning++;

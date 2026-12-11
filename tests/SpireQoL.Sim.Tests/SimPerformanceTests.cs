@@ -253,7 +253,10 @@ public class SimPerformanceTests
         // Bytes lowered (2026-12-11, decision #767: the board's own facts one object every copy shares until one changes it): four Defects 440.2 MB to
         // 425.5, branch-heavy 116.0 to 112.9, Beacon of Hope and Juggernaut 10.06 to 9.95, typical 271,600 bytes to 267,792, a pick on a Dazed board 170,200
         // to 168,072, Phrog Parasite's Wrigglers 509,224 to 499,424; copies, stepped and steps unchanged. Each byte limit lowered by its measured share.
-        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 158_000_000L },               // 1,913, 4,768, 32, 109.4 MB, 25 ms (was cut off at 128 branches: 926 copies)
+        // Bytes lowered (2026-12-11, decision #770: an attack's AttackInfo made once for the attack, not for each listener told of it): four Defects
+        // 425,517,992 to 425,511,544, branch-heavy 112,903,952 to 112,903,232, typical 267,792 to 267,408, Phrog Parasite's Wrigglers 499,424 to 499,400;
+        // the others unchanged (few attack listeners on these boards). Each byte limit lowered by its measured share.
+        new object[] { "branch-heavy hand", 2_400, 6_000, 34, 157_999_000L },               // 1,913, 4,768, 32, 109.4 MB, 25 ms (was cut off at 128 branches: 926 copies)
         // four Defects' bytes: 1,170 MB from 1,140 (2026-11-24, decision #195): each SimPlayer and SimEnemy holds its models' fields (a reference more
         // in each copy), 1,144.6 MB measured, 1.3% more.
         // Bytes measured 2026-11-24 (decision #216: the branch key made by reference, nothing sorted that has no order to choose): branch-heavy
@@ -261,7 +264,7 @@ public class SimPerformanceTests
         // four Defects' time 3,000 ms from 1,500 (2026-12-02): it measures about 840 ms alone and 1,550 to 1,660 ms in the whole suite (dev's tip the same,
         // its copies, steps and bytes unchanged: 70,192, 35,905, 48, 858.7 MB), so the suite's run failed it about every other time; its work counts are
         // what hold it (decision #31). Its time has grown from the 294 ms below with no change in copies or branches stepped: worth a profile.
-        new object[] { "four Defects", 66_000, 45_000, 55, 572_000_000L },            // 52,643, 35,905, 48, 393.1 MB, 408 ms (six orbs each; ten: 460,000 copies, 2 s)
+        new object[] { "four Defects", 66_000, 45_000, 55, 571_990_000L },            // 52,643, 35,905, 48, 393.1 MB, 408 ms (six orbs each; ten: 460,000 copies, 2 s)
         // Beacon of Hope and Juggernaut's bytes 25.7 MB from 12.6 (2026-12-04, decision #559): both read from their code, each block gain runs every
         // listener's AfterBlockGained (a read model's run, its arguments and steps) and Juggernaut's hit goes through the damage pipeline (its terms, the
         // hit's hooks) where the engine's rule dealt a fixed amount; Beacon's share is a block gain of its own that runs them again. 8.35 MB to 17.12,
@@ -273,7 +276,7 @@ public class SimPerformanceTests
         // side by side); branch keys worked out 5,919 to 3,925 a simulation (2,490 before decision #559); copies, stepped and steps unchanged. Branch-heavy
         // 108.5 MB to 105.6, four Defects 397.3 to 393.1, typical 255,648 bytes to 252,384. Bytes about 50% over, time about five times.
         new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 13_950_000L },          // 604, 356, 28, 9.61 MB, 18 ms (two players, two enemies)
-        new object[] { "typical fight", 4, 48, 27, 374_000L },                              // 3, 34, 21, 0.25 MB, 0.1 ms
+        new object[] { "typical fight", 4, 48, 27, 373_400L },                              // 3, 34, 21, 0.25 MB, 0.1 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
         // Since decision #498: 30 copies, 154 stepped, 0.18 MB; 48 copies and 244 stepped with each order its own. Since decision #517: 0.17 MB (169,600 bytes; 167,576 since decision #527; 163,224 since #528; 162,824 since #541; 154,208 since #542; 152,752 since #543; 149,184 since #544; 150,600 since #546; 148,744 since #548).
@@ -282,7 +285,7 @@ public class SimPerformanceTests
         // its two simulations and 29 ms each with every order of the four Wrigglers' starting HPs a branch (Release: 13.1 ms and 2.49 MB a simulation);
         // with the orders of the same HPs one, 124, 291, 23, 100 held, 503,328 bytes, 8 ms (Release 1.30 ms, 0.25 MB). Copies' and stepped limits about
         // 25% over, bytes 50%, time about five times.
-        new object[] { "Phrog Parasite's Wrigglers", 155, 365, 29, 741_000L },
+        new object[] { "Phrog Parasite's Wrigglers", 155, 365, 29, 740_960L },
     };
 
     internal static (SimState State, List<SimPlay?> Plays) Build(string name) => name switch
