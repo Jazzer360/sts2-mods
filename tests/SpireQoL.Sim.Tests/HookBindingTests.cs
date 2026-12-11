@@ -203,7 +203,7 @@ public class HookBindingTests
         var bound = HookBindings.Bound(spec);
         var program = Assert.Single(bound.Hooks);
         var binding = Assert.Single(program.Bound!);
-        Assert.Equal("num@0010", binding.Name);
+        Assert.Equal("Local", binding.Name);
         var sum = Assert.IsType<HookMath>(Assert.IsType<GainBlockStep>(program.Steps[0]).Amount);
         Assert.Same(binding, Assert.IsType<HookBound>(sum.Left).Binding);
         Assert.Same(binding, Assert.IsType<HookBound>(sum.Right).Binding);
@@ -227,7 +227,7 @@ public class HookBindingTests
         });
         var bound = HookBindings.Bound(spec);
         // The local's merges (its test, the same in both, is a binding of its own: decision #780).
-        Assert.Equal(new[] { "num", "num#2" }, Assert.Single(bound.Hooks).Bound!.Where(binding => binding.Value is HookWays).Select(binding => binding.Name));
+        Assert.Equal(new[] { "Local", "Local#2" }, Assert.Single(bound.Hooks).Bound!.Where(binding => binding.Value is HookWays).Select(binding => binding.Name));
         Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(bound) }));
     }
 
@@ -243,8 +243,8 @@ public class HookBindingTests
         });
         var bound = HookBindings.Bound(spec);
         var table = Assert.Single(bound.Hooks).Bound!;
-        Assert.Equal(new[] { "num@0010", "num@0020" }, table.Select(binding => binding.Name));
-        Assert.Contains(ModelSpec.ValuesIn(table[1].Value), value => value is HookBound { Name: "num@0010" });
+        Assert.Equal(new[] { "Local", "Local#2" }, table.Select(binding => binding.Name));
+        Assert.Contains(ModelSpec.ValuesIn(table[1].Value), value => value is HookBound { Name: "Local" });
         Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(bound) }));
         var loaded = Assert.Single(HookProgramJson.Read(HookProgramJson.Write(new[] { bound })));
         Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(loaded) }));
@@ -332,12 +332,12 @@ public class HookBindingTests
     [Fact]
     public void ATestReadTwiceIsBoundOnceByWhatItIs()
     {
-        // Two copies of one test (the reader translates each read anew: two objects, the same content) are one binding, named by its place.
+        // Two copies of one test (the reader translates each read anew: two objects, the same content) are one binding, named by its kind (decision #783).
         var spec = TwoSteps(OwnersAttack(), OwnersAttack());
         var bound = HookBindings.Bound(spec);
         var program = Assert.Single(bound.Hooks);
         var binding = Assert.Single(program.Bound!);
-        Assert.Equal("TestBoundPower.AfterCardPlayed:0020", binding.Name);
+        Assert.Equal("Test", binding.Name);
         Assert.IsType<HookTest>(binding.Value);
         Assert.All(program.Steps, step => Assert.Same(binding, Assert.IsType<HookBound>(step.When).Binding));
         Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(bound) }));
@@ -348,7 +348,7 @@ public class HookBindingTests
     [Fact]
     public void TwoTestsAtOnePlaceThatDifferAreTwoBindings()
     {
-        // The same place asked of different things (a mapped copy): each its own binding, the second named after the first.
+        // The same place asked of different things (a mapped copy): each its own binding, the second numbered after the first.
         var other = new HookTest("TestBoundPower.AfterCardPlayed:0020", new HookMath(HookOperation.And,
             new HookFactValue(HookFact.PlayIsOwners), new HookMath(HookOperation.Equal, new HookFactValue(HookFact.CardType), new HookConstant((int)SimCardType.Skill))));
         var spec = new ModelSpec("TestBoundPower", ModelKind.Power, new[]
@@ -362,7 +362,32 @@ public class HookBindingTests
             }),
         });
         var bound = HookBindings.Bound(spec);
-        Assert.Equal(new[] { "TestBoundPower.AfterCardPlayed:0020", "TestBoundPower.AfterCardPlayed:0020#2" }, Assert.Single(bound.Hooks).Bound!.Select(binding => binding.Name));
+        Assert.Equal(new[] { "Test", "Test#2" }, Assert.Single(bound.Hooks).Bound!.Select(binding => binding.Name));
+        Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(bound) }));
+    }
+
+    [Fact]
+    public void BindingsAreNumberedByKindInTheTablesOrderWithNoNumberSkipped()
+    {
+        // A test read only inside a sum read twice is written in the sum's binding (read in one place); the next test read twice is the first test kept,
+        // so it's "Test", not "Test#2": names by kind and order (decision #783), nothing of the offsets the tests are asked at.
+        var inner = new HookTest("TestBoundPower.AfterCardPlayed:0010", new HookMath(HookOperation.And,
+            new HookFactValue(HookFact.PlayIsOwners), new HookMath(HookOperation.Equal, new HookFactValue(HookFact.CardType), new HookConstant((int)SimCardType.Skill))));
+        HookValue Sum() => new HookMath(HookOperation.Add, inner with { }, new HookField("B"));
+        var spec = new ModelSpec("TestBoundPower", ModelKind.Power, new[]
+        {
+            new HookProgram(HookName.AfterCardPlayed, new HookStep[]
+            {
+                new GainBlockStep(Sum(), Unpowered),
+                new GainEnergyStep(Sum()) { When = OwnersAttack() },
+                new DrawStep(new HookConstant(1m)) { When = OwnersAttack() },
+            }),
+        });
+        var bound = HookBindings.Bound(spec);
+        var table = Assert.Single(bound.Hooks).Bound!;
+        Assert.Equal(new[] { "Math", "Test" }, table.Select(binding => binding.Name));
+        Assert.Equal("TestBoundPower.AfterCardPlayed:0020", Assert.IsType<HookTest>(table[1].Value).At);
+        Assert.IsType<HookTest>(Assert.IsType<HookMath>(table[0].Value).Left);
         Assert.Equal(HookProgramJson.Write(new[] { spec }), HookProgramJson.Write(new[] { HookBindings.Inlined(bound) }));
     }
 

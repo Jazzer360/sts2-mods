@@ -233,9 +233,9 @@ public static class HookBindings
         var read = new Dictionary<HookValue, HookValue>(ReferenceEqualityComparer.Instance);
         foreach (var value in shared) read[value] = value;
         var pools = new Dictionary<HookValue, bool>(ReferenceEqualityComparer.Instance);
-        var table = new List<(string Name, HookValue Value)>();
+        var table = new List<(string Name, string Kind, HookValue Value)>();
         var byKey = new Dictionary<string, string?>(StringComparer.Ordinal);
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var ofKind = new Dictionary<string, int>(StringComparer.Ordinal);
         var tabled = new Dictionary<string, HookValue>(StringComparer.Ordinal);
         // A value with every read of a binding of the table so far written where it's read.
         HookValue WrittenOut(HookValue value) => value is HookBound bound ? WrittenOut(tabled[bound.Name]) : Inside(value, WrittenOut);
@@ -249,9 +249,11 @@ public static class HookBindings
                 var key = local + "\n" + System.Text.Json.JsonSerializer.Serialize<HookValue>(plain, KeyOptions);
                 if (!byKey.TryGetValue(key, out var name))
                 {
-                    var named = NameOf(inside);
-                    name = named;
-                    for (var copy = 2; names.Contains(name); copy++) name = $"{named}#{copy}";
+                    // Named for now by its kind and its number among the values of its kind tabled so far: its name once the table is final, numbered
+                    // again without the values read in one place (decision #783), is never longer.
+                    var kind = KindOf(inside);
+                    var number = ofKind.GetValueOrDefault(kind) + 1;
+                    name = Named(kind, number);
                     // A value no longer, written out, than two reads of it by name stays written where it's read: bound, it would only grow (a local's
                     // merge is bound whatever its length, as decision #777 binds it). Its length with what's inside it written out, so a long test whose
                     // inside is bound already is bound itself, not only its inside.
@@ -259,8 +261,8 @@ public static class HookBindings
                     if (inside is HookWays { Local: not null } || key.Length - local.Length - 1 > bindsAt
                         || System.Text.Json.JsonSerializer.Serialize<HookValue>(WrittenOut(plain), KeyOptions).Length > bindsAt)
                     {
-                        names.Add(name);
-                        table.Add((name, plain));
+                        ofKind[kind] = number;
+                        table.Add((name, kind, plain));
                         tabled[name] = plain;
                     }
                     else name = null;
@@ -290,25 +292,34 @@ public static class HookBindings
             else Inside(value, inner => { Count(inner); return inner; });
         }
         Mapped(readProgram, value => { Count(value); return value; });
-        foreach (var (_, value) in table) Count(value);
-        // A binding read in one place is written there; the others are kept, each read its own object pointing at it.
+        foreach (var (_, _, value) in table) Count(value);
+        // A binding read in one place is written there; the others are kept, each read its own object pointing at it, each named by its kind and its
+        // number among the kept values of its kind, in the table's order (decision #783: nothing of the code's offsets, no number skipped).
         var bindings = new Dictionary<string, HookBinding>(StringComparer.Ordinal);
         var values = table.ToDictionary(entry => entry.Name, entry => entry.Value, StringComparer.Ordinal);
+        var final = new Dictionary<string, string>(StringComparer.Ordinal);
+        var keptOfKind = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (name, kind, _) in table)
+        {
+            if (reads[name] <= 1) continue;
+            keptOfKind[kind] = keptOfKind.GetValueOrDefault(kind) + 1;
+            final[name] = Named(kind, keptOfKind[kind]);
+        }
         var finished = new Dictionary<HookValue, HookValue>(ReferenceEqualityComparer.Instance);
         HookValue Finish(HookValue value)
         {
             if (finished.TryGetValue(value, out var known)) return known;
             var result = value is HookBound bound
-                ? reads[bound.Name] > 1 ? new HookBound(bound.Name) { Binding = bindings[bound.Name] } : Finish(values[bound.Name])
+                ? reads[bound.Name] > 1 ? new HookBound(final[bound.Name]) { Binding = bindings[bound.Name] } : Finish(values[bound.Name])
                 : Inside(value, Finish);
             finished[value] = result;
             return result;
         }
         var kept = new List<HookBinding>();
-        foreach (var (name, value) in table)
+        foreach (var (name, _, value) in table)
         {
             if (reads[name] <= 1) continue;
-            var binding = new HookBinding(name, Finish(value));
+            var binding = new HookBinding(final[name], Finish(value));
             bindings[name] = binding;
             kept.Add(binding);
         }
@@ -333,13 +344,18 @@ public static class HookBindings
         typeof(HookModifiedDamage), typeof(HookPreviewedHpLoss), typeof(HookKeptAdd),
     };
 
-    /// <summary>A binding's name: a local's merge its local's (decision #777), a test its place in the code, any other value its kind.</summary>
-    private static string NameOf(HookValue value) => value switch
+    /// <summary>
+    /// The kind a binding is named by (decision #783): a local's merge "Local", any other value its kind ("Test", "Math", "Not", "Ways"...). Never anything
+    /// of where the code is (an offset, a local's slot), which a game update moves though the code read is the same.
+    /// </summary>
+    private static string KindOf(HookValue value) => value switch
     {
-        HookWays { Local: { } local } => local,
-        HookTest test => test.At,
+        HookWays { Local: not null } => "Local",
         _ => value.GetType().Name.StartsWith("Hook", StringComparison.Ordinal) ? value.GetType().Name[4..] : value.GetType().Name,
     };
+
+    /// <summary>The name of a program's <paramref name="number"/>th binding of a kind: the first its kind ("Test"), the next numbered ("Test#2").</summary>
+    private static string Named(string kind, int number) => number == 1 ? kind : $"{kind}#{number}";
 
     /// <summary>How long a read of a binding by this name is, as the read models' file writes it.</summary>
     private static int ReadLength(string name) => System.Text.Json.JsonSerializer.Serialize<HookValue>(new HookBound(name), KeyOptions).Length;
