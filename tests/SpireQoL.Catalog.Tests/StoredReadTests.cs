@@ -507,6 +507,51 @@ public class StoredReadTests(ITestOutputHelper output)
                 if (item > 0) number = item;
             }
         }
+
+        /// <summary>A local built in place before a loop (ldloca; call .ctor: no store), read in the loop, then stored there once, on one way after the read.</summary>
+        public void BuiltThenStoredLaterInTheRound(int[] items, int start)
+        {
+            var number = new decimal(start);
+            foreach (var item in items)
+            {
+                _ = MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+                if (item > 0) number = item;
+            }
+        }
+
+        /// <summary>An amount of the tests' own, its field set on its own (no store of the whole: ldloca; a value; stfld).</summary>
+        internal struct Amount
+        {
+            public decimal Value;
+        }
+
+        /// <summary>A local whose field is set before a loop (Amount amount; amount.Value = start: no store of the local), read in the loop, then stored there once after the read.</summary>
+        public void FieldSetThenStoredLaterInTheRound(Amount[] items, decimal start)
+        {
+            Amount amount;
+            amount.Value = start;
+            foreach (var item in items)
+            {
+                _ = MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(amount.Value, Owner);
+                if (item.Value > 0) amount = item;
+            }
+        }
+
+        /// <summary>A local stored once in a loop's condition (while ((number = ...) &gt; 0)), read in the body: the condition runs before every round.</summary>
+        public void StoredInTheLoopsCondition(Queue<decimal> amounts)
+        {
+            decimal number;
+            while ((number = amounts.Dequeue()) > 0)
+                _ = MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+        }
+
+        /// <summary>A local built in place, then stored once on one way, read after (no loop).</summary>
+        public void BuiltThenStoredOnAWay(int start, int other)
+        {
+            var number = new decimal(start);
+            if (other > start) number = other;
+            _ = MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+        }
 #pragma warning restore IDE0059, CA1806, S1854, CA1305, CA2012
     }
 
@@ -589,6 +634,56 @@ public class StoredReadTests(ITestOutputHelper output)
         var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.StoredBeforeAndLaterInTheRound)));
         Assert.Contains(lost.Parts(), part => part is UnknownValue);
         Assert.False(lost is ConstantValue, lost.ToString());
+    }
+
+    /// <summary>
+    /// A local built in place before a loop (new decimal(start): ldloca; call .ctor, no store), read in the loop and stored there once, after the read:
+    /// the first round reads what it was built as, a later one an earlier round's item: unknown, never this round's item.
+    /// </summary>
+    [Fact]
+    public void ABuiltLocalStoredLaterInTheRoundIsntThisRoundsItem()
+    {
+        var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.BuiltThenStoredLaterInTheRound)));
+        output.WriteLine(lost.ToString());
+        Assert.Contains(lost.Parts(), part => part is UnknownValue);
+        Assert.DoesNotContain(lost.Parts(), part => part is QueryValue { Name: "Item" });
+    }
+
+    /// <summary>
+    /// A local whose field alone is set before a loop (no store of the local the reader counts), read in the loop and stored there once, after the read: the
+    /// first round reads the field as set, a later one an earlier round's item: unknown, never this round's item.
+    /// </summary>
+    [Fact]
+    public void AFieldSetLocalStoredLaterInTheRoundIsntThisRoundsItem()
+    {
+        var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.FieldSetThenStoredLaterInTheRound)));
+        output.WriteLine(lost.ToString());
+        Assert.Contains(lost.Parts(), part => part is UnknownValue);
+        Assert.DoesNotContain(lost.Parts(), part => part is QueryValue { Name: "Item" });
+    }
+
+    /// <summary>A local stored once in a loop's condition, read in the body: the condition's store, made before every round's read (the loop is entered at it).</summary>
+    [Fact]
+    public void ALocalStoredInTheLoopsConditionIsThatStore()
+    {
+        var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.StoredInTheLoopsCondition)));
+        output.WriteLine(lost.ToString());
+        Assert.True(lost is QueryValue { Name: "Dequeue" }, lost.ToString());
+    }
+
+    /// <summary>
+    /// A local built in place, then stored on one way: that store on its way (other), what it was built as on the other (the constructor of start). Never
+    /// the store alone on every way.
+    /// </summary>
+    [Fact]
+    public void ABuiltLocalStoredOnAWayIsEachWaysValue()
+    {
+        var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.BuiltThenStoredOnAWay)));
+        output.WriteLine(lost.ToString());
+        var ways = Assert.IsType<LocalWaysValue>(lost);
+        Assert.Equal(2, ways.Ways.Count);
+        Assert.Contains(ways.Ways, way => Reads(Unstored(way.Value), "other") && !way.When.IsAlways);
+        Assert.Contains(ways.Ways, way => Unstored(way.Value) is QueryValue { Name: ".ctor" } built && Reads(built, "start") && !way.When.IsAlways);
     }
     // ---- a local set to its type's default in place (ldloca; initobj T: decimal x = default), a store of that default (decision #796)
 

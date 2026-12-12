@@ -2948,7 +2948,7 @@ public static class ProgramReader
         /// straight code is made after the lambda ran), with no call its address is passed to that can come before it too (decision #793); null otherwise.
         /// </summary>
         public ProgramValue? Captured(string field, int at) =>
-            FieldStoredOnce(field) is { } store && Reaches(store, at) && AddressPasses(FieldAddress(field), at).Count == 0
+            FieldStoredOnce(field) is { } store && Reaches(store, at) && !FirstRoundMissesStore(store, at) && AddressPasses(FieldAddress(field), at).Count == 0
             && ReadBack(store, depth: 0) is { Start: >= 0 } stored ? stored.Value : null;
 
         /// <summary>How many reads deep a read may go (each read of a value it's made of one deeper; a local stored once, or its merge, reads from its own).</summary>
@@ -3022,6 +3022,9 @@ public static class ProgramReader
                 if (instruction.Slot is { } passedSlot && StoredOnce(passedSlot) is { } passedStore && Reaches(passedStore, at)
                     && ThroughAddress(LocalAddress(passedSlot), new[] { passedStore }, at, depth, local: "local" + passedSlot) is { } through)
                     return (through, at);
+                // Its one store later in the round that reads it, with nothing the reader counts set before the loop (decision #800): an earlier round's value.
+                if (instruction.Slot is { } laterSlot && StoredOnce(laterSlot) is { } laterStore && FirstRoundMissesStore(laterStore, at))
+                    return (new UnknownValue("a local stored later in the round that reads it"), at);
                 if (instruction.Slot is { } slot && StoredOnce(slot) is { } store && Reaches(store, at) && StoredRead(store, depth) is { Start: >= 0 } stored)
                     // A name (the card itself, kept in a local by the state machine) is the same wherever it's read; anything else is as it
                     // was where it was stored. One stored just before it's read (stloc x; ldloca x: a nullable's GetValueOrDefault) is a temporary
@@ -3101,6 +3104,8 @@ public static class ProgramReader
                     if (keptOrCaptured && FieldStoredOnce(field.Name) is { } passedStore && Reaches(passedStore, at)
                         && ThroughAddress(FieldAddress(field.Name), new[] { passedStore }, at, depth, local: field.Name) is { } through)
                         return (through, receiver.Start);
+                    if (keptOrCaptured && FieldStoredOnce(field.Name) is { } laterStore && FirstRoundMissesStore(laterStore, at))
+                        return (new UnknownValue("a local stored later in the round that reads it"), receiver.Start);
                     if (field.Name.Contains(">5__", StringComparison.Ordinal) && FieldStoredOnce(field.Name) is { } fieldStore && Reaches(fieldStore, at) && ReadBack(fieldStore, depth + 1) is { Start: >= 0 } stored)
                         return (new StoredValue(FieldName(field.Name), stored.Value, Ops[fieldStore].Offset), receiver.Start);
                     // A local a lambda captures (a closure's field: Ki Chant's drawPile), stored once here before the read: what was stored. One stored after
@@ -3468,7 +3473,7 @@ public static class ProgramReader
                 if (member.Kind == CodeMemberKind.Field)
                 {
                     // A local kept across awaits and stored once (<cards>5__2 = hand.Cards.ToList()): what was stored, where that store can come before the read (decision #790).
-                    if (member.Name.Contains(">5__", StringComparison.Ordinal) && depth < 3 && FieldStoredOnce(member.Name) is { } fieldStore && Reaches(fieldStore, index)
+                    if (member.Name.Contains(">5__", StringComparison.Ordinal) && depth < 3 && FieldStoredOnce(member.Name) is { } fieldStore && Reaches(fieldStore, index) && !FirstRoundMissesStore(fieldStore, index)
                         && AddressPasses(FieldAddress(member.Name), index).Count == 0
                         && CodeDecoder.Producer(Ops, fieldStore, depth: 0, stop: at => _noise[at]) is { } fieldValue)
                     {
@@ -3499,7 +3504,7 @@ public static class ProgramReader
             }
             if (instruction.Text is { } text) return "\"" + text + "\"";
             // A local stored once in the method (int x = ResolveEnergyXValue(); ... WithHitCount(x)): what was stored, where that store can come before the read.
-            if (instruction.Slot is { } slot && instruction.OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && depth < 3 && StoredOnce(slot) is { } store && Reaches(store, index)
+            if (instruction.Slot is { } slot && instruction.OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && depth < 3 && StoredOnce(slot) is { } store && Reaches(store, index) && !FirstRoundMissesStore(store, index)
                 && AddressPasses(LocalAddress(slot), index).Count == 0
                 && CodeDecoder.Producer(Ops, store, depth: 0, stop: at => _noise[at]) is { } stored)
             {
@@ -4012,6 +4017,12 @@ public static class ProgramReader
         /// <summary>The parameter an address set to its type's default in place (initobj) is listed with: no call's.</summary>
         private const int DefaultStore = -1;
 
+        /// <summary>
+        /// The parameter an address a struct is built on in place is listed with (ldloca x; its arguments; call T::.ctor: <c>var x = new decimal(start)</c>):
+        /// the constructor's receiver, no parameter of it (decision #800).
+        /// </summary>
+        private const int BuiltStore = -2;
+
         private List<(int Address, int Call, int Parameter)> Addresses()
         {
             if (_addresses != null) return _addresses;
@@ -4023,9 +4034,40 @@ public static class ProgramReader
                 {
                     if (IsDefaultStore(i + 1)) found.Add((i, i + 1, DefaultStore));
                 }
+                else if (BuiltOn(i) is { } constructor) found.Add((i, constructor, BuiltStore));
                 else if (AddressArgument(i) is var (call, parameter)) found.Add((i, call, parameter));
             }
             return _addresses = found;
+        }
+
+        /// <summary>
+        /// The constructor that builds a struct in place on the address at <paramref name="address"/> (ldloca x or ldflda f; its arguments; call T::.ctor, the
+        /// address its receiver): a store of what it builds (decision #800), as a default set in place is (#796). Null where the address is no constructor's
+        /// receiver.
+        /// </summary>
+        private int? BuiltOn(int address)
+        {
+            for (var call = address + 1; call < Ops.Count && call <= address + 12; call++)
+                if (Ops[call].OpCode == OpCodes.Call && Ops[call].Member is { Name: ".ctor", HasThis: true } constructor
+                    && CodeDecoder.Producer(Ops, call, constructor.ParameterCount, stop: index => _noise[index]) == address)
+                    return call;
+            return null;
+        }
+
+        /// <summary>
+        /// What the constructor at <paramref name="call"/> builds in place on the address <paramref name="isAddress"/> finds (<see cref="BuiltStore"/>): the
+        /// constructor with its arguments, as <see cref="BuiltOnce"/> reads a struct built once; unknown where the struct's own method or setter is called on
+        /// that address anywhere in the method (decision #798's properties set after it's made aren't followed through a store's ways).
+        /// </summary>
+        private ProgramValue BuiltValue(int call, Func<int, bool> isAddress)
+        {
+            var constructor = Ops[call].Member!;
+            for (var i = 0; i < Ops.Count; i++)
+                if (Ops[i].IsCall && Ops[i].OpCode != OpCodes.Newobj && Ops[i].Member is { HasThis: true } called && called.DeclaringType == constructor.DeclaringType
+                    && called.Name != ".ctor" && !called.Name.StartsWith("get_", StringComparison.Ordinal)
+                    && CodeDecoder.Producer(Ops, i, called.ParameterCount) is { } receiver && isAddress(receiver))
+                    return new UnknownValue($"a {constructor.DeclaringType} its own {called.Name} changes");
+            return new QueryValue(constructor.DeclaringType, ".ctor", null, ArgumentValues(call, constructor), constructor.DeclaringType);
         }
 
         /// <summary>
@@ -4108,6 +4150,7 @@ public static class ProgramReader
 
             ProgramValue Given(int call, int parameter) =>
                 parameter == DefaultStore ? DefaultOf(call)
+                : parameter == BuiltStore ? BuiltValue(call, isAddress)
                 : depth <= 8 && ReadBack(call + 1, depth + 1, merge: false) is { Start: >= 0 } made ? new OutValue(made.Value, parameter) : new UnknownValue("a value a call gave through its address");
         }
 
@@ -4153,6 +4196,28 @@ public static class ProgramReader
         /// </summary>
         private bool Reaches(int store, int loadAt) =>
             store < loadAt || _loopEnds.Any(loop => loop.Key <= loadAt && loadAt <= loop.Value && loop.Key <= store && store <= loop.Value);
+
+        /// <summary>
+        /// A local's or field's one store at <paramref name="store"/> reaches the read at <paramref name="loadAt"/> only from an earlier round: it's after the read
+        /// in a loop they're both in, and a way into that loop runs to the read without it (decision #800, #797's rule for a store the reader counts alone). The
+        /// first round reads what was there before the loop, which no store the reader counts set (a struct's fields set one by one), so the store isn't what
+        /// every round reads. Not where every way into the loop lands past the read and runs straight to the store (<c>while ((x = Next()) &gt; 0)</c>: the
+        /// condition's store, made before the body's first read); a resume after an await (the state machine's dispatch) isn't a way in.
+        /// </summary>
+        private bool FirstRoundMissesStore(int store, int loadAt)
+        {
+            if (store < loadAt) return false;
+            foreach (var (start, end) in _loopEnds)
+            {
+                if (start > loadAt || loadAt > end || start > store || store > end) continue;
+                if (start == 0 || Ops[start - 1].OpCode.FlowControl is not (FlowControl.Branch or FlowControl.Return or FlowControl.Throw)) return true;
+                for (var landing = start; landing <= end; landing++)
+                    if (_jumpsTo.TryGetValue(landing, out var jumps) && jumps.Any(jump => (jump < start || jump > end) && !_dispatch.Contains(jump))
+                        && (landing <= loadAt || landing > store || !RunsStraight(landing, store)))
+                        return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// A store's value read again, not kept (ReadingContext.ReadsEveryStoreAgain: the check that a store reads the same wherever it's read, decision #787), from
