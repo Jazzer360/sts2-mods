@@ -479,11 +479,32 @@ public sealed class ProgramCondition
         return Simplified(terms);
     }
 
+    /// <summary>
+    /// The terms simplified: ways that test both ways of one branch dropped, then two rules applied pair by pair (absorption, and a test the other way
+    /// round dropped), always at the first pair in order where one does, from the start again after each change, until neither does. Each term's tests
+    /// are a bit set beside its list (decision #795: a bit per test, the test the other way round the next bit), so a pair's rules are a few bit
+    /// operations, never a search of one term's list for each of the other's tests; the lists are what's kept and given back, changed as before.
+    /// </summary>
     private static ProgramCondition Simplified(List<IReadOnlyList<ConditionLiteral>> terms)
     {
         var sets = terms.Select(term => new List<ConditionLiteral>(term.Distinct())).ToList();
         // A way that tests both ways of one branch is no way.
         sets.RemoveAll(term => term.Any(literal => term.Contains(literal.Negate())));
+        // Two bits for each branch tested: the n-th branch holds at bit 2n, fails at 2n + 1.
+        var branches = new Dictionary<string, int>(StringComparer.Ordinal);
+        int BitOf(ConditionLiteral literal)
+        {
+            if (!branches.TryGetValue(literal.At, out var branch)) branches[literal.At] = branch = branches.Count;
+            return 2 * branch + (literal.Holds ? 0 : 1);
+        }
+        foreach (var literal in sets.SelectMany(term => term)) BitOf(literal);
+        var words = (2 * branches.Count + 63) / 64;
+        var masks = sets.Select(term =>
+        {
+            var mask = new ulong[words];
+            foreach (var literal in term) mask[BitOf(literal) >> 6] |= 1UL << (BitOf(literal) & 63);
+            return mask;
+        }).ToList();
         var changed = true;
         while (changed)
         {
@@ -492,24 +513,39 @@ public sealed class ProgramCondition
                 for (var j = 0; j < sets.Count && !changed; j++)
                 {
                     if (i == j) continue;
-                    var first = sets[i];
-                    var second = sets[j];
-                    // Absorption: a way whose tests include all of another's adds nothing (a or a and b: a).
-                    if (first.All(second.Contains) && (first.Count < second.Count || i < j))
+                    var first = masks[i];
+                    var second = masks[j];
+                    // The first's tests the second doesn't make: none, or the one the second makes the other way round.
+                    var missing = -1;
+                    var more = false;
+                    for (var word = 0; word < words && !more; word++)
                     {
-                        sets.RemoveAt(j);
-                        changed = true;
+                        var outside = first[word] & ~second[word];
+                        if (outside == 0) continue;
+                        if (missing >= 0 || (outside & (outside - 1)) != 0) more = true;
+                        else missing = word * 64 + System.Numerics.BitOperations.TrailingZeroCount(outside);
+                    }
+                    if (more) continue;
+                    // Absorption: a way whose tests include all of another's adds nothing (a or a and b: a).
+                    if (missing < 0)
+                    {
+                        if (sets[i].Count < sets[j].Count || i < j)
+                        {
+                            sets.RemoveAt(j);
+                            masks.RemoveAt(j);
+                            changed = true;
+                        }
                         continue;
                     }
                     // a and l, or b and not l, where a's tests are in b's: b needn't test l (a or (not a and b): a or b).
-                    foreach (var literal in first)
-                    {
-                        var negated = literal.Negate();
-                        if (!second.Contains(negated) || !first.Where(other => !other.Equals(literal)).All(second.Contains)) continue;
-                        sets[j] = second.Where(other => !other.Equals(negated)).ToList();
-                        changed = true;
-                        break;
-                    }
+                    var negated = missing ^ 1;
+                    if ((second[negated >> 6] & (1UL << (negated & 63))) == 0) continue;
+                    var negatedLiteral = sets[i].First(literal => BitOf(literal) == missing).Negate();
+                    sets[j] = sets[j].Where(other => !other.Equals(negatedLiteral)).ToList();
+                    var kept = (ulong[])second.Clone();
+                    kept[negated >> 6] &= ~(1UL << (negated & 63));
+                    masks[j] = kept;
+                    changed = true;
                 }
         }
         return new ProgramCondition(sets.Select(term => (IReadOnlyList<ConditionLiteral>)term.OrderBy(literal => literal.At, StringComparer.Ordinal).ToList()).ToList());
