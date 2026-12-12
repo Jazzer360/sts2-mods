@@ -1141,7 +1141,7 @@ public static partial class SimEngine
     {
         var acting = giveActing && cardEvent == CardEvent.Exhausted && picked != null && picked.Any(card => card.Exhausting != null);
         if (count == 0 || cardEvent == null && take.EachCard.Count == 0) return states;
-        var ofType = take.TakenType != SimCardType.None ? new SimCard("", take.TakenType) { Picked = true } : null;
+        var ofType = take.TakenType != SimCardType.None ? new SimCard("", take.TakenType) { Picked = true, EtherealUnread = true } : null;
         var afterAll = acting && !inOrder && count > 1;
         var result = new List<SimState>();
         foreach (var state in states)

@@ -3282,15 +3282,19 @@ public sealed class ReadModel : SimModel
             // card played's fact, read as it was played), on a card the game picks at random (SimEngine.FreeInHand).
             // A copy of the card played made into its owner's hand (Music Box's): it joins the hand (SimEngine.AddToHand, Ethereal: it exhausts as the
             // turn ends), then what reacts to a card made hears it, the copy's facts the card played's with its keywords (CardPileCmd.AddGeneratedCardToCombat).
+            // A clone keeps the card's own keywords (CardModel.DeepCloneFields, both branches), so the copy is Ethereal where its code makes it so or the card
+            // copied is (decision #812: Burning Sticks' copy of an Ethereal Skill exhausts as your turn ends).
             case MakeCopyStep copy:
             {
                 var ethereal = copy.Ethereal;
                 if (copy.OfEventCard)
                     return args =>
                     {
-                        // A copy of the event's card (the card exhausted), as it is: its facts when the event knows them.
+                        // A copy of the event's card (the card exhausted), as it is: its facts when the event knows them. One known by its type alone (a
+                        // take's of one type) may be Ethereal or not: whether the copy exhausts as the turn ends isn't known.
                         if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                        SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal);
+                        if (!ethereal && args.State.EventCard is { EtherealUnread: true }) args.State.Unmodelled ??= CopiedEtherealUnread;
+                        SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal || args.State.EventCard?.Ethereal == true);
                         var copied = args.State.EventCard is { } eventCard && ethereal && !eventCard.Ethereal ? eventCard with { Ethereal = true } : args.State.EventCard;
                         return SimEngine.ProcCardEvent(args.State, CardEvent.Generated, count: 1, args.Owner, onEach: SimEngine.TallyFor(Name, Tab, CardEvent.Generated, args.Owner), card: copied);
                     };
@@ -3299,7 +3303,7 @@ public sealed class ReadModel : SimModel
                     var played = args.Play;
                     if (played == null) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal);
+                    SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal || played.Card.Ethereal);
                     var made = ethereal && !played.Card.Ethereal ? played.Card with { Ethereal = true } : played.Card;
                     return SimEngine.ProcCardEvent(args.State, CardEvent.Generated, count: 1, args.Owner, onEach: SimEngine.TallyFor(Name, Tab, CardEvent.Generated, args.Owner), card: made);
                 };
@@ -4995,5 +4999,6 @@ public sealed class ReadModel : SimModel
     internal const string PickedClassUnread = "a listener tests which card you picked, and only what the simulation follows of it is known";
     internal const string MadeTypeUnread = "a listener tests the type of a card made at random, and the cards it can be differ in type or aren't read";
     internal const string PickedEtherealUnread ="a listener tests whether a card you picked is Ethereal, and that isn't read";
+    internal const string CopiedEtherealUnread = "a copy of a card known only by its type joins your hand, and whether it's Ethereal isn't read";
     internal const string AmountOnTurnStartUnread = "a power's amount as its turn started, read outside the players' next turn's start";
 }

@@ -2134,7 +2134,8 @@ public sealed class CalamityPower : BoundPower
 
 /// <summary>
 /// JugglingPower: the third Attack its owner plays each turn (its own count, Data) is copied into their hand, its amount of times
-/// (BeforeCardPlayed counts and binds the third; AfterCardPlayed adds the copies). (Main's way, MainRule.JugglingCopiesBeforeThePlay, went with
+/// (BeforeCardPlayed counts and binds the third; AfterCardPlayed adds the copies, each a clone keeping the card's keywords: an Ethereal Attack's
+/// copies are Ethereal, decision #812). (Main's way, MainRule.JugglingCopiesBeforeThePlay, went with
 /// it: each branch's own code is read now; the parity board plays beta's, as the installed game is.)
 /// </summary>
 public sealed class JugglingPower : ProcModel
@@ -2149,7 +2150,7 @@ public sealed class JugglingPower : ProcModel
         return One(state);
     }
     public override IEnumerable<SimState> AfterCardPlayed(SimState state, int owner, SimCardPlay play) =>
-        Mine(play, owner) && TakeBound(state, owner) is { } bound ? MakeInHand(Fire(state, owner), play.Card, bound, owner) : One(state);
+        Mine(play, owner) && TakeBound(state, owner) is { } bound ? MakeInHand(Fire(state, owner), play.Card, bound, owner, ethereal: play.Card.Ethereal) : One(state);
 }
 
 /// <summary>

@@ -118,6 +118,12 @@ public sealed record SimCard(string Name, SimCardType Type)
     /// is unknown.
     /// </summary>
     public bool Picked { get; init; }
+    /// <summary>
+    /// A card taken known by its type alone (a take of one type with your hand's cards not read: SimEngine.TakenEvents), so whether it's Ethereal isn't
+    /// followed: a copy of it (Burning Sticks') may or may not exhaust as your turn ends. Every other card's <see cref="Ethereal"/> is followed.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EtherealUnread { get; init; }
 
     /// <summary>Its dynamic values a model reads (Heavy Shot's AimMultiplier...), by the game's var name.</summary>
     public IReadOnlyDictionary<string, decimal> Vars { get; init; } = new Dictionary<string, decimal>();
