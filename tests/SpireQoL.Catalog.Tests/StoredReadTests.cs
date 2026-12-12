@@ -759,8 +759,9 @@ public class StoredReadTests(ITestOutputHelper output)
 
     /// <summary>
     /// A CardSelectorPrefs made, then given properties (an object initializer: ldloca; call .ctor; ldloca; a value; call set_Cancelable): the
-    /// constructor with each property's value. A pick you can cancel isn't read as how many it takes (CardEffects.Selector). Before, the setters
-    /// weren't read: the pick was the constructor's alone, exactly one card.
+    /// constructor with each property's value. A pick from your deck you can cancel isn't read as how many it takes (CardEffects.Selector); a fight's
+    /// pick, whose screen never reads Cancelable, is (decision #802). Before, the setters weren't read: the pick was the constructor's alone, exactly
+    /// one card.
     /// </summary>
     [Fact]
     public void ASelectorsPropertiesSetAfterItsMadeAreReadWithIt()
@@ -769,7 +770,10 @@ public class StoredReadTests(ITestOutputHelper output)
         Assert.True(value.Of is QueryValue { Name: ".ctor", Type: "CardSelectorPrefs" }, value.Of.ToString());
         Assert.Contains(value.Fields, set => set is { Field: "Cancelable", Value: ConstantValue { Value: 1 } });
         Assert.Contains(value.Fields, set => set.Field == "PretendCardsCanBePlayed");
-        Assert.Null(CardEffects.Selector(value));
+        Assert.Null(CardEffects.Selector(value, command: "CardSelectCmd." + nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromDeckForUpgrade)));
+        Assert.Null(CardEffects.Selector(value, command: "OtherCmd.Pick"));
+        Assert.True(CardEffects.Selector(value, command: "CardSelectCmd." + nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromHand)) is { Arguments: [_, ConstantValue { Value: 1 }] },
+            value.ToString());
     }
 
     /// <summary>A selector given only what it shows (Decisions, Decisions' PretendCardsCanBePlayed): the pick it makes, one card.</summary>
@@ -777,7 +781,8 @@ public class StoredReadTests(ITestOutputHelper output)
     public void ASelectorGivenOnlyWhatItShowsIsItsPick()
     {
         var value = Assert.IsType<FieldsSetValue>(Unstored(Returned(nameof(PickShownAsPlayable))));
-        Assert.True(CardEffects.Selector(value) is { Arguments: [_, ConstantValue { Value: 1 }] }, value.ToString());
+        Assert.True(CardEffects.Selector(value, command: "CardSelectCmd." + nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromHand)) is { Arguments: [_, ConstantValue { Value: 1 }] },
+            value.ToString());
     }
 
     /// <summary>A struct of the tests' own: a constructor, a property, a method that changes it.</summary>

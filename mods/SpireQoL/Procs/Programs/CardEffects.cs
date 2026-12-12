@@ -133,15 +133,41 @@ public static class CardEffects
     }
 
     /// <summary>
-    /// A pick's selector as it's made (new CardSelectorPrefs(prompt, how many)), with the properties the code set on it after (decision #798) where none
-    /// changes what the pick takes (Decisions, Decisions' PretendCardsCanBePlayed, which only shows the hand's cards as playable). A pick you can
-    /// cancel (Cancelable, unless set false) takes none at your later choice: null, as for anything else, so how many it takes isn't read.
+    /// The picks whose screen lets you cancel a selector given Cancelable (decision #802): the deck's pick screens (NDeckCardSelectScreen and the
+    /// upgrade, transform and enchant ones), which only CardSelectCmd's deck picks open, FromDeckForRemoval through FromDeckGeneric. Every other pick
+    /// (FromHand, FromSimpleGrid, FromCombatPile, a fight's picks) opens a screen that never reads it, and the automatic and remote selectors are given
+    /// only the least and the most. CancelablePickTests holds this list against both branches' code: every reader of Cancelable, and every pick of
+    /// CardSelectCmd's that opens one.
     /// </summary>
-    public static QueryValue? Selector(ProgramValue value) => StepValues.Unstored(value) switch
+    public static readonly IReadOnlySet<string> PicksYouCanCancel = new HashSet<string>(StringComparer.Ordinal)
+    {
+        nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromDeckForUpgrade),
+        nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromDeckForTransformation),
+        nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromDeckForEnchantment),
+        nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromDeckForRemoval),
+        nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd.FromDeckGeneric),
+    };
+
+    /// <summary>
+    /// The pick <paramref name="command"/> ("CardSelectCmd.FromHand") never lets you cancel it, whatever its selector says: one of CardSelectCmd's
+    /// picks other than <see cref="PicksYouCanCancel"/>. Any other command's screen isn't known.
+    /// </summary>
+    public static bool IgnoresCancelable(string command) =>
+        command.StartsWith(nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd) + ".", StringComparison.Ordinal)
+        && !PicksYouCanCancel.Contains(command[(nameof(MegaCrit.Sts2.Core.Commands.CardSelectCmd).Length + 1)..]);
+
+    /// <summary>
+    /// A pick's selector as it's made (new CardSelectorPrefs(prompt, how many)), with the properties the code set on it after (decision #798) where none
+    /// changes what the pick <paramref name="command"/> ("CardSelectCmd.FromHand") takes (Decisions, Decisions' PretendCardsCanBePlayed, which only shows
+    /// the hand's cards as playable). Cancelable changes nothing where the pick's screen never reads it (<see cref="IgnoresCancelable"/>: every pick a fight
+    /// makes today, decision #802); elsewhere a pick you can cancel (Cancelable, unless set false) takes none at your later choice: null, as for anything
+    /// else, so how many it takes isn't read.
+    /// </summary>
+    public static QueryValue? Selector(ProgramValue value, string command) => StepValues.Unstored(value) switch
     {
         QueryValue { Name: ".ctor", Type: "CardSelectorPrefs" } made => made,
         FieldsSetValue { Of: QueryValue { Name: ".ctor", Type: "CardSelectorPrefs" } made, Fields: var fields }
-            when fields.All(set => set.Field != "Cancelable" || set.Value is ConstantValue { Value: 0 }) => made,
+            when IgnoresCancelable(command) || fields.All(set => set.Field != "Cancelable" || set.Value is ConstantValue { Value: 0 }) => made,
         _ => null,
     };
 
@@ -179,7 +205,7 @@ public static class CardEffects
         public LambdaValue? PickFilter => Pick?.Values.Count > 0 ? Pick.Values[^1] as LambdaValue : null;
 
         /// <summary>The selector the pick is made with (CardSelectorPrefs: its prompt, then how many: exactly, or at least and at most).</summary>
-        private QueryValue? Prefs => Pick?.Values.Select(Selector).FirstOrDefault(prefs => prefs != null);
+        private QueryValue? Prefs => Pick?.Values.Select(value => Selector(value, Pick.Command.FullName)).FirstOrDefault(prefs => prefs != null);
 
         /// <summary>
         /// How many one pick takes at most: one for its first card (FirstOrDefault), else the selector's most (CardSelectorPrefs' last
