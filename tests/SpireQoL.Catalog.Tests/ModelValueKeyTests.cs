@@ -49,8 +49,9 @@ public class ModelValueKeyTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The keys read from a class's code are the keys its canonical model holds, for every model class of the installed game: what the check reads on
-    /// main is what the game makes.
+    /// The keys read from a class's code are the keys its canonical model holds, for every model class of the installed game whose values can be made
+    /// outside a run: what the check reads on main is what the game makes. Those whose values can't be (a localized title in a var: Pael's Claw's
+    /// Goopy) have their keys read from their code on the installed game too (decision #807), so every class's keys are known on both branches.
     /// </summary>
     [Fact]
     public void TheKeysReadFromAClasssCodeAreTheKeysItsModelHolds()
@@ -58,16 +59,23 @@ public class ModelValueKeyTests(ITestOutputHelper output)
         GameModels.EnsureLoaded();
         var compared = 0;
         var differ = new List<string>();
+        var madeInARun = new List<string>();
         foreach (var type in CoverageLedger.ModelTypes())
         {
-            List<string> held;
-            try { held = ModelValueKeyCheck.GameKeys(type).Order(StringComparer.Ordinal).ToList(); }
-            catch { continue; } // a canonical model whose values can't be made outside a run (Pael's Claw's text)
+            if (ModelValueKeyCheck.HeldKeys(type)?.Order(StringComparer.Ordinal).ToList() is not { } held)
+            {
+                var fromCode = ModelValueKeyCheck.GameKeys(type);
+                madeInARun.Add($"{type.Name} [{(fromCode == null ? "not read" : string.Join(", ", fromCode))}]");
+                if (fromCode == null) differ.Add($"{type.Name}: its values can't be made outside a run, and its keys aren't read from its code");
+                continue;
+            }
             var read = ModelValueKeyCheck.KeysFromCode(type, Procs.Programs.RuntimeCode.Read)?.Order(StringComparer.Ordinal).ToList();
             compared++;
             if (read == null || !read.SequenceEqual(held)) differ.Add($"{type.Name}: read [{(read == null ? "not read" : string.Join(", ", read))}], held [{string.Join(", ", held)}]");
         }
+        output.WriteLine($"{compared} classes compared; {madeInARun.Count} whose values are made only in a run, their keys read from code: {string.Join("; ", madeInARun)}");
         Assert.True(compared > 1000, $"only {compared} classes compared");
+        Assert.True(madeInARun.Count < 20, $"{madeInARun.Count} classes whose values can't be made outside a run: the tests' game stopped making the models");
         Assert.True(differ.Count == 0, $"{differ.Count} of {compared} classes' keys read from their code aren't their model's:\n" + string.Join("\n", differ.Take(30)));
     }
 
@@ -229,8 +237,11 @@ public class ModelValueKeyTests(ITestOutputHelper output)
         Assert.Contains(named, key => key.Model == "Kunai" && key.Key == "DexterityPower");
         Assert.Contains(named, key => key.Model == "Kunai" && key.Key == "Cards");
         Assert.Contains(named, key => key.Model == "CentennialPuzzle" && key.Key == "Cards");
-        Assert.Contains("DexterityPower", ModelValueKeyCheck.GameKeys(typeof(MegaCrit.Sts2.Core.Models.Relics.Kunai)));
-        Assert.DoesNotContain("Dexterity", ModelValueKeyCheck.GameKeys(typeof(MegaCrit.Sts2.Core.Models.Relics.Kunai)));
+        Assert.Contains("DexterityPower", ModelValueKeyCheck.GameKeys(typeof(MegaCrit.Sts2.Core.Models.Relics.Kunai))!);
+        Assert.DoesNotContain("Dexterity", ModelValueKeyCheck.GameKeys(typeof(MegaCrit.Sts2.Core.Models.Relics.Kunai))!);
         Assert.Contains("DexterityPower", ModelValueKeyCheck.KeysFromCode(typeof(MegaCrit.Sts2.Core.Models.Relics.Kunai), Procs.Programs.RuntimeCode.Read)!);
+        // Pael's Claw's values can't be made outside a run (its EnchantmentName is Goopy's localized title): its keys are read from its code.
+        Assert.Null(ModelValueKeyCheck.HeldKeys(typeof(MegaCrit.Sts2.Core.Models.Relics.PaelsClaw)));
+        Assert.Equal(new[] { "Cards", "EnchantmentName" }, ModelValueKeyCheck.GameKeys(typeof(MegaCrit.Sts2.Core.Models.Relics.PaelsClaw))!.Order(StringComparer.Ordinal));
     }
 }

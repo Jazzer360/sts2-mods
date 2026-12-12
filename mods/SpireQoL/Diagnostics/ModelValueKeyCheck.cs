@@ -38,13 +38,25 @@ internal static class ModelValueKeyCheck
 
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    /// <summary>The check on the loaded game: each class's keys as its canonical model holds them (ModelDb).</summary>
+    /// <summary>
+    /// The check on the loaded game: each class's keys as its canonical model holds them (ModelDb), or read from its code where its values can't be
+    /// made outside a run (<see cref="GameKeys"/>); a class whose keys are read neither way is unread.
+    /// </summary>
     public static Report Run()
     {
         var unread = new List<string>();
         var named = Named(unread, specs: null);
         var gameTypes = CoverageLedger.ModelTypes().GroupBy(type => type.Name).ToDictionary(group => group.Key, group => group.ToList());
-        return Compare(named, unread, model => gameTypes.TryGetValue(model, out var types) ? types.SelectMany(GameKeys).ToHashSet() : null, everyClassThere: true);
+        HashSet<string>? KeysOf(string model)
+        {
+            if (!gameTypes.TryGetValue(model, out var types)) return null;
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var type in types)
+                if (GameKeys(type) is { } held) keys.UnionWith(held);
+                else unread.Add($"{type.Name}: its values can't be made outside a run, and its CanonicalVars aren't read from its code");
+            return keys;
+        }
+        return Compare(named, unread, KeysOf, everyClassThere: true);
     }
 
     /// <summary>
@@ -97,15 +109,28 @@ internal static class ModelValueKeyCheck
         return new Report(compared, wrong, unread, stale.OrderBy(key => key, StringComparer.Ordinal).ToList());
     }
 
-    /// <summary>A game class's DynamicVars keys: its canonical model's (ModelDb), none when it has none.</summary>
-    internal static IEnumerable<string> GameKeys(Type gameType)
+    /// <summary>
+    /// A game class's DynamicVars keys on the loaded game (decision #807): its canonical model's (<see cref="HeldKeys"/>), or, where its values can't be
+    /// made outside a run (a var holding a localized title: Pael's Claw's Goopy, Galvanic's Galvanized), the keys its CanonicalVars make read from its
+    /// code (<see cref="KeysFromCode"/>, as main's check reads every class). Null where neither reads them.
+    /// </summary>
+    internal static IReadOnlyCollection<string>? GameKeys(Type gameType) => HeldKeys(gameType) ?? KeysFromCode(gameType, RuntimeCode.Read);
+
+    /// <summary>
+    /// The DynamicVars keys a game class's canonical model holds (ModelDb), none when it has no canonical model or no values; null where its values can't
+    /// be made outside a run (its CanonicalVars getter throws: a StringVar given an enchantment's or an affliction's localized title).
+    /// </summary>
+    internal static IReadOnlyCollection<string>? HeldKeys(Type gameType)
     {
         AbstractModel? canonical;
         try { canonical = ModelDb.GetByIdOrNull<AbstractModel>(ModelDb.GetId(gameType)); }
         catch { canonical = null; }
-        if (canonical?.GetType().GetProperty("DynamicVars", BindingFlags.Public | BindingFlags.Instance)?.GetValue(canonical) is not IEnumerable<KeyValuePair<string, MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar>> vars)
-            return Array.Empty<string>();
-        return vars.Select(pair => pair.Key).ToList();
+        if (canonical?.GetType().GetProperty("DynamicVars", BindingFlags.Public | BindingFlags.Instance) is not { } property) return Array.Empty<string>();
+        try
+        {
+            return property.GetValue(canonical) is IEnumerable<KeyValuePair<string, MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar>> vars ? vars.Select(pair => pair.Key).ToList() : Array.Empty<string>();
+        }
+        catch (Exception) { return null; } // its values made only in a run (a localized title the tests' game can't format)
     }
 
     /// <summary>
