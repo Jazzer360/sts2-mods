@@ -126,10 +126,27 @@ public class SimCapTests
     [InlineData(0.4, 0.55, "40–55%", "40%?")]
     [InlineData(0.004, 0.004, "<1%", "<1%")]
     [InlineData(0.996, 0.996, "99%", "99%")]
+    [InlineData(0, 0, "0%", "0%")]
+    [InlineData(1, 1, "100%", "100%")]
+    [InlineData(0.01, 0.01, "1%", "1%")]
+    [InlineData(0.996, 1, "99–100%", "99%?")]
+    [InlineData(0, 0.004, "0–<1%", "0%?")]
+    [InlineData(0.401, 0.404, "40%", "40%?")]
     public void ChanceText(double low, double high, string text, string shortText)
     {
         var chance = new SimChance(low, high, Seen: true);
         Assert.Equal(text, chance.Text());
         Assert.Equal(shortText, chance.ShortText());
+    }
+
+    [Fact]
+    public void ChanceIsCertainOnlyAtOneAndPossibleAboveNothing()
+    {
+        Assert.True(new SimChance(Low: 1, High: 1, Seen: true).Certain);
+        Assert.False(new SimChance(Low: 0.999, High: 1, Seen: true).Certain);
+        Assert.False(new SimChance(Low: 0, High: 0, Seen: false).Possible);
+        Assert.True(new SimChance(Low: 0, High: 0.001, Seen: false).Possible);
+        Assert.True(new SimChance(Low: 0.3, High: 0.3, Seen: true).Exact);
+        Assert.False(new SimChance(Low: 0.3, High: 0.31, Seen: true).Exact);
     }
 }

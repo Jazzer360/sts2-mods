@@ -55,6 +55,15 @@ public class RestMathTests
     }
 
     [Fact]
+    public void Stone_humidifier_heals_only_what_it_adds_when_not_full()
+    {
+        // GainMaxHp raises max HP and HP by the same amount: below max after the rest, HP stays that far below.
+        var restOutcome = RestMath.Compute(currentHp: 30, max: 77, heal: 23.1m, pillow: 0, new[] { 5 }, nightTerrors: false, NoBoss, rest: true);
+        Assert.Equal(new[] { new RestLine(RestStep.Rest, Hp: 23), new RestLine(RestStep.StoneHumidifier, Hp: 5) }, restOutcome.Lines);
+        Assert.Equal((58, 82), (restOutcome.ResultHp, restOutcome.ResultMax));
+    }
+
+    [Fact]
     public void Night_terrors_heals_to_full_then_takes_five_max()
     {
         // ModifyRestSiteHealAmount returns max HP (Regal Pillow's part doesn't count), then LoseMaxHp 5.
