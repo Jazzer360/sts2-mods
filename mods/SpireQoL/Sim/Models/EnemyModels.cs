@@ -38,7 +38,7 @@ public abstract class PossessPowerModel : SimModel
         foreach (var player in state.PlayerIds)
         {
             var stolen = SimEngine.FieldsOf(state, owner)[SimKeys.PerCreature(Name, StolenData, player)];
-            if (stolen != 0) SimEngine.ApplyInHit(state, Who.None, player, Taken, -stolen, debuff: -stolen < 0);
+            if (stolen != 0) SimEngine.ApplyInHit(state, Who.None, player, Taken, -stolen, debuff: SimModels.IsDebuffAt(Taken, -stolen));
         }
     }
 }
