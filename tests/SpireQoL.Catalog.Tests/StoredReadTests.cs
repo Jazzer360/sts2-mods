@@ -48,6 +48,30 @@ public class StoredReadTests(ITestOutputHelper output)
         Assert.True(ways.Count > whole && whole > 0, $"{branch}: {ways.Count - whole} ways that used a kept read, {whole} that didn't, read again");
     }
 
+    /// <summary>
+    /// Every model's code, read every way, reads the same with each helper's value kept and with each helper's code read again at every call (decision
+    /// #799). Only the ways where a call used a kept helper (ReadingContext.KeptHelpersUsed moved) are read again, each on its own: in any other, no call
+    /// got a helper's value without reading it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void EveryModelReadsTheSameWithEachHelperReadAgainAtEveryCall(string branch)
+    {
+        if (!File.Exists(PathOf(branch))) return; // no decompile of this branch here (docs/DEVELOPMENT.md "Decompiled game source")
+        var code = BranchCode.Of(PathOf(branch));
+        var readings = ReaderCutTests.Readings(branch);
+        var ways = readings.SelectMany(model => model.Ways.Select((way, place) => (Model: model, Place: place, Kept: way)))
+            .Where(way => way.Kept.UsedAKeptHelper).OrderByDescending(way => way.Kept.Took).ToList();
+        var differ = ReaderCutTests.InParallel(ways, way =>
+        {
+            var again = ReaderCutTests.ReadEveryWay(way.Model.Type, code, new ReadingContext { ReadsEveryHelperAgain = true }, only: place => place == way.Place)[way.Place];
+            return again.Text == way.Kept.Text ? null : $"{way.Model.Type.Name}: kept {way.Kept.Text}\n  read again {again.Text}";
+        }).OfType<string>().ToList();
+        output.WriteLine($"{branch}: {ways.Count} of {readings.Sum(model => model.Ways.Count)} ways read again");
+        Assert.True(differ.Count == 0, $"{branch}: {differ.Count} readings differ with each helper read again:\n{string.Join("\n", differ.Take(10))}");
+        // The kept helpers are counted: a count that never moved would read nothing again and hold nothing.
+        Assert.True(ways.Count > 0, $"{branch}: no way used a kept helper");
+    }
     private const BindingFlags Own = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     private static ProgramValue Returned(string method) =>

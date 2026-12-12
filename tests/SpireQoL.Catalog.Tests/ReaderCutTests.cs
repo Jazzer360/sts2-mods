@@ -88,6 +88,29 @@ public class ReaderCutTests
     }
 
     /// <summary>
+    /// A helper of the game's a reading calls again and again (a card's description, CardModel.GetDescriptionForPile, gets each of its keywords' text from
+    /// CardKeywordExtensions.GetCardText, which gets GetLocKeyPrefix and GetTitle) has its code read once in the reading, each call binding its parameters
+    /// to what it passes (decision #799). Before, each call read it again: eleven times each.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void AHelperCalledAgainAndAgainIsReadOnceInAReading(string branch)
+    {
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        var asked = 0;
+        List<CodeOp> Counting(MethodBase method)
+        {
+            if (method.Name == "GetCardText") Interlocked.Increment(ref asked);
+            return code.Read(method);
+        }
+        var context = new ReadingContext();
+        ProgramReader.Read(code.Models().Single(type => type.Name == "CardModel"), Counting, "GetDescriptionForPile", context);
+        // Once for what it returns, and at most once more for whether it asks the fight's log (kept for the whole run once asked).
+        Assert.True(asked is >= 1 and <= 2, $"{branch}: GetCardText's code asked for {asked} times");
+        Assert.True(context.KeptHelpersUsed > 0, $"{branch}: no call used a helper kept");
+    }
+    /// <summary>
     /// A collection filled as it's made reads whole, each item at one depth (decision #784): an array initializer of ninety cards (Ironclad's pool, each
     /// item ModelDb.Card&lt;T&gt;()), a list filled by Add and AddRange as it's made (Neow's options) and a list filled through its span with a counter
     /// counted up in straight code (Darv's relic sets: span[num2] = ..., num2++ eleven times), none cut, every item read.
@@ -138,9 +161,10 @@ public class ReaderCutTests
 
     /// <summary>
     /// One way a model's code is read: its text (null where it wasn't read), whether a read in it got a store's value kept from an earlier read
-    /// (ReadingContext.KeptReadsUsed moved), and how long it took.
+    /// (ReadingContext.KeptReadsUsed moved), whether a call in it got a helper's value kept from an earlier call (KeptHelpersUsed moved), and how long it
+    /// took.
     /// </summary>
-    internal sealed record WayRead(string? Text, bool UsedAKeptRead, TimeSpan Took);
+    internal sealed record WayRead(string? Text, bool UsedAKeptRead, bool UsedAKeptHelper, TimeSpan Took);
 
     /// <summary>A model of a branch read every way, with its context (its cuts).</summary>
     internal sealed record ModelReadings(Type Type, ReadingContext Context, List<WayRead> Ways);
@@ -188,15 +212,16 @@ public class ReaderCutTests
         {
             if (only != null && !only(ways.Count))
             {
-                ways.Add(new WayRead(Text: null, UsedAKeptRead: false, TimeSpan.Zero));
+                ways.Add(new WayRead(Text: null, UsedAKeptRead: false, UsedAKeptHelper: false, TimeSpan.Zero));
                 return;
             }
             var kept = context.KeptReadsUsed;
+            var keptHelpers = context.KeptHelpersUsed;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string text;
             try { text = way + ": " + read(); }
             catch (Exception exception) { text = way + ": not read (" + exception.GetType().Name + ")"; /* the cuts it made so far still count */ }
-            ways.Add(new WayRead(text, context.KeptReadsUsed != kept, clock.Elapsed));
+            ways.Add(new WayRead(text, context.KeptReadsUsed != kept, context.KeptHelpersUsed != keptHelpers, clock.Elapsed));
         }
         static string Steps(ModelProgram program) =>
             string.Join("; ", program.All().Select(step => step is CommandStep command ? $"{command} ({string.Join(", ", command.Values)})" : step.ToString()));

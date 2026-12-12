@@ -31,6 +31,24 @@ public sealed class ReadingContext
 
     internal void KeptReadUsed() => KeptReadsUsed++;
 
+    /// <summary>
+    /// What each helper's code returns, its parameters by name, read once in the reading (decision #799): by the model whose reader reads it (a game
+    /// helper's is its own type's), the helper, and how deep in helpers the read is. Kept only where reading it cut nothing short, so every cut is
+    /// counted as often as before.
+    /// </summary>
+    internal Dictionary<(System.Type Model, System.Reflection.MethodBase Helper, int Depth), ProgramValue?> HelperReturns { get; } = new();
+
+    /// <summary>
+    /// Each helper's code read again at every call, never kept (decision #799): the check that a helper kept reads the same as one read again
+    /// (StoredReadTests). Off in every reading but that check.
+    /// </summary>
+    public bool ReadsEveryHelperAgain { get; init; }
+
+    /// <summary>How many calls got a helper's value kept from an earlier call's read, rather than reading its code: the ways the check reads again.</summary>
+    public int KeptHelpersUsed { get; private set; }
+
+    internal void KeptHelperUsed() => KeptHelpersUsed++;
+
     private readonly Dictionary<string, int> _cycles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _pastTheDepthLimit = new(StringComparer.Ordinal);
 

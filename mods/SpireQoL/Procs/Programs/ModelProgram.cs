@@ -1156,23 +1156,40 @@ public static class ProgramReader
                 || BodyOf(found) != found) return null;
             try
             {
-                var flow = Flow.Of(_read(found), found, _context, LambdaOf, helperOf: _helperDepth is > 0 and < 3 ? new Reader(_card, _read, _context, _helperDepth + 1).HelperValue : null, varKeyOf: VarKeyOf);
-                // Two ways to a return that are a ?. chain (Frantic Escape's CombatState?.Enemies.FirstOrDefault(...): null where its CombatState isn't
-                // there): both, each on its condition (decision #322), where its value is read. Only that shape: any other helper's ways stay unread.
-                var returned = flow.ReturnedValue() ?? (flow.ReturnedWays() is { Ways.Count: 2 } ways && ConditionReader.Chained(ways) is { } chained && !chained.Parts().Any(part => part is UnknownValue) ? ways : null);
+                // Read once per reading, its parameters as they're named (decision #799: CardKeywordExtensions.GetCardText, called for each of a card's
+                // keywords), each call binding them to what it passes; read again where the read cut something short, so each cut is counted as before.
+                var key = (_card, (MethodBase)found, _helperDepth);
+                if (!_context.ReadsEveryHelperAgain && _context.HelperReturns.TryGetValue(key, out var returned)) _context.KeptHelperUsed();
+                else
+                {
+                    var cuts = _context.CutCount;
+                    returned = HelperReturned(found);
+                    if (_context.CutCount == cuts && !_context.ReadsEveryHelperAgain) _context.HelperReturns[key] = returned;
+                }
                 if (returned == null) return null;
-                // A list it makes and fills (Soul.Create's Souls, a CreateCard each round of a loop): the call itself, which says what's in it
-                // (MadeCards reads Soul.Create(owner, amount)'s count), where the list it returns would say only that it was made.
-                if (returned is StoredValue { Value: QueryValue { Name: ".ctor" } list } && list.Type.StartsWith("List", StringComparison.Ordinal)) return null;
-                // The same on one of its ways (decision #594: Fur Coat's GetMarkedCoords, null until its marks are set, else a list of them it fills).
-                if (returned is WaysValue { Ways: var returnedWays } && returnedWays.Any(way => (way.Value is StoredValue { Value: var made } ? made : way.Value) is QueryValue { Name: ".ctor" } madeList
-                    && madeList.Type.StartsWith("List", StringComparison.Ordinal))) return null;
                 var names = found.GetParameters();
                 // A parameter, or a lambda's capture of it (a closure's field named after it: Spite's creature in its Any).
                 return returned.Map(value => value is ParameterValue or NamedValue && Array.FindIndex(names, name => name.Name == (value as ParameterValue)?.Name || name.Name == (value as NamedValue)?.Name) is var index and >= 0 && index < passed.Count
                     ? passed[index] : null);
             }
             catch { return null; }
+        }
+
+        /// <summary>What a helper's code returns, its parameters by name (<see cref="HelperValue"/>); null when it isn't read.</summary>
+        private ProgramValue? HelperReturned(MethodInfo found)
+        {
+            var flow = Flow.Of(_read(found), found, _context, LambdaOf, helperOf: _helperDepth is > 0 and < 3 ? new Reader(_card, _read, _context, _helperDepth + 1).HelperValue : null, varKeyOf: VarKeyOf);
+            // Two ways to a return that are a ?. chain (Frantic Escape's CombatState?.Enemies.FirstOrDefault(...): null where its CombatState isn't
+            // there): both, each on its condition (decision #322), where its value is read. Only that shape: any other helper's ways stay unread.
+            var returned = flow.ReturnedValue() ?? (flow.ReturnedWays() is { Ways.Count: 2 } ways && ConditionReader.Chained(ways) is { } chained && !chained.Parts().Any(part => part is UnknownValue) ? ways : null);
+            if (returned == null) return null;
+            // A list it makes and fills (Soul.Create's Souls, a CreateCard each round of a loop): the call itself, which says what's in it
+            // (MadeCards reads Soul.Create(owner, amount)'s count), where the list it returns would say only that it was made.
+            if (returned is StoredValue { Value: QueryValue { Name: ".ctor" } list } && list.Type.StartsWith("List", StringComparison.Ordinal)) return null;
+            // The same on one of its ways (decision #594: Fur Coat's GetMarkedCoords, null until its marks are set, else a list of them it fills).
+            if (returned is WaysValue { Ways: var returnedWays } && returnedWays.Any(way => (way.Value is StoredValue { Value: var made } ? made : way.Value) is QueryValue { Name: ".ctor" } madeList
+                && madeList.Type.StartsWith("List", StringComparison.Ordinal))) return null;
+            return returned;
         }
 
         /// <summary>
