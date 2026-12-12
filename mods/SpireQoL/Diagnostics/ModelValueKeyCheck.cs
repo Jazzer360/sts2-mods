@@ -11,7 +11,9 @@ namespace SpireQoL.Diagnostics;
 /// code (Var, VarTotal and PropsOf's key; RelicBlock's "Block", RelicDamageAll's and RelicDamageRandom's "Damage"); a SimEngine.Var
 /// anywhere in the simulator that names its model by a literal ("InfusedCore") names that model's. A key its game class (the class named like the model, its canonical model's
 /// DynamicVars on the installed game) doesn't have reads nothing, so the model runs on its fallback whatever the game holds:
-/// Kunai read "Dexterity" where the key is "DexterityPower". ModelValueKeyTests runs it.
+/// Kunai read "Dexterity" where the key is "DexterityPower". On main's code (decision #805) each class's keys are read from its CanonicalVars
+/// (<see cref="KeysFromCode"/>, the same keys the installed game's models hold), and the adapter's own keys (<see cref="AdapterKeys"/>) are held
+/// against the class that gives each on both branches. ModelValueKeyTests runs it.
 /// </summary>
 internal static class ModelValueKeyCheck
 {
@@ -35,23 +37,53 @@ internal static class ModelValueKeyCheck
 
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    /// <summary>The check on the loaded game.</summary>
+    /// <summary>The check on the loaded game: each class's keys as its canonical model holds them (ModelDb).</summary>
     public static Report Run()
     {
         var unread = new List<string>();
-        var named = Named(unread);
+        var named = Named(unread, specs: null);
         var gameTypes = CoverageLedger.ModelTypes().GroupBy(type => type.Name).ToDictionary(group => group.Key, group => group.ToList());
+        return Compare(named, unread, model => gameTypes.TryGetValue(model, out var types) ? types.SelectMany(GameKeys).ToHashSet() : null, everyClassThere: true);
+    }
+
+    /// <summary>
+    /// The check on a branch's code (main's, decision #805): the keys the hand-written models name, and those of the branch's own read models
+    /// (<paramref name="specs"/>), against each class's keys read from its code (<see cref="KeysFromCode"/>). A model whose class the branch doesn't have
+    /// doesn't run there, so it's passed by; a class whose keys aren't read from its code is unread.
+    /// </summary>
+    public static Report Run(IEnumerable<Type> modelTypes, IEnumerable<ModelSpec> specs, Func<MethodBase, List<CodeOp>> read)
+    {
+        var unread = new List<string>();
+        var named = Named(unread, specs);
+        var gameTypes = modelTypes.GroupBy(type => type.Name).ToDictionary(group => group.Key, group => group.ToList());
+        HashSet<string>? KeysOf(string model)
+        {
+            if (!gameTypes.TryGetValue(model, out var types)) return null;
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var type in types)
+                if (KeysFromCode(type, read) is { } fromCode) keys.UnionWith(fromCode);
+                else unread.Add($"{type.Name}: its CanonicalVars aren't read from its code");
+            return keys;
+        }
+        return Compare(named, unread, KeysOf, everyClassThere: false);
+    }
+
+    /// <summary>
+    /// Each key named against its class's keys (<paramref name="keysOf"/>: null for a class the game doesn't have, unread where
+    /// <paramref name="everyClassThere"/>), less the reviewed ones.
+    /// </summary>
+    private static Report Compare(List<ValueKey> named, List<string> unread, Func<string, HashSet<string>?> keysOf, bool everyClassThere)
+    {
         var wrong = new List<ValueKey>();
         var stale = Reviewed.Keys.ToHashSet();
         var compared = 0;
         foreach (var valueKey in named.Distinct().OrderBy(key => key.ToString(), StringComparer.Ordinal))
         {
-            if (!gameTypes.TryGetValue(valueKey.Model, out var types))
+            if (keysOf(valueKey.Model) is not { } keys)
             {
-                unread.Add($"{valueKey}: no game class {valueKey.Model}");
+                if (everyClassThere) unread.Add($"{valueKey}: no game class {valueKey.Model}");
                 continue;
             }
-            var keys = types.SelectMany(GameKeys).ToHashSet();
             compared++;
             if (keys.Contains(valueKey.Key)) continue;
             if (Reviewed.ContainsKey($"{valueKey.Model}:{valueKey.Key}"))
@@ -75,22 +107,112 @@ internal static class ModelValueKeyCheck
         return vars.Select(pair => pair.Key).ToList();
     }
 
-    /// <summary>Every value key the simulator names (models' own, literal model names anywhere in it).</summary>
-    internal static List<ValueKey> Named(List<string> unread)
+    /// <summary>
+    /// Each of the adapter's own keys (<see cref="AdapterKeys"/>, decision #805) its game class doesn't give on the branch of <paramref name="game"/>: a
+    /// DynamicVar class whose own key (<see cref="VarClassKey"/>) isn't it or that the branch doesn't have, or a model whose CanonicalVars (read from its
+    /// code) don't make it. A model the branch doesn't have passes: nothing there reads its key (main has no Judgement, whose threshold the adapter reads).
+    /// Empty where every key reads what the adapter means.
+    /// </summary>
+    internal static List<string> AdapterKeyIssues(Assembly game, IEnumerable<Type> modelTypes, Func<MethodBase, List<CodeOp>> read)
+    {
+        var issues = new List<string>();
+        var models = modelTypes.GroupBy(type => type.Name).ToDictionary(group => group.Key, group => group.ToList());
+        foreach (var (key, givenBy) in AdapterKeys.GivenBy.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            if (game.GetType("MegaCrit.Sts2.Core.Localization.DynamicVars." + givenBy) != null)
+            {
+                if (VarClassKey(game, givenBy, read) is var own && own != key) issues.Add($"{key}: {givenBy}'s own key is {own ?? "not read from its code"}");
+                continue;
+            }
+            if (givenBy.EndsWith("Var", StringComparison.Ordinal)) issues.Add($"{key}: no DynamicVar class {givenBy} on this branch");
+            else if (models.TryGetValue(givenBy, out var types) && !types.Any(type => KeysFromCode(type, read)?.Contains(key) == true))
+                issues.Add($"{key}: {givenBy}'s CanonicalVars don't make it");
+        }
+        return issues;
+    }
+
+    /// <summary>
+    /// A game class's DynamicVars keys read from its code (decision #805), for a branch whose models can't be made (main's, in the catalog tests): each
+    /// var its CanonicalVars getter makes (the nearest class up that declares one), by its key: the name its constructor is given (new IntVar("Threshold",
+    /// 30)), a PowerVar&lt;T&gt;'s power (T), else its var class's own (<see cref="VarClassKey"/>: CardsVar's "Cards"). Null where the getter's value isn't
+    /// read as the vars it makes (a var made by a call, a list built another way): its keys aren't known from its code.
+    /// </summary>
+    internal static IReadOnlyCollection<string>? KeysFromCode(Type gameType, Func<MethodBase, List<CodeOp>> read)
+    {
+        MethodInfo? getter = null;
+        for (var type = gameType; type != null && getter == null; type = type.BaseType)
+            getter = type.GetProperty("CanonicalVars", All)?.GetMethod;
+        if (getter == null) return Array.Empty<string>();
+        ProgramValue? made;
+        try { made = ProgramReader.ReadReturnedValue(getter.DeclaringType!, getter, read); }
+        catch { return null; }
+        IReadOnlyList<ProgramValue>? values = StepValues.Unstored(made ?? new UnknownValue("none")) switch
+        {
+            ArrayValue array => array.Items,
+            QueryValue { Name: ".ctor", Arguments: [ArrayValue array] } => array.Items,
+            QueryValue { Name: ".ctor", Arguments: [QueryValue single] } => new[] { (ProgramValue)single },
+            QueryValue { Name: "Empty", Type: "Array" } => Array.Empty<ProgramValue>(),
+            _ => null,
+        };
+        if (values == null) return null;
+        var keys = new List<string>();
+        foreach (var value in values)
+        {
+            // The var past the builder calls made on it (new CalculatedDamageVar(Move).WithMultiplier(...), .FromOsty(): each returns the var it's called on).
+            var builtOn = StepValues.Unstored(value);
+            while (builtOn is QueryValue { Name: not ".ctor", IsProperty: false, Of: QueryValue inner } builder && builder.ValueType.EndsWith("Var", StringComparison.Ordinal)) builtOn = inner;
+            if (builtOn is not QueryValue { Name: ".ctor", Type: var varType, Arguments: var arguments } created) return null;
+            if (arguments is [NamedValue { Name: var text }, ..] && text.StartsWith('"')) keys.Add(text.Trim('"'));
+            else if (varType.StartsWith("PowerVar", StringComparison.Ordinal) && created.GenericArguments is [var power]) keys.Add(power);
+            else if (VarClassKey(gameType.Assembly, varType, read) is { } key) keys.Add(key);
+            else return null;
+        }
+        return keys;
+    }
+
+    /// <summary>
+    /// The key a DynamicVar class gives its value when it isn't named (its defaultName: CardsVar's "Cards"; else the first text its constructors' code
+    /// names), on the branch of <paramref name="game"/>; null for a class the branch doesn't have, or one that names none.
+    /// </summary>
+    internal static string? VarClassKey(Assembly game, string varType, Func<MethodBase, List<CodeOp>> read)
+    {
+        if (game.GetType("MegaCrit.Sts2.Core.Localization.DynamicVars." + varType) is not { } type) return null;
+        try
+        {
+            if (type.GetField("defaultName", BindingFlags.Public | BindingFlags.Static) is { IsLiteral: true } named && named.GetRawConstantValue() is string defaultName) return defaultName;
+        }
+        catch { /* not a constant this context can read */ }
+        foreach (var constructor in type.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            try { if (read(constructor).FirstOrDefault(instruction => instruction.Text != null)?.Text is { } text) return text; }
+            catch { /* no code */ }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Every value key the simulator names (models' own, literal model names anywhere in it). The read models' keys are those their code names (decision
+    /// #195): the loaded game's (SimModels), or with <paramref name="specs"/> a branch's own read models, each but a hand-written model's class.
+    /// </summary>
+    internal static List<ValueKey> Named(List<string> unread, IEnumerable<ModelSpec>? specs)
     {
         var keys = new List<ValueKey>();
+        static IEnumerable<ValueKey> ReadKeys(ModelSpec spec) =>
+            spec.Values().OfType<HookVar>().Select(variable => new ValueKey(spec.Name, variable.Key.Replace(".Props", "", StringComparison.Ordinal), "read from its code"));
+        var handWritten = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in SimModels.Names)
         {
             if (SimModels.Get(name) is not { } model) continue;
-            // A model read from its code reads the keys its code names (decision #195).
             if (model is ReadModel read)
             {
-                keys.AddRange(read.Spec.Values().OfType<HookVar>().Select(variable => new ValueKey(model.Name, variable.Key.Replace(".Props", "", StringComparison.Ordinal), "read from its code")));
+                if (specs == null) keys.AddRange(ReadKeys(read.Spec));
                 continue;
             }
+            handWritten.Add(model.Name);
             foreach (var method in ModelEffectCheck.OwnTypes(model.GetType()).SelectMany(type => type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All))))
                 keys.AddRange(KeysIn(method, ownModel: model.Name, unread));
         }
+        if (specs != null) keys.AddRange(specs.Where(spec => !handWritten.Contains(spec.Name)).SelectMany(ReadKeys));
         // A model named by a literal (SimEngine.Var(state, player, "InfusedCore", "ExtraDamage")): anywhere in the simulator.
         foreach (var type in typeof(SimEngine).Assembly.GetTypes().Where(type => type.Namespace?.StartsWith("SpireQoL.Sim", StringComparison.Ordinal) == true && !ModelEffectCheck.OwnTypes(typeof(ReadModel)).Contains(type)))
             foreach (var method in type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All)))

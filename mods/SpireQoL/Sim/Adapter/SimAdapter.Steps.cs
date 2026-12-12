@@ -1297,10 +1297,10 @@ public static partial class SimAdapter
         var keptHits = !hitsTaken && rounds == 1 && command.HitCountValue?.Parts().OfType<CardValue>().Select(value => value.Key).FirstOrDefault(key =>
             card.DynamicVars.TryGetValue(key, out var hitCount) && hitCount is CalculatedVar) is { } hitsKey
             && card.DynamicVars[hitsKey] is CalculatedVar hitsCalc && CardEffects.KeptCountOf(play.Type, hitsKey) is { } hitsCount && HistoryLedger.ExtraOf(hitsCalc) is { } hitsExtra
-            ? (Key: hitsKey, Count: hitsCount with { Per = hitsCount.Per * hitsExtra }, Base: (int)Sts2State.Var(card, "CalculationBase"))
+            ? (Key: hitsKey, Count: hitsCount with { Per = hitsCount.Per * hitsExtra }, Base: (int)Sts2State.Var(card, AdapterKeys.CalculationBase))
             : ((string Key, SimMultiplier Count, int Base)?)null;
-        var hitsLogged = keptHits == null && command.HitCountValue?.Parts().Any(part => part is CardValue { Key: "CalculatedHits" }) == true
-            ? HistoryLedger.LoggedOf(card, "CalculatedHits", play.Combat) : null;
+        var hitsLogged = keptHits == null && command.HitCountValue?.Parts().Any(part => part is CardValue { Key: AdapterKeys.CalculatedHits }) == true
+            ? HistoryLedger.LoggedOf(card, AdapterKeys.CalculatedHits, play.Combat) : null;
         if (hits <= 0 && !hitsTaken && hitsLogged == null && keptHits == null) return new List<SimAction>();
         if (keptHits is { } keeping && !play.Keeps.Exists(keep => keep.Value == keeping.Key))
             play.Keeps.Add(new KeepAmountAction(keeping.Key, keeping.Count, boardHits - keeping.Base));
@@ -1380,7 +1380,7 @@ public static partial class SimAdapter
         CalculatedVar? calc = null;
         DynamicVar? value = null;
         if (key != null) card.DynamicVars.TryGetValue(key, out value);
-        if (value == null && !card.DynamicVars.TryGetValue("CalculatedDamage", out value) && !card.DynamicVars.TryGetValue("Damage", out value)) card.DynamicVars.TryGetValue("OstyDamage", out value);
+        if (value == null && !card.DynamicVars.TryGetValue(AdapterKeys.CalculatedDamage, out value) && !card.DynamicVars.TryGetValue(AdapterKeys.Damage, out value)) card.DynamicVars.TryGetValue(AdapterKeys.OstyDamage, out value);
         switch (value)
         {
             case CalculatedVar calculatedVar:
@@ -1419,10 +1419,10 @@ public static partial class SimAdapter
         // A calculated value whose multiplier is a count the simulator keeps (decision #662: Body Slam's block, Bully's Vulnerable, Mind Blast's draw
         // pile; decision #664: Unleash's Osty's HP): its CalculationBase plus its extra value (a damage value's ExtraDamage) times the count as each
         // hit lands; the board's numbers stay for a count it can't tell then.
-        var calculatedKey = calc != null ? key ?? "CalculatedDamage" : null;
+        var calculatedKey = calc != null ? key ?? AdapterKeys.CalculatedDamage : null;
         var multiplied = calculatedKey != null && !fixedNumbers && CardEffects.KeptCountOf(card.GetType(), calculatedKey) is { } kept && HistoryLedger.ExtraOf(calc!) is { } extra
             ? kept with { Per = kept.Per * extra } : null;
-        if (multiplied != null) baseDamage = Sts2State.Var(card, "CalculationBase");
+        if (multiplied != null) baseDamage = Sts2State.Var(card, AdapterKeys.CalculationBase);
         return new AttackAction(hits, mode, new DamageSpec(baseDamage, SimReaders.Props(props))
         {
             BaseOn = baseOn, Captured = captured, Fixed = fixedNumbers, GrowsEachPlay = growth.Damage, EnchantFirstPlayOnly = growth.EnchantFirstPlayOnly,
@@ -1492,7 +1492,7 @@ public static partial class SimAdapter
         // Its HP cost: the engine lands it with the props every card's code passes (SimEngine.HpCostProps); one that passes others isn't that.
         if (IsYou(whom))
             return ValueAt(command, 3) is ConstantValue { Value: var flags } && SimReaders.Props((ValueProp)(int)flags) == SimEngine.HpCostProps
-                ? new List<SimAction> { new LoseHpAction(Number(play, ValueAt(command, 2), Sts2State.Var(card, "HpLoss"))) }
+                ? new List<SimAction> { new LoseHpAction(Number(play, ValueAt(command, 2), Sts2State.Var(card, AdapterKeys.HpLoss))) }
                 : new List<SimAction> { new NotModelledAction($"{card.GetType().Name} damages its owner with props its code doesn't give an HP cost") };
         var key = ValueKey(ValueAt(command, 2));
         // An attack card's damage to every enemy (Echoing Slash), or to its target (Omnislice, a shot's: Rain Shot) is simulated as its attack's hits
@@ -1631,7 +1631,7 @@ public static partial class SimAdapter
     {
         foreach (var literal in found.Condition.Literals)
             if (literal is { Holds: true, Test: CompareValue { Op: Comparison.LessOrEqual, Left: QueryValue { Name: "CurrentHp" }, Right: var threshold } })
-                return Number(play, threshold, Sts2State.Var(play.Model, "Threshold"));
+                return Number(play, threshold, Sts2State.Var(play.Model, AdapterKeys.Threshold));
         return int.MaxValue;
     }
 
@@ -1701,7 +1701,7 @@ public static partial class SimAdapter
             // Fisticuffs: the damage its attack dealt (its results' TotalDamage + OverkillDamage), so Dexterity and Frail apply.
             case SimBlockBase.AttackDealt:
                 return new GainBlockAction(gains, Base: 0, SimReaders.Props(props))
-                    { BaseFrom = SimBlockBase.AttackDealt, Captured = SimReaders.Block(combat, card, gainer, Sts2State.Var(card, "Damage"), props), To = to };
+                    { BaseFrom = SimBlockBase.AttackDealt, Captured = SimReaders.Block(combat, card, gainer, Sts2State.Var(card, AdapterKeys.Damage), props), To = to };
             // Entrench: the gainer's block as the gain runs.
             case SimBlockBase.OwnBlock:
                 return new GainBlockAction(gains, Base: 0, SimReaders.Props(props)) { BaseFrom = SimBlockBase.OwnBlock, Captured = SimReaders.Block(combat, card, gainer, gainer.Block, props), To = to };
@@ -1709,9 +1709,9 @@ public static partial class SimAdapter
             case SimBlockBase.TargetBlock when play.Ally != null || play.Aimed != null:
             {
                 var target = play.Ally ?? play.Aimed!;
-                var perBlock = (decimal)Sts2State.Var(card, "CalculationExtra", fallback: 1);
-                var atStart = Sts2State.Var(card, "CalculationBase") + perBlock * target.Block;
-                return new GainBlockAction(gains, Sts2State.Var(card, "CalculationBase"), SimReaders.Props(props))
+                var perBlock = (decimal)Sts2State.Var(card, AdapterKeys.CalculationExtra, fallback: 1);
+                var atStart = Sts2State.Var(card, AdapterKeys.CalculationBase) + perBlock * target.Block;
+                return new GainBlockAction(gains, Sts2State.Var(card, AdapterKeys.CalculationBase), SimReaders.Props(props))
                     { BaseFrom = SimBlockBase.TargetBlock, PerBlock = perBlock, Captured = SimReaders.Block(combat, card, gainer, atStart, props), To = to };
             }
             case SimBlockBase.TargetBlock:
@@ -1719,18 +1719,18 @@ public static partial class SimAdapter
             // Demonic Shield: CalculationBase + CalculationExtra × its owner's block, as the gain runs, through the gainer's block math (decision #655).
             case SimBlockBase.OwnerBlock:
             {
-                var perBlock = (decimal)Sts2State.Var(card, "CalculationExtra", fallback: 1);
-                var atStart = Sts2State.Var(card, "CalculationBase") + perBlock * card.Owner.Creature.Block;
-                return new GainBlockAction(gains, Sts2State.Var(card, "CalculationBase"), SimReaders.Props(props))
+                var perBlock = (decimal)Sts2State.Var(card, AdapterKeys.CalculationExtra, fallback: 1);
+                var atStart = Sts2State.Var(card, AdapterKeys.CalculationBase) + perBlock * card.Owner.Creature.Block;
+                return new GainBlockAction(gains, Sts2State.Var(card, AdapterKeys.CalculationBase), SimReaders.Props(props))
                     { BaseFrom = SimBlockBase.OwnerBlock, PerBlock = perBlock, Captured = SimReaders.Block(combat, card, gainer, atStart, props), To = to };
             }
             // Mirage: CalculationBase + CalculationExtra × a power's amount summed over the living enemies, as the gain runs (decision #661).
             case SimBlockBase.EnemiesPower when CardEffects.EnemiesPowerSummedOf(found.Command, play.Type) is { } summed:
             {
-                var perBlock = (decimal)Sts2State.Var(card, "CalculationExtra", fallback: 1);
-                var atStart = card.DynamicVars.TryGetValue("CalculatedBlock", out var calculated) && calculated is CalculatedVar calc
-                    ? SafeDecimal(() => calc.Calculate(null)) : Sts2State.Var(card, "CalculationBase");
-                return new GainBlockAction(gains, Sts2State.Var(card, "CalculationBase"), SimReaders.Props(props))
+                var perBlock = (decimal)Sts2State.Var(card, AdapterKeys.CalculationExtra, fallback: 1);
+                var atStart = card.DynamicVars.TryGetValue(AdapterKeys.CalculatedBlock, out var calculated) && calculated is CalculatedVar calc
+                    ? SafeDecimal(() => calc.Calculate(null)) : Sts2State.Var(card, AdapterKeys.CalculationBase);
+                return new GainBlockAction(gains, Sts2State.Var(card, AdapterKeys.CalculationBase), SimReaders.Props(props))
                     { BaseFrom = SimBlockBase.EnemiesPower, PerBlock = perBlock, SummedPower = PowerId.Of(summed), Captured = SimReaders.Block(combat, card, gainer, atStart, props), To = to };
             }
         }
@@ -1740,7 +1740,7 @@ public static partial class SimAdapter
         if (KeptBeforeACommand(found.Command, play) is { } keptKey && card.DynamicVars.TryGetValue(keptKey, out var keptVar) && keptVar is CalculatedVar keptCalc
             && CardEffects.KeptCountOf(play.Type, keptKey) is { } keptCount && HistoryLedger.ExtraOf(keptCalc) is { } keptExtra)
         {
-            var calculationBase = Sts2State.Var(card, "CalculationBase");
+            var calculationBase = Sts2State.Var(card, AdapterKeys.CalculationBase);
             var atBoard = SafeDecimal(() => keptCalc.Calculate(null));
             if (!play.Keeps.Exists(keep => keep.Value == keptKey))
                 play.Keeps.Add(new KeepAmountAction(keptKey, keptCount with { Per = keptCount.Per * keptExtra }, atBoard - calculationBase));
@@ -1755,11 +1755,11 @@ public static partial class SimAdapter
         var key = ValueKey(ValueAt(found.Command, 1));
         // A calculated block whose multiplier is a count the simulator keeps (decision #733: Stack's discard pile, GetPile(Discard, card.Owner).Cards.Count()):
         // its CalculationBase plus its extra (CalculationExtra) times the count as the gain runs; the board's for a count it can't tell then.
-        var countedKey = key ?? "CalculatedBlock";
+        var countedKey = key ?? AdapterKeys.CalculatedBlock;
         if (card.DynamicVars.TryGetValue(countedKey, out var countedVar) && countedVar is CalculatedVar countedCalc
             && CardEffects.KeptCountOf(play.Type, countedKey) is { } counted && HistoryLedger.ExtraOf(countedCalc) is { } countedExtra)
         {
-            var calculationBase = Sts2State.Var(card, "CalculationBase");
+            var calculationBase = Sts2State.Var(card, AdapterKeys.CalculationBase);
             var atBoard = SafeDecimal(() => countedCalc.Calculate(toAlly ? gainer : null));
             return new GainBlockAction(gains, calculationBase, SimReaders.Props(props))
             {
@@ -1771,9 +1771,9 @@ public static partial class SimAdapter
         // amount, the props its code passes after it (BlockPropsOf).
         var valueProps = props;
         if (key != null && card.DynamicVars.TryGetValue(key, out var named) && named is not CalculatedVar) (baseValue, valueProps) = (named.BaseValue, OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? PropsOf(named) : props);
-        else if (card.DynamicVars.TryGetValue("CalculatedBlock", out var dynamicVar) && dynamicVar is CalculatedVar calc)
+        else if (card.DynamicVars.TryGetValue(AdapterKeys.CalculatedBlock, out var dynamicVar) && dynamicVar is CalculatedVar calc)
             (baseValue, valueProps) = (SafeDecimal(() => calc.Calculate(toAlly ? gainer : null)), dynamicVar is CalculatedBlockVar calculatedBlock && OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? calculatedBlock.Props : props);
-        else if (card.DynamicVars.TryGetValue("Block", out var otherDynamicVar)) (baseValue, valueProps) = (otherDynamicVar.BaseValue, OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? PropsOf(otherDynamicVar) : props);
+        else if (card.DynamicVars.TryGetValue(AdapterKeys.Block, out var otherDynamicVar)) (baseValue, valueProps) = (otherDynamicVar.BaseValue, OnBoard(play, ValueAt(found.Command, 1)) is DynamicVar ? PropsOf(otherDynamicVar) : props);
         else return new GainBlockAction(gains, CardBlock(card, combat, me), SimProps.Move) { Fixed = true, To = to };
         return new GainBlockAction(gains, baseValue, SimReaders.Props(valueProps))
         {
@@ -2130,7 +2130,7 @@ public static partial class SimAdapter
             // A draw for the play's target's player when that's you (a potion you drink: Swift Potion's target.Player): yours.
             ?? (play.AllyId == Who.You && IsTarget(ValueAt(command, 2)) ? new CardEffects.DrawForYou(command, found.Condition, found.Loops.Where(loop => !OverPlayers(loop)).ToList()) : null);
         if (yours != null && (players == null || players.Contains(Who.You))) actions.AddRange(YourDraws(yours, play));
-        var cards = Number(play, ValueAt(command, 1), Sts2State.Var(play.Model, "Cards"));
+        var cards = Number(play, ValueAt(command, 1), Sts2State.Var(play.Model, AdapterKeys.Cards));
         var mates = Teammates(play.Me, play.Combat);
         for (var teammateIndex = 0; teammateIndex < mates.Count; teammateIndex++)
         {
@@ -2180,7 +2180,7 @@ public static partial class SimAdapter
         var command = found.Command;
         var amountValue = ValueAt(command, 0);
         if (amountValue is QueryValue { Name: "Energy", Of: QueryValue { Name: "PlayerCombatState" } }) return new List<SimAction> { new GainEnergyAsHeldAction() };
-        var amount = Number(play, amountValue, Sts2State.Var(play.Model, "Energy")) * RoundsOf(found, play, OverPlayers);
+        var amount = Number(play, amountValue, Sts2State.Var(play.Model, AdapterKeys.Energy)) * RoundsOf(found, play, OverPlayers);
         if (amount <= 0) return new List<SimAction>();
         var whom = ValueAt(command, 1);
         CardEventAction Gain(int to) => new(CardEvent.EnergyGained, amount) { Player = to };
@@ -2203,7 +2203,7 @@ public static partial class SimAdapter
     private static List<SimAction> SummonsFrom(CardEffects.Found found, StepPlay play)
     {
         var command = found.Command;
-        var amount = Number(play, ValueAt(command, 2), Sts2State.Var(play.Model, "Summon"));
+        var amount = Number(play, ValueAt(command, 2), Sts2State.Var(play.Model, AdapterKeys.Summon));
         var summoner = ValueAt(command, 1);
         var overPlayers = IsEach(summoner) ? found.Loops.LastOrDefault(loop => OverPlayers(loop) || OverPlayerCreatures(loop)) : null;
         var rounds = RoundsOf(found, play, loop => ReferenceEquals(loop, overPlayers));
@@ -2233,7 +2233,7 @@ public static partial class SimAdapter
     private static List<SimAction> HealsFrom(CardEffects.Found found, StepPlay play)
     {
         var command = found.Command;
-        var amount = Number(play, ValueAt(command, 1), Sts2State.Var(play.Model, "Heal"));
+        var amount = Number(play, ValueAt(command, 1), Sts2State.Var(play.Model, AdapterKeys.Heal));
         if (IsYou(ValueAt(command, 0))) return new List<SimAction> { new HealAction(amount) };
         if (Argument(command, 0) == "Owner.Osty") return new List<SimAction> { new HealAction(amount) { Osty = true } };
         if (IsTarget(ValueAt(command, 0)) && play.AimsAtPlayer)
@@ -2248,7 +2248,7 @@ public static partial class SimAdapter
     private static List<SimAction> MaxHpFrom(CardEffects.Found found, StepPlay play)
     {
         var command = found.Command;
-        var amount = Number(play, ValueAt(command, 1), Sts2State.Var(play.Model, "MaxHp"));
+        var amount = Number(play, ValueAt(command, 1), Sts2State.Var(play.Model, AdapterKeys.MaxHp));
         if (IsYou(ValueAt(command, 0))) return new List<SimAction> { new GainMaxHpAction(amount) };
         if (IsTarget(ValueAt(command, 0)) && play.AimsAtPlayer)
             return Who.IsPlayer(play.AllyId) ? new List<SimAction> { new GainMaxHpAction(amount) { Player = play.AllyId == Who.You ? null : play.AllyId } } : new List<SimAction>();
@@ -2265,7 +2265,7 @@ public static partial class SimAdapter
         var command = found.Command;
         if (!IsYou(ValueAt(command, 1)) || play.Card == null || ValueAt(command, 3) is not NamedValue { Name: "this" })
             return new List<SimAction> { new NotModelledAction($"{play.Name} takes max HP from a creature, or with a source, its translation doesn't name ({ValueAt(command, 1)})") };
-        return new List<SimAction> { new LoseMaxHpAction(Number(play, ValueAt(command, 2), Sts2State.Var(play.Model, "MaxHp"))) };
+        return new List<SimAction> { new LoseMaxHpAction(Number(play, ValueAt(command, 2), Sts2State.Var(play.Model, AdapterKeys.MaxHp))) };
     }
 
     // ---------------------------------------------------------------- orbs

@@ -153,7 +153,7 @@ public static partial class SimAdapter
     {
         if (simCard.Enchantment is not { } enchantment || card.Enchantment is not { } gameEnchantment) return simCard;
         var baseBlock = 0m;
-        try { if (gameEnchantment.DynamicVars.TryGetValue("Block", out var blockVar)) baseBlock = blockVar.BaseValue; } catch { /* none */ }
+        try { if (gameEnchantment.DynamicVars.TryGetValue(AdapterKeys.Block, out var blockVar)) baseBlock = blockVar.BaseValue; } catch { /* none */ }
         return simCard with { Enchantment = enchantment with { BlockTerms = SimReaders.Block(combat, card, me.Creature, baseBlock, ValueProp.Move) } };
     }
 

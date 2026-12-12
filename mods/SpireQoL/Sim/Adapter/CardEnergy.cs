@@ -39,7 +39,7 @@ internal static class CardEnergy
     /// Battle), read from its code; 0 for any other card. It's what SimPlayer.ExhaustingInHand holds.
     /// </summary>
     internal static int WhenExhausted(CardModel card) =>
-        CallsOf(card.GetType()).Any(call => call is { Method: "AfterCardExhausted", ToOwner: true, FromEnergyVar: true }) ? Sts2State.Var(card, "Energy") : 0;
+        CallsOf(card.GetType()).Any(call => call is { Method: "AfterCardExhausted", ToOwner: true, FromEnergyVar: true }) ? Sts2State.Var(card, AdapterKeys.Energy) : 0;
 
     /// <summary>How many times a card's AfterCardExhausted gains its energy (decision #536), as read from its code, and what was read, in words.</summary>
     internal sealed record ExhaustShape(SimExhaustTimes Times, string Text);
