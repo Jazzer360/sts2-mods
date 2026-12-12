@@ -393,6 +393,92 @@ public class StoredReadTests(ITestOutputHelper output)
         Assert.True(lost[1] is OutValue { Call: QueryValue { Name: "TryParse" } }, lost[1].ToString());
     }
 
+    // ---- where the read is, for a local filled through its address (PassedOut) and a closure's field a lambda reads (Captured) (decision #794)
+
+    /// <summary>A relic whose code is read, never run: a local filled through its address only after the loop that reads it, and a ForEach's captured local.</summary>
+    private sealed class PositionRelic : MegaCrit.Sts2.Core.Models.RelicModel
+    {
+        public override MegaCrit.Sts2.Core.Entities.Relics.RelicRarity Rarity => MegaCrit.Sts2.Core.Entities.Relics.RelicRarity.Common;
+
+        internal sealed class Counter
+        {
+            public int Count { get; set; }
+        }
+
+#pragma warning disable IDE0059, CA1806, S1854, CA1305, CA2012 // each case is the shape of code the reader is held to: its stores and address passes are what's read
+        /// <summary>A local read in a loop, then stored there on one way, filled through its address once, after the loop.</summary>
+        public void OutAfterTheLoopThatReadsIt(int[] items, string text)
+        {
+            var number = 1m;
+            foreach (var item in items)
+            {
+                _ = MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+                if (item > 0) number = item;
+            }
+            decimal.TryParse(text, out number);
+        }
+
+        /// <summary>The same kept across awaits (a state machine's field).</summary>
+        public async Task KeptOutAfterTheLoopThatReadsIt(int[] items, string text)
+        {
+            var number = 1m;
+            foreach (var item in items)
+            {
+                await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+                if (item > 0) number = item;
+            }
+            decimal.TryParse(text, out number);
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(1m, Owner);
+        }
+
+        /// <summary>A captured local filled through its address, read by a ForEach's lambda, then stored once after the ForEach.</summary>
+        public static void StoredOnceAfterTheForEach(List<Counter> counters, string text)
+        {
+            int count;
+            int.TryParse(text, out count);
+            counters.ForEach(counter => counter.Count = count);
+            count = 5;
+        }
+#pragma warning restore IDE0059, CA1806, S1854, CA1305, CA2012
+    }
+
+    private static List<ProgramValue> GoldLostBy(string method) =>
+        ProgramReader.Read(typeof(PositionRelic), RuntimeCode.Read, method).All().OfType<CommandStep>()
+            .Where(command => command.Command.Name == "LoseGold").Select(command => Unstored(command.Values[0])).ToList();
+
+    /// <summary>
+    /// A local whose stores don't tell the value read in a loop (stored after the read on one way), filled through its address once, after the loop: the read in the loop
+    /// is never what that call gave (it's made after the loop). Before, the one address pass was what a read got wherever it was (PassedOut).
+    /// </summary>
+    [Fact]
+    public void ALocalReadBeforeTheCallThatFillsItIsntWhatTheCallGave()
+    {
+        var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.OutAfterTheLoopThatReadsIt)));
+        Assert.DoesNotContain(lost.Parts(), part => part is OutValue);
+    }
+
+    /// <summary>The same for a local kept across awaits (the state machine's field filled through its address by ldflda).</summary>
+    [Fact]
+    public void AKeptLocalReadBeforeTheCallThatFillsItIsntWhatTheCallGave()
+    {
+        var lost = GoldLostBy(nameof(PositionRelic.KeptOutAfterTheLoopThatReadsIt));
+        Assert.Equal(2, lost.Count);
+        Assert.DoesNotContain(lost[0].Parts(), part => part is OutValue);
+    }
+
+    /// <summary>
+    /// A local a ForEach's lambda captures, stored once after the ForEach: the lambda's store reads the local as the code had it when the ForEach ran
+    /// (what TryParse gave), never the store after it (5). Before, a closure's field stored once was what the lambda read wherever its store was (Captured).
+    /// </summary>
+    [Fact]
+    public void ACapturedLocalStoredAfterTheForEachIsntThatStore()
+    {
+        var program = ProgramReader.Read(typeof(PositionRelic), RuntimeCode.Read, nameof(PositionRelic.StoredOnceAfterTheForEach));
+        var loop = Assert.Single(program.All().OfType<LoopStep>());
+        var store = Assert.Single(loop.Body.OfType<StoreStep>());
+        Assert.False(Unstored(store.Value) is ConstantValue { Value: 5 }, store.Value.ToString());
+    }
+
     /// <summary>A value as kept in a local or not (a StoredValue's value).</summary>
     private static ProgramValue Unstored(ProgramValue value) => value is StoredValue stored ? Unstored(stored.Value) : value;
 }

@@ -1302,7 +1302,9 @@ public static class ProgramReader
                 {
                     var itemParameter = eachLambda.GetParameters() is [var item] ? item.Name ?? "x" : "x";
                     var lambdaSteps = new Reader(_card, _read, _context) { ItemParameter = itemParameter }.Steps(eachLambda, depth + 1);
-                    ProgramValue? Captured(ProgramValue value) => value is NamedValue { Name: var name } && flow.Captured(name) is { } stored ? stored : null;
+                    // As the code had it where the ForEach runs (decision #794): a store after it in straight code is made after the lambda ran.
+                    var forEachAt = i;
+                    ProgramValue? Captured(ProgramValue value) => value is NamedValue { Name: var name } && flow.Captured(name, forEachAt) is { } stored ? stored : null;
                     var body = lambdaSteps.Select(step => step is StoreStep store ? store with { Value = store.Value.Map(Captured) } : step).ToList();
                     into.Add(new LoopStep(instruction.Offset, itemParameter, body) { Condition = condition, Items = flow.ReceiverValue(i, member.ParameterCount) });
                     // The delegate made for it is this loop's body, not a callback left over.
@@ -2921,8 +2923,14 @@ public static class ProgramReader
         /// <summary>The value on top of the stack just before <paramref name="index"/>, read back as an expression.</summary>
         public ProgramValue ValueBefore(int index) => ReadBack(index, depth: 0).Value;
 
-        /// <summary>What the code stored in a closure's field <paramref name="field"/> (a local a lambda captures), when one store sets it; null otherwise.</summary>
-        public ProgramValue? Captured(string field) => FieldStoredOnce(field) is { } store && ReadBack(store, depth: 0) is { Start: >= 0 } stored ? stored.Value : null;
+        /// <summary>
+        /// What the code stored in a closure's field <paramref name="field"/> (a local a lambda captures) as the lambda is run at <paramref name="at"/> (the
+        /// call given it: a ForEach), when one store sets it and that store can come before the call (<see cref="Reaches"/>, decision #794: one after it in
+        /// straight code is made after the lambda ran), with no call its address is passed to that can come before it too (decision #793); null otherwise.
+        /// </summary>
+        public ProgramValue? Captured(string field, int at) =>
+            FieldStoredOnce(field) is { } store && Reaches(store, at) && AddressPasses(FieldAddress(field), at).Count == 0
+            && ReadBack(store, depth: 0) is { Start: >= 0 } stored ? stored.Value : null;
 
         /// <summary>How many reads deep a read may go (each read of a value it's made of one deeper; a local stored once, or its merge, reads from its own).</summary>
         private const int ReadDepthLimit = 16;
@@ -3004,7 +3012,7 @@ public static class ProgramReader
                 if (instruction.Slot is { } flagSlot && FlagOf(flagSlot, at) is { } flag) return (new ConditionValue(flag), at);
                 if (instruction.Slot is { } lastSlot && LastStored(lastSlot, at, depth) is { } last) return (last, at);
                 if (instruction.Slot is { } builtSlot && BuiltOnce(builtSlot, depth) is { } built) return (built, at);
-                if (instruction.Slot is { } outSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && PassedOut(LocalAddress(outSlot), depth) is { } given)
+                if (instruction.Slot is { } outSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && PassedOut(LocalAddress(outSlot), at, depth) is { } given)
                     return (given, at);
                 return (new UnknownValue("local"), at);
             }
@@ -3091,7 +3099,7 @@ public static class ProgramReader
                         return (last is StoredValue lastStore ? lastStore with { Name = FieldName(field.Name) } : last, receiver.Start);
                     // A local kept across awaits that a call fills as its out parameter (Remove(card, out lightning)): what the call gave back.
                     if (field.Name.Contains(">5__", StringComparison.Ordinal) && instruction.OpCode == OpCodes.Ldfld
-                        && PassedOut(FieldAddress(field.Name), depth) is { } givenOut)
+                        && PassedOut(FieldAddress(field.Name), at, depth) is { } givenOut)
                         return (givenOut, receiver.Start);
                     var named = new NamedValue(FieldName(field.Name));
                     // A parameter the state machine keeps, set by the body before this read (Personal Hive's `dealer = dealer.PetOwner.Creature` for
@@ -3892,9 +3900,11 @@ public static class ProgramReader
 
         /// <summary>
         /// A local only a call fills, by its address (out var x: ldloca, or a state machine's field by ldflda), at the one place the code
-        /// passes it: what the call gave back through that parameter (OutValue); null when it's passed more than once or not to a call.
+        /// passes it: what the call gave back through that parameter (OutValue), where that call can come before the read at <paramref name="loadAt"/>
+        /// (<see cref="Reaches"/>, decision #794: one after it in straight code, past a loop the read is in, is made after the read); null when it's passed
+        /// more than once, not to a call, or after the read.
         /// </summary>
-        private ProgramValue? PassedOut(Func<int, bool> isAddress, int depth)
+        private ProgramValue? PassedOut(Func<int, bool> isAddress, int loadAt, int depth)
         {
             int? address = null;
             for (var i = 0; i < Ops.Count; i++)
@@ -3903,7 +3913,7 @@ public static class ProgramReader
                 if (address != null) return null;
                 address = i;
             }
-            if (address is not { } at || depth > 8 || AddressArgument(at) is not var (call, parameter)) return null;
+            if (address is not { } at || depth > 8 || AddressArgument(at) is not var (call, parameter) || !Reaches(call, loadAt)) return null;
             return ReadBack(call + 1, depth + 1, merge: false) is { Start: >= 0 } made ? new OutValue(made.Value, parameter) : null;
         }
 
