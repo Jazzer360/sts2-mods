@@ -3211,6 +3211,7 @@ public static class ProgramReader
             // A constant array (newarr; dup; ldtoken data; call RuntimeHelpers.InitializeArray, a void call on the copy): its items, from the data.
             if (member is { Name: "InitializeArray", DeclaringType: "RuntimeHelpers" }) return ConstantArray(at, depth);
             if (member.Name == "GetResult") return AwaitedResult(at, depth);
+            if (member is { Name: "ToStringAndClear", DeclaringType: "DefaultInterpolatedStringHandler" }) return Interpolated(at, depth);
             if (member.Name is "op_Implicit" or "op_Explicit") return ReadBack(at, depth + 1);
             var cursor = at;
             var arguments = new ProgramValue[member.ParameterCount];
@@ -3277,6 +3278,93 @@ public static class ProgramReader
             // A constructor of a generic type keeps the type's arguments (new PowerVar<AimPower>(12): AimPower).
             return new QueryValue(member.DeclaringType, property ? member.Name[4..] : member.Name, receiver, arguments, member.ValueType)
                 { IsProperty = property && arguments.Length == 0, GenericArguments = member.Name == ".ctor" && member.GenericArguments.Count == 0 ? member.TypeArguments : member.GenericArguments };
+        }
+
+        /// <summary>
+        /// A string built by interpolation (<c>$"{name} x{count}"</c>): a DefaultInterpolatedStringHandler built in place (ldloca h; its literals' length;
+        /// its holes' count; call .ctor), given each part in order by its own AppendLiteral and AppendFormatted (ldloca h; the part; call), then made a
+        /// string at <paramref name="at"/> (ldloca h; call ToStringAndClear): its parts joined, as string.Concat joins them (decision #801). A hole with an
+        /// alignment or a format (<c>{width,4}</c>, <c>{amount:F2}</c>) is string.Format of its value with the same composite format (<c>"{0,4:F2}"</c>),
+        /// which writes it the same way (the current culture's, as a handler given no provider does). Unknown where the handler is given a format provider
+        /// (its constructor's third argument), its local is used any other way between its constructor and the call (passed on by its address, another
+        /// method of its own, a store), a way into the code lands between them, a part is a span, or an alignment or a format isn't a constant.
+        /// </summary>
+        private (ProgramValue Value, int Start) Interpolated(int at, int depth)
+        {
+            var unknown = (Value: (ProgramValue)new UnknownValue("an interpolated string"), Start: -1);
+            if (at < 1 || !Ops[at - 1].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal) || Ops[at - 1].Slot is not { } slot || _jumpsTo.ContainsKey(at))
+                return unknown;
+            bool IsHandler(int index) => Ops[index].Slot == slot && Ops[index].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal);
+            // Its constructor: the last one on the handler's address before the call (the compiler shares the local between strings made one after another).
+            var built = -1;
+            for (var i = at - 2; i >= 0 && built < 0; i--)
+                if (Ops[i].OpCode == OpCodes.Call && Ops[i].Member is { Name: ".ctor", HasThis: true, DeclaringType: "DefaultInterpolatedStringHandler" } constructor
+                    && OnLocalAddress(i, constructor, slot))
+                    built = i;
+            if (built < 0 || Ops[built].Member!.ParameterCount != 2 || CodeDecoder.Producer(Ops, built, Ops[built].Member!.ParameterCount) is not { } start) return unknown;
+            // The code from its constructor to the call runs as one: no way into it lands between them (a hole's own ways, a ternary's, meet inside it).
+            for (var landing = start + 1; landing <= at; landing++)
+                if (_jumpsTo.TryGetValue(landing, out var jumps) && jumps.Any(jump => jump < start || jump > at)) return unknown;
+            var parts = new List<ProgramValue>();
+            var appendedOn = new HashSet<int>();
+            for (var i = built + 1; i < at - 1; i++)
+            {
+                // A store or a read of the handler itself (not its address) isn't followed.
+                if (Ops[i].Slot == slot && (Ops[i].OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) || Ops[i].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal))
+                    && !IsHandler(i))
+                    return unknown;
+                if (!Ops[i].IsCall || Ops[i].Member is not { } called) continue;
+                // Its address passed to a call (ref handler: another method can append to it) isn't followed.
+                for (var parameter = 0; parameter < called.ParameterCount; parameter++)
+                    if (CodeDecoder.Producer(Ops, i, CodeDecoder.ArgumentDepth(called, parameter)) is { } argument && IsHandler(argument)) return unknown;
+                if (!called.HasThis || Ops[i].OpCode == OpCodes.Newobj || called.DeclaringType != "DefaultInterpolatedStringHandler") continue;
+                var arguments = new ProgramValue[called.ParameterCount];
+                var cursor = i;
+                for (var parameter = called.ParameterCount - 1; parameter >= 0 && cursor >= 0; parameter--)
+                {
+                    var argument = ReadBack(cursor, depth + 1);
+                    arguments[parameter] = argument.Value;
+                    cursor = argument.Start;
+                }
+                // Its receiver is what's left below its arguments as the code works them out (a hole's ternary meets just before the call); one not read
+                // could be this handler.
+                if (cursor < 1) return unknown;
+                if (!IsHandler(cursor - 1)) continue;
+                if (called.Name is not ("AppendLiteral" or "AppendFormatted") || called.ParameterCount == 0) return unknown;
+                appendedOn.Add(cursor - 1);
+                if (called.Name == "AppendLiteral" || called.ParameterCount == 1 && !IsSpan(0))
+                {
+                    if (IsSpan(0)) return unknown;
+                    parts.Add(arguments[0]);
+                    continue;
+                }
+                if (IsSpan(0) || Composite(arguments) is not { } composite) return unknown;
+                parts.Add(new QueryValue("String", "Format", null, new[] { new NamedValue("\"" + composite + "\""), arguments[0] }, "String"));
+
+                bool IsSpan(int parameter) => parameter < called.ParameterTypes.Count && called.ParameterTypes[parameter].StartsWith("ReadOnlySpan", StringComparison.Ordinal);
+
+                // The composite format of a hole's alignment (an Int32 after the value) and format (a String): null where either isn't a constant.
+                string? Composite(ProgramValue[] given)
+                {
+                    var alignment = "";
+                    var format = "";
+                    for (var parameter = 1; parameter < given.Length; parameter++)
+                    {
+                        var type = parameter < called.ParameterTypes.Count ? called.ParameterTypes[parameter] : "";
+                        if (type == "Int32" && StepValues.Unstored(given[parameter]) is ConstantValue { Value: var width }) alignment = width == 0 ? "" : "," + width.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        else if (type == "String" && StepValues.Unstored(given[parameter]) is NullValue) format = "";
+                        else if (type == "String" && StepValues.Unstored(given[parameter]) is NamedValue { Name: var text } && text.Length >= 2 && text[0] == '"' && text[^1] == '"'
+                                 && text.IndexOfAny(['{', '}'], 1, text.Length - 2) < 0)
+                            format = text.Length == 2 ? "" : ":" + text[1..^1];
+                        else return null;
+                    }
+                    return "{0" + alignment + format + "}";
+                }
+            }
+            // Every use of its address between is an append's.
+            for (var i = start + 1; i < at - 1; i++)
+                if (IsHandler(i) && !appendedOn.Contains(i)) return unknown;
+            return (new QueryValue("String", "Concat", null, parts, "String"), start);
         }
 
         /// <summary>
