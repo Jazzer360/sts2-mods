@@ -19,12 +19,12 @@ public class ReaderCutTests
     /// <summary>
     /// The models whose reading is cut, by name: how many of their methods each kind cuts (Cycles: the cycle guard; PastTheDepth: the depth limit), the
     /// branch it's cut on when only one, and why. None feeds a reading: raised to 64, the limit changed no snapshot. The collections filled element by element
-    /// (the pools' GenerateAll*, the acts' encounters, Neow's options, Darv's relic sets) read whole at one depth (decision #784).
+    /// (the pools' GenerateAll*, the acts' encounters, Neow's options, Darv's relic sets) read whole at one depth (decision #784), and so does an object
+    /// given its properties as it's made (CardModel.OnPlayWrapper's card play, decision #788).
     /// </summary>
     private static readonly Dictionary<string, (int Cycles, int PastTheDepth, string? OnlyOn, string Why)> Reviewed = new(StringComparer.Ordinal)
     {
         ["FiendFire"] = (Cycles: 1, PastTheDepth: 0, OnlyOn: null, "its OnPlay's BeforeDamage lambda does scale += 0.1f: the closure field's one store reads the field (the cycle guard; the lambda only scales a VFX)"),
-        ["CardModel"] = (Cycles: 0, PastTheDepth: 1, OnlyOn: null, "its OnPlayWrapper's state machine, a chain of values read back each through the last (reads whole by 64)"),
     };
 
     [Theory]
@@ -97,6 +97,26 @@ public class ReaderCutTests
         Assert.DoesNotContain(Assert.Single(options.Ways).Value.Parts(), part => part is UnknownValue);
         ProgramReader.HistoryQueries(code.Models().Single(type => type.Name == "Darv"), code.Read, cuts);
         Assert.Equal(0, cuts.Count);
+    }
+
+    /// <summary>
+    /// An object given its properties as it's made reads whole, each setter at one depth (decision #788): CardModel.OnPlayWrapper's new CardPlay { Card,
+    /// Player, Target, ResultPile, Resources, IsAutoPlay, PlayIndex, PlayCount } went one read deeper per property, past the depth limit; now it's read with
+    /// no cut, every property set read.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void AnObjectGivenItsPropertiesAsItsMadeReadsWholeAtOneDepth(string branch)
+    {
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        var card = code.Models().Single(type => type.Name == "CardModel");
+        var cuts = new ReadCuts();
+        var wrapper = ProgramReader.Read(card, code.Read, "OnPlayWrapper", cuts);
+        Assert.Equal(0, cuts.Count);
+        var set = wrapper.Commands.SelectMany(command => command.Values).SelectMany(value => value.Parts()).OfType<QueryValue>().Select(query => query.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var property in new[] { "Card", "Player", "Target", "ResultPile", "Resources", "IsAutoPlay", "PlayIndex", "PlayCount" })
+            Assert.Contains("set_" + property, set);
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<IReadOnlyList<(Type Type, ReadCuts Cuts, List<string> Texts)>>> ReadingsOf = new(StringComparer.Ordinal);

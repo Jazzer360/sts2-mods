@@ -3179,13 +3179,14 @@ public static class ProgramReader
             ProgramValue? of = null;
             if (member.HasThis && instruction.OpCode != OpCodes.Newobj)
             {
-                // A collection filled as it's made (new List<T> { a, b }: newobj; dup; a; callvirt Add; dup; b; callvirt Add, decision #784): the fills before
-                // this one read back to the collection one by one, each at the same depth, then each called on what's before it as ReadBack would read
-                // it, one deeper per fill (Neow's options past the depth limit).
+                // A collection filled as it's made (new List<T> { a, b }: newobj; dup; a; callvirt Add; dup; b; callvirt Add, decision #784), or an object
+                // given its properties as it's made (new CardPlay { Card = this, Player = Owner, ... }: newobj; dup; this; callvirt set_Card; dup; ...,
+                // decision #788): the fills before this one, each a void call on the copy, read back to the object one by one, each at the same depth, then
+                // each called on what's before it as ReadBack would read it, one deeper per fill (Neow's options, CardModel.OnPlayWrapper's card play, past
+                // the depth limit).
                 var fills = new List<(CodeMember Fill, ProgramValue[] Arguments)>();
                 while (cursor >= 2 && Ops[cursor - 1].OpCode == OpCodes.Dup && !_jumpsTo.ContainsKey(cursor) && !_jumpsTo.ContainsKey(cursor - 1)
-                       && Ops[cursor - 2] is { IsCall: true, Member: { HasThis: true, ReturnsValue: false } fill } fillCall && fillCall.OpCode != OpCodes.Newobj
-                       && fill.Namespace.StartsWith("System.Collections", StringComparison.Ordinal))
+                       && Ops[cursor - 2] is { IsCall: true, Member: { HasThis: true, ReturnsValue: false } fill } fillCall && fillCall.OpCode != OpCodes.Newobj)
                 {
                     var fillArguments = new ProgramValue[fill.ParameterCount];
                     var fillCursor = cursor - 2;
