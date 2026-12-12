@@ -1,12 +1,14 @@
 namespace SpireQoL.Procs.Programs;
 
 /// <summary>
-/// What the program reader cut short in one reading (decision #779): a read of a value that came back into itself, which the cycle guard stops at once,
-/// and a read past the depth limit (16 nested reads), each counted by the method whose code it was reading. One per reading, made where the reading
-/// starts and handed to every reader and flow it makes, so nothing is shared between readings (decision #107); the catalog tests hold each model's
-/// count (ReaderCutTests), so a new cut fails a test where it would have passed as an unknown with no reason.
+/// One reading's own context, made where the reading starts (at each ProgramReader entry point, which takes one as an optional argument) and handed to
+/// every reader and flow it makes, so nothing is shared between readings (decision #107). It holds what the reading cut short (decision #779): a read of a
+/// value that came back into itself, which the cycle guard stops at once, and a read past the depth limit (16 nested reads), each counted by the method
+/// whose code it was reading (the catalog tests hold each model's cuts, ReaderCutTests, so a new cut fails a test where it would have passed as an
+/// unknown with no reason); how many reads used a store kept from an earlier one (decision #789); and the check's switch that reads every store again
+/// (decision #787). Named ReadCuts until it held more than the cuts (decision #791).
 /// </summary>
-public sealed class ReadCuts
+public sealed class ReadingContext
 {
     /// <summary>The unknown a read that came back into itself gives (the cycle guard's cut).</summary>
     public const string IntoItself = "value read into itself";
@@ -38,8 +40,8 @@ public sealed class ReadCuts
     /// <summary>The reads the depth limit stopped, by the method whose code was read.</summary>
     public IReadOnlyDictionary<string, int> PastTheDepth => _pastTheDepthLimit;
 
-    /// <summary>Every cut, of either kind.</summary>
-    public int Count => _cycles.Values.Sum() + _pastTheDepthLimit.Values.Sum();
+    /// <summary>How many reads were cut, of either kind.</summary>
+    public int CutCount => _cycles.Values.Sum() + _pastTheDepthLimit.Values.Sum();
 
     internal void Cycle(string site) => _cycles[site] = _cycles.GetValueOrDefault(site) + 1;
 

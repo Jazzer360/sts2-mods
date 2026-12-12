@@ -22,7 +22,7 @@ public class StoredReadTests(ITestOutputHelper output)
 
     /// <summary>
     /// Every model's code, read every way, reads the same with each local's store kept and with each read again at every read of the local. Only the ways
-    /// where a read used a kept store or merge (ReadCuts.KeptReadsUsed moved) are read again: in any other, each store kept was read exactly as one read
+    /// where a read used a kept store or merge (ReadingContext.KeptReadsUsed moved) are read again: in any other, each store kept was read exactly as one read
     /// again is and never used again, so the two read alike (decision #789). That claim is held too: one model in <see cref="ReadWholeAgainEvery"/> is read
     /// again every way, its ways that used nothing kept with the rest. Each way is read again on its own, the longest first (as long as the kept reading
     /// took), so the few long ones (the abstract models' descriptions and saves) start at once, side by side.
@@ -38,7 +38,7 @@ public class StoredReadTests(ITestOutputHelper output)
             .Where(way => way.Kept.UsedAKeptRead || way.Whole).OrderByDescending(way => way.Kept.Took).ToList();
         var differ = ReaderCutTests.InParallel(ways, way =>
         {
-            var again = ReaderCutTests.ReadEveryWay(way.Model.Type, code, new ReadCuts { ReadsEveryStoreAgain = true }, only: place => place == way.Place)[way.Place];
+            var again = ReaderCutTests.ReadEveryWay(way.Model.Type, code, new ReadingContext { ReadsEveryStoreAgain = true }, only: place => place == way.Place)[way.Place];
             return again.Text == way.Kept.Text ? null : $"{way.Model.Type.Name}: kept {way.Kept.Text}\n  read again {again.Text}";
         }).OfType<string>().ToList();
         var whole = ways.Count(way => !way.Kept.UsedAKeptRead);

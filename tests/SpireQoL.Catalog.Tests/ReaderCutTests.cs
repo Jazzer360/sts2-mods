@@ -7,7 +7,7 @@ namespace SpireQoL.Catalog.Tests;
 /// <summary>
 /// Where the program reader cuts a model's code short (decision #779), held on both branches: a read that comes back into itself (the cycle guard) and
 /// one past the depth limit, each an unknown with its own reason. Every model's code is read every way the readers read a model (each of its methods'
-/// steps, what each returns, each out parameter, its questions to the fight's log, a card's multipliers), each model with its own count (ReadCuts), and a
+/// steps, what each returns, each out parameter, its questions to the fight's log, a card's multipliers), each model with its own count (ReadingContext), and a
 /// model cut short anywhere is one reviewed here with why: a new cut fails, where it would have read as an unknown with no reason.
 /// </summary>
 public class ReaderCutTests
@@ -34,14 +34,14 @@ public class ReaderCutTests
     {
         if (!File.Exists(PathOf(branch))) return; // no decompile of this branch here (docs/DEVELOPMENT.md "Decompiled game source")
         var models = Readings(branch);
-        var cut = models.Select(model => (model.Type.Name, model.Cuts)).Where(model => model.Cuts.Count > 0).ToList();
+        var cut = models.Select(model => (model.Type.Name, model.Context)).Where(model => model.Context.CutCount > 0).ToList();
         var differ = new List<string>();
-        foreach (var (name, cuts) in cut)
+        foreach (var (name, context) in cut)
         {
-            var sites = string.Join(", ", cuts.Sites());
+            var sites = string.Join(", ", context.Sites());
             if (!Reviewed.TryGetValue(name, out var reviewed) || (reviewed.OnlyOn ?? branch) != branch) differ.Add($"{name}: cut, not reviewed on {branch} ({sites})");
-            else if (reviewed.Cycles != cuts.Cycles.Count || reviewed.PastTheDepth != cuts.PastTheDepth.Count)
-                differ.Add($"{name}: {cuts.Cycles.Count} cycles and {cuts.PastTheDepth.Count} past the depth limit, reviewed {reviewed.Cycles} and {reviewed.PastTheDepth} ({sites})");
+            else if (reviewed.Cycles != context.Cycles.Count || reviewed.PastTheDepth != context.PastTheDepth.Count)
+                differ.Add($"{name}: {context.Cycles.Count} cycles and {context.PastTheDepth.Count} past the depth limit, reviewed {reviewed.Cycles} and {reviewed.PastTheDepth} ({sites})");
         }
         var names = models.Select(model => model.Type.Name).ToHashSet(StringComparer.Ordinal);
         var cutNames = cut.Select(model => model.Name).ToHashSet(StringComparer.Ordinal);
@@ -63,9 +63,9 @@ public class ReaderCutTests
         var code = BranchCode.Of(PathOf(branch));
         var helmet = code.Models().Single(type => type.Name == "RuinedHelmet");
         var hook = helmet.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly).Single(method => method.Name == "TryModifyPowerAmountReceived");
-        var cuts = new ReadCuts();
-        var ways = ProgramReader.ReadOutWays(helmet, hook, "modifiedAmount", code.Read, cuts);
-        Assert.Equal(0, cuts.Count);
+        var context = new ReadingContext();
+        var ways = ProgramReader.ReadOutWays(helmet, hook, "modifiedAmount", code.Read, context);
+        Assert.Equal(0, context.CutCount);
         Assert.NotNull(ways);
         Assert.DoesNotContain(ways!.Ways, way => way.Value.Parts().Any(part => part is UnknownValue));
         Assert.Contains(ways.Ways, way => way.Value.Parts().Any(part => part is ConstantValue { Value: 2 }));
@@ -82,9 +82,9 @@ public class ReaderCutTests
     {
         if (!File.Exists(PathOf(branch))) return;
         var code = BranchCode.Of(PathOf(branch));
-        var cuts = new ReadCuts();
-        ProgramReader.Read(code.Models().Single(type => type.Name == "FiendFire"), code.Read, "OnPlay", cuts);
-        Assert.Equal(0, cuts.Count);
+        var context = new ReadingContext();
+        ProgramReader.Read(code.Models().Single(type => type.Name == "FiendFire"), code.Read, "OnPlay", context);
+        Assert.Equal(0, context.CutCount);
     }
 
     /// <summary>
@@ -100,20 +100,20 @@ public class ReaderCutTests
         var code = BranchCode.Of(PathOf(branch));
         const BindingFlags declared = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         var pool = code.Models().Single(type => type.Name == "IroncladCardPool");
-        var cuts = new ReadCuts();
-        var cards = ProgramReader.ReadReturnedWays(pool, pool.GetMethods(declared).Single(method => method.Name == "GenerateAllCards"), code.Read, cuts);
-        Assert.Equal(0, cuts.Count);
+        var context = new ReadingContext();
+        var cards = ProgramReader.ReadReturnedWays(pool, pool.GetMethods(declared).Single(method => method.Name == "GenerateAllCards"), code.Read, context);
+        Assert.Equal(0, context.CutCount);
         var array = Assert.IsType<ArrayValue>(Assert.Single(cards.Ways).Value);
         Assert.True(array.Items.Count > 80, $"{array.Items.Count} cards");
         Assert.All(array.Items, item => Assert.True(item is QueryValue { Name: "Card" }, item.ToString()));
         var neow = code.Models().Single(type => type.Name == "Neow");
-        var options = ProgramReader.ReadReturnedWays(neow, neow.GetMethods(declared).Single(method => method.Name == "get_AllPossibleOptions"), code.Read, cuts);
-        Assert.Equal(0, cuts.Count);
+        var options = ProgramReader.ReadReturnedWays(neow, neow.GetMethods(declared).Single(method => method.Name == "get_AllPossibleOptions"), code.Read, context);
+        Assert.Equal(0, context.CutCount);
         var fills = Assert.Single(options.Ways).Value.Parts().OfType<QueryValue>().Count(query => query.Name is "Add" or "AddRange");
         Assert.True(fills >= 7, $"{fills} fills of Neow's options");
         Assert.DoesNotContain(Assert.Single(options.Ways).Value.Parts(), part => part is UnknownValue);
-        ProgramReader.HistoryQueries(code.Models().Single(type => type.Name == "Darv"), code.Read, cuts);
-        Assert.Equal(0, cuts.Count);
+        ProgramReader.HistoryQueries(code.Models().Single(type => type.Name == "Darv"), code.Read, context);
+        Assert.Equal(0, context.CutCount);
     }
 
     /// <summary>
@@ -128,9 +128,9 @@ public class ReaderCutTests
         if (!File.Exists(PathOf(branch))) return;
         var code = BranchCode.Of(PathOf(branch));
         var card = code.Models().Single(type => type.Name == "CardModel");
-        var cuts = new ReadCuts();
-        var wrapper = ProgramReader.Read(card, code.Read, "OnPlayWrapper", cuts);
-        Assert.Equal(0, cuts.Count);
+        var context = new ReadingContext();
+        var wrapper = ProgramReader.Read(card, code.Read, "OnPlayWrapper", context);
+        Assert.Equal(0, context.CutCount);
         var set = wrapper.Commands.SelectMany(command => command.Values).SelectMany(value => value.Parts()).OfType<QueryValue>().Select(query => query.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var property in new[] { "Card", "Player", "Target", "ResultPile", "Resources", "IsAutoPlay", "PlayIndex", "PlayCount" })
             Assert.Contains("set_" + property, set);
@@ -138,12 +138,12 @@ public class ReaderCutTests
 
     /// <summary>
     /// One way a model's code is read: its text (null where it wasn't read), whether a read in it got a store's value kept from an earlier read
-    /// (ReadCuts.KeptReadsUsed moved), and how long it took.
+    /// (ReadingContext.KeptReadsUsed moved), and how long it took.
     /// </summary>
     internal sealed record WayRead(string? Text, bool UsedAKeptRead, TimeSpan Took);
 
-    /// <summary>A model of a branch read every way, with its cuts.</summary>
-    internal sealed record ModelReadings(Type Type, ReadCuts Cuts, List<WayRead> Ways);
+    /// <summary>A model of a branch read every way, with its context (its cuts).</summary>
+    internal sealed record ModelReadings(Type Type, ReadingContext Context, List<WayRead> Ways);
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<IReadOnlyList<ModelReadings>>> ReadingsOf = new(StringComparer.Ordinal);
 
@@ -158,8 +158,8 @@ public class ReaderCutTests
         var models = code.Models().Where(type => type.Namespace is not "MegaCrit.Sts2.Core.Models.Cards.Mocks").ToList();
         return InParallel(models, type =>
         {
-            var cuts = new ReadCuts();
-            return new ModelReadings(type, cuts, ReadEveryWay(type, code, cuts));
+            var context = new ReadingContext();
+            return new ModelReadings(type, context, ReadEveryWay(type, code, context));
         });
     })).Value;
 
@@ -177,10 +177,10 @@ public class ReaderCutTests
 
     /// <summary>
     /// A model's code read every way the readers read a model (each of its methods' steps, what each returns, each out parameter, its questions to the fight's
-    /// log, a card's multipliers), each reading's text in order: what <paramref name="cuts"/> counts, and what StoredReadTests compares. Only the ways
+    /// log, a card's multipliers), each reading's text in order: what <paramref name="context"/> counts, and what StoredReadTests compares. Only the ways
     /// <paramref name="only"/> holds for (by their place in that order) are read, the rest left with no text; every way when it's null.
     /// </summary>
-    internal static List<WayRead> ReadEveryWay(Type type, BranchCode code, ReadCuts cuts, Func<int, bool>? only = null)
+    internal static List<WayRead> ReadEveryWay(Type type, BranchCode code, ReadingContext context, Func<int, bool>? only = null)
     {
         const BindingFlags declared = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         var ways = new List<WayRead>();
@@ -191,28 +191,28 @@ public class ReaderCutTests
                 ways.Add(new WayRead(Text: null, UsedAKeptRead: false, TimeSpan.Zero));
                 return;
             }
-            var kept = cuts.KeptReadsUsed;
+            var kept = context.KeptReadsUsed;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string text;
             try { text = way + ": " + read(); }
             catch (Exception exception) { text = way + ": not read (" + exception.GetType().Name + ")"; /* the cuts it made so far still count */ }
-            ways.Add(new WayRead(text, cuts.KeptReadsUsed != kept, clock.Elapsed));
+            ways.Add(new WayRead(text, context.KeptReadsUsed != kept, clock.Elapsed));
         }
         static string Steps(ModelProgram program) =>
             string.Join("; ", program.All().Select(step => step is CommandStep command ? $"{command} ({string.Join(", ", command.Values)})" : step.ToString()));
         var methods = type.GetMethods(declared).Where(method => !method.IsAbstract).ToList();
         foreach (var name in methods.Select(method => method.Name).Distinct(StringComparer.Ordinal))
-            Try(name, () => Steps(ProgramReader.Read(type, code.Read, name, cuts)));
+            Try(name, () => Steps(ProgramReader.Read(type, code.Read, name, context)));
         foreach (var method in methods)
         {
             if (method.ReturnType.FullName != "System.Void" && !method.ReturnType.Name.StartsWith("Task", StringComparison.Ordinal))
-                Try(method + " returns", () => ProgramReader.ReadReturnedWays(type, method, code.Read, cuts).ToString()!);
+                Try(method + " returns", () => ProgramReader.ReadReturnedWays(type, method, code.Read, context).ToString()!);
             foreach (var parameter in method.GetParameters().Where(parameter => parameter.ParameterType.IsByRef && parameter.Name != null))
-                Try(method + " out " + parameter.Name, () => ProgramReader.ReadOutWays(type, method, parameter.Name!, code.Read, cuts)?.ToString() ?? "none");
+                Try(method + " out " + parameter.Name, () => ProgramReader.ReadOutWays(type, method, parameter.Name!, code.Read, context)?.ToString() ?? "none");
         }
-        Try("history", () => string.Join("; ", ProgramReader.HistoryQueries(type, code.Read, cuts).Select(query => query.Method + " " + query.Query)));
+        Try("history", () => string.Join("; ", ProgramReader.HistoryQueries(type, code.Read, context).Select(query => query.Method + " " + query.Query)));
         if (GameTypes.Derives(type, "CardModel"))
-            Try("multipliers", () => string.Join("; ", ProgramReader.CalculatedMultipliers(type, code.Read, cuts).Select(pair => pair.Key + " " + pair.Value)));
+            Try("multipliers", () => string.Join("; ", ProgramReader.CalculatedMultipliers(type, code.Read, context).Select(pair => pair.Key + " " + pair.Value)));
         return ways;
     }
 }
