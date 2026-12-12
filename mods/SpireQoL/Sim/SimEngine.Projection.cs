@@ -1246,7 +1246,8 @@ public static partial class SimEngine
                 var made = false;
                 foreach (var branch in states)
                 {
-                    if (branch.Enemy(choice.EnemyId) is not { } enemy || enemy.ProjectedMove != move.Id) continue;
+                    var enemy = branch.Enemy(choice.EnemyId);
+                    if (enemy == null || enemy.ProjectedMove != move.Id) continue;
                     made = true;
                     if (enemy.LandedUnknown) { unknown = "what comes before its hits isn't followed"; break; }
                     var landed = enemy.LandedOnYou ?? Array.Empty<int>();

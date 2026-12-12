@@ -33,12 +33,14 @@ public static partial class SimEngine
     /// </summary>
     internal static (ReadModel Model, string Arrows, string? Counter)? ImpaledRead()
     {
-        if (SimModels.Get(Impaled.Name) is not ReadModel { HasCopies: true } model) return null;
+        var model = SimModels.Get(Impaled.Name) as ReadModel;
+        if (model is not { HasCopies: true }) return null;
         string? arrows = null, counter = null;
         foreach (var program in model.Spec.Hooks)
             for (var i = 0; i < program.Steps.Count; i++)
             {
-                if (program.Steps[i] is not DislodgeArrowStep dislodge) continue;
+                var dislodge = program.Steps[i] as DislodgeArrowStep;
+                if (dislodge == null) continue;
                 arrows ??= dislodge.Arrows;
                 if (i > 0 && program.Steps[i - 1] is StoreFieldStep reset) counter ??= reset.Field;
             }
@@ -49,11 +51,13 @@ public static partial class SimEngine
     public static bool IsImpaledBy(SimState state, int enemy, int player)
     {
         if (!IsImpaled(state, enemy)) return false;
-        if (ImpaledRead() is not { } impaled)
+        var impaledRead = ImpaledRead();
+        if (impaledRead == null)
         {
             state.Unmodelled ??= "whose arrows are in a creature: Impaled isn't read from its code";
             return false;
         }
+        var impaled = impaledRead.Value;
         return impaled.Model.CopiesAppliedBy(state, enemy, player).Count > 0;
     }
 
@@ -90,7 +94,8 @@ public static partial class SimEngine
         {
             var target = branch.ArrowAwayAt;
             branch.ArrowAwayAt = Who.None;
-            if (branch.Enemy(target) is not { } enemy) return new[] { branch };
+            var enemy = branch.Enemy(target);
+            if (enemy == null) return new[] { branch };
             var shooter = branch.CurrentPlay?.Owner ?? Who.You;
             if (!enemy.Alive)
             {
@@ -103,11 +108,13 @@ public static partial class SimEngine
                     return DrainPending(after);
                 });
             }
-            if (ImpaledRead() is not { } impaled)
+            var impaledRead = ImpaledRead();
+            if (impaledRead == null)
             {
                 branch.Unmodelled ??= "an arrow impales a creature: Impaled isn't read from its code";
                 return new[] { branch };
             }
+            var impaled = impaledRead.Value;
             var applied = impaled.Model.CopiesAppliedBy(branch, target, shooter).Count > 0
                 ? new[] { branch }
                 : ApplyAndTell(branch, shooter, target, Impaled, amount: 1, debuff: false);
@@ -127,13 +134,18 @@ public static partial class SimEngine
     private static void RunDislodgeAll(BranchSet branches) =>
         branches.Each(branch =>
         {
-            if (branch.CurrentPlay is not { Target: >= 0 } play || !IsImpaled(branch, play.Target)) return new[] { branch };
-            if (ImpaledRead() is not { } impaled)
+            var play = branch.CurrentPlay;
+            if (play is not { Target: >= 0 } || !IsImpaled(branch, play.Target)) return new[] { branch };
+            var impaledRead = ImpaledRead();
+            if (impaledRead == null)
             {
                 branch.Unmodelled ??= "arrows pulled out of a creature: Impaled isn't read from its code";
                 return new[] { branch };
             }
-            if (impaled.Model.CopiesAppliedBy(branch, play.Target, play.Owner) is not [var copy, ..]) return new[] { branch };
+            var impaled = impaledRead.Value;
+            var copies = impaled.Model.CopiesAppliedBy(branch, play.Target, play.Owner);
+            if (copies.Count == 0) return new[] { branch };
+            var copy = copies[0];
             var arrows = FieldsOf(branch, play.Target)[impaled.Model.CopyFieldKey(copy, impaled.Arrows)];
             for (var i = 0; i < arrows; i++) DislodgeArrow(branch, play.Target, impaled.Model, copy, impaled.Arrows);
             impaled.Model.RemoveCopy(branch, play.Target, copy);
@@ -175,8 +187,8 @@ public static partial class SimEngine
             // One play at a time (its PlayCount 1: the replays are this loop's).
             var script = new SimScript { Name = card.Name, Actions = { new CardPlayAction(new SimCardPlay(card, Who.You, target, PlayIndex: 0, PlayCount: 1, AutoPlay: false), new SimAction[] { hits }) } };
             RunScriptTo(state, script, out var after, out var truncated);
-            if (truncated || after is not [{ Unmodelled: null } only]) return null;
-            state = only;
+            if (truncated || after is not [{ Unmodelled: null }]) return null;
+            state = after[0];
         }
         return plays;
     }
@@ -245,7 +257,8 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> Spawn(SimState state, PendingSpawn pending)
     {
-        if (pending.Of(state.Enemy(pending.Dead)) is not { } spawn) return new[] { state };
+        var spawn = pending.Of(state.Enemy(pending.Dead));
+        if (spawn == null) return new[] { state };
         if (spawn.Unread != null || spawn.Hp.Count == 0)
         {
             state.Unmodelled ??= $"a creature {state.Enemy(pending.Dead)!.Name}'s death adds isn't read ({spawn.Unread ?? "no HP"})";

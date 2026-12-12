@@ -236,8 +236,11 @@ public static partial class SimEngine
     /// </summary>
     private static bool? FreeInHand(SimState state, int player, SimDrawCard card)
     {
-        if (card.Free is not { } shown) return null;
-        if (card.LocalCost is not { } local || card.Costed is not { } facts) return shown;
+        if (card.Free == null) return null;
+        var shown = card.Free.Value;
+        var facts = card.Costed;
+        if (card.LocalCost == null || facts == null) return shown;
+        var local = card.LocalCost.Value;
         if (LiveCost(state, player, local, facts) is { } cost) return cost == 0;
         state.Unmodelled ??= state.CostsUnknown;
         return shown;
@@ -333,7 +336,9 @@ public static partial class SimEngine
     internal static IEnumerable<SimState> AutoPlayDrawn(SimState state, int player)
     {
         var id = -1000 - (state.Player(player)?.Drawn ?? 0);
-        if (state.DrawnCard is not { Auto: { Plays.Count: > 0 } auto } card)
+        var card = state.DrawnCard;
+        var auto = card?.Auto;
+        if (card == null || auto is not { Plays.Count: > 0 })
         {
             state.AutoPlaysUnknown = true;
             state.Unmodelled ??= DrawnAutoPlayUnbuilt;
@@ -357,7 +362,8 @@ public static partial class SimEngine
             return new[] { state };
         }
         // Held to the game's auto-plays (decision #738): the card it played next, at the enemy it aimed it at.
-        if (HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true) is not { } heldPlays) return new[] { state };
+        var heldPlays = HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true);
+        if (heldPlays == null) return new[] { state };
         plays = heldPlays;
         var frame = state.SaveFrame();
         var result = new List<SimState>();
@@ -715,7 +721,10 @@ public static partial class SimEngine
     private static void ChangeTaken(SimState state, SimPlayer simPlayer, int id, ChangeCostsAction cost)
     {
         state.PlayPickedCost = null;
-        if (simPlayer.AutoHand is not { } hand || hand.FindIndex(card => card.Id == id) is not (>= 0 and var index)) return;
+        var hand = simPlayer.AutoHand;
+        if (hand == null) return;
+        var index = hand.FindIndex(card => card.Id == id);
+        if (index < 0) return;
         if (ChangedCost(hand[index], cost) is { } changed) simPlayer.AutoHand = new List<SimHandCard>(hand) { [index] = changed };
         else state.Unmodelled ??= CostChangeUnknown;
     }
@@ -829,7 +838,8 @@ public static partial class SimEngine
 
     private static IEnumerable<SimState> AutoPlayTop(SimState state, int player, bool forceExhaust, bool upgrade)
     {
-        if (state.Player(player) is not { } simPlayer || !state.TakesPart(player)) return new[] { state };
+        var simPlayer = state.Player(player);
+        if (simPlayer == null || !state.TakesPart(player)) return new[] { state };
         // After a hand's draw a projection leaves out (decision #304: Mayhem's auto-pre-play phase), what's on top isn't known.
         if (state.HandLeftOut)
         {
@@ -924,7 +934,8 @@ public static partial class SimEngine
     {
         var lands = landsAs ?? card;
         if (playsAs == null && card.Upgradable && state.Player(player) is { PilesUpgraded: true }) state.Unmodelled ??= "a card that could have been upgraded in your draw pile played itself from there";
-        if ((playsAs ?? (upgrade ? card.FromPileUpgraded : card.FromPile)) is not { } built)
+        var built = playsAs ?? (upgrade ? card.FromPileUpgraded : card.FromPile);
+        if (built == null)
         {
             state.AutoPlaysUnknown = true;
             state.Unmodelled ??= "a card auto-played from your draw pile whose play isn't built";
@@ -957,7 +968,8 @@ public static partial class SimEngine
             return new[] { state };
         }
         // Held to the game's auto-plays (decision #738): the card it played next, at the enemy it aimed it at.
-        if (HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true) is not { } heldPlays) return new[] { state };
+        var heldPlays = HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true);
+        if (heldPlays == null) return new[] { state };
         plays = heldPlays;
         // A copy whose own hooks act wherever it is (decision #549) is in the play pile while it plays.
         var followed = PileCopyPlays(state, player, lands);
@@ -1036,7 +1048,8 @@ public static partial class SimEngine
             return new[] { state };
         }
         var simPlayer = state.Player(player)!;
-        if (simPlayer.MadeCards?.GetValueOrDefault(card) is not { } profile)
+        var profile = simPlayer.MadeCards?.GetValueOrDefault(card);
+        if (profile == null)
         {
             state.Unmodelled ??= $"a {card} made into your draw pile, whose draw isn't built";
             return new[] { state };
@@ -1093,7 +1106,8 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> RollDrawnCost(SimState state, int player, int choices)
     {
-        if (state.DrawnCardLeftHand || state.DrawnCard is not { } card || state.Player(player) is null) return new[] { state };
+        var card = state.DrawnCard;
+        if (state.DrawnCardLeftHand || card == null || state.Player(player) is null) return new[] { state };
         return RollDrawnCost(state, player, card, state.DrawnCardId, choices);
     }
 
@@ -1106,14 +1120,19 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> ChangeDrawnCost(SimState state, int player, CostChange change, int amount)
     {
-        if (state.DrawnCardLeftHand || state.DrawnCard == null || state.Player(player) is not { } simPlayer) return new[] { state };
+        if (state.DrawnCardLeftHand || state.DrawnCard == null) return new[] { state };
+        var simPlayer = state.Player(player);
+        if (simPlayer == null) return new[] { state };
         var id = state.DrawnCardId;
         var action = new ChangeCostsAction(CostsOf.Picked, change, amount);
         foreach (var unplayable in new[] { false, true })
         {
             var cards = unplayable ? simPlayer.UnplayableHand : simPlayer.AutoHand;
-            if (cards == null || cards.FindIndex(handCard => handCard.Id == id) is not (>= 0 and var index)) continue;
-            if (ChangedCost(cards[index], action) is not { } changed)
+            if (cards == null) continue;
+            var index = cards.FindIndex(handCard => handCard.Id == id);
+            if (index < 0) continue;
+            var changed = ChangedCost(cards[index], action);
+            if (changed == null)
             {
                 state.Unmodelled ??= CostChangeUnknown;
                 return new[] { state };

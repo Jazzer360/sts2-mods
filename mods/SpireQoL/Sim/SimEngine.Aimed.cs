@@ -79,7 +79,8 @@ public static partial class SimEngine
     internal static int AimHolderOf(SimState state, AimHolder holder, PowerId? holderPower)
     {
         if (holder == AimHolder.PlayOwner) return state.CurrentPlay?.Owner ?? Who.You;
-        if (holderPower is not { } power) return Who.None;
+        if (holderPower == null) return Who.None;
+        var power = holderPower.Value;
         foreach (var enemy in state.Enemies)
             if (enemy.Alive && enemy.Powers.Has(power)) return enemy.Id;
         return Who.None;

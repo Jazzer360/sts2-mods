@@ -156,8 +156,8 @@ public static partial class SimEngine
             foreach (var entry in names.Items)
             {
                 // A card's model listens only from a player's piles, and a power's or relic's never from there; so does an enchantment's that listens (decision #725).
-                if ((kind == ListenerKind.Card ? SimModels.CardListener(entry.Name.Name) : SimModels.Get(entry.Name.Name)) is not { } model
-                    || model.ListensAsACard != (kind == ListenerKind.Card)) continue;
+                var model = kind == ListenerKind.Card ? SimModels.CardListener(entry.Name.Name) : SimModels.Get(entry.Name.Name);
+                if (model == null || model.ListensAsACard != (kind == ListenerKind.Card)) continue;
                 list.Add((model, owner));
                 kinds?.Add(kind);
             }
@@ -575,12 +575,14 @@ public static partial class SimEngine
         }
         // A dead enemy kept in the fight comes back (decision #431: Creature.HealInternal, Decimillipede's Reattach), its powers as they stayed on it; a
         // death of it after is told. Once the fight is ending CreatureCmd.Heal returns for anyone but a player (decision #469).
-        if (state.Enemy(creature) is not { } enemy || !enemy.Alive && !enemy.KeptDead || FightOver(state)) return;
-        if (enemy.MaxHp is not { } max)
+        var enemy = state.Enemy(creature);
+        if (enemy == null || !enemy.Alive && !enemy.KeptDead || FightOver(state)) return;
+        if (enemy.MaxHp == null)
         {
             state.Unmodelled ??= "an enemy's heal (its max HP isn't read)";
             return;
         }
+        var max = enemy.MaxHp.Value;
         if (HpRollRead(state, enemy, "a heal changes it")) return;
         var wasDead = !enemy.Alive;
         enemy = state.MutableEnemy(creature)!;

@@ -106,7 +106,9 @@ public static partial class SimEngine
     /// </summary>
     internal static void AutoPlaysHeldToTheEnd(BranchSet branches)
     {
-        if (branches.States.Count == 0 || branches.States[0].MadeAutoPlays is not { } made) return;
+        if (branches.States.Count == 0) return;
+        var made = branches.States[0].MadeAutoPlays;
+        if (made == null) return;
         var kept = branches.States.Where(branch => branch.MadeAutoPlayAt == made.Count || branch.MadeAutoPlayAt >= 0 && branch.Unmodelled != null).ToList();
         if (kept.Count == 0)
         {
@@ -132,7 +134,8 @@ public static partial class SimEngine
     private static IEnumerable<SimState> AutoPlayRandom(SimState state, AutoPlayCardsAction action)
     {
         var owner = Owner(state);
-        if (state.Player(owner) is not { } simPlayer || !state.TakesPart(owner) || FightOver(state) || !ReadFor(state, simPlayer, action)) return new[] { state };
+        var simPlayer = state.Player(owner);
+        if (simPlayer == null || !state.TakesPart(owner) || FightOver(state) || !ReadFor(state, simPlayer, action)) return new[] { state };
         switch (action.Pile)
         {
             case SimPile.Hand:
@@ -153,7 +156,8 @@ public static partial class SimEngine
             }
             case SimPile.Draw:
             {
-                if (simPlayer.Draw is not { } pile)
+                var pile = simPlayer.Draw;
+                if (pile == null)
                 {
                     state.Unmodelled ??= $"{action.Key}: an auto-play from a draw pile the simulator doesn't know card by card";
                     return new[] { state };
@@ -286,7 +290,8 @@ public static partial class SimEngine
     private static void ListCards(SimState state, AutoPlayCardsAction action)
     {
         var owner = Owner(state);
-        if (state.Player(owner) is not { } simPlayer || !state.TakesPart(owner) || FightOver(state) || !ReadFor(state, simPlayer, action)) return;
+        var simPlayer = state.Player(owner);
+        if (simPlayer == null || !state.TakesPart(owner) || FightOver(state) || !ReadFor(state, simPlayer, action)) return;
         if (simPlayer.PileAutoPlays!.Listed != null)
         {
             state.Unmodelled ??= $"{action.Key}: an auto-play of a list inside another's";
@@ -366,7 +371,9 @@ public static partial class SimEngine
     private static IEnumerable<SimState> AutoPlayListed(SimState state, AutoPlayCardsAction action)
     {
         var owner = Owner(state);
-        if (state.Player(owner) is not { PileAutoPlays.Listed: { Left: > 0 } listed } simPlayer) return new[] { state };
+        var simPlayer = state.Player(owner);
+        var listed = simPlayer?.PileAutoPlays?.Listed;
+        if (simPlayer == null || listed is not { Left: > 0 }) return new[] { state };
         if (!state.TakesPart(owner) || FightOver(state))
         {
             Listed(state, owner, listed with { Left = 0 });
@@ -376,7 +383,8 @@ public static partial class SimEngine
         {
             var id = listed.HandCards[0];
             Listed(state, owner, listed with { HandCards = listed.HandCards.Skip(1).ToList(), Left = listed.Left - 1 });
-            if (state.AutoPlaysUnknown || simPlayer.AutoHand?.FirstOrDefault(card => card.Id == id) is not { } card)
+            var card = state.AutoPlaysUnknown ? null : simPlayer.AutoHand?.FirstOrDefault(handCard => handCard.Id == id);
+            if (card == null)
             {
                 state.Unmodelled ??= $"{action.Key}: a card it listed in your hand left it, or the hand changed in a way not simulated, before its turn";
                 return new[] { state };

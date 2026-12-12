@@ -155,7 +155,8 @@ public static partial class SimEngine
     {
         for (var i = 0; i < times; i++)
         {
-            if (state.Enemy(target) is not { Alive: true } enemy) break;
+            var enemy = state.Enemy(target);
+            if (enemy is not { Alive: true }) break;
             state.LogFired(name, ProcHitOn(state, noDealer ? null : owner, enemy, baseDamage, props), owner);
         }
         AllyDeaths(state);
@@ -196,7 +197,8 @@ public static partial class SimEngine
             return new[] { state };
         }
         if (amount <= 0 || state.Forecasting) return new[] { state };
-        if (!Who.IsPlayer(creature) || state.Player(creature) is not { } player)
+        var player = state.Player(creature);
+        if (!Who.IsPlayer(creature) || player == null)
         {
             state.Unmodelled ??= $"{name} takes max HP from a creature whose max HP the simulator doesn't keep";
             return new[] { state };

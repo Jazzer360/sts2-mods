@@ -636,7 +636,8 @@ public static partial class SimEngine
             var dead = 0;
             foreach (var branch in states)
             {
-                if (branch.Enemy(enemy.Id) is not { Alive: true } after)
+                var after = branch.Enemy(enemy.Id);
+                if (after is not { Alive: true })
                 {
                     dead++;
                     continue;
@@ -679,12 +680,13 @@ public static partial class SimEngine
         {
             // One way: the pick takes it, and the card the game shows for it is matched like any (decision #443: a branch that picked the same cards in
             // another order has matched as many), so a later pick isn't offered it again.
-            if (MadeMatch(state, offered, option: 0) is not { } only)
+            var only = MadeMatch(state, offered, option: 0);
+            if (only == null)
             {
                 state.Unmodelled ??= PickNotOffered;
                 return new[] { state };
             }
-            (state.MadePickAt, state.MadePickUsed) = (only.At, only.Used);
+            (state.MadePickAt, state.MadePickUsed) = (only.Value.At, only.Value.Used);
             return each(state, 0);
         }
         List<(int Option, int At, long Used)>? matched = null;
@@ -941,7 +943,9 @@ public static partial class SimEngine
     /// </summary>
     private static void AskRoom(List<SimState> next, int left)
     {
-        if (next.Count + left < SimWork.RoomAskedFrom || next[0].Work is not { } work) return;
+        if (next.Count + left < SimWork.RoomAskedFrom) return;
+        var work = next[0].Work;
+        if (work == null) return;
         if (!work.Room(next.Count + left)) throw new SimCapped();
     }
 
@@ -1096,7 +1100,8 @@ public static partial class SimEngine
 
         private void Count()
         {
-            if (Work is not { } work) return;
+            var work = Work;
+            if (work == null) return;
             work.StartStep();
             work.Steps++;
             work.Stepped += States.Count;
@@ -1477,7 +1482,9 @@ public static partial class SimEngine
     /// </summary>
     internal static bool? NextMoveAttacks(SimState state, int enemyId)
     {
-        if (state.Enemy(enemyId) is not { Alive: true, Rules: { } rules } enemy) return null;
+        var enemy = state.Enemy(enemyId);
+        if (enemy is not { Alive: true, Rules: not null }) return null;
+        var rules = enemy.Rules;
         if (enemy.Stunned && !enemy.StunMade) return false;
         var next = enemy.NextAfterStun is { } after ? IntentForecast.NextFrom(rules.Graph, after, rules.Log, state, enemyId) : IntentForecast.NextOn(rules.Graph, rules.Current, rules.Log, state, enemyId);
         if (next is not { Count: > 0 }) return null;
@@ -2007,12 +2014,13 @@ public static partial class SimEngine
         foreach (var enemy in state.Targetable)
         {
             if (!PowersOf(state, enemy.Id).Has(kill.Power)) continue;
-            if ((SimModels.Get(kill.Power.Name) as ReadModel)?.Answers(kill.Question, state, enemy.Id) is not { } doomed)
+            var doomed = (SimModels.Get(kill.Power.Name) as ReadModel)?.Answers(kill.Question, state, enemy.Id);
+            if (doomed == null)
             {
                 state.Unmodelled ??= $"{kill.Power.Name}'s {kill.Question} isn't read from its code: whom the kill takes isn't known";
                 return new[] { state };
             }
-            if (doomed) killed.Add(enemy.Id);
+            if (doomed.Value) killed.Add(enemy.Id);
         }
         if (killed.Count == 0 || state.Forecasting) return new[] { state };
         KillEach(state, killed);
@@ -2418,7 +2426,8 @@ public static partial class SimEngine
         {
             if (FightOver(branch)) return new[] { branch };
             if (PlayerIn(branch).Draw is { } pile && Alive(branch)) return InvincibleFromPile(branch, player, pile);
-            if (PlayerIn(branch).InvincibleTop is not { } top || !Alive(branch)) return new[] { branch };
+            var top = PlayerIn(branch).InvincibleTop;
+            if (top == null || !Alive(branch)) return new[] { branch };
             return PlayFromPile(branch, player, top, forceExhaust: false, upgrade: false);
         });
         // Then every card listener's AfterAutoPostPlayPhaseEntered for this player (decision #553: Howl from Beyond playing itself from its owner's exhaust
@@ -2620,7 +2629,8 @@ public static partial class SimEngine
     /// </summary>
     private static IEnumerable<SimState> EtherealExhausts(SimState state, int player)
     {
-        if (state.Player(player) is not { } simPlayer || !state.TakesPart(player)) return new[] { state };
+        var simPlayer = state.Player(player);
+        if (simPlayer == null || !state.TakesPart(player)) return new[] { state };
         var fading = Exhausting(state, player, simPlayer);
         // The Ethereal cards that act in hand (decision #508): counted among the hand's Ethereal cards, exhausted once they act. Their types out of the
         // hand's, one each.
@@ -2748,14 +2758,17 @@ public static partial class SimEngine
     /// </summary>
     internal static bool KeepsBlock(SimState state, int creature)
     {
-        if (BlockClearPreventer(state, creature) is not { } preventer) return false;
+        var found = BlockClearPreventer(state, creature);
+        if (found == null) return false;
+        var preventer = found.Value;
         preventer.Model.AfterPreventingBlockClear(state, preventer.Owner, creature);
         return true;
     }
 
     private static void StripBlock(SimState state)
     {
-        if (state.Enemy(state.CurrentPlay?.Target ?? Who.None) is not { Alive: true } enemy) return;
+        var enemy = state.Enemy(state.CurrentPlay?.Target ?? Who.None);
+        if (enemy is not { Alive: true }) return;
         if (enemy.Block > 0)
         {
             var stripped = state.MutableEnemy(enemy.Id)!;
@@ -3669,7 +3682,8 @@ public static partial class SimEngine
         for (var index = 0; index < state.Enemies.Count; index++)
         {
             var enemy = state.Enemies[index];
-            if (!enemy.Alive || enemy.Stunned || enemy.Move is not { } move || !HasPick(move)) continue;
+            var move = enemy.Move;
+            if (!enemy.Alive || enemy.Stunned || move == null || !HasPick(move)) continue;
             branches ??= new List<SimState> { state };
             var next = new List<SimState>();
             foreach (var branch in branches)
@@ -3678,7 +3692,8 @@ public static partial class SimEngine
                 var ways = new List<(List<SimAction> Move, NamedCounts Fields, double Chance, int Picked)> { (new List<SimAction>(), branch.Enemies[index].Fields, 1.0, 0) };
                 foreach (var action in move)
                 {
-                    if (PickIn(action, out var guard) is not { } pick)
+                    var pick = PickIn(action, out var guard);
+                    if (pick == null)
                     {
                         foreach (var way in ways) way.Move.Add(action);
                         continue;

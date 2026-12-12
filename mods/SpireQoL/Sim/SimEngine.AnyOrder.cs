@@ -123,7 +123,8 @@ public static partial class SimEngine
     internal static bool PlaysInAnyOrder(SimDrawCard card, bool forceExhaust, bool upgrade)
     {
         if (card.Listens != null || card.Unread != null || forceExhaust) return false;
-        if ((upgrade ? card.FromPileUpgraded : card.FromPile) is not { } built) return false;
+        var built = upgrade ? card.FromPileUpgraded : card.FromPile;
+        if (built == null) return false;
         foreach (var play in built.Plays)
             if (!PlainScript(SimScript.Of(play, fromPile: true))) return false;
         return true;
@@ -131,12 +132,17 @@ public static partial class SimEngine
 
     private static bool PlainScript(SimScript script)
     {
-        if (script.Actions is not [CardPlayAction cardPlay, CardResolvedAction resolved]) return false;
+        var actions = script.Actions;
+        var cardPlay = actions is { Count: 2 } ? actions[0] as CardPlayAction : null;
+        var resolved = actions is { Count: 2 } ? actions[1] as CardResolvedAction : null;
+        if (cardPlay == null || resolved == null) return false;
         if (cardPlay != new CardPlayAction(cardPlay.Play, cardPlay.Body) { CountByModels = true, FromPile = true, PileProfile = cardPlay.PileProfile, ExhaustProfile = cardPlay.ExhaustProfile })
             return false;
         if (resolved != new CardResolvedAction(HandDelta: 0, resolved.HandCard, resolved.AutoPlay, Draws: 0, FadingDelta: 0, resolved.IsAttack) { Owner = resolved.Owner, FadingType = resolved.FadingType })
             return false;
-        if (cardPlay.Play is not { PlayCount: <= 1, Card: { Type: SimCardType.Attack or SimCardType.Skill } card }) return false;
+        var cardPlayed = cardPlay.Play;
+        if (cardPlayed is not { PlayCount: <= 1, Card.Type: SimCardType.Attack or SimCardType.Skill }) return false;
+        var card = cardPlayed.Card;
         if (card.Enchantment != null || card.Enchanted || card.Affliction != SimAffliction.None || card.Grows != 0m || card.GrowthUnread || card.CostsX || card.StarCostX
             || card.ExhaustsSelf || card.ExhaustEnergy != 0 || card.Dupe)
             return false;
@@ -163,7 +169,9 @@ public static partial class SimEngine
     {
         taken = 0;
         // Held to the game's auto-plays (decision #738), each card is followed in the order the game played them: one branch a card.
-        if (count < 2 || state.Work is { EveryOrder: true } || HoldsAutoPlays(state, player) || state.HandLeftOut || !state.TakesPart(player) || state.Player(player) is not { Draw: { } pile } simPlayer) return null;
+        var simPlayer = state.Player(player);
+        var pile = simPlayer?.Draw;
+        if (count < 2 || state.Work is { EveryOrder: true } || HoldsAutoPlays(state, player) || state.HandLeftOut || !state.TakesPart(player) || simPlayer == null || pile == null) return null;
         if (pile.Top.Count > 0 || pile.RestCount < 2) return null;
         if (simPlayer.PilesUpgraded && pile.Rest.Any(group => group.Card.Upgradable)) return null;
         foreach (var group in pile.Rest)

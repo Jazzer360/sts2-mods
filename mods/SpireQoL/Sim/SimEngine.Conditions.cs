@@ -82,7 +82,8 @@ public static partial class SimEngine
             case TargetDeathSetsOffFatalCondition:
                 // Every power on it answers ShouldOwnerDeathTriggerFatal true, read from its powers' code (DeathSetsOffFatal: asked as the test runs where one
                 // isn't a constant, decision #622); one that can't say makes it unknown.
-                if (state.Enemy(target) is not { } fated) return false;
+                var fated = state.Enemy(target);
+                if (fated == null) return false;
                 if (DeathSetsOffFatal(state, fated) is { } fatal) return fatal;
                 state.Unmodelled ??= $"whether {fated.Name}'s death sets off Fatal, which its powers' code doesn't say as the fight stands";
                 return null;
@@ -159,15 +160,19 @@ public static partial class SimEngine
             case SimCounted.OstyHp:
                 return state.Player(owner) is { OstyHp: > 0 } living ? living.OstyHp : 0;
             case SimCounted.TargetPower:
-                if (counted.Power is not { } power || state.Enemy(state.CurrentPlay?.Target ?? Who.None) is not { Alive: true } aimedAt) return 0;
-                return aimedAt.Powers[power];
+            {
+                var aimedAt = state.Enemy(state.CurrentPlay?.Target ?? Who.None);
+                if (counted.Power == null || aimedAt is not { Alive: true }) return 0;
+                return aimedAt.Powers[counted.Power.Value];
+            }
             case SimCounted.TargetDebuffs:
                 return state.Enemy(state.CurrentPlay?.Target ?? Who.None) is { Alive: true } debuffed ? LastingDebuffs(state, debuffed) : 0;
             case SimCounted.OwnerPower:
                 return counted.Power is { } owned ? PowerOn(state, owner, owned) : 0;
             case SimCounted.OwnerMelodies:
             {
-                if (state.Player(owner) is not { } singer) return 0;
+                var singer = state.Player(owner);
+                if (singer == null) return 0;
                 return counted.Melody is { } melody ? SimKeys.HoldsMelody(singer.Turn, melody) ? 1 : 0 : SimKeys.MelodyCount(singer.Turn);
             }
             case SimCounted.TargetHp:
@@ -193,10 +198,11 @@ public static partial class SimEngine
                 return counted.Field is { } counter && state.Enemy(monster) is { } counting && counting.Fields.Has(counter) ? counting.Fields[counter] : null;
             case SimCounted.FreeSlots:
             {
-                if (state.EncounterSlots is not { } slots) return null;
+                var slots = state.EncounterSlots;
+                if (slots == null) return null;
                 var standing = 0;
                 foreach (var enemy in state.Enemies) if (enemy.Alive && enemy.InSlot) standing++;
-                return Math.Max(0, slots - standing);
+                return Math.Max(0, slots.Value - standing);
             }
             case SimCounted.SideNextMove:
             {

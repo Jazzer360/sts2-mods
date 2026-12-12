@@ -48,7 +48,8 @@ public static partial class SimEngine
     /// </summary>
     public static int? HistoryCount(SimState state, int player, HistoryQuery query, SimCardPlay? play = null)
     {
-        if (state.Player(player) is not { } simPlayer) return 0;
+        var simPlayer = state.Player(player);
+        if (simPlayer == null) return 0;
         // A question the adapter didn't seed has no count to go on: unknown, never 0.
         if (!query.IsTurnPlayCount && !state.History.Contains(query)) return null;
         var counts = query.Scope == HistoryScope.ThisTurn ? simPlayer.Turn : simPlayer.Fight;
@@ -153,7 +154,8 @@ public static partial class SimEngine
             var key = query.ThisPlayerTurnKey;
             foreach (var id in state.PlayerIds)
             {
-                if (state.Player(id) is not { } simPlayer) continue;
+                var simPlayer = state.Player(id);
+                if (simPlayer == null) continue;
                 var fight = simPlayer.Fight;
                 var moved = fight.With(query.Key, fight[key], data: fight.DataOf(key)).With(key, 0, data: 0);
                 if (!ReferenceEquals(moved, fight)) state.MutablePlayer(id).Fight = moved;

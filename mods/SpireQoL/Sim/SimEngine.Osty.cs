@@ -213,7 +213,8 @@ public static partial class SimEngine
             }
         foreach (var target in targets)
         {
-            if (branch.Enemy(target) is not { Alive: true } enemy) continue;
+            var enemy = branch.Enemy(target);
+            if (enemy is not { Alive: true }) continue;
             var amount = spec.Fixed ? Math.Max(0, (int)spec.BaseFor(target))
                 : ModifiedDamage(branch, spec.BaseFor(target), new DamageCtx(Who.You, target, spec.Props, card, branch.CurrentPlay), spec.TermsFor(target));
             if (amount > 0) Damage(branch, enemy, amount, Who.You, spec.Props, card);
@@ -234,7 +235,8 @@ public static partial class SimEngine
     /// </summary>
     private static IEnumerable<SimState> RunModelCommand(SimState state, string power, string method)
     {
-        if (SimModels.Get(power) is not ReadModel model || !model.HasCommand(method))
+        var model = SimModels.Get(power) as ReadModel;
+        if (model == null || !model.HasCommand(method))
         {
             state.Unmodelled ??= $"{power}.{method} isn't read from its code: what it does isn't simulated";
             return new[] { state };

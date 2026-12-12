@@ -24,7 +24,8 @@ public static partial class SimEngine
     /// </summary>
     internal static IReadOnlyList<SimListedCopy> PileCopies(SimState state, int owner, HookName hook)
     {
-        if (state.Player(owner) is not { } player) return Array.Empty<SimListedCopy>();
+        var player = state.Player(owner);
+        if (player == null) return Array.Empty<SimListedCopy>();
         var copies = new List<SimListedCopy>();
         if (player.Draw == null && HoldsAnyCopy(player))
         {
@@ -36,7 +37,8 @@ public static partial class SimEngine
                 if (copy.Pile > SimCopyPile.Exhaust && RunsForEachPileCopy(copy.Card.Listens, hook)) copies.Add(ListedCopy(copy));
             return copies;
         }
-        if (player.Draw is not { } pile)
+        var pile = player.Draw;
+        if (pile == null)
         {
             foreach (var entry in player.Cards.Items)
             {
@@ -90,7 +92,8 @@ public static partial class SimEngine
     /// </summary>
     private static void ExhaustPileCopies(SimPlayer player, HookName hook, List<SimListedCopy> copies, bool ordered)
     {
-        if (player.ExhaustCards is not { } list) return;
+        var list = player.ExhaustCards;
+        if (list == null) return;
         var group = copies.Count;
         foreach (var card in list.Cards)
         {
@@ -124,7 +127,8 @@ public static partial class SimEngine
     /// <summary>A copy listed as a hook started (PileCopies) is still where it was in this branch: an earlier copy's run may have taken it.</summary>
     internal static bool HoldsCopy(SimState state, int owner, SimFollowedCopy copy)
     {
-        if (state.Player(owner) is not { } player) return false;
+        var player = state.Player(owner);
+        if (player == null) return false;
         var key = copy.Card.Key;
         return copy.Pile switch
         {
@@ -153,7 +157,8 @@ public static partial class SimEngine
             return;
         }
         var copy = listed.Copy;
-        if (state.Player(owner) is not { Died: false } owning) return;
+        var owning = state.Player(owner);
+        if (owning is not { Died: false }) return;
         if (copy.Pile is SimCopyPile.Unknown or SimCopyPile.Unfollowed or SimCopyPile.Hand or SimCopyPile.Play || owning.Draw == null)
         {
             state.Unmodelled ??= copy.Pile is SimCopyPile.Unknown or SimCopyPile.Unfollowed
@@ -251,7 +256,8 @@ public static partial class SimEngine
                 : $"a copy of {card} plays itself from its owner's {copy.Pile.ToString().ToLowerInvariant()} pile, which the simulator doesn't follow";
             return new[] { state };
         }
-        if (copy.Card.PlaysItself is not { } built)
+        var built = copy.Card.PlaysItself;
+        if (built == null)
         {
             state.AutoPlaysUnknown = true;
             state.Unmodelled ??= $"a copy of {card} plays itself, a play that isn't built";
@@ -275,7 +281,10 @@ public static partial class SimEngine
     /// </summary>
     private static SimExhaustedCard? LeavesExhaustList(SimPlayer player, SimDrawCard copy)
     {
-        if (player.ExhaustCards is not { } exhausted || exhausted.IndexOfCopy(copy.Key) is not (>= 0 and var at)) return null;
+        var exhausted = player.ExhaustCards;
+        if (exhausted == null) return null;
+        var at = exhausted.IndexOfCopy(copy.Key);
+        if (at < 0) return null;
         player.ExhaustCards = exhausted.Without(at);
         return exhausted.Cards[at];
     }
@@ -330,7 +339,8 @@ public static partial class SimEngine
     /// </summary>
     private static void HandCopiesGo(SimPlayer player, SimCopyPile to)
     {
-        if (player.Copies is not { } copies || !copies.Any(copy => copy.Pile == SimCopyPile.Hand)) return;
+        var copies = player.Copies;
+        if (copies == null || !copies.Any(copy => copy.Pile == SimCopyPile.Hand)) return;
         if (to != SimCopyPile.Exhaust)
         {
             player.Copies = Ordered(copies.Select(copy => copy.Pile == SimCopyPile.Hand ? copy with { Pile = to } : copy));
@@ -366,7 +376,8 @@ public static partial class SimEngine
     private static void CopyPlayed(SimPlayer player, CardPlayAction cardPlayAction)
     {
         var card = cardPlayAction.Play.Card.Name;
-        if (!FollowsCopies(card) || player.Copies is not { } copies) return;
+        var copies = player.Copies;
+        if (!FollowsCopies(card) || copies == null) return;
         // The copy whose profile the play has, else one of its class.
         var held = copies.FirstOrDefault(copy => copy.Pile == SimCopyPile.Hand && copy.Card.Key == cardPlayAction.PileProfile?.Key)
                    ?? copies.FirstOrDefault(copy => copy.Pile == SimCopyPile.Hand && copy.Card.Listens == card);
@@ -385,7 +396,9 @@ public static partial class SimEngine
     {
         var owner = cardPlayAction.Play.Owner;
         var card = cardPlayAction.Play.Card.Name;
-        if (FightOver(state) || !FollowsCopies(card) || state.Player(owner)?.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Play && copy.Card.Listens == card) is not { } played) return null;
+        if (FightOver(state) || !FollowsCopies(card)) return null;
+        var played = state.Player(owner)?.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Play && copy.Card.Listens == card);
+        if (played == null) return null;
         var player = state.MutablePlayer(owner);
         CopyLeaves(player, played);
         switch (state.PlayResultLocation)
@@ -417,7 +430,8 @@ public static partial class SimEngine
     /// </summary>
     private static void PileCopyResolves(SimState state, int owner, SimDrawCard card, SimResultLocation location)
     {
-        if (state.Player(owner)?.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Play && copy.Card.Key == card.Key) is not { } played) return;
+        var played = state.Player(owner)?.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Play && copy.Card.Key == card.Key);
+        if (played == null) return;
         var player = state.MutablePlayer(owner);
         CopyLeaves(player, played);
         if (FightOver(state)) CopyGoes(player, played);
@@ -445,7 +459,9 @@ public static partial class SimEngine
     /// </summary>
     private static void HandCopyAutoPlayed(SimPlayer player, string card)
     {
-        if (!FollowsCopies(card) || player.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Hand && copy.Card.Listens == card) is not { } held) return;
+        if (!FollowsCopies(card)) return;
+        var held = player.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Hand && copy.Card.Listens == card);
+        if (held == null) return;
         CopyLeaves(player, held);
         CopyGoes(player, held with { Pile = SimCopyPile.Unknown });
     }
@@ -459,7 +475,9 @@ public static partial class SimEngine
         if (!DrawsFromPile(state, owner)) return;
         foreach (var card in cards)
         {
-            if (!FollowsCopies(card.Listens) || state.Player(owner)?.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Unknown && copy.Card.Key == card.Key) is not { } gone) continue;
+            if (!FollowsCopies(card.Listens)) continue;
+            var gone = state.Player(owner)?.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Unknown && copy.Card.Key == card.Key);
+            if (gone == null) continue;
             CopyLeaves(state.MutablePlayer(owner), gone);
         }
     }

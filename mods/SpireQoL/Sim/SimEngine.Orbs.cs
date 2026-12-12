@@ -182,7 +182,8 @@ public static partial class SimEngine
                 SimEnemy? weakest = null;
                 for (var i = 0; i < count; i++)
                 {
-                    if (state.Enemy(targetable[i]) is not { } enemy) continue;
+                    var enemy = state.Enemy(targetable[i]);
+                    if (enemy == null) continue;
                     HpRollRead(state, enemy, "an orb's pick of the enemy with the least HP reads it"); // decision #593
                     if (weakest == null || enemy.Hp < weakest.Hp) weakest = enemy;
                 }
@@ -250,7 +251,8 @@ public static partial class SimEngine
     /// <param name="player">Whose orb it is: their Thunder hits again, and a teammate's Frost blocks for them, not you.</param>
     private static IEnumerable<SimState> Evoke(SimState state, SimOrb orb, int player = Who.You)
     {
-        if (SimModels.Orb(orb.Kind) is not { } model)
+        var model = SimModels.Orb(orb.Kind);
+        if (model == null)
         {
             // Another mod's orb does nothing here (the audit matches any orb); one of the game's whose code isn't read makes it unknown (decision #92).
             if (orb.Kind != OrbKind.Unknown) state.Unmodelled ??= SimModels.OrbUnreadReason(orb.Kind);
@@ -283,7 +285,8 @@ public static partial class SimEngine
             ReadModel? ModelAt(SimState state) => state.Player(player) is { } simPlayer && index < simPlayer.Orbs.Count ? SimModels.Orb(simPlayer.Orbs[index].Kind) : null;
             bool Acts(SimState state)
             {
-                if (state.Player(player) is not { } simPlayer || index >= simPlayer.Orbs.Count) return false;
+                var simPlayer = state.Player(player);
+                if (simPlayer == null || index >= simPlayer.Orbs.Count) return false;
                 if (ModelAt(state) is { } model) return model.PassiveAt == at;
                 // An orb whose code isn't read (another mod's): what its passive does isn't modelled.
                 state.Unmodelled ??= simPlayer.Orbs[index].Kind == OrbKind.Unknown ? (at == OrbTrigger.TurnEnd ? "an orb the simulator doesn't know acts at the end of the turn" : "an orb the simulator doesn't know acts as your turn starts") : SimModels.OrbUnreadReason(simPlayer.Orbs[index].Kind);
@@ -375,7 +378,8 @@ public static partial class SimEngine
     /// </summary>
     public static IEnumerable<SimState> FrontOrbPassive(SimState state, int player)
     {
-        if (state.Player(player) is not { Orbs.Count: > 0 } simPlayer) return new[] { state };
+        var simPlayer = state.Player(player);
+        if (simPlayer is not { Orbs.Count: > 0 }) return new[] { state };
         var kind = simPlayer.Orbs[0].Kind;
         if (SimModels.Orb(kind) is { } model) return model.RunOrb(HookName.Passive, state, player, index: 0, evoked: null);
         state.Unmodelled ??= kind == OrbKind.Unknown ? "an orb the simulator doesn't know acts as your turn starts" : SimModels.OrbUnreadReason(kind);
@@ -403,9 +407,12 @@ public static partial class SimEngine
     /// <summary>OrbCmd.Passive of one orb of a player's (EveryOrbPassive): its count of passives, then each.</summary>
     private static IEnumerable<SimState> OrbPassiveOf(SimState state, int player, int index, bool countedByHooks)
     {
-        if (FightOver(state) || state.Player(player) is not { } simPlayer || index >= simPlayer.Orbs.Count) return new[] { state };
+        if (FightOver(state)) return new[] { state };
+        var simPlayer = state.Player(player);
+        if (simPlayer == null || index >= simPlayer.Orbs.Count) return new[] { state };
         var kind = simPlayer.Orbs[index].Kind;
-        if (SimModels.Orb(kind) is not { } model)
+        var model = SimModels.Orb(kind);
+        if (model == null)
         {
             state.Unmodelled ??= kind == OrbKind.Unknown ? "an orb the simulator doesn't know acts" : SimModels.OrbUnreadReason(kind);
             return new[] { state };
