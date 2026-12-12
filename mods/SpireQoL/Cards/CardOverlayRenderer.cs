@@ -87,6 +87,8 @@ public sealed class CardOverlayRenderer
     private readonly List<ulong> _dead = new();
     /// <summary>The game's hand card numbers, raised above the tabs.</summary>
     private readonly HandIndexLift _indexLift = new();
+    /// <summary>Whether each hand card shows a tab this frame, by the hand's order: kept, filled in place.</summary>
+    private readonly List<bool> _withTabs = new();
 
     public void Render()
     {
@@ -95,16 +97,18 @@ public sealed class CardOverlayRenderer
         if (!_host.HideAll && Sts2State.InCombat)
         {
             Sts2State.HandNodes(_hand);
+            _withTabs.Clear();
             foreach (var (node, card) in _hand)
             {
                 var decor = _frame.Get(card);
+                _withTabs.Add(decor is { Tabs.Count: > 0 });
                 if (decor == null || decor.IsEmpty) continue;
                 var entry = GetOrCreate(node);
                 if (entry == null) continue;
                 entry.Seen = true;
                 Apply(entry, decor);
             }
-            if (TabRise(_hand) is { } rise) _indexLift.Apply(_hand, rise, DefaultCardSize.Y / 2f);
+            if (TabRise(_hand) is { } rise) _indexLift.Apply(_hand, _withTabs, rise, DefaultCardSize.Y / 2f);
         }
         else
         {

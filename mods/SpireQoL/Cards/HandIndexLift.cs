@@ -8,10 +8,10 @@ namespace SpireQoL.Cards;
 /// <summary>
 /// The game's hand card numbers (its "hand card count" option, PrefsSave.ShowCardIndices: NHandCardHolder's "%HandIndex" label,
 /// centred just above each card in your hand) raised above the row of tabs, which hang off the same stretch of the card's top
-/// edge and would cover them. Every hand card's number moves by the same amount, whether or not that card has a tab, so the
-/// numbers stay in one even row you can count along. Only the label's own place changes (no patch); a holder is made for a card
-/// entering your hand and freed when it leaves (NHandCardHolder.Create), and the number goes back to the game's place when
-/// everything is hidden.
+/// edge and would cover them. Only a card showing a tab has its number raised (decision #792, replacing #771's even row): a card
+/// with none keeps the game's own place, and a number goes back there as its card's last tab goes. Only the label's own place
+/// changes (no patch); a holder is made for a card entering your hand and freed when it leaves (NHandCardHolder.Create), and every
+/// number goes back to the game's place when everything is hidden.
 /// </summary>
 internal sealed class HandIndexLift
 {
@@ -30,14 +30,15 @@ internal sealed class HandIndexLift
     private readonly List<ulong> _gone = new();
 
     /// <summary>
-    /// Every hand card's number raised so it clears a row of tabs that sticks <paramref name="tabRise"/> above the card's top edge
-    /// (<paramref name="cardHalfHeight"/> above the holder's centre, where the game puts the card).
+    /// The number of each hand card showing a tab (<paramref name="withTabs"/>, by the hand's order) raised so it clears a row of tabs
+    /// that sticks <paramref name="tabRise"/> above the card's top edge (<paramref name="cardHalfHeight"/> above the holder's centre,
+    /// where the game puts the card); every other card's number in the game's own place.
     /// </summary>
-    public void Apply(List<(NCard Node, MegaCrit.Sts2.Core.Models.CardModel Card)> hand, float tabRise, float cardHalfHeight)
+    public void Apply(List<(NCard Node, MegaCrit.Sts2.Core.Models.CardModel Card)> hand, List<bool> withTabs, float tabRise, float cardHalfHeight)
     {
-        foreach (var (node, _) in hand)
+        for (var i = 0; i < hand.Count; i++)
         {
-            if (node.GetParent() is not NHandCardHolder holder) continue;
+            if (hand[i].Node.GetParent() is not NHandCardHolder holder) continue;
             var id = holder.GetInstanceId();
             if (!_lifted.TryGetValue(id, out var lifted))
             {
@@ -46,8 +47,9 @@ internal sealed class HandIndexLift
                 _lifted[id] = lifted;
             }
             if (!GodotObject.IsInstanceValid(lifted.Label)) continue;
-            // The number's bottom (its text sits on it) put just above the tabs' top; never lowered below the game's own place.
-            var lift = Math.Max(0f, lifted.OffsetBottom - (-cardHalfHeight - tabRise - Gap));
+            // The number's bottom (its text sits on it) put just above the tabs' top; never lowered below the game's own place, and
+            // left there on a card with no tab.
+            var lift = i < withTabs.Count && withTabs[i] ? Math.Max(0f, lifted.OffsetBottom - (-cardHalfHeight - tabRise - Gap)) : 0f;
             if (lift == lifted.Lift) continue;
             lifted.Lift = lift;
             lifted.Label.OffsetTop = lifted.OffsetTop - lift;

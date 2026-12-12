@@ -9,7 +9,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 ### Spire QoL 2.2.1
 
 #### Fixed
-- With the game's hand card count option on (the numbers above the cards in your hand), the numbers are raised above the on-card tabs instead of hidden behind them. Every card's number moves by the same amount, so they stay an even row.
+- With the game's hand card count option on (the numbers above the cards in your hand), the number of a card showing a tab is raised above its tabs instead of hidden behind them; a card with no tab keeps its number where the game puts it.
 - In a Dread run's fights, and with the Murderous modifier, a creature that joins the fight (the next Axebot, Infested's Wrigglers, the gremlins Surprise brings, Fabricator's bots, Fogmog's Eye) no longer makes everything after it `?`: it joins with the power the act's dominion or the modifier gives it (Kaiser Crab's dominion: Plating 7; Test Subject's and Murderous: Strength 3; Ceremonial Beast's: Ritual 1; Vantom's: Slippery 1; Waterfall Giant's: Explosive, unless it's a Minion as it joins, of the amount its encounter sets: 3 with several monsters, else 4 in a weak fight, 7 in an elite one, 5), and the other dominions give it nothing.
 - The coverage check reviews the run's modifiers and the Dread acts' dominions, which it had left out.
 - With Fiddle, the end of your turn no longer draws Dark Embrace's cards for the Ethereal cards that exhausted (Fiddle stops them in the game), so what those draws would set off no longer shows in the enemy turn.
