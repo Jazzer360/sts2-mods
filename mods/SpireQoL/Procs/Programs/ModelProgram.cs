@@ -4014,7 +4014,8 @@ public static class ProgramReader
         /// call gave back through that parameter (an <see cref="OutValue"/>), beside its own <paramref name="stores"/>: null where no call can, or where the last
         /// of them before the read is a store the code runs straight from to the read (the stores' own reading is the value); that call's OutValue where it's a
         /// call; else each way's last one, merged where they meet as a local's stores are (<see cref="LocalWaysValue"/> named <paramref name="local"/>). Unknown
-        /// where a call is in a loop the read is in or comes after with no store between: a round's value isn't followed apart. A default set in place
+        /// where a call is in a loop the read is in or comes after with no store between, or a store is in a loop the read is in and after the read with no
+        /// store of the round's own before it (decision #797): a round's value isn't followed apart. A default set in place
         /// (<see cref="DefaultStore"/>, decision #796) is a store of that default (<see cref="DefaultOf"/>), the same every round.
         /// </summary>
         private ProgramValue? ThroughAddress(Func<int, bool> isAddress, IReadOnlyCollection<int> stores, int loadAt, int depth, string local)
@@ -4035,6 +4036,10 @@ public static class ProgramReader
                 return null;
             foreach (var (start, end) in _loopEnds)
             {
+                // A store in a loop the read is in, made after the read (decision #797: #787's rule, for a round): the first round reads what came before the
+                // loop, a later one what an earlier round stored, so neither alone, unless the round itself stores it before the read on every way.
+                if (start <= loadAt && loadAt <= end && stores.Any(store => loadAt < store && store <= end) && RoundStore(stores.ToList(), start, end, loadAt) == null)
+                    return new UnknownValue("a local stored later in the round that reads it");
                 if (start <= loadAt && loadAt <= end && calls.Any(pass => start <= pass.Call && pass.Call <= end)) return new UnknownValue(looped);
                 if (end < loadAt && calls.Any(pass => start <= pass.Call && pass.Call <= end) && !before.Any(position => end < position)) return new UnknownValue(looped);
             }

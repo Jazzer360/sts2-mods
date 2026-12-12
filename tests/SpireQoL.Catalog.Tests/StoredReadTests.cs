@@ -439,6 +439,50 @@ public class StoredReadTests(ITestOutputHelper output)
             counters.ForEach(counter => counter.Count = count);
             count = 5;
         }
+
+        /// <summary>A local filled through its address before a loop, read in the loop, then stored there on one way after the read.</summary>
+        public void StoredLaterInTheRoundAfterAnOut(int[] items, string text)
+        {
+            decimal.TryParse(text, out var number);
+            foreach (var item in items)
+            {
+                _ = MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+                if (item > 0) number = item;
+            }
+        }
+
+        /// <summary>The same kept across awaits (a state machine's field filled by ldflda).</summary>
+        public async Task KeptStoredLaterInTheRoundAfterAnOut(int[] items, string text)
+        {
+            decimal.TryParse(text, out var number);
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(1m, Owner);
+            foreach (var item in items)
+            {
+                await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+                if (item > 0) number = item;
+            }
+        }
+
+        /// <summary>A local stored before a loop, read in the loop, then stored there on one way after the read.</summary>
+        public void StoredBeforeAndLaterInTheRound(int[] items)
+        {
+            var number = 1m;
+            foreach (var item in items)
+            {
+                _ = MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+                if (item > 0) number = item;
+            }
+        }
+        /// <summary>A local set to its default in place, read in a loop, then stored there on one way after the read.</summary>
+        public void DefaultStoredLaterInTheRound(int[] items)
+        {
+            decimal number = default;
+            foreach (var item in items)
+            {
+                _ = MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+                if (item > 0) number = item;
+            }
+        }
 #pragma warning restore IDE0059, CA1806, S1854, CA1305, CA2012
     }
 
@@ -479,6 +523,49 @@ public class StoredReadTests(ITestOutputHelper output)
         Assert.False(Unstored(store.Value) is ConstantValue { Value: 5 }, store.Value.ToString());
     }
 
+    // ---- a store later in the round of a loop the read is in: an earlier round's value, never this round's (decision #797)
+
+    /// <summary>
+    /// A local filled through its address before a loop, read in the loop and stored there after the read on one way: the first round reads what the call
+    /// gave, a later one what an earlier round stored, so the read is neither alone: unknown. Before, every round read what the call gave.
+    /// </summary>
+    [Fact]
+    public void ALocalStoredLaterInTheRoundIsntWhatTheCallBeforeTheLoopGave()
+    {
+        var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.StoredLaterInTheRoundAfterAnOut)));
+        Assert.Contains(lost.Parts(), part => part is UnknownValue);
+        Assert.False(lost is OutValue, lost.ToString());
+    }
+
+    /// <summary>The same for a local kept across awaits (a state machine's field filled through its address by ldflda).</summary>
+    [Fact]
+    public void AKeptLocalStoredLaterInTheRoundIsntWhatTheCallBeforeTheLoopGave()
+    {
+        var lost = GoldLostBy(nameof(PositionRelic.KeptStoredLaterInTheRoundAfterAnOut));
+        Assert.Equal(2, lost.Count);
+        Assert.Contains(lost[1].Parts(), part => part is UnknownValue);
+        Assert.False(lost[1] is OutValue, lost[1].ToString());
+    }
+
+    /// <summary>
+    /// A local set to its default in place, read in a loop and stored there after the read on one way: 0 in the first round, an earlier round's item in
+    /// a later one: unknown, never this round's item nor 0 alone.
+    /// </summary>
+    [Fact]
+    public void ADefaultStoredLaterInTheRoundIsntThisRoundsItem()
+    {
+        var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.DefaultStoredLaterInTheRound)));
+        Assert.Contains(lost.Parts(), part => part is UnknownValue);
+        Assert.False(lost is ConstantValue, lost.ToString());
+    }
+    /// <summary>The same for a local stored before the loop (held: a round's read with no store of its own before it isn't followed, LastStored).</summary>
+    [Fact]
+    public void AStoredLocalStoredLaterInTheRoundIsntThisRoundsItem()
+    {
+        var lost = Assert.Single(GoldLostBy(nameof(PositionRelic.StoredBeforeAndLaterInTheRound)));
+        Assert.Contains(lost.Parts(), part => part is UnknownValue);
+        Assert.False(lost is ConstantValue, lost.ToString());
+    }
     // ---- a local set to its type's default in place (ldloca; initobj T: decimal x = default), a store of that default (decision #796)
 
     private static decimal DefaultThenStoredOnAWay(int amount)
