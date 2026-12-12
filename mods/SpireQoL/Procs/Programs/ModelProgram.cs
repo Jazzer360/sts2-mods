@@ -2990,7 +2990,11 @@ public static class ProgramReader
                 // A sum a counter loop before the read adds up (decision #562): its value, not the add's last round.
                 if (instruction.Slot is { } sumSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && LoopSum(sumSlot, at, depth) is { } sum) return (sum, at);
                 // Its one store, where that store can come before the read (decision #787): one after it in straight code (a local set first through its address,
-                // an out argument, then stored once) isn't what the read gets.
+                // an out argument, then stored once) isn't what the read gets. Nor is it where a call its address is passed to can come between them (out x,
+                // ref x after the store: decision #793): what that call gave, or unknown.
+                if (instruction.Slot is { } passedSlot && StoredOnce(passedSlot) is { } passedStore && Reaches(passedStore, at)
+                    && ThroughAddress(LocalAddress(passedSlot), new[] { passedStore }, at, depth, local: "local" + passedSlot) is { } through)
+                    return (through, at);
                 if (instruction.Slot is { } slot && StoredOnce(slot) is { } store && Reaches(store, at) && StoredRead(store, depth) is { Start: >= 0 } stored)
                     // A name (the card itself, kept in a local by the state machine) is the same wherever it's read; anything else is as it
                     // was where it was stored. One stored just before it's read (stloc x; ldloca x: a nullable's GetValueOrDefault) is a temporary
@@ -3000,7 +3004,7 @@ public static class ProgramReader
                 if (instruction.Slot is { } flagSlot && FlagOf(flagSlot, at) is { } flag) return (new ConditionValue(flag), at);
                 if (instruction.Slot is { } lastSlot && LastStored(lastSlot, at, depth) is { } last) return (last, at);
                 if (instruction.Slot is { } builtSlot && BuiltOnce(builtSlot, depth) is { } built) return (built, at);
-                if (instruction.Slot is { } outSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && PassedOut(index => Ops[index].Slot == outSlot && Ops[index].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal), depth) is { } given)
+                if (instruction.Slot is { } outSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && PassedOut(LocalAddress(outSlot), depth) is { } given)
                     return (given, at);
                 return (new UnknownValue("local"), at);
             }
@@ -3064,6 +3068,12 @@ public static class ProgramReader
                     if (field.Name == "<>4__this") return (NamedValue.This, receiver.Start);
                     // A local kept across awaits, stored once where that store can come before the read (decision #790, as a local's is: #787): one after it
                     // in straight code (a field set first through its address, an out argument, then stored once) isn't what the read gets.
+                    // Where a call its address is passed to can come between the store and the read (decision #793), what that call gave, or unknown.
+                    var keptOrCaptured = field.Name.Contains(">5__", StringComparison.Ordinal)
+                        || field.DeclaringType.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) && !field.Name.StartsWith('<');
+                    if (keptOrCaptured && FieldStoredOnce(field.Name) is { } passedStore && Reaches(passedStore, at)
+                        && ThroughAddress(FieldAddress(field.Name), new[] { passedStore }, at, depth, local: field.Name) is { } through)
+                        return (through, receiver.Start);
                     if (field.Name.Contains(">5__", StringComparison.Ordinal) && FieldStoredOnce(field.Name) is { } fieldStore && Reaches(fieldStore, at) && ReadBack(fieldStore, depth + 1) is { Start: >= 0 } stored)
                         return (new StoredValue(FieldName(field.Name), stored.Value, Ops[fieldStore].Offset), receiver.Start);
                     // A local a lambda captures (a closure's field: Ki Chant's drawPile), stored once here before the read: what was stored. One stored after
@@ -3081,7 +3091,7 @@ public static class ProgramReader
                         return (last is StoredValue lastStore ? lastStore with { Name = FieldName(field.Name) } : last, receiver.Start);
                     // A local kept across awaits that a call fills as its out parameter (Remove(card, out lightning)): what the call gave back.
                     if (field.Name.Contains(">5__", StringComparison.Ordinal) && instruction.OpCode == OpCodes.Ldfld
-                        && PassedOut(index => Ops[index].OpCode == OpCodes.Ldflda && Ops[index].Member?.Name == field.Name, depth) is { } givenOut)
+                        && PassedOut(FieldAddress(field.Name), depth) is { } givenOut)
                         return (givenOut, receiver.Start);
                     var named = new NamedValue(FieldName(field.Name));
                     // A parameter the state machine keeps, set by the body before this read (Personal Hive's `dealer = dealer.PetOwner.Creature` for
@@ -3432,6 +3442,7 @@ public static class ProgramReader
                 {
                     // A local kept across awaits and stored once (<cards>5__2 = hand.Cards.ToList()): what was stored, where that store can come before the read (decision #790).
                     if (member.Name.Contains(">5__", StringComparison.Ordinal) && depth < 3 && FieldStoredOnce(member.Name) is { } fieldStore && Reaches(fieldStore, index)
+                        && AddressPasses(FieldAddress(member.Name), index).Count == 0
                         && CodeDecoder.Producer(Ops, fieldStore, depth: 0, stop: at => _noise[at]) is { } fieldValue)
                     {
                         var storedInField = Describe(fieldValue, depth + 1);
@@ -3462,6 +3473,7 @@ public static class ProgramReader
             if (instruction.Text is { } text) return "\"" + text + "\"";
             // A local stored once in the method (int x = ResolveEnergyXValue(); ... WithHitCount(x)): what was stored, where that store can come before the read.
             if (instruction.Slot is { } slot && instruction.OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && depth < 3 && StoredOnce(slot) is { } store && Reaches(store, index)
+                && AddressPasses(LocalAddress(slot), index).Count == 0
                 && CodeDecoder.Producer(Ops, store, depth: 0, stop: at => _noise[at]) is { } stored)
             {
                 var described = Describe(stored, depth + 1);
@@ -3508,6 +3520,8 @@ public static class ProgramReader
                 stores.Add((i, stored == 1, reached));
             }
             if (stores.Count <= 1) return null;
+            // One a call its address is passed to can change before the read (decision #793) isn't its stores' alone: LastStored reads it.
+            if (AddressPasses(LocalAddress(slot), loadAt).Count > 0) return null;
             // A store later in the code made on the same way overrides it: each true store counts where no later one is reached. Inside a loop a later
             // store may run first (an earlier round): each true store counts wherever it's reached, as before.
             var inLoop = _loopEnds.Any(loop => stores.Any(store => loop.Key <= store.At && store.At <= loop.Value));
@@ -3528,7 +3542,7 @@ public static class ProgramReader
         /// Null when a store isn't a true-or-false, isn't reached yet, or a store after the read is in a loop with it.
         /// </summary>
         private ProgramValue? LastStored(int slot, int loadAt, int depth) =>
-            LastStored(index => Ops[index].Slot == slot && Ops[index].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal), loadAt, depth);
+            LastStored(index => Ops[index].Slot == slot && Ops[index].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal), loadAt, depth, (LocalAddress(slot), "local" + slot));
 
         /// <summary>The store of a compiler's spill field (<c>&lt;&gt;7__wrapN</c>) nearest before <paramref name="loadAt"/> in the code, or null.</summary>
         private int? SpillStore(string field, int loadAt)
@@ -3541,13 +3555,17 @@ public static class ProgramReader
         /// <summary>The same for a local the state machine keeps across awaits (a field: Tempest's numOfOrbs = X, then one more upgraded).</summary>
         private ProgramValue? FieldLastStored(string field, int loadAt, int depth) =>
             LastStored(index => Ops[index].OpCode == OpCodes.Stfld && Ops[index].Member?.Name == field && !(index > 0 && Ops[index - 1].OpCode == OpCodes.Ldnull),
-                loadAt, depth);
+                loadAt, depth, (FieldAddress(field), field));
 
-        private ProgramValue? LastStored(Func<int, bool> isStore, int loadAt, int depth)
+        private ProgramValue? LastStored(Func<int, bool> isStore, int loadAt, int depth, (Func<int, bool> IsAddress, string Local)? address = null)
         {
             var all = new List<int>();
             for (var i = 0; i < Ops.Count; i++)
                 if (isStore(i)) all.Add(i);
+            // A call its address is passed to after the stores the read can take (decision #793): what that call gave, or unknown.
+            if (address is var (isAddress, local) && all.Any(store => Reaches(store, loadAt))
+                && ThroughAddress(isAddress, all.Where(store => Reaches(store, loadAt)).ToList(), loadAt, depth, local) is { } through)
+                return through;
             // A local a loop the read comes after changes (decision #422): every round's store, not one of them. A counter (num++ on a test of the
             // round) is the count of the items the test holds for; any other change is a value not followed, never the loop's last round alone.
             foreach (var (start, end) in _loopEnds.OrderBy(loop => loop.Key))
@@ -3885,16 +3903,104 @@ public static class ProgramReader
                 if (address != null) return null;
                 address = i;
             }
-            if (address is not { } at || depth > 8) return null;
-            for (var call = at + 1; call < Ops.Count && call <= at + 12; call++)
+            if (address is not { } at || depth > 8 || AddressArgument(at) is not var (call, parameter)) return null;
+            return ReadBack(call + 1, depth + 1, merge: false) is { Start: >= 0 } made ? new OutValue(made.Value, parameter) : null;
+        }
+
+        /// <summary>
+        /// The call whose argument the address at <paramref name="address"/> (ldloca, ldflda) is (out var x, ref x), with which parameter: the call can
+        /// store there. Null where it's no call's argument (a struct's own method called on it: x.GetValueOrDefault()).
+        /// </summary>
+        private (int Call, int Parameter)? AddressArgument(int address)
+        {
+            for (var call = address + 1; call < Ops.Count && call <= address + 12; call++)
             {
                 if (!Ops[call].IsCall || Ops[call].Member is not { Kind: CodeMemberKind.Method } member) continue;
                 for (var parameter = 0; parameter < member.ParameterCount; parameter++)
-                    if (CodeDecoder.Producer(Ops, call, CodeDecoder.ArgumentDepth(member, parameter), stop: index => _noise[index]) == at)
-                        return ReadBack(call + 1, depth + 1, merge: false) is { Start: >= 0 } made ? new OutValue(made.Value, parameter) : null;
+                    if (CodeDecoder.Producer(Ops, call, CodeDecoder.ArgumentDepth(member, parameter), stop: index => _noise[index]) == address) return (call, parameter);
             }
             return null;
         }
+
+        /// <summary>The code runs straight from <paramref name="from"/> to <paramref name="to"/>: no jump on the way, and none landing inside it.</summary>
+        private bool RunsStraight(int from, int to)
+        {
+            for (var i = from; i < to; i++)
+                if (Ops[i].IsBranch || _jumpsTo.ContainsKey(i + 1)) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// The calls a local's or field's address is passed to (<paramref name="isAddress"/>: out var x, ref x) that can come before a read at
+        /// <paramref name="loadAt"/> (<see cref="Reaches"/>), with the parameter each passes it as: each can leave there what the read gets (decision #793).
+        /// </summary>
+        private List<(int Call, int Parameter)> AddressPasses(Func<int, bool> isAddress, int loadAt)
+        {
+            var passes = new List<(int Call, int Parameter)>();
+            foreach (var (address, call, parameter) in Addresses())
+                if (isAddress(address) && Reaches(call, loadAt)) passes.Add((call, parameter));
+            return passes;
+        }
+
+        /// <summary>Every address (ldloca, ldflda) the method passes to a call, with the call and the parameter: found once, asked at every read.</summary>
+        private List<(int Address, int Call, int Parameter)>? _addresses;
+
+        private List<(int Address, int Call, int Parameter)> Addresses()
+        {
+            if (_addresses != null) return _addresses;
+            var found = new List<(int Address, int Call, int Parameter)>();
+            for (var i = 0; i < Ops.Count; i++)
+                if ((Ops[i].OpCode == OpCodes.Ldflda || Ops[i].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal)) && AddressArgument(i) is var (call, parameter))
+                    found.Add((i, call, parameter));
+            return _addresses = found;
+        }
+
+        /// <summary>
+        /// What a read at <paramref name="loadAt"/> gets where a call its local's or field's address is passed to (<see cref="AddressPasses"/>) can come before
+        /// it (decision #793: int x = 0; int.TryParse(text, out x); return x is what TryParse gave, never 0). Each such call is a store of the local, of what the
+        /// call gave back through that parameter (an <see cref="OutValue"/>), beside its own <paramref name="stores"/>: null where no call can, or where the last
+        /// of them before the read is a store the code runs straight from to the read (the stores' own reading is the value); that call's OutValue where it's a
+        /// call; else each way's last one, merged where they meet as a local's stores are (<see cref="LocalWaysValue"/> named <paramref name="local"/>). Unknown
+        /// where a call is in a loop the read is in or comes after with no store between: a round's value isn't followed apart.
+        /// </summary>
+        private ProgramValue? ThroughAddress(Func<int, bool> isAddress, IReadOnlyCollection<int> stores, int loadAt, int depth, string local)
+        {
+            var passes = AddressPasses(isAddress, loadAt);
+            if (passes.Count == 0) return null;
+            var parameters = passes.ToDictionary(pass => pass.Call, pass => pass.Parameter);
+            var before = stores.Where(store => store < loadAt).Concat(passes.Select(pass => pass.Call).Where(call => call < loadAt)).Distinct().Order().ToList();
+            if (before.Count > 0 && RunsStraight(before[^1], loadAt))
+                return parameters.TryGetValue(before[^1], out var straightParameter) ? Given(before[^1], straightParameter) : null;
+            const string looped = "a local a call in a loop changes through its address";
+            foreach (var (start, end) in _loopEnds)
+            {
+                if (start <= loadAt && loadAt <= end && passes.Any(pass => start <= pass.Call && pass.Call <= end)) return new UnknownValue(looped);
+                if (end < loadAt && passes.Any(pass => start <= pass.Call && pass.Call <= end) && !before.Any(position => end < position)) return new UnknownValue(looped);
+            }
+            if (before.Count == 0) return new UnknownValue(looped);
+            var later = ProgramCondition.Never;
+            var ways = new List<(ProgramCondition When, ProgramValue Value)>();
+            for (var index = before.Count - 1; index >= 0; index--)
+            {
+                var position = before[index];
+                if (position >= _reached.Length || _reached[position] is not { } reached) return new UnknownValue(looped);
+                var last = reached.And(later.Not());
+                later = later.Or(reached);
+                if (last.IsNever) continue;
+                var value = parameters.TryGetValue(position, out var parameter) ? Given(position, parameter) : ReadBack(position, depth + 1) is { Start: >= 0 } stored ? stored.Value : null;
+                if (value == null) return new UnknownValue(looped);
+                ways.Insert(0, (last, value));
+            }
+            if (ways is [var only] && only.When.IsAlways) return only.Value;
+            return new LocalWaysValue($"{_site}:{local}@{Ops[before[^1]].Offset:X4}", ways);
+
+            ProgramValue Given(int call, int parameter) =>
+                depth <= 8 && ReadBack(call + 1, depth + 1, merge: false) is { Start: >= 0 } made ? new OutValue(made.Value, parameter) : new UnknownValue("a value a call gave through its address");
+        }
+
+        private Func<int, bool> LocalAddress(int slot) => index => Ops[index].Slot == slot && Ops[index].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal);
+
+        private Func<int, bool> FieldAddress(string field) => index => Ops[index].OpCode == OpCodes.Ldflda && Ops[index].Member?.Name == field;
 
         /// <summary>What a local stored once was given at its store, read once per store (decision #774); null where it's being read already (a store whose value reads the local itself).</summary>
         private readonly Dictionary<int, (ProgramValue Value, int Start)> _storedReads = new();

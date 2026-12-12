@@ -191,6 +191,15 @@ public class StoredReadTests(ITestOutputHelper output)
             await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(count, Owner);
         }
 
+        /// <summary>A local kept across awaits stored once, then filled through its address (an out argument) before it's read.</summary>
+        public async Task OutAfterItsOneStore(string text, decimal amount)
+        {
+            var number = amount;
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(1m, Owner);
+            decimal.TryParse(text, out number);
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+        }
+
         /// <summary>A local kept across awaits stored twice, read between its stores.</summary>
         public async Task ReadBetweenItsTwoStores(decimal amount, decimal other)
         {
@@ -271,6 +280,117 @@ public class StoredReadTests(ITestOutputHelper output)
         var value = Unstored(ProgramReader.ReadReturnedValue(typeof(StoredReadTests), lambda, RuntimeCode.Read) ?? throw new InvalidOperationException("not read"));
         Assert.False(value is ConstantValue { Value: 7 }, value.ToString());
         Assert.True(Reads(value, "scale"), value.ToString());
+    }
+
+    // ---- a local or field passed by its address (out, ref) to a call after its store (decision #793)
+
+#pragma warning disable IDE0059, CA1806, S1854, CA1305 // each case is the shape of code the reader is held to: its stores and address passes are what's read
+    private static int OutAfterItsOneStore(string text)
+    {
+        var number = 0;
+        int.TryParse(text, out number);
+        return number;
+    }
+
+    private static void Bump(ref int count) => count++;
+
+    private static int RefAfterItsOneStore(int amount)
+    {
+        var count = amount;
+        Bump(ref count);
+        return count;
+    }
+
+    private static int OutOnOneWayAfterItsOneStore(string text, bool parse)
+    {
+        var number = 7;
+        if (parse) int.TryParse(text, out number);
+        return number;
+    }
+
+    private static int OutAfterItsLastStore(string text, int amount)
+    {
+        var number = 0;
+        number = amount;
+        int.TryParse(text, out number);
+        return number;
+    }
+
+    private static int OutInALoopWithItsRead(string text, int amount)
+    {
+        var number = amount;
+        var total = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            total = number;
+            int.TryParse(text, out number);
+        }
+        return total;
+    }
+#pragma warning restore IDE0059, CA1806, S1854, CA1305
+
+    /// <summary>
+    /// A local stored once, then filled through its address (an out argument) before it's read: the read is what the call gave back (an OutValue of the
+    /// call), never the store before it. Before, the one store was what the read got (0 here).
+    /// </summary>
+    [Fact]
+    public void ALocalFilledThroughItsAddressAfterItsOneStoreIsWhatTheCallGave()
+    {
+        var value = Unstored(Returned(nameof(OutAfterItsOneStore)));
+        Assert.True(value is OutValue { Call: QueryValue { Name: "TryParse" } }, value.ToString());
+    }
+
+    /// <summary>The same through a ref argument: what the call left there, never the store before it (amount).</summary>
+    [Fact]
+    public void ALocalPassedByRefAfterItsOneStoreIsWhatTheCallLeft()
+    {
+        var value = Unstored(Returned(nameof(RefAfterItsOneStore)));
+        Assert.True(value is OutValue { Call: QueryValue { Name: nameof(Bump) } }, value.ToString());
+    }
+
+    /// <summary>
+    /// Filled through its address on one way only: what the call gave on that way, the store (7) on the other, merged where they meet as a local's stores
+    /// are; never the store on every way.
+    /// </summary>
+    [Fact]
+    public void ALocalFilledThroughItsAddressOnOneWayIsEachWaysValue()
+    {
+        var value = Unstored(Returned(nameof(OutOnOneWayAfterItsOneStore)));
+        var ways = Assert.IsType<LocalWaysValue>(value);
+        Assert.Equal(2, ways.Ways.Count);
+        Assert.Contains(ways.Ways, way => way.Value is ConstantValue { Value: 7 } && !way.When.IsAlways);
+        Assert.Contains(ways.Ways, way => way.Value is OutValue { Call: QueryValue { Name: "TryParse" } } && !way.When.IsAlways);
+    }
+
+    /// <summary>A local stored twice, its last store read in straight code (decision #784), then filled through its address: what the call gave.</summary>
+    [Fact]
+    public void ALocalFilledThroughItsAddressAfterItsLastStoreIsWhatTheCallGave()
+    {
+        var value = Unstored(Returned(nameof(OutAfterItsLastStore)));
+        Assert.True(value is OutValue { Call: QueryValue { Name: "TryParse" } }, value.ToString());
+    }
+
+    /// <summary>
+    /// Filled through its address in a loop the read is in, after the read: the first round reads the store (amount), every later one what the call gave
+    /// the round before, so the read is neither alone: not read (unknown). Before, every round read the store.
+    /// </summary>
+    [Fact]
+    public void ALocalFilledThroughItsAddressInALoopWithItsReadIsntItsStore()
+    {
+        var value = ProgramReader.ReadReturnedValue(typeof(StoredReadTests), typeof(StoredReadTests).GetMethod(nameof(OutInALoopWithItsRead), Own)!, RuntimeCode.Read);
+        Assert.True(value == null || !value.Parts().Any(part => part is ParameterValue { Name: "amount" }), value?.ToString());
+    }
+
+    /// <summary>
+    /// A state machine's field (a local kept across awaits) stored once, then filled through its address before it's read: what the call gave, never the
+    /// store before it (amount).
+    /// </summary>
+    [Fact]
+    public void AFieldFilledThroughItsAddressAfterItsOneStoreIsntThatStore()
+    {
+        var lost = GoldLost(nameof(FieldStoringRelic.OutAfterItsOneStore));
+        Assert.Equal(2, lost.Count);
+        Assert.True(lost[1] is OutValue { Call: QueryValue { Name: "TryParse" } }, lost[1].ToString());
     }
 
     /// <summary>A value as kept in a local or not (a StoredValue's value).</summary>
