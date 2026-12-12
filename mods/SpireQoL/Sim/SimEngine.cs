@@ -641,7 +641,7 @@ public static partial class SimEngine
                     dead++;
                     continue;
                 }
-                var amount = IntentDamage(branch, after, hit: 0, Who.You);
+                var amount = HitOnYouAfterPlay(branch, after);
                 least = least == null ? amount : Math.Min(least.Value, amount);
                 most = most == null ? amount : Math.Max(most.Value, amount);
             }
@@ -649,6 +649,14 @@ public static partial class SimEngine
         }
         return result;
     }
+
+    /// <summary>
+    /// An enemy's first hit on you as its intent reads after the play: its intent's through the damage math; once a move the play set took the intent
+    /// away (SetMove: the Waterfall Giant Steam Eruption brings back About to Blow), that move's hits as its turn deals them, none (0) for a move that
+    /// doesn't attack.
+    /// </summary>
+    private static int HitOnYouAfterPlay(SimState branch, SimEnemy enemy) =>
+        enemy.Intent is { Count: > 0 } ? IntentDamage(branch, enemy, hit: 0, Who.You) : enemy.Hits.Count > 0 ? enemy.Hits[0] : 0;
 
     // ------------------------------------------------------------------ branching
 

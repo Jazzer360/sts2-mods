@@ -325,6 +325,24 @@ public class DeathAddsTests
         Assert.Contains(0, outcome.KilledByPlayInAll);
     }
 
+    [Fact]
+    public void AGiantYourPlayKillsShowsNoHitOnYouAfterThePlay()
+    {
+        // A 2.0.1 crash report (Twin Shot+ with 11 Aim on the Giant at 33 HP, its intent 16): a NullReferenceException in the play's simulation.
+        // TriggerAboutToBlowState sets its move to About to Blow (SetMoveImmediate: no attack), which takes away the intent the adapter read, so the
+        // intent after the play is the new move's: no hit on you, where its intent before the play was 16 (SimOutcome.IntentsAfterPlay).
+        var giant = Giant(hp: 33);
+        giant.Powers = PowerSet.Empty.With(PowerId.SteamEruption, amount: 50);
+        giant.Hits = new() { 16 };
+        giant.Intent = new() { new IntentHit(Base: 16) };
+        var outcome = SimEngine.Run(Fight(giant), Strike(target: 0, damage: 22, hits: 2));
+        Assert.True(Assert.Single(outcome.Branches).Enemy(id: 0)!.Revived);
+        var intent = outcome.IntentsAfterPlay[0];
+        Assert.Equal((16, 0, 0), (intent.Before, intent.Least, intent.Most));
+        Assert.False(intent.DeadInSome);
+        Assert.True(intent.Changed);
+    }
+
     [Theory]
     [InlineData(92, true)]
     [InlineData(6, false)]
@@ -332,8 +350,10 @@ public class DeathAddsTests
     {
         // Two 2.0.2 dev reports (20261128-040804-242898, -040826-48e8b3): a NullReferenceException in the simulations of Unleash (the Giant at 92) and
         // Strike (at 6), each the play that would kill it, in a fight with a Regent, while the teammate's attack resolved. Their stack was lost (the
-        // rethrow replaced the worker's, kept since). Their board, as below, simulates without failing on that build and this one: the Giant comes back.
+        // rethrow replaced the worker's, kept since). The cause was the intent the Giant's About to Blow takes away, read after the play as if it
+        // were still there (AGiantYourPlayKillsShowsNoHitOnYouAfterThePlay): with the intent the game showed, their board failed the same way.
         var state = Fight(Giant(hp));
+        state.Enemies[0].Intent = new() { new IntentHit(Base: 20) };
         state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.SteamEruption, amount: 30).With(PowerId.Weak, amount: 1).With(PowerId.Vulnerable, amount: 1);
         state.You.WithOsty(hp: 33);
         state.You.OstyMaxHp = 65;

@@ -6,6 +6,11 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 ## [Unreleased]
 
+### Spire QoL 2.2.2
+
+#### Fixed
+- A card that kills the Waterfall Giant (which comes back about to blow) no longer fails its prediction: its tabs and Play Preview show, and the Giant's attack intent shows no hit after the play, where the card showed nothing.
+
 ### Spire QoL 2.2.1
 Game v0.115.0 covered: its melodies, Dislike You and the cards and powers it changed are read from its code. More of what happens as your turn ends is followed (your hand going to your discard pile, Dark Embrace's draws, Simpleton and Stampede, Encore), and the game's hand card numbers no longer hide behind the tabs.
 
