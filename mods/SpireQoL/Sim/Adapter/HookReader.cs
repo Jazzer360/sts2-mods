@@ -7061,7 +7061,7 @@ public static partial class HookReader
         {
             if (choice.Command is not { DeclaringType: "CardSelectCmd", Name: "FromCombatPile" } || choice.Values is not [_, var pile, var picker, var prefs]) return null;
             if (!IsOwnersPile(pile, "Draw") || !IsOwner(Unstored(picker))) return null;
-            if (Unstored(prefs) is not QueryValue { Name: ".ctor", Type: "CardSelectorPrefs", Arguments: [_, var count] }) return null;
+            if (CardEffects.Selector(prefs) is not { Arguments: [_, var count] }) return null;
             var putIntoHand = _body?.All().OfType<LoopStep>().Any(loop => loop.Items is { } items && IsPickFromOwnersDraw(items) && PutsEachIntoHand(loop.Body)) == true;
             return putIntoHand ? count : null;
         }
@@ -7341,7 +7341,7 @@ public static partial class HookReader
         private MakeRandomInHandStep? PicksOfARollMadeInHand(ProgramValue items, IReadOnlyList<ProgramStep> body, ProgramCondition? condition)
         {
             if (Unstored(items) is not ResultValue { Command: "CardSelectCmd.FromSimpleGrid", Arguments: [_, var offered, var picker, var prefs] } || !IsOwner(Unstored(picker))) return null;
-            if (Unstored(prefs) is not QueryValue { Name: ".ctor", Type: "CardSelectorPrefs", Arguments: [_, var count] }) return null;
+            if (CardEffects.Selector(prefs) is not { Arguments: [_, var count] }) return null;
             if (body is not [CommandStep { Command.FullName: "CardPileCmd.AddGeneratedCardToCombat" } add] || add.Condition is not (null or { IsAlways: true }) || add.Values.Count < 3
                 || Unstored(add.Values[0]) is not NamedValue { Name: "each" }) return null;
             var types = add.Command.ParameterTypes;

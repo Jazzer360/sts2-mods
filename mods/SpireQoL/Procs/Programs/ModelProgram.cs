@@ -773,6 +773,8 @@ public static class ProgramReader
     private static bool IsMadeHere(ProgramValue? value) => value switch
     {
         StoredValue kept => IsMadeHere(kept.Value),
+        // A struct built in place with properties set on it after (decision #798: a CardSelectorPrefs given Cancelable): the struct it's made as.
+        FieldsSetValue { Of: var built } => IsMadeHere(built),
         QueryValue { Name: ".ctor" or "CreateCard" or "CreateCreature" or "ToMutable" or "CreateClone" } => true,
         QueryValue { Name: "is", Of: { } tested } => IsMadeHere(tested),
         QueryValue { IsProperty: true, Of: { } owner } => IsMadeHere(owner),
@@ -3011,7 +3013,7 @@ public static class ProgramReader
                         store == at - 1 ? stored.Start : at);
                 if (instruction.Slot is { } flagSlot && FlagOf(flagSlot, at) is { } flag) return (new ConditionValue(flag), at);
                 if (instruction.Slot is { } lastSlot && LastStored(lastSlot, at, depth) is { } last) return (last, at);
-                if (instruction.Slot is { } builtSlot && BuiltOnce(builtSlot, depth) is { } built) return (built, at);
+                if (instruction.Slot is { } builtSlot && BuiltOnce(builtSlot, at, depth) is { } built) return (built, at);
                 if (instruction.Slot is { } outSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && PassedOut(LocalAddress(outSlot), at, depth) is { } given)
                     return (given, at);
                 return (new UnknownValue("local"), at);
@@ -3885,22 +3887,49 @@ public static class ProgramReader
 
         /// <summary>
         /// A struct local built in place once (ldloca slot; ...; call T::.ctor: Purity's CardSelectorPrefs): the constructor with its
-        /// arguments; null otherwise.
+        /// arguments; null otherwise. The properties the struct's own setters set on it after (decision #798: an object initializer's, Decisions,
+        /// Decisions' PretendCardsCanBePlayed = true: ldloca slot; a value; call set_PretendCardsCanBePlayed) that can come before the read at
+        /// <paramref name="loadAt"/> are read with it, each its last value (a <see cref="FieldsSetValue"/>). Unknown where one is set on a way the
+        /// constructor isn't on, in a loop, or after the read, or where another method of the struct is called on it: that change isn't followed.
         /// </summary>
-        private ProgramValue? BuiltOnce(int slot, int depth)
+        private ProgramValue? BuiltOnce(int slot, int loadAt, int depth)
         {
             ProgramValue? built = null;
+            var builtAt = -1;
             for (var i = 0; i < Ops.Count; i++)
             {
                 if (Ops[i] is not { Member: { Name: ".ctor", HasThis: true } constructor } || Ops[i].OpCode != OpCodes.Call) continue;
-                if (CodeDecoder.Producer(Ops, i, constructor.ParameterCount) is not { } receiver || Ops[receiver].Slot != slot
-                    || !Ops[receiver].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal)) continue;
+                if (!OnLocalAddress(i, constructor, slot)) continue;
                 if (built != null) return null;
                 var arguments = ArgumentValues(i, constructor);
                 built = new QueryValue(constructor.DeclaringType, ".ctor", null, arguments, constructor.DeclaringType);
+                builtAt = i;
             }
-            return depth > 8 ? null : built;
+            if (depth > 8 || built is not QueryValue { Type: var type }) return null;
+            var fields = new List<(string Field, ProgramValue Value)>();
+            var builtWhen = ReachedAt(builtAt)?.ToString();
+            for (var i = 0; i < Ops.Count; i++)
+            {
+                if (i == builtAt || !Ops[i].IsCall || Ops[i].OpCode == OpCodes.Newobj || Ops[i].Member is not { HasThis: true } called || called.DeclaringType != type
+                    || called.Name.StartsWith("get_", StringComparison.Ordinal) || !Reaches(i, loadAt) || !OnLocalAddress(i, called, slot)) continue;
+                if (!called.Name.StartsWith("set_", StringComparison.Ordinal) || called.ParameterCount != 1)
+                    return new UnknownValue($"a {type} its own {called.Name} changes");
+                var property = called.Name[4..];
+                if (i < builtAt || i > loadAt || ReachedAt(i)?.ToString() != builtWhen
+                    || _loopEnds.Any(loop => loop.Key <= i && i <= loop.Value && !(loop.Key <= builtAt && builtAt <= loop.Value)))
+                    return new UnknownValue($"a {type}'s {property} set on some of its ways");
+                var value = ReadBack(i, depth + 1);
+                if (value.Start < 0) return new UnknownValue($"a {type}'s {property}");
+                fields.RemoveAll(set => set.Field == property);
+                fields.Add((property, value.Value));
+            }
+            return fields.Count == 0 ? built : new FieldsSetValue(built, fields);
         }
+
+        /// <summary>The call at <paramref name="call"/> is on local <paramref name="slot"/>'s address (ldloca slot, its receiver).</summary>
+        private bool OnLocalAddress(int call, CodeMember called, int slot) =>
+            CodeDecoder.Producer(Ops, call, called.ParameterCount) is { } receiver && Ops[receiver].Slot == slot
+            && Ops[receiver].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal);
 
         /// <summary>
         /// A local only a call fills, by its address (out var x: ldloca, or a state machine's field by ldflda), at the one place the code

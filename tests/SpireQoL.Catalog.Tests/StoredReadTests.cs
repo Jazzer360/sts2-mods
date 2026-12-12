@@ -630,6 +630,76 @@ public class StoredReadTests(ITestOutputHelper output)
         Assert.DoesNotContain(value.Parts(), part => part is UnknownValue);
     }
 
+    // ---- a struct built in place, then given properties by its own setters (decision #798)
+
+    private static MegaCrit.Sts2.Core.CardSelection.CardSelectorPrefs CancelablePick(MegaCrit.Sts2.Core.Localization.LocString prompt) =>
+        new(prompt, 1) { Cancelable = true, PretendCardsCanBePlayed = true };
+
+    private static MegaCrit.Sts2.Core.CardSelection.CardSelectorPrefs PickShownAsPlayable(MegaCrit.Sts2.Core.Localization.LocString prompt) =>
+        new(prompt, 1) { PretendCardsCanBePlayed = true };
+
+    /// <summary>
+    /// A CardSelectorPrefs made, then given properties (an object initializer: ldloca; call .ctor; ldloca; a value; call set_Cancelable): the
+    /// constructor with each property's value. A pick you can cancel isn't read as how many it takes (CardEffects.Selector). Before, the setters
+    /// weren't read: the pick was the constructor's alone, exactly one card.
+    /// </summary>
+    [Fact]
+    public void ASelectorsPropertiesSetAfterItsMadeAreReadWithIt()
+    {
+        var value = Assert.IsType<FieldsSetValue>(Unstored(Returned(nameof(CancelablePick))));
+        Assert.True(value.Of is QueryValue { Name: ".ctor", Type: "CardSelectorPrefs" }, value.Of.ToString());
+        Assert.Contains(value.Fields, set => set is { Field: "Cancelable", Value: ConstantValue { Value: 1 } });
+        Assert.Contains(value.Fields, set => set.Field == "PretendCardsCanBePlayed");
+        Assert.Null(CardEffects.Selector(value));
+    }
+
+    /// <summary>A selector given only what it shows (Decisions, Decisions' PretendCardsCanBePlayed): the pick it makes, one card.</summary>
+    [Fact]
+    public void ASelectorGivenOnlyWhatItShowsIsItsPick()
+    {
+        var value = Assert.IsType<FieldsSetValue>(Unstored(Returned(nameof(PickShownAsPlayable))));
+        Assert.True(CardEffects.Selector(value) is { Arguments: [_, ConstantValue { Value: 1 }] }, value.ToString());
+    }
+
+    /// <summary>A struct of the tests' own: a constructor, a property, a method that changes it.</summary>
+    private struct Tally
+    {
+        public Tally(int start) => Count = start;
+
+        public int Count { get; set; }
+
+        public void Add(int amount) => Count += amount;
+    }
+
+    private static Tally AddedToAfterItsMade(int amount)
+    {
+        var tally = new Tally(1);
+        tally.Add(amount);
+        return tally;
+    }
+
+    private static Tally SetOnOneWay(bool more)
+    {
+        var tally = new Tally(1);
+        if (more) tally.Count = 2;
+        return tally;
+    }
+
+    /// <summary>A struct its own method changes after it's made (tally.Add): not followed, so unknown, never the constructor's alone.</summary>
+    [Fact]
+    public void AStructItsOwnMethodChangesIsntItsConstructor()
+    {
+        var value = ProgramReader.ReadReturnedValue(typeof(StoredReadTests), typeof(StoredReadTests).GetMethod(nameof(AddedToAfterItsMade), Own)!, RuntimeCode.Read);
+        Assert.True(value == null || value.Parts().Any(part => part is UnknownValue), value?.ToString());
+    }
+
+    /// <summary>A struct given a property on one way only: unknown, never the constructor's alone.</summary>
+    [Fact]
+    public void AStructsPropertySetOnOneWayIsntItsConstructor()
+    {
+        var value = ProgramReader.ReadReturnedValue(typeof(StoredReadTests), typeof(StoredReadTests).GetMethod(nameof(SetOnOneWay), Own)!, RuntimeCode.Read);
+        Assert.True(value == null || value.Parts().Any(part => part is UnknownValue), value?.ToString());
+    }
     /// <summary>A value as kept in a local or not (a StoredValue's value).</summary>
     private static ProgramValue Unstored(ProgramValue value) => value is StoredValue stored ? Unstored(stored.Value) : value;
 }

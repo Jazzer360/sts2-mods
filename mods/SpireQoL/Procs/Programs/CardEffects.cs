@@ -133,6 +133,19 @@ public static class CardEffects
     }
 
     /// <summary>
+    /// A pick's selector as it's made (new CardSelectorPrefs(prompt, how many)), with the properties the code set on it after (decision #798) where none
+    /// changes what the pick takes (Decisions, Decisions' PretendCardsCanBePlayed, which only shows the hand's cards as playable). A pick you can
+    /// cancel (Cancelable, unless set false) takes none at your later choice: null, as for anything else, so how many it takes isn't read.
+    /// </summary>
+    public static QueryValue? Selector(ProgramValue value) => StepValues.Unstored(value) switch
+    {
+        QueryValue { Name: ".ctor", Type: "CardSelectorPrefs" } made => made,
+        FieldsSetValue { Of: QueryValue { Name: ".ctor", Type: "CardSelectorPrefs" } made, Fields: var fields }
+            when fields.All(set => set.Field != "Cancelable" || set.Value is ConstantValue { Value: 0 }) => made,
+        _ => null,
+    };
+
+    /// <summary>
     /// One command of the play that takes cards (CardCmd.Exhaust, Discard, Transform, CardPileCmd.Add into your hand), with everything it
     /// runs on: how it takes them, what it goes over (the collection a loop, a roll or the command itself is over), the pick it takes them
     /// from, and the tests on the card taken (The Hermit: a Curse).
@@ -166,7 +179,7 @@ public static class CardEffects
         public LambdaValue? PickFilter => Pick?.Values.Count > 0 ? Pick.Values[^1] as LambdaValue : null;
 
         /// <summary>The selector the pick is made with (CardSelectorPrefs: its prompt, then how many: exactly, or at least and at most).</summary>
-        private QueryValue? Prefs => Pick?.Values.OfType<QueryValue>().FirstOrDefault(value => value.Name == ".ctor" && value.Type == "CardSelectorPrefs");
+        private QueryValue? Prefs => Pick?.Values.Select(Selector).FirstOrDefault(prefs => prefs != null);
 
         /// <summary>
         /// How many one pick takes at most: one for its first card (FirstOrDefault), else the selector's most (CardSelectorPrefs' last
