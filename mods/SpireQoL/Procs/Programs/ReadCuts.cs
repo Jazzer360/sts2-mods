@@ -20,6 +20,15 @@ public sealed class ReadCuts
     /// </summary>
     public bool ReadsEveryStoreAgain { get; init; }
 
+    /// <summary>
+    /// How many reads got a local's store (or a merge of its stores) kept from an earlier read in the same flow, rather than reading it. A reading where
+    /// this stays 0 reads the same with every store read again: nothing kept was used, and a store kept is read exactly as one read again is (from its
+    /// own depth, with the same guard). So the check that reads again (StoredReadTests) reads again only the readings where it moved.
+    /// </summary>
+    public int KeptReadsUsed { get; private set; }
+
+    internal void KeptReadUsed() => KeptReadsUsed++;
+
     private readonly Dictionary<string, int> _cycles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _pastTheDepthLimit = new(StringComparer.Ordinal);
 

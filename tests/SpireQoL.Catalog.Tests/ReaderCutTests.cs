@@ -119,34 +119,67 @@ public class ReaderCutTests
             Assert.Contains("set_" + property, set);
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<IReadOnlyList<(Type Type, ReadCuts Cuts, List<string> Texts)>>> ReadingsOf = new(StringComparer.Ordinal);
+    /// <summary>
+    /// One way a model's code is read: its text (null where it wasn't read), whether a read in it got a store's value kept from an earlier read
+    /// (ReadCuts.KeptReadsUsed moved), and how long it took.
+    /// </summary>
+    internal sealed record WayRead(string? Text, bool UsedAKeptRead, TimeSpan Took);
+
+    /// <summary>A model of a branch read every way, with its cuts.</summary>
+    internal sealed record ModelReadings(Type Type, ReadCuts Cuts, List<WayRead> Ways);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<IReadOnlyList<ModelReadings>>> ReadingsOf = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Every model of a branch (but the test cards) read every way, with its cuts and its readings' text: read once per test run, for these tests and
-    /// StoredReadTests.
+    /// StoredReadTests. The models are handed out one at a time (InParallel): the abstract models (CardModel, RelicModel...) take longest and sit side by
+    /// side in the list, so cut into ranges they'd be read one after another.
     /// </summary>
-    internal static IReadOnlyList<(Type Type, ReadCuts Cuts, List<string> Texts)> Readings(string branch) => ReadingsOf.GetOrAdd(branch, key => new(() =>
+    internal static IReadOnlyList<ModelReadings> Readings(string branch) => ReadingsOf.GetOrAdd(branch, key => new(() =>
     {
         var code = BranchCode.Of(PathOf(key));
-        return code.Models().Where(type => type.Namespace is not "MegaCrit.Sts2.Core.Models.Cards.Mocks").AsParallel().AsOrdered().Select(type =>
+        var models = code.Models().Where(type => type.Namespace is not "MegaCrit.Sts2.Core.Models.Cards.Mocks").ToList();
+        return InParallel(models, type =>
         {
             var cuts = new ReadCuts();
-            return (type, cuts, ReadEveryWay(type, code, cuts));
-        }).ToList();
+            return new ModelReadings(type, cuts, ReadEveryWay(type, code, cuts));
+        });
     })).Value;
 
     /// <summary>
-    /// A model's code read every way the readers read a model (each of its methods' steps, what each returns, each out parameter, its questions to the fight's
-    /// log, a card's multipliers), each reading's text in order: what <paramref name="cuts"/> counts, and what StoredReadTests compares.
+    /// Each item made into a result on the thread pool, the items handed out one at a time in the order given (never in ranges, so a run of long ones
+    /// isn't left to one thread), the results in that order.
     /// </summary>
-    internal static List<string> ReadEveryWay(Type type, BranchCode code, ReadCuts cuts)
+    internal static List<TResult> InParallel<TItem, TResult>(IReadOnlyList<TItem> items, Func<TItem, TResult> make)
+    {
+        var results = new TResult[items.Count];
+        System.Collections.Concurrent.Partitioner.Create(Enumerable.Range(0, items.Count), System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering)
+            .AsParallel().ForAll(index => results[index] = make(items[index]));
+        return results.ToList();
+    }
+
+    /// <summary>
+    /// A model's code read every way the readers read a model (each of its methods' steps, what each returns, each out parameter, its questions to the fight's
+    /// log, a card's multipliers), each reading's text in order: what <paramref name="cuts"/> counts, and what StoredReadTests compares. Only the ways
+    /// <paramref name="only"/> holds for (by their place in that order) are read, the rest left with no text; every way when it's null.
+    /// </summary>
+    internal static List<WayRead> ReadEveryWay(Type type, BranchCode code, ReadCuts cuts, Func<int, bool>? only = null)
     {
         const BindingFlags declared = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-        var texts = new List<string>();
+        var ways = new List<WayRead>();
         void Try(string way, Func<string> read)
         {
-            try { texts.Add(way + ": " + read()); }
-            catch (Exception exception) { texts.Add(way + ": not read (" + exception.GetType().Name + ")"); /* the cuts it made so far still count */ }
+            if (only != null && !only(ways.Count))
+            {
+                ways.Add(new WayRead(Text: null, UsedAKeptRead: false, TimeSpan.Zero));
+                return;
+            }
+            var kept = cuts.KeptReadsUsed;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string text;
+            try { text = way + ": " + read(); }
+            catch (Exception exception) { text = way + ": not read (" + exception.GetType().Name + ")"; /* the cuts it made so far still count */ }
+            ways.Add(new WayRead(text, cuts.KeptReadsUsed != kept, clock.Elapsed));
         }
         static string Steps(ModelProgram program) =>
             string.Join("; ", program.All().Select(step => step is CommandStep command ? $"{command} ({string.Join(", ", command.Values)})" : step.ToString()));
@@ -163,6 +196,6 @@ public class ReaderCutTests
         Try("history", () => string.Join("; ", ProgramReader.HistoryQueries(type, code.Read, cuts).Select(query => query.Method + " " + query.Query)));
         if (GameTypes.Derives(type, "CardModel"))
             Try("multipliers", () => string.Join("; ", ProgramReader.CalculatedMultipliers(type, code.Read, cuts).Select(pair => pair.Key + " " + pair.Value)));
-        return texts;
+        return ways;
     }
 }

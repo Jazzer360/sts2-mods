@@ -1,6 +1,7 @@
 using System.Reflection;
 using SpireQoL.Procs.Programs;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SpireQoL.Catalog.Tests;
 
@@ -10,25 +11,41 @@ namespace SpireQoL.Catalog.Tests;
 /// (decision #787). Held two ways: every model read with each store read again at every read gives the same readings, and each way the code between could
 /// change what the value reads has its own case here, read as the code has it.
 /// </summary>
-public class StoredReadTests
+public class StoredReadTests(ITestOutputHelper output)
 {
     public static TheoryData<string> Branches => new() { "beta", "main" };
 
     private static string PathOf(string branch) => branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
 
-    /// <summary>Every model's code, read every way, reads the same with each local's store kept and with each read again at every read of the local.</summary>
+    /// <summary>Every model read whole again, every way, as well as its ways that used a kept read: one in this many, by its place among the models.</summary>
+    private const int ReadWholeAgainEvery = 25;
+
+    /// <summary>
+    /// Every model's code, read every way, reads the same with each local's store kept and with each read again at every read of the local. Only the ways
+    /// where a read used a kept store or merge (ReadCuts.KeptReadsUsed moved) are read again: in any other, each store kept was read exactly as one read
+    /// again is and never used again, so the two read alike (decision #789). That claim is held too: one model in <see cref="ReadWholeAgainEvery"/> is read
+    /// again every way, its ways that used nothing kept with the rest. Each way is read again on its own, the longest first (as long as the kept reading
+    /// took), so the few long ones (the abstract models' descriptions and saves) start at once, side by side.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Branches))]
     public void EveryModelReadsTheSameWithEachStoreReadAgainAtEveryRead(string branch)
     {
         if (!File.Exists(PathOf(branch))) return; // no decompile of this branch here (docs/DEVELOPMENT.md "Decompiled game source")
         var code = BranchCode.Of(PathOf(branch));
-        var differ = ReaderCutTests.Readings(branch).AsParallel().AsOrdered().SelectMany(model =>
+        var readings = ReaderCutTests.Readings(branch);
+        var ways = readings.SelectMany((model, index) => model.Ways.Select((way, place) => (Model: model, Place: place, Kept: way, Whole: index % ReadWholeAgainEvery == 0)))
+            .Where(way => way.Kept.UsedAKeptRead || way.Whole).OrderByDescending(way => way.Kept.Took).ToList();
+        var differ = ReaderCutTests.InParallel(ways, way =>
         {
-            var again = ReaderCutTests.ReadEveryWay(model.Type, code, new ReadCuts { ReadsEveryStoreAgain = true });
-            return model.Texts.Zip(again).Where(pair => pair.First != pair.Second).Select(pair => $"{model.Type.Name}: kept {pair.First}\n  read again {pair.Second}");
-        }).ToList();
+            var again = ReaderCutTests.ReadEveryWay(way.Model.Type, code, new ReadCuts { ReadsEveryStoreAgain = true }, only: place => place == way.Place)[way.Place];
+            return again.Text == way.Kept.Text ? null : $"{way.Model.Type.Name}: kept {way.Kept.Text}\n  read again {again.Text}";
+        }).OfType<string>().ToList();
+        var whole = ways.Count(way => !way.Kept.UsedAKeptRead);
+        output.WriteLine($"{branch}: {ways.Count} of {readings.Sum(model => model.Ways.Count)} ways read again ({whole} that used nothing kept)");
         Assert.True(differ.Count == 0, $"{branch}: {differ.Count} readings differ with each store read again:\n{string.Join("\n", differ.Take(10))}");
+        // The kept reads are counted: a count that never moved would read nothing again and hold nothing.
+        Assert.True(ways.Count > whole && whole > 0, $"{branch}: {ways.Count - whole} ways that used a kept read, {whole} that didn't, read again");
     }
 
     private const BindingFlags Own = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;

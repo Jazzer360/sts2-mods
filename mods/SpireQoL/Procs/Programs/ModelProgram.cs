@@ -3597,7 +3597,11 @@ public static class ProgramReader
                 try { return MergedLocalNow(stores, depth: -1); }
                 finally { _mergesReading.Remove(key); }
             }
-            if (_merges.TryGetValue(key, out var known)) return known;
+            if (_merges.TryGetValue(key, out var known))
+            {
+                _cuts.KeptReadUsed();
+                return known;
+            }
             if (!_mergesReading.Add(key)) return null;
             try
             {
@@ -3902,7 +3906,11 @@ public static class ProgramReader
         {
             if (_round != null) return ReadBack(store, depth + 1);
             if (_cuts.ReadsEveryStoreAgain) return ReadAgain(store);
-            if (_storedReads.TryGetValue(store, out var known)) return known;
+            if (_storedReads.TryGetValue(store, out var known))
+            {
+                _cuts.KeptReadUsed();
+                return known;
+            }
             if (!_storesReading.Add(store)) return (new UnknownValue("value"), -1);
             try
             {
