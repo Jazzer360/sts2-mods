@@ -990,7 +990,7 @@ public static partial class SimAdapter
 
     /// <summary>MultiAttackIntent's hit count worked out when asked (its _repeatCalc: the game gives it no public reader), on both branches.</summary>
     private static readonly System.Reflection.FieldInfo? RepeatCalcField =
-        typeof(MultiAttackIntent).GetField("_repeatCalc", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        ReflectedMembers.RepeatCalc.Field();
 
     /// <summary>
     /// The key in an enemy's fields of the monster's own property an attack intent's damage is (its DamageCalc a lambda on the monster returning
@@ -1409,7 +1409,7 @@ public static partial class SimAdapter
 
     /// <summary>The move whose code a MoveState performs (its _onPerform), for the forecast and the scan's checks.</summary>
     internal static System.Reflection.MethodInfo? PerformOf(MoveState move) =>
-        Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null)?.Method;
+        Sts2State.Private(move, ReflectedMembers.OnPerform, fallback: null)?.Method;
 
     /// <summary>
     /// What a MoveState runs, for the simulation of it (MoveOf): its _onPerform; or, where that is code made around a move it holds (a closure whose
@@ -1419,7 +1419,7 @@ public static partial class SimAdapter
     /// </summary>
     internal static Delegate? Performer(MoveState move)
     {
-        if (Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null) is not { } perform) return null;
+        if (Sts2State.Private(move, ReflectedMembers.OnPerform, fallback: null) is not { } perform) return null;
         if (perform.Target is not { } closure || !closure.GetType().Name.StartsWith("<>c__DisplayClass", StringComparison.Ordinal)) return perform;
         const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
         foreach (var field in closure.GetType().GetFields(fields))
@@ -1506,7 +1506,7 @@ public static partial class SimAdapter
         {
             var body = key.Method.GetCustomAttributes(typeof(System.Runtime.CompilerServices.AsyncStateMachineAttribute), inherit: false)
                 is [System.Runtime.CompilerServices.AsyncStateMachineAttribute { StateMachineType: { } machine }]
-                ? machine.GetMethod("MoveNext", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) ?? key.Method
+                ? machine.GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) ?? key.Method
                 : key.Method;
             var code = RuntimeCode.Read(body);
             return code.Any(instruction => instruction.Member is { Kind: CodeMemberKind.Field } loaded && loaded.Name == key.Field)

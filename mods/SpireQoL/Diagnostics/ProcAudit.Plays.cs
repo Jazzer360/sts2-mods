@@ -145,7 +145,7 @@ public sealed partial class ProcAudit
     }
 
     private static bool IsBlowing(Creature creature) =>
-        creature.Monster is MegaCrit.Sts2.Core.Models.Monsters.WaterfallGiant giant && Sts2State.Private(giant, "IsAboutToBlow", fallback: false);
+        creature.Monster is MegaCrit.Sts2.Core.Models.Monsters.WaterfallGiant giant && Sts2State.Private(giant, ReflectedMembers.IsAboutToBlow, fallback: false);
 
     /// <summary>Power amounts on every creature in the fight, by creature and power class.</summary>
     private static Dictionary<(Creature, string), int> PowerSnapshot()

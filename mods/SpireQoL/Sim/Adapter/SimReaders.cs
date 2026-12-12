@@ -59,10 +59,6 @@ public static class SimReaders
         return (name, amount, data);
     }
 
-    /// <summary>A flag in a power's internal data (PowerModel._internalData), true when unreadable (so a once-a-turn proc isn't promised).</summary>
-    private static bool Internal(PowerModel power, string field) =>
-        Sts2State.Private<object?>(power, "_internalData", fallback: null) is not { } internalData || Sts2State.Private(internalData, field, fallback: true);
-
     /// <summary>
     /// The values of every relic and power of these creatures and players (their DynamicVars) for SimState.Vars: "id:Name:Var",
     /// and its name as the game shows it (SimState.Titles),
@@ -445,7 +441,7 @@ public static class SimReaders
             // stolenStrength: its amount; Dampen's casters: 1); one keyed by card by its count, each card of it in your hand under its hand id too
             // (decision #723: Dampen's downgraded cards, the card being played asked by its SimCard.HandId); any other collection by its count.
             if (SimModels.Get(ModelName(model)) is { OwnData.Count: > 0 } keyed
-                && Sts2State.Private<object?>(model, "_internalData", fallback: null) is { } ownData)
+                && Sts2State.Private(model, ReflectedMembers.PowerData, fallback: null) is { } ownData)
                 foreach (var data in keyed.OwnData)
                     switch (Sts2State.Private<object?>(ownData, data, fallback: null))
                     {
@@ -572,16 +568,16 @@ public static class SimReaders
                 // A collection of its data by its count (decision #477: Impaled's arrowSources.Count).
                 var counted = name.EndsWith(CountSuffix, StringComparison.Ordinal);
                 if (counted) name = name[..^CountSuffix.Length];
-                if (name.Contains('.', StringComparison.Ordinal) || typeof(PowerModel).GetField("_internalData", members) is not { } dataField || !typeof(PowerModel).IsAssignableFrom(key.Model)) return null;
+                if (name.Contains('.', StringComparison.Ordinal) || typeof(PowerModel).GetField(ReflectedMembers.PowerData.Name, members) is not { } dataField || !typeof(PowerModel).IsAssignableFrom(key.Model)) return null;
                 var dataType = Procs.CardCode.NestedTypes(key.Model).FirstOrDefault(nested => nested.GetField(name, members) != null);
                 if (dataType == null) return null;
                 var data = System.Linq.Expressions.Expression.Field(System.Linq.Expressions.Expression.Convert(model, typeof(PowerModel)), dataField);
                 var typed = System.Linq.Expressions.Expression.TypeAs(data, dataType);
                 var member = System.Linq.Expressions.Expression.PropertyOrField(typed, name);
-                if (counted && member.Type.GetProperty("Count", BindingFlags.Instance | BindingFlags.Public)?.PropertyType != typeof(int)) return null;
+                if (counted && member.Type.GetProperty(nameof(System.Collections.ICollection.Count), BindingFlags.Instance | BindingFlags.Public)?.PropertyType != typeof(int)) return null;
                 var read = counted
                     ? System.Linq.Expressions.Expression.Condition(System.Linq.Expressions.Expression.Equal(member, System.Linq.Expressions.Expression.Constant(null, member.Type)),
-                        System.Linq.Expressions.Expression.Constant(0), System.Linq.Expressions.Expression.Property(member, "Count"))
+                        System.Linq.Expressions.Expression.Constant(0), System.Linq.Expressions.Expression.Property(member, nameof(System.Collections.ICollection.Count)))
                     : Number(member);
                 var body = System.Linq.Expressions.Expression.Condition(System.Linq.Expressions.Expression.Equal(typed, System.Linq.Expressions.Expression.Constant(null, dataType)),
                     System.Linq.Expressions.Expression.Constant(0), read);
@@ -681,7 +677,7 @@ public static class SimReaders
         // How many powers of a class a list of its own holds (decision #494: "DoubledPowers#PiercingWailPower", KeepPowerStep's count).
         field.IndexOf('#', StringComparison.Ordinal) is var mark and > 0 ? (object?)KeptOfClass(Sts2State.Private<object?>(model, field[..mark], fallback: null) as IList<PowerModel>, field.AsSpan(mark + 1))
         : field.StartsWith(Procs.Programs.ProgramReader.OwnDataPrefix, StringComparison.Ordinal)
-            ? Sts2State.Private<object?>(model, "_internalData", fallback: null) is { } data ? DataPath(data, field[Procs.Programs.ProgramReader.OwnDataPrefix.Length..]) : null
+            ? Sts2State.Private(model, ReflectedMembers.PowerData, fallback: null) is { } data ? DataPath(data, field[Procs.Programs.ProgramReader.OwnDataPrefix.Length..]) : null
             : field.StartsWith(HookReader.VarFieldPrefix, StringComparison.Ordinal) ? Sts2State.Var(model, field[HookReader.VarFieldPrefix.Length..])
             // What a member of its own names ("AffectedCardPlay.Player": the player of the card play it keeps), read in turn.
             : field.Contains('.', StringComparison.Ordinal) ? DataPath(model, field)

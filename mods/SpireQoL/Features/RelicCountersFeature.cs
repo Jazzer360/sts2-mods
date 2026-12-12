@@ -418,9 +418,9 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
     {
         return relic.GetType().Name switch
         {
-            nameof(Permafrost) => !Sts2State.Private(relic, "ActivatedThisCombat", fallback: true),
-            nameof(MusicBox) => !Sts2State.Private(relic, "WasUsedThisTurn", fallback: true),
-            nameof(PaelsLegion) => Sts2State.Private(relic, "Cooldown", fallback: 1) <= 0, // Status isn't Active at combat start
+            nameof(Permafrost) => !Sts2State.Private(relic, ReflectedMembers.PermafrostActivated, fallback: true),
+            nameof(MusicBox) => !Sts2State.Private(relic, ReflectedMembers.MusicBoxUsed, fallback: true),
+            nameof(PaelsLegion) => Sts2State.Private(relic, ReflectedMembers.PaelsLegionCooldown, fallback: 1) <= 0, // Status isn't Active at combat start
             _ => relic.Status == RelicStatus.Active,
         };
     }

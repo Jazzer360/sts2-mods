@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Rooms;
 using SpireQoL.Data;
 using Sts2Mods.Core.Ui;
+using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Features;
 
@@ -22,8 +23,8 @@ public sealed partial class RunReminders
 {
     private const string PathNodeName = "SpireQoL_Path";
     private const float PathIcon = 44f;
-    private static readonly System.Reflection.FieldInfo? LegendItemsField = AccessTools.Field(typeof(NMapScreen), "_legendItems");
-    private static readonly System.Reflection.FieldInfo? PointTypeField = AccessTools.Field(typeof(NMapLegendItem), "_pointType");
+    private static readonly System.Reflection.FieldInfo? LegendItemsField = ReflectedMembers.LegendItems.Field();
+    private static readonly System.Reflection.FieldInfo? PointTypeField = ReflectedMembers.LegendPointType.Field();
     private readonly Dictionary<NMapLegendItem, string> _pathShown = new(ReferenceEqualityComparer.Instance);
     private readonly List<Cards.TinyCardIcon> _pathCards = new();
     /// <summary>What the legend's rows were last built from (LegendKey; 0: the map was closed), and dev mode's check of it.</summary>

@@ -503,7 +503,7 @@ public sealed class OptionReader
         {
             var sink = new Sink();
             (_recording, _obtaining, _quiet) = (sink, relic, false);
-            if (relic.GetMethod("AfterObtained", All) is { IsAbstract: false } obtained)
+            if (relic.GetMethod(nameof(MegaCrit.Sts2.Core.Models.RelicModel.AfterObtained), All) is { IsAbstract: false } obtained)
                 Collect(ProgramReader.ReadMethod(relic, obtained, Code).Steps, relic, null, null, depth: 0, sink, new Context(null, shown));
             var reading = sink.Reading();
             return shown == null && CursesKnown ? _obtained.GetOrAdd(relic, reading) : reading;

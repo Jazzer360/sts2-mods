@@ -60,7 +60,7 @@ public sealed class PlayPreviewFeature : IFeature, IFrameFeature
             for (var i = 0; i < container.GetChildCount(); i++)
             {
                 if (container.GetChild(i) is not NIntent nIntent || !GodotObject.IsInstanceValid(nIntent)) continue;
-                var isAttack = Sts2State.Private<AbstractIntent?>(nIntent, "_intent", fallback: null) is AttackIntent;
+                var isAttack = Sts2State.Private(nIntent, ReflectedMembers.ShownIntent, fallback: null) is AttackIntent;
                 Draw(nIntent, isAttack && !attackShown ? after : null);
                 attackShown |= isAttack;
             }

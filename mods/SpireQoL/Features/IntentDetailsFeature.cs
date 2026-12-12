@@ -72,7 +72,7 @@ public sealed class IntentDetailsFeature : IFeature, IFrameFeature
             {
                 var child = container.GetChild(i);
                 drawnFor.Add(child.GetInstanceId());
-                if (child is NIntent shownIntent && Sts2State.Private<AbstractIntent?>(shownIntent, "_intent", fallback: null) is { } held)
+                if (child is NIntent shownIntent && Sts2State.Private(shownIntent, ReflectedMembers.ShownIntent, fallback: null) is { } held)
                     drawnFor.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(held));
             }
             var drawnKey = drawnFor.ToHashCode();
@@ -81,9 +81,9 @@ public sealed class IntentDetailsFeature : IFeature, IFrameFeature
             if (_drawnFor.Count > 64) _drawnFor.Clear();
             var intents = container.GetChildren().OfType<NIntent>().Where(GodotObject.IsInstanceValid).ToList();
             // As the intent on screen says: nothing while it's hidden there (its move would be given away).
-            var hidden = intents.Any(nIntent => Sts2State.Private<AbstractIntent?>(nIntent, "_intent", fallback: null) is HiddenIntent or UnknownIntent);
+            var hidden = intents.Any(nIntent => Sts2State.Private(nIntent, ReflectedMembers.ShownIntent, fallback: null) is HiddenIntent or UnknownIntent);
             var shown = playerTurn && !hidden && node.Entity is { } creature ? For(creature) : null;
-            var onScreen = intents.Select(nIntent => Sts2State.Private<AbstractIntent?>(nIntent, "_intent", fallback: null)).ToList();
+            var onScreen = intents.Select(nIntent => Sts2State.Private(nIntent, ReflectedMembers.ShownIntent, fallback: null)).ToList();
             var corners = shown != null && onScreen.All(abstractIntent => abstractIntent != null) ? IntentCorner.Assign(onScreen!, shown.Powers) : new();
             // Every block number, then each power in its intent's top-left corner (IntentCorner.Place).
             for (var intentIndex = 0; intentIndex < intents.Count; intentIndex++)

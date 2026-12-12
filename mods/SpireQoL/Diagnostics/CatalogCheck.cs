@@ -52,7 +52,7 @@ internal static class CatalogCheck
 
         // Double plays: every source of extra plays the game has.
         var replayers = gameTypes.Values
-            .Where(type => type.GetMethod("ModifyCardPlayCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { } method
+            .Where(type => type.GetMethod(nameof(MegaCrit.Sts2.Core.Models.AbstractModel.ModifyCardPlayCount), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { } method
                         && method.GetBaseDefinition().DeclaringType != type)
             .Select(type => type.Name).ToHashSet();
         var doubleRows = sources.Where(sourceEntry => sourceEntry.TagPrefix == "double-play:").Select(sourceEntry => sourceEntry.Type).ToHashSet();

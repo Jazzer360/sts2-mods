@@ -1067,7 +1067,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     }
 
     /// <summary>The side whose turn an entry happened on (CombatHistoryEntry.CurrentSide is private).</summary>
-    private static CombatSide SideOf(CombatHistoryEntry entry) => Sts2State.Private(entry, "CurrentSide", CombatSide.Player);
+    private static CombatSide SideOf(CombatHistoryEntry entry) => Sts2State.Private(entry, ReflectedMembers.HistorySide, CombatSide.Player);
 
     /// <summary>
     /// The frozen turn's window: your end of turn (player side), then the enemy turn, stopping at your next turn; its end of turn on its own, and

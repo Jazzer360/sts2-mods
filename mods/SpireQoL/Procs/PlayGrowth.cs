@@ -311,7 +311,7 @@ internal static class PlayGrowth
         return type.GetMethods(All).Where(method => names.Contains(method.Name)).Cast<MethodBase>()
             .Concat(CardCode.NestedTypes(type)
                 .Where(nested => names.Any(name => nested.Name.Contains("<" + name + ">")) && typeof(IAsyncStateMachine).IsAssignableFrom(nested))
-                .Select(nested => nested.GetMethod("MoveNext", All))
+                .Select(nested => nested.GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), All))
                 .Where(method => method != null)
                 .Cast<MethodBase>());
     }

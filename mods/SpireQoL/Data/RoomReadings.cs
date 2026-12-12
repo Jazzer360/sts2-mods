@@ -536,7 +536,7 @@ public static class RoomReadings
     private static Where? RoomClass(Assembly game, string name, Func<MethodBase, List<CodeOp>> read) => RoomClasses.GetOrAdd((game, name), key =>
     {
         var type = TypesOf(key.Item1).FirstOrDefault(candidate => candidate.Name == key.Item2 && Derives(candidate, "AbstractRoom"));
-        if (type?.GetProperty("RoomType", BindingFlags.Instance | BindingFlags.Public)?.GetMethod is not { } getter) return null;
+        if (type?.GetProperty(nameof(MegaCrit.Sts2.Core.Rooms.AbstractRoom.RoomType), BindingFlags.Instance | BindingFlags.Public)?.GetMethod is not { } getter) return null;
         var value = ProgramReader.ReadReturnedValue(type, getter, read);
         if (value is ConstantValue constant) return WhereOf(EnumNameOn(type.Assembly, nameof(MegaCrit.Sts2.Core.Rooms.RoomType), constant.Value));
         return value?.Parts().Any(part => part is QueryValue { Name: "Encounter" }) == true ? Where.Combat : Where.Everywhere;

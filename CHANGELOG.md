@@ -10,6 +10,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 #### Fixed
 - A card that kills the Waterfall Giant (which comes back about to blow) no longer fails its prediction: its tabs and Play Preview show, and the Giant's attack intent shows no hit after the play, where the card showed nothing.
+- On the game's main branch, a fight's predictions are no longer worked out again on every frame while you hold cards: the quick check of whether the board changed read two lists of a card's keywords only the beta branch keeps, failed, and so never found the board unchanged.
+- On the game's main branch, the cards Run Reminders reads a card reward can offer are filtered for the run's number of players, as the game filters them, where they weren't filtered at all (the game names its filter differently there).
 
 ### Spire QoL 2.2.1
 Game v0.115.0 covered: its melodies, Dislike You and the cards and powers it changed are read from its code. More of what happens as your turn ends is followed (your hand going to your discard pile, Dark Embrace's draws, Simpleton and Stampede, Encore), and the game's hand card numbers no longer hide behind the tabs.

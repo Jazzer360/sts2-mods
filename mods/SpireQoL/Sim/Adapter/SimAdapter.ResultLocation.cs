@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Procs.Programs;
+using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Sim;
 
@@ -22,7 +23,7 @@ public static partial class SimAdapter
     /// </summary>
     internal static (IReadOnlyDictionary<SimResultLocation, SimResultLocation>? Map, string? Unknown) OwnResultLocation(CardModel card, Player me, ICombatState combat)
     {
-        var method = card.GetType().GetMethod("GetResultLocationForCardPlay", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        var method = card.GetType().GetMethod(ReflectedMembers.ResultLocation.Name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
         if (method == null || method.DeclaringType == typeof(CardModel)) return (null, null);
         WaysValue ways;
         try { ways = OwnResultWays.GetOrAdd(method.DeclaringType!, owner => ProgramReader.ReadReturnedWays(owner, method, RuntimeCode.Read)); }

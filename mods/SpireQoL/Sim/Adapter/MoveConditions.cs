@@ -22,12 +22,12 @@ internal static class MoveConditions
     internal static List<(string To, Delegate? Lambda)> BranchesOf(ConditionalBranchState state)
     {
         var list = new List<(string, Delegate?)>();
-        if (typeof(ConditionalBranchState).GetProperty("States", Any)?.GetValue(state) is not System.Collections.IEnumerable branches) return list;
+        if (typeof(ConditionalBranchState).GetProperty(ReflectedMembers.ConditionalBranches.Name, Any)?.GetValue(state) is not System.Collections.IEnumerable branches) return list;
         foreach (var branch in branches)
         {
             var type = branch.GetType();
-            var id = (string)(type.GetField("id", Any)?.GetValue(branch) ?? "");
-            list.Add((id, Sts2State.Private<Delegate?>(branch, "_conditionalLambda", fallback: null)));
+            var id = (string)(type.GetField(ReflectedMembers.BranchTo.Name, Any)?.GetValue(branch) ?? "");
+            list.Add((id, Sts2State.Private(branch, ReflectedMembers.BranchCondition, fallback: null)));
         }
         return list;
     }

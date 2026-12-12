@@ -72,7 +72,7 @@ public static partial class SimAdapter
 
     /// <summary>The potion's class overrides OnUse (a potion with none, the game's deprecated one, does nothing).</summary>
     private static bool PotionRuns(PotionModel potion) =>
-        potion.GetType().GetMethod("OnUse", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public) is { } onUse
+        potion.GetType().GetMethod(ReflectedMembers.OnUse.Name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public) is { } onUse
         && onUse.DeclaringType != typeof(PotionModel);
 
     /// <summary>

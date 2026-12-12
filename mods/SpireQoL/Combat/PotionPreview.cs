@@ -30,23 +30,23 @@ namespace SpireQoL.Combat;
 internal static class PotionPreview
 {
     /// <summary>NPotionContainer._holders: the potion slots (both branches).</summary>
-    private static readonly AccessTools.FieldRef<NPotionContainer, List<NPotionHolder>>? HoldersOf = Field<NPotionContainer, List<NPotionHolder>>("_holders");
+    private static readonly AccessTools.FieldRef<NPotionContainer, List<NPotionHolder>>? HoldersOf = Field<NPotionContainer, List<NPotionHolder>>(ReflectedMembers.PotionHolders);
     /// <summary>NPotionHolder._popup: the Drink and Discard popup open on the slot, or null.</summary>
-    private static readonly AccessTools.FieldRef<NPotionHolder, NPotionPopup?>? PopupOf = Field<NPotionHolder, NPotionPopup?>("_popup");
+    private static readonly AccessTools.FieldRef<NPotionHolder, NPotionPopup?>? PopupOf = Field<NPotionHolder, NPotionPopup?>(ReflectedMembers.PotionPopup);
     /// <summary>NPotionPopup._useButton: its Drink (or Throw) button.</summary>
-    private static readonly AccessTools.FieldRef<NPotionPopup, NPotionPopupButton>? UseButtonOf = Field<NPotionPopup, NPotionPopupButton>("_useButton");
+    private static readonly AccessTools.FieldRef<NPotionPopup, NPotionPopupButton>? UseButtonOf = Field<NPotionPopup, NPotionPopupButton>(ReflectedMembers.PotionUseButton);
     /// <summary>NClickableControl.IsFocused: hovered by the mouse, or a controller's focus on it (what the button's highlight shows).</summary>
     private static readonly Func<NClickableControl, bool>? IsFocused =
-        AccessTools.PropertyGetter(typeof(NClickableControl), "IsFocused") is { } getter ? AccessTools.MethodDelegate<Func<NClickableControl, bool>>(getter) : null;
+        AccessTools.PropertyGetter(typeof(NClickableControl), ReflectedMembers.IsFocused.Name) is { } getter ? AccessTools.MethodDelegate<Func<NClickableControl, bool>>(getter) : null;
     /// <summary>HoveredModelTracker._localSelectedPotion: the potion of yours being aimed (NPotionHolder.UsePotion sets it while targeting).</summary>
-    private static readonly AccessTools.FieldRef<HoveredModelTracker, PotionModel?>? SelectedPotion = Field<HoveredModelTracker, PotionModel?>("_localSelectedPotion");
+    private static readonly AccessTools.FieldRef<HoveredModelTracker, PotionModel?>? SelectedPotion = Field<HoveredModelTracker, PotionModel?>(ReflectedMembers.SelectedPotion);
     /// <summary>NTargetManager.HoveredNode: the node the targeting arrow is on (a creature's, a teammate's player state), or null.</summary>
     private static readonly Func<NTargetManager, Node?>? HoveredNode =
-        AccessTools.PropertyGetter(typeof(NTargetManager), "HoveredNode") is { } hovered ? AccessTools.MethodDelegate<Func<NTargetManager, Node?>>(hovered) : null;
+        AccessTools.PropertyGetter(typeof(NTargetManager), ReflectedMembers.HoveredNode.Name) is { } hovered ? AccessTools.MethodDelegate<Func<NTargetManager, Node?>>(hovered) : null;
 
-    private static AccessTools.FieldRef<TOwner, TField>? Field<TOwner, TField>(string name) where TOwner : class
+    private static AccessTools.FieldRef<TOwner, TField>? Field<TOwner, TField>(ReflectedValue<TField> member) where TOwner : class
     {
-        try { return AccessTools.Field(typeof(TOwner), name) != null ? AccessTools.FieldRefAccess<TOwner, TField>(name) : null; }
+        try { return AccessTools.Field(typeof(TOwner), member.Name) != null ? AccessTools.FieldRefAccess<TOwner, TField>(member.Name) : null; }
         catch { return null; }
     }
 

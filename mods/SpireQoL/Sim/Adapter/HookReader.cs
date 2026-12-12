@@ -689,7 +689,7 @@ public static partial class HookReader
         if (!IsTemporaryPower(type) || type.IsAbstract) return null;
         try
         {
-            var getter = type.GetProperty("InternallyAppliedPower", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod;
+            var getter = type.GetProperty(nameof(MegaCrit.Sts2.Core.Models.ITemporaryPower.InternallyAppliedPower), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod;
             if (getter == null || ProgramReader.ReadReturnedValue(type, getter, read) is not QueryValue { Type: "ModelDb", Name: "Power", GenericArguments: [var inside] }) return null;
             return TemporaryPowers.StatOf(type, read)?.Name == inside ? inside : null;
         }
@@ -2434,7 +2434,7 @@ public static partial class HookReader
             HookValue? any = null;
             foreach (var powerType in _type.Assembly.GetTypes().Where(type => !type.IsAbstract && !type.IsInterface && interfaceType.IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal))
             {
-                var getter = powerType.GetProperty("InternallyAppliedPower", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod
+                var getter = powerType.GetProperty(nameof(MegaCrit.Sts2.Core.Models.ITemporaryPower.InternallyAppliedPower), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod
                     ?? throw new Gap(ReaderCapability.OwnData, $"gap: {powerType.Name} names no power it applies inside");
                 var inner = ProgramReader.ReadReturnedValue(powerType, getter, _read) is QueryValue { Type: "ModelDb", Name: "Power", GenericArguments: [var innerClass] } ? innerClass
                     : throw new Gap(ReaderCapability.OwnData, $"gap: the power {powerType.Name} applies inside");
@@ -2467,7 +2467,7 @@ public static partial class HookReader
         /// </summary>
         private string? OstyClass()
         {
-            var getter = _game.GetType("MegaCrit.Sts2.Core.Entities.Players.Player")?.GetProperty("Osty", BindingFlags.Instance | BindingFlags.Public)?.GetMethod;
+            var getter = _game.GetType(typeof(MegaCrit.Sts2.Core.Entities.Players.Player).FullName!)?.GetProperty(nameof(MegaCrit.Sts2.Core.Entities.Players.Player.Osty), BindingFlags.Instance | BindingFlags.Public)?.GetMethod;
             if (getter == null) return null;
             try { return _read(getter).FirstOrDefault(instruction => instruction.IsCall && instruction.Member is { Name: "GetPet", GenericArguments.Count: 1 })?.Member!.GenericArguments[0]; }
             catch (InvalidOperationException) { return null; }
@@ -4752,7 +4752,7 @@ public static partial class HookReader
         {
             var allowNegative = Returned(_type, "get_AllowNegative") is ConstantValue { Value: 1 };
             if (Returned(_type, "get_ShouldScaleInMultiplayer") is not ConstantValue { Value: not 0 }) return (allowNegative, null);
-            var method = _type.GetMethod("GetScaledAmountForMultiplayer", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            var method = _type.GetMethod(nameof(MegaCrit.Sts2.Core.Models.PowerModel.GetScaledAmountForMultiplayer), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                 ?? throw new Gap(ReaderCapability.MultiplayerScaling, "gap: no GetScaledAmountForMultiplayer");
             _hook = method.Name;
             return (allowNegative, Pruned(Ways(ProgramReader.ReadReturnedWays(_type, method, _read))));
@@ -6137,7 +6137,7 @@ public static partial class HookReader
                 // When a previewed damage would be dealt (v0.115.0's DamagePreviewTiming timing, decision #761: Hardened Shell's whole amount on a poison
                 // tick's preview): Poison's number on a poison preview (DamageCtx.PoisonPreview), else None (0), as CreatureCmd.Damage passes it.
                 case NamedValue { Name: "timing" } or ParameterValue { Name: "timing" } when _hook.StartsWith("ModifyHpLost", StringComparison.Ordinal):
-                    return GameEnum("DamagePreviewTiming", "Poison") is { } poisonTiming ? new HookMath(HookOperation.Multiply, new HookFactValue(HookFact.PoisonPreview), new HookConstant(poisonTiming))
+                    return GameEnum(nameof(MegaCrit.Sts2.Core.Entities.Creatures.DamagePreviewTiming), nameof(MegaCrit.Sts2.Core.Entities.Creatures.DamagePreviewTiming.Poison)) is { } poisonTiming ? new HookMath(HookOperation.Multiply, new HookFactValue(HookFact.PoisonPreview), new HookConstant(poisonTiming))
                         : throw new Gap(ReaderCapability.HookAmount, "gap: a damage's timing, with no DamagePreviewTiming.Poison in the game");
                 // The floor of a quotient (Mathf.FloorToInt((float)a / (float)b): Galactic Dust's blocks per Stars spent): (a - a rem b) / b, for counts.
                 case QueryValue { Type: "Mathf", Name: "FloorToInt", Arguments: [ArithmeticValue { Operator: "div" } quotient] }:
@@ -6285,13 +6285,13 @@ public static partial class HookReader
                 // Hook.ModifyDamage(runState, combatState, target, null, amount, props, null, null, ModifyDamageHookType.All, CardPreviewMode.None, out _) as a
                 // value (decision #562: a poison tick's preview): the amount through the damage pipeline on the target, from no dealer and no card.
                 case QueryValue { Type: "Hook", Name: "ModifyDamage", Arguments: [_, _, var damaged, NullValue, var amount, var props, NullValue, NullValue, ConstantValue hookType, ConstantValue previewMode, _] }
-                    when hookType.Value == GameEnum("ModifyDamageHookType", "All") && previewMode.Value == GameEnum("CardPreviewMode", "None") && CreatureOf(damaged) is { } damagedCreature:
+                    when hookType.Value == GameEnum(nameof(MegaCrit.Sts2.Core.Hooks.ModifyDamageHookType), nameof(MegaCrit.Sts2.Core.Hooks.ModifyDamageHookType.All)) && previewMode.Value == GameEnum(nameof(MegaCrit.Sts2.Core.Entities.Cards.CardPreviewMode), nameof(MegaCrit.Sts2.Core.Entities.Cards.CardPreviewMode.None)) && CreatureOf(damaged) is { } damagedCreature:
                     return new HookModifiedDamage(damagedCreature, Value(amount), Value(props));
                 // The HP a previewed damage takes (v0.115.0's poison tick preview, decision #761): Sum(CreatureCmd.GetDamageResultsPreview(runState, combatState,
                 // target, amount, props, null, null, DamagePreviewTiming.Poison), d => d.TotalDamage + d.OverkillDamage), from no dealer and no card.
                 case QueryValue { Type: "Enumerable", Name: "Sum", Arguments: [var results, LambdaValue each] }
                     when Unstored(results) is QueryValue { Type: "CreatureCmd", Name: "GetDamageResultsPreview", Arguments: [_, _, var previewed, var previewAmount, var previewProps, NullValue, NullValue, ConstantValue timing] }
-                    && timing.Value == GameEnum("DamagePreviewTiming", "Poison") && CreatureOf(previewed) is { } previewedCreature && SumsWholeResults(each):
+                    && timing.Value == GameEnum(nameof(MegaCrit.Sts2.Core.Entities.Creatures.DamagePreviewTiming), nameof(MegaCrit.Sts2.Core.Entities.Creatures.DamagePreviewTiming.Poison)) && CreatureOf(previewed) is { } previewedCreature && SumsWholeResults(each):
                     return new HookPreviewedHpLoss(previewedCreature, Value(previewAmount), Value(previewProps));
                 // x-- and x++ on a decimal (Panache's DynamicVars["CardsLeft"].BaseValue--).
                 case QueryValue { Type: "Decimal", Name: "op_Decrement" or "op_Increment", Arguments: [var stepped] } step:
@@ -6561,7 +6561,7 @@ public static partial class HookReader
             var found = new Dictionary<string, decimal>(StringComparer.Ordinal);
             MethodInfo? getter = null;
             for (var type = _type; type != null && getter == null; type = type.BaseType)
-                getter = type.GetProperty("CanonicalVars", Declared)?.GetMethod;
+                getter = type.GetProperty(Sts2Mods.Core.Game.ReflectedMembers.CanonicalVars.Name, Declared)?.GetMethod;
             if (getter == null) return found;
             ProgramValue? made;
             try { made = ProgramReader.ReadReturnedValue(getter.DeclaringType!, getter, _read); }
@@ -6969,7 +6969,7 @@ public static partial class HookReader
                     // Its class or a base class below PowerModel declares an AfterRemoved (an override of PowerModel's, which does nothing). Its own class
                     // (Burrowed's PowerCmd.Remove<BurrowedPower>(base.Owner)): its AfterRemoved is one of the hooks read with it, as PowerCmd.Remove(this)'s is.
                     for (var declaring = power; declaring != null && declaring != _type && declaring.Name != nameof(MegaCrit.Sts2.Core.Models.PowerModel); declaring = declaring.BaseType)
-                        if (declaring.GetMethod("AfterRemoved", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) != null)
+                        if (declaring.GetMethod(nameof(MegaCrit.Sts2.Core.Models.PowerModel.AfterRemoved), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) != null)
                             throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: removes {power.Name}, whose AfterRemoved runs as it goes");
                     powers.Add(power.Name);
                 }

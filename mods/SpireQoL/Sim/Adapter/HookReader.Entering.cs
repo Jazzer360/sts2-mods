@@ -46,7 +46,7 @@ public static partial class HookReader
     /// </summary>
     public static EnteringAffliction? EnteringAfflictionOf(Type type, Func<MethodBase, List<CodeOp>> read)
     {
-        if (type.GetMethod("AfterCardEnteredCombat", Declared) == null) return null;
+        if (type.GetMethod(nameof(MegaCrit.Sts2.Core.Models.AbstractModel.AfterCardEnteredCombat), Declared) == null) return null;
         ModelProgram program;
         try { program = ProgramReader.Read(type, read, "AfterCardEnteredCombat"); }
         catch (InvalidOperationException) { return null; }

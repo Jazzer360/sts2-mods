@@ -601,7 +601,7 @@ public static class ProgramReader
         var found = new Dictionary<string, ProgramValue>();
         for (var type = cardType; type != null && found.Count == 0; type = type.BaseType)
         {
-            if (type.GetProperty("CanonicalVars", All) is not { GetMethod: { } getter }) continue;
+            if (type.GetProperty(Sts2Mods.Core.Game.ReflectedMembers.CanonicalVars.Name, All) is not { GetMethod: { } getter }) continue;
             List<CodeOp> ops;
             try { ops = read(getter); }
             catch { break; }
@@ -665,7 +665,7 @@ public static class ProgramReader
     {
         var machine = method.CustomAttributes.FirstOrDefault(attribute => attribute.AttributeType.Name == "AsyncStateMachineAttribute")?
             .ConstructorArguments.FirstOrDefault().Value as Type;
-        return machine?.GetMethod("MoveNext", All) ?? method;
+        return machine?.GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), All) ?? method;
     }
 
     internal static bool IsCommand(CodeMember member) =>

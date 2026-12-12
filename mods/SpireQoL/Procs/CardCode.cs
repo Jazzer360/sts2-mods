@@ -54,7 +54,7 @@ internal static class CardCode
             .Concat(nested.SelectMany(type => type.GetMethods(All)).Where(method => method.Name.StartsWith("<OnPlay>", StringComparison.Ordinal)))
             .Concat(nested
                 .Where(type => type.Name.Contains("<OnPlay>") && type.GetInterfaces().Any(contract => contract.FullName == typeof(IAsyncStateMachine).FullName))
-                .Select(type => type.GetMethod("MoveNext", All))
+                .Select(type => type.GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), All))
                 .Where(method => method != null)
                 .Cast<MethodBase>());
     }

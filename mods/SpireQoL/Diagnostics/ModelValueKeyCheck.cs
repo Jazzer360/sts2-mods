@@ -125,7 +125,7 @@ internal static class ModelValueKeyCheck
         AbstractModel? canonical;
         try { canonical = ModelDb.GetByIdOrNull<AbstractModel>(ModelDb.GetId(gameType)); }
         catch { canonical = null; }
-        if (canonical?.GetType().GetProperty("DynamicVars", BindingFlags.Public | BindingFlags.Instance) is not { } property) return Array.Empty<string>();
+        if (canonical?.GetType().GetProperty(nameof(MegaCrit.Sts2.Core.Models.CardModel.DynamicVars), BindingFlags.Public | BindingFlags.Instance) is not { } property) return Array.Empty<string>();
         try
         {
             return property.GetValue(canonical) is IEnumerable<KeyValuePair<string, MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar>> vars ? vars.Select(pair => pair.Key).ToList() : Array.Empty<string>();
@@ -176,7 +176,7 @@ internal static class ModelValueKeyCheck
     {
         MethodInfo? getter = null;
         for (var type = gameType; type != null && getter == null; type = type.BaseType)
-            getter = type.GetProperty("CanonicalVars", All)?.GetMethod;
+            getter = type.GetProperty(Sts2Mods.Core.Game.ReflectedMembers.CanonicalVars.Name, All)?.GetMethod;
         if (getter == null) return Array.Empty<string>();
         ProgramValue? made;
         try { made = ProgramReader.ReadReturnedValue(getter.DeclaringType!, getter, read); }
@@ -214,7 +214,7 @@ internal static class ModelValueKeyCheck
         if (game.GetType("MegaCrit.Sts2.Core.Localization.DynamicVars." + varType) is not { } type) return null;
         try
         {
-            if (type.GetField("defaultName", BindingFlags.Public | BindingFlags.Static) is { IsLiteral: true } named && named.GetRawConstantValue() is string defaultName) return defaultName;
+            if (type.GetField(nameof(MegaCrit.Sts2.Core.Localization.DynamicVars.BlockVar.defaultName), BindingFlags.Public | BindingFlags.Static) is { IsLiteral: true } named && named.GetRawConstantValue() is string defaultName) return defaultName;
         }
         catch { /* not a constant this context can read */ }
         foreach (var constructor in type.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))

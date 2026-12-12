@@ -322,11 +322,11 @@ public sealed partial class RunReminders
             case LuckyFysh:
                 // None with Ectoplasm (ModifyGoldGained to 0): then taking a card brings nothing.
                 return GoldAfterRelics(me, Sts2State.Var(relic, ValueKeys.Gold, fallback: 15)) > 0;
-            case BookOfFiveRings:
+            case BookOfFiveRings bookOfFiveRings:
             {
                 var every = Sts2State.Var(relic, ValueKeys.Cards, fallback: 5);
                 if (every <= 0) return false;
-                var added = Sts2State.Private(relic, "CardsAdded", fallback: -1);
+                var added = bookOfFiveRings.CardsAdded;
                 if (added < 0) return false;
                 return added % every + PerPick(me) >= every;
             }
@@ -433,7 +433,7 @@ public sealed partial class RunReminders
                 if (me.Relics.OfType<BookOfFiveRings>().FirstOrDefault() is { } book)
                 {
                     rewardWatch.BookEvery = Sts2State.Var(book, ValueKeys.Cards, fallback: 5);
-                    rewardWatch.BookAdded = Sts2State.Private(book, "CardsAdded", fallback: -1);
+                    rewardWatch.BookAdded = book.CardsAdded;
                     if (rewardWatch.BookEvery > 0 && rewardWatch.BookAdded >= 0) rewardWatch.BookHeals = SetOffByTaking(book, me);
                 }
                 _reward = rewardWatch;
@@ -459,7 +459,7 @@ public sealed partial class RunReminders
         if (rewardWatch.FyshGold is { } fyshGold && gold != fyshGold) problems.Add((nameof(LuckyFysh), $"Lucky Fysh: gold +{gold}, predicted +{fyshGold}"));
         if (rewardWatch.BookHeals is { } heals && me.Relics.OfType<BookOfFiveRings>().FirstOrDefault() is { } book)
         {
-            var now = Sts2State.Private(book, "CardsAdded", fallback: -1);
+            var now = book.CardsAdded;
             if (now >= 0)
             {
                 var healed = now / rewardWatch.BookEvery > rewardWatch.BookAdded / rewardWatch.BookEvery;
@@ -681,7 +681,7 @@ public sealed partial class RunReminders
     /// <summary>A row of relic icons left of the item's price, and the net price under it; removed when empty.</summary>
     private static void ShowShop(NMerchantSlot slot, List<(RelicModel Relic, bool Crossed)> icons, int? net)
     {
-        var price = Sts2State.Private<Control?>(slot, "_costLabel", fallback: null);
+        var price = Sts2State.Private(slot, ReflectedMembers.CostLabel, fallback: null);
         if (price == null || !GodotObject.IsInstanceValid(price)) return;
         var box = price.GetNodeOrNull<Control>(GodotNames.Path(ShopNodeName));
         var key = string.Join(",", icons.Select(icon => icon.Relic.GetType().Name + (icon.Crossed ? "x" : ""))) + "|" + net;
@@ -878,7 +878,7 @@ public sealed partial class RunReminders
     }
 
 
-    private static readonly PropertyInfo? OnChosenProp = AccessTools.Property(typeof(EventOption), "OnChosen");
+    private static readonly PropertyInfo? OnChosenProp = ReflectedMembers.OnChosen.Property();
     private static readonly ConditionalWeakTable<EventOption, StrongBox<ChoiceEffect>> Scans = new();
 
     /// <summary>
@@ -1102,7 +1102,7 @@ public sealed partial class RunReminders
     {
         if (depth > 6 || !seen.Add(method)) return;
         var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-            .GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? method;
+            .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? method;
         List<CodeInstruction> code;
         try
         {

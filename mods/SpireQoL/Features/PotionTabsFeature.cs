@@ -136,7 +136,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     private static readonly Func<NPotionContainer, IReadOnlyList<NPotionHolder>>? Holders = BetaOnly.Gate<Func<NPotionContainer, IReadOnlyList<NPotionHolder>>>(HoldersOf);
 
     /// <summary>Main's potion slots: its private list (main has no Holders).</summary>
-    private static readonly System.Reflection.FieldInfo? MainHoldersField = AccessTools.Field(typeof(NPotionContainer), "_holders");
+    private static readonly System.Reflection.FieldInfo? MainHoldersField = ReflectedMembers.PotionHolders.Field();
 
     /// <summary>What the tabs were last drawn for (OnFrame): drawn again only when it changes.</summary>
     private int _drawnFor;

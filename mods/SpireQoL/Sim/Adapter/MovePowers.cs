@@ -68,7 +68,7 @@ internal static class MovePowers
         var result = new List<Applied>();
         try
         {
-            if (Sts2Mods.Core.Game.Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null) is not { } perform) return result;
+            if (Sts2Mods.Core.Game.Sts2State.Private(move, Sts2Mods.Core.Game.ReflectedMembers.OnPerform, fallback: null) is not { } perform) return result;
             List<Call> calls;
             lock (Calls)
             {
@@ -125,7 +125,7 @@ internal static class MovePowers
     {
         var fields = new HashSet<FieldInfo>();
         foreach (var move in moves)
-            if (Sts2Mods.Core.Game.Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null) is { } perform)
+            if (Sts2Mods.Core.Game.Sts2State.Private(move, Sts2Mods.Core.Game.ReflectedMembers.OnPerform, fallback: null) is { } perform)
                 fields.UnionWith(OwnFields(perform.Method, written: true));
         return fields;
     }
@@ -147,7 +147,7 @@ internal static class MovePowers
         void Scan(MethodBase each, int depth)
         {
             var body = each.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-                .GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? each;
+                .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? each;
             List<CodeInstruction> code;
             try { code = Diagnostics.GameCode.Instructions(body); }
             catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException) { return; }
@@ -185,7 +185,7 @@ internal static class MovePowers
     {
         try
         {
-            if (Sts2Mods.Core.Game.Sts2State.Private<Delegate?>(move, "_onPerform", fallback: null) is not { } perform) return null;
+            if (Sts2Mods.Core.Game.Sts2State.Private(move, Sts2Mods.Core.Game.ReflectedMembers.OnPerform, fallback: null) is not { } perform) return null;
             List<BlockCall> calls;
             lock (BlockCalls)
             {
@@ -288,7 +288,7 @@ internal static class MovePowers
     internal static List<BlockCall> ReadBlock(MethodInfo method)
     {
         var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-            .GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? (MethodBase)method;
+            .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? (MethodBase)method;
         var code = Diagnostics.GameCode.Instructions(body);
         var calls = new List<BlockCall>();
         var move = (int)MegaCrit.Sts2.Core.ValueProps.ValueProp.Move;
@@ -347,7 +347,7 @@ internal static class MovePowers
     private static List<Call> Read(MethodInfo method)
     {
         var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-            .GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? (MethodBase)method;
+            .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? (MethodBase)method;
         var code = Diagnostics.GameCode.Instructions(body);
         var calls = new List<Call>();
         var at = new List<int>();

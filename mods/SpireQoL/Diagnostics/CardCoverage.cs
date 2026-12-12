@@ -491,7 +491,7 @@ internal static class CardCoverage
         var methods = cardType.GetMethods(All).Where(method => method.DeclaringType == cardType && IsHook(method.Name)).Cast<MethodBase>()
             .Concat(NestedTypes(cardType)
                 .Where(type => typeof(IAsyncStateMachine).IsAssignableFrom(type) && type.Name.StartsWith('<') && IsHook(type.Name[1..]))
-                .Select(type => type.GetMethod("MoveNext", All)).Where(method => method != null).Cast<MethodBase>());
+                .Select(type => type.GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), All)).Where(method => method != null).Cast<MethodBase>());
         foreach (var method in methods)
         {
             try

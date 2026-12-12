@@ -63,7 +63,7 @@ public sealed class RestPreviewFeature : IFeature, IFrameFeature
         using var timing = OverlayHost.TimeHook("rest-preview");
         try
         {
-            if (Sts2State.Private<Player?>(__instance, "Owner", fallback: null) is not { } owner || RunMe() != owner) return;
+            if (Sts2State.Private(__instance, ReflectedMembers.RestOptionOwner, fallback: null) is not { } owner || RunMe() != owner) return;
             Used.AddOrUpdate(__instance, true);
             if (Compute(owner, rest: true) is { } preview) _pendingRest = (preview.Outcome.RestedHp, preview.Outcome.RestedMax);
         }
@@ -81,7 +81,7 @@ public sealed class RestPreviewFeature : IFeature, IFrameFeature
         using var timing = OverlayHost.TimeHook("rest-preview");
         try
         {
-            if (Sts2State.Private<Player?>(__instance, "Owner", fallback: null) is not { } owner || RunMe() != owner) return;
+            if (Sts2State.Private(__instance, ReflectedMembers.RestOptionOwner, fallback: null) is not { } owner || RunMe() != owner) return;
             Used.AddOrUpdate(__instance, true);
             var pending = new Dictionary<Player, (int, int, int, int)>();
             foreach (var mate in owner.RunState.Players)

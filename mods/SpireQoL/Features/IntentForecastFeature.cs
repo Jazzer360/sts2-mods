@@ -382,7 +382,7 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
     {
         var node = Sts2State.NodeOf(enemy);
         var first = UiKit.FirstChild<NIntent>(node?.IntentContainer);
-        return first != null ? Sts2State.Private(first, "_timeOffset", fallback: 0f) : 0f;
+        return first != null ? Sts2State.Private(first, ReflectedMembers.IntentBob, fallback: 0f) : 0f;
     }
 
     /// <summary>The living enemy whose intent is under the mouse (dev mode's steady watch keys its frames by it too: DevDashboard.FrameKey).</summary>

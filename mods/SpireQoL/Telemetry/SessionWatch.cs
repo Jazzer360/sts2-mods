@@ -49,7 +49,7 @@ public sealed class SessionWatch : IFeature, IFrameFeature
 
     /// <summary>RunManager's private State (the run itself: a new object per run), read every frame, so looked up once.
     /// Missing (a game update renamed it): Sts2State.Private reads it, and says so once.</summary>
-    private static readonly PropertyInfo? RunStateProperty = typeof(RunManager).GetProperty("State", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static readonly PropertyInfo? RunStateProperty = ReflectedMembers.RunState.Property();
 
     private static string PendingPath => Path.Combine(
         Path.GetDirectoryName(JsonSettingsFile<QolSettings>.DefaultPathFor(typeof(ModEntry), ModEntry.Id)) ?? AppContext.BaseDirectory,
@@ -74,7 +74,7 @@ public sealed class SessionWatch : IFeature, IFrameFeature
     {
         var runManager = RunManager.Instance;
         var run = runManager is { IsInProgress: true }
-            ? RunStateProperty != null ? RunStateProperty.GetValue(runManager) : Sts2State.Private<RunState?>(runManager, "State", fallback: null)
+            ? RunStateProperty != null ? RunStateProperty.GetValue(runManager) : Sts2State.Private(runManager, ReflectedMembers.RunState, fallback: null)
             : null;
         if (!ReferenceEquals(run, _run))
         {

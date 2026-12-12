@@ -55,7 +55,7 @@ internal static class IntentReader
                 if (node == null) return null; // a kind of state the forecast doesn't know
                 nodes[id] = node;
             }
-            var initial = Sts2State.Private<MonsterState?>(machine, "_initialState", fallback: null);
+            var initial = Sts2State.Private(machine, ReflectedMembers.InitialState, fallback: null);
             return initial == null ? null : new MoveGraph(nodes, initial.Id);
         }
         catch
@@ -127,13 +127,13 @@ internal static class IntentReader
     private static List<(string, bool?)> Conditions(ConditionalBranchState conditionalBranchState)
     {
         var list = new List<(string, bool?)>();
-        if (typeof(ConditionalBranchState).GetProperty("States", Any)?.GetValue(conditionalBranchState) is not System.Collections.IEnumerable branches)
+        if (typeof(ConditionalBranchState).GetProperty(ReflectedMembers.ConditionalBranches.Name, Any)?.GetValue(conditionalBranchState) is not System.Collections.IEnumerable branches)
             throw new InvalidOperationException("ConditionalBranchState.States not found");
         foreach (var branch in branches)
         {
             var type = branch.GetType();
-            var id = (string)(type.GetField("id", Any)?.GetValue(branch) ?? throw new InvalidOperationException("ConditionalBranch.id"));
-            var evaluate = type.GetMethod("Evaluate", Any) ?? throw new InvalidOperationException("ConditionalBranch.Evaluate");
+            var id = (string)(type.GetField(ReflectedMembers.BranchTo.Name, Any)?.GetValue(branch) ?? throw new InvalidOperationException("ConditionalBranch.id"));
+            var evaluate = type.GetMethod(ReflectedMembers.BranchEvaluate.Name, Any) ?? throw new InvalidOperationException("ConditionalBranch.Evaluate");
             bool? holds;
             try { holds = (float)evaluate.Invoke(branch, null)! > 0f; } catch { holds = null; } // only matters if reached
             list.Add((id, holds));

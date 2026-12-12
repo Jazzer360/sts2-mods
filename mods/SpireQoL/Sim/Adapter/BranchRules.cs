@@ -78,7 +78,7 @@ internal static class BranchRules
         {
             // A generic method's body (PowerCmd.Apply<T>'s state machine, a generic type) can't be read here: a fact names what a plain overload says.
             if (method.IsGenericMethodDefinition) continue;
-            var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType.GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+            var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType.GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
                        ?? (MethodBase)method;
             if (Diagnostics.GameCode.Instructions(body).Any(instruction => Names(instruction.operand, fact.Mentions))) return true;
         }

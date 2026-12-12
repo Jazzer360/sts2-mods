@@ -12,6 +12,7 @@ using MegaCrit.Sts2.Core.Runs;
 using SpireQoL.Data;
 using SpireQoL.Procs.Programs;
 using OpCodes = System.Reflection.Emit.OpCodes;
+using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Features;
 
@@ -34,7 +35,7 @@ public sealed partial class RunReminders
 {
     private static readonly ConditionalWeakTable<EventOption, StrongBox<List<CardModel>?>> CardsCache = new();
 
-    private static readonly MethodInfo? FilterForRun = AccessTools.Method(typeof(CardFactory), "FilterForRun");
+    private static readonly MethodInfo? FilterForRun = ReflectedMembers.FilterForRun.Method() ?? ReflectedMembers.FilterForPlayerCount.Method();
 
     /// <summary>
     /// The card reading of an option's reading (decisions #353, #357). Its card rewards (pools, filter, odds, flags, count) and what it changes in your
@@ -71,7 +72,7 @@ public sealed partial class RunReminders
     private static void ReadCardsIn(MethodBase method, Type owner, OptionCards cards, HashSet<MethodBase> seen, int depth)
     {
         var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-            .GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? method;
+            .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? method;
         if (depth > 6 || !seen.Add(body)) return;
         List<HarmonyLib.CodeInstruction> code;
         try { code = SpireQoL.Diagnostics.GameCode.Instructions(body); }
@@ -1310,7 +1311,7 @@ public sealed partial class RunReminders
             return string.Join(", ", new[] { 2, 1, 0 }.Where(rarity => has[rarity]).Select(rarity => $"{order[rarity].ToString().ToLowerInvariant()} {Pct(lands[rarity])}"));
         }
 
-        private static readonly MethodInfo? GetBaseOdds = AccessTools.Method(typeof(MegaCrit.Sts2.Core.Odds.CardRarityOdds), "GetBaseOdds");
+        private static readonly MethodInfo? GetBaseOdds = ReflectedMembers.BaseOdds.Method();
 
         /// <summary>
         /// Whether a reward with these odds can offer the card (decision #625), as CardFactory.CreateForReward picks it: with uniform odds, by the filter
@@ -1417,7 +1418,7 @@ public sealed partial class RunReminders
                     foreach (var holder in Holders())
                     {
                         // Events, relics, cards: each model type has its own DynamicVars.
-                        if (holder.GetType().GetProperty("DynamicVars")?.GetValue(holder) is not MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVarSet vars) continue;
+                        if (holder.GetType().GetProperty(nameof(CardModel.DynamicVars))?.GetValue(holder) is not MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVarSet vars) continue;
                         try { return (int)vars[card.Key].IntValue; }
                         catch { /* not this one */ }
                     }
@@ -1520,7 +1521,7 @@ public sealed partial class RunReminders
         {
             if (character is not QueryValue { Name: "Character" } query) return null;
             if (query.Of is not NamedValue { Name: "this" }) return me.Character;
-            try { return HolderOf(owner)?.GetType().GetProperty("Character", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(HolderOf(owner)) as CharacterModel; }
+            try { return HolderOf(owner)?.GetType().GetProperty(query.Name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(HolderOf(owner)) as CharacterModel; }
             catch { return null; }
         }
 

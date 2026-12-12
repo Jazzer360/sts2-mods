@@ -3,7 +3,6 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using SpireQoL.Sim;
 using Sts2Mods.Core.Game;
@@ -22,11 +21,11 @@ internal static class PlayPreview
     public const string FeatureId = "play-preview";
 
     /// <summary>NCard._previewTarget: the creature the card is aimed at while you target (NCardPlay.OnCreatureHover sets it).</summary>
-    private static readonly FieldInfo? PreviewTarget = AccessTools.Field(typeof(NCard), "_previewTarget");
+    private static readonly FieldInfo? PreviewTarget = ReflectedMembers.PreviewTarget.Field();
 
     /// <summary>NMouseCardPlay.IsCardInPlayZone: letting go of the mouse now plays the card (a read of the mouse's height, nothing else).</summary>
     private static readonly Func<NMouseCardPlay, bool>? InPlayZone =
-        AccessTools.Method(typeof(NMouseCardPlay), "IsCardInPlayZone") is { } method ? AccessTools.MethodDelegate<Func<NMouseCardPlay, bool>>(method) : null;
+        ReflectedMembers.IsCardInPlayZone.Method() is { } method ? AccessTools.MethodDelegate<Func<NMouseCardPlay, bool>>(method) : null;
 
     /// <summary>The preview last built, kept while the held card's outcome is the same one (no model rebuilt every frame).</summary>
     private static Shown? _built;

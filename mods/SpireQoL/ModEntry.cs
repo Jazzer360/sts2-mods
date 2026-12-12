@@ -294,7 +294,7 @@ public static class ModEntry
     }
 
     /// <summary>OneTimeInitialization._state: Done once the game's deferred start-up (its models' Preload) has run (both branches).</summary>
-    private static readonly System.Reflection.FieldInfo? InitState = HarmonyLib.AccessTools.Field(typeof(MegaCrit.Sts2.Core.Helpers.OneTimeInitialization), "_state");
+    private static readonly System.Reflection.FieldInfo? InitState = Sts2Mods.Core.Game.ReflectedMembers.StartUpState.Field();
 
     /// <summary>The game has made and preloaded its models (its OneTimeInitialization is Done); true when that can't be read (then the reading goes ahead).</summary>
     private static bool GameInitialized()

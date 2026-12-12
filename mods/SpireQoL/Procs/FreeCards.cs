@@ -199,7 +199,7 @@ internal static class FreeCards
     }
 
     private static List<LocalCostModifier>? LocalModifiers(CardModel card) =>
-        Sts2State.Private<List<LocalCostModifier>?>(card.EnergyCost, "_localModifiers", fallback: null);
+        Sts2State.Private(card.EnergyCost, ReflectedMembers.LocalCostModifiers, fallback: null);
 
     /// <summary>The card and every copy of yours this fight you can't tell apart from it (same card, upgrade and enchantment).</summary>
     private static IEnumerable<CardModel> LookAlikes(CardModel card, Player me)

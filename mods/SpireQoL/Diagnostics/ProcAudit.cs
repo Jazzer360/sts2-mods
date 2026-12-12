@@ -15,6 +15,7 @@ using Sts2Mods.Core.Ui;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using SkipReason = SpireQoL.Telemetry.SkipReason;
+using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Diagnostics;
 
@@ -67,7 +68,7 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         // Observe-only: the cards each choice took (decision #438), which the game logs as it returns them (CardSelectCmd.LogChoice, private: by name).
         // Doesn't change the game.
         // Missing (a game update renamed it): a play with a pick of yours among its branches isn't held to its simulation's tabs, and says why (PicksUnread).
-        if (AccessTools.Method(typeof(CardSelectCmd), "LogChoice", new[] { typeof(Player), typeof(IEnumerable<CardModel>) }) is { } logChoice)
+        if (ReflectedMembers.LogChoice.Method() is { } logChoice)
             harmony.Patch(logChoice, postfix: new HarmonyMethod(typeof(ProcAudit), nameof(ChoicePostfix)));
         else ModEntry.Log.Warn("[audit] CardSelectCmd.LogChoice not found: picks inside a play aren't read");
         // Observe-only: the hits the game doesn't log as the fight ends (decision #742), told to Hook.AfterDamageGiven whatever the fight's state.

@@ -103,6 +103,7 @@ internal static class BoardProbe
     // The game's private fields the probe reads, through the runtime's own accessors (UnsafeAccessor): nothing generated when the
     // class starts (FieldRefAccess generates code then, and a failure there, two threads at once, would break the class for good)
     // and nothing allocated per read. A field a game update renamed throws when it's read: Compute's fallback (never the same).
+    // ReflectedMemberTests holds each against both branches' code; the two a branch lacks are read only where its code has them.
     [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "_keywords")]
     private static extern ref HashSet<CardKeyword>? OwnKeywords(CardModel card);
     [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "_keywordsAddedFromOutside")]
@@ -111,6 +112,21 @@ internal static class BoardProbe
     private static extern ref HashSet<CardKeyword> RemovedKeywords(CardModel card);
     [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "_base")]
     private static extern ref int BaseCost(CardEnergyCost cost);
+
+    /// <summary>
+    /// The card keeps the keywords others add and take away apart from its own (CardModel._keywordsAddedFromOutside and _keywordsRemovedFromOutside: beta
+    /// only, decision #809). Main keeps every change in its own keywords, which <see cref="OwnKeywords"/> reads; its accessors there would throw on every read.
+    /// </summary>
+    private static readonly bool KeywordsFromOutside = ReflectedMembers.KeywordsAddedFromOutside.Field() != null && ReflectedMembers.KeywordsRemovedFromOutside.Field() != null;
+
+    /// <summary>The counts of a card's keywords others added and took away, where the game keeps them apart (<see cref="KeywordsFromOutside"/>).</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void AddOutsideKeywords(ref HashCode hashCode, CardModel card)
+    {
+        hashCode.Add(AddedKeywords(card).Count);
+        hashCode.Add(RemovedKeywords(card).Count);
+    }
+
     private static bool _warned;
     /// <summary>The Fool's arrows you can shoot (beta only: null on main, which has no arrows).</summary>
     private static readonly Func<PlayerCombatState, int>? Arrows = Procs.Fool.ArrowCount;
@@ -203,8 +219,7 @@ internal static class BoardProbe
             hashCode.Add(card.Enchantment?.Amount);
             hashCode.Add(card.Affliction);
             hashCode.Add(OwnKeywords(card)?.Count);
-            hashCode.Add(AddedKeywords(card).Count);
-            hashCode.Add(RemovedKeywords(card).Count);
+            if (KeywordsFromOutside) AddOutsideKeywords(ref hashCode, card);
             hashCode.Add(BaseCost(card.EnergyCost));
             hashCode.Add(card.EnergyCost.HasLocalModifiers);
         }

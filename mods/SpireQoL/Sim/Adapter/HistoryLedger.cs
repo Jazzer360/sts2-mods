@@ -102,8 +102,7 @@ internal static class HistoryLedger
         }
     }
 
-    private static readonly System.Reflection.MethodInfo? GetExtraVar = typeof(MegaCrit.Sts2.Core.Localization.DynamicVars.CalculatedVar)
-        .GetMethod("GetExtraVar", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+    private static readonly System.Reflection.MethodInfo? GetExtraVar = Sts2Mods.Core.Game.ReflectedMembers.ExtraVar.Method();
 
     /// <summary>
     /// What each one of a calculated value's multiplier adds, as the game's Calculate reads it (CalculatedVar.GetExtraVar's BaseValue: a damage
@@ -252,8 +251,7 @@ internal static class HistoryLedger
     private static bool OfPlayerTurn(CombatHistoryEntry entry, Player player, int? turnNumber) =>
         turnNumber is { } number && PlayerTurnNumbers?.GetValue(entry) is Dictionary<ulong, int> numbers && numbers.TryGetValue(player.NetId, out var logged) && logged == number;
 
-    private static readonly System.Reflection.FieldInfo? PlayerTurnNumbers =
-        typeof(CombatHistoryEntry).GetField("_playerTurnNumbers", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+    private static readonly System.Reflection.FieldInfo? PlayerTurnNumbers = Sts2Mods.Core.Game.ReflectedMembers.PlayerTurnNumbers.Field();
 
     /// <summary>
     /// Whether <paramref name="query"/> counts the entry for <paramref name="player"/>: the game's own test of each entry, written once per

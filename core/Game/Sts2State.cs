@@ -67,7 +67,7 @@ public static class Sts2State
         {
             if (Me is { } me) return me;
             if (MegaCrit.Sts2.Core.Runs.RunManager.Instance is not { } runManager) return null;
-            var state = Private<MegaCrit.Sts2.Core.Runs.RunState?>(runManager, "State", fallback: null);
+            var state = Private(runManager, ReflectedMembers.RunState, fallback: null);
             if (state == null) return null;
             var netId = LocalContext.NetId;
             if (ReferenceEquals(state, _runMeState) && netId == _runMeNetId && _runMe != null) return _runMe;
@@ -138,7 +138,7 @@ public static class Sts2State
     /// NPlayerHand._currentCardPlay, found once. A plain field read, not FieldRefAccess: that generates code when the class is first
     /// used, and two threads doing it at once made this class's initializer throw (every read of the game failing after it).
     /// </summary>
-    private static readonly FieldInfo? CurrentCardPlayField = AccessTools.Field(typeof(NPlayerHand), "_currentCardPlay");
+    private static readonly FieldInfo? CurrentCardPlayField = ReflectedMembers.CurrentCardPlay.Field();
 
     private static MegaCrit.Sts2.Core.Nodes.Combat.NCardPlay? CurrentCardPlay(NPlayerHand hand) => CurrentCardPlayField?.GetValue(hand) as MegaCrit.Sts2.Core.Nodes.Combat.NCardPlay;
 
@@ -420,19 +420,19 @@ public static class Sts2State
     public static T? Relic<T>(Player me) where T : RelicModel => me.Relics.OfType<T>().FirstOrDefault();
 
     /// <summary>
-    /// Called once per type and member that <see cref="Private{T}"/> couldn't find (a game update
+    /// Called once per type and member that <see cref="Private{T}(object, string, T)"/> couldn't find (a game update
     /// renamed or removed it): the rule reading it is silently using its fallback, so mods log and
     /// report it.
     /// </summary>
     public static event Action<string, string>? MissingMember;
 
-    /// <summary>Called once per type and member that <see cref="Private{T}"/> found but couldn't read as the type asked for (a game update changed it), with the error.</summary>
+    /// <summary>Called once per type and member that <see cref="Private{T}(object, string, T)"/> found but couldn't read as the type asked for (a game update changed it), with the error.</summary>
     public static event Action<string, string, string>? UnreadableMember;
 
     private static readonly HashSet<(Type, string)> _missing = new();
 
     /// <summary>
-    /// The members <see cref="Private{T}"/> couldn't read on this thread while it's open (missing, or not of the type asked for):
+    /// The members <see cref="Private{T}(object, string, T)"/> couldn't read on this thread while it's open (missing, or not of the type asked for):
     /// whatever was built from them holds their fallbacks, a guess, so a state or play built in one is marked unknown. Scopes nest:
     /// a read an inner one misses counts in the outer one too.
     /// </summary>
@@ -465,8 +465,14 @@ public static class Sts2State
     public static ReadScope TrackReads() => new();
 
     /// <summary>
-    /// Reads a private member by name. Returns fallback if it's missing (game patch renamed it) or not of type T, reports a missing
-    /// one once, and tells the open read scope (TrackReads) every time.
+    /// Reads a game member the mod names (one of <see cref="ReflectedMembers"/>, held against both branches' code: decision #809). Returns fallback if
+    /// it's missing (game patch renamed it) or not of type T, reports a missing one once, and tells the open read scope (TrackReads) every time.
+    /// </summary>
+    public static T Private<T>(object obj, ReflectedValue<T> member, T fallback) => Private(obj, member.Name, fallback);
+
+    /// <summary>
+    /// Reads a member by a name read from the game's code (a model's own field its code names), as <see cref="Private{T}(object, ReflectedValue{T}, T)"/>
+    /// does a member the mod names itself. Never given a literal (ReflectedMemberTests fails one: decision #809).
     /// </summary>
     public static T Private<T>(object obj, string member, T fallback)
     {

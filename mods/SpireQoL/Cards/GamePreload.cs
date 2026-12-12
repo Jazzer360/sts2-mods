@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Assets;
 using MegaCrit.Sts2.Core.Nodes;
+using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Cards;
 
@@ -17,11 +18,11 @@ namespace SpireQoL.Cards;
 internal static class GamePreload
 {
     /// <summary>NAssetLoader._instance: the loader node once the game has made it (both branches).</summary>
-    private static readonly AccessTools.FieldRef<NAssetLoader?>? LoaderOf = StaticField<NAssetLoader?>("_instance");
+    private static readonly AccessTools.FieldRef<NAssetLoader?>? LoaderOf = StaticField(ReflectedMembers.AssetLoader);
     /// <summary>NAssetLoader._currentSession: the session it's working through, or null.</summary>
-    private static readonly AccessTools.FieldRef<NAssetLoader, AssetLoadingSession?>? CurrentOf = Field<AssetLoadingSession?>("_currentSession");
+    private static readonly AccessTools.FieldRef<NAssetLoader, AssetLoadingSession?>? CurrentOf = Field(ReflectedMembers.CurrentSession);
     /// <summary>NAssetLoader._sessions: the sessions waiting their turn.</summary>
-    private static readonly AccessTools.FieldRef<NAssetLoader, ConcurrentQueue<AssetLoadingSession?>>? QueuedOf = Field<ConcurrentQueue<AssetLoadingSession?>>("_sessions");
+    private static readonly AccessTools.FieldRef<NAssetLoader, ConcurrentQueue<AssetLoadingSession?>>? QueuedOf = Field(ReflectedMembers.QueuedSessions);
 
     /// <summary>
     /// The game is preloading (a session unfinished, or one queued). False when the loader can't be read (a game update renamed its fields): the
@@ -78,7 +79,7 @@ internal static class GamePreload
         var details = Describe(session);
         ModEntry.Log.Warn($"[preload] the game's asset preload hasn't finished in {StuckAfterMs / 1000} s: {details}");
         Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("preload", "The game's asset preload hasn't finished in 30 s",
-            new[] { Traverse.Create(session).Field<string>("_name").Value ?? "?" }, details);
+            new[] { Traverse.Create(session).Field<string>(ReflectedMembers.SessionName.Name).Value ?? "?" }, details);
     }
 
     /// <summary>A stuck session as text: its name, each queue's count, the VFX scene it's loading (AssetLoadingSession's own fields).</summary>
@@ -87,14 +88,14 @@ internal static class GamePreload
         try
         {
             var fields = Traverse.Create(session);
-            int Count(string name) => fields.Field(name).GetValue() is System.Collections.ICollection queue ? queue.Count : -1;
-            var currentVfx = fields.Field<string>("_currentVfxPath").Value;
-            return $"'{fields.Field<string>("_name").Value}': to load {Count("_toLoad")}, loading {Count("_loading")}, finalizing {Count("_finalizing")}, " +
-                $"VFX left {Count("_vfxScenes")}, VFX loading {fields.Field<bool>("_vfxLoading").Value} ({(currentVfx == null ? "none" : WithStatus(currentVfx))}), " +
+            int Count(ReflectedValue<System.Collections.ICollection?> member) => fields.Field(member.Name).GetValue() is System.Collections.ICollection queue ? queue.Count : -1;
+            var currentVfx = fields.Field<string>(ReflectedMembers.SessionVfxPath.Name).Value;
+            return $"'{fields.Field<string>(ReflectedMembers.SessionName.Name).Value}': to load {Count(ReflectedMembers.SessionToLoad)}, loading {Count(ReflectedMembers.SessionLoading)}, finalizing {Count(ReflectedMembers.SessionFinalizing)}, " +
+                $"VFX left {Count(ReflectedMembers.SessionVfxScenes)}, VFX loading {fields.Field<bool>(ReflectedMembers.SessionVfxLoading.Name).Value} ({(currentVfx == null ? "none" : WithStatus(currentVfx))}), " +
                 $"settings menu opened during it {MenuOpenedDuringPreload}, performance trace: {Telemetry.DevDashboard.TraceStatus() ?? "none"}" +
-                $"\nloading: {Paths(fields.Field("_loading").GetValue(), MaxPathsListed, withStatus: true)}" +
-                $"\nnext to load: {Paths(fields.Field("_toLoad").GetValue(), MaxNextListed, withStatus: false)}" +
-                $"\nnext VFX: {Paths(fields.Field("_vfxScenes").GetValue(), MaxNextListed, withStatus: false)}" +
+                $"\nloading: {Paths(fields.Field(ReflectedMembers.SessionLoading.Name).GetValue(), MaxPathsListed, withStatus: true)}" +
+                $"\nnext to load: {Paths(fields.Field(ReflectedMembers.SessionToLoad.Name).GetValue(), MaxNextListed, withStatus: false)}" +
+                $"\nnext VFX: {Paths(fields.Field(ReflectedMembers.SessionVfxScenes.Name).GetValue(), MaxNextListed, withStatus: false)}" +
                 $"\nsessions queued after it: {QueuedNames()}";
         }
         catch (Exception error)
@@ -134,7 +135,7 @@ internal static class GamePreload
         try
         {
             if (LoaderOf?.Invoke() is not { } loader || QueuedOf?.Invoke(loader) is not { } queued) return "(unread)";
-            var names = queued.Where(waiting => waiting != null).Select(waiting => Traverse.Create(waiting).Field<string>("_name").Value ?? "?").ToList();
+            var names = queued.Where(waiting => waiting != null).Select(waiting => Traverse.Create(waiting).Field<string>(ReflectedMembers.SessionName.Name).Value ?? "?").ToList();
             return names.Count == 0 ? "none" : string.Join(", ", names);
         }
         catch
@@ -156,15 +157,15 @@ internal static class GamePreload
         if (open && Busy) MenuOpenedDuringPreload = true;
     }
 
-    private static AccessTools.FieldRef<NAssetLoader, TField>? Field<TField>(string name)
+    private static AccessTools.FieldRef<NAssetLoader, TField>? Field<TField>(ReflectedValue<TField> member)
     {
-        try { return AccessTools.Field(typeof(NAssetLoader), name) != null ? AccessTools.FieldRefAccess<NAssetLoader, TField>(name) : null; }
+        try { return AccessTools.Field(typeof(NAssetLoader), member.Name) != null ? AccessTools.FieldRefAccess<NAssetLoader, TField>(member.Name) : null; }
         catch { return null; }
     }
 
-    private static AccessTools.FieldRef<TField>? StaticField<TField>(string name)
+    private static AccessTools.FieldRef<TField>? StaticField<TField>(ReflectedValue<TField> member)
     {
-        try { return AccessTools.Field(typeof(NAssetLoader), name) != null ? AccessTools.StaticFieldRefAccess<TField>(AccessTools.Field(typeof(NAssetLoader), name)) : null; }
+        try { return AccessTools.Field(typeof(NAssetLoader), member.Name) != null ? AccessTools.StaticFieldRefAccess<TField>(AccessTools.Field(typeof(NAssetLoader), member.Name)) : null; }
         catch { return null; }
     }
 }

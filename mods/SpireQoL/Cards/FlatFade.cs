@@ -1,6 +1,5 @@
 using System.Reflection;
 using Godot;
-using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Nodes.Cards;
@@ -25,7 +24,7 @@ internal sealed class FlatFade
     /// <summary>Room around the card in the image (card units), for its shadow.</summary>
     private const float Margin = 40f;
 
-    private static readonly FieldInfo? PreviewTarget = AccessTools.Field(typeof(NCard), "_previewTarget");
+    private static readonly FieldInfo? PreviewTarget = ReflectedMembers.PreviewTarget.Field();
     private static PackedScene? _scene;
     private static readonly HashSet<string> LoggedMismatch = new();
     /// <summary>Images drawn this launch (each one a copy updated and drawn once): the dev log reports the count with each draw.</summary>

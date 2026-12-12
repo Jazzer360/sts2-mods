@@ -103,7 +103,7 @@ internal static class CardEnergy
         foreach (var method in cardType.GetMethods(all))
         {
             var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-                .GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? (MethodBase)method;
+                .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? (MethodBase)method;
             List<CodeInstruction> code;
             try { code = Diagnostics.GameCode.Instructions(body); }
             catch { continue; }
