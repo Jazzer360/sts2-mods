@@ -3500,6 +3500,8 @@ public static class ProgramReader
             int? found = null;
             for (var i = 0; i < Ops.Count; i++)
             {
+                // Its default set in place (ldflda; initobj) is a store too (decision #796).
+                if (IsDefaultStore(i) && Ops[i - 1].OpCode == OpCodes.Ldflda && Ops[i - 1].Member?.Name == field) return null;
                 if (Ops[i].OpCode != OpCodes.Stfld || Ops[i].Member?.Name != field || i > 0 && Ops[i - 1].OpCode == OpCodes.Ldnull) continue;
                 if (found != null) return null;
                 found = i;
@@ -3571,7 +3573,8 @@ public static class ProgramReader
             for (var i = 0; i < Ops.Count; i++)
                 if (isStore(i)) all.Add(i);
             // A call its address is passed to after the stores the read can take (decision #793): what that call gave, or unknown.
-            if (address is var (isAddress, local) && all.Any(store => Reaches(store, loadAt))
+            // A default set in place is one of its stores (decision #796): a local set only so (decimal x = default; then out x on a way) is read there too.
+            if (address is var (isAddress, local) && (all.Any(store => Reaches(store, loadAt)) || AddressPasses(isAddress, loadAt).Any(pass => pass.Parameter == DefaultStore))
                 && ThroughAddress(isAddress, all.Where(store => Reaches(store, loadAt)).ToList(), loadAt, depth, local) is { } through)
                 return through;
             // A local a loop the read comes after changes (decision #422): every round's store, not one of them. A counter (num++ on a test of the
@@ -3579,7 +3582,7 @@ public static class ProgramReader
             foreach (var (start, end) in _loopEnds.OrderBy(loop => loop.Key))
             {
                 if (loadAt <= end || !all.Any(store => start <= store && store <= end) || all.Any(store => end < store && store < loadAt)) continue;
-                return Counted(isStore, all, start, end, depth) ?? new UnknownValue("a local a loop changes");
+                return Counted(isStore, all, start, end, depth, address) ?? new UnknownValue("a local a loop changes");
             }
             // A store in a loop the read is in can come from an earlier round (a loop's counter): read only when the round itself stores it before the read
             // on every way (decision #368: Catastrophe's card, picked again each round); the stores before that one are overwritten there.
@@ -3677,7 +3680,7 @@ public static class ProgramReader
         /// times what each round adds. Null where it isn't one: a store not a constant added to the local itself, one in a loop inside it, different
         /// amounts added, a loop over no list it reads, no store before the loop.
         /// </summary>
-        private ProgramValue? Counted(Func<int, bool> isStore, List<int> stores, int start, int end, int depth)
+        private ProgramValue? Counted(Func<int, bool> isStore, List<int> stores, int start, int end, int depth, (Func<int, bool> IsAddress, string Local)? address)
         {
             if (LoopItems(start) is not { } items || LoopEntry(start) is not { } entry) return null;
             var counted = ProgramCondition.Never;
@@ -3693,8 +3696,9 @@ public static class ProgramReader
                 if (store >= _reached.Length || _reached[store] is not { } reached) return null;
                 counted = counted.Or(reached.Without(entry));
             }
-            // Its value as the loop is entered: read just before the loop's first instruction (the loop's own start counts as inside it).
-            if (added == 0 || LastStored(isStore, start - 1, depth + 1) is not { } before) return null;
+            // Its value as the loop is entered: read just before the loop's first instruction (the loop's own start counts as inside it), a default set in
+            // place there (a decimal's = default) among its stores (decision #796).
+            if (added == 0 || LastStored(isStore, start - 1, depth + 1, address) is not { } before) return null;
             // The round's item (each) is the lambda's parameter.
             var test = counted.Map(value => value is NamedValue { Name: "each" } ? new ParameterValue("each") : null);
             ProgramValue count = new QueryValue("Enumerable", "Count", null, new ProgramValue[] { items, new LambdaValue("each", test) }, "Int32");
@@ -3952,18 +3956,57 @@ public static class ProgramReader
             return passes;
         }
 
-        /// <summary>Every address (ldloca, ldflda) the method passes to a call, with the call and the parameter: found once, asked at every read.</summary>
+        /// <summary>
+        /// Every address (ldloca, ldflda) the method passes to a call, with the call and the parameter, and every one set to its type's default in place
+        /// (ldloca x; initobj T: decimal x = default), with the initobj as its call and <see cref="DefaultStore"/> as its parameter (decision #796): a store
+        /// of that default, which a read after it gets as it gets a store's. Found once, asked at every read.
+        /// </summary>
         private List<(int Address, int Call, int Parameter)>? _addresses;
+
+        /// <summary>The parameter an address set to its type's default in place (initobj) is listed with: no call's.</summary>
+        private const int DefaultStore = -1;
 
         private List<(int Address, int Call, int Parameter)> Addresses()
         {
             if (_addresses != null) return _addresses;
             var found = new List<(int Address, int Call, int Parameter)>();
             for (var i = 0; i < Ops.Count; i++)
-                if ((Ops[i].OpCode == OpCodes.Ldflda || Ops[i].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal)) && AddressArgument(i) is var (call, parameter))
-                    found.Add((i, call, parameter));
+            {
+                if (Ops[i].OpCode != OpCodes.Ldflda && !Ops[i].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal)) continue;
+                if (i + 1 < Ops.Count && Ops[i + 1].OpCode == OpCodes.Initobj)
+                {
+                    if (IsDefaultStore(i + 1)) found.Add((i, i + 1, DefaultStore));
+                }
+                else if (AddressArgument(i) is var (call, parameter)) found.Add((i, call, parameter));
+            }
             return _addresses = found;
         }
+
+        /// <summary>
+        /// The instruction at <paramref name="index"/> sets a local or a field to its type's default in place (ldloca x or ldflda f; initobj T): a store of it
+        /// (decision #796). Not a nullable made with no value and read at once (ldloca x; initobj Nullable&lt;T&gt;; ldloc x: a ?. chain's null way, a temporary
+        /// read where it's made: ReadBackNow's own case), whose default no other read gets.
+        /// </summary>
+        private bool IsDefaultStore(int index)
+        {
+            if (index < 1 || Ops[index].OpCode != OpCodes.Initobj) return false;
+            var address = Ops[index - 1];
+            if (address.OpCode != OpCodes.Ldflda && !address.OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal)) return false;
+            return !(Ops[index].Member is { Name: "Nullable`1" } && index + 1 < Ops.Count && address.Slot is { } slot && Ops[index + 1].Slot == slot
+                && Ops[index + 1].OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && !Ops[index + 1].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal)
+                && !_jumpsTo.ContainsKey(index) && !_jumpsTo.ContainsKey(index + 1));
+        }
+
+        /// <summary>
+        /// The default of the type an initobj at <paramref name="initobj"/> sets in place: 0 for a number or a true-or-false (decimal, int, bool...), null for
+        /// a nullable; any other struct's is unknown (its fields aren't followed apart).
+        /// </summary>
+        private ProgramValue DefaultOf(int initobj) => Ops[initobj].Member?.Name switch
+        {
+            "Decimal" or "Int32" or "Int64" or "Int16" or "Byte" or "SByte" or "UInt32" or "UInt64" or "UInt16" or "Boolean" or "Char" or "Single" or "Double" => new ConstantValue(0),
+            "Nullable`1" => NullValue.Instance,
+            var type => new UnknownValue($"a {type} set to its default"),
+        };
 
         /// <summary>
         /// What a read at <paramref name="loadAt"/> gets where a call its local's or field's address is passed to (<see cref="AddressPasses"/>) can come before
@@ -3971,7 +4014,8 @@ public static class ProgramReader
         /// call gave back through that parameter (an <see cref="OutValue"/>), beside its own <paramref name="stores"/>: null where no call can, or where the last
         /// of them before the read is a store the code runs straight from to the read (the stores' own reading is the value); that call's OutValue where it's a
         /// call; else each way's last one, merged where they meet as a local's stores are (<see cref="LocalWaysValue"/> named <paramref name="local"/>). Unknown
-        /// where a call is in a loop the read is in or comes after with no store between: a round's value isn't followed apart.
+        /// where a call is in a loop the read is in or comes after with no store between: a round's value isn't followed apart. A default set in place
+        /// (<see cref="DefaultStore"/>, decision #796) is a store of that default (<see cref="DefaultOf"/>), the same every round.
         /// </summary>
         private ProgramValue? ThroughAddress(Func<int, bool> isAddress, IReadOnlyCollection<int> stores, int loadAt, int depth, string local)
         {
@@ -3982,12 +4026,19 @@ public static class ProgramReader
             if (before.Count > 0 && RunsStraight(before[^1], loadAt))
                 return parameters.TryGetValue(before[^1], out var straightParameter) ? Given(before[^1], straightParameter) : null;
             const string looped = "a local a call in a loop changes through its address";
+            // A default set in place is the same every round (decision #796): only a call's value can differ from round to round.
+            var calls = passes.Where(pass => pass.Parameter != DefaultStore).ToList();
+            // With only defaults set in place, a store in a loop the read is in, or in one it comes after with nothing set between, is the loop's to read
+            // (LastStored: a round's own store, a count over the loop's items, else unknown), never one way's last store.
+            if (calls.Count == 0 && stores.Any(store => _loopEnds.Any(loop => loop.Key <= store && store <= loop.Value
+                    && (loop.Key <= loadAt && loadAt <= loop.Value || loop.Value < loadAt && !before.Any(position => loop.Value < position)))))
+                return null;
             foreach (var (start, end) in _loopEnds)
             {
-                if (start <= loadAt && loadAt <= end && passes.Any(pass => start <= pass.Call && pass.Call <= end)) return new UnknownValue(looped);
-                if (end < loadAt && passes.Any(pass => start <= pass.Call && pass.Call <= end) && !before.Any(position => end < position)) return new UnknownValue(looped);
+                if (start <= loadAt && loadAt <= end && calls.Any(pass => start <= pass.Call && pass.Call <= end)) return new UnknownValue(looped);
+                if (end < loadAt && calls.Any(pass => start <= pass.Call && pass.Call <= end) && !before.Any(position => end < position)) return new UnknownValue(looped);
             }
-            if (before.Count == 0) return new UnknownValue(looped);
+            if (before.Count == 0) return calls.Count == 0 ? null : new UnknownValue(looped);
             var later = ProgramCondition.Never;
             var ways = new List<(ProgramCondition When, ProgramValue Value)>();
             for (var index = before.Count - 1; index >= 0; index--)
@@ -4005,7 +4056,8 @@ public static class ProgramReader
             return new LocalWaysValue($"{_site}:{local}@{Ops[before[^1]].Offset:X4}", ways);
 
             ProgramValue Given(int call, int parameter) =>
-                depth <= 8 && ReadBack(call + 1, depth + 1, merge: false) is { Start: >= 0 } made ? new OutValue(made.Value, parameter) : new UnknownValue("a value a call gave through its address");
+                parameter == DefaultStore ? DefaultOf(call)
+                : depth <= 8 && ReadBack(call + 1, depth + 1, merge: false) is { Start: >= 0 } made ? new OutValue(made.Value, parameter) : new UnknownValue("a value a call gave through its address");
         }
 
         private Func<int, bool> LocalAddress(int slot) => index => Ops[index].Slot == slot && Ops[index].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal);
@@ -4062,12 +4114,16 @@ public static class ProgramReader
             finally { _storesReading.Remove(store); }
         }
 
-        /// <summary>The one instruction that stores local <paramref name="slot"/>, when only one does (else null: which value is meant isn't straight).</summary>
+        /// <summary>
+        /// The one instruction that stores local <paramref name="slot"/>, when only one does (else null: which value is meant isn't straight). A default set in
+        /// place (ldloca; initobj: <see cref="IsDefaultStore"/>) is a store too (decision #796): a local set so is never stored once.
+        /// </summary>
         private int? StoredOnce(int slot)
         {
             int? found = null;
             for (var i = 0; i < Ops.Count; i++)
             {
+                if (IsDefaultStore(i) && Ops[i - 1].Slot == slot && Ops[i - 1].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal)) return null;
                 if (Ops[i].Slot != slot || !Ops[i].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal)) continue;
                 if (found != null) return null;
                 found = i;

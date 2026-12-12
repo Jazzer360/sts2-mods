@@ -479,6 +479,70 @@ public class StoredReadTests(ITestOutputHelper output)
         Assert.False(Unstored(store.Value) is ConstantValue { Value: 5 }, store.Value.ToString());
     }
 
+    // ---- a local set to its type's default in place (ldloca; initobj T: decimal x = default), a store of that default (decision #796)
+
+    private static decimal DefaultThenStoredOnAWay(int amount)
+    {
+        decimal total = default;
+        if (amount > 0) total = amount;
+        return total;
+    }
+
+    /// <summary>
+    /// A decimal set to its default in place (ldloca; initobj) and stored again on one way: that store on its way, 0 on the other, merged where they meet.
+    /// Before, the default wasn't a store, so the local was stored once and read as the amount on every way.
+    /// </summary>
+    [Fact]
+    public void ADefaultSetInPlaceIsAStoreOfZero()
+    {
+        var ways = Assert.IsType<LocalWaysValue>(Unstored(Returned(nameof(DefaultThenStoredOnAWay))));
+        Assert.Equal(2, ways.Ways.Count);
+        Assert.Contains(ways.Ways, way => Unstored(way.Value) is ConstantValue { Value: 0 } && !way.When.IsAlways);
+        Assert.Contains(ways.Ways, way => Unstored(way.Value).Parts().Any(part => part is ParameterValue { Name: "amount" }) && !way.When.IsAlways);
+    }
+
+#pragma warning disable CA1806, CA1305 // the shape is what's read: a default, then filled through its address on one way
+    private static decimal DefaultThenFilledOnAWay(string text, bool parse)
+    {
+        decimal number = default;
+        if (parse) decimal.TryParse(text, out number);
+        return number;
+    }
+#pragma warning restore CA1806, CA1305
+
+    /// <summary>
+    /// The same default, then filled through its address on one way (out number): what the call gave on that way, 0 on the other. Before, the local's two
+    /// addresses (its default's and the call's) left it unknown.
+    /// </summary>
+    [Fact]
+    public void ADefaultSetInPlaceThenFilledOnAWayIsEachWaysValue()
+    {
+        var ways = Assert.IsType<LocalWaysValue>(Unstored(Returned(nameof(DefaultThenFilledOnAWay))));
+        Assert.Equal(2, ways.Ways.Count);
+        Assert.Contains(ways.Ways, way => way.Value is ConstantValue { Value: 0 } && !way.When.IsAlways);
+        Assert.Contains(ways.Ways, way => way.Value is OutValue { Call: QueryValue { Name: "TryParse" } } && !way.When.IsAlways);
+    }
+
+    private static decimal DefaultThenSummedInALoop(int[] items)
+    {
+        decimal total = default;
+        foreach (var item in items) total += item;
+        return total;
+    }
+
+    /// <summary>
+    /// A default set in place, then added to in a loop the read comes after: the loop's to read, its sum from that default (0 + every round's item), never
+    /// one round's store, nor a value the default store makes unknown.
+    /// </summary>
+    [Fact]
+    public void ADefaultSummedInALoopIsTheLoopsSum()
+    {
+        var value = Unstored(Returned(nameof(DefaultThenSummedInALoop)));
+        Assert.Contains(value.Parts(), part => part is LoopSumValue);
+        Assert.Contains(value.Parts(), part => part is ConstantValue { Value: 0 });
+        Assert.DoesNotContain(value.Parts(), part => part is UnknownValue);
+    }
+
     /// <summary>A value as kept in a local or not (a StoredValue's value).</summary>
     private static ProgramValue Unstored(ProgramValue value) => value is StoredValue stored ? Unstored(stored.Value) : value;
 }
