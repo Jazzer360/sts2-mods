@@ -11,7 +11,8 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> ExhaustWholeHand(SimState state, int player)
     {
-        if (state.Player(player) is not { HandCount: > 0 } simPlayer) return new[] { state };
+        var simPlayer = state.Player(player);
+        if (simPlayer is not { HandCount: > 0 }) return new[] { state };
         var cards = ReadsHandSize(state, simPlayer).HandCount;
         var known = KnownHand(state, simPlayer, cards);
         // The cards it exhausts are the hand as the loop starts (its ToList): what they'd do as the turn ends is gone, and a card a listener puts into the hand
@@ -46,13 +47,15 @@ public static partial class SimEngine
     /// </summary>
     private static IReadOnlyList<SimCard>? KnownHand(SimState state, SimPlayer simPlayer, int cards)
     {
-        if (state.AutoPlaysUnknown || simPlayer.AutoHand is not { } playable || simPlayer.PlayingFromHand > 0 || simPlayer.HandListsStale) return null;
+        var playable = simPlayer.AutoHand;
+        if (state.AutoPlaysUnknown || playable == null || simPlayer.PlayingFromHand > 0 || simPlayer.HandListsStale) return null;
         var unplayable = simPlayer.UnplayableHand ?? (IReadOnlyList<SimHandCard>)Array.Empty<SimHandCard>();
         if (playable.Count + unplayable.Count != cards) return null;
         var known = new List<SimCard>(cards);
         foreach (var handCard in playable.Concat(unplayable))
         {
-            if (handCard.Card is not { Type: not SimCardType.None } facts) return null;
+            var facts = handCard.Card;
+            if (facts is not { Type: not SimCardType.None }) return null;
             known.Add(new SimCard("", facts.Type) { Picked = true, Ethereal = facts.Ethereal });
         }
         return known;
@@ -70,7 +73,8 @@ public static partial class SimEngine
     /// </summary>
     internal static void UpgradeCards(SimState state, int player, UpgradedPiles piles, string source, bool random = false, bool picked = false)
     {
-        if (state.Player(player) is not { } simPlayer) return;
+        var simPlayer = state.Player(player);
+        if (simPlayer == null) return;
         // A card of your hand you pick (decision #615): an end-of-turn pick among the hand's lists one of whose cards could be it isn't known.
         if (picked)
         {
@@ -132,7 +136,8 @@ public static partial class SimEngine
         for (var i = 0; i < listed.Cards.Count; i++)
         {
             if (!listed.Cards[i].Listed.Upgradable) continue;
-            if (listed.Cards[i].Listed.UpgradedTo is not { } upgradedTo)
+            var upgradedTo = listed.Cards[i].Listed.UpgradedTo;
+            if (upgradedTo == null)
             {
                 unread = true;
                 continue;
@@ -154,8 +159,11 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> UpgradeRandomDiscarded(SimState state, int player, int count, string source)
     {
-        if (count <= 0 || state.Player(player) is not { } simPlayer) return new[] { state };
-        if (simPlayer.Draw is not { } pile || simPlayer.PilesUpgraded || pile.Discard.Exists(group => group.Card.Unread != null))
+        if (count <= 0) return new[] { state };
+        var simPlayer = state.Player(player);
+        if (simPlayer == null) return new[] { state };
+        var pile = simPlayer.Draw;
+        if (pile == null || simPlayer.PilesUpgraded || pile.Discard.Exists(group => group.Card.Unread != null))
         {
             UpgradeCards(state, player, UpgradedPiles.Discard, source, random: true);
             return new[] { state };
@@ -215,7 +223,8 @@ public static partial class SimEngine
         {
             if (each[i] == 0) continue;
             var group = pile.Discard[rolled[i]];
-            if (group.Card.UpgradedTo is not { } to) return null;
+            var to = group.Card.UpgradedTo;
+            if (to == null) return null;
             groups[rolled[i]] = group with { Count = group.Count - each[i] };
             upgraded.Add(new SimDrawGroup(to, each[i]));
             if (group.Card.Listens != null && FollowsCopies(group.Card.Listens)) orderKept = false;
@@ -247,7 +256,8 @@ public static partial class SimEngine
     /// </summary>
     internal static void EtherealInHand(SimState state, int player)
     {
-        if (state.Player(player) is not { } simPlayer) return;
+        var simPlayer = state.Player(player);
+        if (simPlayer == null) return;
         var inHand = simPlayer.HandCount - simPlayer.PlayingFromHand;
         if (inHand - (simPlayer.Fading - simPlayer.KeywordFading.Count) <= 0) return;
         var changed = state.MutablePlayer(player);
@@ -283,7 +293,9 @@ public static partial class SimEngine
     /// </summary>
     internal static void RetainJoins(SimState state, int player, SimDrawCard? card, int count = 1)
     {
-        if (count <= 0 || state.Player(player) is not { } simPlayer) return;
+        if (count <= 0) return;
+        var simPlayer = state.Player(player);
+        if (simPlayer == null) return;
         // One whose upgrade gives it Retain, from piles some of whose cards were upgraded (random ones, or ones whose upgrade isn't read), may be upgraded.
         if (card == null || card.Unread != null || card.Retains || card.RetainsUpgraded && simPlayer.PilesUpgraded || RetainGivenAsItJoins(state, player))
             state.MutablePlayer(player).MayRetain += count;
@@ -309,7 +321,8 @@ public static partial class SimEngine
     /// </summary>
     internal static void RetainWholeHand(SimState state, int player)
     {
-        if (state.Player(player) is not { } simPlayer) return;
+        var simPlayer = state.Player(player);
+        if (simPlayer == null) return;
         var inHand = simPlayer.HandCount - simPlayer.PlayingFromHand;
         if (simPlayer.MayRetain < inHand) state.MutablePlayer(player).MayRetain = inHand;
     }
@@ -322,7 +335,8 @@ public static partial class SimEngine
     /// </summary>
     internal static void UpgradeInHand(SimState state, int player, string source, bool every = false)
     {
-        if (state.Player(player) is not { } simPlayer) return;
+        var simPlayer = state.Player(player);
+        if (simPlayer == null) return;
         // A card there whose upgrade gives it Retain (decision #709: its OnUpgrade's AddKeyword, Dredge's, Scrawl's) may keep it through the flush now; of
         // random ones, any may be one.
         if (simPlayer.RetainIfUpgraded > 0)
@@ -381,7 +395,9 @@ public static partial class SimEngine
     internal static int? HandCost(SimState state, int player, SimHandCard card, SimCardPile pile = SimCardPile.Hand, IReadOnlyCollection<string>? without = null)
     {
         if (card.Cost == XCost) return XCost;
-        if (card.LocalCost is not { } cost || card.Card is not { } facts) return card.Cost;
+        var facts = card.Card;
+        if (card.LocalCost == null || facts == null) return card.Cost;
+        var cost = card.LocalCost.Value;
         if (card.CostUnknown != null) return MaskedCost(state, player, facts, pile, without);
         if (card.RolledCosts is { } rolled)
         {
@@ -400,12 +416,16 @@ public static partial class SimEngine
     /// </summary>
     private static List<(int Cost, double Chance)>? HandCostChances(SimState state, int player, SimHandCard card)
     {
-        if (card.RolledCosts is not { } rolled || card.Cost == XCost || card.Card is not { } facts)
+        var rolled = card.RolledCosts;
+        var facts = card.Card;
+        if (rolled == null || card.Cost == XCost || facts == null)
             return HandCost(state, player, card) is { } cost ? new List<(int, double)> { (cost, 1) } : null;
         var chances = new List<(int Cost, double Chance)>(rolled.Length);
         foreach (var local in rolled)
         {
-            if (LiveCost(state, player, local, facts) is not { } live) return null;
+            var liveCost = LiveCost(state, player, local, facts);
+            if (liveCost == null) return null;
+            var live = liveCost.Value;
             var at = chances.FindIndex(chance => chance.Cost == live);
             if (at >= 0) chances[at] = (live, chances[at].Chance + 1.0 / rolled.Length);
             else chances.Add((live, 1.0 / rolled.Length));
@@ -460,7 +480,9 @@ public static partial class SimEngine
     /// </summary>
     internal static int? HandStarCost(SimState state, int player, SimHandCard card, SimCardPile pile = SimCardPile.Hand)
     {
-        if (card.LocalStarCost is not { } cost || card.Card is not { } facts) return 0;
+        var facts = card.Card;
+        if (card.LocalStarCost == null || facts == null) return 0;
+        var cost = card.LocalStarCost.Value;
         if (state.CostsUnknown != null) return null;
         var costed = new SimCostedCard(facts, player, pile);
         // The out value is the cost from here on, whatever the answer (the game's loop passes modifiedCost on).
@@ -488,7 +510,9 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> FreeInHand(SimState state, int player, int played)
     {
-        if (state.AutoPlaysUnknown || state.Player(player) is not { Simpleton: > 0, AutoHand: { } hand }) return new[] { state };
+        var simPlayer = state.Player(player);
+        var hand = simPlayer?.AutoHand;
+        if (state.AutoPlaysUnknown || simPlayer is not { Simpleton: > 0 } || hand == null) return new[] { state };
         var costing = new List<SimHandCard>();
         var narrowed = new List<SimHandCard>();
         // The game picks among your whole hand (PileType.Hand's cards): its Unplayable cards too (UnplayableHand), whose being free changes nothing a
@@ -511,7 +535,9 @@ public static partial class SimEngine
         foreach (var card in unplayable == null ? hand : hand.Concat(unplayable))
         {
             if (card.Id == played) continue;
-            if (HandCostChances(state, player, card) is not { } chances || HandStarCost(state, player, card) is not { } stars)
+            var chances = HandCostChances(state, player, card);
+            var stars = chances == null ? null : HandStarCost(state, player, card);
+            if (chances == null || stars == null)
             {
                 state.Unmodelled ??= CostUnknownWhy(state, card);
                 return new[] { state };
@@ -677,7 +703,8 @@ public static partial class SimEngine
     internal static IEnumerable<SimState> ChangeCosts(SimState state, ChangeCostsAction action)
     {
         var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
-        if (state.Player(player) is not { } holder) return new[] { state };
+        var holder = state.Player(player);
+        if (holder == null) return new[] { state };
         if (action.Of == CostsOf.MadeOfAClass)
         {
             if (action.Made is { } made && holder.MadeCards?.TryGetValue(made, out var profile) == true && (profile.LocalCost != null || profile.Free != null))
@@ -711,7 +738,8 @@ public static partial class SimEngine
                     result.Add(card);
                     continue;
                 }
-                if (ChangedCost(card, action) is not { } changed)
+                var changed = ChangedCost(card, action);
+                if (changed == null)
                 {
                     unknown = CostChangeUnknown;
                     return cards;
@@ -741,8 +769,11 @@ public static partial class SimEngine
         foreach (var unplayable in new[] { false, true })
         {
             var cards = unplayable ? holder.UnplayableHand : holder.AutoHand;
-            if (cards == null || cards.FindIndex(card => card.Id == picked) is not (>= 0 and var index)) continue;
-            if (ChangedCost(cards[index], action) is not { } changed)
+            if (cards == null) continue;
+            var index = cards.FindIndex(card => card.Id == picked);
+            if (index < 0) continue;
+            var changed = ChangedCost(cards[index], action);
+            if (changed == null)
             {
                 state.Unmodelled ??= CostChangeUnknown;
                 return new[] { state };
@@ -792,7 +823,8 @@ public static partial class SimEngine
     private static SimHandCard? ChangedCost(SimHandCard card, ChangeCostsAction action)
     {
         if (card.Cost == XCost) return card;
-        if (card.LocalCost is not { } cost) return null;
+        if (card.LocalCost == null) return null;
+        var cost = card.LocalCost.Value;
         // Its cost below 0 before any modifier (Unplayable): GetWithModifiers gives it whatever its modifiers are, and SetToFree adds none (Canonical < 0).
         if (cost < 0) return card;
         // A roll (decision #533: Snecko Oil's SetThisTurnOrUntilPlayed(NextInt(n))): each of 0 to n - 1 as likely, rolled where it's read.
@@ -804,7 +836,9 @@ public static partial class SimEngine
             var changedCosts = new int[rolled.Length];
             for (var i = 0; i < rolled.Length; i++)
             {
-                if (ChangedKnownCost(card, rolled[i], action) is not { LocalCost: { } changedCost }) return null;
+                var changed = ChangedKnownCost(card, rolled[i], action);
+                if (changed is not { LocalCost: not null }) return null;
+                var changedCost = changed.LocalCost.Value;
                 changedCosts[i] = changedCost;
             }
             return card.WithRolledCosts(changedCosts);

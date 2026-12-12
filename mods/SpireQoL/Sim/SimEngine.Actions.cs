@@ -200,7 +200,8 @@ public static partial class SimEngine
     {
         var owner = cardPlayAction.Play.Owner;
         var profile = cardPlayAction.ExhaustProfile;
-        if (state.Player(owner) is not { } player) return;
+        var player = state.Player(owner);
+        if (player == null) return;
         // A followed copy (decision #746: its own profile, which it was in your hand) joins the list wherever the pile is followed for it.
         if (copy != null)
         {
@@ -208,7 +209,8 @@ public static partial class SimEngine
             state.MutablePlayer(owner).ExhaustCards = list.Appended(list.Whole && profile != null ? new SimExhaustedCard(profile) { Pile = copy } : ExhaustedCopy(list, copy));
             return;
         }
-        if (profile == null || player.ExhaustCards is not { } listed) return;
+        var listed = player.ExhaustCards;
+        if (profile == null || listed == null) return;
         state.MutablePlayer(owner).ExhaustCards = listed.Appended(new SimExhaustedCard(profile) { Pile = cardPlayAction.PileProfile });
     }
 
@@ -224,7 +226,9 @@ public static partial class SimEngine
     /// <param name="copiesIn">The followed copies among them joined already (HandCopiesGo: a whole hand), the others go with them.</param>
     internal static void ExhaustedIntoPile(SimState state, int owner, IReadOnlyList<SimDrawCard> cards, bool inOrder, bool every = true, bool copiesIn = false)
     {
-        if (cards.Count == 0 || state.Player(owner) is not { } player) return;
+        if (cards.Count == 0) return;
+        var player = state.Player(owner);
+        if (player == null) return;
         var list = player.ExhaustCards;
         if (list == null && !AnyFollowed(cards)) return;
         // Every card as what it is there, where the list is every card of the pile and each one's exhausted profile is read; in an order not held, only where
@@ -301,7 +305,8 @@ public static partial class SimEngine
     /// </summary>
     private static void XPassesActed(SimState state)
     {
-        if (state.CurrentPlay is not { } play) return;
+        var play = state.CurrentPlay;
+        if (play == null) return;
         var xValue = play.Card.CostsX ? play.Card.Energy : play.Card.Stars;
         foreach (var (model, owner) in Listeners(state))
         {
@@ -320,7 +325,8 @@ public static partial class SimEngine
     /// </summary>
     internal static void UpgradeCardInPlay(SimState state)
     {
-        if (state.CurrentPlay is not { Card.Upgradable: true } play) return;
+        var play = state.CurrentPlay;
+        if (play is not { Card.Upgradable: true }) return;
         state.PlayChanges = state.PlayChanges with { Upgrades = state.PlayChanges.Upgrades + 1 };
         if (state.PlayChanges.Upgrades > 1) state.Unmodelled ??= "the card was upgraded twice during its play: its later plays aren't known";
         else if (state.PlayChanges.Upgraded is { } upgraded) state.CurrentPlay = play with { Card = WithKeywords(upgraded.Card, state.PlayChanges.Keywords) };
@@ -334,7 +340,8 @@ public static partial class SimEngine
     /// </summary>
     internal static void KeywordCardInPlay(SimState state, string keyword)
     {
-        if (keyword != EtherealKeyword || state.CurrentPlay is not { } play || state.PlayChanges.Keywords.Has(keyword)) return;
+        var play = state.CurrentPlay;
+        if (keyword != EtherealKeyword || play == null || state.PlayChanges.Keywords.Has(keyword)) return;
         state.PlayChanges = state.PlayChanges with { Keywords = state.PlayChanges.Keywords.With(keyword, amount: 1) };
         state.CurrentPlay = play with { Card = WithKeywords(play.Card, state.PlayChanges.Keywords) };
     }
@@ -352,7 +359,8 @@ public static partial class SimEngine
     /// </summary>
     private static void RunEnchantment(BranchSet branches, SimCard card, HookName hook)
     {
-        if (card.Enchantment is not { } enchantment) return;
+        var enchantment = card.Enchantment;
+        if (enchantment == null) return;
         if (SimModels.Enchantment(enchantment.Name) is { } read)
         {
             if (read.Runs(hook)) branches.Each(branch => read.RunEnchantment(hook, branch, branch.CurrentPlay!));
@@ -431,7 +439,8 @@ public static partial class SimEngine
     /// </summary>
     private static void RunTakeFromHand(BranchSet branches, TakeFromHandAction take)
     {
-        if (take.ActingWhenExhausted is not { } acting)
+        var acting = take.ActingWhenExhausted;
+        if (acting == null)
         {
             branches.Each(branch => TakeFromHand(branch, take));
             return;
@@ -443,7 +452,8 @@ public static partial class SimEngine
     private static IEnumerable<SimState> TakeFromHand(SimState state, TakeFromHandAction take)
     {
         var owner = state.CurrentPlay?.Owner ?? Who.You;
-        if (state.Player(owner) is not { } player) return new[] { state };
+        var player = state.Player(owner);
+        if (player == null) return new[] { state };
         int count;
         CardEvent? cardEvent = take.Event;
         if (take.FromDrawPile)
@@ -595,14 +605,17 @@ public static partial class SimEngine
     /// </summary>
     private static IReadOnlyList<SimDrawGroup>? ListedHand(SimState state, int owner, int inHand)
     {
-        if (state.AutoPlaysUnknown || state.Player(owner) is not { AutoHand: { } hand, HandListsStale: false } player || hand.Count != inHand || inHand == 0) return null;
+        var player = state.Player(owner);
+        var hand = player?.AutoHand;
+        if (state.AutoPlaysUnknown || player is not { HandListsStale: false } || hand == null || hand.Count != inHand || inHand == 0) return null;
         if (player.UnplayableHand is { Count: > 0 } || player.TurnEndCards.Count > 0 || player.KeywordFading.Count > 0 || player.Copies?.Any(copy => copy.Pile == SimCopyPile.Hand) == true) return null;
         if (player.ExhaustingInHand.Any(exhausting => hand.TrueForAll(card => card.Id != exhausting.HandCard))) return null;
         if (hand.Count(card => card.Card?.Ethereal == true) != player.Fading) return null;
         var groups = new List<SimDrawGroup>();
         foreach (var card in hand)
         {
-            if (card.Card is not { Type: not SimCardType.None } facts) return null;
+            var facts = card.Card;
+            if (facts is not { Type: not SimCardType.None }) return null;
             var exhausting = player.ExhaustingInHand.Find(entry => entry.HandCard == card.Id);
             var profile = new SimDrawCard($"listed:{card.Key}{(exhausting == null ? "" : $"/{exhausting.Energy}/{exhausting.Times}")}")
             {
@@ -647,7 +660,8 @@ public static partial class SimEngine
     private static IEnumerable<SimState> PickOntoTop(SimState state, int owner, IReadOnlyList<SimDrawGroup> groups, int inHand, int left)
     {
         if (left <= 0 || inHand <= 0) return new[] { state };
-        if (OntoTopOptions(state, owner, groups, inHand) is not { } options)
+        var options = OntoTopOptions(state, owner, groups, inHand);
+        if (options == null)
         {
             PutOntoDrawTop(state, owner, groups, inHand, left);
             return new[] { state };
@@ -671,7 +685,8 @@ public static partial class SimEngine
         int inHand, int left, int count, IReadOnlyList<SimDrawCard> picked)
     {
         if (left <= 0 || inHand <= 0) return PickedGo(state, owner, take, cardEvent, count, picked);
-        if (OntoTopOptions(state, owner, groups, inHand) is not { } options)
+        var options = OntoTopOptions(state, owner, groups, inHand);
+        if (options == null)
         {
             state.Unmodelled ??= UnheldPick;
             return PickedGo(state, owner, take, cardEvent, count, picked);
@@ -821,7 +836,8 @@ public static partial class SimEngine
     /// </summary>
     private static IReadOnlyList<SimDrawCard> WholeHandTaken(SimState state, TakeFromHandAction take, int count)
     {
-        if (take.Way != HandTakeWay.Each || take.Filter != null || take.PickedFrom is not { } hand) return Array.Empty<SimDrawCard>();
+        var hand = take.PickedFrom;
+        if (take.Way != HandTakeWay.Each || take.Filter != null || hand == null) return Array.Empty<SimDrawCard>();
         var cards = new List<SimDrawCard>();
         foreach (var group in WithChanges(hand, state.PlayHandChanges))
             for (var i = 0; i < group.Count; i++) cards.Add(group.Card);
@@ -1263,7 +1279,8 @@ public static partial class SimEngine
     {
         var owner = state.CurrentPlay?.Owner ?? Who.You;
         var none = new List<(SimState, IReadOnlyList<ExhaustingCard>)> { (state, Array.Empty<ExhaustingCard>()) };
-        if (state.Player(owner) is not { } player) return none;
+        var player = state.Player(owner);
+        if (player == null) return none;
         bool Takes(ExhaustingCard card) => (exhaust.Only == SimCardType.None || card.Type == exhaust.Only) && (exhaust.Except == SimCardType.None || card.Type != exhaust.Except);
         var taken = player.ExhaustingInHand.Where(Takes).ToList();
         if (taken.Count == 0) return none;
@@ -1427,7 +1444,8 @@ public static partial class SimEngine
     private static IEnumerable<SimState> ExhaustChosenFromDrawPile(SimState state, int owner, TakeFromHandAction take, CardEvent? cardEvent, int left, int count,
         IReadOnlyList<SimDrawCard> picked)
     {
-        if (left <= 0 || state.Player(owner)?.Draw is not { Count: > 0 } pile)
+        var pile = state.Player(owner)?.Draw;
+        if (left <= 0 || pile is not { Count: > 0 })
         {
             // Each card exhausted joins your exhaust pile's listed cards as it is there (decision #735).
             ExhaustedIntoPile(state, owner, picked, inOrder: count <= 1, every: cardEvent == CardEvent.Exhausted && picked.Count == count);
@@ -1539,9 +1557,10 @@ public static partial class SimEngine
         {
             branches.Each(branch =>
             {
-                if (LeastHp(branch) is not { } target) return new[] { branch };
+                var target = LeastHp(branch);
+                if (target == null) return new[] { branch };
                 var aimed = new BranchSet(branch, nested: true);
-                RunAttack(aimed, at with { Mode = SimPlay.Target.Single, TargetId = target });
+                RunAttack(aimed, at with { Mode = SimPlay.Target.Single, TargetId = target.Value });
                 return aimed.States;
             });
             return;
@@ -1714,7 +1733,8 @@ public static partial class SimEngine
     {
         if (!state.PlayTests.Has(KeptAmountKey + kept)) return at.Hits;
         var raw = Math.Max(0, at.HitsBase + state.PlayTests[KeptAmountKey + kept]);
-        if (at.HitsWithHooks is not { Count: > 0 } hooked) return raw;
+        var hooked = at.HitsWithHooks;
+        if (hooked is not { Count: > 0 }) return raw;
         return raw < hooked.Count ? hooked[raw] : raw + hooked[^1] - (hooked.Count - 1);
     }
 
@@ -1727,7 +1747,8 @@ public static partial class SimEngine
     private static decimal CalculatedBase(SimState state, AttackAction at, int target)
     {
         var spec = at.Damage;
-        if (spec.Multiplied is not { } multiplied) return spec.BaseFor(target);
+        var multiplied = spec.Multiplied;
+        if (multiplied == null) return spec.BaseFor(target);
         int? count;
         if (multiplied.Count.Counted is SimCounted.TargetPower or SimCounted.TargetDebuffs)
         {
@@ -2155,10 +2176,11 @@ public static partial class SimEngine
             if (!ApplyPower(state, applier, target, applyPowerAction.Power, given, debuff, out var landed, CardSourceOf(state), applyPowerAction.Temporary)) return new[] { state };
             var told = Hook(state, nameof(SimModel.AfterPowerApplied), (model, owner, copy) => model.AfterPowerApplied(copy, owner, applyPowerAction.Power, landed, applier, target, debuff));
             // The new copy aimed at a player once it's there (decision #322: Imitation Learning's PlayerTarget, set after its PowerCmd.Apply).
-            if (applyPowerAction.AimedAt is not { } aim) return told;
+            var aim = applyPowerAction.AimedAt;
+            if (aim == null) return told;
             return told.Select(copy =>
             {
-                if (AimedPlayerOf(copy, aim) is var player && player != Who.None) AimNewCopy(copy, target, applyPowerAction.Power, player, landed);
+                if (AimedPlayerOf(copy, aim.Value) is var player && player != Who.None) AimNewCopy(copy, target, applyPowerAction.Power, player, landed);
                 return copy;
             }).ToList();
         }
@@ -2205,7 +2227,9 @@ public static partial class SimEngine
     /// </summary>
     private static void KeepTargetDebuffs(SimState state)
     {
-        if (state.CurrentPlay?.Target is not { } target || !Who.IsEnemy(target) || state.Enemy(target) is null) return;
+        if (state.CurrentPlay == null) return;
+        var target = state.CurrentPlay.Target;
+        if (!Who.IsEnemy(target) || state.Enemy(target) is null) return;
         var temporaries = false;
         foreach (var entry in PowersOf(state, target).Items)
         {
@@ -2225,8 +2249,10 @@ public static partial class SimEngine
         // The fold, after every debuff is kept (its own loop over the kept ones, in their order): a temporary one's amount onto its stat's, where kept.
         foreach (var entry in PowersOf(state, target).Items)
         {
-            if (!SimModels.IsTemporary(entry.Name) || SimModels.AppliesInside(entry.Name) is not { } stat || !state.PlayTests.Has(KeptDebuffKey + entry.Name.Name)) continue;
-            var statKey = KeptDebuffKey + stat.Name;
+            if (!SimModels.IsTemporary(entry.Name)) continue;
+            var stat = SimModels.AppliesInside(entry.Name);
+            if (stat == null || !state.PlayTests.Has(KeptDebuffKey + entry.Name.Name)) continue;
+            var statKey = KeptDebuffKey + stat.Value.Name;
             if (state.PlayTests.Has(statKey)) state.PlayTests = state.PlayTests.With(statKey, state.PlayTests[statKey] + state.PlayTests[KeptDebuffKey + entry.Name.Name]);
         }
     }
@@ -2524,7 +2550,8 @@ public static partial class SimEngine
         }
         foreach (var id in set.To)
         {
-            if (state.Enemy(id) is not { } enemy) continue;
+            var enemy = state.Enemy(id);
+            if (enemy == null) continue;
             // A dead one kept in the fight (decision #607: Test Subject's Revive, SetMaxHp before its heal): Creature.SetMaxHpInternal sets the max and
             // leaves its 0 HP as it is; nothing is told, and it stays dead (CreatureCmd.SetMaxHp kills only at a max of 0).
             if (enemy is { Alive: false, KeptDead: true, MaxHp: not null } && !set.Current && set.Rolled == null && set.Amount > 0)
@@ -2573,7 +2600,8 @@ public static partial class SimEngine
     {
         foreach (var id in creatures)
         {
-            if (state.Enemy(id) is not { Alive: true } enemy) continue;
+            var enemy = state.Enemy(id);
+            if (enemy is not { Alive: true }) continue;
             if (enemy.Powers.Has(PowerId.Impaled)) state.Unmodelled ??= $"{enemy.Name} escapes with arrows in it, which the simulator doesn't dislodge";
             enemy = state.MutableEnemy(id)!;
             enemy.Powers = PowerSet.Empty;
@@ -2618,7 +2646,8 @@ public static partial class SimEngine
     private static IEnumerable<SimState> AddReplays(SimState state, AddReplaysAction action)
     {
         var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
-        if (state.Player(player) is not { } holder) return new[] { state };
+        var holder = state.Player(player);
+        if (holder == null) return new[] { state };
         string? unknown = null;
         switch (action.To)
         {

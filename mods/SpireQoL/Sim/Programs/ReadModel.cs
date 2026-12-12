@@ -194,7 +194,10 @@ public sealed class ReadModel : SimModel
     public override bool MayActOnTheEnemiesSide(SimState state, string hook, int owner)
     {
         if (!Overrides(hook)) return false;
-        if (Who.IsEnemy(owner) || !Enum.TryParse<HookName>(hook, out var name) || Spec.Of(name) is not { } program) return true;
+        if (Who.IsEnemy(owner)) return true;
+        if (!Enum.TryParse<HookName>(hook, out var name)) return true;
+        var program = Spec.Of(name);
+        if (program == null) return true;
         if (!_paidWhere.ContainsKey(name) && (AllWaitOnTakingPart(program.Steps) || name == HookName.AfterBlockCleared && AllWaitOnItsOwnerTold(program.Steps))) return false;
         return _fieldGates[(int)name] is not { } gates || !AllUnset(state, owner, gates);
     }
@@ -208,14 +211,17 @@ public sealed class ReadModel : SimModel
     private (string Key, decimal Canonical)[]? FieldGatesOf(HookName hook, IReadOnlyList<Payout>? payouts)
     {
         // A card's, an orb's or an enchantment's field is its copy's, and a power with copies keeps each copy's apart: only one instance's own here.
-        if (Spec.Kind is not (ModelKind.Relic or ModelKind.Power) || HasCopies || Spec.Of(hook) is not { } program) return null;
+        if (Spec.Kind is not (ModelKind.Relic or ModelKind.Power) || HasCopies) return null;
+        var program = Spec.Of(hook);
+        if (program == null) return null;
         var gates = new List<HookField>();
         var conditions = program.Steps.Select(step => step.When)
             .Concat(payouts?.Where(payout => payout.Hook == hook.ToString() && !payout.NextTurn && !payout.ExtraTurn).Select(payout => (HookValue?)payout.Condition) ?? Array.Empty<HookValue?>());
         foreach (var when in conditions)
         {
             if (WaitsOnTakingPart(when)) continue;
-            if (FieldSetOf(when) is not { } field) return null;
+            var field = FieldSetOf(when);
+            if (field == null) return null;
             if (!gates.Contains(field)) gates.Add(field);
         }
         return gates.Count == 0 ? null : gates.Select(field => (FieldKey(field.Field), field.Canonical)).ToArray();
@@ -488,8 +494,7 @@ public sealed class ReadModel : SimModel
         foreach (var program in spec.Hooks) _fieldGates[(int)program.Hook] = FieldGatesOf(program.Hook, spec.Payouts);
         if (spec.Kind == ModelKind.Orb)
         {
-            if (spec.Orb is not { } orbKind) throw new InvalidOperationException($"{spec.Name}: an orb with no kind");
-            OrbKind = orbKind;
+            OrbKind = spec.Orb ?? throw new InvalidOperationException($"{spec.Name}: an orb with no kind");
             _orbAliases = spec.OrbAliases ?? new Dictionary<string, string>();
             _orbStarts = spec.Starts ?? new Dictionary<string, decimal>();
             // In the getters' order of dependence: an EvokeVal may read PassiveVal (Glass's PassiveVal * 2), so PassiveVal first.
@@ -603,7 +608,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public IEnumerable<SimState> RunOrb(HookName hook, SimState state, int player, int index, SimOrb? evoked, int? given = null)
     {
-        if (_steps[(int)hook] is not { } steps) return One(state);
+        var steps = _steps[(int)hook];
+        if (steps == null) return One(state);
         var args = new HookArgs
         {
             State = state, Owner = player, Hook = hook, Play = state.CurrentPlay, Orb = new OrbCtx(player, index, OrbKind), Evoked = evoked, Target = given ?? 0, TargetGiven = given != null,
@@ -623,7 +629,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public IEnumerable<SimState> RunEnchantment(HookName hook, SimState state, SimCardPlay play)
     {
-        if (_steps[(int)hook] is not { } steps) return One(state);
+        var steps = _steps[(int)hook];
+        if (steps == null) return One(state);
         return RunSteps(steps, new HookArgs
         {
             State = state, Owner = play.Owner, Hook = hook, Play = play, Card = play.Card,
@@ -1058,7 +1065,8 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ModifyOrbValue: the value of its code's first way that holds (Focus: max(value + Amount, 0) on its owner's orbs).</summary>
     public override decimal ModifyOrbValue(SimState state, int owner, OrbCtx orb, decimal value)
     {
-        if (_returns[(int)HookName.ModifyOrbValue] is not { } returns) return value;
+        var returns = _returns[(int)HookName.ModifyOrbValue];
+        if (returns == null) return value;
         foreach (var copy in HasCopies ? CopiesOrOne(state, owner) : AsOne)
         {
             var args = new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyOrbValue, Orb = orb, OrbValue = value, Copy = copy };
@@ -1070,7 +1078,8 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ModifyOrbPassiveTriggerCount: the value of its code's first way that holds (Gold-Plated Cables: one more on its owner's front orb).</summary>
     public override int ModifyOrbPassiveTriggerCounts(SimState state, int owner, OrbCtx orb, int count)
     {
-        if (_returns[(int)HookName.ModifyOrbPassiveTriggerCounts] is not { } returns) return count;
+        var returns = _returns[(int)HookName.ModifyOrbPassiveTriggerCounts];
+        if (returns == null) return count;
         foreach (var copy in HasCopies ? CopiesOrOne(state, owner) : AsOne)
         {
             var args = new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyOrbPassiveTriggerCounts, Orb = orb, TriggerCount = count, Copy = copy };
@@ -1093,7 +1102,8 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ModifyCardPlayCount: the value of its code's first way that holds (playCount, playCount + 1...), decided once before the plays.</summary>
     public override int ModifyCardPlayCount(SimState state, int owner, SimCardPlay play, int count)
     {
-        if (_returns[(int)HookName.ModifyCardPlayCount] is not { } returns) return count;
+        var returns = _returns[(int)HookName.ModifyCardPlayCount];
+        if (returns == null) return count;
         // Each copy in turn on what the one before it gave (each is a listener of its own in the game).
         foreach (var copy in CopiesOrOne(state, owner))
         {
@@ -1106,7 +1116,8 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ModifyXValue (decision #489): the value of its code's first way that holds (originalValue, originalValue + Increase...) for the card played.</summary>
     public override int ModifyXValue(SimState state, int owner, SimCardPlay play, int xSoFar)
     {
-        if (_returns[(int)HookName.ModifyXValue] is not { } returns) return xSoFar;
+        var returns = _returns[(int)HookName.ModifyXValue];
+        if (returns == null) return xSoFar;
         foreach (var copy in CopiesOrOne(state, owner))
         {
             var args = new HookArgs { State = state, Owner = owner, Hook = HookName.ModifyXValue, Play = play, XSoFar = xSoFar, Copy = copy };
@@ -1127,7 +1138,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override void BeforeApplied(SimState state, int owner, int applier, int amount)
     {
-        if (_steps[(int)HookName.BeforeApplied] is not { } steps) return;
+        var steps = _steps[(int)HookName.BeforeApplied];
+        if (steps == null) return;
         var args = new HookArgs { State = state, Owner = owner, Hook = HookName.BeforeApplied, Play = state.CurrentPlay, Applier = applier, PowerAmount = amount, Target = owner };
         args = args with { Asked = _asksOnce[(int)HookName.BeforeApplied] ? new int[_testSlots.Count] : null, Taken = _takes[(int)HookName.BeforeApplied] ? new int[1] : null };
         foreach (var branch in RunSteps(steps, args))
@@ -1139,7 +1151,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override void BeforePowerAmountChanged(SimState state, int owner, PowerId power, int amount, int target, int applier, int? powerTarget = Who.None)
     {
-        if (_steps[(int)HookName.BeforePowerAmountChanged] is not { } steps) return;
+        var steps = _steps[(int)HookName.BeforePowerAmountChanged];
+        if (steps == null) return;
         var args = new HookArgs { State = state, Owner = owner, Hook = HookName.BeforePowerAmountChanged, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Target = target, Applier = applier, PowerTarget = powerTarget };
         args = args with { Asked = _asksOnce[(int)HookName.BeforePowerAmountChanged] ? new int[_testSlots.Count] : null, Taken = _takes[(int)HookName.BeforePowerAmountChanged] ? new int[1] : null };
         foreach (var branch in RunSteps(steps, args))
@@ -1148,7 +1161,8 @@ public sealed class ReadModel : SimModel
 
     public void AfterApplied(SimState state, int owner, int applier, int amount, int copy)
     {
-        if (_steps[(int)HookName.AfterApplied] is not { } steps) return;
+        var steps = _steps[(int)HookName.AfterApplied];
+        if (steps == null) return;
         var args = new HookArgs { State = state, Owner = owner, Hook = HookName.AfterApplied, Play = state.CurrentPlay, Applier = applier, PowerAmount = amount, Copy = copy };
         args = args with { Asked = _asksOnce[(int)HookName.AfterApplied] ? new int[_testSlots.Count] : null, Taken = _takes[(int)HookName.AfterApplied] ? new int[1] : null };
         foreach (var branch in RunSteps(steps, args))
@@ -1161,7 +1175,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public override void AfterRemoved(SimState state, int owner, int amount, int data)
     {
-        if (_steps[(int)HookName.AfterRemoved] is not { } steps) return;
+        var steps = _steps[(int)HookName.AfterRemoved];
+        if (steps == null) return;
         var args = new HookArgs
         {
             State = state, Owner = owner, Hook = HookName.AfterRemoved, Play = state.CurrentPlay, PowerAmount = amount, Applier = DataCreature.In(data),
@@ -1185,7 +1200,9 @@ public sealed class ReadModel : SimModel
             RunHere(HookName.AfterModifyingCardPlayCount, args);
             return;
         }
-        if (_returns[(int)HookName.ModifyCardPlayCount] is not { } returns || _steps[(int)HookName.AfterModifyingCardPlayCount] is not { } steps) return;
+        var returns = _returns[(int)HookName.ModifyCardPlayCount];
+        var steps = _steps[(int)HookName.AfterModifyingCardPlayCount];
+        if (returns == null || steps == null) return;
         List<int>? changed = null;
         var count = countBefore;
         foreach (var copy in CopiesOrOne(state, owner))
@@ -1351,7 +1368,9 @@ public sealed class ReadModel : SimModel
     /// </summary>
     private OutcomeRule? GivesAtLowHp(SimState start, int owner)
     {
-        if (LowHpThreshold(start, owner) is not { } threshold) return null;
+        var bound = LowHpThreshold(start, owner);
+        if (bound == null) return null;
+        var threshold = bound.Value;
         var hp = start.Player(owner)!.Hp;
         if (hp > threshold) return new OutcomeRule(Harmful: false, outcome => outcome.PlayHpLostMin > 0 && hp - outcome.PlayHpLostMin <= threshold);
         return HealedPast(start, owner, threshold);
@@ -1366,8 +1385,9 @@ public sealed class ReadModel : SimModel
     /// </summary>
     public OutcomeRule? HealedPast(SimState start, int owner)
     {
-        if (LowHpThreshold(start, owner) is not { } threshold || start.Player(owner)!.Hp > threshold) return null;
-        return HealedPast(start, owner, threshold);
+        var bound = LowHpThreshold(start, owner);
+        if (bound == null || start.Player(owner)!.Hp > bound) return null;
+        return HealedPast(start, owner, bound.Value);
     }
 
     private OutcomeRule HealedPast(SimState start, int owner, int threshold)
@@ -1747,7 +1767,9 @@ public sealed class ReadModel : SimModel
     public override bool TryModifyPowerAmountReceived(SimState state, int owner, PowerId power, int amount, int applier, int target, bool debuff, int? powerTarget, out int modified)
     {
         modified = amount;
-        if (_modifies[(int)HookName.TryModifyPowerAmountReceived] is not { } modifies || _returns[(int)HookName.TryModifyPowerAmountReceived] is not { } returns) return false;
+        var modifies = _modifies[(int)HookName.TryModifyPowerAmountReceived];
+        var returns = _returns[(int)HookName.TryModifyPowerAmountReceived];
+        if (modifies == null || returns == null) return false;
         var args = new HookArgs
         {
             State = state, Owner = owner, Hook = HookName.TryModifyPowerAmountReceived, Play = state.CurrentPlay, Power = power, PowerAmount = amount, Applier = applier,
@@ -1779,7 +1801,9 @@ public sealed class ReadModel : SimModel
     private bool TryCost(HookName hook, SimState state, int owner, SimCostedCard costed, int cost, out int modified)
     {
         modified = cost;
-        if (_modifies[(int)hook] is not { } modifies || _returns[(int)hook] is not { } returns) return false;
+        var modifies = _modifies[(int)hook];
+        var returns = _returns[(int)hook];
+        if (modifies == null || returns == null) return false;
         // The costed card's owner is the hook's player (card.Owner == base.Owner: HookFact.EventIsOwners).
         var args = new HookArgs { State = state, Owner = owner, Hook = hook, Play = state.CurrentPlay, Costed = costed, CostSoFar = cost, Player = costed.Owner };
         if (modifies(in args) == 0m) return false;
@@ -1843,7 +1867,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     private decimal HpLost(HookName hook, SimState state, int owner, DamageCtx damage, decimal amount)
     {
-        if (_returns[(int)hook] is not { } returns) return amount;
+        var returns = _returns[(int)hook];
+        if (returns == null) return amount;
         if (!HasCopies)
         {
             // One listener (copy 0): no enumerator over the one copy, on every hit.
@@ -1871,7 +1896,8 @@ public sealed class ReadModel : SimModel
 
     private decimal Returned(HookName hook, SimState state, int owner, DamageCtx damage, decimal otherwise)
     {
-        if (_returns[(int)hook] is not { } returns) return otherwise;
+        var returns = _returns[(int)hook];
+        if (returns == null) return otherwise;
         if (!HasCopies)
         {
             var args = new HookArgs { State = state, Owner = owner, Damage = damage, Play = damage.Play };
@@ -1889,7 +1915,8 @@ public sealed class ReadModel : SimModel
 
     private decimal Returned(HookName hook, SimState state, int owner, BlockCtx block, decimal otherwise)
     {
-        if (_returns[(int)hook] is not { } returns) return otherwise;
+        var returns = _returns[(int)hook];
+        if (returns == null) return otherwise;
         if (!HasCopies)
         {
             var args = new HookArgs { State = state, Owner = owner, Block = block, Play = block.Play };
@@ -1925,7 +1952,8 @@ public sealed class ReadModel : SimModel
     /// <param name="mayLeaveUntouched">The hook's listener loop takes the result as it is (no state changed around it): a run with no step run says so (decision #561).</param>
     private IEnumerable<SimState> Run(HookName hook, HookArgs args, bool mayLeaveUntouched = false)
     {
-        if (_steps[(int)hook] is not { } steps) return One(args.State);
+        var steps = _steps[(int)hook];
+        if (steps == null) return One(args.State);
         args = args with
         {
             Hook = hook, Asked = _asksOnce[(int)hook] ? new int[_testSlots.Count] : null, Taken = _takes[(int)hook] ? new int[1] : null,
@@ -1997,7 +2025,8 @@ public sealed class ReadModel : SimModel
     /// </summary>
     private IEnumerable<SimState> RunHandCopies(CompiledStep[] steps, HookArgs args)
     {
-        if (args.State.Player(args.Owner) is not { TurnEndCards: { Count: > 0 } cards }) return One(args.State);
+        var cards = args.State.Player(args.Owner)?.TurnEndCards;
+        if (cards is not { Count: > 0 }) return One(args.State);
         IEnumerable<SimState> states = One(args.State);
         for (var i = 0; i < cards.Count; i++)
         {
@@ -2581,13 +2610,14 @@ public sealed class ReadModel : SimModel
             {
                 // CreatureCmd.Damage of its card's owner from its card, unblockable: the HP its card costs (a card program's LoseHpAction), named by its card
                 // (the damage's cardSource is base.Card, its dealer that card's owner: DamageStep.FromThisCard, decision #507).
-                if (enchantmentDamage.Target != HookTarget.Owner || !enchantmentDamage.FromThisCard || enchantmentDamage.Props is not HookConstant { Value: var hpProps }
-                    || !((SimProps)(int)hpProps).Has(SimProps.Unblockable))
+                var hpProps = (enchantmentDamage.Props as HookConstant)?.Value;
+                if (enchantmentDamage.Target != HookTarget.Owner || !enchantmentDamage.FromThisCard || hpProps == null
+                    || !((SimProps)(int)hpProps.Value).Has(SimProps.Unblockable))
                     throw new InvalidOperationException($"{Name}: no enchantment damage to {enchantmentDamage.Target}");
                 var amount = Compile(enchantmentDamage.Amount);
                 return args =>
                 {
-                    SimEngine.LoseHp(args.State, args.Card?.Name ?? Name, (int)amount(in args), args.Owner, args.Card, (SimProps)(int)hpProps);
+                    SimEngine.LoseHp(args.State, args.Card?.Name ?? Name, (int)amount(in args), args.Owner, args.Card, (SimProps)(int)hpProps.Value);
                     return One(args.State);
                 };
             }
@@ -2712,7 +2742,9 @@ public sealed class ReadModel : SimModel
                     // (Incoming Damage's breakdown names it by its owner and its title), your Osty through the damage on him, an enemy as any.
                     HookTarget.Dealer => args =>
                     {
-                        if ((args.Damage?.Dealer ?? args.Hit?.Dealer) is not { } dealer) return One(args.State);
+                        var dealtBy = args.Damage?.Dealer ?? args.Hit?.Dealer;
+                        if (dealtBy == null) return One(args.State);
+                        var dealer = dealtBy.Value;
                         if (Who.IsPet(dealer))
                         {
                             if (Who.PetKindOf(dealer) == PetKind.Osty)
@@ -2874,7 +2906,9 @@ public sealed class ReadModel : SimModel
                 return args =>
                 {
                     var lost = amount(in args);
-                    if (lost <= 0m || !Who.IsPlayer(args.Owner) || args.State.Player(args.Owner) is not { } player) return One(args.State);
+                    if (lost <= 0m || !Who.IsPlayer(args.Owner)) return One(args.State);
+                    var player = args.State.Player(args.Owner);
+                    if (player == null) return One(args.State);
                     // Stopped at 0 while a take's exhausts give their energy after them all (decision #732): where that energy came among them matters.
                     if (player.Energy - lost < 0m && args.State.EnergyLossWatch == 1) args.State.EnergyLossWatch = 2;
                     var left = (int)Math.Clamp(player.Energy - lost, 0m, 999999999m);
@@ -2997,7 +3031,8 @@ public sealed class ReadModel : SimModel
                 return args =>
                 {
                     var stored = (int)value(in args);
-                    if (HandCopy(in args) is not { } copy)
+                    var copy = HandCopy(in args);
+                    if (copy == null)
                     {
                         args.State.Unmodelled ??= $"{Name}'s own hook stores {field} for a copy outside its owner's hand, which the simulator doesn't follow by card";
                         return One(args.State);
@@ -3261,7 +3296,8 @@ public sealed class ReadModel : SimModel
                     };
                 return args =>
                 {
-                    if (args.Play is not { } played) return One(args.State);
+                    var played = args.Play;
+                    if (played == null) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal);
                     var made = ethereal && !played.Card.Ethereal ? played.Card with { Ethereal = true } : played.Card;
@@ -3319,7 +3355,8 @@ public sealed class ReadModel : SimModel
                 return args =>
                 {
                     // Creature.StunInternal: nothing on a dead creature; the game throws on a player (no player is ever given one: an enemy's power).
-                    if (args.State.Enemy(args.Owner) is not { Alive: true } enemy)
+                    var enemy = args.State.Enemy(args.Owner);
+                    if (enemy is not { Alive: true })
                     {
                         if (Who.IsPlayer(args.Owner)) args.State.Unmodelled ??= $"{Name} stuns a player, which the game's code doesn't do";
                         return One(args.State);
@@ -3429,7 +3466,8 @@ public sealed class ReadModel : SimModel
                 {
                     // CreatureCmd.Add as its owner dies: the next of the creatures its class's death adds (SimEnemy.Spawns, read from this code by the
                     // adapter), joining once the hit is over (SimEngine.Spawn: a branch per HP it can start with).
-                    if (args.Target != args.Owner || args.State.Enemy(args.Owner) is not { } enemy)
+                    var enemy = args.State.Enemy(args.Owner);
+                    if (args.Target != args.Owner || enemy == null)
                     {
                         args.State.Unmodelled ??= $"{Name} adds a creature other than as its owner, an enemy, dies";
                         return One(args.State);
@@ -3472,7 +3510,8 @@ public sealed class ReadModel : SimModel
                 {
                     // CreatureCmd.SetMaxAndCurrentHp of its owner: its HP set; a dead one is alive again (its death told: a revive, SimEngine.Revive as
                     // CreatureCmd.Kill goes on). A player's is a gap the game's code doesn't reach.
-                    if (args.State.Enemy(args.Owner) is not { } enemy)
+                    var enemy = args.State.Enemy(args.Owner);
+                    if (enemy == null)
                     {
                         args.State.Unmodelled ??= $"{Name} sets the HP of a creature that isn't an enemy";
                         return One(args.State);
@@ -3496,7 +3535,9 @@ public sealed class ReadModel : SimModel
                 {
                     // SetMoveImmediate(move, forceTransition: true) on its owner's monster: its next move is that one, as the adapter read it.
                     // None read (a state written without them): its move stays the one its intent shows.
-                    if (args.State.Enemy(args.Owner) is not { SetMoves: { } moves } enemy) return One(args.State);
+                    var enemy = args.State.Enemy(args.Owner);
+                    if (enemy is not { SetMoves: not null }) return One(args.State);
+                    var moves = enemy.SetMoves;
                     if (!moves.TryGetValue(move, out var set) || set == null || set.IdOnly)
                     {
                         args.State.Unmodelled ??= $"{Name} sets {enemy.Name}'s move to its {move}, which isn't read";
@@ -3505,12 +3546,13 @@ public sealed class ReadModel : SimModel
                     // Not forced (Queen's Enrage: decision #427): only when its next move can transition away (MoveState.CanTransitionAway).
                     if (!forced)
                     {
-                        if (enemy.CanTransitionAway is not { } canTransition)
+                        var canTransition = enemy.CanTransitionAway;
+                        if (canTransition == null)
                         {
                             args.State.Unmodelled ??= $"{Name} sets {enemy.Name}'s move to its {move} if its next move can transition away, which isn't known";
                             return One(args.State);
                         }
-                        if (!canTransition) return One(args.State);
+                        if (!canTransition.Value) return One(args.State);
                     }
                     SimEngine.SetMove(args.State.MutableEnemy(args.Owner)!, set);
                     return One(args.State);
@@ -3548,7 +3590,8 @@ public sealed class ReadModel : SimModel
                     }
                     // Of an enemy: it dies (its death told once the hit is over, as every death the engine follows), marked killed by its power even on
                     // the hit that already killed it, as the hand-written model had it (its tab).
-                    if (args.State.Enemy(args.Owner) is not { } enemy) return One(args.State);
+                    var enemy = args.State.Enemy(args.Owner);
+                    if (enemy == null) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     if (args.State.Forecasting) return One(args.State); // a projection follows no one's death (decision #308)
                     enemy = args.State.MutableEnemy(args.Owner)!;
@@ -3571,7 +3614,8 @@ public sealed class ReadModel : SimModel
             case FreeInHandStep:
                 return args =>
                 {
-                    if (args.Play is not { Card.OthersInHandCost: true } played) return One(args.State);
+                    var played = args.Play;
+                    if (played is not { Card.OthersInHandCost: true }) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     return SimEngine.FreeInHand(args.State, args.Owner, played.Card.HandId);
                 };
@@ -3677,7 +3721,8 @@ public sealed class ReadModel : SimModel
     {
         var state = args.State;
         if (state.Forecasting && !state.FollowsEnemyHp) return One(state);
-        if (state.Enemy(id) is not { } enemy)
+        var enemy = state.Enemy(id);
+        if (enemy == null)
         {
             state.Unmodelled ??= $"{Name} sets the HP of a creature that isn't an enemy";
             return One(state);
@@ -3687,11 +3732,12 @@ public sealed class ReadModel : SimModel
             state.Unmodelled ??= $"{Name} sets the HP of {enemy.Name} to {hp}{(enemy.Alive ? "" : ", which is dead")}";
             return One(state);
         }
-        if (enemy.MaxHp is not { } maxHp)
+        if (enemy.MaxHp == null)
         {
             state.Unmodelled ??= $"{Name} sets the HP of {enemy.Name}, whose max HP isn't read";
             return One(state);
         }
+        var maxHp = enemy.MaxHp.Value;
         // An HP set above the least its rolled max HP could be is a roll too.
         if (enemy.HpRolled && hp > maxHp && SimEngine.HpRollRead(state, enemy, $"{Name} sets it to no more than its max HP")) return One(state);
         var before = Math.Max(0, enemy.Hp);
@@ -3926,7 +3972,8 @@ public sealed class ReadModel : SimModel
                 var slot = _testSlots[test.At];
                 return (in HookArgs args) =>
                 {
-                    if (args.Asked is not { } asked) return inner(in args);
+                    var asked = args.Asked;
+                    if (asked == null) return inner(in args);
                     if (asked[slot] == 0) asked[slot] = inner(in args) != 0m ? 1 : 2;
                     return asked[slot] == 1 ? 1m : 0m;
                 };
@@ -4071,12 +4118,13 @@ public sealed class ReadModel : SimModel
                 {
                     // The owner's player's ledger (a player's model); anyone's entries are in every player's.
                     var player = Who.IsPlayer(args.Owner) ? args.Owner : query.Whose == HistoryWhose.Anyone ? Who.You : Who.None;
-                    if (player == Who.None || SimEngine.HistoryCount(args.State, player, query, args.Play) is not { } count)
+                    var count = player == Who.None ? null : SimEngine.HistoryCount(args.State, player, query, args.Play);
+                    if (count == null)
                     {
                         args.State.Unmodelled ??= SimEngine.HistoryUnknown;
                         return 0m;
                     }
-                    return any ? count > 0 ? 1m : 0m : count;
+                    return any ? count > 0 ? 1m : 0m : count.Value;
                 };
             }
             default:
@@ -4092,7 +4140,9 @@ public sealed class ReadModel : SimModel
     {
         var none = (Array.Empty<HookValue>(), 0m, (HookValue)new HookConstant(0));
         if (ways.Ways.Count < 2 || ways.Ways[^1].When is not HookConstant { Value: not 0m }) return none;
-        if (ways.Ways[0].Value is not HookConstant { Value: var guarded }) return none;
+        var first = ways.Ways[0].Value as HookConstant;
+        if (first == null) return none;
+        var guarded = first.Value;
         var guards = new HookValue[ways.Ways.Count - 1];
         var places = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < guards.Length; i++)
@@ -4329,7 +4379,8 @@ public sealed class ReadModel : SimModel
                 var creature = CreatureNamed(fact);
                 return (in HookArgs args) =>
                 {
-                    if (args.State.Enemy(CreatureOf(in args, creature)) is not { } enemy) return 0m;
+                    var enemy = args.State.Enemy(CreatureOf(in args, creature));
+                    if (enemy == null) return 0m;
                     // One whose class a roll decided (decision #598): unknown, with why.
                     if (enemy.ClassRolled) args.State.Unmodelled ??= $"{Name} asks whether {enemy.Name} is a {named}, which a roll decided";
                     return enemy.Monster == named ? 1m : 0m;
@@ -4342,7 +4393,8 @@ public sealed class ReadModel : SimModel
                 var property = named;
                 return (in HookArgs args) =>
                 {
-                    if (args.State.Enemy(args.Owner) is not { } enemy) return 0m;
+                    var enemy = args.State.Enemy(args.Owner);
+                    if (enemy == null) return 0m;
                     if (enemy.NextMoveId is { } next && enemy.SetMoves?.GetValueOrDefault(property ?? "") is { Id: { } held }) return next == held ? 1m : 0m;
                     args.State.Unmodelled ??= $"{Name} asks whether {enemy.Name}'s next move is its {property}, which isn't known";
                     return 0m;
@@ -4357,7 +4409,8 @@ public sealed class ReadModel : SimModel
                 var creature = CreatureNamed(fact);
                 return (in HookArgs args) =>
                 {
-                    if (args.State.Enemy(CreatureOf(in args, creature)) is not { } enemy) return 1m;
+                    var enemy = args.State.Enemy(CreatureOf(in args, creature));
+                    if (enemy == null) return 1m;
                     if (SimEngine.DeathSetsOffFatal(args.State, enemy) is { } fatal) return fatal ? 1m : 0m;
                     args.State.Unmodelled ??= $"{Name} asks whether {enemy.Name}'s death sets off Fatal, which its powers' code doesn't say as the fight stands";
                     return 1m;
@@ -4489,7 +4542,8 @@ public sealed class ReadModel : SimModel
                 var own = Name;
                 return (in HookArgs args) =>
                 {
-                    if (HandCopy(in args) == null || args.State.Player(args.Owner) is not { } player)
+                    var player = args.State.Player(args.Owner);
+                    if (HandCopy(in args) == null || player == null)
                     {
                         args.State.Unmodelled ??= $"{own}'s own hook counts the cards in a pile other than its owner's hand, which the simulator doesn't follow by card";
                         return 0m;
@@ -4576,7 +4630,8 @@ public sealed class ReadModel : SimModel
                     if (Who.IsPet(id)) return Math.Max(0, SimEngine.PetHp(args.State, id));
                     // An enemy's HP that's a roll (decision #593) isn't known.
                     if (!Who.IsPlayer(id)) return args.State.Enemy(id) is { Alive: true } enemy ? SimEngine.HpRollRead(args.State, enemy, $"{Name} asks it") ? 0m : enemy.Hp : 0m;
-                    if (args.State.Player(id) is not { } player || player.Died) return 0m;
+                    var player = args.State.Player(id);
+                    if (player == null || player.Died) return 0m;
                     if (player.Hp == int.MaxValue) args.State.Unmodelled ??= $"{Name} asks a player's HP, which isn't known";
                     return Math.Max(0, player.Hp);
                 };
@@ -4597,7 +4652,8 @@ public sealed class ReadModel : SimModel
             // The change of an enemy's HP that's a roll (decision #593: a hatch's, a kill's, a number set over it) is a roll's too, the kill's included.
             case HookFact.HpChange: return (in HookArgs args) =>
             {
-                if (args.State.Enemy(args.Target) is not { HpRolled: true } rolled) return args.HpChange;
+                var rolled = args.State.Enemy(args.Target);
+                if (rolled is not { HpRolled: true }) return args.HpChange;
                 args.State.Unmodelled ??= $"the HP of {rolled.Name} is a roll, and {Name} is told how much it changed";
                 return 0m;
             };
