@@ -392,11 +392,45 @@ public class HookBindingTests
     }
 
     [Fact]
-    public void AValueNoLongerThanTwoReadsOfItStaysWhereItsRead()
+    public void AValueNoLongerThanTheFixedSizeStaysWhereItsRead()
     {
-        // not A: bound, its two reads by name would be longer than it is written twice.
+        // not A: no longer, written out, than the fixed size a binding pays for (HookBindings.BindsLongerThan), however often it's read.
         var spec = TwoSteps(new HookNot(new HookField("A")), new HookNot(new HookField("A")));
         Assert.Same(spec, HookBindings.Bound(spec));
+    }
+
+    [Fact]
+    public void WhetherAValueIsBoundDependsOnItsOwnLengthNeverOnItsName()
+    {
+        // A not just longer than the fixed size, and one just no longer, each read twice: the first bound and the second not, whether it's the program's
+        // first not ("Not") or its twelfth ("Not#12"), which by two reads' length decided differently (decision #786).
+        HookValue NotOf(int length)
+        {
+            var field = "F";
+            while (HookBindings.WrittenLength(new HookNot(new HookField(field))) < length) field += "x";
+            Assert.Equal(length, HookBindings.WrittenLength(new HookNot(new HookField(field))));
+            return new HookNot(new HookField(field));
+        }
+        foreach (var before in new[] { 0, 11 })
+        {
+            var others = Enumerable.Range(0, before).SelectMany(other => new[] { new HookNot(new HookField($"Other{other}LongEnoughToBeBoundWhereverItIsRead")), new HookNot(new HookField($"Other{other}LongEnoughToBeBoundWhereverItIsRead")) });
+            var spec = new ModelSpec("TestBoundPower", ModelKind.Power, new[]
+            {
+                new HookProgram(HookName.AfterCardPlayed, others.Select(when => (HookStep)new DrawStep(new HookConstant(1m)) { When = when })
+                    .Concat(new HookStep[]
+                    {
+                        new GainBlockStep(new HookConstant(1m), Unpowered) { When = NotOf(HookBindings.BindsLongerThan + 1) },
+                        new GainBlockStep(new HookConstant(2m), Unpowered) { When = NotOf(HookBindings.BindsLongerThan + 1) },
+                        new GainEnergyStep(new HookConstant(1m)) { When = NotOf(HookBindings.BindsLongerThan) },
+                        new GainEnergyStep(new HookConstant(2m)) { When = NotOf(HookBindings.BindsLongerThan) },
+                    }).ToList()),
+            });
+            var program = Assert.Single(HookBindings.Bound(spec).Hooks);
+            Assert.Equal(before + 1, program.Bound!.Count);
+            Assert.All(program.Steps.OfType<GainBlockStep>(), step => Assert.IsType<HookBound>(step.When));
+            Assert.All(program.Steps.OfType<GainEnergyStep>(), step => Assert.IsType<HookNot>(step.When));
+            Assert.Equal(before == 0 ? "Not" : "Not#12", Assert.IsType<HookBound>(program.Steps.OfType<GainBlockStep>().First().When).Name);
+        }
     }
 
     [Fact]

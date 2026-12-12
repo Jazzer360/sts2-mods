@@ -217,10 +217,10 @@ public static class HookBindings
     /// is a binding of its program, one for every value alike of that local (a different way to it, a mapped copy, is another), and so is every other
     /// value with values inside it (a test, a sum, a not...: <see cref="Bindable"/>) read in more than one place, one for every value alike in what it
     /// is (its JSON), however many objects the reader made of it (Unsettling Lamp's test, read three times; One For All's, fifteen). Each is read by name
-    /// wherever it's read; one read in a single place stays where it is, and so does a value no longer than two reads of it by name, a value that holds
-    /// a test of a pool's cards (HookPoolHolds: the cards it keeps aren't in its JSON), and a constant, a fact or a field, which the checks that ask what
-    /// a value is see where they're read. A value its payouts share (a payout's condition, its command's) stays as it is, so the payout still finds its
-    /// command (ReadModel.PaidAmount). Each read is its own object (HookBound's equality is its own); two reads are alike by what they are
+    /// wherever it's read; one read in a single place stays where it is, and so does a value no longer, written out, than a fixed size
+    /// (<see cref="BindsLongerThan"/>), a value that holds a test of a pool's cards (HookPoolHolds: the cards it keeps aren't in its JSON), and a constant,
+    /// a fact or a field, which the checks that ask what a value is see where they're read. A value its payouts share (a payout's condition, its
+    /// command's) stays as it is, so the payout still finds its command (ReadModel.PaidAmount). Each read is its own object (HookBound's equality is its own); two reads are alike by what they are
     /// (<see cref="Alike"/>), as the values themselves were.
     /// </summary>
     public static ModelSpec Bound(ModelSpec spec)
@@ -260,12 +260,10 @@ public static class HookBindings
                     var kind = KindOf(seen);
                     var number = ofKind.GetValueOrDefault(kind) + 1;
                     name = Named(kind, number);
-                    // A value no longer, written out, than two reads of it by name stays written where it's read: bound, it would only grow (a local's
-                    // merge is bound whatever its length, as decision #777 binds it). Its length with what's inside it written out, so a long test whose
-                    // inside is bound already is bound itself, not only its inside.
-                    var bindsAt = 2 * ReadLength(name);
-                    if (seen is HookWays { Local: not null } || key.Length - local.Length - 1 > bindsAt
-                        || System.Text.Json.JsonSerializer.Serialize<HookValue>(WrittenOut(plain), KeyOptions).Length > bindsAt)
+                    // A value no longer, written out, than BindsLongerThan stays written where it's read (a local's merge is bound whatever its length, as
+                    // decision #777 binds it). Its own length with what's inside it written out, never with any name: a long test whose inside is bound
+                    // already is bound itself, not only its inside, and a rename moves nothing (decision #786).
+                    if (seen is HookWays { Local: not null } || WrittenLength(WrittenOut(plain)) > BindsLongerThan)
                     {
                         ofKind[kind] = number;
                         table.Add((name, kind, plain));
@@ -363,8 +361,15 @@ public static class HookBindings
     /// <summary>The name of a program's <paramref name="number"/>th binding of a kind: the first its kind ("Test"), the next numbered ("Test#2").</summary>
     private static string Named(string kind, int number) => number == 1 ? kind : $"{kind}#{number}";
 
-    /// <summary>How long a read of a binding by this name is, as the read models' file writes it.</summary>
-    private static int ReadLength(string name) => System.Text.Json.JsonSerializer.Serialize<HookValue>(new HookBound(name), KeyOptions).Length;
+    /// <summary>
+    /// How long a value, written out, must be to be worth binding (decision #786): more than this many bytes of its JSON as the read models' file writes it
+    /// minified, every binding inside it written where it's read. A fixed size of the value's own form, so which values are bound moves only where the
+    /// values do, never with a binding's name. About two reads by name (a read is 35 to 50 bytes): a shorter value would only grow, bound.
+    /// </summary>
+    internal const int BindsLongerThan = 72;
+
+    /// <summary>How long a value is as the read models' file writes it, minified.</summary>
+    internal static int WrittenLength(HookValue value) => System.Text.Json.JsonSerializer.Serialize<HookValue>(value, KeyOptions).Length;
 
     /// <summary>The spec with every read of a binding written where it's read, and no tables: what it was before it was bound (the tests' check).</summary>
     public static ModelSpec Inlined(ModelSpec spec)
