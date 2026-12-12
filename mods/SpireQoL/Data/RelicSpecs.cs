@@ -132,7 +132,7 @@ public static class RelicSpecs
         new RelicCounterSpec(nameof(PaelsEye), CounterKind.OneShot, InTray: false), // crossed tab on cards instead
         new RelicCounterSpec(nameof(Permafrost), CounterKind.OneShot, InTray: false),
         new RelicCounterSpec(nameof(MusicBox), CounterKind.OneShot, InTray: false),
-        new RelicCounterSpec("PaelsLegion", CounterKind.OneShot, InTray: false), // the game shows its cooldown on the relic
+        new RelicCounterSpec(nameof(PaelsLegion), CounterKind.OneShot, InTray: false), // the game shows its cooldown on the relic
     };
 
     private static readonly Dictionary<string, RelicCounterSpec> ByName = All.ToDictionary(relicCounterSpec => relicCounterSpec.TypeName);
