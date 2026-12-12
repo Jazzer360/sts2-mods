@@ -2989,13 +2989,15 @@ public static class ProgramReader
                     return (LoopSumValue.Round, at);
                 // A sum a counter loop before the read adds up (decision #562): its value, not the add's last round.
                 if (instruction.Slot is { } sumSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && LoopSum(sumSlot, at, depth) is { } sum) return (sum, at);
-                if (instruction.Slot is { } slot && StoredOnce(slot) is { } store && StoredRead(store, depth) is { Start: >= 0 } stored)
+                // Its one store, where that store can come before the read (decision #787): one after it in straight code (a local set first through its address,
+                // an out argument, then stored once) isn't what the read gets.
+                if (instruction.Slot is { } slot && StoredOnce(slot) is { } store && Reaches(store, at) && StoredRead(store, depth) is { Start: >= 0 } stored)
                     // A name (the card itself, kept in a local by the state machine) is the same wherever it's read; anything else is as it
                     // was where it was stored. One stored just before it's read (stloc x; ldloca x: a nullable's GetValueOrDefault) is a temporary
                     // whose code starts where the stored value's does, so what's under it on the stack is read from there.
                     return (WithRemovals(slot, store, at, stored.Value is NamedValue or ConstantValue or ParameterValue ? stored.Value : new StoredValue("", stored.Value, Ops[store].Offset), depth),
                         store == at - 1 ? stored.Start : at);
-                if (instruction.Slot is { } flagSlot && FlagOf(flagSlot) is { } flag) return (new ConditionValue(flag), at);
+                if (instruction.Slot is { } flagSlot && FlagOf(flagSlot, at) is { } flag) return (new ConditionValue(flag), at);
                 if (instruction.Slot is { } lastSlot && LastStored(lastSlot, at, depth) is { } last) return (last, at);
                 if (instruction.Slot is { } builtSlot && BuiltOnce(builtSlot, depth) is { } built) return (built, at);
                 if (instruction.Slot is { } outSlot && !name.StartsWith("ldloca", StringComparison.Ordinal) && PassedOut(index => Ops[index].Slot == outSlot && Ops[index].OpCode.Name!.StartsWith("ldloca", StringComparison.Ordinal), depth) is { } given)
@@ -3483,14 +3485,16 @@ public static class ProgramReader
         /// <summary>
         /// A local set to true or false on several ways (bool flag = a || b ? true : false): when it's true, each way that stores true and makes no later
         /// store after it (decision #718: Hellraiser's `bool flag = true;` then `flag = false` once its cap is reached, read as true there before);
-        /// null when one of its stores isn't a constant or isn't reached yet.
+        /// null when one of its stores isn't a constant or isn't reached yet. Only the stores that can come before the read at <paramref name="loadAt"/> count
+        /// (decision #787): one after it in straight code is made after the read, and a value kept from the flag before it (bool kept = flag; flag = false)
+        /// isn't the flag as that later store leaves it.
         /// </summary>
-        private ProgramCondition? FlagOf(int slot)
+        private ProgramCondition? FlagOf(int slot, int loadAt)
         {
             var stores = new List<(int At, bool True, ProgramCondition Reached)>();
             for (var i = 0; i < Ops.Count; i++)
             {
-                if (Ops[i].Slot != slot || !Ops[i].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal)) continue;
+                if (Ops[i].Slot != slot || !Ops[i].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal) || !Reaches(i, loadAt)) continue;
                 if (i == 0 || Ops[i - 1].Integer is not { } stored || !Ops[i - 1].OpCode.Name!.StartsWith("ldc", StringComparison.Ordinal)) return null;
                 // Only a true-or-false: a number stored on several ways (Waterfall Giant's dominion's GetExplosiveAmount, 3, 4, 7 or 5 by its encounter)
                 // is the value of each way (LastStored), never "true" on every way (decision #701).
@@ -3586,6 +3590,12 @@ public static class ProgramReader
         {
             if (_round != null) return MergedLocalNow(stores, depth);
             var key = string.Join(",", stores);
+            if (_cuts.ReadsEveryStoreAgain)
+            {
+                if (!_mergesReading.Add(key)) return null;
+                try { return MergedLocalNow(stores, depth: -1); }
+                finally { _mergesReading.Remove(key); }
+            }
             if (_merges.TryGetValue(key, out var known)) return known;
             if (!_mergesReading.Add(key)) return null;
             try
@@ -3890,6 +3900,7 @@ public static class ProgramReader
         private (ProgramValue Value, int Start) StoredRead(int store, int depth)
         {
             if (_round != null) return ReadBack(store, depth + 1);
+            if (_cuts.ReadsEveryStoreAgain) return ReadAgain(store);
             if (_storedReads.TryGetValue(store, out var known)) return known;
             if (!_storesReading.Add(store)) return (new UnknownValue("value"), -1);
             try
@@ -3902,6 +3913,24 @@ public static class ProgramReader
             {
                 _storesReading.Remove(store);
             }
+        }
+
+        /// <summary>
+        /// The store at <paramref name="store"/> can be what a read at <paramref name="loadAt"/> gets: it comes before the read, or the two are in one loop (a
+        /// later store made in an earlier round). One after the read in straight code is made after it (decision #787).
+        /// </summary>
+        private bool Reaches(int store, int loadAt) =>
+            store < loadAt || _loopEnds.Any(loop => loop.Key <= loadAt && loadAt <= loop.Value && loop.Key <= store && store <= loop.Value);
+
+        /// <summary>
+        /// A store's value read again, not kept (ReadCuts.ReadsEveryStoreAgain: the check that a store reads the same wherever it's read, decision #787), from
+        /// its own depth as a kept read is; a store whose value reads itself is unknown there, as a kept read's is.
+        /// </summary>
+        private (ProgramValue Value, int Start) ReadAgain(int store)
+        {
+            if (!_storesReading.Add(store)) return (new UnknownValue("value"), -1);
+            try { return ReadBack(store, depth: 0); }
+            finally { _storesReading.Remove(store); }
         }
 
         /// <summary>The one instruction that stores local <paramref name="slot"/>, when only one does (else null: which value is meant isn't straight).</summary>

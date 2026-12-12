@@ -14,6 +14,12 @@ public sealed class ReadCuts
     /// <summary>The unknown a read past the depth limit gives.</summary>
     public const string PastTheDepthLimit = "value past the depth limit";
 
+    /// <summary>
+    /// Each local's store (and each merge of its stores) read again at every read of the local, never kept: the check that a store's value is the same
+    /// wherever the local is read (decisions #774, #776, #784, #787: StoredReadTests reads every model both ways). Off in every reading but that check.
+    /// </summary>
+    public bool ReadsEveryStoreAgain { get; init; }
+
     private readonly Dictionary<string, int> _cycles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _pastTheDepthLimit = new(StringComparer.Ordinal);
 

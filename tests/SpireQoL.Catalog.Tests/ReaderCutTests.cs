@@ -32,9 +32,8 @@ public class ReaderCutTests
     public void EachModelIsCutOnlyWhereReviewed(string branch)
     {
         if (!File.Exists(PathOf(branch))) return; // no decompile of this branch here (docs/DEVELOPMENT.md "Decompiled game source")
-        var code = BranchCode.Of(PathOf(branch));
-        var models = code.Models().Where(type => type.Namespace is not "MegaCrit.Sts2.Core.Models.Cards.Mocks").ToList();
-        var cut = models.AsParallel().AsOrdered().Select(type => (type.Name, Cuts: CutsOf(type, code))).Where(model => model.Cuts.Count > 0).ToList();
+        var models = Readings(branch);
+        var cut = models.Select(model => (model.Type.Name, model.Cuts)).Where(model => model.Cuts.Count > 0).ToList();
         var differ = new List<string>();
         foreach (var (name, cuts) in cut)
         {
@@ -43,7 +42,7 @@ public class ReaderCutTests
             else if (reviewed.Cycles != cuts.Cycles.Count || reviewed.PastTheDepth != cuts.PastTheDepth.Count)
                 differ.Add($"{name}: {cuts.Cycles.Count} cycles and {cuts.PastTheDepth.Count} past the depth limit, reviewed {reviewed.Cycles} and {reviewed.PastTheDepth} ({sites})");
         }
-        var names = models.Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        var names = models.Select(model => model.Type.Name).ToHashSet(StringComparer.Ordinal);
         var cutNames = cut.Select(model => model.Name).ToHashSet(StringComparer.Ordinal);
         differ.AddRange(Reviewed.Where(pair => names.Contains(pair.Key) && !cutNames.Contains(pair.Key) && (pair.Value.OnlyOn ?? branch) == branch)
             .Select(pair => $"{pair.Key}: reviewed, but nothing cuts it now (take it off)"));
@@ -100,28 +99,50 @@ public class ReaderCutTests
         Assert.Equal(0, cuts.Count);
     }
 
-    /// <summary>A model's code read every way the readers read a model, its cuts counted.</summary>
-    private static ReadCuts CutsOf(Type type, BranchCode code)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<IReadOnlyList<(Type Type, ReadCuts Cuts, List<string> Texts)>>> ReadingsOf = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every model of a branch (but the test cards) read every way, with its cuts and its readings' text: read once per test run, for these tests and
+    /// StoredReadTests.
+    /// </summary>
+    internal static IReadOnlyList<(Type Type, ReadCuts Cuts, List<string> Texts)> Readings(string branch) => ReadingsOf.GetOrAdd(branch, key => new(() =>
+    {
+        var code = BranchCode.Of(PathOf(key));
+        return code.Models().Where(type => type.Namespace is not "MegaCrit.Sts2.Core.Models.Cards.Mocks").AsParallel().AsOrdered().Select(type =>
+        {
+            var cuts = new ReadCuts();
+            return (type, cuts, ReadEveryWay(type, code, cuts));
+        }).ToList();
+    })).Value;
+
+    /// <summary>
+    /// A model's code read every way the readers read a model (each of its methods' steps, what each returns, each out parameter, its questions to the fight's
+    /// log, a card's multipliers), each reading's text in order: what <paramref name="cuts"/> counts, and what StoredReadTests compares.
+    /// </summary>
+    internal static List<string> ReadEveryWay(Type type, BranchCode code, ReadCuts cuts)
     {
         const BindingFlags declared = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-        var cuts = new ReadCuts();
-        void Try(Action read)
+        var texts = new List<string>();
+        void Try(string way, Func<string> read)
         {
-            try { read(); }
-            catch (Exception) { /* not read this way: the cuts it made so far still count */ }
+            try { texts.Add(way + ": " + read()); }
+            catch (Exception exception) { texts.Add(way + ": not read (" + exception.GetType().Name + ")"); /* the cuts it made so far still count */ }
         }
+        static string Steps(ModelProgram program) =>
+            string.Join("; ", program.All().Select(step => step is CommandStep command ? $"{command} ({string.Join(", ", command.Values)})" : step.ToString()));
         var methods = type.GetMethods(declared).Where(method => !method.IsAbstract).ToList();
         foreach (var name in methods.Select(method => method.Name).Distinct(StringComparer.Ordinal))
-            Try(() => ProgramReader.Read(type, code.Read, name, cuts));
+            Try(name, () => Steps(ProgramReader.Read(type, code.Read, name, cuts)));
         foreach (var method in methods)
         {
             if (method.ReturnType.FullName != "System.Void" && !method.ReturnType.Name.StartsWith("Task", StringComparison.Ordinal))
-                Try(() => ProgramReader.ReadReturnedWays(type, method, code.Read, cuts));
+                Try(method + " returns", () => ProgramReader.ReadReturnedWays(type, method, code.Read, cuts).ToString()!);
             foreach (var parameter in method.GetParameters().Where(parameter => parameter.ParameterType.IsByRef && parameter.Name != null))
-                Try(() => ProgramReader.ReadOutWays(type, method, parameter.Name!, code.Read, cuts));
+                Try(method + " out " + parameter.Name, () => ProgramReader.ReadOutWays(type, method, parameter.Name!, code.Read, cuts)?.ToString() ?? "none");
         }
-        Try(() => ProgramReader.HistoryQueries(type, code.Read, cuts));
-        if (GameTypes.Derives(type, "CardModel")) Try(() => ProgramReader.CalculatedMultipliers(type, code.Read, cuts));
-        return cuts;
+        Try("history", () => string.Join("; ", ProgramReader.HistoryQueries(type, code.Read, cuts).Select(query => query.Method + " " + query.Query)));
+        if (GameTypes.Derives(type, "CardModel"))
+            Try("multipliers", () => string.Join("; ", ProgramReader.CalculatedMultipliers(type, code.Read, cuts).Select(pair => pair.Key + " " + pair.Value)));
+        return texts;
     }
 }
