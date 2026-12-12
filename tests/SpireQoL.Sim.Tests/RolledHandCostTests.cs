@@ -190,4 +190,74 @@ public class RolledHandCostTests
         var outcome = SimEngine.Run(state, Snecko(SimCardType.Power));
         Assert.All(outcome.Branches, branch => Assert.Equal(SimEngine.RolledCostingTooMany, branch.Unmodelled));
     }
+
+    [Fact]
+    public void TwoOutcomesAPassGivesOneCostAddTheirChances()
+    {
+        // Curious 1 (CuriousPower.TryModifyEnergyCostInCombat: its owner's Powers that cost more than 0 cost 1 less): a Power rolled to 0, 1, 2 or 3 costs 0 in
+        // two outcomes of the four (0 and 1), 1 or 2 in one each. Beside a card at 0 that isn't rolled, Simpleton's pick is the Power where it costs 0 and the
+        // game's pick of the two falls on it: 1/2 × 1/2. The other card is the rest, 3/4.
+        var state = Board();
+        state.You.HandCount = 2;
+        state.You.Powers = state.You.Powers.With(PowerId.Curious, amount: 1);
+        var power = Strike(id: 11, cost: 2, damage: 1);
+        power.IsAttack = false;
+        power.Card = new SimCard("Strike11", SimCardType.Power);
+        state.You.AutoHand = new() { power.WithRolledCosts([0, 1, 2, 3]), Strike(id: 12, cost: 0, damage: 2) };
+        var outcome = SimEngine.Run(state);
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(0.25, outcome.Branches.Where(branch => branch.Enemy(id: 1)!.Hp == 99).Sum(branch => branch.Weight), precision: 9);
+        Assert.Equal(0.75, outcome.Branches.Where(branch => branch.Enemy(id: 1)!.Hp == 98).Sum(branch => branch.Weight), precision: 9);
+    }
+
+    [Fact]
+    public void MummifiedHandsSplitWeighsEachWayByItsCardsChanceOfCosting()
+    {
+        // MummifiedHand.AfterCardPlayed picks among the cards that cost (NextItem: each as likely). A card rolled to 0..3 costs in three outcomes of four; a
+        // card at 2 always does. It costs (3/4): the pick is either card, 3/8 each; it doesn't (1/4): the pick is the card at 2. So the rolled card is the free
+        // one 3/8 of the time and the card at 2 5/8, of the weight the branch had (here a half).
+        var state = Board();
+        state.You.HandCount = 2;
+        state.Weight = 0.5;
+        state.You.AutoHand = new() { Strike(id: 11, cost: 2, damage: 1).WithRolledCosts([0, 1, 2, 3]), Strike(id: 12, cost: 2, damage: 2) };
+        var branches = SimEngine.FreeInHand(state, Who.You, played: 7).ToList();
+        Assert.Equal(0.5, branches.Sum(branch => branch.Weight), precision: 9);
+        // The card at 2 left costing 2 is the ways the rolled card is the free one.
+        var rolledFree = branches.Where(branch => branch.You.AutoHand!.Single(card => card.Id == 12).LocalCost == 2).ToList();
+        Assert.All(rolledFree, branch => Assert.Equal(0, branch.You.AutoHand!.Single(card => card.Id == 11).LocalCost));
+        Assert.Equal(0.5 * 3 / 8, rolledFree.Sum(branch => branch.Weight), precision: 9);
+        Assert.Equal(0.5 * 5 / 8, branches.Where(branch => branch.You.AutoHand!.Single(card => card.Id == 12).LocalCost == 0).Sum(branch => branch.Weight), precision: 9);
+    }
+
+    [Fact]
+    public void ARolledCostIsKnownWhereThePassesGiveEveryOutcomeTheSame()
+    {
+        // HandCost of a card whose roll isn't read yet (decision #533): Free Attack makes every Attack cost 0, so each outcome costs 0 and the cost is known; with
+        // no pass it's one of four, so it isn't. Curious 1 gives a Power rolled to 0 or 1 the same 0, and one rolled to 0, 1 or 2 two costs.
+        var strike = Strike(id: 11, cost: 2, damage: 1).WithRolledCosts([0, 1, 2, 3]);
+        var free = Board();
+        free.You.Powers = free.You.Powers.With(PowerId.FreeAttack, 1);
+        Assert.Equal(0, SimEngine.HandCost(free, Who.You, strike));
+        Assert.Null(SimEngine.HandCost(Board(), Who.You, strike));
+        var curious = Board();
+        curious.You.Powers = curious.You.Powers.With(PowerId.Curious, amount: 1);
+        var power = Strike(id: 12, cost: 1, damage: 2);
+        power.IsAttack = false;
+        power.Card = new SimCard("Strike12", SimCardType.Power);
+        Assert.Equal(0, SimEngine.HandCost(curious, Who.You, power.WithRolledCosts([0, 1])));
+        Assert.Null(SimEngine.HandCost(curious, Who.You, power.WithRolledCosts([0, 1, 2])));
+    }
+
+    [Fact]
+    public void MummifiedHandSplitsOnAsManyRolledCardsAsItFollows()
+    {
+        // Six cards whose rolls decide whether each is among Mummified Hand's pick (MostRolledCostingSplit): each way is followed (64 before the pick), none
+        // unknown, the weights adding to the branch's; a seventh is past it (MoreRolledCardsThanMummifiedHandsSplitFollowsAreUnknown).
+        var state = Board();
+        state.You.HandCount = 6;
+        state.You.AutoHand = Enumerable.Range(0, 6).Select(index => Strike(id: 11 + index, cost: 2, damage: index + 1).WithRolledCosts([0, 1, 2, 3])).ToList();
+        var branches = SimEngine.FreeInHand(state, Who.You, played: 7).ToList();
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.Equal(1, branches.Sum(branch => branch.Weight), precision: 9);
+    }
 }
