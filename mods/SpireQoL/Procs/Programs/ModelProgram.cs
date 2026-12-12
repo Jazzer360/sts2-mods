@@ -481,6 +481,13 @@ public static class ProgramReader
         TestModeBranches.Read(new Reader(owner, read, context ?? new ReadingContext()) { BothTestModeWays = true }.Steps(BodyOf(method), depth: 0)).Verdict;
 
     /// <summary>
+    /// Where a state machine's resume dispatch jumps into a loop from outside it (decision #800's rule that a resume isn't a way into the loop): how many
+    /// jumps land at an await's resume or a try block's own dispatch, and each that lands anywhere else (its offsets). Held by StateMachineResumeTests.
+    /// </summary>
+    internal static (int AtResumes, IReadOnlyList<(int Jump, int Landing)> Elsewhere) DispatchesIntoLoops(MethodBase method, Func<MethodBase, List<CodeOp>> read) =>
+        Flow.Of(read(method), method, new ReadingContext()).DispatchesIntoLoops();
+
+    /// <summary>
     /// One method as its code runs it, read with <paramref name="owner"/> as the model whose code it is (an event option's handler, a lambda or a
     /// local function nested in the event's class or a base class's: decision #350), so its calls into the owner's own methods are followed.
     /// </summary>
@@ -4290,7 +4297,8 @@ public static class ProgramReader
         /// in a loop they're both in, and a way into that loop runs to the read without it (decision #800, #797's rule for a store the reader counts alone). The
         /// first round reads what was there before the loop, which no store the reader counts set (a struct's fields set one by one), so the store isn't what
         /// every round reads. Not where every way into the loop lands past the read and runs straight to the store (<c>while ((x = Next()) &gt; 0)</c>: the
-        /// condition's store, made before the body's first read); a resume after an await (the state machine's dispatch) isn't a way in.
+        /// condition's store, made before the body's first read); a resume after an await or a yield (the state machine's dispatch) isn't a way in, as the
+        /// compiler lands each where its round suspended (<see cref="DispatchesIntoLoops"/>, held by StateMachineResumeTests: decision #803).
         /// </summary>
         private bool FirstRoundMissesStore(int store, int loadAt)
         {
@@ -4304,6 +4312,42 @@ public static class ProgramReader
                         && (landing <= loadAt || landing > store || !RunsStraight(landing, store)))
                         return true;
             }
+            return false;
+        }
+
+        /// <summary>
+        /// The state dispatch's jumps into a loop from outside it, which <see cref="FirstRoundMissesStore"/> takes as no way in: each lands at an await's
+        /// resume (between the await's IsCompleted test and the GetResult it resumes at: the round that suspended there had come in by the loop's own way) or
+        /// at a try block's own dispatch (the outer one lands at the try's start, the try's goes on to the resume). How many land so, and each that lands
+        /// anywhere else (by offset): a compiler that builds its state machines another way, whose resume could be a round's first way in.
+        /// </summary>
+        public (int AtResumes, IReadOnlyList<(int Jump, int Landing)> Elsewhere) DispatchesIntoLoops()
+        {
+            var atResumes = 0;
+            var elsewhere = new List<(int Jump, int Landing)>();
+            foreach (var jump in _dispatch.Order())
+                foreach (var target in Ops[jump].Targets)
+                {
+                    var landing = IndexOf(target);
+                    if (!_loopEnds.Any(loop => loop.Key <= landing && landing <= loop.Value && (jump < loop.Key || jump > loop.Value))) continue;
+                    var atResume = _awaitJumps.Any(awaited => awaited.Key < landing && landing <= awaited.Value) || AfterSuspend(landing);
+                    var atDispatch = _dispatch.Any(inner => inner >= landing && inner - landing <= 5 && Enumerable.Range(landing, inner - landing).All(between => !Ops[between].IsBranch));
+                    if (atResume || atDispatch) atResumes++;
+                    else elsewhere.Add((Ops[jump].Offset, landing < Ops.Count ? Ops[landing].Offset : -1));
+                }
+            return (atResumes, elsewhere);
+        }
+
+        /// <summary>
+        /// The instruction at <paramref name="landing"/> comes right after a suspend: MoveNext left (leave, ret) just after storing the state it resumes at
+        /// (an await's: <c>stfld &lt;&gt;1__state; ... AwaitUnsafeOnCompleted; leave</c>; a yield's: <c>stfld &lt;&gt;2__current; stfld &lt;&gt;1__state; ldc.i4.1; ret</c>).
+        /// </summary>
+        private bool AfterSuspend(int landing)
+        {
+            if (landing < 1 || landing >= Ops.Count || Ops[landing - 1].OpCode.FlowControl is not (FlowControl.Branch or FlowControl.Return)
+                || Ops[landing - 1].OpCode.Name!.StartsWith("br", StringComparison.Ordinal)) return false;
+            for (var back = landing - 2; back >= 0 && back >= landing - 12; back--)
+                if (Ops[back] is { Member.Name: "<>1__state" } store && store.OpCode == OpCodes.Stfld) return true;
             return false;
         }
 
