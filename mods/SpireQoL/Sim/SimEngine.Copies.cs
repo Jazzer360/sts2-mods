@@ -289,12 +289,14 @@ public static partial class SimEngine
         return exhausted.Cards[at];
     }
 
-    /// <summary>A card back at the end of its owner's exhaust pile's list (its play exhausted it again: SimEngine.PlayFromPile's exhaustedBack).</summary>
+    /// <summary>
+    /// A card back at the end of its owner's exhaust pile's list (its play exhausted it again: SimEngine.PlayFromPile's exhaustedBack). Both callers took the
+    /// card from that list, and nothing in a run clears a list once it's there, so the list is always held here; none is a list nobody follows, left so.
+    /// </summary>
     private static void ExhaustedBack(SimState state, int owner, SimExhaustedCard card)
     {
         var player = state.MutablePlayer(owner);
         if (player.ExhaustCards is { } now) player.ExhaustCards = now.Appended(card);
-        else if (card.IsCopy) player.ExhaustCards = SimExhaustList.Followed.Appended(card);
     }
 
     /// <summary>

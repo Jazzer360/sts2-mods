@@ -5,7 +5,8 @@ namespace SpireQoL.Sim.Tests;
 
 /// <summary>
 /// The followed copies' moves (decisions #549, #553: SimEngine.Copies) that the other copy tests don't run: a copy your whole hand's discard takes is in your
-/// discard pile as its profile, so its own hook finds it there; a copy an auto-play from your hand sends to the discard pile unplayed is in no pile followed;
+/// discard pile as its profile, so its own hook finds it there, as is one a pick discards, and one a pick puts on your draw pile is there; one Feral sends
+/// back to your hand is in your hand; a copy an auto-play from your hand sends to the discard pile unplayed is in no pile followed;
 /// and where a card class's own hook would move or play a copy from somewhere the engine doesn't follow it (no card does today: Make It So's test of its pile
 /// leaves out your hand, Howl from Beyond's asks for your exhaust pile), the branch is unknown with why (decision #92), never a guess.
 /// </summary>
@@ -149,5 +150,83 @@ public class FollowedCopyMovesTests
         Assert.Null(stays.Unmodelled);
         Assert.Equal(50, stays.Enemies[0].Hp);
         Assert.Equal(1, stays.You.ExhaustPile);
+    }
+
+    [Fact]
+    public void AMakeItSoYouPickToDiscardComesBackFromYourDiscardPile()
+    {
+        // Your third Skill makes you discard a card of your hand (Survivor's pick), its cards read: a Make It So and a plain card. Picked, the Make It So
+        // leaves your hand for your discard pile as its profile, and its AfterCardPlayedLate finds it there (its Pile isn't your hand) and puts it back.
+        // The plain card picked, the Make It So stays in your hand, where its hook doesn't move it.
+        var board = Board(hand: 3, skills: 2, new SimFollowedCopy(Copy(CardId.MakeItSo), SimCopyPile.Hand));
+        var discard = new TakeFromHandAction(HandTakeWay.Pick)
+        {
+            Event = CardEvent.Discarded, Most = 1, PickedFrom = new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1), new SimDrawGroup(Plain, Count: 1) },
+        };
+        var branches = Played(board, Skill(discard));
+        Assert.Equal(2, branches.Count);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.Equal(SimCopyPile.Hand, Assert.Single(branch.You.Copies!).Pile));
+        var returned = Assert.Single(branches, branch => branch.Fired.Has(SimKeys.Returned(CardId.MakeItSo.Name)));
+        Assert.Equal(2, returned.You.HandCount);
+        Assert.DoesNotContain(returned.You.Draw!.Discard, group => group.Card.Listens == CardId.MakeItSo.Name);
+        var kept = Assert.Single(branches, branch => !branch.Fired.Has(SimKeys.Returned(CardId.MakeItSo.Name)));
+        Assert.Equal(1, kept.You.HandCount);
+        Assert.Contains(kept.You.Draw!.Discard, group => group.Card == Plain);
+    }
+
+    [Fact]
+    public void AMakeItSoYouPutOnYourDrawPileComesBackFromThere()
+    {
+        // Your third Skill puts a card of your hand on top of your draw pile (Thinking Ahead's pick): the Make It So picked leaves your hand for the top of
+        // your draw pile as its profile, and its hook finds it there and puts it back in your hand; the plain card picked is on top, the Make It So kept.
+        var board = Board(hand: 3, skills: 2, new SimFollowedCopy(Copy(CardId.MakeItSo), SimCopyPile.Hand));
+        var onTop = new TakeFromHandAction(HandTakeWay.Pick) { Most = 1, OntoDrawTop = new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1), new SimDrawGroup(Plain, Count: 1) } };
+        var branches = Played(board, Skill(onTop));
+        Assert.Equal(2, branches.Count);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.Equal(SimCopyPile.Hand, Assert.Single(branch.You.Copies!).Pile));
+        var returned = Assert.Single(branches, branch => branch.Fired.Has(SimKeys.Returned(CardId.MakeItSo.Name)));
+        Assert.Equal(2, returned.You.HandCount);
+        Assert.Empty(returned.You.Draw!.Top);
+        var kept = Assert.Single(branches, branch => !branch.Fired.Has(SimKeys.Returned(CardId.MakeItSo.Name)));
+        Assert.Equal(1, kept.You.HandCount);
+        Assert.Equal(Plain, Assert.Single(kept.You.Draw!.Top));
+    }
+
+    [Fact]
+    public void AMakeItSoFeralSendsBackToYourHandIsInYourHand()
+    {
+        // Make It So costs 0 and is an Attack: played from your hand with a charge of Feral left, FeralPower.ModifyCardPlayResultLocation sends it back to
+        // the top of your hand (both branches), so the copy is in your hand again, not in your discard pile.
+        var board = Board(hand: 3, skills: 0, new SimFollowedCopy(Copy(CardId.MakeItSo), SimCopyPile.Hand));
+        board.You.Powers = board.You.Powers.With(PowerId.Feral, amount: 1);
+        var play = new SimPlay
+        {
+            Name = CardId.MakeItSo.Name, IsAttack = true, HandCard = 7, HandDelta = -1, PileProfile = Copy(CardId.MakeItSo), TargetId = 0,
+            Card = new SimCardPlay(new SimCard(CardId.MakeItSo.Name, SimCardType.Attack) { Energy = 0 }, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 6m, SimProps.Move)) },
+        };
+        var after = Assert.Single(Played(board, play));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(3, after.You.HandCount);
+        Assert.Equal(SimCopyPile.Hand, Assert.Single(after.You.Copies!).Pile);
+        Assert.Empty(after.You.Draw!.Discard);
+    }
+
+    [Fact]
+    public void AMakeItSoPickedFromYourHandWhereNoCopyIsHeldThereIsUnknown()
+    {
+        // The pick's cards name a Make It So in your hand, but the copy is followed in your discard pile (the hand read and the copies disagree): the way that
+        // picks it is unknown, with why, never a guess; the way that picks the plain card is followed.
+        var board = Board(hand: 3, skills: 0, new SimFollowedCopy(Copy(CardId.MakeItSo), SimCopyPile.Discard));
+        var discard = new TakeFromHandAction(HandTakeWay.Pick)
+        {
+            Event = CardEvent.Discarded, Most = 1, PickedFrom = new[] { new SimDrawGroup(Copy(CardId.MakeItSo), Count: 1), new SimDrawGroup(Plain, Count: 1) },
+        };
+        var branches = Played(board, Skill(discard));
+        Assert.Equal(2, branches.Count);
+        Assert.Single(branches, branch => branch.Unmodelled == null);
+        Assert.Single(branches, branch => branch.Unmodelled?.Contains("what the simulation follows of it there isn't held") == true);
     }
 }

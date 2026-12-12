@@ -23,6 +23,20 @@ public class HowlFromBeyondTests
         Body = { new TakeFromHandAction(HandTakeWay.Each) { Event = CardEvent.Exhausted } },
     };
 
+    /// <summary>Your copy of Howl from Beyond played from your hand for 10 at every enemy, as its <paramref name="profile"/> (null: not read), exhausting itself or not.</summary>
+    private static SimPlay HowlFromHand(SimState state, SimDrawCard? profile, bool exhausts)
+    {
+        var card = new SimCard(CardId.HowlFromBeyond.Name, SimCardType.Attack) { Energy = 3, ExhaustsSelf = exhausts };
+        var play = new SimPlay
+        {
+            Name = CardId.HowlFromBeyond.Name, IsAttack = true, HitTarget = SimPlay.Target.All, Hits = 1, HandCard = 7, HandDelta = -1, TargetId = Who.None, PileProfile = profile,
+            Card = new SimCardPlay(card, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+        };
+        foreach (var enemy in state.Enemies) play.HitDamage[enemy.Id] = 10;
+        if (exhausts) play.After.Add(new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = card });
+        return play;
+    }
+
     private static SimState Board(int hp)
     {
         var state = new SimState { Enemies = { Enemy(id: 1, hp: hp, hits: 5) } };
@@ -186,5 +200,78 @@ public class HowlFromBeyondTests
         MapCopies(player, card => card with { PlaysItself = null });
         var outcome = SimEngine.Run(state);
         Assert.Contains(outcome.UnmodelledReasons, reason => reason.Contains("isn't built", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ACopyYouPickToExhaustFromYourHandPlaysAsYourTurnEnds()
+    {
+        // A play that has you exhaust a card of your hand (Burning Pact's pick), its cards read: a copy of Howl from Beyond and a plain card. The copy picked
+        // leaves your hand for your exhaust pile and plays as your turn ends; the plain card picked, the copy stays in your hand, where it does nothing, and
+        // the plain card alone is in your exhaust pile.
+        var state = Board(hp: 10);
+        GiveHowl(state, Who.You, damage: 10, pile: SimCopyPile.Hand);
+        var exhaust = new SimPlay
+        {
+            Name = "BurningPact", HandCard = 7, HandDelta = -1,
+            Body =
+            {
+                new TakeFromHandAction(HandTakeWay.Pick)
+                {
+                    Event = CardEvent.Exhausted, Most = 1,
+                    PickedFrom = new[] { new SimDrawGroup(HowlCopy(state, Who.You, damage: 10), Count: 1), new SimDrawGroup(new SimDrawCard("plain"), Count: 1) },
+                },
+            },
+        };
+        var outcome = SimEngine.Run(state, exhaust);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.Equal(2, outcome.Branches.Count);
+        Assert.Contains(outcome.Branches, branch => !branch.Enemy(id: 1)!.Alive && branch.AutoPlayed == 1);
+        Assert.Contains(outcome.Branches, branch => branch.Enemy(id: 1)!.Hp == 10 && branch.AutoPlayed == 0 && branch.You.ExhaustPile == 1);
+    }
+
+    [Fact]
+    public void ACopyWhosePlayFromYourHandExhaustsItPlaysAgainAsYourTurnEnds()
+    {
+        // A copy played from your hand that its play exhausts (an Exhaust keyword on it: CardModel.GetResultLocationForCardPlay) is in your exhaust pile as
+        // your turn ends, and plays itself from there; played into your discard pile, it doesn't.
+        foreach (var (exhausts, hp) in new[] { (true, 5), (false, 15) })
+        {
+            var state = Board(hp: 25);
+            GiveHowl(state, Who.You, damage: 10, pile: SimCopyPile.Hand);
+            var play = HowlFromHand(state, HowlCopy(state, Who.You, damage: 10), exhausts);
+            var outcome = SimEngine.Run(state, play);
+            Assert.Empty(outcome.UnmodelledReasons);
+            Assert.Equal(hp, Assert.Single(outcome.Branches).Enemy(id: 1)!.Hp);
+        }
+    }
+
+    [Fact]
+    public void ACopyPlayedFromYourHandAsACardNotReadIsInNoPileFollowed()
+    {
+        // A copy's play built before your piles were read has no profile (CardPlayAction.PileProfile): into your discard pile, it's a copy of Howl from
+        // Beyond the simulation lost track of, so its hook as your turn ends can't tell where it is: unknown, never a guess.
+        var state = Board(hp: 25);
+        GiveHowl(state, Who.You, damage: 10, pile: SimCopyPile.Hand);
+        var outcome = SimEngine.Run(state, HowlFromHand(state, profile: null, exhausts: false));
+        Assert.Contains(outcome.UnmodelledReasons, reason => reason.Contains("which pile a copy of it is in isn't followed"));
+    }
+
+    [Fact]
+    public void ATeammatesCopyTheirSlothKeepsFromPlayingGoesToTheirPilesNotFollowed()
+    {
+        // Sloth on a teammate at its limit (SlothPower.ShouldPlay: their own cards only, both branches): their copy in their exhaust pile doesn't play as the
+        // turn ends; CardCmd.AutoPlay moves it to their discard pile unplayed, a pile the simulator doesn't follow by card (Unfollowed), out of the exhaust pile.
+        var state = Board(hp: 50);
+        state.Teammates.Add(new SimPlayer { Hp = 50 });
+        var mate = Who.Teammate(teammateIndex: 0);
+        GiveHowl(state, mate, damage: 10);
+        state.MutablePlayer(mate).Powers = state.MutablePlayer(mate).Powers.With(PowerId.Sloth, amount: 1);
+        SimEngine.SetField(state, mate, Assert.IsType<ReadModel>(SimModels.Get(PowerId.Sloth.Name)).FieldKey("_cardsPlayedThisTurn"), value: 1);
+        var outcome = SimEngine.Run(state);
+        Assert.Empty(outcome.UnmodelledReasons);
+        var branch = Assert.Single(outcome.Branches);
+        Assert.Equal(50, branch.Enemy(id: 1)!.Hp);
+        Assert.Equal(SimCopyPile.Unfollowed, Assert.Single(branch.Teammates[0].Copies!).Pile);
+        Assert.Equal(0, branch.Teammates[0].ExhaustPile);
     }
 }
