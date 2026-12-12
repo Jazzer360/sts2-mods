@@ -27,12 +27,14 @@ public static partial class SimEngine
     /// </summary>
     private static IEnumerable<SimState> CardsActInHand(SimState state, int player)
     {
-        if (!state.TakesPart(player) || state.Player(player) is not { TurnEndCards.Count: > 0 } simPlayer) return new[] { state };
+        var simPlayer = state.Player(player);
+        if (!state.TakesPart(player) || simPlayer is not { TurnEndCards.Count: > 0 }) return new[] { state };
         var cards = simPlayer.TurnEndCards;
         IEnumerable<SimState> states = new[] { state };
         for (var i = 0; i < cards.Count; i++)
         {
-            if (SimModels.Get(cards[i].Card) is not ReadModel { ActsInHand: true } read) continue;
+            var read = SimModels.Get(cards[i].Card) as ReadModel;
+            if (read is not { ActsInHand: true }) continue;
             var at = i;
             var card = cards[i];
             states = Then(states, branch => read.RunInHand(LeavesHand(branch, player), player, at));
@@ -81,7 +83,8 @@ public static partial class SimEngine
     {
         foreach (var player in state.PlayerIds)
         {
-            if (!state.TakesPart(player) || state.Player(player) is not { Died: false, HandCount: > 0 } simPlayer || !ShouldFlush(state, player)) continue;
+            var simPlayer = state.Player(player);
+            if (!state.TakesPart(player) || simPlayer is not { Died: false, HandCount: > 0 } || !ShouldFlush(state, player)) continue;
             var most = simPlayer.HandCount - simPlayer.PlayingFromHand;
             if (most <= 0) continue;
             var kept = Math.Clamp(simPlayer.MayRetain, 0, most);
@@ -110,7 +113,8 @@ public static partial class SimEngine
     private static SimState UnreadIntoDiscardPile(SimState state, int player, int count)
     {
         // A teammate's discard pile followed by count (decision #730): what a later draw of theirs shuffles in.
-        if (count <= 0 || state.Player(player)?.Draw is not { } pile) return IntoCountedDiscardPile(state, player, count);
+        var pile = state.Player(player)?.Draw;
+        if (count <= 0 || pile == null) return IntoCountedDiscardPile(state, player, count);
         state.MutablePlayer(player).Draw = pile.WithDiscarded(UnreadFromHand, count);
         return state;
     }
@@ -133,7 +137,8 @@ public static partial class SimEngine
         if (FightOver(state)) return;
         foreach (var player in state.PlayerIds)
         {
-            if (state.Player(player) is not { Died: false } simPlayer) continue;
+            var simPlayer = state.Player(player);
+            if (simPlayer is not { Died: false }) continue;
             var source = ExtraTurnSource(state, player);
             if (source != simPlayer.ExtraTurnFrom) state.MutablePlayer(player).ExtraTurnFrom = source;
         }

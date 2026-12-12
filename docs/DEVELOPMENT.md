@@ -108,8 +108,14 @@ tools can measure how well the tests hold it:
   runs is a rule nothing checks. Quick (the test run, a little slower). The empty bodies of virtual members (a base class's answer for a hook
   a model doesn't override) are left out: they hold no rule.
 - `./scripts/mutation.ps1 -Mutate '**/Sim/Models/BlockModels.cs'`: Stryker.NET changes the code one small edit at a time and runs the
-  tests against each; an edit no test notices is a rule the tests don't really hold. Slow (about a minute and a half for a small file,
-  hours for the whole simulator): run it on what you're working on. Report: `dist/stryker/reports/mutation-report.html`.
+  tests against each; an edit no test notices is a rule the tests don't really hold. Slow, and about as slow for one small file as for
+  several (decision #810): Stryker changes and builds every simulator file, then runs every test against that build, about half an hour
+  before it tests a mutant of the files named; then a few seconds a mutant. Name every file you're working on in one run (`-Mutate 'a',
+  'b'`; a part of a file is a span of characters after it, `'**/Sim/SimEngine.cs{3783..5663}'`), or run the whole simulator overnight.
+  Report: `dist/stryker/reports/mutation-report.html`. Stryker can't change a guard that declares its variable as it leaves
+  (`if (x is not { Alive: true } enemy) continue;` then `enemy`): a mutant there breaks the build in a way it can't trace, so it drops
+  every mutant of the method as a compile error. Declare it first (`var enemy = x; if (enemy is not { Alive: true }) continue;`) where a
+  method's mutants matter.
 
 ## Wider reviews and dependencies
 

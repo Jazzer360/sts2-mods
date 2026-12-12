@@ -311,7 +311,8 @@ public static partial class SimEngine
                     continue;
                 }
                 if (joining is not { Count: > 0 }) continue;
-                if (!enemy.Alive || onBoard.Contains(enemy.Id) || rolling.ContainsKey(enemy.Id) || !joining.TryGetValue(enemy.Monster, out var rules)) continue;
+                if (!enemy.Alive || onBoard.Contains(enemy.Id) || rolling.ContainsKey(enemy.Id)) continue;
+                if (!joining.TryGetValue(enemy.Monster, out var rules)) continue;
                 var roll = new MoveRoll(rules);
                 rolling[enemy.Id] = roll;
                 projection.Moves[enemy.Id] = new List<ForecastTurn>();
@@ -371,8 +372,8 @@ public static partial class SimEngine
     private static ProjectedChoice? CandidatesMove(List<SimState> states, int enemyId, List<CandidateRoll> candidates)
     {
         // One there by a chance (decision #601) is in the branches that have it only: the others make no move of its.
-        if (states.Select(state => state.Enemy(enemyId)).FirstOrDefault(enemy => enemy != null) is not { Alive: true } creature
-            || states.Any(state => state.Enemy(enemyId) is { Stunned: true })) return null;
+        var creature = states.Select(state => state.Enemy(enemyId)).FirstOrDefault(enemy => enemy != null);
+        if (creature is not { Alive: true } || states.Any(state => state.Enemy(enemyId) is { Stunned: true })) return null;
         string? unknown = null;
         var options = new List<(ProjectedMove Move, double Chance)>();
         foreach (var candidate in candidates)
@@ -537,7 +538,8 @@ public static partial class SimEngine
         IReadOnlyList<(string Move, double Chance)>? next = null;
         foreach (var state in states)
         {
-            if (state.Enemy(enemyId) is not { Alive: true } enemy) return null;
+            var enemy = state.Enemy(enemyId);
+            if (enemy is not { Alive: true }) return null;
             var from = enemy.NextAfterStun ?? roll.From;
             var these = !enemy.Stunned ? IntentForecast.NextInProjection(roll.Rules.Graph, from, roll.Log, state, enemyId, doubted)
                 : enemy.StunnedMove?.OwnMove is { } own ? new[] { (own, 1.0) } : null;
@@ -626,7 +628,8 @@ public static partial class SimEngine
             foreach (var enemy in states[0].Enemies)
                 for (var i = 1; i < states.Count; i++)
                 {
-                    if (states[i].Enemy(enemy.Id) is not { } other) continue;
+                    var other = states[i].Enemy(enemy.Id);
+                    if (other == null) continue;
                     if (other.Alive != enemy.Alive) _whoIsAlive = true;
                     if (other.Hp != enemy.Hp) _hp.Add(enemy.Id);
                     NoteApart(_powers, enemy.Id, enemy.Powers, other.Powers);
@@ -713,7 +716,8 @@ public static partial class SimEngine
         SimEnemy? first = null;
         foreach (var state in states)
         {
-            if (state.Enemy(enemyId) is not { } enemy) return true;
+            var enemy = state.Enemy(enemyId);
+            if (enemy == null) return true;
             var probe = new[] { HitOnYou(state, enemyId, ProbeHit), HitOnYou(state, enemyId, ProbeHitTwo), enemy.Stunned ? 1 : 0, enemy.NextAfterStun?.GetHashCode() ?? 0 };
             if (agreed == null) (agreed, firstState, first) = (probe, state, enemy);
             else if (!agreed.SequenceEqual(probe) || LaterMathDiffers(first!, enemy) || HitFieldsDiffer(first!, enemy, hitFields)
@@ -914,7 +918,8 @@ public static partial class SimEngine
         var theirs = new List<double>();
         for (var i = 0; i < others.Count; i++)
         {
-            if (others[i] is not { } other) continue;
+            var other = others[i];
+            if (other == null) continue;
             present.Add(other);
             theirs.Add(weights[i]);
         }
@@ -1202,7 +1207,9 @@ public static partial class SimEngine
     /// </summary>
     private static List<IntentHit>? HitsOf(SimEnemy enemy, ProjectedMove move)
     {
-        if (move.Intent is not { Count: > 0 } read || move.HitsFrom is not { } field || !enemy.Fields.Has(field)) return move.Intent?.ToList();
+        var read = move.Intent;
+        var field = move.HitsFrom;
+        if (read is not { Count: > 0 } || field == null || !enemy.Fields.Has(field)) return move.Intent?.ToList();
         var count = Math.Max(1, read.Count - move.HitsFieldAtRead + enemy.Fields[field]);
         return Enumerable.Repeat(read[0], count).ToList();
     }

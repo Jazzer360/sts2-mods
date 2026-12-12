@@ -5,17 +5,20 @@
   the tests don't hold.
 
 .DESCRIPTION
-  Slow: the whole simulator takes a long while, so run it on the files you're working on (-Mutate), or overnight. Uses the repo's
+  Slow, and about as slow for one small file as for several: Stryker changes and builds every simulator file and runs every test
+  against that build before it tests the files named (-Mutate), about half an hour before the first mutant (decision #810). Name
+  every file you're working on in one run, or run the whole simulator overnight. A file's part is a span of characters after it
+  ('**/Sim/SimEngine.cs{3783..5663}'). Uses the repo's
   pinned Stryker (.config/dotnet-tools.json, `dotnet tool restore` once) and the settings in tests/SpireQoL.Sim.Tests/stryker-config.json
   (the performance tests are left out: mutants change the work they count). The report is dist/stryker/reports/mutation-report.html.
 
 .EXAMPLE
   ./scripts/mutation.ps1 -Mutate '**/Sim/SimChance.cs'
-  ./scripts/mutation.ps1 -Mutate '**/Sim/Models/BlockModels.cs'
+  ./scripts/mutation.ps1 -Mutate '**/Sim/Models/BlockModels.cs', '**/Sim/RestMath.cs'
   ./scripts/mutation.ps1          # every simulator file: hours
 #>
 param(
-    [string]$Mutate
+    [string[]]$Mutate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,6 +32,6 @@ $msbuild = Join-Path $sdk 'MSBuild.dll'
 if (-not (Test-Path $msbuild)) { Write-Host "MSBuild not found at $msbuild" -ForegroundColor Red; exit 1 }
 
 $arguments = @('tool', 'run', 'dotnet-stryker', '--msbuild-path', $msbuild, '--output', (Join-Path $root 'dist/stryker'))
-if ($Mutate) { $arguments += @('--mutate', $Mutate) }
+foreach ($pattern in $Mutate) { $arguments += @('--mutate', $pattern) }
 Push-Location (Join-Path $root 'tests/SpireQoL.Sim.Tests')
 try { & dotnet @arguments } finally { Pop-Location }
