@@ -100,6 +100,27 @@ public class EnemyMoveTests
         Assert.NotNull(projection.Of(turn: 0, enemyId: joined, move: "SLAM_MOVE"));
     }
 
+    [Theory]
+    [InlineData(1, "SLASH_MOVE")]
+    [InlineData(2, "SLEEP_MOVE")]
+    public void LagavulinMatriarchsRollAfterItsSleepFollowsItsStacks(int stacks, string next)
+    {
+        // 2.0.1's #615 (turn 4, its third sleep, on v0.115.0, Violent Chord on you): AsleepPower.AfterSideTurnEnd takes a stack as the enemies' turn ends and
+        // its last one goes (BeforeSideTurnEndVeryEarly takes its Plating first); its SLEEP_BRANCH asks HasPower<AsleepPower> as your next turn starts
+        // (PrepareForNextTurn's roll), so with one stack left it slashes, as the game rolled, and with two it sleeps once more. 2.0.1 couldn't read
+        // Violent Chord on v0.115.0, so it couldn't follow the enemy turn, and rolled the branch on the board before it (Asleep held: SLEEP_MOVE); since
+        // decision #644 such a roll is unknown, and Violent Chord is read (decision #759).
+        var fight = new GameFight();
+        var lagavulin = Enemy<LagavulinMatriarch>(fight, "SLEEP_MOVE");
+        lagavulin.Monster!.MoveStateMachine!.StateLog.Add(lagavulin.Monster.NextMove);
+        foreach (var (power, amount) in new (MegaCrit.Sts2.Core.Models.PowerModel, int)[] { (ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.PlatingPower>(), 12), (ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.AsleepPower>(), stacks) })
+            power.ToMutable().ApplyInternal(lagavulin, amount);
+        ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.ViolentChordPower>().ToMutable().ApplyInternal(fight.Me.Creature, 7);
+        var input = SimAdapter.ProjectionStart(fight.Me, fight.Combat)!;
+        var projection = SimEngine.Project(input.State, input.Turns, input.Rules, input.Joining);
+        Assert.Equal(next, projection.ForecastOf(input.Ids[lagavulin])!.First().Moves.Single().Move);
+    }
+
     [Fact]
     public void FabricatorsRandomBotsAreReadAsPicks()
     {

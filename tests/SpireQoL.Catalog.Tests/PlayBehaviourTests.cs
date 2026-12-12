@@ -733,6 +733,55 @@ public class PlayBehaviourTests
         Assert.True(after.Fired.Has(nameof(WhittlingKnife)));
     }
 
+    [Fact]
+    public void MotifDrawsOnAPlayThatGainsAMelodyAndShufflesWhenTheDrawPileIsEmpty()
+    {
+        // 2.0.1's #602 and #607 (the board as the reports have it): Wah Sweep, the turn's first Wah, with Motif 1 and Violent Chord 7, your draw
+        // pile empty and 27 cards in your discard pile. Motif draws 1 (MotifPower.AfterCardPlayed: MelodyCmd.IsFirstPlayOfMelody, v0.115.0),
+        // which shuffles (CardPileCmd.Draw), and Violent Chord hits: the game drew 1 and shuffled, which 2.0.1 couldn't read.
+        var gameFight = Fight();
+        Enemy(gameFight);
+        var card = gameFight.Add<WahSweep>();
+        gameFight.Add<DefendFool>();
+        gameFight.Add<BlossomShot>();
+        Cards<StrikeFool>(gameFight, count: 27, PileType.Discard);
+        Power<MotifPower>(gameFight.Me.Creature, amount: 1);
+        Power<ViolentChordPower>(gameFight.Me.Creature, amount: 7);
+        var after = Only(PlayOut(gameFight, card));
+        Assert.Equal(1, after.Fired.DataOf(nameof(MotifPower)));
+        Assert.Equal(1, after.PlayEvents[CardEvent.Shuffled]);
+        Assert.True(after.Fired.Has(nameof(ViolentChordPower)));
+        Assert.Equal(200 - 8 - 7, after.Enemies[0].Hp);
+    }
+
+    [Theory]
+    [InlineData(typeof(KiWhip))]
+    [InlineData(typeof(KiHop))]
+    [InlineData(typeof(KiRest))]
+    [InlineData(typeof(KiChant))]
+    [InlineData(typeof(ChoReady))]
+    [InlineData(typeof(ChoLimbs))]
+    [InlineData(typeof(ChoFirm))]
+    [InlineData(typeof(WahTouch))]
+    [InlineData(typeof(WahSweep))]
+    public void MotifDrawsOnEachMelodyCardThatGainsItsMelody(Type cardClass)
+    {
+        // 2.0.1's #603 to #606, #609 to #611, #613 and #614 (each a Fool's melody card, the first of its melody this turn, under Motif 1): the
+        // game drew 1 (MotifPower.AfterCardPlayed, MelodyCmd.IsFirstPlayOfMelody), which 2.0.1 couldn't read and called unexplained.
+        var gameFight = Fight();
+        var enemy = Enemy(gameFight);
+        var card = (CardModel)typeof(GameFight).GetMethod(nameof(GameFight.Add))!.MakeGenericMethod(cardClass).Invoke(gameFight, [PileType.Hand, false])!;
+        Cards<StrikeFool>(gameFight, count: 3, PileType.Hand);
+        Cards<DefendFool>(gameFight, count: 10, PileType.Draw);
+        Power<MotifPower>(gameFight.Me.Creature, amount: 1);
+        var target = card.TargetType == TargetType.AnyEnemy ? enemy : null;
+        foreach (var branch in PlayOut(gameFight, card, target))
+        {
+            Assert.Equal(1, branch.Fired.DataOf(nameof(MotifPower)));
+            Assert.Equal(0, branch.PlayEvents[CardEvent.Shuffled]);
+        }
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
