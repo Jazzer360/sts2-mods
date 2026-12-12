@@ -62,12 +62,12 @@ internal static class DamageFormulaAudit
             var props = MegaCrit.Sts2.Core.ValueProps.ValueProp.Move;
             // The card's own damage props, as its preview uses them (DamageVar.Props): an arrow attack's FromArrow is what Aim, Heavy
             // Shot's doubled Aim, Dislike You and Quietus check (v0.113.0).
-            if (card.DynamicVars.TryGetValue("CalculatedDamage", out var dynamicVar) && dynamicVar is CalculatedVar calculated)
+            if (card.DynamicVars.TryGetValue(ValueKeys.CalculatedDamage, out var dynamicVar) && dynamicVar is CalculatedVar calculated)
             {
                 raw = calculated.Calculate(enemy);
                 if (dynamicVar is CalculatedDamageVar calculatedDamage) props = calculatedDamage.Props;
             }
-            else if (card.DynamicVars.TryGetValue("Damage", out var damage))
+            else if (card.DynamicVars.TryGetValue(ValueKeys.Damage, out var damage))
             {
                 raw = damage.BaseValue;
                 if (damage is DamageVar damageVar) props = damageVar.Props;

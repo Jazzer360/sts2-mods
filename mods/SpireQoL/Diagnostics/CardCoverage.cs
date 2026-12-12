@@ -281,10 +281,10 @@ internal static class CardCoverage
                                                                              && gain.Command.Values.Count > 1 && !BlockAmountGiven(gain.Command.Values[1])))
             issues.Add("gains block of an amount its code works out that the simulator doesn't read (a card value, the attack's dealt damage, your block or the target's)");
         // A card that isn't an attack but damages its target (Capture Spirit), read from its program: one damaging anything else isn't modelled.
-        if (card.Type != CardType.Attack && Calls("CreatureCmd", "Damage") && card.DynamicVars.ContainsKey("Damage") && !Procs.Programs.CardEffects.DamagesTargetWithoutAttacking(card.GetType()))
+        if (card.Type != CardType.Attack && Calls("CreatureCmd", "Damage") && card.DynamicVars.ContainsKey(ValueKeys.Damage) && !Procs.Programs.CardEffects.DamagesTargetWithoutAttacking(card.GetType()))
             issues.Add("damages an enemy without attacking (not in the simulator: kills, lethal, Slippery)");
         // A second damage value (Timber's hit on every enemy after a kill): each attack's and each damage's value is the one its step names.
-        if (card.DynamicVars.Any(entry => entry.Key != "Damage" && entry.Value is DamageVar && !DamageNamedByAStep(card.GetType(), entry.Key)))
+        if (card.DynamicVars.Any(entry => entry.Key != ValueKeys.Damage && entry.Value is DamageVar && !DamageNamedByAStep(card.GetType(), entry.Key)))
             issues.Add("has a second damage value no attack or damage of its play names (not in the simulator: kills, lethal)");
         // A card that sets an enemy's HP (Judgement kills at or below a threshold), read from its program: its target's.
         if (Calls("CreatureCmd", "SetCurrentHp") && !Procs.Programs.CardEffects.SetsTargetsHp(card.GetType()))
@@ -301,9 +301,9 @@ internal static class CardCoverage
             issues.Add("an X-cost attack whose hits aren't counted as X (damage, lethal)");
         // An attack whose code sets no hit count but has a Repeat value: its hits would be read from Repeat (Ice Lance's
         // Repeat is its Frost channels). A card that really attacks Repeat times in a loop goes in Reviewed.
-        if (card.Type == CardType.Attack && !Calls("AttackCommand", "WithHitCount") && !card.DynamicVars.ContainsKey("HitCount")
+        if (card.Type == CardType.Attack && !Calls("AttackCommand", "WithHitCount") && !card.DynamicVars.ContainsKey(ValueKeys.HitCount)
             && !Procs.Programs.CardEffects.AttacksOnceRepeatingSomethingElse(card.GetType())
-            && (Sts2Mods.Core.Game.Sts2State.Var(card, "Repeat", fallback: 1) > 1 || (upgraded != null && Sts2Mods.Core.Game.Sts2State.Var(upgraded, "Repeat", fallback: 1) > 1)))
+            && (Sts2Mods.Core.Game.Sts2State.Var(card, ValueKeys.Repeat, fallback: 1) > 1 || (upgraded != null && Sts2Mods.Core.Game.Sts2State.Var(upgraded, ValueKeys.Repeat, fallback: 1) > 1)))
             issues.Add("an attack with a Repeat value and no hit count in its code (its hits would be read as Repeat: damage, lethal)");
         if (Applies<PoisonPower>() && !HasPowerVar<PoisonPower>())
             issues.Add("applies poison outside its power value (not in the simulator)");

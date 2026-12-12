@@ -101,7 +101,7 @@ public static class CardPlays
             if (NPlayerHand.Instance is not { IsInCardSelection: true } || me.PlayerCombatState is not { } combatState) return 0;
             var played = combatState.PlayPile.Cards;
             for (var i = 0; i < played.Count; i++)
-                if (played[i] is DecisionsDecisions source) return Math.Max(1, Sts2State.Var(source, "Repeat", fallback: 3));
+                if (played[i] is DecisionsDecisions source) return Math.Max(1, Sts2State.Var(source, ValueKeys.Repeat, fallback: 3));
             return 0;
         }
         catch

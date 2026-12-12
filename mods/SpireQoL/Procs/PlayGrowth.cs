@@ -78,7 +78,7 @@ internal static class PlayGrowth
     public static OwnGrowth OwnOf(CardModel card)
     {
         var read = CardCache.GetOrAdd(card.GetType(), ReadCard);
-        var increase = card.DynamicVars.TryGetValue("Increase", out var value) ? value.BaseValue : 0m;
+        var increase = card.DynamicVars.TryGetValue(ValueKeys.Increase, out var value) ? value.BaseValue : 0m;
         return read.Growth switch
         {
             CardGrowth.DamageByIncrease => new OwnGrowth(increase, 0m, read.EveryCopy, Unreadable: false),

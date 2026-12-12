@@ -517,7 +517,7 @@ public sealed partial class ProcAudit
             // energy it spends); one a play for a card with a Summon value when its play isn't at hand.
             var ownSummons = prediction.Sim?.AimFor(window.Target) is { } aim && prediction.Sim.PlayByTarget.TryGetValue(aim, out var summonPlay)
                 ? (eachPlayer ? SummonsEachIn(summonPlay.Body) : SummonsIn(summonPlay.Body)) * prediction.Plays
-                : window.Card.DynamicVars.ContainsKey("Summon") ? prediction.Plays : 0;
+                : window.Card.DynamicVars.ContainsKey(ValueKeys.Summon) ? prediction.Plays : 0;
             Budget(Effect.Summon, "summons", summons, ownSummons);
         }
         // Powers applied: types the card doesn't carry itself (its PowerVar<T> values), with no tab

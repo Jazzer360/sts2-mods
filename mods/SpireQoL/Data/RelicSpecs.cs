@@ -87,32 +87,32 @@ public static class RelicSpecs
     {
         // Counters that carry across turns and combats.
         new RelicCounterSpec(nameof(PenNib), CounterKind.Counter, Fixed: 10, CrossTurn: true),
-        new RelicCounterSpec(nameof(Nunchaku), CounterKind.Counter, "Cards", CrossTurn: true),
-        new RelicCounterSpec(nameof(TuningFork), CounterKind.Counter, "Cards", CrossTurn: true),
-        new RelicCounterSpec(nameof(IronClub), CounterKind.Counter, "Cards", CrossTurn: true),
-        new RelicCounterSpec(nameof(GalacticDust), CounterKind.Counter, "Stars", CrossTurn: true),
-        new RelicCounterSpec(nameof(JossPaper), CounterKind.Counter, "ExhaustAmount", CrossTurn: true),
-        new RelicCounterSpec(nameof(StoneCalendar), CounterKind.Counter, "DamageTurn", CrossTurn: true, TurnTimer: true),
-        new RelicCounterSpec(nameof(HappyFlower), CounterKind.Counter, "Turns", CrossTurn: true, TurnTimer: true),
-        new RelicCounterSpec(nameof(FakeHappyFlower), CounterKind.Counter, "Turns", CrossTurn: true, TurnTimer: true),
-        new RelicCounterSpec(nameof(Pendulum), CounterKind.Counter, "Turns", CrossTurn: true, TurnTimer: true),
-        new RelicCounterSpec(nameof(PollinousCore), CounterKind.Counter, "Turns", CrossTurn: true, TurnTimer: true),
-        new RelicCounterSpec(nameof(Metronome), CounterKind.Counter, "OrbCount", CrossTurn: true),
+        new RelicCounterSpec(nameof(Nunchaku), CounterKind.Counter, ValueKeys.Cards, CrossTurn: true),
+        new RelicCounterSpec(nameof(TuningFork), CounterKind.Counter, ValueKeys.Cards, CrossTurn: true),
+        new RelicCounterSpec(nameof(IronClub), CounterKind.Counter, ValueKeys.Cards, CrossTurn: true),
+        new RelicCounterSpec(nameof(GalacticDust), CounterKind.Counter, ValueKeys.Stars, CrossTurn: true),
+        new RelicCounterSpec(nameof(JossPaper), CounterKind.Counter, ValueKeys.ExhaustAmount, CrossTurn: true),
+        new RelicCounterSpec(nameof(StoneCalendar), CounterKind.Counter, ValueKeys.DamageTurn, CrossTurn: true, TurnTimer: true),
+        new RelicCounterSpec(nameof(HappyFlower), CounterKind.Counter, ValueKeys.Turns, CrossTurn: true, TurnTimer: true),
+        new RelicCounterSpec(nameof(FakeHappyFlower), CounterKind.Counter, ValueKeys.Turns, CrossTurn: true, TurnTimer: true),
+        new RelicCounterSpec(nameof(Pendulum), CounterKind.Counter, ValueKeys.Turns, CrossTurn: true, TurnTimer: true),
+        new RelicCounterSpec(nameof(PollinousCore), CounterKind.Counter, ValueKeys.Turns, CrossTurn: true, TurnTimer: true),
+        new RelicCounterSpec(nameof(Metronome), CounterKind.Counter, ValueKeys.OrbCount, CrossTurn: true),
 
         // Per-turn counters.
-        new RelicCounterSpec(nameof(Kunai), CounterKind.Counter, "Cards"),
-        new RelicCounterSpec(nameof(Shuriken), CounterKind.Counter, "Cards"),
-        new RelicCounterSpec(nameof(OrnamentalFan), CounterKind.Counter, "Cards"),
-        new RelicCounterSpec(nameof(Kusarigama), CounterKind.Counter, "Cards"),
-        new RelicCounterSpec(nameof(LetterOpener), CounterKind.Counter, "Cards"),
-        new RelicCounterSpec(nameof(BrilliantScarf), CounterKind.Counter, "Cards"),
-        new RelicCounterSpec(nameof(VelvetChoker), CounterKind.Limit, "Cards"),
-        new RelicCounterSpec(nameof(PaelsTears), CounterKind.KeepEnergy, "Energy", InTray: false), // crossed tab on cards instead
-        new RelicCounterSpec(nameof(Pocketwatch), CounterKind.StayUnder, "CardThreshold"),
+        new RelicCounterSpec(nameof(Kunai), CounterKind.Counter, ValueKeys.Cards),
+        new RelicCounterSpec(nameof(Shuriken), CounterKind.Counter, ValueKeys.Cards),
+        new RelicCounterSpec(nameof(OrnamentalFan), CounterKind.Counter, ValueKeys.Cards),
+        new RelicCounterSpec(nameof(Kusarigama), CounterKind.Counter, ValueKeys.Cards),
+        new RelicCounterSpec(nameof(LetterOpener), CounterKind.Counter, ValueKeys.Cards),
+        new RelicCounterSpec(nameof(BrilliantScarf), CounterKind.Counter, ValueKeys.Cards),
+        new RelicCounterSpec(nameof(VelvetChoker), CounterKind.Limit, ValueKeys.Cards),
+        new RelicCounterSpec(nameof(PaelsTears), CounterKind.KeepEnergy, ValueKeys.Energy, InTray: false), // crossed tab on cards instead
+        new RelicCounterSpec(nameof(Pocketwatch), CounterKind.StayUnder, ValueKeys.CardThreshold),
 
         // HP to activation (decision #433): the HP you still need to lose to reach a threshold, in fights.
         new RelicCounterSpec(nameof(RedSkull), CounterKind.HpToStrength),
-        new RelicCounterSpec(nameof(MeatOnTheBone), CounterKind.HpToHeal, "HpThreshold"),
+        new RelicCounterSpec(nameof(MeatOnTheBone), CounterKind.HpToHeal, ValueKeys.HpThreshold),
 
         // Fire on a specific turn.
         new RelicCounterSpec(nameof(HornCleat), CounterKind.OnTurn, Fixed: 2, TurnTimer: true),

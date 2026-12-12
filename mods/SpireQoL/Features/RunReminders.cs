@@ -301,7 +301,7 @@ public sealed partial class RunReminders
         if (relic is BookOfFiveRings)
         {
             if (SetOffByTaking(relic, me) != true) return new TabSpec(key, GameIcons.Relic(relic));
-            var heal = Sts2State.Var(relic, "Heal", fallback: 20);
+            var heal = Sts2State.Var(relic, ValueKeys.Heal, fallback: 20);
             var missing = me.Creature.MaxHp - me.Creature.CurrentHp;
             return new TabSpec(key, GameIcons.Relic(relic), Crossed: heal > missing, Marker: GameIcons.Heal());
         }
@@ -321,10 +321,10 @@ public sealed partial class RunReminders
                 return true;
             case LuckyFysh:
                 // None with Ectoplasm (ModifyGoldGained to 0): then taking a card brings nothing.
-                return GoldAfterRelics(me, Sts2State.Var(relic, "Gold", fallback: 15)) > 0;
+                return GoldAfterRelics(me, Sts2State.Var(relic, ValueKeys.Gold, fallback: 15)) > 0;
             case BookOfFiveRings:
             {
-                var every = Sts2State.Var(relic, "Cards", fallback: 5);
+                var every = Sts2State.Var(relic, ValueKeys.Cards, fallback: 5);
                 if (every <= 0) return false;
                 var added = Sts2State.Private(relic, "CardsAdded", fallback: -1);
                 if (added < 0) return false;
@@ -429,10 +429,10 @@ public sealed partial class RunReminders
                 CheckReward();
                 var perPick = PerPick(me);
                 var rewardWatch = new RewardWatch { Me = me, Start = Before.Of(me), PerPick = perPick };
-                if (me.Relics.OfType<LuckyFysh>().FirstOrDefault() is { } fysh) rewardWatch.FyshGold = GoldAfterRelics(me, Sts2State.Var(fysh, "Gold", fallback: 15)) * perPick;
+                if (me.Relics.OfType<LuckyFysh>().FirstOrDefault() is { } fysh) rewardWatch.FyshGold = GoldAfterRelics(me, Sts2State.Var(fysh, ValueKeys.Gold, fallback: 15)) * perPick;
                 if (me.Relics.OfType<BookOfFiveRings>().FirstOrDefault() is { } book)
                 {
-                    rewardWatch.BookEvery = Sts2State.Var(book, "Cards", fallback: 5);
+                    rewardWatch.BookEvery = Sts2State.Var(book, ValueKeys.Cards, fallback: 5);
                     rewardWatch.BookAdded = Sts2State.Private(book, "CardsAdded", fallback: -1);
                     if (rewardWatch.BookEvery > 0 && rewardWatch.BookAdded >= 0) rewardWatch.BookHeals = SetOffByTaking(book, me);
                 }
@@ -650,7 +650,7 @@ public sealed partial class RunReminders
                     {
                         // Bing Bong's copy joins your deck too, so Lucky Fysh pays twice.
                         var perPick = me.Relics.Any(otherRelic => otherRelic is BingBong) ? 2 : 1;
-                        net = entry.Cost - GoldAfterRelics(me, Sts2State.Var(fysh, "Gold", fallback: 15)) * perPick;
+                        net = entry.Cost - GoldAfterRelics(me, Sts2State.Var(fysh, ValueKeys.Gold, fallback: 15)) * perPick;
                     }
                 }
             }

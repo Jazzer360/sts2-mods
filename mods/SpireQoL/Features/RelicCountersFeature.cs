@@ -270,7 +270,7 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
         var lastTick = Sim.SimModels.Loaded && Sim.SimModels.Get(spec.TypeName) is Sim.ReadModel { CountdownAt: { } at } ? at : 1;
         var left = Sim.PowerCountdown.TurnsLeft(power.Amount, lastTick);
         var total = Math.Max(left, BombTurns(spec));
-        var damage = Sts2State.Var(power, "Damage");
+        var damage = Sts2State.Var(power, ValueKeys.Damage);
         return new RowState(total - left, total, left == 1, PowerFill, Sim.PowerCountdown.Label(left, damage));
     }
 
@@ -279,7 +279,7 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
     {
         if (_bombTurns == 0)
         {
-            try { _bombTurns = Math.Max(1, Sts2State.Var(ModelDb.Card<MegaCrit.Sts2.Core.Models.Cards.TheBomb>(), "Turns", spec.Threshold)); }
+            try { _bombTurns = Math.Max(1, Sts2State.Var(ModelDb.Card<MegaCrit.Sts2.Core.Models.Cards.TheBomb>(), ValueKeys.Turns, spec.Threshold)); }
             catch (Exception) { _bombTurns = spec.Threshold; }
         }
         return _bombTurns;
@@ -296,7 +296,7 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
     {
         var copies = me.PlayerCombatState?.AllCards.OfType<MegaCrit.Sts2.Core.Models.Cards.MakeItSo>().ToList();
         if (copies is not { Count: > 0 }) return null;
-        var every = Math.Max(1, Sts2State.Var(copies[0], "Cards", fallback: 3));
+        var every = Math.Max(1, Sts2State.Var(copies[0], ValueKeys.Cards, fallback: 3));
         var filled = Sts2State.CountPlayedThisTurn(me, CardType.Skill) % every;
         var outside = copies.Count(copy => copy.Pile?.Type != PileType.Hand);
         var next = filled == every - 1;
@@ -394,13 +394,13 @@ public sealed class RelicCountersFeature : IFeature, IFrameFeature
                 // Its HpThreshold (a percent of your max HP) and its HealVar, as its code reads them (MeatOnTheBone.WillHealOnCombatFinished, AfterCombatVictoryEarly).
                 if (!Sts2State.InCombat || me.Creature.IsDead || threshold <= 0) return null;
                 var bound = Sim.HpToActivation.HealThreshold(me.Creature.MaxHp, hpThresholdPercent: threshold);
-                return Sim.HpToActivation.Heal(me.Creature.CurrentHp, me.Creature.MaxHp, bound, Sts2State.Var(relic, "Heal")) is { } row ? HpRow(row) : null;
+                return Sim.HpToActivation.Heal(me.Creature.CurrentHp, me.Creature.MaxHp, bound, Sts2State.Var(relic, ValueKeys.Heal)) is { } row ? HpRow(row) : null;
             }
             case CounterKind.KeepEnergy:
             {
                 // Pael's Tears: end your turn with energy left → +N energy next turn.
                 var energy = me.PlayerCombatState?.Energy ?? 0;
-                var bonus = Sts2State.Var(relic, "Energy", fallback: 2);
+                var bonus = Sts2State.Var(relic, ValueKeys.Energy, fallback: 2);
                 return energy > 0
                     ? new RowState(Filled: 1, Total: 1, Flash: false, Ok, $"+{bonus} next turn")
                     : new RowState(Filled: 0, Total: 1, Flash: false, Warn, "no energy left");

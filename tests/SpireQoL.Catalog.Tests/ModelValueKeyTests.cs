@@ -11,8 +11,9 @@ namespace SpireQoL.Catalog.Tests;
 /// Every value key the simulator names (a model's Var(..., "Key"), VarTotal, PropsOf, its relic helpers' "Block" and "Damage",
 /// SimEngine.Var with a literal model, a read model's keys) is one of its game class's DynamicVars keys (ModelValueKeyCheck), on the installed
 /// game and on main's code: a key the class doesn't have reads nothing, and the model runs on its fallback (Kunai read "Dexterity", the key is
-/// "DexterityPower"). A key that's deliberately not the game's gets a reviewed entry there. The adapter's own keys are a table (AdapterKeys, decision
-/// #805) held the same way on both branches, and no file of the adapter names a key outside it.
+/// "DexterityPower"). A key that's deliberately not the game's gets a reviewed entry there. The keys the mod names itself (the adapter's, the proc
+/// rules', the audits', the out-of-fight features') are a table (ValueKeys, decisions #805, #806) held the same way on both branches, and no file of
+/// the mod names a key outside it.
 /// </summary>
 [Collection(GameFightCollection.Name)]
 public class ModelValueKeyTests(ITestOutputHelper output)
@@ -71,42 +72,99 @@ public class ModelValueKeyTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void TheAdaptersOwnKeysAreTheGamesOnBothBranches()
+    public void TheModsOwnKeysAreTheGamesOnBothBranches()
     {
         GameModels.EnsureLoaded();
-        var beta = ModelValueKeyCheck.AdapterKeyIssues(typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly, CoverageLedger.ModelTypes(), Procs.Programs.RuntimeCode.Read);
-        Assert.True(beta.Count == 0, "the adapter's own keys (AdapterKeys) the installed game doesn't give:\n" + string.Join("\n", beta));
+        var keys = ModelValueKeyCheck.OwnKeys().ToList();
+        var beta = ModelValueKeyCheck.OwnKeyIssues(typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly, CoverageLedger.ModelTypes(), Procs.Programs.RuntimeCode.Read, keys);
+        Assert.True(beta.Count == 0, "the keys the mod names itself (ValueKeys, RelicSpecs) the installed game doesn't give:\n" + string.Join("\n", beta));
         if (!File.Exists(BranchCode.MainPath)) return;
         var code = BranchCode.Of(BranchCode.MainPath);
-        var main = ModelValueKeyCheck.AdapterKeyIssues(code.Assembly, code.Models(), code.Read);
-        Assert.True(main.Count == 0, "the adapter's own keys (AdapterKeys) main doesn't give:\n" + string.Join("\n", main));
+        var main = ModelValueKeyCheck.OwnKeyIssues(code.Assembly, code.Models(), code.Read, keys);
+        Assert.True(main.Count == 0, "the keys the mod names itself (ValueKeys, RelicSpecs) main doesn't give:\n" + string.Join("\n", main));
     }
 
     /// <summary>
-    /// Every place a file of the adapter (mods/SpireQoL/Sim/Adapter) names a value key by a literal, as "path:line: the code": a key read by
-    /// Sts2State.Var, looked up in DynamicVars (TryGetValue, an index), a history ledger's key, a CardValue's Key in a pattern, or a key's default
-    /// (key ?? "Damage"). Each must be one of AdapterKeys, which the game's code holds.
+    /// Every key of the table is held against a game class (its GivenBy, or a relic counter's relic), every key GivenBy names is the table's, and every
+    /// class it names is a DynamicVar class or a model of the installed game (one that's neither would pass unchecked on every branch).
+    /// </summary>
+    [Fact]
+    public void EveryKeyOfTheTableIsHeldByAGameClass()
+    {
+        GameModels.EnsureLoaded();
+        var game = typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly;
+        var models = CoverageLedger.ModelTypes().Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        var neither = ModelValueKeyCheck.OwnKeys().Select(pair => pair.GivenBy).Distinct()
+            .Where(givenBy => game.GetType("MegaCrit.Sts2.Core.Localization.DynamicVars." + givenBy) == null && !models.Contains(givenBy)).ToList();
+        Assert.True(neither.Count == 0, "classes the table names that are neither a DynamicVar class nor a model of the game: " + string.Join(", ", neither));
+        var constants = typeof(ValueKeys).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(field => field.IsLiteral).Select(field => (string)field.GetRawConstantValue()!).ToHashSet(StringComparer.Ordinal);
+        var held = ModelValueKeyCheck.OwnKeys().Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+        Assert.True(constants.Count > 20, $"only {constants.Count} keys in the table");
+        Assert.Empty(constants.Except(held).Order(StringComparer.Ordinal));
+        Assert.Empty(held.Except(constants).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// A key the game renamed fails on both branches: a var class's own key (CardsVar's "Cards" named "Card"), a model's own var (Lucky Fysh's
+    /// "Gold" named "Coins"), a relic counter's threshold its relic doesn't hold (Kunai's "Turns"), and a model that holds another var (Stone
+    /// Humidifier's max HP named as a heal).
+    /// </summary>
+    [Fact]
+    public void ARenamedKeyFailsOnBothBranches()
+    {
+        GameModels.EnsureLoaded();
+        var renamed = new[] { ("Card", nameof(MegaCrit.Sts2.Core.Localization.DynamicVars.CardsVar)), ("Coins", nameof(MegaCrit.Sts2.Core.Models.Relics.LuckyFysh)),
+            ("Turns", nameof(MegaCrit.Sts2.Core.Models.Relics.Kunai)), ("Heal", nameof(MegaCrit.Sts2.Core.Models.Relics.StoneHumidifier)) };
+        var beta = ModelValueKeyCheck.OwnKeyIssues(typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly, CoverageLedger.ModelTypes(), Procs.Programs.RuntimeCode.Read, renamed);
+        Assert.Equal(renamed.Length, beta.Count);
+        if (!File.Exists(BranchCode.MainPath)) return;
+        var code = BranchCode.Of(BranchCode.MainPath);
+        Assert.Equal(renamed.Length, ModelValueKeyCheck.OwnKeyIssues(code.Assembly, code.Models(), code.Read, renamed).Count);
+    }
+
+    /// <summary>
+    /// Every place a file of the mod or core names a value key by a literal, as "path:line: the code": a key read by Sts2State.Var, looked up in a
+    /// model's vars (DynamicVars or a board's Vars: TryGetValue, ContainsKey, an index), a history ledger's key, a CardValue's Key in a pattern, a key's
+    /// default (key ?? "Damage"), a vars entry's key compared with one (DynamicVars.Any(entry => entry.Key != "Damage")), or a relic counter's
+    /// threshold (RelicCounterSpec's ThresholdVar). Each must be one of ValueKeys, which the game's code holds.
     /// </summary>
     internal static List<string> LiteralKeys(IEnumerable<SyntaxNode> roots)
     {
         var found = new List<string>();
         static bool IsText(ExpressionSyntax? expression) => expression is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression);
-        static string Called(InvocationExpressionSyntax call) => call.Expression is MemberAccessExpressionSyntax access ? access.ToString() : "";
+        // The member a call names with what it's called on, through a conditional access (board.Vars?.ContainsKey: "board.Vars.ContainsKey").
+        static string Called(InvocationExpressionSyntax call) => call.Expression switch
+        {
+            MemberAccessExpressionSyntax access => access.ToString(),
+            MemberBindingExpressionSyntax binding when call.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>() is { } conditional => conditional.Expression + binding.ToString(),
+            _ => "",
+        };
+        static bool IsVars(string receiver) => receiver.EndsWith("Vars", StringComparison.Ordinal);
+        static bool LooksUp(string called) => called.LastIndexOf('.') is var dot and > 0 && IsVars(called[..dot]) && called[(dot + 1)..] is "TryGetValue" or "ContainsKey";
+        static bool ArgumentIsText(BaseArgumentListSyntax arguments, int index) => arguments.Arguments.Count > index && IsText(arguments.Arguments[index].Expression);
+        // Inside a call on a model's vars (card.DynamicVars.Any(entry => ...)).
+        static bool InVarsCall(SyntaxNode node) => node.Ancestors().OfType<InvocationExpressionSyntax>()
+            .Any(call => call.Expression is MemberAccessExpressionSyntax { Expression: var receiver } && IsVars(receiver.ToString()));
         foreach (var root in roots)
             foreach (var node in root.DescendantNodes())
             {
                 var literal = node switch
                 {
                     InvocationExpressionSyntax call when Called(call).EndsWith("Sts2State.Var", StringComparison.Ordinal) || Called(call) == "HistoryLedger.LoggedOf" =>
-                        call.ArgumentList.Arguments.Count > 1 && IsText(call.ArgumentList.Arguments[1].Expression),
-                    InvocationExpressionSyntax call when Called(call).EndsWith("DynamicVars.TryGetValue", StringComparison.Ordinal) =>
-                        call.ArgumentList.Arguments.Count > 0 && IsText(call.ArgumentList.Arguments[0].Expression),
-                    ElementAccessExpressionSyntax index when index.Expression.ToString().EndsWith("DynamicVars", StringComparison.Ordinal) =>
-                        index.ArgumentList.Arguments.Count > 0 && IsText(index.ArgumentList.Arguments[0].Expression),
+                        ArgumentIsText(call.ArgumentList, 1),
+                    InvocationExpressionSyntax call when LooksUp(Called(call)) => ArgumentIsText(call.ArgumentList, 0),
+                    ElementAccessExpressionSyntax index when IsVars(index.Expression.ToString()) => ArgumentIsText(index.ArgumentList, 0),
                     RecursivePatternSyntax { Type: var type, PropertyPatternClause: { } properties } when type?.ToString() == "CardValue" =>
                         properties.Subpatterns.Any(sub => sub.NameColon?.Name.Identifier.ValueText == "Key" && sub.Pattern is ConstantPatternSyntax { Expression: var constant } && IsText(constant)),
                     BinaryExpressionSyntax coalesce when coalesce.IsKind(SyntaxKind.CoalesceExpression) && coalesce.Left is IdentifierNameSyntax left
                         && left.Identifier.ValueText.EndsWith("key", StringComparison.OrdinalIgnoreCase) => IsText(coalesce.Right),
+                    BinaryExpressionSyntax compare when compare.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression && InVarsCall(compare) =>
+                        compare.Left is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Key" } && IsText(compare.Right)
+                        || compare.Right is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Key" } && IsText(compare.Left),
+                    ObjectCreationExpressionSyntax { Type: var created, ArgumentList: { } arguments } when created.ToString() == nameof(Data.RelicCounterSpec) =>
+                        arguments.Arguments.Select((argument, position) => (argument, position)).Any(entry => IsText(entry.argument.Expression)
+                            && (entry.argument.NameColon?.Name.Identifier.ValueText == nameof(Data.RelicCounterSpec.ThresholdVar) || entry.argument.NameColon == null && entry.position == 2)),
                     _ => false,
                 };
                 if (literal) found.Add($"{node.SyntaxTree.FilePath}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {node}");
@@ -115,15 +173,16 @@ public class ModelValueKeyTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void TheAdapterNamesNoValueKeyByALiteral()
+    public void TheModNamesNoValueKeyByALiteral()
     {
-        var folder = Path.Combine(HookProgramTests.RepoRoot(), "mods", "SpireQoL", "Sim", "Adapter");
-        var roots = Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
+        var root = HookProgramTests.RepoRoot();
+        var roots = new[] { Path.Combine(root, "mods"), Path.Combine(root, "core") }
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
             .Where(file => !file.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(part => part is "bin" or "obj"))
-            .Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: Path.GetRelativePath(HookProgramTests.RepoRoot(), file)).GetRoot()).ToList();
-        Assert.True(roots.Count > 10, $"only {roots.Count} files of the adapter read");
+            .Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: Path.GetRelativePath(root, file)).GetRoot()).ToList();
+        Assert.True(roots.Count > 200, $"only {roots.Count} files of the mods and core read");
         var found = LiteralKeys(roots);
-        Assert.True(found.Count == 0, $"{found.Count} value keys the adapter names by a literal: name each from AdapterKeys (with the game class that gives it), "
+        Assert.True(found.Count == 0, $"{found.Count} value keys the mod names by a literal: name each from ValueKeys (with the game classes that give it), "
             + "so the key's check against the game's code on both branches holds it:\n" + string.Join("\n", found));
     }
 
@@ -142,14 +201,23 @@ public class ModelValueKeyTests(ITestOutputHelper output)
                     HistoryLedger.LoggedOf(card, "CalculatedHits", null);
                     _ = value is CardValue { Key: "CalculatedHits" };
                     _ = key ?? "CalculatedDamage";
-                    Sts2State.Var(card, AdapterKeys.Cards);
+                    _ = card.DynamicVars.ContainsKey("Summon");
+                    _ = board.Vars?.ContainsKey("Cards");
+                    _ = card.DynamicVars.Any(entry => entry.Key != "Damage");
+                    _ = new RelicCounterSpec(nameof(Kunai), CounterKind.Counter, "Cards");
+                    _ = new RelicCounterSpec(nameof(Kunai), CounterKind.Counter, ThresholdVar: "Cards");
+                    Sts2State.Var(card, ValueKeys.Cards);
                     Sts2State.Var(card, read);
-                    card.DynamicVars.TryGetValue(AdapterKeys.Block, out var named);
+                    card.DynamicVars.TryGetValue(ValueKeys.Block, out var named);
+                    _ = board.Vars?.ContainsKey(loop.Over);
+                    _ = card.DynamicVars.Any(entry => entry.Key != ValueKeys.Damage);
+                    _ = attributes.Any(attribute => attribute.Key == "GitDirty");
+                    _ = new RelicCounterSpec(nameof(Kunai), CounterKind.Counter, ValueKeys.Cards);
                 }
             }
             """;
         var found = LiteralKeys(new[] { CSharpSyntaxTree.ParseText(source, path: "sample.cs").GetRoot() });
-        Assert.Equal(new[] { 5, 6, 7, 8, 9, 10 }, found.Select(entry => int.Parse(entry.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture)).ToArray());
+        Assert.Equal(new[] { 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }, found.Select(entry => int.Parse(entry.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture)).ToArray());
     }
 
     [Fact]

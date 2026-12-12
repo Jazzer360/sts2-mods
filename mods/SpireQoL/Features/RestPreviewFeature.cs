@@ -198,9 +198,9 @@ public sealed class RestPreviewFeature : IFeature, IFrameFeature
         // The boss fight's start: the relics mark themselves Active at the boss's parent map point (AfterRoomEntered).
         static bool IsBathRobes(RelicModel relic) => BathRobesIs?.Invoke(relic) == true;
         var bossRelics = who.Relics.Where(relic => relic.Status == RelicStatus.Active && (relic is Pantograph || (IsBathRobes(relic) && !relic.IsUsedUp))).ToList();
-        var boss = bossRelics.Select(relic => IsBathRobes(relic) ? (RestStep.BathRobes, 0) : (RestStep.Pantograph, Sts2State.Var(relic, "Heal", fallback: 25))).ToList();
+        var boss = bossRelics.Select(relic => IsBathRobes(relic) ? (RestStep.BathRobes, 0) : (RestStep.Pantograph, Sts2State.Var(relic, ValueKeys.Heal, fallback: 25))).ToList();
         var outcome = RestMath.Compute(creature.CurrentHp, creature.MaxHp, heal, pillow != null ? heal - baseHeal : 0,
-            humidifiers.Select(stoneHumidifier => Sts2State.Var(stoneHumidifier, "MaxHp", fallback: 5)).ToList(), nightTerrors != null, boss, rest);
+            humidifiers.Select(stoneHumidifier => Sts2State.Var(stoneHumidifier, ValueKeys.MaxHp, fallback: 5)).ToList(), nightTerrors != null, boss, rest);
 
         var lines = new List<(Texture2D?, int)>();
         int humid = 0, bossAt = 0;

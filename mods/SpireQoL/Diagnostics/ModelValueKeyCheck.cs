@@ -12,8 +12,9 @@ namespace SpireQoL.Diagnostics;
 /// anywhere in the simulator that names its model by a literal ("InfusedCore") names that model's. A key its game class (the class named like the model, its canonical model's
 /// DynamicVars on the installed game) doesn't have reads nothing, so the model runs on its fallback whatever the game holds:
 /// Kunai read "Dexterity" where the key is "DexterityPower". On main's code (decision #805) each class's keys are read from its CanonicalVars
-/// (<see cref="KeysFromCode"/>, the same keys the installed game's models hold), and the adapter's own keys (<see cref="AdapterKeys"/>) are held
-/// against the class that gives each on both branches. ModelValueKeyTests runs it.
+/// (<see cref="KeysFromCode"/>, the same keys the installed game's models hold), and the keys the mod names itself (<see cref="ValueKeys"/>, decision
+/// #806: the adapter's, the proc rules', the audits' and the out-of-fight features') are held against the classes that give each on both branches.
+/// ModelValueKeyTests runs it.
 /// </summary>
 internal static class ModelValueKeyCheck
 {
@@ -108,24 +109,33 @@ internal static class ModelValueKeyCheck
     }
 
     /// <summary>
-    /// Each of the adapter's own keys (<see cref="AdapterKeys"/>, decision #805) its game class doesn't give on the branch of <paramref name="game"/>: a
-    /// DynamicVar class whose own key (<see cref="VarClassKey"/>) isn't it or that the branch doesn't have, or a model whose CanonicalVars (read from its
-    /// code) don't make it. A model the branch doesn't have passes: nothing there reads its key (main has no Judgement, whose threshold the adapter reads).
-    /// Empty where every key reads what the adapter means.
+    /// Every key the mod names itself (<see cref="ValueKeys"/>, decisions #805, #806) with each game class that gives it: the table's, and each relic
+    /// counter's threshold with its relic (RelicSpecs' ThresholdVar).
     /// </summary>
-    internal static List<string> AdapterKeyIssues(Assembly game, IEnumerable<Type> modelTypes, Func<MethodBase, List<CodeOp>> read)
+    internal static IEnumerable<(string Key, string GivenBy)> OwnKeys() =>
+        ValueKeys.GivenBy.SelectMany(entry => entry.Value.Select(givenBy => (entry.Key, givenBy)))
+            .Concat(Data.RelicSpecs.All.Where(spec => spec.ThresholdVar != null).Select(spec => (spec.ThresholdVar!, spec.TypeName)))
+            .Distinct().OrderBy(pair => pair.Item1, StringComparer.Ordinal).ThenBy(pair => pair.Item2, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Each key the mod names itself (<paramref name="keys"/>: <see cref="OwnKeys"/>) its game class doesn't give on the branch of <paramref name="game"/>:
+    /// a DynamicVar class whose own key (<see cref="VarClassKey"/>) isn't it, or a model whose CanonicalVars (read from its code) don't make it. A model
+    /// or a var class the branch doesn't have passes: nothing there holds its key, so the mod's fallback is the branch's rule (main has no Judgement,
+    /// whose threshold the adapter reads, and no HitCountVar: its multi-hit cards' counts are constants in their code, read as their Repeat or 1). The
+    /// table names each class by nameof, so each is the installed game's. Empty where every key reads what the mod means.
+    /// </summary>
+    internal static List<string> OwnKeyIssues(Assembly game, IEnumerable<Type> modelTypes, Func<MethodBase, List<CodeOp>> read, IEnumerable<(string Key, string GivenBy)> keys)
     {
         var issues = new List<string>();
         var models = modelTypes.GroupBy(type => type.Name).ToDictionary(group => group.Key, group => group.ToList());
-        foreach (var (key, givenBy) in AdapterKeys.GivenBy.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        foreach (var (key, givenBy) in keys)
         {
             if (game.GetType("MegaCrit.Sts2.Core.Localization.DynamicVars." + givenBy) != null)
             {
                 if (VarClassKey(game, givenBy, read) is var own && own != key) issues.Add($"{key}: {givenBy}'s own key is {own ?? "not read from its code"}");
                 continue;
             }
-            if (givenBy.EndsWith("Var", StringComparison.Ordinal)) issues.Add($"{key}: no DynamicVar class {givenBy} on this branch");
-            else if (models.TryGetValue(givenBy, out var types) && !types.Any(type => KeysFromCode(type, read)?.Contains(key) == true))
+            if (models.TryGetValue(givenBy, out var types) && !types.Any(type => KeysFromCode(type, read)?.Contains(key) == true))
                 issues.Add($"{key}: {givenBy}'s CanonicalVars don't make it");
         }
         return issues;

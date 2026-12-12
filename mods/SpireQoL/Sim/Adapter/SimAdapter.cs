@@ -1804,8 +1804,8 @@ public static partial class SimAdapter
         try
         {
             decimal raw;
-            if (card.DynamicVars.TryGetValue(AdapterKeys.CalculatedBlock, out var dynamicVar) && dynamicVar is CalculatedVar calc) raw = calc.Calculate(calcTarget);
-            else if (card.DynamicVars.TryGetValue(AdapterKeys.Block, out var otherDynamicVar)) raw = otherDynamicVar.BaseValue;
+            if (card.DynamicVars.TryGetValue(ValueKeys.CalculatedBlock, out var dynamicVar) && dynamicVar is CalculatedVar calc) raw = calc.Calculate(calcTarget);
+            else if (card.DynamicVars.TryGetValue(ValueKeys.Block, out var otherDynamicVar)) raw = otherDynamicVar.BaseValue;
             else return 0;
             if (raw <= 0) return 0;
             return Math.Max(0, (int)Hook.ModifyBlock(combat, gainer ?? me.Creature, raw, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, card, null, out _));

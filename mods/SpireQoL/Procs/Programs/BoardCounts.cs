@@ -39,7 +39,7 @@ public static class BoardCounts
         if (!Programs.CardEffects.ShufflesWhenShort(model.GetType()) || OwnerOf(model) is not { } me) return false;
         // KiChant.OnPlay: an empty draw pile shuffles if it must; a short one shuffles when the discard pile has cards.
         var draw = Sts2State.DrawPileCount(me);
-        return draw < Sts2State.Var(model, "Cards", fallback: 3) && Sts2State.DiscardPileCount(me) > 0;
+        return draw < Sts2State.Var(model, ValueKeys.Cards, fallback: 3) && Sts2State.DiscardPileCount(me) > 0;
     }
 
     /// <summary>
@@ -109,7 +109,7 @@ public static class BoardCounts
         var program = Programs.CardPrograms.Of(model.GetType());
         var board = Programs.ProgramBoard.For(model);
         var count = Programs.ProgramEvaluator.Number(draw.Count, board, program) is { } read ? (int)read
-            : board.Vars?.ContainsKey("Cards") == true ? Sts2State.Var(model, "Cards") : 1;
+            : board.Vars?.ContainsKey(ValueKeys.Cards) == true ? Sts2State.Var(model, ValueKeys.Cards) : 1;
         foreach (var loop in draw.Loops) count *= board.Vars?.ContainsKey(loop.Over) == true ? Sts2State.Var(model, loop.Over) : 1;
         return Math.Max(0, count);
     }
@@ -346,7 +346,7 @@ public static class BoardCounts
     {
         var take = Programs.CardEffects.Discards(model.GetType()).FirstOrDefault(discard => discard.Way == Programs.CardEffects.TakeWay.LookedAt);
         var count = take?.Looks is { } looks && Programs.ProgramEvaluator.Number(looks, Programs.ProgramBoard.For(model), Programs.CardPrograms.Of(model.GetType())) is { } read
-            ? (int)read : Sts2State.Var(model, "Cards", fallback: 3);
+            ? (int)read : Sts2State.Var(model, ValueKeys.Cards, fallback: 3);
         if (OwnerOf(model) is not { } me) return count; // the game's template card (the scan)
         var available = Sts2State.DrawPileCount(me) + (ShufflesFirst(model) ? Sts2State.DiscardPileCount(me) : 0);
         return Math.Min(count, available);
@@ -462,7 +462,7 @@ public static class BoardCounts
         // glows red).
         if (Fool.IsShot(card) && OwnerOf(card) is { } owner && !Fool.Shoots(card, owner)) return 0;
         var program = Programs.CardPrograms.Of(card.GetType());
-        if (Programs.CardEffects.Attacks(card.GetType()) is not [var attack, ..]) return Math.Max(1, Sts2State.Var(card, "Repeat", fallback: 1));
+        if (Programs.CardEffects.Attacks(card.GetType()) is not [var attack, ..]) return Math.Max(1, Sts2State.Var(card, ValueKeys.Repeat, fallback: 1));
         var board = new Programs.ProgramBoard(card, target);
         if (target == null && Programs.ProgramEvaluator.AsksTarget(attack.Condition))
         {
@@ -471,7 +471,7 @@ public static class BoardCounts
         else if (Programs.ProgramEvaluator.Holds(attack.Condition, board, program) == false) return 0;
         var hits = attack.Command.HitCountValue is not { } count ? 1
             : Programs.ProgramEvaluator.Number(count, board, program) is { } read ? (int)read
-            : Least(count, board, program) ?? Math.Max(1, Sts2State.Var(card, "HitCount", Sts2State.Var(card, "Repeat", fallback: 1)));
+            : Least(count, board, program) ?? Math.Max(1, Sts2State.Var(card, ValueKeys.HitCount, Sts2State.Var(card, ValueKeys.Repeat, fallback: 1)));
         return Math.Max(0, hits * attack.Loops.Aggregate(1, (times, loop) => times * Programs.ProgramEvaluator.Rounds(loop, board, program)));
     }
 
@@ -552,7 +552,7 @@ public static class BoardCounts
     internal static bool CountsTakenByItsValue(AbstractModel model, ProgramValue? value, CardEffects.CardsTaken take)
     {
         if (value == null || take.Items == null || value.Parts().OfType<CardValue>().FirstOrDefault() is not { } cardValue) return false;
-        if (Sts2State.Var(model, "CalculationBase", fallback: -1) != 0 || Sts2State.Var(model, "CalculationExtra", fallback: -1) != 1) return false;
+        if (Sts2State.Var(model, ValueKeys.CalculationBase, fallback: -1) != 0 || Sts2State.Var(model, ValueKeys.CalculationExtra, fallback: -1) != 1) return false;
         var multipliers = ProgramReader.CalculatedMultipliers(model.GetType(), RuntimeCode.Read);
         if (!multipliers.TryGetValue(cardValue.Key, out var multiplier) || multiplier is not QueryValue { Name: "Count", Arguments: [var counted] }) return false;
         // The multiplier's lambda names the card "card" where its play names it "this".
@@ -568,7 +568,7 @@ public static class BoardCounts
         while (value is StoredValue stored) value = stored.Value;
         if (value is WaysValue ways && ways.Ways.Select(way => ProgramEvaluator.Number(way.Value, board, program)).ToList() is var each && each.Count > 0 && each.All(number => number != null))
             return (int)each.Min()!.Value;
-        return Math.Max(1, Sts2State.Var(board.Card, "HitCount", Sts2State.Var(board.Card, "Repeat", fallback: 1)));
+        return Math.Max(1, Sts2State.Var(board.Card, ValueKeys.HitCount, Sts2State.Var(board.Card, ValueKeys.Repeat, fallback: 1)));
     }
 
     /// <summary>An auto-play step's count on the board, its exhaust argument and whether its callback upgrades the cards (on its condition).</summary>
