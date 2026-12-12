@@ -163,6 +163,116 @@ public class StoredReadTests(ITestOutputHelper output)
         Assert.True(kept.Offset < fieldStore, $"kept at {kept.Offset:X4}, the field stored at {fieldStore:X4}");
     }
 
+    // ---- the state machine's and a closure's fields: a local kept across awaits, a local a lambda captures (decision #790)
+
+    /// <summary>A relic whose code is read, never run: each method's gold losses are what the reader is asked about, their amounts the values read.</summary>
+    private sealed class FieldStoringRelic : MegaCrit.Sts2.Core.Models.RelicModel
+    {
+        public override MegaCrit.Sts2.Core.Entities.Relics.RelicRarity Rarity => MegaCrit.Sts2.Core.Entities.Relics.RelicRarity.Common;
+
+#pragma warning disable IDE0059, CA1806, S1854, CA1305 // each case is the shape of code the reader is held to: its stores are what's read
+        /// <summary>A local kept across awaits (read after one), set first through its address (an out argument), read, then stored once.</summary>
+        public async Task ReadBeforeItsOneStore(string text, decimal amount)
+        {
+            decimal.TryParse(text, out var number);
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(1m, Owner);
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+            number = amount;
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(number, Owner);
+        }
+
+        /// <summary>A local kept across awaits stored once from another, which is stored once after it (first set through its address).</summary>
+        public async Task KeptFromALocalStoredAfterIt(string text, decimal other)
+        {
+            decimal.TryParse(text, out var count);
+            var kept = count + 1;
+            count = other;
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(kept, Owner);
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(count, Owner);
+        }
+
+        /// <summary>A local kept across awaits stored twice, read between its stores.</summary>
+        public async Task ReadBetweenItsTwoStores(decimal amount, decimal other)
+        {
+            var count = amount;
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(count, Owner);
+            count = other;
+            await MegaCrit.Sts2.Core.Commands.PlayerCmd.LoseGold(count, Owner);
+        }
+#pragma warning restore IDE0059, CA1806, S1854, CA1305
+    }
+
+    /// <summary>The amount of each gold loss <paramref name="method"/>'s code makes, in order.</summary>
+    private static List<ProgramValue> GoldLost(string method) =>
+        ProgramReader.Read(typeof(FieldStoringRelic), RuntimeCode.Read, method).All().OfType<CommandStep>()
+            .Where(command => command.Command.Name == "LoseGold").Select(command => Unstored(command.Values[0])).ToList();
+
+    private static bool Reads(ProgramValue value, string name) => value.Parts().Any(part => part is NamedValue named && named.Name == name || part is ParameterValue parameter && parameter.Name == name);
+
+    /// <summary>
+    /// A state machine's field (a local kept across awaits) read before its one store: what the call that filled it gave, never the store made after the
+    /// read. Before, the one store was what every read got, wherever the read was.
+    /// </summary>
+    [Fact]
+    public void AFieldReadBeforeItsOneStoreIsntThatStore()
+    {
+        var lost = GoldLost(nameof(FieldStoringRelic.ReadBeforeItsOneStore));
+        Assert.Equal(3, lost.Count);
+        Assert.False(Reads(lost[1], "amount"), lost[1].ToString());
+        Assert.True(Reads(lost[2], "amount"), lost[2].ToString());
+    }
+
+    /// <summary>
+    /// A state machine's field stored once from another field, which is changed after that store (its one store, after it set through its address): the
+    /// other field as it was at the store, never as its later store leaves it; read after its store, as that store set it.
+    /// </summary>
+    [Fact]
+    public void AFieldStoredFromOneChangedAfterItIsReadAsItWasThere()
+    {
+        var lost = GoldLost(nameof(FieldStoringRelic.KeptFromALocalStoredAfterIt));
+        Assert.Equal(2, lost.Count);
+        Assert.False(Reads(lost[0], "other"), lost[0].ToString());
+        Assert.True(Reads(lost[1], "other"), lost[1].ToString());
+    }
+
+    /// <summary>A state machine's field stored twice, read between its stores: the store before the read, never the one after (held: FieldLastStored asks only the stores before the read).</summary>
+    [Fact]
+    public void AFieldReadBetweenItsTwoStoresIsTheOneBefore()
+    {
+        var lost = GoldLost(nameof(FieldStoringRelic.ReadBetweenItsTwoStores));
+        Assert.Equal(2, lost.Count);
+        Assert.True(Reads(lost[0], "amount") && !Reads(lost[0], "other"), lost[0].ToString());
+        Assert.True(Reads(lost[1], "other") && !Reads(lost[1], "amount"), lost[1].ToString());
+    }
+
+#pragma warning disable IDE0059, S1854 // the lambda's shape is what's read: the captured local read, then stored once
+    private static Func<int> CapturedThenStoredInTheLambda(int amount)
+    {
+        var scale = amount;
+        return () =>
+        {
+            var before = scale;
+            scale = 7;
+            return before;
+        };
+    }
+#pragma warning restore IDE0059, S1854
+
+    /// <summary>
+    /// A local a lambda captures, read in the lambda before the lambda's one store of it (Fiend Fire's BeforeDamage, scale += 0.1f, read first to size its
+    /// VFX): the local as the lambda was given it, never the store made after the read. Before, the read got that store (7 here; Fiend Fire's read itself).
+    /// </summary>
+    [Fact]
+    public void ACapturedLocalReadBeforeTheLambdasOneStoreIsntThatStore()
+    {
+        var closure = typeof(StoredReadTests).GetNestedTypes(BindingFlags.NonPublic).Single(type => type.Name.StartsWith("<>c__DisplayClass", StringComparison.Ordinal)
+            && type.GetFields().Any(field => field.Name == "scale"));
+        var lambda = closure.GetMethods(Own).Single(method => method.Name.Contains(nameof(CapturedThenStoredInTheLambda), StringComparison.Ordinal));
+        var value = Unstored(ProgramReader.ReadReturnedValue(typeof(StoredReadTests), lambda, RuntimeCode.Read) ?? throw new InvalidOperationException("not read"));
+        Assert.False(value is ConstantValue { Value: 7 }, value.ToString());
+        Assert.True(Reads(value, "scale"), value.ToString());
+    }
+
     /// <summary>A value as kept in a local or not (a StoredValue's value).</summary>
     private static ProgramValue Unstored(ProgramValue value) => value is StoredValue stored ? Unstored(stored.Value) : value;
 }

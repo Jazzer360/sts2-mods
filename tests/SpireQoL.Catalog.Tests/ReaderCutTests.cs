@@ -20,11 +20,12 @@ public class ReaderCutTests
     /// The models whose reading is cut, by name: how many of their methods each kind cuts (Cycles: the cycle guard; PastTheDepth: the depth limit), the
     /// branch it's cut on when only one, and why. None feeds a reading: raised to 64, the limit changed no snapshot. The collections filled element by element
     /// (the pools' GenerateAll*, the acts' encounters, Neow's options, Darv's relic sets) read whole at one depth (decision #784), and so does an object
-    /// given its properties as it's made (CardModel.OnPlayWrapper's card play, decision #788).
+    /// given its properties as it's made (CardModel.OnPlayWrapper's card play, decision #788). None is cut today: Fiend Fire's cycle (its BeforeDamage lambda read
+    /// its scale, then scale += 0.1f, the read getting that store, which reads the field) went with a closure field's store asked only where it can come
+    /// before the read (decision #790). A new cut fails here; one that's right to keep is added with why.
     /// </summary>
     private static readonly Dictionary<string, (int Cycles, int PastTheDepth, string? OnlyOn, string Why)> Reviewed = new(StringComparer.Ordinal)
     {
-        ["FiendFire"] = (Cycles: 1, PastTheDepth: 0, OnlyOn: null, "its OnPlay's BeforeDamage lambda does scale += 0.1f: the closure field's one store reads the field (the cycle guard; the lambda only scales a VFX)"),
     };
 
     [Theory]
@@ -68,6 +69,22 @@ public class ReaderCutTests
         Assert.NotNull(ways);
         Assert.DoesNotContain(ways!.Ways, way => way.Value.Parts().Any(part => part is UnknownValue));
         Assert.Contains(ways.Ways, way => way.Value.Parts().Any(part => part is ConstantValue { Value: 2 }));
+    }
+
+    /// <summary>
+    /// Fiend Fire's OnPlay reads with no cut: its BeforeDamage lambda reads its captured scale (to size its VFX), then scale += 0.1f, the lambda's one store of
+    /// it; the read got that store, whose value reads the field, and the cycle guard stopped it. A store after the read isn't what the read gets (decision
+    /// #790), so the read is the local as the lambda was given it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void FiendFiresVfxLambdaReadsWithNoCut(string branch)
+    {
+        if (!File.Exists(PathOf(branch))) return;
+        var code = BranchCode.Of(PathOf(branch));
+        var cuts = new ReadCuts();
+        ProgramReader.Read(code.Models().Single(type => type.Name == "FiendFire"), code.Read, "OnPlay", cuts);
+        Assert.Equal(0, cuts.Count);
     }
 
     /// <summary>

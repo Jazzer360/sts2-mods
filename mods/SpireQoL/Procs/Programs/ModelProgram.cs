@@ -2930,7 +2930,7 @@ public static class ProgramReader
         /// <summary>
         /// The reads in progress (decision #779): where each ends, whether it may read a merge there, the counter loop whose round it's in, and how many
         /// stores and merges were being read as it started. A read that comes back to one of these with nothing else changed would read itself again
-        /// whole at every depth to the limit: the cycle guard stops it at once, an unknown saying so (Fiend Fire's BeforeDamage lambda, scale += 0.1f: the closure field's one store reads the field).
+        /// whole at every depth to the limit: the cycle guard stops it at once, an unknown saying so. None reaches it in the game's code today (Fiend Fire's BeforeDamage lambda's scale += 0.1f did, read where its one store came after the read, until decision #790).
         /// </summary>
         private readonly HashSet<(int End, bool Merge, (int Start, int Increment, int Slot)? Round, int Reading)> _reading = new();
 
@@ -3062,11 +3062,14 @@ public static class ProgramReader
                 if (field.DeclaringType.StartsWith('<') || field.Name.StartsWith('<'))
                 {
                     if (field.Name == "<>4__this") return (NamedValue.This, receiver.Start);
-                    if (field.Name.Contains(">5__", StringComparison.Ordinal) && FieldStoredOnce(field.Name) is { } fieldStore && ReadBack(fieldStore, depth + 1) is { Start: >= 0 } stored)
+                    // A local kept across awaits, stored once where that store can come before the read (decision #790, as a local's is: #787): one after it
+                    // in straight code (a field set first through its address, an out argument, then stored once) isn't what the read gets.
+                    if (field.Name.Contains(">5__", StringComparison.Ordinal) && FieldStoredOnce(field.Name) is { } fieldStore && Reaches(fieldStore, at) && ReadBack(fieldStore, depth + 1) is { Start: >= 0 } stored)
                         return (new StoredValue(FieldName(field.Name), stored.Value, Ops[fieldStore].Offset), receiver.Start);
-                    // A local a lambda captures (a closure's field: Ki Chant's drawPile), stored once here: what was stored.
+                    // A local a lambda captures (a closure's field: Ki Chant's drawPile), stored once here before the read: what was stored. One stored after
+                    // it (Fiend Fire's BeforeDamage lambda reads its scale, then scale += 0.1f) is the local as the lambda was given it (decision #790).
                     if (field.DeclaringType.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) && !field.Name.StartsWith('<')
-                        && FieldStoredOnce(field.Name) is { } capturedStore && ReadBack(capturedStore, depth + 1) is { Start: >= 0, Value: not (ParameterValue or NamedValue) } captured)
+                        && FieldStoredOnce(field.Name) is { } capturedStore && Reaches(capturedStore, at) && ReadBack(capturedStore, depth + 1) is { Start: >= 0, Value: not (ParameterValue or NamedValue) } captured)
                         return (captured.Value is ConstantValue ? captured.Value : new StoredValue(field.Name, captured.Value, Ops[capturedStore].Offset), receiver.Start);
                     // The compiler's copy of a value it holds across an await (<>7__wrap4 = statusCards, then <>7__wrap4.Add(await ...): Soul Fysh's Beckon):
                     // the copy made just before the await, always the nearest store before the read, whatever jumps the await's resume makes.
@@ -3427,8 +3430,8 @@ public static class ProgramReader
                 // A state machine's field: the card itself, a parameter (cardPlay) or a local kept across awaits (<target>5__2).
                 if (member.Kind == CodeMemberKind.Field)
                 {
-                    // A local kept across awaits and stored once (<cards>5__2 = hand.Cards.ToList()): what was stored.
-                    if (member.Name.Contains(">5__", StringComparison.Ordinal) && depth < 3 && FieldStoredOnce(member.Name) is { } fieldStore
+                    // A local kept across awaits and stored once (<cards>5__2 = hand.Cards.ToList()): what was stored, where that store can come before the read (decision #790).
+                    if (member.Name.Contains(">5__", StringComparison.Ordinal) && depth < 3 && FieldStoredOnce(member.Name) is { } fieldStore && Reaches(fieldStore, index)
                         && CodeDecoder.Producer(Ops, fieldStore, depth: 0, stop: at => _noise[at]) is { } fieldValue)
                     {
                         var storedInField = Describe(fieldValue, depth + 1);
@@ -3457,8 +3460,8 @@ public static class ProgramReader
                 return name;
             }
             if (instruction.Text is { } text) return "\"" + text + "\"";
-            // A local stored once in the method (int x = ResolveEnergyXValue(); ... WithHitCount(x)): what was stored.
-            if (instruction.Slot is { } slot && instruction.OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && depth < 3 && StoredOnce(slot) is { } store
+            // A local stored once in the method (int x = ResolveEnergyXValue(); ... WithHitCount(x)): what was stored, where that store can come before the read.
+            if (instruction.Slot is { } slot && instruction.OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && depth < 3 && StoredOnce(slot) is { } store && Reaches(store, index)
                 && CodeDecoder.Producer(Ops, store, depth: 0, stop: at => _noise[at]) is { } stored)
             {
                 var described = Describe(stored, depth + 1);
@@ -3469,7 +3472,8 @@ public static class ProgramReader
 
         /// <summary>
         /// The one instruction that stores the state machine's field <paramref name="field"/>, when only one does (the machine clearing
-        /// it to null when it finishes isn't a value of it).
+        /// it to null when it finishes isn't a value of it). Where it is isn't asked here: a read takes it only where it can come before the read
+        /// (<see cref="Reaches"/>, decision #790).
         /// </summary>
         private int? FieldStoredOnce(string field)
         {
