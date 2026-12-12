@@ -12,8 +12,8 @@ namespace SpireQoL.Sim.Tests;
 /// a mutant that removes the exit, flips the <c>is not</c> or turns <c>||</c> into <c>&amp;&amp;</c> leaves the variable unassigned, Stryker traces that
 /// build error to no mutant of its own, and rolls back every mutant of the method, which then goes untested while the run reports the tool's error.
 /// Declare the variable first (<c>var enemy = x; if (enemy is not { Alive: true }) continue;</c>, an <c>as</c> for a type test, an <c>out var</c> in an
-/// <c>if</c> of its own), the same code evaluated in the same order. The scan reads every file mutation testing changes (the simulator's assembly's
-/// files under Sim/: the game-facing adapter is left out of it).
+/// <c>if</c> of its own), the same code evaluated in the same order. The scans read every file mutation testing builds mutants of: the simulator's
+/// assembly's (tests/SpireQoL.Simulator: Sim/ but its game-facing adapter, and the telemetry and diagnostics files it takes), read from its project.
 /// </summary>
 public class LeavingGuardScanTests
 {
@@ -25,14 +25,58 @@ public class LeavingGuardScanTests
     {
     };
 
+    /// <summary>
+    /// Every file mutation testing builds: the simulator's assembly's (tests/SpireQoL.Simulator's Compile items, each Include less its Exclude). Stryker
+    /// makes and builds the mutants of every file of the assembly whatever its run names (decision #810), so a guard in any of them (the telemetry's trace
+    /// recorder, the diagnostics' pure rules) rolls its method back in every run and costs it another build. As (its path from the root, its lines).
+    /// </summary>
+    internal static IEnumerable<(string Path, string[] Lines)> MutatedFiles()
+    {
+        var root = RepoFiles.Root();
+        var project = Path.Combine(root, "tests", "SpireQoL.Simulator", "SpireQoL.Simulator.csproj");
+        var folder = Path.GetDirectoryName(project)!;
+        var files = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var item in System.Xml.Linq.XDocument.Load(project).Descendants("Compile"))
+        {
+            var included = Expand(folder, (string?)item.Attribute("Include")).ToList();
+            Assert.True(included.Count > 0, $"the simulator's project includes {(string?)item.Attribute("Include")}, which names no file");
+            var excluded = ((string?)item.Attribute("Exclude") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).SelectMany(pattern => Expand(folder, pattern)).ToHashSet(StringComparer.Ordinal);
+            foreach (var file in included.Where(file => !excluded.Contains(file))) files.Add(file);
+        }
+        return files.Select(file => (Path.GetRelativePath(root, file).Replace('\\', '/'), File.ReadAllLines(file)));
+    }
+
+    /// <summary>The files an MSBuild item pattern names, relative to the project's folder: a folder's <c>**\*.cs</c>, or one file.</summary>
+    private static IEnumerable<string> Expand(string folder, string? pattern)
+    {
+        if (string.IsNullOrEmpty(pattern)) return Array.Empty<string>();
+        var full = Path.GetFullPath(Path.Combine(folder, pattern.Replace('\\', Path.DirectorySeparatorChar)));
+        var wildcard = full.IndexOf("**", StringComparison.Ordinal);
+        if (wildcard < 0) return File.Exists(full) ? new[] { full } : Array.Empty<string>();
+        var under = full[..wildcard];
+        Assert.EndsWith("**" + Path.DirectorySeparatorChar + "*.cs", full, StringComparison.Ordinal);
+        return Directory.Exists(under) ? Directory.EnumerateFiles(under, "*.cs", SearchOption.AllDirectories).Select(Path.GetFullPath) : Array.Empty<string>();
+    }
+
+    [Fact]
+    public void TheScansReadEveryFileOfTheSimulatorsAssembly()
+    {
+        // The simulator's files but its game-facing adapter, and the pure files it takes from the telemetry and the diagnostics.
+        var paths = MutatedFiles().Select(file => file.Path).ToList();
+        Assert.Contains("mods/SpireQoL/Sim/SimEngine.cs", paths);
+        Assert.Contains("mods/SpireQoL/Telemetry/TraceRecorder.cs", paths);
+        Assert.Contains("mods/SpireQoL/Diagnostics/HandCheck.cs", paths);
+        Assert.DoesNotContain(paths, path => path.StartsWith("mods/SpireQoL/Sim/Adapter/", StringComparison.Ordinal));
+        Assert.DoesNotContain("mods/SpireQoL/Telemetry/DevDashboard.cs", paths);
+    }
+
     [Fact]
     public void NoGuardInTheSimulatorDeclaresItsVariableAsItLeaves()
     {
         var found = new List<string>();
         var used = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (path, lines) in RepoFiles.Sources("mods/SpireQoL/Sim"))
+        foreach (var (path, lines) in MutatedFiles())
         {
-            if (path.StartsWith("mods/SpireQoL/Sim/Adapter/", StringComparison.Ordinal)) continue;
             var root = CSharpSyntaxTree.ParseText(string.Join('\n', lines), path: path).GetRoot();
             foreach (var (key, line) in Guards(root))
             {
@@ -117,9 +161,8 @@ public class LeavingGuardScanTests
     public void NoLocalInTheSimulatorIsAssignedOnlyInsideATry()
     {
         var found = new List<string>();
-        foreach (var (path, lines) in RepoFiles.Sources("mods/SpireQoL/Sim"))
+        foreach (var (path, lines) in MutatedFiles())
         {
-            if (path.StartsWith("mods/SpireQoL/Sim/Adapter/", StringComparison.Ordinal)) continue;
             found.AddRange(TryAssigned(CSharpSyntaxTree.ParseText(string.Join('\n', lines), path: path).GetRoot()).Select(local => $"{path}:{local.Line}: {local.Key}"));
         }
         Assert.True(found.Count == 0, $"locals declared without a value and assigned inside a try ({found.Count}): mutation testing rolls back every mutant of their "

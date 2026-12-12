@@ -45,7 +45,7 @@ public static class TraceTool
             .Append(Path.Combine(userProfile, ".dotnet", "tools"));
         foreach (var folder in folders)
         {
-            string candidate;
+            var candidate = "";
             try { candidate = Path.Combine(folder, fileName); }
             catch (ArgumentException) { continue; } // a PATH entry with characters a path can't have
             if (exists(candidate)) return candidate;
@@ -322,7 +322,9 @@ public sealed class TraceRecorder : IDisposable
     /// <summary>Asks the recording to stop (its Finish event), waits for dotnet-trace to end, kills it if it doesn't in time.</summary>
     private void StopNow(string why, TimeSpan wait)
     {
-        if (_process is not { } process || _path is not { } path) return;
+        var process = _process;
+        var path = _path;
+        if (process == null || path == null) return;
         if (!process.HasExited)
         {
             try { _finish(TraceCommand.IdOf(path)); }

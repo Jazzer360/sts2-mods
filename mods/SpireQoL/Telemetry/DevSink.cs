@@ -240,7 +240,7 @@ public sealed class DevSink : IDisposable
                 using var streamWriter = new StreamWriter(new FileStream(StreamPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete));
                 while (_queue.TryDequeue(out var item))
                 {
-                    string line;
+                    var line = "";
                     try { line = Line(item.Time, item.Event); }
                     catch (Exception ex) { line = Line(item.Time, new LogLine("WARN", $"[dev] couldn't write a {item.Event.Kind} event: {ex.Message}")); }
                     streamWriter.Write(line);

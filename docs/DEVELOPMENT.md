@@ -115,7 +115,8 @@ tools can measure how well the tests hold it:
   Report: `dist/stryker/reports/mutation-report.html`. Stryker can't change a guard that declares its variable as it leaves
   (`if (x is not { Alive: true } enemy) continue;` then `enemy`): a mutant there breaks the build in a way it can't trace, so it drops
   every mutant of the method as a compile error. Declare it first (`var enemy = x; if (enemy is not { Alive: true }) continue;`): every
-  guard in the simulator is written so, and `LeavingGuardScanTests` fails a new one (decision #811).
+  guard in the simulator's assembly is written so, and `LeavingGuardScanTests` fails a new one in any file the assembly's project
+  compiles (decisions #811, #813).
 
 ## Wider reviews and dependencies
 
