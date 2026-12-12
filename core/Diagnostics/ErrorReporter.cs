@@ -155,12 +155,12 @@ public sealed class ErrorReporter
             evt.SetExtra("details", details);
             if (tags != null)
             {
-                foreach (var (k, v) in tags)
-                    if (!string.IsNullOrWhiteSpace(v)) evt.SetTag(k, v.Length <= 200 ? v : v[..197] + "...");
+                foreach (var (tagName, tagValue) in tags)
+                    if (!string.IsNullOrWhiteSpace(tagValue)) evt.SetTag(tagName, tagValue.Length <= 200 ? tagValue : tagValue[..197] + "...");
             }
             if (extra != null)
             {
-                foreach (var (k, v) in extra) evt.SetExtra(k, v);
+                foreach (var (extraName, extraValue) in extra) evt.SetExtra(extraName, extraValue);
             }
         }, ex: null);
     }
@@ -199,12 +199,12 @@ public sealed class ErrorReporter
             }
             var evt = ex != null ? new SentryEvent(ex) : new SentryEvent();
             evt.SetFingerprint(fingerprint);
-            foreach (var (k, v) in Tags) evt.SetTag(k, v);
+            foreach (var (tagName, tagValue) in Tags) evt.SetTag(tagName, tagValue);
             try
             {
                 if (TagProvider?.Invoke() is { } live)
                 {
-                    foreach (var (k, v) in live) evt.SetTag(k, v);
+                    foreach (var (tagName, tagValue) in live) evt.SetTag(tagName, tagValue);
                 }
             }
             catch (Exception tex)
@@ -218,7 +218,7 @@ public sealed class ErrorReporter
             {
                 if (ContextProvider?.Invoke() is { } ctx)
                 {
-                    foreach (var (k, v) in ctx) evt.SetExtra(k, v);
+                    foreach (var (extraName, extraValue) in ctx) evt.SetExtra(extraName, extraValue);
                 }
             }
             catch (Exception cex)
@@ -310,12 +310,12 @@ public sealed class ErrorReporter
         {
             var evt = new SentryEvent { Level = SentryLevel.Info, Message = new SentryMessage { Formatted = title } };
             evt.SetFingerprint(new[] { group });
-            foreach (var (k, v) in Tags) evt.SetTag(k, v);
+            foreach (var (tagName, tagValue) in Tags) evt.SetTag(tagName, tagValue);
             try
             {
                 if (TagProvider?.Invoke() is { } live)
                 {
-                    foreach (var (k, v) in live) evt.SetTag(k, v);
+                    foreach (var (tagName, tagValue) in live) evt.SetTag(tagName, tagValue);
                 }
             }
             catch (Exception tex)
@@ -323,8 +323,8 @@ public sealed class ErrorReporter
                 evt.SetExtra("tag_error", tex.Message);
             }
             evt.SetTag("kind", group);
-            foreach (var (k, v) in tags) if (!string.IsNullOrWhiteSpace(v)) evt.SetTag(k, v.Length <= 200 ? v : v[..197] + "...");
-            foreach (var (k, v) in extra) evt.SetExtra(k, v);
+            foreach (var (tagName, tagValue) in tags) if (!string.IsNullOrWhiteSpace(tagValue)) evt.SetTag(tagName, tagValue.Length <= 200 ? tagValue : tagValue[..197] + "...");
+            foreach (var (extraName, extraValue) in extra) evt.SetExtra(extraName, extraValue);
             var client = _client;
             if (flush)
             {

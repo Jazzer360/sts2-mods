@@ -722,9 +722,9 @@ public static class RelicReadings
                 return hook.InCombat;
             case QueryValue { Name: "Pile" } pile when hook.CardParameter is { } parameter && IsParameter(pile.Of, parameter):
                 return true;
-            case CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare:
+            case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare:
                 var equal = Equal(compare.Left, compare.Right, hook);
-                return equal == null ? null : equal == (compare.Op == Comparison.Equal);
+                return equal == null ? null : equal == (compare.Operator == Comparison.Equal);
             default:
                 return null;
         }

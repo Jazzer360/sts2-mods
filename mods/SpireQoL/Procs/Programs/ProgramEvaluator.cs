@@ -141,7 +141,7 @@ public static class ProgramEvaluator
         if (loop.Items != null && loop.Over.StartsWith("each of", StringComparison.Ordinal)) return null;
         return loop.While switch
         {
-            { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] } => (bound.Right, bound.Op == Comparison.LessOrEqual),
+            { Terms: [[{ Holds: true, Test: CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } bound }]] } => (bound.Right, bound.Operator == Comparison.LessOrEqual),
             { Terms: [[{ Holds: true, Test: QueryValue { Name: "op_LessThan" or "op_LessThanOrEqual", Arguments: [_, var limit] } decimalBound }]] } =>
                 (limit, decimalBound.Name == "op_LessThanOrEqual"),
             _ => null,
@@ -340,7 +340,7 @@ public static class ProgramEvaluator
                 if (leftNumber < 0) leftNumber = decimal.MaxValue;
                 if (rightNumber < 0) rightNumber = decimal.MaxValue;
             }
-            return compare.Op switch
+            return compare.Operator switch
             {
                 Comparison.Equal => leftNumber == rightNumber,
                 Comparison.NotEqual => leftNumber != rightNumber,
@@ -351,7 +351,7 @@ public static class ProgramEvaluator
             };
         }
         var same = ReferenceEquals(left, right) || left != null && left.Equals(right);
-        return compare.Op switch
+        return compare.Operator switch
         {
             Comparison.Equal => same,
             Comparison.NotEqual => !same,
@@ -364,7 +364,7 @@ public static class ProgramEvaluator
     private static object Arithmetic(ArithmeticValue arithmetic, Context context)
     {
         if (ToNumber(Evaluate(arithmetic.Left, context)) is not { } left || ToNumber(Evaluate(arithmetic.Right, context)) is not { } right) return Unknown;
-        return arithmetic.Op switch
+        return arithmetic.Operator switch
         {
             "add" => left + right,
             "sub" => left - right,

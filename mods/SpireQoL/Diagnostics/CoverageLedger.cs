@@ -736,9 +736,9 @@ internal static partial class CoverageLedger
         {
             var game = SafeGameVersion();
             var byStatus = ByType.Values.GroupBy(entry => entry.Status).ToDictionary(status => status.Key, status => status.ToList());
-            int N(Status status) => byStatus.TryGetValue(status, out var entries) ? entries.Count : 0;
-            log.Detail($"[coverage] game {game}, ledger {LedgerGameVersion}: {ByType.Count} classes with combat hooks; covered {N(Status.Covered)}, ignored {N(Status.Ignored)}, " +
-                     $"known gaps {N(Status.Gap)}, unreviewed {N(Status.Unreviewed)}, new {N(Status.New)}, changed {N(Status.Changed)}.");
+            int CountOf(Status status) => byStatus.TryGetValue(status, out var entries) ? entries.Count : 0;
+            log.Detail($"[coverage] game {game}, ledger {LedgerGameVersion}: {ByType.Count} classes with combat hooks; covered {CountOf(Status.Covered)}, ignored {CountOf(Status.Ignored)}, " +
+                     $"known gaps {CountOf(Status.Gap)}, unreviewed {CountOf(Status.Unreviewed)}, new {CountOf(Status.New)}, changed {CountOf(Status.Changed)}.");
             foreach (var status in new[] { Status.New, Status.Changed, Status.Unreviewed })
                 if (byStatus.TryGetValue(status, out var otherEntries))
                     log.Detail($"[coverage] {status.ToString().ToLowerInvariant()}: {string.Join(", ", otherEntries.Select(entry => entry.Type))}");

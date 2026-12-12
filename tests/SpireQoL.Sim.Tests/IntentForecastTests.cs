@@ -10,7 +10,7 @@ public class IntentForecastTests
 {
     private static MoveGraph Graph(string initial, params MoveNode[] nodes) => new(nodes.ToDictionary(moveNode => moveNode.Id), initial);
     private static MoveNodeMove Move(string id, string? next = null) => new(id, next);
-    private static RandomBranch Br(string to, MoveRepeat repeat = MoveRepeat.CanRepeatForever, float weight = 1, int max = 0, int cooldown = 0) =>
+    private static RandomBranch Branch(string to, MoveRepeat repeat = MoveRepeat.CanRepeatForever, float weight = 1, int max = 0, int cooldown = 0) =>
         new(to, repeat, max, cooldown, weight);
 
     private static string Show(List<ForecastTurn> turns) =>
@@ -37,7 +37,7 @@ public class IntentForecastTests
     public void ARandomPickListsEveryMoveWithItsChanceAndEndsTheForecast()
     {
         var moveGraph = Graph("R", Move("A", "R"), Move("B", "R"), Move("C", "R"),
-            new MoveNodeRandom("R", new[] { Br("A", weight: 2), Br("B", weight: 1), Br("C", weight: 1) }));
+            new MoveNodeRandom("R", new[] { Branch("A", weight: 2), Branch("B", weight: 1), Branch("C", weight: 1) }));
         var forecastTurns = IntentForecast.Forecast(moveGraph, Move("A", "R"), new[] { "A" });
         Assert.Single(forecastTurns);
         Assert.Equal("A 0.5, B 0.25, C 0.25", Show(forecastTurns));
@@ -48,7 +48,7 @@ public class IntentForecastTests
     {
         // A always leads into B, then a coin flip.
         var moveGraph = Graph("A", Move("A", "B"), Move("B", "R"), Move("C", "A"), Move("D", "A"),
-            new MoveNodeRandom("R", new[] { Br("C"), Br("D") }));
+            new MoveNodeRandom("R", new[] { Branch("C"), Branch("D") }));
         Assert.Equal("B | C 0.5, D 0.5", Show(IntentForecast.Forecast(moveGraph, Move("A", "B"), new[] { "A" })));
     }
 
@@ -56,7 +56,7 @@ public class IntentForecastTests
     public void CannotRepeatRulesOutTheMoveJustMade()
     {
         var moveGraph = Graph("R", Move("A", "R"), Move("B", "R"),
-            new MoveNodeRandom("R", new[] { Br("A", MoveRepeat.CannotRepeat), Br("B", MoveRepeat.CannotRepeat) }));
+            new MoveNodeRandom("R", new[] { Branch("A", MoveRepeat.CannotRepeat), Branch("B", MoveRepeat.CannotRepeat) }));
         // A on screen: A can't come again, so B is certain; then B can't repeat, so A.
         Assert.Equal("B | A | B", Show(IntentForecast.Forecast(moveGraph, Move("A", "R"), new[] { "A" })));
     }
@@ -65,7 +65,7 @@ public class IntentForecastTests
     public void CanRepeatXTimesStopsAfterThatManyInARow()
     {
         var moveGraph = Graph("R", Move("A", "R"), Move("B", "R"),
-            new MoveNodeRandom("R", new[] { Br("A", MoveRepeat.CanRepeatXTimes, max: 2), Br("B", MoveRepeat.CanRepeatXTimes, max: 2) }));
+            new MoveNodeRandom("R", new[] { Branch("A", MoveRepeat.CanRepeatXTimes, max: 2), Branch("B", MoveRepeat.CanRepeatXTimes, max: 2) }));
         // A twice in a row: A is out.
         Assert.Equal("B | A 0.5, B 0.5", Show(IntentForecast.Forecast(moveGraph, Move("A", "R"), new[] { "B", "A", "A" })));
         // A once: both possible.
@@ -76,7 +76,7 @@ public class IntentForecastTests
     public void UseOnlyOnceIsGoneAfterItsFirstUse()
     {
         var moveGraph = Graph("R", Move("A", "R"), Move("Big", "R"),
-            new MoveNodeRandom("R", new[] { Br("A"), Br("Big", MoveRepeat.UseOnlyOnce, weight: 3) }));
+            new MoveNodeRandom("R", new[] { Branch("A"), Branch("Big", MoveRepeat.UseOnlyOnce, weight: 3) }));
         Assert.Equal("Big 0.75, A 0.25", Show(IntentForecast.Forecast(moveGraph, Move("A", "R"), new[] { "A" })));
         Assert.Equal("A | A | A", Show(IntentForecast.Forecast(moveGraph, Move("A", "R"), new[] { "Big", "A" })));
     }
@@ -85,7 +85,7 @@ public class IntentForecastTests
     public void ACooldownRulesOutAMoveMadeInTheLastFewTurns()
     {
         var moveGraph = Graph("R", Move("A", "R"), Move("B", "R"), Move("C", "R"),
-            new MoveNodeRandom("R", new[] { Br("A"), Br("B"), Br("C", cooldown: 2) }));
+            new MoveNodeRandom("R", new[] { Branch("A"), Branch("B"), Branch("C", cooldown: 2) }));
         Assert.Equal("A 0.5, B 0.5", Show(IntentForecast.Forecast(moveGraph, Move("A", "R"), new[] { "C", "A" })));
         Assert.Equal("A 0.333, B 0.333, C 0.333", Show(IntentForecast.Forecast(moveGraph, Move("A", "R"), new[] { "C", "B", "A" })));
     }
@@ -103,8 +103,8 @@ public class IntentForecastTests
     {
         // A random pick between a move and another random pick.
         var moveGraph = Graph("R", Move("A", "R"), Move("B", "R"), Move("C", "R"),
-            new MoveNodeRandom("R", new[] { Br("A"), Br("R2") }),
-            new MoveNodeRandom("R2", new[] { Br("B"), Br("C") }));
+            new MoveNodeRandom("R", new[] { Branch("A"), Branch("R2") }),
+            new MoveNodeRandom("R2", new[] { Branch("B"), Branch("C") }));
         Assert.Equal("A 0.5, B 0.25, C 0.25", Show(IntentForecast.Forecast(moveGraph, Move("A", "R"), new[] { "A" })));
     }
 
@@ -119,7 +119,7 @@ public class IntentForecastTests
     [Fact]
     public void RulesWithNowhereToGoForecastNothing()
     {
-        var noWeight = Graph("R", Move("A", "R"), new MoveNodeRandom("R", new[] { Br("A", MoveRepeat.UseOnlyOnce) }));
+        var noWeight = Graph("R", Move("A", "R"), new MoveNodeRandom("R", new[] { Branch("A", MoveRepeat.UseOnlyOnce) }));
         Assert.Empty(IntentForecast.Forecast(noWeight, Move("A", "R"), new[] { "A" }));
         var noBranch = Graph("A", Move("A", "If"), new MoveNodeConditional("If", new (string, bool?)[] { ("A", false) }));
         Assert.Empty(IntentForecast.Forecast(noBranch, Move("A", "If"), new[] { "A" }));
@@ -132,7 +132,7 @@ public class IntentForecastTests
     {
         // A weight that couldn't be read: no forecast past that pick, but a branch never reached doesn't matter.
         var moveGraph = Graph("A", Move("A", "B"), Move("B", "R"), Move("C", "A"),
-            new MoveNodeRandom("R", new[] { Br("C"), Br("A", weight: float.NaN) }));
+            new MoveNodeRandom("R", new[] { Branch("C"), Branch("A", weight: float.NaN) }));
         Assert.Equal("B", Show(IntentForecast.Forecast(moveGraph, Move("A", "B"), new[] { "A" })));
         var cond = Graph("A", Move("A", "If"), Move("Hit", "A"), Move("Charge", "A"),
             new MoveNodeConditional("If", new (string, bool?)[] { ("Hit", true), ("Charge", null) }));

@@ -57,7 +57,7 @@ public sealed class SessionStats
     private readonly object _lock = new();
     private readonly DateTime _startedUtc;
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
-    private readonly (int G0, int G1, int G2, long Alloc, TimeSpan Pause) _gcAtStart;
+    private readonly (int Gen0, int Gen1, int Gen2, long Alloc, TimeSpan Pause) _gcAtStart;
 
     private int _combat; // the current fight's number (1 for the first), 0 before any
     private readonly Dictionary<int, TurnRecord> _turns = new();
@@ -239,8 +239,8 @@ public sealed class SessionStats
         // By index: a foreach through the interface boxes an enumerator.
         for (var i = 0; features != null && i < features.Count; i++)
         {
-            var (id, ms) = features[i];
-            if (ms > most && !id.StartsWith("hook:", StringComparison.Ordinal)) (costliest, most) = (id, ms);
+            var (id, milliseconds) = features[i];
+            if (milliseconds > most && !id.StartsWith("hook:", StringComparison.Ordinal)) (costliest, most) = (id, milliseconds);
         }
         return costliest;
     }
@@ -373,7 +373,7 @@ public sealed class SessionStats
             AuditSummary Audit(AuditCounts auditCounts, int skipped, Dictionary<string, int> reasons)
                 => new(auditCounts.Checked, auditCounts.Matched, skipped, Top(reasons), Top(auditCounts.Mismatches));
             var gcSummary = new GcSummary(
-                GC.CollectionCount(0) - _gcAtStart.G0, GC.CollectionCount(1) - _gcAtStart.G1, GC.CollectionCount(2) - _gcAtStart.G2,
+                GC.CollectionCount(0) - _gcAtStart.Gen0, GC.CollectionCount(1) - _gcAtStart.Gen1, GC.CollectionCount(2) - _gcAtStart.Gen2,
                 Math.Round((GC.GetTotalPauseDuration() - _gcAtStart.Pause).TotalMilliseconds, 1),
                 Math.Round((GC.GetTotalAllocatedBytes() - _gcAtStart.Alloc) / 1048576.0, 1));
             return new SessionSummary
@@ -391,7 +391,7 @@ public sealed class SessionStats
                 Unsettled = _unsettledMs.Summary(),
                 Frames = new FrameSummary(_slowFrames, _gameStalls, _modFrameMs.Summary()),
                 FightFrames = new FightFrameSummary(_fightFrames, Math.Round(_fightMs / 1000, 2), _overBudget, _longestRun, _longestRunBy, Top(_overBudgetBy)),
-                Gc = gcSummary,
+                GarbageCollection = gcSummary,
                 Reports = Top(_reports),
             };
         }
@@ -403,12 +403,13 @@ public sealed record SessionInfo(string Mod, string Game, bool OtherMods);
 
 /// <summary>
 /// One session's summary as sent to Sentry (the event's "summary" extra, JSON) and kept on disk until it's sent (decision #108).
-/// <see cref="V"/> is its format: the Sentry sync reads it, so a field's meaning never changes without bumping it.
+/// <see cref="FormatVersion"/> is its format (written "v"): the Sentry sync reads it, so a field's meaning never changes without bumping it.
 /// </summary>
 public sealed record SessionSummary
 {
     public const int Format = 1;
-    public int V { get; init; } = Format;
+    [JsonPropertyName("v")]
+    public int FormatVersion { get; init; } = Format;
     public string Mod { get; init; } = "";
     public string Game { get; init; } = "";
     /// <summary>How it ended: "menu" (save and quit, or back to the menu after a run), "won", "died", "abandoned", "quit" (the game
@@ -435,7 +436,8 @@ public sealed record SessionSummary
     public TimingSummary Unsettled { get; init; } = new(Count: 0, P50: 0, P95: 0, P99: 0, Max: 0);
     public FrameSummary Frames { get; init; } = new(Slow: 0, GameStalls: 0, new(Count: 0, P50: 0, P95: 0, P99: 0, Max: 0));
     public FightFrameSummary FightFrames { get; init; } = FightFrameSummary.Empty;
-    public GcSummary Gc { get; init; } = new(Gen0: 0, Gen1: 0, Gen2: 0, PauseMs: 0, AllocatedMb: 0);
+    [JsonPropertyName("gc")]
+    public GcSummary GarbageCollection { get; init; } = new(Gen0: 0, Gen1: 0, Gen2: 0, PauseMs: 0, AllocatedMb: 0);
     public Dictionary<string, int> Reports { get; init; } = new();
 
     private static readonly JsonSerializerOptions Options = new()

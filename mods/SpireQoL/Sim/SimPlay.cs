@@ -160,7 +160,7 @@ public sealed class OrbOp
 {
     public enum Kind { EvokeFront, EvokeAllTwice, Channel, Slots }
 
-    public Kind Op;
+    public Kind Operation;
     /// <summary>EvokeFront: how many times the front orb is evoked (removed after the last).</summary>
     public int Times = 1;
     /// <summary>Channel: the new orb (its values as given).</summary>
@@ -263,8 +263,8 @@ public sealed class SimScript
         if (play.ExecuteAtOrBelow > 0) actions.Add(new ExecuteAction(play.ExecuteAtOrBelow));
         foreach (var orbOp in play.OrbOps)
         {
-            if (orbOp.Op == OrbOp.Kind.Channel && play.ChannelToAlly && play.AllyTarget < 0) continue; // no teammate to channel into
-            actions.Add(orbOp.Op switch
+            if (orbOp.Operation == OrbOp.Kind.Channel && play.ChannelToAlly && play.AllyTarget < 0) continue; // no teammate to channel into
+            actions.Add(orbOp.Operation switch
             {
                 OrbOp.Kind.Channel => new OrbAction(OrbAction.Op.Channel) { Values = orbOp.Orb, To = play.ChannelToAlly ? Who.Teammate(play.AllyTarget) : Who.You },
                 OrbOp.Kind.EvokeFront => new OrbAction(OrbAction.Op.EvokeFront) { Times = orbOp.Times },

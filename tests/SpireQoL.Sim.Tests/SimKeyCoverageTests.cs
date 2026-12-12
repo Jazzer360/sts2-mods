@@ -124,46 +124,46 @@ public class SimKeyCoverageTests
             .Concat(PropertiesOf(type).Select(property => new Member(property.Name, property.PropertyType, property.GetValue, property.SetValue)));
 
     /// <summary>The value changed, or null when this test doesn't know how to change a field of that type.</summary>
-    private static object? Changed(object? v, Type type)
+    private static object? Changed(object? original, Type type)
     {
-        if (type == typeof(int)) return (int)v! == int.MaxValue ? 5 : (int)v! + 7;
-        if (type == typeof(int?)) return v is int value ? value + 7 : 3;
-        if (type == typeof(long)) return (long)v! + 7;
-        if (type == typeof(double)) return (double)v! + 0.5;
-        if (type == typeof(bool)) return !(bool)v!;
-        if (type == typeof(bool?)) return v is bool holds ? !holds : true;
-        if (type == typeof(string)) return (string?)v + "x";
-        if (type.IsEnum) return Enum.ToObject(type, Convert.ToInt32(v) + 1);
-        if (type == typeof(PowerSet)) return ((PowerSet)v!).With(new PowerId("ProbePower"), amount: 3);
-        if (type == typeof((int Owner, PowerSet Powers)[])) return ((v as (int Owner, PowerSet Powers)[]) ?? Array.Empty<(int, PowerSet)>()).Append((Who.You, PowerSet.Empty.With(new PowerId("ProbePower"), amount: 3))).ToArray();
-        if (type == typeof(RelicSet)) return ((RelicSet)v!).With(new RelicId("ProbeRelic"), amount: 3);
-        if (type == typeof(NamedCounts)) return ((NamedCounts)v!).Add("Probe", delta: 3);
-        if (type == typeof(SimState.CardChanges)) return (SimState.CardChanges)v! with { Upgrades = ((SimState.CardChanges)v!).Upgrades + 1 };
-        if (type == typeof(List<int>)) return ((List<int>?)v ?? new()).Append(9).ToList();
-        if (type == typeof(int[])) return ((int[]?)v ?? Array.Empty<int>()).Append(9).ToArray();
-        if (type == typeof(IReadOnlyList<SimChoice>)) return new List<SimChoice>((IReadOnlyList<SimChoice>)v!) { new(Point: 7, Option: 1, Options: 2) };
-        if (type == typeof(List<SimPick>)) return new List<SimPick>((List<SimPick>)v!) { new(Card: new HandCardKey("Probe", Digest: 1), Target: 0) };
+        if (type == typeof(int)) return (int)original! == int.MaxValue ? 5 : (int)original! + 7;
+        if (type == typeof(int?)) return original is int value ? value + 7 : 3;
+        if (type == typeof(long)) return (long)original! + 7;
+        if (type == typeof(double)) return (double)original! + 0.5;
+        if (type == typeof(bool)) return !(bool)original!;
+        if (type == typeof(bool?)) return original is bool holds ? !holds : true;
+        if (type == typeof(string)) return (string?)original + "x";
+        if (type.IsEnum) return Enum.ToObject(type, Convert.ToInt32(original) + 1);
+        if (type == typeof(PowerSet)) return ((PowerSet)original!).With(new PowerId("ProbePower"), amount: 3);
+        if (type == typeof((int Owner, PowerSet Powers)[])) return ((original as (int Owner, PowerSet Powers)[]) ?? Array.Empty<(int, PowerSet)>()).Append((Who.You, PowerSet.Empty.With(new PowerId("ProbePower"), amount: 3))).ToArray();
+        if (type == typeof(RelicSet)) return ((RelicSet)original!).With(new RelicId("ProbeRelic"), amount: 3);
+        if (type == typeof(NamedCounts)) return ((NamedCounts)original!).Add("Probe", delta: 3);
+        if (type == typeof(SimState.CardChanges)) return (SimState.CardChanges)original! with { Upgrades = ((SimState.CardChanges)original!).Upgrades + 1 };
+        if (type == typeof(List<int>)) return ((List<int>?)original ?? new()).Append(9).ToList();
+        if (type == typeof(int[])) return ((int[]?)original ?? Array.Empty<int>()).Append(9).ToArray();
+        if (type == typeof(IReadOnlyList<SimChoice>)) return new List<SimChoice>((IReadOnlyList<SimChoice>)original!) { new(Point: 7, Option: 1, Options: 2) };
+        if (type == typeof(List<SimPick>)) return new List<SimPick>((List<SimPick>)original!) { new(Card: new HandCardKey("Probe", Digest: 1), Target: 0) };
         if (type == typeof(List<SimTeammatePick>))
-            return new List<SimTeammatePick>((List<SimTeammatePick>)v!) { new(Player: Who.Teammate(0), new SimPick(Card: new HandCardKey("Probe", Digest: 1), Target: 0)) };
-        if (type == typeof(List<ExhaustingCard>)) return new List<ExhaustingCard>((List<ExhaustingCard>)v!) { new(HandCard: 7, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount) };
-        if (type == typeof(List<TurnEndCard>)) return new List<TurnEndCard>((List<TurnEndCard>)v!) { new("Burn", "Burn", Amount: 2) };
+            return new List<SimTeammatePick>((List<SimTeammatePick>)original!) { new(Player: Who.Teammate(0), new SimPick(Card: new HandCardKey("Probe", Digest: 1), Target: 0)) };
+        if (type == typeof(List<ExhaustingCard>)) return new List<ExhaustingCard>((List<ExhaustingCard>)original!) { new(HandCard: 7, Energy: 2, SimCardType.Skill, SimExhaustTimes.PlayCount) };
+        if (type == typeof(List<TurnEndCard>)) return new List<TurnEndCard>((List<TurnEndCard>)original!) { new("Burn", "Burn", Amount: 2) };
         if (type == typeof(List<SimHandCard>)) return new List<SimHandCard> { new() { Id = 5, Name = "Probe" } }; // another card (another copy of the same is the same hand)
         if (type == typeof(List<SimOrb>)) return new List<SimOrb> { new() { Kind = OrbKind.Dark, Passive = 6, Evoke = 6 } };
-        if (type == typeof(SimPileAutoPlays)) return v is SimPileAutoPlays { Listed: not null } ? null : new SimPileAutoPlays(new[] { "probe" }) { Listed = new SimListedCards(new[] { 9 }, Array.Empty<SimDrawGroup>(), Left: 1) };
-        if (type == typeof(SimExhaustList)) return new SimExhaustList(new List<SimExhaustedCard>(((SimExhaustList?)v)?.Cards ?? Array.Empty<SimExhaustedCard>()) { new(new SimDrawCard("probe")) });
+        if (type == typeof(SimPileAutoPlays)) return original is SimPileAutoPlays { Listed: not null } ? null : new SimPileAutoPlays(new[] { "probe" }) { Listed = new SimListedCards(new[] { 9 }, Array.Empty<SimDrawGroup>(), Left: 1) };
+        if (type == typeof(SimExhaustList)) return new SimExhaustList(new List<SimExhaustedCard>(((SimExhaustList?)original)?.Cards ?? Array.Empty<SimExhaustedCard>()) { new(new SimDrawCard("probe")) });
         if (type == typeof(SimDrawPile)) return new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("probe"), Count: 2) } };
         if (type == typeof(SimDrawCard)) return new SimDrawCard("probe");
-        if (type == typeof(IReadOnlyList<SimDrawCard>)) return new List<SimDrawCard>((IReadOnlyList<SimDrawCard>?)v ?? Array.Empty<SimDrawCard>()) { new("probe") };
+        if (type == typeof(IReadOnlyList<SimDrawCard>)) return new List<SimDrawCard>((IReadOnlyList<SimDrawCard>?)original ?? Array.Empty<SimDrawCard>()) { new("probe") };
         if (type == typeof(IReadOnlyList<(string Monster, double Chance)>))
-            return new List<(string, double)>((IReadOnlyList<(string Monster, double Chance)>?)v ?? Array.Empty<(string, double)>()) { ("Probebot", 0.5) };
-        if (type == typeof(IReadOnlyList<SimCardType>)) return new List<SimCardType>((IReadOnlyList<SimCardType>?)v ?? Array.Empty<SimCardType>()) { SimCardType.Curse };
-        if (type == typeof(IReadOnlyList<SimCard>)) return new List<SimCard>((IReadOnlyList<SimCard>?)v ?? Array.Empty<SimCard>()) { new("", SimCardType.Curse) { Affliction = SimAffliction.Hexed } };
+            return new List<(string, double)>((IReadOnlyList<(string Monster, double Chance)>?)original ?? Array.Empty<(string, double)>()) { ("Probebot", 0.5) };
+        if (type == typeof(IReadOnlyList<SimCardType>)) return new List<SimCardType>((IReadOnlyList<SimCardType>?)original ?? Array.Empty<SimCardType>()) { SimCardType.Curse };
+        if (type == typeof(IReadOnlyList<SimCard>)) return new List<SimCard>((IReadOnlyList<SimCard>?)original ?? Array.Empty<SimCard>()) { new("", SimCardType.Curse) { Affliction = SimAffliction.Hexed } };
         if (type == typeof(IReadOnlyList<SimFollowedCopy>))
-            return new List<SimFollowedCopy>((IReadOnlyList<SimFollowedCopy>?)v ?? Array.Empty<SimFollowedCopy>()) { new(new SimDrawCard("probe") { Listens = "probe" }, SimCopyPile.Play) };
-        if (type == typeof(IReadOnlyList<SimDrawGroup>)) return new List<SimDrawGroup>((IReadOnlyList<SimDrawGroup>?)v ?? Array.Empty<SimDrawGroup>()) { new(new SimDrawCard("probe"), Count: -1) };
-        if (type == typeof(AttackResult)) return new AttackResult(Hit: 0, Receiver: 0, Unblocked: 4, (AttackResult?)v);
-        if (type == typeof(MovePlace)) return new MovePlace(System.Collections.Immutable.ImmutableArray.Create(((MovePlace?)v)?.Path.Length ?? 0), NextHit: 1, AskedAtStart: null, Landed: 0, HitsLanded: 0);
-        if (type == typeof(SimStunnedMove)) return new SimStunnedMove(((SimStunnedMove?)v)?.Name + "x", (state, _) => new[] { state });
+            return new List<SimFollowedCopy>((IReadOnlyList<SimFollowedCopy>?)original ?? Array.Empty<SimFollowedCopy>()) { new(new SimDrawCard("probe") { Listens = "probe" }, SimCopyPile.Play) };
+        if (type == typeof(IReadOnlyList<SimDrawGroup>)) return new List<SimDrawGroup>((IReadOnlyList<SimDrawGroup>?)original ?? Array.Empty<SimDrawGroup>()) { new(new SimDrawCard("probe"), Count: -1) };
+        if (type == typeof(AttackResult)) return new AttackResult(Hit: 0, Receiver: 0, Unblocked: 4, (AttackResult?)original);
+        if (type == typeof(MovePlace)) return new MovePlace(System.Collections.Immutable.ImmutableArray.Create(((MovePlace?)original)?.Path.Length ?? 0), NextHit: 1, AskedAtStart: null, Landed: 0, HitsLanded: 0);
+        if (type == typeof(SimStunnedMove)) return new SimStunnedMove(((SimStunnedMove?)original)?.Name + "x", (state, _) => new[] { state });
         if (type == typeof(List<SimEnemy>) || type == typeof(List<SimPlayer>) || type == typeof(SimPlayer)) return null; // their fields are checked one by one
         return null;
     }

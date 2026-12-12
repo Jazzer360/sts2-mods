@@ -8,12 +8,12 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimObsidianViceTests
 {
-    private static SimEnemy E(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
+    private static SimEnemy Enemy(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
 
     [Fact]
     public void OneHitOfDamageTimesCardsInHand()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30, hits: 10) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30, hits: 10) } };
         state.WithRelic(Who.You, RelicId.ObsidianVice, "Damage", value: 1);
         state.You.HandCount = 4;
         var outcome = SimEngine.Run(state);
@@ -23,7 +23,7 @@ public class SimObsidianViceTests
     [Fact]
     public void ItCanKillBeforeTheEnemyActsAndThenItDoesntAttack()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 5, hits: 12) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 5, hits: 12) } };
         state.WithRelic(Who.You, RelicId.ObsidianVice, "Damage", value: 1);
         state.You.HandCount = 6;
         var outcome = SimEngine.Run(state);
@@ -36,7 +36,7 @@ public class SimObsidianViceTests
     {
         // Two enemies at 5 HP, 6 damage: each dies in one branch, neither in every branch; you take the
         // survivor's hit either way.
-        var state = new SimState { Enemies = { E(id: 1, hp: 5, hits: 7), E(id: 2, hp: 5, hits: 9) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 5, hits: 7), Enemy(id: 2, hp: 5, hits: 9) } };
         state.WithRelic(Who.You, RelicId.ObsidianVice, "Damage", value: 1);
         state.You.HandCount = 6;
         var outcome = SimEngine.Run(state);
@@ -51,7 +51,7 @@ public class SimObsidianViceTests
     [Fact]
     public void AnEmptyHandDealsNothing()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30, hits: 10) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30, hits: 10) } };
         state.WithRelic(Who.You, RelicId.ObsidianVice, "Damage", value: 1);
         state.You.HandCount = 0;
         Assert.Equal(30, SimEngine.Run(state).Worst.Enemy(id: 1)!.HpAtTurnEnd);
@@ -61,7 +61,7 @@ public class SimObsidianViceTests
     public void ThePlayChangesTheHandItCounts()
     {
         // A play that draws 2 (hand 3 → 3 - 1 + 2 = 4 at end of turn).
-        var state = new SimState { Enemies = { E(id: 1, hp: 30, hits: 10) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30, hits: 10) } };
         state.WithRelic(Who.You, RelicId.ObsidianVice, "Damage", value: 1);
         state.You.HandCount = 3;
         var outcome = SimEngine.Run(state, new SimPlay { HandDelta = 1 });

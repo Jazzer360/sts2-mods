@@ -94,7 +94,7 @@ internal static class MoveBranches
                 if (counted.TryGetValue(apply, out var bound))
                 {
                     if (Procs.Programs.ProgramEvaluator.Number(bound.Right, board, program) is not { } most) return null;
-                    if ((int)most + (bound.Op == Procs.Programs.Comparison.LessOrEqual ? 1 : 0) <= 0) continue;
+                    if ((int)most + (bound.Operator == Procs.Programs.Comparison.LessOrEqual ? 1 : 0) <= 0) continue;
                 }
                 if (apply.Condition is { } asked)
                 {

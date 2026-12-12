@@ -41,7 +41,7 @@ public static class MadeCards
         public MadePools.Shape? Pool { get; init; }
 
         /// <summary>The value its count reads (its own count, or the bound of the loop that filled its list): your hand's room, the cards a take took.</summary>
-        public ProgramValue? CountValue => PerCall ?? (FilledBy?.While is { Terms: [[{ Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] } ? bound.Right : null);
+        public ProgramValue? CountValue => PerCall ?? (FilledBy?.While is { Terms: [[{ Test: CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } bound }]] } ? bound.Right : null);
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, IReadOnlyList<Make>> Cache = new();
@@ -177,14 +177,14 @@ public static class MadeCards
         var factoryCard = item is QueryValue { Name: "FirstOrDefault", Arguments: [var factory] } && ProgramEvaluator.FactoryCount(factory) != null;
         return factoryCard && fill.Condition.Terms is [var only] && only.All(literal =>
             literal.Holds && IsItem(literal.Test)
-            || literal.Test is CompareValue { Left: var left, Right: NullValue } compare && IsItem(left) && (compare.Op == Comparison.NotEqual) == literal.Holds)
+            || literal.Test is CompareValue { Left: var left, Right: NullValue } compare && IsItem(left) && (compare.Operator == Comparison.NotEqual) == literal.Holds)
             ? new ConstantValue(1) : null;
     }
 
     /// <summary>A loop's rounds as a value of the code: a counter's bound (i &lt; n, i &lt;= n), else null.</summary>
     private static ProgramValue? LoopRounds(LoopStep loop) =>
-        loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] }
-            ? bound.Op == Comparison.LessOrEqual ? new ArithmeticValue("add", bound.Right, new ConstantValue(1)) : bound.Right
+        loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } bound }]] }
+            ? bound.Operator == Comparison.LessOrEqual ? new ArithmeticValue("add", bound.Right, new ConstantValue(1)) : bound.Right
             : null;
 
 

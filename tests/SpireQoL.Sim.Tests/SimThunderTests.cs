@@ -21,7 +21,7 @@ public class SimThunderTests
     private static SimPlay Dualcast()
     {
         var play = new SimPlay { Name = "Dualcast" };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.EvokeFront, Times = 2 });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.EvokeFront, Times = 2 });
         return play;
     }
 
@@ -41,7 +41,7 @@ public class SimThunderTests
         // a second enemy isn't hit by it.
         var state = State(new SimEnemy { Id = 1, Name = "Stabbot", Hp = 6, Hits = { 5 } }, new SimEnemy { Id = 2, Name = "E2", Hp = 30, Hits = { 5 } });
         var one = new SimPlay { Name = "Dualcast" };
-        one.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.EvokeFront, Times = 1 });
+        one.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.EvokeFront, Times = 1 });
         var outcome = SimEngine.Run(state, one);
         // Branch on the Stabbot: it dies, E2 untouched. Branch on E2: 8 + 6.
         Assert.Contains(outcome.Branches, branch => !branch.Enemy(id: 1)!.Alive && branch.Enemy(id: 2)!.Hp == 30);

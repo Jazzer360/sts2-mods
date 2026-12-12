@@ -823,7 +823,7 @@ public sealed partial class RunReminders
         private static object[]? ConstantItems(LoopStep loop, Type enumType)
         {
             var items = loop.Items;
-            if (items == null && loop.Counter is { CountsFromZeroByOne: true } && loop.While?.Literals.ToList() is [{ Holds: true, Test: CompareValue { Op: Comparison.Less, Right: QueryValue { Name: "Length", Of: { } bound } } }])
+            if (items == null && loop.Counter is { CountsFromZeroByOne: true } && loop.While?.Literals.ToList() is [{ Holds: true, Test: CompareValue { Operator: Comparison.Less, Right: QueryValue { Name: "Length", Of: { } bound } } }])
                 items = bound;
             while (items is StoredValue stored) items = stored.Value;
             if (items is not ArrayValue { Items.Count: > 0 } array) return null;
@@ -921,7 +921,7 @@ public sealed partial class RunReminders
             StoredValue stored => CountText(stored.Value),
             ConstantValue constant => constant.ToString(),
             CardValue card => card.Key,
-            ArithmeticValue { Op: "div", Left: var left, Right: ConstantValue divisor } => CountText(left) + "/" + divisor,
+            ArithmeticValue { Operator: "div", Left: var left, Right: ConstantValue divisor } => CountText(left) + "/" + divisor,
             _ => "?",
         };
 
@@ -1411,7 +1411,7 @@ public sealed partial class RunReminders
                     return Evaluate(stored.Value);
                 case ConstantValue constant:
                     return (int)constant.Value;
-                case ArithmeticValue { Op: "div" } division:
+                case ArithmeticValue { Operator: "div" } division:
                     return Evaluate(division.Left) is { } left && Evaluate(division.Right) is { } right && right != 0 ? left / right : null;
                 case CardValue card:
                     foreach (var holder in Holders())

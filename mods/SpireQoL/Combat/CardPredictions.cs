@@ -115,9 +115,9 @@ public sealed class CardPredictions
             pending = _prepared;
             foreach (var (card, prepared) in pending)
             {
-                prepared.F.SimPending = false;
-                _predictions[card] = prepared.F;
-                _lastPredictions[card] = prepared.F;
+                prepared.Prediction.SimPending = false;
+                _predictions[card] = prepared.Prediction;
+                _lastPredictions[card] = prepared.Prediction;
             }
             _predictionsFrame = Godot.Engine.GetProcessFrames();
         }
@@ -305,7 +305,7 @@ public sealed class CardPredictions
     private readonly Dictionary<CardModel, (Prepared Prepared, TurnEndModel.ForecastStart? Start, TurnEndModel? Forecast)> _lastShown = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>A card's prediction, the proc sources this frame, and its running simulations.</summary>
-    private sealed record Prepared(CardPrediction F, List<AbstractModel> Sources, SimBatch? Sim);
+    private sealed record Prepared(CardPrediction Prediction, List<AbstractModel> Sources, SimBatch? Sim);
 
 
     /// <summary>
@@ -418,7 +418,7 @@ public sealed class CardPredictions
         string? lethalChance = null;
         try
         {
-            lethal = prepared.Sim != null && FinishSim(prepared.F, prepared.Sources, prepared.Sim, tabs, out lethalAimed, out lethalChance);
+            lethal = prepared.Sim != null && FinishSim(prepared.Prediction, prepared.Sources, prepared.Sim, tabs, out lethalAimed, out lethalChance);
         }
         catch (Exception ex)
         {
@@ -429,7 +429,7 @@ public sealed class CardPredictions
         // Cards of yours this play brings back to your hand by their own hooks (decision #549: Make It So, Right Hand Hand, Whistling Arrows, read from their
         // code), from its simulation's log: plain, one per card class, where every outcome at some aim brings one back (the aim marker where not every aim
         // does), the returning card as the icon.
-        if (prepared.F.OutcomeByAim is { Count: > 0 } returnsByAim)
+        if (prepared.Prediction.OutcomeByAim is { Count: > 0 } returnsByAim)
             foreach (var (returned, aimed) in CardTabs.Returned(returnsByAim.Values.ToArray()))
                 if (_me.PlayerCombatState?.AllCards.FirstOrDefault(other => other.GetType().Name == returned) is { } returning)
                     list.Add(new TabSpec(SimKeys.ReturnedPrefix + returned, Icon: null, Card: returning, Aimed: aimed));
@@ -470,13 +470,13 @@ public sealed class CardPredictions
             if (prepared.Sim is { IsCompleted: false } batch) SimWait.All(batch.Jobs, ownBudget: true);
             var tabs = self.Finish(card, prepared);
             var picksBoard = (Me: me, Combat: combat, live.Model, live.Start);
-            prepared.F.AsPicked = (made, autoPlays) => self.FinishAsPicked(card, prepared, picksBoard, made, autoPlays, tabs);
+            prepared.Prediction.AsPicked = (made, autoPlays) => self.FinishAsPicked(card, prepared, picksBoard, made, autoPlays, tabs);
             // Still running past its wait (decision #298): it goes on in the background, from the start state it was given, and the play check
             // reads it once it's done, with this board's objects and forecast, as any other.
-            if (prepared.F.SimPending && prepared.Sim is { } running && self._uncached.Remove(running))
+            if (prepared.Prediction.SimPending && prepared.Sim is { } running && self._uncached.Remove(running))
             {
                 var board = (Me: me, Combat: combat, live.Model, live.Start);
-                prepared.F.FinishLater = last =>
+                prepared.Prediction.FinishLater = last =>
                 {
                     // Never waited for on the game's thread (decision #677): it waited two seconds 600 frames after the play, a 2 s freeze after The
                     // Fool's and The Devil's plays (2026-12-08 dev review). Still running at the last ask, it's stopped and checked as pending; one
@@ -486,7 +486,7 @@ public sealed class CardPredictions
                     {
                         case SimBatch.LateAsk.Running: return null;
                         case SimBatch.LateAsk.Stopped:
-                            prepared.F.FinishLater = null;
+                            prepared.Prediction.FinishLater = null;
                             return null;
                     }
                     var saved = (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame);
@@ -494,8 +494,8 @@ public sealed class CardPredictions
                     self._noCache = true;
                     try
                     {
-                        prepared.F.SimPending = false;
-                        prepared.F.FinishLater = null;
+                        prepared.Prediction.SimPending = false;
+                        prepared.Prediction.FinishLater = null;
                         return WithFreeCardTabsOf(self.Finish(card, prepared), tabs);
                     }
                     finally
@@ -505,7 +505,7 @@ public sealed class CardPredictions
                     }
                 };
             }
-            return (tabs, prepared.F, live.Model);
+            return (tabs, prepared.Prediction, live.Model);
         }
         finally
         {
@@ -527,7 +527,7 @@ public sealed class CardPredictions
         (Player Me, ICombatState Combat, TurnEndModel Model, TurnEndModel.ForecastStart Start) board, IReadOnlyList<IReadOnlyList<SimPickedCard>> made,
         IReadOnlyList<SimMadeAutoPlay> autoPlays, List<TabSpec> asPlayed)
     {
-        if (prepared.F.Sim is not { } inputs || inputs.PlayByTarget.Count == 0) return null;
+        if (prepared.Prediction.Sim is not { } inputs || inputs.PlayByTarget.Count == 0) return null;
         var start = inputs.Start.WithMadePicks(made).WithMadeAutoPlays(autoPlays);
         var name = card.GetType().Name;
         var batch = new SimBatch(inputs.PlayByTarget.Select(aimed => SimJob.Start(SimSearch.Of(start, aimed.Value), $"{name} (target {aimed.Key}, as picked)")).ToArray());
@@ -537,8 +537,8 @@ public sealed class CardPredictions
         try
         {
             SimWait.All(batch.Jobs, ownBudget: true);
-            var copy = prepared.F.Copy();
-            return (WithFreeCardTabsOf(Finish(card, prepared with { F = copy, Sim = batch }), asPlayed), copy);
+            var copy = prepared.Prediction.Copy();
+            return (WithFreeCardTabsOf(Finish(card, prepared with { Prediction = copy, Sim = batch }), asPlayed), copy);
         }
         finally
         {
@@ -570,7 +570,7 @@ public sealed class CardPredictions
     internal Func<bool, (List<TabSpec> Tabs, CardPrediction Prediction)?>? FinishShownLater(CardModel card, CardPrediction shown, IReadOnlyList<TabSpec> shownTabs,
         TurnEndModel forecastNow)
     {
-        if (!_lastShown.TryGetValue(card, out var entry) || !ReferenceEquals(entry.Prepared.F, shown) || entry.Prepared.Sim is not { } batch
+        if (!_lastShown.TryGetValue(card, out var entry) || !ReferenceEquals(entry.Prepared.Prediction, shown) || entry.Prepared.Sim is not { } batch
             || entry.Start is not { } start || start.StateKey != forecastNow.StateKey || batch.Jobs.Any(job => job.Cancelled && !job.Ready.IsCompleted))
             return null;
         var me = Sts2State.Me;
@@ -599,7 +599,7 @@ public sealed class CardPredictions
             {
                 var copy = shown.Copy();
                 copy.SimPending = false;
-                return (WithFreeCardTabsOf(self.Finish(card, entry.Prepared with { F = copy }), shownTabs), copy);
+                return (WithFreeCardTabsOf(self.Finish(card, entry.Prepared with { Prediction = copy }), shownTabs), copy);
             }
             finally
             {
@@ -744,8 +744,8 @@ public sealed class CardPredictions
             tabs["drawn"] = new TabSpec("drawn", Icon: null, Text: Pct(DrawnChance.ChanceOfAny(distribution)));
             return;
         }
-        var (n, chance) = DrawnChance.MostLikely(distribution);
-        tabs["drawn"] = new TabSpec("drawn", Icon: null, Text: Pct(chance), NumberText: n.ToString());
+        var (tally, chance) = DrawnChance.MostLikely(distribution);
+        tabs["drawn"] = new TabSpec("drawn", Icon: null, Text: Pct(chance), NumberText: tally.ToString());
     }
 
     /// <summary>

@@ -927,8 +927,8 @@ public static class ProgramReader
         if (given == null || reached.IsNever || reached.IsAlways) return false;
         static bool IsGiven(ProgramValue side, string name) => side is ParameterValue { Name: var parameter } && parameter == name || side is NamedValue { Name: var named } && named == name;
         static bool IsTheOwner(ProgramValue side) => side is QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } };
-        bool SaysOwner(ConditionLiteral literal) => literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
-            && (compare.Op == Comparison.Equal) == literal.Holds
+        bool SaysOwner(ConditionLiteral literal) => literal.Test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare
+            && (compare.Operator == Comparison.Equal) == literal.Holds
             && (IsGiven(compare.Left, given) && IsTheOwner(compare.Right) || IsTheOwner(compare.Left) && IsGiven(compare.Right, given));
         return reached.Terms.All(term => term.Any(SaysOwner));
     }
@@ -3157,7 +3157,7 @@ public static class ProgramReader
                 };
                 // !(a == b): ceq against 0 of a comparison is the other comparison.
                 if (name == "ceq" && right.Value is ConstantValue { Value: 0 } && left.Value is CompareValue negated)
-                    return (negated with { Op = CompareValue.Negated(negated.Op) }, left.Start);
+                    return (negated with { Operator = CompareValue.Negated(negated.Operator) }, left.Start);
                 return (new CompareValue(comparison, left.Value, right.Value) { Unsigned = name is "clt.un" || name == "cgt.un" && right.Value is not NullValue }, left.Start);
             }
             if (name is "add" or "sub" or "mul" or "div" or "rem")

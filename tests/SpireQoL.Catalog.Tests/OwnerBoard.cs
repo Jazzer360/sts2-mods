@@ -277,7 +277,7 @@ internal sealed class OwnerBoard
     private static bool IsOwnersCreature(ProgramValue value) => Unstored(value) switch
     {
         QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } } => true,
-        QueryValue { Name: "Creature" or "Player", Of: { } of } => IsOwnersCreature(of),
+        QueryValue { Name: "Creature" or "Player", Of: { } receiver } => IsOwnersCreature(receiver),
         _ => false,
     };
 

@@ -176,8 +176,8 @@ public static class MadePools
                 continue;
             }
             // A test that the value is none of an or's (Call of the Void's (rarity == Basic || rarity == Ancient) == false): every other value kept.
-            if (term is [{ Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: ConditionValue negated, Right: ConstantValue { Value: var flag } } negation } held]
-                && (flag == 0) == ((negation.Op == Comparison.Equal) == held.Holds))
+            if (term is [{ Test: CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Left: ConditionValue negated, Right: ConstantValue { Value: var flag } } negation } held]
+                && (flag == 0) == ((negation.Operator == Comparison.Equal) == held.Holds))
             {
                 if (Kept(negated.Condition, parameter, property, values, depth + 1) is not { } excluded) return null;
                 kept.AddRange(Enum.GetValues(values).Cast<object>().Select(value => Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture)).Where(value => !excluded.Contains(value)));
@@ -185,8 +185,8 @@ public static class MadePools
             }
             // The card's property, read where it's tested or kept in a local first (Dual Wield's CardType type = c.Type, Call of the Void's rarity).
             // c.Type == T holding, or c.Type != T not holding (the compiler's jump past it).
-            if (term is not [{ Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: var left, Right: ConstantValue { Value: var value } } compare } literal]
-                || (compare.Op == Comparison.Equal) != literal.Holds
+            if (term is not [{ Test: CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Left: var left, Right: ConstantValue { Value: var value } } compare } literal]
+                || (compare.Operator == Comparison.Equal) != literal.Holds
                 || Unstored(left) is not QueryValue { Name: var name, Of: var tested } || name != property || NameOf(Unstored(tested)) != parameter
                 || value is < int.MinValue or > int.MaxValue || !Enum.IsDefined(values, (int)value)) return null;
             kept.Add((int)value);

@@ -116,7 +116,7 @@ public class SimEngineTests
         state.You.Orbs = new() { Frost(), Lightning(passive: 0, evoke: 0) };
         state.You.OrbCapacity = 2;
         state.You.Juggernaut = 4;
-        var zap = new SimPlay { OrbOps = { new OrbOp { Op = OrbOp.Kind.Channel, Orb = Lightning(passive: 0, evoke: 0) } } };
+        var zap = new SimPlay { OrbOps = { new OrbOp { Operation = OrbOp.Kind.Channel, Orb = Lightning(passive: 0, evoke: 0) } } };
         var outcome = SimEngine.Run(state, zap);
         Assert.True(outcome.DeadInAll(enemyId: 1));
     }

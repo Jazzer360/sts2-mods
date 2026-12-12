@@ -86,7 +86,7 @@ public class SimMergeTests
             var what = $"fight {fight}: HP [{string.Join(",", hp)}], block [{string.Join(",", block)}], Lightning [{string.Join(",", passive)}]";
             Assert.False(outcome.Truncated, what);
             Assert.Equal(counted.Keys.OrderBy(key => key), simulated.Keys.OrderBy(key => key));
-            foreach (var (key, p) in counted) Assert.True(Math.Abs(p - simulated[key]) < 1e-9, $"{what}: HP {key}: counted {p}, simulated {simulated[key]}");
+            foreach (var (key, chance) in counted) Assert.True(Math.Abs(chance - simulated[key]) < 1e-9, $"{what}: HP {key}: counted {chance}, simulated {simulated[key]}");
             for (var i = 0; i < enemies; i++)
             {
                 var dead = counted.Where(entry => int.Parse(entry.Key.Split(',')[i]) == 0).Sum(entry => entry.Value);

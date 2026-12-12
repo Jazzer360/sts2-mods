@@ -1142,8 +1142,8 @@ public static partial class SimAdapter
         // A test that the drawn card is of a type (Type == T holding, or Type != T failing).
         static SimCardType? TypeTested(Procs.Programs.ProgramCondition? condition) => condition?.Literals
             .Where(literal => literal.Test is Procs.Programs.CompareValue { Left: Procs.Programs.QueryValue { Name: "Type" } tested, Right: Procs.Programs.ConstantValue } compare
-                              && OnDrawn(tested) && (compare.Op == Procs.Programs.Comparison.Equal) == literal.Holds
-                              && compare.Op is Procs.Programs.Comparison.Equal or Procs.Programs.Comparison.NotEqual)
+                              && OnDrawn(tested) && (compare.Operator == Procs.Programs.Comparison.Equal) == literal.Holds
+                              && compare.Operator is Procs.Programs.Comparison.Equal or Procs.Programs.Comparison.NotEqual)
             .Select(literal => (Procs.Programs.CompareValue)literal.Test).FirstOrDefault()
             is { Right: Procs.Programs.ConstantValue { Value: var cardType } } && Enum.TryParse<SimCardType>(((CardType)cardType).ToString(), out var simType) ? simType : null;
         foreach (var step in program.All())

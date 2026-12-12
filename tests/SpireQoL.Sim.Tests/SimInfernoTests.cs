@@ -8,13 +8,13 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimInfernoTests
 {
-    private static SimEnemy E(int id, int hp, int block = 0, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Block = block, Hits = hits.ToList() };
+    private static SimEnemy Enemy(int id, int hp, int block = 0, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Block = block, Hits = hits.ToList() };
 
     [Fact]
     public void RegretAtEndOfTurnSetsOffInfernoOnEveryEnemy()
     {
         // Regret with 2 cards in hand: 2 HP lost on your turn, so 6 to each enemy (E2's 4 block takes some).
-        var state = new SimState { Enemies = { E(id: 1, hp: 30), E(id: 2, hp: 30, block: 4) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30), Enemy(id: 2, hp: 30, block: 4) } };
         state.You.TurnEndCards.Add(new TurnEndCard("Regret", "Regret", Amount: 0));
         state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand onto each copy (read from its code: decision #503)
         state.You.HandCount = 2;
@@ -29,7 +29,7 @@ public class SimInfernoTests
     public void EachBurnThatGetsThroughSetsItOffAgain()
     {
         // Two Burns of 2 with 3 block: the first is blocked (no HP lost), the second loses 1 HP: one Inferno.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.Block = 3;
         state.You.TurnEndCards.Add(new TurnEndCard("Burn", "Burn", Amount: 2));
         state.You.TurnEndCards.Add(new TurnEndCard("Burn", "Burn", Amount: 2));
@@ -41,7 +41,7 @@ public class SimInfernoTests
     [Fact]
     public void InfernoCanKillBeforeTheEnemyActs()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 5, block: 0, hits: 10) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 5, block: 0, hits: 10) } };
         state.You.TurnEndCards.Add(new TurnEndCard("Regret", "Regret", Amount: 0));
         state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 1); // its BeforeSideTurnEnd counts the hand onto each copy (read from its code: decision #503)
         state.You.HandCount = 1;
@@ -55,7 +55,7 @@ public class SimInfernoTests
     public void DamageToYouDuringAPlaySetsItOff()
     {
         // Galvanic's 6 with no block: HP lost on your turn.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.Inferno = 4;
         var play = new SimPlay { DamageToYou = { ("GalvanicPower", 6) } };
         SimEngine.ApplyPlayTo(state, play, out var branches, out _);
@@ -65,7 +65,7 @@ public class SimInfernoTests
     [Fact]
     public void NoInfernoWhenNothingGetsThrough()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.Block = 10;
         state.You.TurnEndCards.Add(new TurnEndCard("Burn", "Burn", Amount: 2));
         state.You.Inferno = 6;

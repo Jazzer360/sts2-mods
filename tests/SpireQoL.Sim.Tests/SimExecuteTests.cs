@@ -7,14 +7,14 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimExecuteTests
 {
-    private static SimEnemy E(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
+    private static SimEnemy Enemy(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
 
     private static SimPlay Judgement(int target, int threshold) => new() { Name = "Judgement", TargetId = target, ExecuteAtOrBelow = threshold };
 
     [Fact]
     public void KillsTheTargetAtOrBelowTheThreshold()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30, hits: 48) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30, hits: 48) } };
         SimEngine.ApplyPlayTo(state, Judgement(target: 1, threshold: 30), out var branches, out _);
         Assert.All(branches, branch => Assert.False(branch.Enemy(id: 1)!.Alive));
         Assert.Equal(0, SimEngine.Run(branches[0]).Worst.Taken); // it never attacks
@@ -23,7 +23,7 @@ public class SimExecuteTests
     [Fact]
     public void LeavesATargetAboveTheThreshold()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 31, hits: 48) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 31, hits: 48) } };
         SimEngine.ApplyPlayTo(state, Judgement(target: 1, threshold: 30), out var branches, out _);
         Assert.All(branches, branch => Assert.Equal(31, branch.Enemy(id: 1)!.Hp));
     }
@@ -31,7 +31,7 @@ public class SimExecuteTests
     [Fact]
     public void OnlyTheTargetDies()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 10, hits: 5), E(id: 2, hp: 10, hits: 5) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 10, hits: 5), Enemy(id: 2, hp: 10, hits: 5) } };
         SimEngine.ApplyPlayTo(state, Judgement(target: 2, threshold: 30), out var branches, out _);
         Assert.All(branches, branch => { Assert.True(branch.Enemy(id: 1)!.Alive); Assert.False(branch.Enemy(id: 2)!.Alive); });
     }
@@ -40,7 +40,7 @@ public class SimExecuteTests
     public void ItsKillIsWhatTheLethalTabReads()
     {
         // The lethal tab: the target dead before it acts in every branch, and not without the card.
-        var state = new SimState { Enemies = { E(id: 1, hp: 21, hits: 48) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 21, hits: 48) } };
         Assert.False(SimEngine.Run(state).DeadInAll(enemyId: 1));
         var outcome = SimEngine.Run(state, Judgement(target: 1, threshold: 30));
         Assert.True(outcome.DeadInAll(enemyId: 1));
@@ -70,7 +70,7 @@ public class SimExecuteTests
     public void TimbersKillHitsEveryEnemy()
     {
         // Timber: its hit kills the target, then a second attack hits every enemy (30 each).
-        var state = new SimState { Enemies = { E(id: 1, hp: 8, hits: 5), E(id: 2, hp: 36, hits: 5), E(id: 3, hp: 13, hits: 5) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 8, hits: 5), Enemy(id: 2, hp: 36, hits: 5), Enemy(id: 3, hp: 13, hits: 5) } };
         var timber = Timber(target: 1, enemies: 3);
         SimEngine.ApplyPlayTo(state, timber, out var branches, out _);
         Assert.All(branches, branch =>
@@ -84,7 +84,7 @@ public class SimExecuteTests
     [Fact]
     public void TimberWithoutAKillHitsOnlyItsTarget()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: 5), E(id: 2, hp: 36, hits: 5) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 5), Enemy(id: 2, hp: 36, hits: 5) } };
         var timber = Timber(target: 1, enemies: 2);
         SimEngine.ApplyPlayTo(state, timber, out var branches, out _);
         Assert.All(branches, branch => { Assert.Equal(30, branch.Enemy(id: 1)!.Hp); Assert.Equal(36, branch.Enemy(id: 2)!.Hp); });
@@ -95,7 +95,7 @@ public class SimExecuteTests
     {
         // Capture Spirit: 3 unblockable damage to its target. Slippery takes it down to 1 HP and loses a charge, so the
         // crossed Slippery tab shows.
-        var state = new SimState { Enemies = { E(id: 1, hp: 20, hits: 5) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 20, hits: 5) } };
         state.Enemies[0].Block = 10;
         state.Enemies[0].Slippery = 2;
         var play = new SimPlay { Name = "CaptureSpirit", TargetId = 1, TargetDamage = { [1] = 3 } };
@@ -112,7 +112,7 @@ public class SimExecuteTests
     [Fact]
     public void CaptureSpiritCanKill()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 3, hits: 20) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 3, hits: 20) } };
         Assert.True(SimEngine.Run(state, new SimPlay { Name = "CaptureSpirit", TargetId = 1, TargetDamage = { [1] = 3 } }).DeadInAll(enemyId: 1));
     }
 }

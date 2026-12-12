@@ -189,7 +189,7 @@ public class BonusTabRowTests
     // ---- Tune (v0.114.0: AfterCardPlayed upgrades its amount of random upgradable cards in your hand when the card played is your first Ki this
     // turn, MelodyCmd.IsFirstPlayThisTurn): a plain tab on that play.
 
-    private static SimPlay Ki(string name = "Ki Card") => new() { Name = name, Card = new SimCardPlay(new SimCard(name, SimCardType.Skill) { Tags = { SimCardTag.Ki } }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
+    private static SimPlay KiCard(string name = "Ki Card") => new() { Name = name, Card = new SimCardPlay(new SimCard(name, SimCardType.Skill) { Tags = { SimCardTag.Ki } }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false) };
 
     private static SimState Tuned()
     {
@@ -201,7 +201,7 @@ public class BonusTabRowTests
     [Fact]
     public void TuneShowsTheTurnsFirstKi()
     {
-        Assert.Equal(new SourceTab("proc:TunePower", Crossed: false), Tab(TabsOf(Tuned(), Ki()), "TunePower"));
+        Assert.Equal(new SourceTab("proc:TunePower", Crossed: false), Tab(TabsOf(Tuned(), KiCard()), "TunePower"));
         // A card that isn't a Ki: no tab.
         Assert.Null(Tab(TabsOf(Tuned(), Skill), "TunePower"));
     }
@@ -211,7 +211,7 @@ public class BonusTabRowTests
     {
         var state = Tuned();
         state.You.Turn = SimKeys.CountPlay(SimKeys.CountPlay(state.You.Turn, PlayStage.Started, SimCardType.Skill, new[] { SimCardTag.Ki }), PlayStage.Finished, SimCardType.Skill, new[] { SimCardTag.Ki });
-        Assert.Null(Tab(TabsOf(state, Ki()), "TunePower"));
+        Assert.Null(Tab(TabsOf(state, KiCard()), "TunePower"));
     }
 
     [Fact]

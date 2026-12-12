@@ -23,7 +23,7 @@ public class SimOddsTests
     private static SimPlay Evoke(int times)
     {
         var play = new SimPlay { Name = "Dualcast" };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.EvokeFront, Times = times });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.EvokeFront, Times = times });
         return play;
     }
 

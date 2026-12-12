@@ -494,8 +494,8 @@ public class SimDrawnCardTests
     {
         // Draws 1 from one free card and one that isn't: 0 or 1 free, half each: the tie goes to 1.
         var outcome = SimEngine.Run(You(Pile((FreeCard, 1), (Burn, 1))), Playing("Scrape", new DrawnCardAction(Count: 1) { DiscardUnlessFree = true }));
-        var (n, chance) = DrawnChance.MostLikely(DrawnChance.Distribution(outcome)!);
-        Assert.Equal(1, n);
+        var (tally, chance) = DrawnChance.MostLikely(DrawnChance.Distribution(outcome)!);
+        Assert.Equal(1, tally);
         Assert.Equal(0.5, chance, 9);
     }
 

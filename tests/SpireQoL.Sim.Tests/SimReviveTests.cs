@@ -10,7 +10,7 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimReviveTests
 {
-    private static SimEnemy E(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
+    private static SimEnemy Enemy(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
 
     /// <summary>Lizard Tail, unused, on <paramref name="player"/> with <paramref name="maxHp"/>: its heal is half of it.</summary>
     private static void WithLizardTail(SimPlayer player, int maxHp)
@@ -22,7 +22,7 @@ public class SimReviveTests
     [Fact]
     public void LosingAllYourHpWithNothingToSaveYouIsDeath()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: 12) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 12) } };
         state.You.Hp = 10;
         var outcome = SimEngine.Run(state);
         Assert.True(outcome.Worst.Died);
@@ -32,7 +32,7 @@ public class SimReviveTests
     [Fact]
     public void SurvivingWithOneHpIsntDeath()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: 9) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 9) } };
         state.You.Hp = 10;
         var outcome = SimEngine.Run(state);
         Assert.False(outcome.Worst.Died);
@@ -43,7 +43,7 @@ public class SimReviveTests
     public void LizardTailHealsYouFromZeroAndLaterHitsStillLand()
     {
         // 10 HP: the first hit (12) takes you to 0, Lizard Tail heals 40 (50% of 80); the second hit (6) leaves 34.
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: [12, 6]) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: [12, 6]) } };
         state.You.Hp = 10;
         WithLizardTail(state.You, maxHp: 80);
         var outcome = SimEngine.Run(state);
@@ -75,7 +75,7 @@ public class SimReviveTests
     public void AUsedLizardTailSavesNoOne()
     {
         // Its ShouldDieLate says yes once WasUsed (its own field, as the board has it): the hit kills you.
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: 12) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 12) } };
         state.You.Hp = 10;
         WithLizardTail(state.You, maxHp: 80);
         state.You.Fields = state.You.Fields.With(RelicId.LizardTail.Name + ".WasUsed", 1);
@@ -88,7 +88,7 @@ public class SimReviveTests
     public void LizardTailIsUsedUpByTheDeathItHoldsBack()
     {
         // The second death of the turn finds it used (its AfterPreventingDeath set WasUsed): 10 HP, 12 → healed 40, 45 → dead.
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: [12, 45]) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: [12, 45]) } };
         state.You.Hp = 10;
         WithLizardTail(state.You, maxHp: 80);
         var branch = SimEngine.Run(state).Worst;
@@ -114,7 +114,7 @@ public class SimReviveTests
     [Fact]
     public void FairyInABottleGoesFirstAndLizardTailStaysForLater()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: 12) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 12) } };
         state.You.Hp = 10;
         state.You.Fairies = 1;
         state.You.FairyHeal = 24;
@@ -129,7 +129,7 @@ public class SimReviveTests
     public void BothCanBeUsedUpInOneEnemyTurn()
     {
         // 5 HP: 10 → Fairy (heals 8), 10 → Lizard Tail (heals 20), 10 → 10 left.
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: [10, 10, 10]) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: [10, 10, 10]) } };
         state.You.Hp = 5;
         state.You.Fairies = 1;
         state.You.FairyHeal = 8;
@@ -144,7 +144,7 @@ public class SimReviveTests
     [Fact]
     public void UnblockableEndOfTurnDamageCanKillToo()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50) } };
         state.You.Hp = 3;
         state.You.TurnEndCards.Add(new TurnEndCard("BadLuck", "Bad Luck", Amount: 2));
         state.You.TurnEndCards.Add(new TurnEndCard("Regret", "Regret", Amount: 0));
@@ -157,7 +157,7 @@ public class SimReviveTests
     public void UntrackedHpNeverDies()
     {
         // The generated fights and older replay cases don't set your HP: nothing about them changes.
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, hits: 999) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, hits: 999) } };
         var branch = SimEngine.Run(state).Worst;
         Assert.False(branch.Died);
         Assert.Equal(999, branch.Taken);

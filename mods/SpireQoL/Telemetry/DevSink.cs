@@ -89,7 +89,7 @@ public sealed class FrameWindow
 
     public int Frames => _mod.Count;
 
-    public void Add(double modMs, double gapMs, IReadOnlyList<(string Id, double Ms)> features, IReadOnlyList<(string Id, double Kb)> kb)
+    public void Add(double modMs, double gapMs, IReadOnlyList<(string Id, double Ms)> features, IReadOnlyList<(string Id, double Kb)> featureKb)
     {
         _mod.Add(modMs);
         if (gapMs > _gapMax) _gapMax = gapMs;
@@ -97,11 +97,11 @@ public sealed class FrameWindow
         // By index: every frame, and a foreach through the interface boxes an enumerator.
         for (var i = 0; i < features.Count; i++)
         {
-            var (id, ms) = features[i];
+            var (id, milliseconds) = features[i];
             var totals = _features.TryGetValue(id, out var feature) ? feature : (0, 0);
-            _features[id] = (totals.Sum + ms, Math.Max(totals.Max, ms));
+            _features[id] = (totals.Sum + milliseconds, Math.Max(totals.Max, milliseconds));
         }
-        for (var i = 0; i < kb.Count; i++) _kb[kb[i].Id] = _kb.GetValueOrDefault(kb[i].Id) + kb[i].Kb;
+        for (var i = 0; i < featureKb.Count; i++) _kb[featureKb[i].Id] = _kb.GetValueOrDefault(featureKb[i].Id) + featureKb[i].Kb;
     }
 
     /// <summary>Drops the frames since the last rollup (the game's window was in the background: decision #179).</summary>
@@ -120,13 +120,13 @@ public sealed class FrameWindow
     {
         _mod.Sort();
         double At(double percentile) => _mod.Count == 0 ? 0 : _mod[Math.Clamp((int)Math.Ceiling(percentile * _mod.Count) - 1, 0, _mod.Count - 1)];
-        static double R(double value) => Math.Round(value, 2);
+        static double Rounded(double value) => Math.Round(value, 2);
         var count = Math.Max(1, _mod.Count);
-        var frameRollup = new FrameRollup(R(seconds), _mod.Count, R(At(percentile: 0.5)), R(At(percentile: 0.95)), R(_mod.Count == 0 ? 0 : _mod[^1]), R(_gapMax), _slow,
-            _features.ToDictionary(entry => entry.Key, entry => R(entry.Value.Sum / count)), _features.ToDictionary(entry => entry.Key, entry => R(entry.Value.Max)),
-            _kb.ToDictionary(entry => entry.Key, entry => R(entry.Value / count)),
-            R(extra.HeapMb), R(extra.AllocatedMb), extra.Gen0, extra.Gen1, extra.Gen2, R(extra.GcPauseMs), extra.Held, extra.Searching,
-            R(engine.SimMb), engine.Compiles, engine.Nodes, engine.OrphanNodes, engine.Quiet, engine.DevChecks);
+        var frameRollup = new FrameRollup(Rounded(seconds), _mod.Count, Rounded(At(percentile: 0.5)), Rounded(At(percentile: 0.95)), Rounded(_mod.Count == 0 ? 0 : _mod[^1]), Rounded(_gapMax), _slow,
+            _features.ToDictionary(entry => entry.Key, entry => Rounded(entry.Value.Sum / count)), _features.ToDictionary(entry => entry.Key, entry => Rounded(entry.Value.Max)),
+            _kb.ToDictionary(entry => entry.Key, entry => Rounded(entry.Value / count)),
+            Rounded(extra.HeapMb), Rounded(extra.AllocatedMb), extra.Gen0, extra.Gen1, extra.Gen2, Rounded(extra.GcPauseMs), extra.Held, extra.Searching,
+            Rounded(engine.SimMb), engine.Compiles, engine.Nodes, engine.OrphanNodes, engine.Quiet, engine.DevChecks);
         _mod.Clear();
         _gapMax = 0;
         _slow = 0;
@@ -166,7 +166,7 @@ public sealed class DevSink : IDisposable
 
     private readonly string _dir;
     private readonly Func<double> _seconds;
-    private readonly ConcurrentQueue<(double T, DevEvent E)> _queue = new();
+    private readonly ConcurrentQueue<(double Time, DevEvent Event)> _queue = new();
     private readonly ConcurrentQueue<(string Path, string Text, bool Append)> _files = new();
     private string? _state;
     private readonly Thread? _thread;
@@ -241,8 +241,8 @@ public sealed class DevSink : IDisposable
                 while (_queue.TryDequeue(out var item))
                 {
                     string line;
-                    try { line = Line(item.T, item.E); }
-                    catch (Exception ex) { line = Line(item.T, new LogLine("WARN", $"[dev] couldn't write a {item.E.Kind} event: {ex.Message}")); }
+                    try { line = Line(item.Time, item.Event); }
+                    catch (Exception ex) { line = Line(item.Time, new LogLine("WARN", $"[dev] couldn't write a {item.Event.Kind} event: {ex.Message}")); }
                     streamWriter.Write(line);
                     streamWriter.Write('\n');
                 }

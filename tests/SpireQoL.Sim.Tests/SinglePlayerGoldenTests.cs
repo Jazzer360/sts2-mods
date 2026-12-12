@@ -100,8 +100,8 @@ public class SinglePlayerGoldenTests
         if (random.Next(3) == 0) { play.BlockGains = 1; play.BlockAmount = random.Next(3, 12); }
         if (random.Next(5) == 0) { play.Poison = random.Next(1, 8); play.PoisonAll = random.Next(2) == 0; if (!play.PoisonAll) play.TargetId = random.Next(enemies); }
         if (random.Next(6) == 0) { play.RandomPoison = random.Next(1, 5); play.RandomPoisonTimes = random.Next(1, 4); }
-        if (random.Next(5) == 0) play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.EvokeFront, Times = random.Next(1, 3) });
-        if (random.Next(5) == 0) play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Channel, Orb = new SimOrb { Kind = OrbKind.Lightning, Passive = 3, Evoke = 8 } });
+        if (random.Next(5) == 0) play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.EvokeFront, Times = random.Next(1, 3) });
+        if (random.Next(5) == 0) play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Channel, Orb = new SimOrb { Kind = OrbKind.Lightning, Passive = 3, Evoke = 8 } });
         if (random.Next(8) == 0) play.AddPlating = random.Next(1, 5);
         if (random.Next(8) == 0) play.AddFlameBarrier = random.Next(2, 6);
         if (random.Next(6) == 0) play.Procs.Add(new ProcHit { Spread = SimPlay.Target.Random, Damage = Enumerable.Range(0, enemies).ToDictionary(enemyId => enemyId, _ => random.Next(1, 8)), Times = random.Next(1, 3) });
@@ -114,7 +114,7 @@ public class SinglePlayerGoldenTests
     {
         var outcome = SimEngine.Run(statePlay.State, statePlay.Play);
         var text = new StringBuilder();
-        text.Append($"T{outcome.Truncated} K[{string.Join(",", outcome.KilledByPlayInAll.OrderBy(x => x))}|{string.Join(",", outcome.KilledByPlayInAny.OrderBy(x => x))}] ");
+        text.Append($"T{outcome.Truncated} K[{string.Join(",", outcome.KilledByPlayInAll.OrderBy(enemyId => enemyId))}|{string.Join(",", outcome.KilledByPlayInAny.OrderBy(enemyId => enemyId))}] ");
         text.Append($"B{outcome.PlayBlockGainsMax} {outcome.PlayKillsInAll} {outcome.PlayBreaksBlockInAll} ");
         var branches = outcome.Branches.Select(branch =>
         {

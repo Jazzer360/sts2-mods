@@ -2126,7 +2126,7 @@ public static partial class HookReader
             return program.Steps.All(step => step.Condition is { IsNever: false } condition
                 && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Left: var left, Right: ConstantValue bound } compare
                     && Unstored(left) is QueryValue { Name: "TurnNumber", Of: { } turnOf } && Unstored(turnOf) is QueryValue { Name: "PlayerCombatState" }
-                    && !LaterTurns(bound.Value).Any(turn => Compared(compare.Op, turn, bound.Value) == literal.Holds))));
+                    && !LaterTurns(bound.Value).Any(turn => Compared(compare.Operator, turn, bound.Value) == literal.Holds))));
         }
 
         /// <summary>Turn numbers past the first, up to past <paramref name="bound"/>: enough to tell whether a test against it holds on a later turn.</summary>
@@ -2258,8 +2258,8 @@ public static partial class HookReader
             try { program = ProgramReader.Read(_type, _read, hook.Name); }
             catch (InvalidOperationException) { return false; }
             if (program.Unknowns.Any() || OwnData(hook, program) != null) return false;
-            static bool OwnCard(ConditionLiteral literal) => literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
-                && (compare.Op == Comparison.Equal) == literal.Holds
+            static bool OwnCard(ConditionLiteral literal) => literal.Test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare
+                && (compare.Operator == Comparison.Equal) == literal.Holds
                 && (compare.Left is ParameterValue { Name: "card" } && IsModelCard(compare.Right) || compare.Right is ParameterValue { Name: "card" } && IsModelCard(compare.Left));
             var steps = program.All().ToList();
             return steps.Count > 0 && steps.All(step => step is not (StoreStep or DataStep) && step.Condition is { } condition && condition.Terms.All(term => term.Any(OwnCard)));
@@ -2413,11 +2413,11 @@ public static partial class HookReader
         {
             static bool IsInnerClass(ProgramValue value) =>
                 value is QueryValue { Name: "GetType", Of: QueryValue { Name: "InternallyAppliedPower", Of: NamedValue { Name: LambdaValue.ItemName } } };
-            static bool IsToldClass(ProgramValue value) => value is QueryValue { Name: "GetType", Of: { } of } && IsPowerTold(of);
+            static bool IsToldClass(ProgramValue value) => value is QueryValue { Name: "GetType", Of: { } receiver } && IsPowerTold(receiver);
             return lambda.Returned(LambdaValue.Item) switch
             {
                 QueryValue { Name: "op_Equality", Arguments: [var left, var right] } => IsInnerClass(left) && IsToldClass(right) || IsInnerClass(right) && IsToldClass(left),
-                CompareValue { Op: Comparison.Equal, Left: var left, Right: var right } => IsInnerClass(left) && IsToldClass(right) || IsInnerClass(right) && IsToldClass(left),
+                CompareValue { Operator: Comparison.Equal, Left: var left, Right: var right } => IsInnerClass(left) && IsToldClass(right) || IsInnerClass(right) && IsToldClass(left),
                 _ => false,
             };
         }
@@ -2493,7 +2493,7 @@ public static partial class HookReader
             if (kept.Count == 0) return given;
             // Kept only when it changes (if (_skillsPlayed != value) _skillsPlayed = value: Tuning Fork's, Centennial Puzzle's): the value given either way.
             static bool OnlyWhenItChanges(ProgramCondition? condition) => condition?.Terms.All(term => term.All(literal =>
-                literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare && (IsGiven(compare.Left) || IsGiven(compare.Right)))) == true;
+                literal.Test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare && (IsGiven(compare.Left) || IsGiven(compare.Right)))) == true;
             if (kept.Count == 1 && IsGiven(kept[0].Value) && OnlyWhenItChanges(kept[0].Condition)) return given;
             if (kept.Count > 1 || kept[0].Condition != null) throw new Gap(ReaderCapability.OwnData, $"gap: {property}'s setter keeps what it's given on a condition or in several fields");
             return IsGiven(kept[0].Value) ? given : kept[0].Value.Map(part => IsGiven(part) ? given : null);
@@ -2564,7 +2564,7 @@ public static partial class HookReader
             // Each hit's list of results, flattened as it is (r => r).
             if (flatten.Body.Terms is not [[{ Holds: true, Test: ParameterValue { Name: var flattened } }]] || flattened != flatten.Parameter) return null;
             // The result whose receiver is the creature (r => r.Receiver == creature, either way round).
-            if (match.Body.Terms is not [[{ Holds: true, Test: CompareValue { Op: Comparison.Equal } compare }]]) return null;
+            if (match.Body.Terms is not [[{ Holds: true, Test: CompareValue { Operator: Comparison.Equal } compare }]]) return null;
             bool IsReceiver(ProgramValue side) => side is QueryValue { Name: "Receiver", Of: ParameterValue { Name: var result } } && result == match.Parameter;
             var other = IsReceiver(compare.Left) ? compare.Right : IsReceiver(compare.Right) ? compare.Left : null;
             return other == null ? null : CreatureOf(other);
@@ -2672,8 +2672,8 @@ public static partial class HookReader
         /// <summary>The attack's card (command.ModelSource, or it as a card: command.ModelSource is CardModel cardModel).</summary>
         private bool IsAttackCard(ProgramValue value) => Unstored(value) switch
         {
-            QueryValue { Name: "ModelSource", Of: { } of } => IsAttack(of),
-            QueryValue { Name: "is", Type: "CardModel", Of: { } of } => IsAttackCard(of),
+            QueryValue { Name: "ModelSource", Of: { } receiver } => IsAttack(receiver),
+            QueryValue { Name: "is", Type: "CardModel", Of: { } receiver } => IsAttackCard(receiver),
             _ => false,
         };
 
@@ -2684,7 +2684,7 @@ public static partial class HookReader
         /// </summary>
         private HookValue? AttackCompare(CompareValue compare)
         {
-            if (compare.Op is not (Comparison.Equal or Comparison.NotEqual)) return null;
+            if (compare.Operator is not (Comparison.Equal or Comparison.NotEqual)) return null;
             HookValue? holds = null;
             static HookValue Equal(HookValue left, HookValue right) => new HookMath(HookOperation.Equal, left, right);
             static HookValue There(string field) => new HookMath(HookOperation.NotEqual, new HookField(field), new HookConstant(0m));
@@ -2706,7 +2706,7 @@ public static partial class HookReader
                     holds = Equal(new HookField(keptAttacker + ".Attacker"), CreatureFact(HookFact.CreatureId, creature));
                 if (holds != null) break;
             }
-            return holds == null ? null : compare.Op == Comparison.Equal ? holds : Not(holds);
+            return holds == null ? null : compare.Operator == Comparison.Equal ? holds : Not(holds);
         }
 
         /// <summary>The pile of the card a damage comes from (cardSource.Pile, kept in a local or not).</summary>
@@ -2725,7 +2725,7 @@ public static partial class HookReader
         /// </summary>
         private HookValue? SourceCompare(CompareValue compare)
         {
-            if (compare.Op is not (Comparison.Equal or Comparison.NotEqual)) return null;
+            if (compare.Operator is not (Comparison.Equal or Comparison.NotEqual)) return null;
             HookValue? holds = null;
             foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
             {
@@ -2737,7 +2737,7 @@ public static partial class HookReader
                     holds = Not(new HookFactValue(HookFact.FromPlay));
                 if (holds != null) break;
             }
-            return holds == null ? null : compare.Op == Comparison.Equal ? holds : Not(holds);
+            return holds == null ? null : compare.Operator == Comparison.Equal ? holds : Not(holds);
         }
 
         /// <summary>
@@ -2746,7 +2746,7 @@ public static partial class HookReader
         /// </summary>
         private HookValue? ArrowCompare(CompareValue compare)
         {
-            if (compare.Op is not (Comparison.Equal or Comparison.NotEqual) || _hook != "AfterArrowShot") return null;
+            if (compare.Operator is not (Comparison.Equal or Comparison.NotEqual) || _hook != "AfterArrowShot") return null;
             HookValue? there = null;
             foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
             {
@@ -2756,7 +2756,7 @@ public static partial class HookReader
                 if (Unstored(one) is ParameterValue { Name: "arrow" } or NamedValue { Name: "arrow" }) there = new HookFactValue(HookFact.ShotHadArrow);
                 if (there != null) break;
             }
-            return there == null ? null : compare.Op == Comparison.NotEqual ? there : Not(there);
+            return there == null ? null : compare.Operator == Comparison.NotEqual ? there : Not(there);
         }
 
         /// <summary>
@@ -2867,8 +2867,8 @@ public static partial class HookReader
                 foreach (var test in tests)
                 {
                     // The card's type is Attack (c.Type == CardType.Attack, or its != read as not holding).
-                    if (test.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: NamedValue { Name: LambdaValue.ItemName } }, Right: ConstantValue type } typeTest
-                        && (typeTest.Op == Comparison.Equal) == test.Holds && EnumName(_game, "CardType", type.Value) == "Attack")
+                    if (test.Test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: NamedValue { Name: LambdaValue.ItemName } }, Right: ConstantValue type } typeTest
+                        && (typeTest.Operator == Comparison.Equal) == test.Holds && EnumName(_game, "CardType", type.Value) == "Attack")
                     {
                         attacksOnly = true;
                         continue;
@@ -2893,8 +2893,8 @@ public static partial class HookReader
             }
             var lacks = test.Test switch
             {
-                CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: var contains, Right: ConstantValue { Value: 0 } } compare when HasKeyword(contains, out var keyword) =>
-                    (compare.Op == Comparison.Equal) == test.Holds ? keyword : (long?)null,
+                CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Left: var contains, Right: ConstantValue { Value: 0 } } compare when HasKeyword(contains, out var keyword) =>
+                    (compare.Operator == Comparison.Equal) == test.Holds ? keyword : (long?)null,
                 var contains when !test.Holds && HasKeyword(contains, out var keyword) => (long?)keyword,
                 _ => null,
             };
@@ -3262,7 +3262,7 @@ public static partial class HookReader
                     if (loop.Items is { } freedItems && FreesEachOfTheRoll(freedItems, loop.Body) && MadeLater(freedItems)) return Array.Empty<HookStep>();
                     // A loop pulling every arrow out of this power (decision #477: ImpaledPower.DislodgeAllArrows' while (Arrows.Count > 0) ArrowCmd.DislodgeArrow of
                     // itself): each round takes one off the count it tests, so its body runs that count's times, the count worked out as the loop starts.
-                    if (loop.Items == null && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Greater, Left: var drained, Right: ConstantValue { Value: 0 } } }]] }
+                    if (loop.Items == null && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Operator: Comparison.Greater, Left: var drained, Right: ConstantValue { Value: 0 } } }]] }
                         && loop.Body is [CommandStep { Command.FullName: "ArrowCmd.DislodgeArrow" } drainStep] && Step(drainStep).ToList() is [DislodgeArrowStep dislodge]
                         && Value(drained) is HookField { Field: var drainedField } && drainedField == dislodge.Arrows)
                         return new HookStep[] { new RepeatStep(new HookField(drainedField), new HookStep[] { dislodge }) { When = Condition(step.Condition) } };
@@ -3360,7 +3360,7 @@ public static partial class HookReader
         {
             var acting = loop.Body.Where(step => step is not CommandStep { Command.FullName: var name } || !SimAdapter.CommandsOutsideTheFight.ContainsKey(name)).ToList();
             if (acting is not [CommandStep { Command.FullName: "CreatureCmd.Kill", Values: [var killedValue, ..] } kill] || !StepValues.IsEach(Unstored(killedValue))) return false;
-            return kill.Condition == null || kill.Condition.Terms is [var only] && only.All(literal => Unstored(literal.Test) is QueryValue { Of: { } of } tested && StepValues.IsEach(Unstored(of))
+            return kill.Condition == null || kill.Condition.Terms is [var only] && only.All(literal => Unstored(literal.Test) is QueryValue { Of: { } receiver } tested && StepValues.IsEach(Unstored(receiver))
                 && (tested.Name == "IsDead" && !literal.Holds || tested.Name is "IsAlive" or "CombatState" && literal.Holds));
         }
 
@@ -3415,7 +3415,7 @@ public static partial class HookReader
                 if (condition == null || condition.IsAlways) continue;
                 if (condition is not { Terms: [var only] }) return null;
                 // x != null holding reads as x (a type test's isinst: c.Affliction is Entangled).
-                tests.AddRange(only.Select(literal => literal.Test is CompareValue { Op: Comparison.NotEqual, Left: var tested, Right: NullValue } ? literal with { Test = tested } : literal));
+                tests.AddRange(only.Select(literal => literal.Test is CompareValue { Operator: Comparison.NotEqual, Left: var tested, Right: NullValue } ? literal with { Test = tested } : literal));
             }
             static bool IsEachCard(ProgramValue value) => Unstored(value) is NamedValue { Name: "each" };
             SimAffliction Affliction(string name) => Enum.TryParse<SimAffliction>(name, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
@@ -3430,8 +3430,8 @@ public static partial class HookReader
                         switch (literal)
                         {
                             // each.Type == T, or each.Type != T not holding.
-                            case { Test: CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: { } typeOf }, Right: ConstantValue typeValue } typeTest }
-                                when type == null && literal.Holds == (typeTest.Op == Comparison.Equal) && IsEachCard(typeOf)
+                            case { Test: CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: { } typeOf }, Right: ConstantValue typeValue } typeTest }
+                                when type == null && literal.Holds == (typeTest.Operator == Comparison.Equal) && IsEachCard(typeOf)
                                 && EnumName(_game, "CardType", typeValue.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) && parsed != SimCardType.None:
                                 type = parsed;
                                 break;
@@ -3554,7 +3554,7 @@ public static partial class HookReader
         private HookValue PlayerIdOf(ProgramValue value)
         {
             var unstored = Unstored(value);
-            if (unstored is QueryValue { Name: "Player", Of: { } of } && Unstored(of) is WaysValue ways)
+            if (unstored is QueryValue { Name: "Player", Of: { } receiver } && Unstored(receiver) is WaysValue ways)
                 return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), PlayerIdOf(new QueryValue("Creature", "Player", way.Value, Array.Empty<ProgramValue>(), "Player") { IsProperty = true }))).ToList());
             if (CreatureOf(unstored) is { } creature) return CreatureFact(HookFact.CreatureId, creature);
             throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: a card made for {value}");
@@ -3631,7 +3631,7 @@ public static partial class HookReader
         /// </summary>
         private static (ProgramValue? Bound, bool Inclusive) CounterBound(ProgramValue test) => test switch
         {
-            CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } compare => (compare.Right, compare.Op == Comparison.LessOrEqual),
+            CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } compare => (compare.Right, compare.Operator == Comparison.LessOrEqual),
             QueryValue { Type: "Decimal", Name: "op_LessThan" or "op_LessThanOrEqual", Arguments: [_, var bound] } decimalCompare => (bound, decimalCompare.Name == "op_LessThanOrEqual"),
             _ => (null, false),
         };
@@ -3654,7 +3654,7 @@ public static partial class HookReader
         {
             // More on what it bound to the play in progress, under the damage's card (Rupture's playedCards[cardSource] += base.Amount): its condition holds the
             // damage's card to the bound one (ContainsKey(cardSource): HookFact.SourceBound), the only key its data keeps.
-            if (data.Operation == "set_Item" && data.Values is [var sourceKey, ArithmeticValue { Op: "add", Left: QueryValue { Name: "Item" or "get_Item", Arguments: [var readKey] }, Right: var added }]
+            if (data.Operation == "set_Item" && data.Values is [var sourceKey, ArithmeticValue { Operator: "add", Left: QueryValue { Name: "Item" or "get_Item", Arguments: [var readKey] }, Right: var added }]
                 && IsSourceCard(Unstored(sourceKey)) && IsSourceCard(Unstored(readKey)))
                 return new BindAddStep(Value(added));
             // The power told kept in a list of powers one of its own properties holds (decision #494: Unsettling Lamp's DoubledPowers.Add(power)): its class
@@ -4260,7 +4260,7 @@ public static partial class HookReader
         {
             switch (Unstored(value))
             {
-                case QueryValue { Name: "GetPower", GenericArguments: [_], Of: { } of }: return CreatureOf(of);
+                case QueryValue { Name: "GetPower", GenericArguments: [_], Of: { } receiver }: return CreatureOf(receiver);
                 case ResultValue { Command: "PowerCmd.Apply", Arguments: [_, var target, ..] }: return CreatureOf(target);
                 case WaysValue ways:
                 {
@@ -4301,7 +4301,7 @@ public static partial class HookReader
                 || each.Returned(LambdaValue.Item) is not QueryValue { Name: "GetPowerInstances", GenericArguments: [var power], Of: NamedValue { Name: LambdaValue.ItemName } })
                 return null;
             static bool ItemsApplier(ProgramValue value) => Unstored(value) is QueryValue { Name: "Applier", Of: NamedValue { Name: LambdaValue.ItemName } };
-            if (appliedBy.Returned(LambdaValue.Item) is not CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }) return null;
+            if (appliedBy.Returned(LambdaValue.Item) is not CompareValue { Operator: Comparison.Equal, Left: var left, Right: var right }) return null;
             var other = ItemsApplier(left) ? right : ItemsApplier(right) ? left : null;
             return other != null && CreatureOf(other) is { } applierCreature ? (power, applierCreature) : null;
         }
@@ -4310,7 +4310,7 @@ public static partial class HookReader
         private static bool TestsSameApplier(LambdaValue lambda)
         {
             static bool ItemsApplier(ProgramValue value) => Unstored(value) is QueryValue { Name: "Applier", Of: NamedValue { Name: LambdaValue.ItemName } };
-            return lambda.Returned(LambdaValue.Item) is CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }
+            return lambda.Returned(LambdaValue.Item) is CompareValue { Operator: Comparison.Equal, Left: var left, Right: var right }
                 && (ItemsApplier(left) && IsApplier(right) || IsApplier(left) && ItemsApplier(right));
         }
 
@@ -4331,7 +4331,7 @@ public static partial class HookReader
                 || !ProgramReader.IsOwnData(counted.Of) || !HoldsCreatures(powerClass, counted.List))
                 return null;
             var count = new HookFactValue(HookFact.ListCount) { Of = powerClass + "." + ProgramReader.OwnDataPrefix + counted.List, Creature = holder };
-            return new HookMath(OperationOf(compare.Op), count, new HookConstant(constant.Value));
+            return new HookMath(OperationOf(compare.Operator), count, new HookConstant(constant.Value));
         }
 
         /// <summary>A list of the power class's own data holds creatures (its Data's field <paramref name="data"/> is a collection of Creature).</summary>
@@ -4420,8 +4420,8 @@ public static partial class HookReader
 
         /// <summary>Every way to a step tests that AfterDeath's dying creature is its owner (base.Owner == creature, as it holds).</summary>
         private bool DeadIsOwnerOnEveryWay(ProgramCondition? condition) =>
-            condition is { IsNever: false, IsAlways: false } && condition.Terms.All(term => term.Any(literal => literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
-                && (compare.Op == Comparison.Equal) == literal.Holds && (IsDead(Unstored(compare.Left)) && IsOwner(Unstored(compare.Right)) || IsOwner(Unstored(compare.Left)) && IsDead(Unstored(compare.Right)))));
+            condition is { IsNever: false, IsAlways: false } && condition.Terms.All(term => term.Any(literal => literal.Test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare
+                && (compare.Operator == Comparison.Equal) == literal.Holds && (IsDead(Unstored(compare.Left)) && IsOwner(Unstored(compare.Right)) || IsOwner(Unstored(compare.Left)) && IsDead(Unstored(compare.Right)))));
 
         /// <summary>
         /// The hook's every command afflicts the card it's given (CardCmd.Afflict&lt;T&gt;(card, ...)) and nothing else changes: no store, no
@@ -4955,8 +4955,8 @@ public static partial class HookReader
                     case QueryValue { Of: NamedValue { Name: "this" }, IsProperty: false, Name: var asked } own when own.Type == _type.Name && AsksOnly(asked):
                         reaches = true;
                         return own.Arguments.All(Fixed);
-                    case QueryValue { Of: { } of and not NamedValue, Name: not ".ctor" } query:
-                        return Fixed(of) && query.Arguments.All(Fixed);
+                    case QueryValue { Of: { } receiver and not NamedValue, Name: not ".ctor" } query:
+                        return Fixed(receiver) && query.Arguments.All(Fixed);
                     default:
                         return false;
                 }
@@ -5000,8 +5000,8 @@ public static partial class HookReader
                         return Fixed(runOf) && Unstored(runOf) is QueryValue { Name: "CombatState" } or WaysValue;
                     case QueryValue { Name: "is", Of: { } tested }:
                         return Fixed(tested);
-                    case QueryValue { Of: { } of and not NamedValue, Name: not ".ctor", Arguments.Count: 0 }:
-                        return Fixed(of);
+                    case QueryValue { Of: { } receiver and not NamedValue, Name: not ".ctor", Arguments.Count: 0 }:
+                        return Fixed(receiver);
                     default:
                         return false;
                 }
@@ -5027,20 +5027,20 @@ public static partial class HookReader
             switch (test)
             {
                 // The drawn card's canonical cost tested before its roll (Confused's card.EnergyCost.Canonical < 0: no roll, decision #719): the roll's own.
-                case CompareValue { Op: Comparison.Less or Comparison.GreaterOrEqual, Left: QueryValue { Name: "Canonical", Of: { } canonicalOf }, Right: ConstantValue { Value: 0 } } canonical
+                case CompareValue { Operator: Comparison.Less or Comparison.GreaterOrEqual, Left: QueryValue { Name: "Canonical", Of: { } canonicalOf }, Right: ConstantValue { Value: 0 } } canonical
                     when _drawnCostTestHolds && Unstored(canonicalOf) is QueryValue { Name: "EnergyCost", Of: { } costOf } && IsEventCard(Unstored(costOf)):
-                    return new HookConstant(canonical.Op == Comparison.Less ? 0m : 1m);
+                    return new HookConstant(canonical.Operator == Comparison.Less ? 0m : 1m);
                 // The drawn card's pile tested against the hand before its roll (Slither's base.Card.Pile.Type != PileType.Hand, decision #725): the roll's own
                 // (SimEngine.RollDrawnCost rolls no card that left its owner's hand in the draw's early pass).
-                case CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue pile } inHand
+                case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue pile } inHand
                     when _drawnCostTestHolds && Unstored(inHand.Left) is QueryValue { Name: "Type", Of: { } pileOf } && Unstored(pileOf) is QueryValue { Name: "Pile", Of: { } pileCard }
                          && (IsEventCard(Unstored(pileCard)) || _kind == ModelKind.Enchantment && IsModelCard(pileCard)) && EnumName(_game, "PileType", pile.Value) == "Hand":
-                    return new HookConstant(inHand.Op == Comparison.Equal ? 1m : 0m);
+                    return new HookConstant(inHand.Operator == Comparison.Equal ? 1m : 0m);
                 // A monster's next move compared with a move a property of its own holds (Queen's base.NextMove == BurnBrightForMeState: decision #427).
-                case CompareValue { Op: Comparison.Equal or Comparison.NotEqual } sameMove when _kind == ModelKind.Monster && NextMoveProperty(sameMove.Left, sameMove.Right) is { } moveProperty:
+                case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } sameMove when _kind == ModelKind.Monster && NextMoveProperty(sameMove.Left, sameMove.Right) is { } moveProperty:
                 {
                     var isIt = new HookFactValue(HookFact.NextMoveIs) { Of = moveProperty };
-                    return sameMove.Op == Comparison.Equal ? isIt : new HookMath(HookOperation.Equal, isIt, new HookConstant(0m));
+                    return sameMove.Operator == Comparison.Equal ? isIt : new HookMath(HookOperation.Equal, isIt, new HookConstant(0m));
                 }
                 // The run on the Dread ascension, tested (Ceremonial Beast's RitualAmount: IsDread() ? 2 : 0): decision #275.
                 case QueryValue { Type: "AscensionHelper", Name: "IsDread", Arguments.Count: 0 }:
@@ -5460,7 +5460,7 @@ public static partial class HookReader
             if (test is QueryValue { Type: "Enumerable", Name: "Any", Arguments: [QueryValue { Name: "Relics", Of: { } relicsOf }, LambdaValue isRelic] }
                 && CreatureOf(relicsOf) is { } holder && RelicClassTested(isRelic) is { } relicClass)
                 return CreatureFact(HookFact.CreatureHasRelic, holder) with { Of = RelicClass(relicClass) };
-            if (test is not QueryValue { Of: { } of } query || CreatureOf(of) is not { } creature) return null;
+            if (test is not QueryValue { Of: { } receiver } query || CreatureOf(receiver) is not { } creature) return null;
             switch (query.Name)
             {
                 case "IsPlayer": return CreatureFact(HookFact.CreatureIsPlayer, creature);
@@ -5485,7 +5485,7 @@ public static partial class HookReader
         private static string? RelicClassTested(LambdaValue lambda) => lambda.Returned(LambdaValue.Item) switch
         {
             QueryValue { Name: "is", Type: var relic, Of: NamedValue { Name: LambdaValue.ItemName } } => relic,
-            CompareValue { Op: Comparison.NotEqual, Left: QueryValue { Name: "is", Type: var relic, Of: NamedValue { Name: LambdaValue.ItemName } }, Right: NullValue } => relic,
+            CompareValue { Operator: Comparison.NotEqual, Left: QueryValue { Name: "is", Type: var relic, Of: NamedValue { Name: LambdaValue.ItemName } }, Right: NullValue } => relic,
             _ => null,
         };
 
@@ -5543,7 +5543,7 @@ public static partial class HookReader
             // A creature's monster cast to its class, then that monster's creature (dealer?.Monster is Osty osty, then osty.Creature: Sic 'Em's): the
             // creature itself, where the cast's own test holds.
             if (value is QueryValue { Name: "Creature", Of: { } castValue } && Unstored(castValue) is QueryValue { Name: "is", Of: { } castOf } && CastCreature(castOf) is { } cast) return cast;
-            if (value is QueryValue { Name: "Player" or "Creature", Of: { } of }) return CreatureOf(of);
+            if (value is QueryValue { Name: "Player" or "Creature", Of: { } holder }) return CreatureOf(holder);
             if (value is QueryValue { Name: "PetOwner", Of: { } pet } && CreatureOf(pet) is { PetOwner: false } owned) return owned with { PetOwner = true };
             // The attack's attacker (command.Attacker), and its card's owner (cardModel.Owner, the player whose card it is).
             if (value is QueryValue { Name: "Attacker", Of: { } attackOf } && IsAttack(attackOf)) return new HookCreature(HookWho.Attacker);
@@ -5597,7 +5597,7 @@ public static partial class HookReader
         /// </summary>
         private HookValue? CreatureCompare(CompareValue compare)
         {
-            if (compare.Op is not (Comparison.Equal or Comparison.NotEqual)) return null;
+            if (compare.Operator is not (Comparison.Equal or Comparison.NotEqual)) return null;
             HookValue? holds = null;
             if (compare.Left is QueryValue { Name: "Side", Of: { } leftOf } && CreatureOf(leftOf) is { } leftSide)
             {
@@ -5628,7 +5628,7 @@ public static partial class HookReader
                 else if (CreatureOf(compare.Right) is { } right) holds = CreatureFact(HookFact.SameCreature, left) with { Other = right };
             }
             else if (compare.Left is NullValue && CreatureOf(compare.Right) is { } nulled) holds = Not(CreatureFact(HookFact.CreatureThere, nulled));
-            return holds == null ? null : compare.Op == Comparison.Equal ? holds : Not(holds);
+            return holds == null ? null : compare.Operator == Comparison.Equal ? holds : Not(holds);
         }
 
         /// <summary>
@@ -5640,7 +5640,7 @@ public static partial class HookReader
             if (_body == null || compare.Right is not ConstantValue { Value: 0 } || Unstored(compare.Left) is not QueryValue { Name: "Count", Of: { } list }
                 || Unstored(list) is not QueryValue { Type: "Enumerable", Name: "ToList" or "ToArray" } || Procs.Programs.MadePools.Read(list, _body) is not { } shape) return null;
             HookValue holds = new HookPoolHolds(shape.ToString()) { Cards = SimAdapter.PoolSourceOf(shape) };
-            return compare.Op switch
+            return compare.Operator switch
             {
                 Comparison.Greater or Comparison.NotEqual => holds,
                 Comparison.Equal or Comparison.LessOrEqual => new HookNot(holds),
@@ -5667,20 +5667,20 @@ public static partial class HookReader
         {
             // The first creature of a list the code works out against a creature it names (GetDoomedCreatures(base.Owner.Side).First() != base.Owner:
             // Doom's first doomed of its side), as creature ids.
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual)
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual)
             {
                 if (FirstOfList(compare.Left) is { } firstLeft && CreatureOf(compare.Right) is { } rightCreature)
-                    return new HookMath(OperationOf(compare.Op), firstLeft, CreatureFact(HookFact.CreatureId, rightCreature));
+                    return new HookMath(OperationOf(compare.Operator), firstLeft, CreatureFact(HookFact.CreatureId, rightCreature));
                 if (FirstOfList(compare.Right) is { } firstRight && CreatureOf(compare.Left) is { } leftCreature)
-                    return new HookMath(OperationOf(compare.Op), CreatureFact(HookFact.CreatureId, leftCreature), firstRight);
+                    return new HookMath(OperationOf(compare.Operator), CreatureFact(HookFact.CreatureId, leftCreature), firstRight);
                 // A true-or-false the code asks against 0 (a lambda's !c.HasPower<MinionPower>(), compiled as HasPower() == 0: Waterfall Giant's dominion's
                 // filter, decision #701): the test itself, or not, where it isn't read as a value (a value read compares as before).
                 if (Unstored(compare.Left) is QueryValue { ValueType: "Boolean" } asked && compare.Right is ConstantValue { Value: 0 } && !ReadsAsAValue(asked))
-                    return compare.Op == Comparison.NotEqual ? Test(asked) : Not(Test(asked));
+                    return compare.Operator == Comparison.NotEqual ? Test(asked) : Not(Test(asked));
                 // The listener that prevented a block clear against this one (Blur's and Sturdy Clamp's this != preventer, decision #706): the engine tells
                 // AfterPreventingBlockClear to the preventer alone (Hook.AfterPreventingBlockClear), so it's this one.
                 if (_hook == nameof(HookName.AfterPreventingBlockClear) && IsThisAgainstPreventer(compare.Left, compare.Right))
-                    return new HookMath(OperationOf(compare.Op), new HookConstant(1m), new HookConstant(1m));
+                    return new HookMath(OperationOf(compare.Operator), new HookConstant(1m), new HookConstant(1m));
             }
             if (PoolCountCompare(compare) is { } poolHolds) return poolHolds;
             if (AttackCompare(compare) is { } attacks) return attacks;
@@ -5690,21 +5690,21 @@ public static partial class HookReader
             // PlayerCmd.GainStars alone, and every one in the game gains a Stars value or a power's amount, at least 1 (StarsGainTests holds it to the
             // code). Any other comparison of it is a gap: the simulator keeps no count of stars.
             if (_hook == "AfterStarsGained" && (compare.Left, compare.Right) is (NamedValue { Name: "amount" } or ParameterValue { Name: "amount" }, ConstantValue { Value: 0 }))
-                return new HookMath(OperationOf(compare.Op), new HookConstant(1m), new HookConstant(0m));
+                return new HookMath(OperationOf(compare.Operator), new HookConstant(1m), new HookConstant(0m));
             if (_hook == "AfterStarsGained" && (compare.Left is NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } || compare.Right is NamedValue { Name: "amount" } or ParameterValue { Name: "amount" }))
                 throw new Gap(ReaderCapability.HookAmount, $"gap: compares the stars gained {compare}");
             if (ArrowCompare(compare) is { } arrows) return arrows;
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual)
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual)
             {
                 // A card play its code keeps against none, or against the card play the hook is given (Stretch's cardPlay != internalData.cardPlay): its
                 // identity against 0, or against that play's (decision #269).
                 var (keptPlay, otherPlay) = KeptPlay(compare.Left) is { } leftPlay ? (leftPlay, compare.Right) : KeptPlay(compare.Right) is { } rightPlay ? (rightPlay, compare.Left) : (null, compare.Left);
                 if (keptPlay != null && (otherPlay is NullValue || IsHookPlay(otherPlay) && GivenAPlay.Contains(_hook!)))
-                    return new HookMath(OperationOf(compare.Op), new HookField(keptPlay), otherPlay is NullValue ? new HookConstant(0m) : new HookFactValue(HookFact.PlaySerial));
+                    return new HookMath(OperationOf(compare.Operator), new HookField(keptPlay), otherPlay is NullValue ? new HookConstant(0m) : new HookFactValue(HookFact.PlaySerial));
                 // The player of a card play it keeps against the player whose card a damage or block comes from (Stretch's cardPlay.Player != cardSource.Owner).
                 var (keptPlayer, otherPlayer) = KeptPlayPlayer(compare.Left) is { } leftPlayer ? (leftPlayer, compare.Right) : KeptPlayPlayer(compare.Right) is { } rightPlayer ? (rightPlayer, compare.Left) : (null, compare.Left);
                 if (keptPlayer != null && CardOwnerOf(Unstored(otherPlayer)) is { } ownedCard && IsSourceCard(Unstored(ownedCard)))
-                    return new HookMath(OperationOf(compare.Op), new HookField(keptPlayer), CreatureFact(HookFact.CreatureId, new HookCreature(HookWho.SourceCardOwner)));
+                    return new HookMath(OperationOf(compare.Operator), new HookField(keptPlayer), CreatureFact(HookFact.CreatureId, new HookCreature(HookWho.SourceCardOwner)));
                 // Its kept card against none (CardBeingPlayed != null: any card play's), or against the card played or a damage's or block's card
                 // (cardPlay.Card == CardBeingPlayed, cardSource == AttackToDouble): one is kept and it's that card play's (decision #272; a card played
                 // inside it is another card play: decision #267).
@@ -5714,11 +5714,11 @@ public static partial class HookReader
                     HookValue same = otherCard is NullValue ? Not(new HookMath(HookOperation.NotEqual, new HookField(keptCard), new HookConstant(0m)))
                         : new HookMath(HookOperation.And, new HookMath(HookOperation.NotEqual, new HookField(keptCard), new HookConstant(0m)),
                             new HookMath(HookOperation.Equal, new HookField(keptCard), new HookFactValue(PlayOfTheCard(otherCard)!.Value)));
-                    return compare.Op == Comparison.Equal ? same : Not(same);
+                    return compare.Operator == Comparison.Equal ? same : Not(same);
                 }
                 // A power application's card against none (Unsettling Lamp's cardSource == null, decision #494): none is a hook's application.
                 if (IsPowersCard(compare.Left) && compare.Right is NullValue || IsPowersCard(compare.Right) && compare.Left is NullValue)
-                    return new HookMath(OperationOf(compare.Op), new HookFactValue(HookFact.PowerCardSource), new HookConstant(0m));
+                    return new HookMath(OperationOf(compare.Operator), new HookFactValue(HookFact.PowerCardSource), new HookConstant(0m));
                 // The orb a hook is given is its owner's (orb.Owner == base.Owner, base.Owner.Player).
                 var orbOwner = IsOrbOwner(compare.Left) && IsOwner(compare.Right) || IsOrbOwner(compare.Right) && IsOwner(compare.Left);
                 // It's its owner's front orb (orb == base.Owner.PlayerCombatState.OrbQueue.Orbs[0]).
@@ -5726,29 +5726,29 @@ public static partial class HookReader
                 if (orbOwner || front)
                 {
                     var orbFact = new HookFactValue(orbOwner ? HookFact.OrbIsOwners : HookFact.OrbIsFront);
-                    return compare.Op == Comparison.Equal ? orbFact : Not(orbFact);
+                    return compare.Operator == Comparison.Equal ? orbFact : Not(orbFact);
                 }
             }
             // A value of several ways compared (a null-conditional chain: dealer.PetOwner?.Creature == base.Owner): the comparison of the first way
             // that holds, way by way.
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && (Unstored(compare.Left) is WaysValue || Unstored(compare.Right) is WaysValue))
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && (Unstored(compare.Left) is WaysValue || Unstored(compare.Right) is WaysValue))
             {
                 var (ways, other) = Unstored(compare.Left) is WaysValue leftWays ? (leftWays, compare.Right) : ((WaysValue)Unstored(compare.Right), compare.Left);
                 // A way giving null against its owner (never null in a fight): not equal.
                 HookValue Equal(ProgramValue value) => value is NullValue && IsOwner(other) ? new HookConstant(0m) : Compare(new CompareValue(Comparison.Equal, value, other));
                 var each = new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), Equal(way.Value))).ToList());
-                return compare.Op == Comparison.Equal ? each : Not(each);
+                return compare.Operator == Comparison.Equal ? each : Not(each);
             }
             // The card played is the enchantment's own card (cardPlay.Card == base.Card).
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Enchantment
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Enchantment
                 && (IsPlayCard(compare.Left) && IsModelCard(compare.Right) || IsPlayCard(compare.Right) && IsModelCard(compare.Left)))
-                return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.PlayIsModelCard) : Not(new HookFactValue(HookFact.PlayIsModelCard));
+                return compare.Operator == Comparison.Equal ? new HookFactValue(HookFact.PlayIsModelCard) : Not(new HookFactValue(HookFact.PlayIsModelCard));
             // Whom the enchantment's card or the card played is aimed at against a target type named (base.Card.TargetType != TargetType.AllEnemies,
             // Tag Team's card.TargetType == TargetType.AnyEnemy): SimPlay.Target's number for the game's, a type the simulator doesn't tell apart a gap.
             if (TargetsFact(compare.Left) is { } targets && compare.Right is ConstantValue targetType)
-                return new HookMath(OperationOf(compare.Op), targets, new HookConstant((int)SimTargetOf(targetType.Value)));
+                return new HookMath(OperationOf(compare.Operator), targets, new HookConstant((int)SimTargetOf(targetType.Value)));
             // The compiler's range test of a target type ((uint)(targetType - 2) > 1u: neither AnyEnemy nor AllEnemies), as a card type's below.
-            if (compare is { Unsigned: true, Op: Comparison.Greater or Comparison.LessOrEqual, Left: ArithmeticValue { Op: "sub", Left: var rangedTargets, Right: ConstantValue { Value: var lowest } }, Right: ConstantValue { Value: var width } }
+            if (compare is { Unsigned: true, Operator: Comparison.Greater or Comparison.LessOrEqual, Left: ArithmeticValue { Operator: "sub", Left: var rangedTargets, Right: ConstantValue { Value: var lowest } }, Right: ConstantValue { Value: var width } }
                 && TargetsFact(rangedTargets) is { } rangedFact && width is >= 0 and < 8)
             {
                 HookValue? anyOf = null;
@@ -5757,35 +5757,35 @@ public static partial class HookReader
                     var isIt = new HookMath(HookOperation.Equal, rangedFact, new HookConstant((int)SimTargetOf(value)));
                     anyOf = anyOf == null ? isIt : new HookMath(HookOperation.Or, anyOf, isIt);
                 }
-                return compare.Op == Comparison.LessOrEqual ? anyOf! : Not(anyOf!);
+                return compare.Operator == Comparison.LessOrEqual ? anyOf! : Not(anyOf!);
             }
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && OwnerFact(compare.Left, compare.Right) is { } fact)
-                return compare.Op == Comparison.Equal ? fact : Not(fact);
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && OwnerFact(compare.Left, compare.Right) is { } fact)
+                return compare.Operator == Comparison.Equal ? fact : Not(fact);
             // The card played is its applier's (cardPlay.Card.Owner == base.Applier.Player; card.Owner.Creature == base.Applier: Tag Team's).
             static bool IsApplierOrTheirPlayer(ProgramValue value) => IsApplierPlayer(value) || IsApplier(Unstored(value));
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual
                 && (CardOwnerOf(compare.Left) is { } leftCard && IsPlayCard(leftCard) && IsApplierOrTheirPlayer(compare.Right)
                     || CardOwnerOf(compare.Right) is { } rightCard && IsPlayCard(rightCard) && IsApplierOrTheirPlayer(compare.Left)))
-                return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.PlayIsAppliers) : Not(new HookFactValue(HookFact.PlayIsAppliers));
+                return compare.Operator == Comparison.Equal ? new HookFactValue(HookFact.PlayIsAppliers) : Not(new HookFactValue(HookFact.PlayIsAppliers));
             // The card played is the player's this power is aimed at (cardPlay.Card.Owner == base.Target.Player: Withering Presence's, one copy for each
             // player): the play's player against its own Target's player, kept as its state ("Target.Player", each copy's own: the adapter reads it).
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual
                 && (CardOwnerOf(compare.Left) is { } leftPlayCard && IsPlayCard(leftPlayCard) && IsTargetPlayer(compare.Right)
                     || CardOwnerOf(compare.Right) is { } rightPlayCard && IsPlayCard(rightPlayCard) && IsTargetPlayer(compare.Left)))
-                return new HookMath(compare.Op == Comparison.Equal ? HookOperation.Equal : HookOperation.NotEqual,
+                return new HookMath(compare.Operator == Comparison.Equal ? HookOperation.Equal : HookOperation.NotEqual,
                     CreatureFact(HookFact.CreatureId, new HookCreature(HookWho.PlayOwner)), new HookField(TargetPlayerField));
             // The creature that died is the one who applied this power (creature == base.Applier).
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && (IsDead(compare.Left) && IsApplier(compare.Right) || IsApplier(compare.Left) && IsDead(compare.Right)))
-                return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.DeadIsApplier) : Not(new HookFactValue(HookFact.DeadIsApplier));
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && IsSideOfPlayers(compare.Left, compare.Right))
-                return compare.Op == Comparison.Equal ? new HookFactValue(HookFact.OwnersTurn) : Not(new HookFactValue(HookFact.OwnersTurn));
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && (IsDead(compare.Left) && IsApplier(compare.Right) || IsApplier(compare.Left) && IsDead(compare.Right)))
+                return compare.Operator == Comparison.Equal ? new HookFactValue(HookFact.DeadIsApplier) : Not(new HookFactValue(HookFact.DeadIsApplier));
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && IsSideOfPlayers(compare.Left, compare.Right))
+                return compare.Operator == Comparison.Equal ? new HookFactValue(HookFact.OwnersTurn) : Not(new HookFactValue(HookFact.OwnersTurn));
             // The hook's player's side against the side whose turn it is (Fiddle's player.Creature.Side != CurrentSide, decision #702): a player is on the
             // players' side, so it's the players' turn, not the enemies'.
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && IsHookPlayersSideAgainstCurrent(compare.Left, compare.Right))
-                return compare.Op == Comparison.Equal ? Not(new HookFactValue(HookFact.EnemiesTurn)) : new HookFactValue(HookFact.EnemiesTurn);
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && IsHookPlayersSideAgainstCurrent(compare.Left, compare.Right))
+                return compare.Operator == Comparison.Equal ? Not(new HookFactValue(HookFact.EnemiesTurn)) : new HookFactValue(HookFact.EnemiesTurn);
             // The compiler's range test of a card's type ((uint)(type - 1) > 1u: neither an Attack nor a Skill): the type is one of the game's values
             // from the one subtracted to it plus the bound (<=), or none of them (>).
-            if (compare is { Unsigned: true, Op: Comparison.Greater or Comparison.LessOrEqual, Left: ArithmeticValue { Op: "sub", Left: var rangedType, Right: ConstantValue { Value: var low } }, Right: ConstantValue { Value: var span } }
+            if (compare is { Unsigned: true, Operator: Comparison.Greater or Comparison.LessOrEqual, Left: ArithmeticValue { Operator: "sub", Left: var rangedType, Right: ConstantValue { Value: var low } }, Right: ConstantValue { Value: var span } }
                 && Unstored(rangedType) is QueryValue { Type: "CardModel", Name: "Type", Of: { } rangedOf } && (IsPlayCard(rangedOf) || IsEventCard(rangedOf)) && span is >= 0 and < 8)
             {
                 HookValue? any = null;
@@ -5796,50 +5796,50 @@ public static partial class HookReader
                     var isIt = new HookMath(HookOperation.Equal, new HookFactValue(HookFact.CardType), new HookConstant((int)simType));
                     any = any == null ? isIt : new HookMath(HookOperation.Or, any, isIt);
                 }
-                return compare.Op == Comparison.LessOrEqual ? any! : Not(any!);
+                return compare.Operator == Comparison.LessOrEqual ? any! : Not(any!);
             }
             if (compare.Left is QueryValue { Type: "CardModel", Name: "Type", Of: { } typeOf } && (IsPlayCard(typeOf) || IsEventCard(typeOf) || IsAttackCard(typeOf)) && compare.Right is ConstantValue cardType)
             {
                 var simType = EnumName(_game, "CardType", cardType.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) ? parsed
                     : throw new Gap(ReaderCapability.CardFacts, $"gap: a card type {cardType.Value}");
-                return new HookMath(OperationOf(compare.Op), new HookFactValue(HookFact.CardType), new HookConstant((int)simType));
+                return new HookMath(OperationOf(compare.Operator), new HookFactValue(HookFact.CardType), new HookConstant((int)simType));
             }
             // The power told is this one (Void Form's BeforePowerAmountChanged: power != this): its class, on its owner (HookFact.PowerIsThis).
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Power
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Power
                 && (IsPowerTold(compare.Left) && compare.Right is NamedValue { Name: "this" } || IsPowerTold(compare.Right) && compare.Left is NamedValue { Name: "this" }))
             {
                 HookValue isThis = new HookFactValue(HookFact.PowerIsThis);
-                return compare.Op == Comparison.Equal ? isThis : Not(isThis);
+                return compare.Operator == Comparison.Equal ? isThis : Not(isThis);
             }
             // A card's own hook (decision #500): the event's card is this card (Void's AfterCardDrawn: card == this), one of its class in its owner's piles.
             // So too the card whose hit or play knocked an arrow loose (AfterArrowDislodged's source == this: Epic Retrieval's, decision #529).
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card
                 && ((IsEventCard(compare.Left) || IsDislodgeSource(compare.Left)) && compare.Right is NamedValue { Name: "this" }
                     || (IsEventCard(compare.Right) || IsDislodgeSource(compare.Right)) && compare.Left is NamedValue { Name: "this" }))
             {
                 HookValue isThisCard = new HookFactValue(HookFact.EventIsThisCard);
-                return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
+                return compare.Operator == Comparison.Equal ? isThisCard : Not(isThisCard);
             }
             // An enchantment's card-event hook (decision #725): the event's card is the enchantment's own (Slither's AfterCardDrawn: card != base.Card), one
             // enchanted by its class in its owner's piles, as a card's own hook asks of its class.
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Enchantment && IsDrawHook(_hook)
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Enchantment && IsDrawHook(_hook)
                 && (IsEventCard(Unstored(compare.Left)) && IsModelCard(compare.Right) || IsEventCard(Unstored(compare.Right)) && IsModelCard(compare.Left)))
             {
                 HookValue isItsCard = new HookFactValue(HookFact.EventIsThisCard);
-                return compare.Op == Comparison.Equal ? isItsCard : Not(isItsCard);
+                return compare.Operator == Comparison.Equal ? isItsCard : Not(isItsCard);
             }
             // A card's own damage or block pass (decision #537): the card the damage or block comes from is this card (Wah Hammer's cardSource == this), one of its
             // class played by its owner.
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card && GivenACardSource.Contains(_hook!)
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card && GivenACardSource.Contains(_hook!)
                 && (IsSourceCard(Unstored(compare.Left)) && compare.Right is NamedValue { Name: "this" } || IsSourceCard(Unstored(compare.Right)) && compare.Left is NamedValue { Name: "this" }))
             {
                 HookValue isThisCard = new HookFactValue(HookFact.SourceIsThisCard);
-                return compare.Op == Comparison.Equal ? isThisCard : Not(isThisCard);
+                return compare.Operator == Comparison.Equal ? isThisCard : Not(isThisCard);
             }
             // A card's own pile against the hand (Regret's BeforeSideTurnEnd: base.Pile.Type != PileType.Hand): this copy is in its owner's hand; against the
             // draw, discard, exhaust or play pile (decision #549: Right Hand Hand's and Whistling Arrows' pile.Type == PileType.Discard), this copy is there. Its
             // copy is the one a run for each copy is for (ReadModel.RunPileCopies; in hand also RunHandCopies). Any other pile is a gap.
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card)
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card)
                 foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
                 {
                     if (!IsOwnPileType(one) || other is not ConstantValue pile) continue;
@@ -5850,15 +5850,15 @@ public static partial class HookReader
                         "Draw" or "Discard" or "Exhaust" or "Play" => new HookFactValue(HookFact.CopyPile) { Of = pileName },
                         _ => throw new Gap(ReaderCapability.CardFacts, $"gap: its copy's pile tested against {pileName ?? pile.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}, which the simulator doesn't follow a copy into"),
                     };
-                    return compare.Op == Comparison.Equal ? inPile : Not(inPile);
+                    return compare.Operator == Comparison.Equal ? inPile : Not(inPile);
                 }
             // A card's own pile against null (Right Hand Hand's CardPile? pile = base.Pile; pile != null): a copy the engine runs a hook for is in one of its owner's
             // piles (decision #549), so it's there.
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && _kind == ModelKind.Card
                 && (IsOwnPile(compare.Left) && compare.Right is NullValue || IsOwnPile(compare.Right) && compare.Left is NullValue))
-                return new HookConstant(compare.Op == Comparison.NotEqual ? 1m : 0m);
+                return new HookConstant(compare.Operator == Comparison.NotEqual ? 1m : 0m);
             if (compare.Left is QueryValue { Name: "GetTypeForAmount", Of: { } typedPower, Arguments: var typeArguments } && IsPowerTold(typedPower) && compare.Right is ConstantValue powerType
-                && compare.Op is Comparison.Equal or Comparison.NotEqual)
+                && compare.Operator is Comparison.Equal or Comparison.NotEqual)
             {
                 // In the received pass, at the amount so far (Artifact's canonicalPower.GetTypeForAmount(amount)): the power's type at that amount,
                 // from its class's Type, StackType and AllowNegative (SimModels.IsDebuffAt). Elsewhere, the power as it landed (power: Sleight of Flesh's).
@@ -5876,12 +5876,12 @@ public static partial class HookReader
                     "Buff" => Not(isDebuff),
                     var other => throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: a power type {other}"),
                 };
-                return compare.Op == Comparison.Equal ? debuff : Not(debuff);
+                return compare.Operator == Comparison.Equal ? debuff : Not(debuff);
             }
             // The class's Type of the power a death asks about, against a power type (Illusion's ShouldPowerBeRemovedOnDeath: power.Type == PowerType.Debuff):
             // its class's, which the engine tells as the power's debuff where it asks the hook (SimModels.IsDebuffClass: ReadModel.ShouldPowerBeRemovedOnDeath).
             if (_hook == nameof(HookName.ShouldPowerBeRemovedOnDeath) && compare.Left is QueryValue { IsProperty: true, Name: "Type", Of: { } classTyped } && IsPowerTold(classTyped)
-                && compare.Right is ConstantValue classType && compare.Op is Comparison.Equal or Comparison.NotEqual)
+                && compare.Right is ConstantValue classType && compare.Operator is Comparison.Equal or Comparison.NotEqual)
             {
                 var isDebuffClass = new HookFactValue(HookFact.PowerIsDebuff);
                 var debuffClass = EnumName(_game, "PowerType", classType.Value) switch
@@ -5890,7 +5890,7 @@ public static partial class HookReader
                     "Buff" => Not(isDebuffClass),
                     var other => throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: a power type {other}"),
                 };
-                return compare.Op == Comparison.Equal ? debuffClass : Not(debuffClass);
+                return compare.Operator == Comparison.Equal ? debuffClass : Not(debuffClass);
             }
             // The side whose turn is ending against a side named (Weak's side == CombatSide.Enemy): the side whose turn it is (CombatManager passes
             // CurrentSide), the enemies' as their turn ends, a fact of the turn's end it runs at; the side whose turn is starting, a fact of the turn's
@@ -5902,32 +5902,32 @@ public static partial class HookReader
                 {
                     var enemies = new HookFactValue(HookFact.EnemiesTurn);
                     var isSide = named == "Enemy" ? (HookValue)enemies : Not(enemies);
-                    return compare.Op == Comparison.Equal ? isSide : Not(isSide);
+                    return compare.Operator == Comparison.Equal ? isSide : Not(isSide);
                 }
                 var players = named == "Player"; // a side named on another hook: the players' side whose turn it is during the play
-                return new HookConstant((compare.Op == Comparison.Equal) == players ? 1m : 0m);
+                return new HookConstant((compare.Operator == Comparison.Equal) == players ? 1m : 0m);
             }
             if (CreatureCompare(compare) is { } creatures) return creatures;
             // The side whose turn it is against a side named (CombatState.CurrentSide == CombatSide.Enemy): the enemies' turn, or not.
             var sideConstant = compare.Left is QueryValue { Name: "CurrentSide" } ? compare.Right as ConstantValue : compare.Right is QueryValue { Name: "CurrentSide" } ? compare.Left as ConstantValue : null;
-            if (compare.Op is Comparison.Equal or Comparison.NotEqual && sideConstant != null && EnumName(_game, "CombatSide", sideConstant.Value) is { } sideNamed)
+            if (compare.Operator is Comparison.Equal or Comparison.NotEqual && sideConstant != null && EnumName(_game, "CombatSide", sideConstant.Value) is { } sideNamed)
             {
                 var enemies = new HookFactValue(HookFact.EnemiesTurn);
                 var holds = sideNamed == "Enemy" ? (HookValue)enemies : Not(enemies);
-                return compare.Op == Comparison.Equal ? holds : Not(holds);
+                return compare.Operator == Comparison.Equal ? holds : Not(holds);
             }
             // The compiler's unsigned range test of a difference ((uint)(phase - 2) <= 2u: Unceasing Top's IsValidPhase, decision #436) against a bound of
             // 0 or more: a value below 0 is above every bound as unsigned, so <= and < hold from 0 to the bound, > and >= below 0 or past it.
-            if (compare is { Unsigned: true, Left: ArithmeticValue { Op: "sub" }, Right: ConstantValue { Value: >= 0 } } && compare.Op is not (Comparison.Equal or Comparison.NotEqual))
+            if (compare is { Unsigned: true, Left: ArithmeticValue { Operator: "sub" }, Right: ConstantValue { Value: >= 0 } } && compare.Operator is not (Comparison.Equal or Comparison.NotEqual))
             {
                 var tested = Value(compare.Left);
                 var bound = Value(compare.Right);
                 var zero = new HookConstant(0m);
-                return compare.Op is Comparison.LessOrEqual or Comparison.Less
-                    ? new HookMath(HookOperation.And, new HookMath(HookOperation.GreaterOrEqual, tested, zero), new HookMath(OperationOf(compare.Op), tested, bound))
-                    : new HookMath(HookOperation.Or, new HookMath(HookOperation.Less, tested, zero), new HookMath(OperationOf(compare.Op), tested, bound));
+                return compare.Operator is Comparison.LessOrEqual or Comparison.Less
+                    ? new HookMath(HookOperation.And, new HookMath(HookOperation.GreaterOrEqual, tested, zero), new HookMath(OperationOf(compare.Operator), tested, bound))
+                    : new HookMath(HookOperation.Or, new HookMath(HookOperation.Less, tested, zero), new HookMath(OperationOf(compare.Operator), tested, bound));
             }
-            return new HookMath(OperationOf(compare.Op), Value(compare.Left), Value(compare.Right));
+            return new HookMath(OperationOf(compare.Operator), Value(compare.Left), Value(compare.Right));
         }
 
         /// <summary>The owner compared with what the hook was given: the card's owner, a made card's creator, the dealer, the target, the applier.</summary>
@@ -6140,7 +6140,7 @@ public static partial class HookReader
                     return GameEnum("DamagePreviewTiming", "Poison") is { } poisonTiming ? new HookMath(HookOperation.Multiply, new HookFactValue(HookFact.PoisonPreview), new HookConstant(poisonTiming))
                         : throw new Gap(ReaderCapability.HookAmount, "gap: a damage's timing, with no DamagePreviewTiming.Poison in the game");
                 // The floor of a quotient (Mathf.FloorToInt((float)a / (float)b): Galactic Dust's blocks per Stars spent): (a - a rem b) / b, for counts.
-                case QueryValue { Type: "Mathf", Name: "FloorToInt", Arguments: [ArithmeticValue { Op: "div" } quotient] }:
+                case QueryValue { Type: "Mathf", Name: "FloorToInt", Arguments: [ArithmeticValue { Operator: "div" } quotient] }:
                 {
                     var (dividend, divisor) = (Value(quotient.Left), Value(quotient.Right));
                     return new HookMath(HookOperation.Divide, new HookMath(HookOperation.Subtract, dividend, new HookMath(HookOperation.Remainder, dividend, divisor)), divisor);
@@ -6251,16 +6251,16 @@ public static partial class HookReader
                 case QueryValue { Name: "GetResolved", Of: QueryValue { Name: "EnergyCost", Of: { } costOf } } when IsPlayCard(costOf):
                     return new HookFactValue(HookFact.CardEnergy);
                 // Whole numbers divided (int energySpent / 4: Orbit's) leave the whole part, as the CPU's div does: (a - a rem b) / b.
-                case ArithmeticValue { Op: "div" } whole when IsWhole(whole.Left) && IsWhole(whole.Right):
+                case ArithmeticValue { Operator: "div" } whole when IsWhole(whole.Left) && IsWhole(whole.Right):
                 {
                     var (dividend, divisor) = (Value(whole.Left), Value(whole.Right));
                     return new HookMath(HookOperation.Divide, new HookMath(HookOperation.Subtract, dividend, new HookMath(HookOperation.Remainder, dividend, divisor)), divisor);
                 }
                 case ArithmeticValue arithmetic:
-                    return new HookMath(arithmetic.Op switch
+                    return new HookMath(arithmetic.Operator switch
                     {
                         "add" => HookOperation.Add, "sub" => HookOperation.Subtract, "mul" => HookOperation.Multiply, "div" => HookOperation.Divide, "rem" => HookOperation.Remainder,
-                        _ => throw new Gap(ReaderCapability.Arithmetic, $"gap: {arithmetic.Op}"),
+                        _ => throw new Gap(ReaderCapability.Arithmetic, $"gap: {arithmetic.Operator}"),
                     }, Value(arithmetic.Left), Value(arithmetic.Right));
                 case QueryValue { Type: "Decimal", Name: var operatorName, Arguments: [var left, var right] } when OperatorOf(operatorName) is { } operation:
                     return new HookMath(operation, Value(left), Value(right));
@@ -6378,7 +6378,7 @@ public static partial class HookReader
 
         /// <summary>A damage result's whole amount (d =&gt; d.TotalDamage + d.OverkillDamage: the HP it took past block, its block's share and its overkill).</summary>
         private static bool SumsWholeResults(LambdaValue each) =>
-            each.Returned(LambdaValue.Item) is { } returned && Unstored(returned) is ArithmeticValue { Op: "add", Left: var left, Right: var right }
+            each.Returned(LambdaValue.Item) is { } returned && Unstored(returned) is ArithmeticValue { Operator: "add", Left: var left, Right: var right }
             && new[] { Unstored(left), Unstored(right) } is [QueryValue { Name: var first, Of: NamedValue { Name: LambdaValue.ItemName } }, QueryValue { Name: var second, Of: NamedValue { Name: LambdaValue.ItemName } }]
             && new[] { first, second }.Order(StringComparer.Ordinal).SequenceEqual(new[] { "OverkillDamage", "TotalDamage" });
 
@@ -6476,7 +6476,7 @@ public static partial class HookReader
         private (HookCreature Holder, string Model, bool Relic)? Getter(ProgramValue value)
         {
             if (value is StoredValue stored) return Getter(stored.Value);
-            if (value is not QueryValue { Name: "GetPower" or "GetRelic", GenericArguments: [var model], Of: { } of } query || CreatureOf(of) is not { } holder) return null;
+            if (value is not QueryValue { Name: "GetPower" or "GetRelic", GenericArguments: [var model], Of: { } receiver } query || CreatureOf(receiver) is not { } holder) return null;
             return query.Name == "GetPower" ? (holder, PowerClass(model), false) : (holder, RelicClass(model), true);
         }
 
@@ -6658,7 +6658,7 @@ public static partial class HookReader
         /// </summary>
         private HookValue? CostedPileCompare(CompareValue compare)
         {
-            if (compare.Op is not (Comparison.Equal or Comparison.NotEqual)) return null;
+            if (compare.Operator is not (Comparison.Equal or Comparison.NotEqual)) return null;
             foreach (var (one, other) in new[] { (compare.Left, compare.Right), (compare.Right, compare.Left) })
             {
                 if (!IsCostedPileType(one) || other is not ConstantValue pile) continue;
@@ -6671,8 +6671,8 @@ public static partial class HookReader
                 };
                 // The played card as its play begins is in the play pile (IsPlayedAtItsStart): the compare is decided.
                 if (!IsCostHook(_hook))
-                    return new HookConstant((simPile == SimCardPile.Play) == (compare.Op == Comparison.Equal) ? 1m : 0m);
-                return new HookMath(OperationOf(compare.Op), new HookFactValue(HookFact.CardPile), new HookConstant((int)simPile));
+                    return new HookConstant((simPile == SimCardPile.Play) == (compare.Operator == Comparison.Equal) ? 1m : 0m);
+                return new HookMath(OperationOf(compare.Operator), new HookFactValue(HookFact.CardPile), new HookConstant((int)simPile));
             }
             return null;
         }
@@ -6919,7 +6919,7 @@ public static partial class HookReader
             {
                 case StoredValue stored: return VarKey(stored.Value);
                 case CardValue card: return KeyOfProperty(card.Key);
-                case QueryValue { Name: "BaseValue" or "IntValue", Of: { } of }: return VarKey(of);
+                case QueryValue { Name: "BaseValue" or "IntValue", Of: { } receiver }: return VarKey(receiver);
                 // An indexed key (base.DynamicVars["SelfDamage"], cast to its kind: Inferno's DamageVar) before a property's.
                 case QueryValue { Type: "DynamicVarSet", Name: "Item", Arguments: [NamedValue named] }: return named.Name.Trim('"');
                 case QueryValue { Type: "DynamicVarSet", Name: var property, Of: QueryValue { Name: "DynamicVars", Of: NamedValue { Name: "this" } } }: return KeyOfProperty(property);
@@ -6938,7 +6938,7 @@ public static partial class HookReader
         private static string? OwnersPowersOf(ProgramValue value) => Unstored(value) switch
         {
             QueryValue { Name: "ToList", Arguments: [var listed] } => OwnersPowersOf(listed),
-            QueryValue { Name: "GetPowerInstances", GenericArguments: [var power], Of: { } of } when IsOwner(Unstored(of)) => power,
+            QueryValue { Name: "GetPowerInstances", GenericArguments: [var power], Of: { } receiver } when IsOwner(Unstored(receiver)) => power,
             _ => null,
         };
 
@@ -6988,8 +6988,8 @@ public static partial class HookReader
         private static bool IsHookPlayer(ProgramValue? value) => StepValues.Unstored(value) is ParameterValue { Name: "player" } or NamedValue { Name: "player" };
 
         /// <summary>One way to a step (a term of its condition) holds only where the hook's player is its owner (player == base.Owner, or != on the way it fails).</summary>
-        private static bool TestsHookPlayerIsOwner(IReadOnlyList<ConditionLiteral> term) => term.Any(literal => literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
-            && (compare.Op == Comparison.Equal) == literal.Holds
+        private static bool TestsHookPlayerIsOwner(IReadOnlyList<ConditionLiteral> term) => term.Any(literal => literal.Test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare
+            && (compare.Operator == Comparison.Equal) == literal.Holds
             && (IsHookPlayer(compare.Left) && IsOwner(compare.Right) || IsOwner(compare.Left) && IsHookPlayer(compare.Right)));
 
         /// <summary>
@@ -7030,7 +7030,7 @@ public static partial class HookReader
             QueryValue { Name: "Creature", Of: QueryValue { Name: "Monster", Of: { } monsterOf } } => IsOwner(monsterOf),
             // A monster's own creature (base.Creature in its own hook: decision #427), the enemy it's a listener of.
             QueryValue { Name: "Creature", Of: NamedValue { Name: "this" }, Type: "MonsterModel" } => true,
-            QueryValue { Name: "Player" or "Creature", Of: { } of } => IsOwner(of),
+            QueryValue { Name: "Player" or "Creature", Of: { } receiver } => IsOwner(receiver),
             _ => false,
         };
 
@@ -7039,7 +7039,7 @@ public static partial class HookReader
         {
             ParameterValue { Name: "combatState" } or NamedValue { Name: "combatState" } => true,
             QueryValue { Name: "CombatState", Of: NamedValue { Name: "this" } } => true,
-            QueryValue { Name: "CombatState", Of: { } of } => IsOwner(of),
+            QueryValue { Name: "CombatState", Of: { } receiver } => IsOwner(receiver),
             _ => false,
         };
 
@@ -7195,7 +7195,7 @@ public static partial class HookReader
             if (pileAt < 0 || add.Values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Hand" || creatorAt < 0 || !IsOwner(add.Values[creatorAt])) return null;
             if (Unstored(options) is not QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var pool, LambdaValue ofType] }) return null;
             if (!pool.Parts().Any(part => part is QueryValue { Name: "CardPool" }) || !pool.Parts().Any(IsOwner)) return null;
-            if (ofType.Body.Terms is not [[{ Holds: true, Test: CompareValue { Op: Comparison.Equal, Left: QueryValue { Name: "Type", Of: ParameterValue { Name: var tested } }, Right: ConstantValue type } }]]
+            if (ofType.Body.Terms is not [[{ Holds: true, Test: CompareValue { Operator: Comparison.Equal, Left: QueryValue { Name: "Type", Of: ParameterValue { Name: var tested } }, Right: ConstantValue type } }]]
                 || tested != ofType.Parameter) return null;
             return EnumName(_game, "CardType", type.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType) ? (count, simType) : null;
         }
@@ -7438,8 +7438,8 @@ public static partial class HookReader
             foreach (var literal in condition.Literals)
             {
                 // card != null, or the card itself as the test (the compiler's branch on a reference that isn't null).
-                var notNull = literal.Test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Left: var tested, Right: NullValue } compare
-                    ? (compare.Op == Comparison.NotEqual) == literal.Holds && Unstored(tested).ToString() is var testedText && (testedText == card || testedText == model)
+                var notNull = literal.Test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Left: var tested, Right: NullValue } compare
+                    ? (compare.Operator == Comparison.NotEqual) == literal.Holds && Unstored(tested).ToString() is var testedText && (testedText == card || testedText == model)
                     : literal.Holds && Unstored(literal.Test).ToString() is var heldText && (heldText == card || heldText == model);
                 if (notNull) return condition.Without(ProgramCondition.Of(literal));
             }
@@ -7673,7 +7673,7 @@ public static partial class HookReader
         private static OrbKind? OrbKindTested(LambdaValue lambda)
         {
             if (lambda.Body.Terms is not [[{ Holds: true, Test: var test }]]) return null;
-            if (test is CompareValue { Op: Comparison.NotEqual, Left: var isOrb, Right: NullValue }) test = isOrb;
+            if (test is CompareValue { Operator: Comparison.NotEqual, Left: var isOrb, Right: NullValue }) test = isOrb;
             if (test is not QueryValue { Name: "is", Of: ParameterValue or NamedValue, Type: var orbClass } isQuery || isQuery.Of is ParameterValue { Name: var name } && name != lambda.Parameter) return null;
             return Enum.TryParse<OrbKind>(orbClass.EndsWith("Orb", StringComparison.Ordinal) ? orbClass[..^3] : orbClass, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random) ? kind : null;
         }
@@ -7720,8 +7720,8 @@ public static partial class HookReader
         /// early return on card != base.Card), so base.Card there is the event's card.
         /// </summary>
         private bool HoldsForItsOwnCard(ProgramCondition? condition) =>
-            condition is { IsNever: false } && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
-                && (compare.Op == Comparison.Equal) == literal.Holds
+            condition is { IsNever: false } && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare
+                && (compare.Operator == Comparison.Equal) == literal.Holds
                 && (IsEventCard(Unstored(compare.Left)) && IsModelCard(compare.Right) || IsEventCard(Unstored(compare.Right)) && IsModelCard(compare.Left))));
 
         /// <summary>
@@ -7729,8 +7729,8 @@ public static partial class HookReader
         /// early return on card != this).
         /// </summary>
         private bool HoldsForThisCard(ProgramCondition? condition) =>
-            condition is { IsNever: false } && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
-                && (compare.Op == Comparison.Equal) == literal.Holds
+            condition is { IsNever: false } && condition.Terms.All(term => term.Any(literal => Unstored(literal.Test) is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare
+                && (compare.Operator == Comparison.Equal) == literal.Holds
                 && (IsEventCard(Unstored(compare.Left)) && Unstored(compare.Right) is NamedValue { Name: "this" } || IsEventCard(Unstored(compare.Right)) && Unstored(compare.Left) is NamedValue { Name: "this" })));
 
         /// <summary>A card cost's own method as the change it makes in a simulated turn (decision #753): its Add methods Add, its Set methods Set; else null.</summary>
@@ -7851,7 +7851,7 @@ public static partial class HookReader
         /// <summary>CurrentSide == Side of the owner's (or the card owner's) creature: the side whose turn it is is a player's.</summary>
         private static bool IsSideOfPlayers(ProgramValue left, ProgramValue right)
         {
-            static bool IsSide(ProgramValue value) => value is QueryValue { Name: "Side", Of: { } of } && (IsOwner(of) || CardOwnerOf(of) != null);
+            static bool IsSide(ProgramValue value) => value is QueryValue { Name: "Side", Of: { } receiver } && (IsOwner(receiver) || CardOwnerOf(receiver) != null);
             static bool IsCurrent(ProgramValue value) => value is QueryValue { Name: "CurrentSide" };
             return IsSide(left) && IsCurrent(right) || IsCurrent(left) && IsSide(right);
         }

@@ -333,10 +333,10 @@ public static class RoomReadings
             // The step's tests of the counter: on every way to it, or it isn't what sets the step off.
             var tests = condition.Literals.Where(literal => literal.Test is CompareValue compare && (IsCounter(compare.Left) || IsCounter(compare.Right))).Distinct().ToList();
             if (tests.Count == 0) continue;
-            var countsUp = store.Value is ArithmeticValue { Op: "add", Right: ConstantValue { Value: 1 } } added && IsCounter(added.Left);
+            var countsUp = store.Value is ArithmeticValue { Operator: "add", Right: ConstantValue { Value: 1 } } added && IsCounter(added.Left);
             // The test as it holds on the way to the step (the code's `RoomsEntered < 4` not taken is `RoomsEntered >= 4`).
-            var held = tests is [var only] && only.Test is CompareValue compared ? only.Holds ? compared : compared with { Op = CompareValue.Negated(compared.Op) } : null;
-            if (countsUp && held is { Op: Comparison.GreaterOrEqual, Right: ConstantValue bound } && IsCounter(held.Left) && condition.Terms.All(term => term.Contains(tests[0])))
+            var held = tests is [var only] && only.Test is CompareValue compared ? only.Holds ? compared : compared with { Operator = CompareValue.Negated(compared.Operator) } : null;
+            if (countsUp && held is { Operator: Comparison.GreaterOrEqual, Right: ConstantValue bound } && IsCounter(held.Left) && condition.Terms.All(term => term.Contains(tests[0])))
                 Add(RoomNumberKind.RoomsLeft, new ArithmeticValue("sub", bound, held.Left));
             else
             {
@@ -511,12 +511,12 @@ public static class RoomReadings
                 return (Where.Combat, Where.Combat);
             case ConditionValue inner when inner.Condition.Literals.Any(literal => Tested(literal.Test, model, read) != null):
                 return Bounds(inner.Condition, Array.Empty<ConditionLiteral>(), model, read);
-            case CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare:
+            case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare:
                 var (query, constant) = compare.Right is ConstantValue right ? (compare.Left, right) : compare.Left is ConstantValue left ? (compare.Right, left) : (null, null);
                 if (query is not QueryValue { Name: "RoomType" or "PointType" } kind || constant == null) return null;
                 var enumType = kind.Name == "RoomType" ? nameof(MegaCrit.Sts2.Core.Rooms.RoomType) : nameof(MegaCrit.Sts2.Core.Map.MapPointType);
                 var rooms = WhereOf(EnumNameOn(model.Assembly, enumType, constant.Value));
-                var holds = compare.Op == Comparison.Equal ? rooms : Where.Everywhere & ~rooms;
+                var holds = compare.Operator == Comparison.Equal ? rooms : Where.Everywhere & ~rooms;
                 return (holds, holds);
             default:
                 return null;

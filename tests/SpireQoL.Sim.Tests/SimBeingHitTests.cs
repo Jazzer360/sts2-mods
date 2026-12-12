@@ -126,7 +126,7 @@ public class SimBeingHitTests
         state.You.Orbs = new() { new SimOrb { Kind = OrbKind.Frost, Passive = 2, Evoke = 5 } };
         state.You.OrbCapacity = 1;
         var play = new SimPlay { Name = "Coolheaded", BlockAmount = 5, BlockGains = 1, ProcBlock = { 3 } };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.EvokeFront });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.EvokeFront });
         var outcome = SimEngine.Run(state, play);
         Assert.Equal(3, outcome.PlayBlockGainsMax);
     }

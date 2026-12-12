@@ -75,8 +75,8 @@ public static partial class SimEngine
         if (Listeners(state).Count > 0)
         {
             var hit = new DamageEvent(dealer, Who.OstyOf(player), props, card, lost, Blocked: 0, Unblocked: lost, Killed: killed);
-            foreach (var (model, o) in Listeners(state)) model.AfterDamageGiven(state, o, hit);
-            if (!killed) foreach (var (model, o) in Listeners(state)) model.AfterDamageReceived(state, o, hit);
+            foreach (var (model, listenerOwner) in Listeners(state)) model.AfterDamageGiven(state, listenerOwner, hit);
+            if (!killed) foreach (var (model, listenerOwner) in Listeners(state)) model.AfterDamageReceived(state, listenerOwner, hit);
         }
         OstyDeath(state, player, died: killed);
         AllyDeaths(state);

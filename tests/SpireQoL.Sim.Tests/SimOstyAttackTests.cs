@@ -9,7 +9,7 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimOstyAttackTests
 {
-    private static SimEnemy E(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
+    private static SimEnemy Enemy(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
 
     private static SimPlay Poke(int target, int damage, bool byOsty) => new()
     {
@@ -19,7 +19,7 @@ public class SimOstyAttackTests
     [Fact]
     public void ThornsHitsOstyNotYou()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.Enemies[0].Thorns = 3;
         state.You.WithOsty(hp: 10);
         SimEngine.ApplyPlayTo(state, Poke(target: 1, damage: 6, byOsty: true), out var branches, out _);
@@ -39,7 +39,7 @@ public class SimOstyAttackTests
     {
         // CreatureCmd.GetDamageResults (v0.114.0; main's Damage the same): a pet's damage is blocked by its owner's block
         // (target.PetOwner?.Creature ?? target), the blockRedirect result. Thorns 3 on Osty's hit with your 2 block: your block goes, Osty loses 1.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.Enemies[0].Thorns = 3;
         state.You.WithOsty(hp: 10);
         state.You.Block = 2;
@@ -72,7 +72,7 @@ public class SimOstyAttackTests
     {
         // A hook told of Osty's result may act on its hit target (MonarchsGazePower.AfterDamageGiven: PowerCmd.Apply on him): it lands in his own
         // powers, never yours.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.WithOsty(hp: 5);
         Assert.True(SimEngine.ApplyPower(state, applier: 1, target: Who.YourOsty, PowerId.Weak, amount: 1, debuff: true));
         Assert.Equal(1, state.You.OstyPowers[PowerId.Weak]);
@@ -84,7 +84,7 @@ public class SimOstyAttackTests
     public void ADeadOstyReceivesNoPower()
     {
         // Creature.CanReceivePowers: Die For You's ShouldAllowHitting (read from its code) says no for a dead creature, his own Osty included.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.WithOsty(hp: 0);
         Assert.False(SimEngine.ApplyPower(state, applier: 1, target: Who.YourOsty, PowerId.Weak, amount: 1, debuff: true));
         Assert.False(state.You.OstyPowers.Has(PowerId.Weak));
@@ -95,7 +95,7 @@ public class SimOstyAttackTests
     {
         // His powers are listeners at his place: StrengthPower.ModifyDamageAdditive adds his own Strength to the hits he deals (dealer == base.Owner),
         // where the adapter's captured terms leave out a modelled class.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.WithOsty(hp: 5);
         state.You.OstyPowers = state.You.OstyPowers.With(PowerId.Strength, 3);
         var poke = new SimPlay { Name = "Poke", TargetId = 1, HandCard = 0, HandDelta = 0 };
@@ -122,7 +122,7 @@ public class SimOstyAttackTests
     [Fact]
     public void YourEnvenomDoesntApply()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.Envenom = 2;
         SimEngine.ApplyPlayTo(state, Poke(target: 1, damage: 6, byOsty: true), out var branches, out _);
         Assert.All(branches, branch => Assert.Equal(0, SimEngine.PoisonPreview(branch, creature: 1)));
@@ -131,7 +131,7 @@ public class SimOstyAttackTests
     [Fact]
     public void SlipperyReactsToOstysHit()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.Enemies[0].Slippery = 1;
         Assert.True(SimEngine.Run(state, Poke(target: 1, damage: 6, byOsty: true)).ActedInAny(PowerId.Slippery.Name, owner: 1));
     }
@@ -140,7 +140,7 @@ public class SimOstyAttackTests
     public void NecroMasteryHitsEveryEnemyThroughBlockWhenOstyDies()
     {
         // Bone Shards kills Osty at 4 HP with Necro Mastery 2: 8 unblockable damage to every enemy.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30), E(id: 2, hp: 5) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30), Enemy(id: 2, hp: 5) } };
         state.Enemies[0].Block = 20;
         state.You.WithOsty(hp: 4);
         state.You.Powers = state.You.Powers.With(PowerId.NecroMastery, amount: 2);
@@ -160,7 +160,7 @@ public class SimOstyAttackTests
         // SicEmPower.AfterDamageGiven (a dev-mode report: High Five's Osty hit on a Thieving Hopper with Sic 'Em 4 summoned 4).
         // Read from its code: dealer.Monster is Osty, its pet owner your applier (its Data, as the adapter reads it), target == base.Owner:
         // OstyCmd.Summon(dealer.PetOwner, base.Amount), so Osty has the 4 HP more by the enemy turn.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30), E(id: 2, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30), Enemy(id: 2, hp: 30) } };
         state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.SicEm, amount: 4, data: DataCreature.Of(Who.You));
         state.You.WithOsty(hp: 5);
         SimEngine.ApplyPlayTo(state, Poke(target: 1, damage: 6, byOsty: true), out var summoned, out _);
@@ -178,7 +178,7 @@ public class SimOstyAttackTests
         // A dev review's report (2026-12-05, e7db81): Rattle+ with Sic 'Em 3 on the Flail Knight at 24, the Spectral Knight beside it, Osty 10/12.
         // Osty's two hits: 13, then 11 kills it, and the game summoned 3 after each (#216, #218). CreatureCmd.Damage tells AfterDamageGiven before
         // the death's removal of the dead enemy's powers (Creature.RemoveAllPowersAfterDeath), so the killing hit's summon comes too: 6 in all.
-        var state = new SimState { Enemies = { E(id: 1, hp: 24), E(id: 2, hp: 88) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 24), Enemy(id: 2, hp: 88) } };
         state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.SicEm, amount: 3, data: DataCreature.Of(Who.You));
         state.You.WithOsty(hp: 10);
         state.You.OstyMaxHp = 12;
@@ -203,7 +203,7 @@ public class SimOstyAttackTests
         // A dev-mode report (the Knowledge Demon): its 9 hit Osty in its turn, and Necro Mastery hit it back for 9. That hit through its
         // block is its turn's, not your end of turn's: the outcome audit counts your end of turn's (UnblockedAtTurnEnd), the wake
         // rules every hit (UnblockedInstances).
-        var state = new SimState { Enemies = { E(id: 1, hp: 100, hits: 9) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 100, hits: 9) } };
         state.You.WithOsty(hp: 20);
         state.You.Powers = state.You.Powers.With(PowerId.NecroMastery, amount: 1);
         var outcome = SimEngine.Run(state);
@@ -218,12 +218,12 @@ public class SimOstyAttackTests
         // VigorPower.BeforeAttack keeps the attack it boosts (commandToModify) when its owner attacks: on Osty, his attack. The simulator keeps no such
         // number for a pet (SimEngine.FieldsOf), so the play is unknown, never one that drops it (TRACKER §22 "Pets, the rest"). On you, it's followed.
         Assert.IsType<ReadModel>(SimModels.Get(PowerId.Vigor.Name));
-        var onOsty = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var onOsty = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         onOsty.You.WithOsty(hp: 10);
         onOsty.You.OstyPowers = onOsty.You.OstyPowers.With(PowerId.Vigor, 3);
         SimEngine.ApplyPlayTo(onOsty, Poke(target: 1, damage: 6, byOsty: true), out var ostys, out _);
         Assert.Contains(ostys, branch => branch.Unmodelled?.Contains("on a pet keeps a number of its own", StringComparison.Ordinal) == true);
-        var onYou = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var onYou = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         onYou.You.Powers = onYou.You.Powers.With(PowerId.Vigor, 3);
         SimEngine.ApplyPlayTo(onYou, Poke(target: 1, damage: 6, byOsty: false), out var yours, out _);
         Assert.All(yours, branch => Assert.Null(branch.Unmodelled));

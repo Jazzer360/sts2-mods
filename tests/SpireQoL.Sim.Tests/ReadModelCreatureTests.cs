@@ -18,8 +18,8 @@ public class ReadModelCreatureTests
         return state;
     }
 
-    private static HookFactValue Fact(HookFact fact, HookWho who, string? of = null, HookWho? other = null) =>
-        new(fact) { Creature = new HookCreature(who), Of = of, Other = other is { } otherWho ? new HookCreature(otherWho) : null };
+    private static HookFactValue Fact(HookFact fact, HookWho who, string? receiver = null, HookWho? other = null) =>
+        new(fact) { Creature = new HookCreature(who), Of = receiver, Other = other is { } otherWho ? new HookCreature(otherWho) : null };
 
     /// <summary>A power whose ModifyDamageMultiplicative is 2 when <paramref name="test"/> holds, else 1.</summary>
     private static ReadModel Asking(HookValue test) => new(new ModelSpec("TestAskingPower", ModelKind.Power,

@@ -371,7 +371,7 @@ public static partial class SimAdapter
     private static (string Power, ProgramValue Holder)? RemovedPower(CommandStep remove)
     {
         if (remove.Command.GenericArguments is [var named] && remove.Values.Count > 0) return (named, remove.Values[0]);
-        if (remove.Values.Count > 0 && StepValues.Unstored(remove.Values[0]) is QueryValue { Name: "GetPower", GenericArguments: [var fetched], Of: { } of }) return (fetched, of);
+        if (remove.Values.Count > 0 && StepValues.Unstored(remove.Values[0]) is QueryValue { Name: "GetPower", GenericArguments: [var fetched], Of: { } receiver }) return (fetched, receiver);
         return null;
     }
 
@@ -484,7 +484,7 @@ public static partial class SimAdapter
     /// </summary>
     internal static CompareValue? CountedBound(LoopStep loop) =>
         loop.Items == null && loop.Counter is { CountsFromZeroByOne: true }
-        && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] }
+        && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } bound }]] }
         && bound.Right is ConstantValue or QueryValue { IsProperty: true, Of: NamedValue { Name: "this" }, Arguments.Count: 0 }
             ? bound : null;
 
@@ -505,7 +505,7 @@ public static partial class SimAdapter
         {
             var set = Stored(whereOf);
             if (lambda.Body.Terms is not [[{ Test: CompareValue compare } literal]]) return null;
-            var excludes = compare.Op == Comparison.NotEqual ? literal.Holds : compare.Op == Comparison.Equal && !literal.Holds;
+            var excludes = compare.Operator == Comparison.NotEqual ? literal.Holds : compare.Operator == Comparison.Equal && !literal.Holds;
             var (parameter, other) = compare.Left is ParameterValue ? (compare.Left, compare.Right) : (compare.Right, compare.Left);
             if (!excludes || parameter is not ParameterValue || other is not QueryValue { Of: NamedValue { Name: "this" }, Arguments.Count: 0 } read) return null;
             field = read.Name;
@@ -648,7 +648,7 @@ public static partial class SimAdapter
         if (step is LoopStep { Condition: null } countedLoop && CountedBound(countedLoop) is { } bound)
         {
             if (Number(ProgramEvaluator.Value(bound.Right, context.Board, context.Program)) is not { } most) return Gap("unread value", context);
-            var rounds = (int)most + (bound.Op == Comparison.LessOrEqual ? 1 : 0);
+            var rounds = (int)most + (bound.Operator == Comparison.LessOrEqual ? 1 : 0);
             if (rounds > MaxCountedRounds) return Gap("unread value", context);
             var actions = new List<SimAction>();
             for (var round = 0; round < rounds; round++)
@@ -718,7 +718,7 @@ public static partial class SimAdapter
 
     /// <summary>A heal whose amount is its creature's MaxHp less its CurrentHp (the creature the heal names, read the same way both times).</summary>
     private static bool HealsToMax(CommandStep command) =>
-        StepValues.Unstored(command.Values[1]) is ArithmeticValue { Op: "sub", Left: QueryValue { Name: "MaxHp", Of: { } maxOf }, Right: QueryValue { Name: "CurrentHp", Of: { } currentOf } }
+        StepValues.Unstored(command.Values[1]) is ArithmeticValue { Operator: "sub", Left: QueryValue { Name: "MaxHp", Of: { } maxOf }, Right: QueryValue { Name: "CurrentHp", Of: { } currentOf } }
         && StepValues.Unstored(command.Values[0]) is { } healed && maxOf.ToString() == healed.ToString() && currentOf.ToString() == healed.ToString();
 
     /// <summary>CreatureCmd.SetMaxHp(creature, amount) and SetMaxAndCurrentHp: MoveSetHpAction, the amount worked out on the board.</summary>
@@ -879,9 +879,9 @@ public static partial class SimAdapter
         static string? ClassTested(ProgramValue value, out bool isIt)
         {
             isIt = true;
-            if (value is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Right: NullValue } compare)
+            if (value is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Right: NullValue } compare)
             {
-                isIt = compare.Op == Comparison.NotEqual;
+                isIt = compare.Operator == Comparison.NotEqual;
                 value = compare.Left;
             }
             return value is QueryValue { Name: "is", Type: var tested, Of: NamedValue { Name: LambdaValue.ItemName } } ? tested : null;
@@ -915,10 +915,10 @@ public static partial class SimAdapter
         if (store.Condition != null || loop.Items is not { } items || MonstersOfClass(items) is not { } ofClass || !MoveConditions.CounterKeys(MonsterType(ofClass) ?? monster).Contains(counter)) return null;
         if (StepValues.Unstored(store.Value) is not QueryValue { Name: "Max", Arguments: [var over, LambdaValue lambda] } || MonstersOfClass(over) != ofClass) return null;
         // What the lambda gives for each (decision #423: LambdaValue.Returned): its item's number plus a constant.
-        if (lambda.Returned(LambdaValue.Item) is not ArithmeticValue { Op: "add" or "sub", Left: QueryValue { Name: var read, Of: NamedValue { Name: LambdaValue.ItemName } }, Right: ConstantValue { Value: var amount } } arithmetic
+        if (lambda.Returned(LambdaValue.Item) is not ArithmeticValue { Operator: "add" or "sub", Left: QueryValue { Name: var read, Of: NamedValue { Name: LambdaValue.ItemName } }, Right: ConstantValue { Value: var amount } } arithmetic
             || read != property) return null;
         var plus = (int)amount;
-        return new MoveCounterOfEachAction(ofClass, counter, arithmetic.Op == "sub" ? -plus : plus);
+        return new MoveCounterOfEachAction(ofClass, counter, arithmetic.Operator == "sub" ? -plus : plus);
     }
 
     /// <summary>The class of monster a list of the fight's enemies' monsters holds (ToList(OfType&lt;T&gt;(Select(CombatState.Enemies, c =&gt; c.Monster)))), or null.</summary>
@@ -973,7 +973,7 @@ public static partial class SimAdapter
                 var terms = new List<ProgramValue>();
                 void Terms(ProgramValue value)
                 {
-                    if (StepValues.Unstored(value) is ArithmeticValue { Op: "add" } sum) { Terms(sum.Left); Terms(sum.Right); }
+                    if (StepValues.Unstored(value) is ArithmeticValue { Operator: "add" } sum) { Terms(sum.Left); Terms(sum.Right); }
                     else terms.Add(StepValues.Unstored(value)!);
                 }
                 Terms(returned);
@@ -1043,7 +1043,7 @@ public static partial class SimAdapter
         var terms = new List<ProgramValue>();
         void Terms(ProgramValue value)
         {
-            if (StepValues.Unstored(value) is ArithmeticValue { Op: "add" } sum) { Terms(sum.Left); Terms(sum.Right); }
+            if (StepValues.Unstored(value) is ArithmeticValue { Operator: "add" } sum) { Terms(sum.Left); Terms(sum.Right); }
             else terms.Add(StepValues.Unstored(value)!);
         }
         Terms(returned);
@@ -1130,9 +1130,9 @@ public static partial class SimAdapter
             && PowerType(powerName) is { } powerType)
             return new MoveStoreAction(key, Amount: 0, OwnPower: PowerId.Of(powerType.Name));
         // Its own value read first, kept in a local for an increment (x = this.T; this.T = x + 1: Multi Claw's ExtraMultiClawCount++), as a counter's.
-        if (value is ArithmeticValue { Op: "add" or "sub" } arithmetic && (arithmetic.Left is StoredValue kept ? kept.Value : arithmetic.Left) is QueryValue { Name: var name, Of: NamedValue { Name: "this" } } itself
+        if (value is ArithmeticValue { Operator: "add" or "sub" } arithmetic && (arithmetic.Left is StoredValue kept ? kept.Value : arithmetic.Left) is QueryValue { Name: var name, Of: NamedValue { Name: "this" } } itself
             && name == store.Field && !ReadsAPower(arithmetic.Right) && Number(Value(arithmetic.Right, context, each: null)) is { } more && Number(Value(itself, context, each: null)) is { } now)
-            return new MoveStoreAction(key, (int)(arithmetic.Op == "sub" ? -more : more), Adds: true, Now: (int)now);
+            return new MoveStoreAction(key, (int)(arithmetic.Operator == "sub" ? -more : more), Adds: true, Now: (int)now);
         if (!ReadsAPower(value) && !value.Parts().Any(part => part is QueryValue { Name: var read, Of: NamedValue { Name: "this" } } && read == store.Field)
             && Number(Value(value, context, each: null)) is { } amount)
             return new MoveStoreAction(key, (int)amount);
@@ -1182,9 +1182,9 @@ public static partial class SimAdapter
         if (store.Condition != null) return new MoveStoreAction(key, Amount: 0, Unknown: "on a condition", Counter: true);
         var value = StepValues.Unstored(store.Value)!;
         // Its own value read first, kept in a local for the decrement (x = this.T; this.T = x - 1).
-        if (value is ArithmeticValue { Op: "add" or "sub" } arithmetic && (arithmetic.Left is StoredValue kept ? kept.Value : arithmetic.Left) is QueryValue { Name: var name, Of: NamedValue { Name: "this" } }
+        if (value is ArithmeticValue { Operator: "add" or "sub" } arithmetic && (arithmetic.Left is StoredValue kept ? kept.Value : arithmetic.Left) is QueryValue { Name: var name, Of: NamedValue { Name: "this" } }
             && name == store.Field && !ReadsAPower(arithmetic.Right) && Number(Value(arithmetic.Right, context, each: null)) is { } more)
-            return new MoveStoreAction(key, (int)(arithmetic.Op == "sub" ? -more : more), Adds: true, Counter: true);
+            return new MoveStoreAction(key, (int)(arithmetic.Operator == "sub" ? -more : more), Adds: true, Counter: true);
         if (!ReadsAPower(value) && !value.Parts().Any(part => part is QueryValue { Name: var read, Of: NamedValue { Name: "this" } } && read == store.Field)
             && Number(Value(value, context, each: null)) is { } amount)
             return new MoveStoreAction(key, (int)amount, Counter: true);

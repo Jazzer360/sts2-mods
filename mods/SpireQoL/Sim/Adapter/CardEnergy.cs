@@ -66,7 +66,7 @@ internal static class CardEnergy
         var gains = program.Commands.Where(command => command.Command.FullName == "PlayerCmd.GainEnergy").ToList();
         static bool IsPlayCount(ProgramValue value) => value.Parts().Any(part => part is ResultValue { Command: "CardModel." + PlayCountMethod, Arguments: [_, NullValue] });
         if (gains.Count == 1 && asks == 1 && program.Steps is [LoopStep { Body: [CommandStep only], Counter.CountsFromZeroByOne: true } loop] && only == gains[0]
-            && loop.While?.Terms is [[{ Holds: true, Test: CompareValue { Op: Comparison.Less } below }]] && IsPlayCount(below.Right) && !IsPlayCount(below.Left))
+            && loop.While?.Terms is [[{ Holds: true, Test: CompareValue { Operator: Comparison.Less } below }]] && IsPlayCount(below.Right) && !IsPlayCount(below.Left))
             return new ExhaustShape(SimExhaustTimes.PlayCount, $"its energy once for each play its own {PlayCountMethod}(CombatState, null) gives as it's exhausted");
         if (gains.Count == 1 && asks == 0 && program.Steps.Contains(gains[0]))
             return new ExhaustShape(SimExhaustTimes.Once, "its energy once as it's exhausted");

@@ -162,18 +162,18 @@ public static partial class SimAdapter
     /// </summary>
     private static bool IsTestOfTheCardsCost(ConditionLiteral literal, ProgramValue card)
     {
-        bool IsCostOf(ProgramValue? value) => StepValues.Unstored(value) is QueryValue { Name: "EnergyCost", Of: { } of } && SameValue(of, card);
+        bool IsCostOf(ProgramValue? value) => StepValues.Unstored(value) is QueryValue { Name: "EnergyCost", Of: { } receiver } && SameValue(receiver, card);
         // The card is there (Bottled Song's FirstOrDefault of what it made, not null): with none, there's nothing to change.
         if (literal.Holds && SameValue(literal.Test, card)) return true;
-        if (literal.Test is CompareValue { Op: var nullOp, Left: var tested, Right: NullValue } && (nullOp == Comparison.NotEqual) == literal.Holds
+        if (literal.Test is CompareValue { Operator: var nullOp, Left: var tested, Right: NullValue } && (nullOp == Comparison.NotEqual) == literal.Holds
             && SameValue(tested, card)) return true;
         return literal.Test switch
         {
             QueryValue { Name: "CostsX", Of: var cost } => !literal.Holds && IsCostOf(cost),
-            CompareValue { Op: var comparison, Left: QueryValue { Name: "CostsX", Of: var cost }, Right: ConstantValue { Value: 0 } } =>
+            CompareValue { Operator: var comparison, Left: QueryValue { Name: "CostsX", Of: var cost }, Right: ConstantValue { Value: 0 } } =>
                 (comparison == Comparison.Equal) == literal.Holds && IsCostOf(cost),
             // Its cost before any modifier at least 0 (GetWithModifiers(CostModifiers.None) >= 0, or the jump past it: not < 0).
-            CompareValue { Op: var compared, Left: QueryValue { Name: "GetWithModifiers", Of: var cost, Arguments: [ConstantValue { Value: 0 }] }, Right: ConstantValue { Value: var bound } } =>
+            CompareValue { Operator: var compared, Left: QueryValue { Name: "GetWithModifiers", Of: var cost, Arguments: [ConstantValue { Value: 0 }] }, Right: ConstantValue { Value: var bound } } =>
                 (literal.Holds ? compared : CompareValue.Negated(compared)) is var holds && (holds == Comparison.GreaterOrEqual && bound == 0 || holds == Comparison.Greater && bound == -1) && IsCostOf(cost),
             _ => false,
         };
@@ -266,11 +266,11 @@ public static partial class SimAdapter
             case QueryValue { Type: "Enumerable", Name: "Where", Arguments: [var filtered, LambdaValue filter] }:
             {
                 if (HandOf(filtered, play) is not (var player, var type, var known)) return null;
-                if (filter.Body.Terms is [[var only]] && only.Test is CompareValue { Op: Comparison.Equal, Left: QueryValue { Name: "Type", Of: ParameterValue { Name: var typed } }, Right: ConstantValue { Value: var typeValue } }
+                if (filter.Body.Terms is [[var only]] && only.Test is CompareValue { Operator: Comparison.Equal, Left: QueryValue { Name: "Type", Of: ParameterValue { Name: var typed } }, Right: ConstantValue { Value: var typeValue } }
                     && only.Holds && typed == filter.Parameter && Enum.GetName(typeof(CardType), (int)typeValue) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType))
                     return (player, simType, known && type == null);
                 if (filter.Body.Terms is [[var xTest]] && xTest.Test is CompareValue { Left: QueryValue { Name: "CostsX", Of: QueryValue { Name: "EnergyCost", Of: ParameterValue { Name: var costed } } }, Right: ConstantValue { Value: 0 } } xCompare
-                    && (xCompare.Op == Comparison.Equal) == xTest.Holds && costed == filter.Parameter)
+                    && (xCompare.Operator == Comparison.Equal) == xTest.Holds && costed == filter.Parameter)
                     return (player, type, known);
                 return (player, type, false);
             }
@@ -324,7 +324,7 @@ public static partial class SimAdapter
                     {
                         QueryValue { Name: "op_Increment", Arguments: [var read] } when IsOwn(read) => (true, (decimal?)1),
                         QueryValue { Name: "op_Decrement", Arguments: [var read] } when IsOwn(read) => (true, (decimal?)-1),
-                        ArithmeticValue { Op: "add", Left: var read, Right: var added } when IsOwn(read) => (true, ProgramEvaluator.Number(added, play.Aiming, play.Program)),
+                        ArithmeticValue { Operator: "add", Left: var read, Right: var added } when IsOwn(read) => (true, ProgramEvaluator.Number(added, play.Aiming, play.Program)),
                         var set => (false, ProgramEvaluator.Number(set!, play.Aiming, play.Program)),
                     };
                     // The block a gain of the play came to (CreatureCmd.GainBlock's result: Toric Toughness's SetBlock(blockAmount), decision #567), which

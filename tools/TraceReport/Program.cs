@@ -118,7 +118,7 @@ internal static class ReportJson
         }
         report["allocations"] = Allocations(analysis);
         report["cpu"] = analysis.Samples > 0 ? Cpu(analysis) : null;
-        report["gc"] = Gc(analysis, offset);
+        report["gc"] = GarbageCollections(analysis, offset);
         return report;
     }
 
@@ -187,7 +187,7 @@ internal static class ReportJson
         };
     }
 
-    private static JsonObject Gc(TraceAnalysis analysis, double offset)
+    private static JsonObject GarbageCollections(TraceAnalysis analysis, double offset)
     {
         var pauses = analysis.Collections.Select(collection => collection.PauseMs).OrderBy(pause => pause).ToList();
         double At(double percentile) => pauses.Count == 0 ? 0 : pauses[Math.Clamp((int)Math.Ceiling(percentile * pauses.Count) - 1, 0, pauses.Count - 1)];
@@ -249,9 +249,9 @@ internal static class ReportText
         foreach (var node in allocations["types"]!.AsArray().Take(25))
         {
             var type = node!.AsObject();
-            var mb = type["mb"].AsNumber();
+            var megabytes = type["mb"].AsNumber();
             var mod = type["owners"]!["mod"].AsNumber();
-            text.AppendLine(culture, $"    {Mb(mb),10}  mod {Share(mod, mb),6}  {Cut(type["type"]!.GetValue<string>(), 90)}");
+            text.AppendLine(culture, $"    {Mb(megabytes),10}  mod {Share(mod, megabytes),6}  {Cut(type["type"]!.GetValue<string>(), 90)}");
         }
         text.AppendLine().AppendLine("  The mod's call sites (the mod's frame nearest the allocation; type, amount):");
         foreach (var node in allocations["modSites"]!.AsArray().Take(40))
@@ -285,13 +285,13 @@ internal static class ReportText
         }
         else text.AppendLine().AppendLine("CPU: none in this trace (Memory level). Set Record a performance trace to Full for CPU samples.");
 
-        var gc = report["gc"]!.AsObject();
-        var counts = string.Join(", ", gc["count"]!.AsObject().Select(entry => $"gen {entry.Key}: {entry.Value}"));
+        var garbageCollection = report["gc"]!.AsObject();
+        var counts = string.Join(", ", garbageCollection["count"]!.AsObject().Select(entry => $"gen {entry.Key}: {entry.Value}"));
         text.AppendLine().AppendLine(culture, $"Collections: {(counts.Length > 0 ? counts : "none")}");
-        var pause = gc["pauseMs"]!;
+        var pause = garbageCollection["pauseMs"]!;
         text.AppendLine(culture, $"  pauses: p50 {pause["p50"]} ms, p95 {pause["p95"]} ms, max {pause["max"]} ms, total {pause["total"]} ms");
-        text.AppendLine(culture, $"  heap: {gc["heapMb"]!["min"]} to {gc["heapMb"]!["max"]} MB");
-        var collections = gc["collections"]!.AsArray();
+        text.AppendLine(culture, $"  heap: {garbageCollection["heapMb"]!["min"]} to {garbageCollection["heapMb"]!["max"]} MB");
+        var collections = garbageCollection["collections"]!.AsArray();
         var longest = collections.OrderByDescending(node => node!["pauseMs"].AsNumber()).Take(10).ToList();
         if (longest.Count > 0)
         {

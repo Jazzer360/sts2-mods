@@ -150,8 +150,8 @@ public sealed partial class ProcAudit
         bool happened;
         if (reader.Counts)
         {
-            var (n, chance) = DrawnChance.MostLikely(distribution);
-            (likelihood, happened) = (chance, actual == n);
+            var (tally, chance) = DrawnChance.MostLikely(distribution);
+            (likelihood, happened) = (chance, actual == tally);
         }
         else (likelihood, happened) = (DrawnChance.ChanceOfAny(distribution), actual > 0);
         if (likelihood <= 0 || likelihood >= 1) return; // certain either way: the check above holds it

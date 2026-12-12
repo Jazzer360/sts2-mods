@@ -88,9 +88,9 @@ public static partial class HookReader
             // card.Affliction, tested as there or not (the code's `card.Affliction == null` read as a reference test).
             case var tested when IsCardQuery(tested, "Affliction"):
                 return new EnteringTest(EnteringTestKind.NoAffliction, Holds: !literal.Holds);
-            case CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare:
+            case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare:
             {
-                var equal = (compare.Op == Comparison.Equal) == literal.Holds;
+                var equal = (compare.Operator == Comparison.Equal) == literal.Holds;
                 var (left, right) = (StepValues.Unstored(compare.Left), StepValues.Unstored(compare.Right));
                 if (IsCardQuery(left, "Affliction") && right is NullValue || IsCardQuery(right, "Affliction") && left is NullValue)
                     return new EnteringTest(EnteringTestKind.NoAffliction, Holds: equal);

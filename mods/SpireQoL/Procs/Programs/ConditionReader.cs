@@ -203,11 +203,11 @@ public static class ConditionReader
         // A true-or-false the code worked out from tests (a local set on several ways): those tests.
         if (test is ConditionValue flag) return Nested(flag.Condition, context, at, depth);
         // A true-or-false compared with 0 or 1 (Restlessness' Any(...) == 0, the compiler's not): the test itself, or its negation.
-        if (test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue { Value: 0 or 1 } truth } truthTest
+        if (test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue { Value: 0 or 1 } truth } truthTest
             && Unstored(truthTest.Left) is QueryValue { Name: "Any" or "All" } or QueryValue { ValueType: "Boolean" } && !IsCount(Unstored(truthTest.Left)))
         {
             var inner = Test(Unstored(truthTest.Left), context, at, depth);
-            var negated = (truthTest.Op == Comparison.Equal) == (truth.Value == 0);
+            var negated = (truthTest.Operator == Comparison.Equal) == (truth.Value == 0);
             if (!negated) return inner;
             return inner.Way switch
             {
@@ -277,7 +277,7 @@ public static class ConditionReader
             return Count(truthy, SimCompare.Greater, than: 0, context, at);
         if (test is CompareValue { Left: var left, Right: var right } compare && Unstored(left) is { } counted && IsCount(counted)
             && Number(right, context) is var number && (number != null || context.Board == null) && IsCardsOwn(right, context))
-            return Count(counted, Compared(compare.Op), number ?? 0, context, at);
+            return Count(counted, Compared(compare.Operator), number ?? 0, context, at);
         return null;
     }
 
@@ -294,7 +294,7 @@ public static class ConditionReader
                 : new ConditionReading(ConditionWay.NotRead) { Reason = "a question to the fight's log the ledger doesn't count", Unread = test };
         if (test is CompareValue { Left: var left, Right: var right } compare && Unstored(left) is QueryValue { Type: "Enumerable", Name: "Count" } count
             && ProgramReader.ReadsHistory(count) && IsCardsOwn(right, context) && Number(right, context) is { } number)
-            return HistoryQueryReader.Read(count) is { Query: { } counted } ? Simulated(counted, Compared(compare.Op), number)
+            return HistoryQueryReader.Read(count) is { Query: { } counted } ? Simulated(counted, Compared(compare.Operator), number)
                 : new ConditionReading(ConditionWay.NotRead) { Reason = "a question to the fight's log the ledger doesn't count", Unread = test };
         return null;
     }
@@ -328,15 +328,15 @@ public static class ConditionReader
         var number = Number(right, context);
         if (number == null && context.Board != null) return null;
         if (TargetPowerOf(Unstored(left)) is { } amountOf)
-            return Simulated(new CountCondition(SimCounted.TargetPower, Compared(compare.Op), number ?? 0) { Power = PowerId.Of(amountOf) });
+            return Simulated(new CountCondition(SimCounted.TargetPower, Compared(compare.Operator), number ?? 0) { Power = PowerId.Of(amountOf) });
         // Your amount of a power compared with a number (Cho Ki's Stretch).
         if (Unstored(left) is QueryValue { Name: "GetPowerAmount", GenericArguments: [var yours], Of: { } you } && IsYou(you))
-            return Simulated(new CountCondition(SimCounted.OwnerPower, Compared(compare.Op), number ?? 0) { Power = PowerId.Of(yours) });
+            return Simulated(new CountCondition(SimCounted.OwnerPower, Compared(compare.Operator), number ?? 0) { Power = PowerId.Of(yours) });
         if (IsExhaustPileCount(Unstored(left)))
-            return Simulated(new CountCondition(SimCounted.ExhaustPile, Compared(compare.Op), number ?? 0));
+            return Simulated(new CountCondition(SimCounted.ExhaustPile, Compared(compare.Operator), number ?? 0));
         // The target's HP compared with a number (Judgement's threshold).
         if (Unstored(left) is QueryValue { Name: "CurrentHp", IsProperty: true, Of: { } hurt } && IsTarget(hurt))
-            return Simulated(new CountCondition(SimCounted.TargetHp, Compared(compare.Op), number ?? 0));
+            return Simulated(new CountCondition(SimCounted.TargetHp, Compared(compare.Operator), number ?? 0));
         return null;
     }
 
@@ -364,7 +364,7 @@ public static class ConditionReader
         if (test is not QueryValue { Type: "Enumerable", Name: "FirstOrDefault" or "Any", Arguments: [var source, LambdaValue aimedAt] }) return null;
         if (Unstored(source) is not QueryValue { Name: "OfType", GenericArguments: [var power], Arguments: [var powers] }) return null;
         if (Unstored(powers) is not QueryValue { Name: "Powers", IsProperty: true, Of: { } holderValue }) return null;
-        if (aimedAt.Body.Literals.ToList() is not [{ Holds: true, Test: CompareValue { Op: Comparison.Equal, Left: var left, Right: var right } }]) return null;
+        if (aimedAt.Body.Literals.ToList() is not [{ Holds: true, Test: CompareValue { Operator: Comparison.Equal, Left: var left, Right: var right } }]) return null;
         var aimValue = IsAimOf(left, aimedAt.Parameter) ? right : IsAimOf(right, aimedAt.Parameter) ? left : null;
         if (aimValue == null) return null;
         AimedPlayer? aim = IsOwner(aimValue) || IsYou(aimValue) ? AimedPlayer.PlayOwner
@@ -497,12 +497,12 @@ public static class ConditionReader
         foreach (var literal in tests)
         {
             // A comparison that doesn't hold is the opposite comparison that does (the compiler's !(a != b)).
-            var test = literal.Test is CompareValue compare && !literal.Holds ? compare with { Op = CompareValue.Negated(compare.Op) } : literal.Test;
+            var test = literal.Test is CompareValue compare && !literal.Holds ? compare with { Operator = CompareValue.Negated(compare.Operator) } : literal.Test;
             if (!literal.Holds && test is not CompareValue) return null;
             if (test is QueryValue { Name: "HappenedThisTurn" }) thisTurn = true;
-            else if (test is CompareValue { Op: Comparison.Equal, Left: QueryValue { Name: "Player", Of: QueryValue { Name: "CardPlay" } }, Right: var player } && IsOwner(player))
+            else if (test is CompareValue { Operator: Comparison.Equal, Left: QueryValue { Name: "Player", Of: QueryValue { Name: "CardPlay" } }, Right: var player } && IsOwner(player))
                 whose = SimCounted.PlaysFinishedThisTurn;
-            else if (test is CompareValue { Op: Comparison.Equal, Left: QueryValue { Name: "Card", Of: QueryValue { Name: "CardPlay" } }, Right: NamedValue { Name: "this" } })
+            else if (test is CompareValue { Operator: Comparison.Equal, Left: QueryValue { Name: "Card", Of: QueryValue { Name: "CardPlay" } }, Right: NamedValue { Name: "this" } })
                 whose = SimCounted.CardPlaysFinished;
             else return null;
         }

@@ -188,7 +188,7 @@ public class SimReviewTests
         state.You.Orbs = new() { new SimOrb { Kind = OrbKind.Frost, Passive = 2, Evoke = 0 }, new SimOrb { Kind = OrbKind.Lightning, Passive = 3, Evoke = 8 } };
         state.You.OrbCapacity = 2;
         state.You.Relics = state.You.Relics.With(RelicId.GoldPlatedCables, amount: 1);
-        var zap = new SimPlay { OrbOps = { new OrbOp { Op = OrbOp.Kind.Channel, Orb = new SimOrb { Kind = OrbKind.Lightning, Passive = 0, Evoke = 0 } } } };
+        var zap = new SimPlay { OrbOps = { new OrbOp { Operation = OrbOp.Kind.Channel, Orb = new SimOrb { Kind = OrbKind.Lightning, Passive = 0, Evoke = 0 } } } };
         var outcome = SimEngine.Run(state, zap);
         Assert.Equal(1, outcome.Worst.Enemy(id: 1)!.Hp); // the front Lightning fires twice: 3 + 3
     }

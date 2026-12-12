@@ -151,13 +151,13 @@ internal static class MoveConditions
             case var fetched when ItsPower(fetched) is { } held:
                 return new CountCondition(SimCounted.MonsterPower, SimCompare.Greater, Than: 0) { Power = PowerId.Of(held) };
             // x == 0 of a true-or-false (the code's !x).
-            case CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue { Value: 0 } } flag when IsTrueOrFalse(flag.Left, monster, owner):
-                return Test(flag.Left, monster, owner, depth, ownState) is { } inner ? flag.Op == Comparison.Equal ? new NotCondition(inner) : inner : null;
+            case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue { Value: 0 } } flag when IsTrueOrFalse(flag.Left, monster, owner):
+                return Test(flag.Left, monster, owner, depth, ownState) is { } inner ? flag.Operator == Comparison.Equal ? new NotCondition(inner) : inner : null;
             // A number of its own its moves count (decision #411: Two-Tailed Rat's TurnsUntilSummonable <= 0, CallForBackupCount < 3), in its fields.
             case CompareValue compare when CounterKey(owner, compare.Left) is { } counter && Number(compare.Right, monster) is { } limit:
-                return new CountCondition(SimCounted.MonsterCounter, Compared(compare.Op), Than: limit) { Field = counter };
+                return new CountCondition(SimCounted.MonsterCounter, Compared(compare.Operator), Than: limit) { Field = counter };
             case CompareValue compare when CounterKey(owner, compare.Right) is { } counter && Number(compare.Left, monster) is { } limit:
-                return new CountCondition(SimCounted.MonsterCounter, Compared(Swapped(compare.Op)), Than: limit) { Field = counter };
+                return new CountCondition(SimCounted.MonsterCounter, Compared(Swapped(compare.Operator)), Than: limit) { Field = counter };
             // A true-or-false method of its own with no arguments (Two-Tailed Rat's CanSummon): what its code returns.
             case QueryValue { IsProperty: false, Of: NamedValue { Name: "this" }, Arguments.Count: 0, ValueType: nameof(Boolean) } call when depth < 2
                 && OwnMethodCode(owner, call.Name) is { } body && Translate(body, monster, owner, depth + 1, ownState) is { } returned:
@@ -170,9 +170,9 @@ internal static class MoveConditions
             case QueryValue { Type: "Enumerable", Name: "Any", Arguments: [var items, LambdaValue lambda] } when Teammates(items) is { } excludingItself && NextMoveTested(lambda) is { } move:
                 return new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = move, ExcludingItself = excludingItself };
             case CompareValue compare when Counted(compare.Left) is { } counted && Number(compare.Right, monster) is { } than:
-                return counted with { Compare = Compared(compare.Op), Than = than };
+                return counted with { Compare = Compared(compare.Operator), Than = than };
             case CompareValue compare when Counted(compare.Right) is { } counted && Number(compare.Left, monster) is { } than:
-                return counted with { Compare = Compared(Swapped(compare.Op)), Than = than };
+                return counted with { Compare = Compared(Swapped(compare.Operator)), Than = than };
             // A move's step on a true-or-false of its own state a power's code sets (Bowlbug Rock's IsOffBalance, which Imbalanced sets): its state in the
             // simulated monster's fields (MonsterState, decision #271), seeded from the game's monster (StateFields).
             case QueryValue { IsProperty: true, Of: NamedValue { Name: "this" }, Name: var stateName } when ownState && OwnStateKey(owner, stateName) is { } key:
@@ -215,9 +215,9 @@ internal static class MoveConditions
     {
         if (IsFreeSlotTest(test)) return false;
         var value = StepValues.Unstored(test);
-        if (value is CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare
+        if (value is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare
             && (compare.Right is NullValue && IsNextFreeSlot(compare.Left) || compare.Left is NullValue && IsNextFreeSlot(compare.Right)))
-            return compare.Op == Comparison.NotEqual;
+            return compare.Operator == Comparison.NotEqual;
         if (value is CompareValue or QueryValue { Name: "IsNullOrEmpty" }) return null;
         return value != null && IsNextFreeSlot(value) ? true : null;
     }
@@ -443,7 +443,7 @@ internal static class MoveConditions
         if (items is QueryValue { Name: "GetTeammatesOf", Arguments: [var whose] } && IsItsCreature(whose)) return false;
         if (items is not QueryValue { Name: "Where", Arguments: [QueryValue { Name: "GetTeammatesOf", Arguments: [var side] }, LambdaValue filter] } || !IsItsCreature(side)) return null;
         var literals = filter.Body.Terms.Count == 1 ? filter.Body.Terms[0] : null;
-        return literals is [{ Test: CompareValue { Op: Comparison.NotEqual } other, Holds: true }] && IsItsCreature(other.Right) ? true : null;
+        return literals is [{ Test: CompareValue { Operator: Comparison.NotEqual } other, Holds: true }] && IsItsCreature(other.Right) ? true : null;
     }
 
     /// <summary>The move id a lambda compares its creature's next move with (c.Monster.NextMove.Id.Equals("X"), or ==), or null.</summary>
@@ -457,7 +457,7 @@ internal static class MoveConditions
         return test switch
         {
             QueryValue { Name: "Equals", Arguments: [var compared] } equals when IsNextMoveId(equals.Of) => Text(compared),
-            CompareValue { Op: Comparison.Equal } same when IsNextMoveId(same.Left) => Text(same.Right),
+            CompareValue { Operator: Comparison.Equal } same when IsNextMoveId(same.Left) => Text(same.Right),
             QueryValue { Name: "op_Equality", Arguments: [var left, var right] } when IsNextMoveId(left) => Text(right),
             _ => null,
         };
@@ -511,8 +511,8 @@ internal static class MoveConditions
             var literals = applied.Terms.Count == 1 ? applied.Terms[0] : null;
             if (literals == null) return null;
             var alive = literals.Any(literal => literal.Holds && literal.Test is QueryValue { Name: "IsAlive", Of: NamedValue { Name: LambdaValue.ItemName } });
-            var notItself = literals.Any(literal => literal.Test is CompareValue { Op: Comparison.NotEqual } other && IsItsCreature(other.Right) && literal.Holds
-                                                    || literal.Test is CompareValue { Op: Comparison.Equal } same && IsItsCreature(same.Right) && !literal.Holds);
+            var notItself = literals.Any(literal => literal.Test is CompareValue { Operator: Comparison.NotEqual } other && IsItsCreature(other.Right) && literal.Holds
+                                                    || literal.Test is CompareValue { Operator: Comparison.Equal } same && IsItsCreature(same.Right) && !literal.Holds);
             if (!alive || literals.Count != (notItself ? 2 : 1)) return null;
             return new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Equal, Than: 0) { ExcludingItself = notItself };
         }

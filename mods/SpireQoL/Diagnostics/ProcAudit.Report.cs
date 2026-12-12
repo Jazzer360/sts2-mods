@@ -181,7 +181,7 @@ public sealed partial class ProcAudit
             var effect = rest.Contains(" more ")
                 ? rest.Split(" more ")[1].Split(" than ")[0]
                 : rest.Split(' ')[0];
-            string[] fp = kind switch
+            string[] fingerprint = kind switch
             {
                 "no tab" or "didn't fire" => new[] { kind, rest.Split(' ')[0] },
                 // Which tab on which card: a cache that missed something about this card, or a tab drawn from an old frame.
@@ -208,13 +208,13 @@ public sealed partial class ProcAudit
             }
             var lag = otherWindow.Lag < 0 ? "never seen in hand" : $"{otherWindow.Lag} frame(s)";
             // Tags: the card, the check, and the source the issue names (a relic or power, or the candidates).
-            var source = fp.Length > 1 && fp[1] != card ? fp[1] : "";
+            var source = fingerprint.Length > 1 && fingerprint[1] != card ? fingerprint[1] : "";
             var tags = new Dictionary<string, string>
             {
                 ["card"] = card, ["check"] = kind, ["source"] = source, ["effect"] = kind == "unexplained" ? effect : "",
                 ["encounter"] = Sts2State.Combat?.Encounter?.GetType().Name ?? "",
             };
-            reporter.Mismatch("proc", $"Proc audit: {issue} (played {card})", fp,
+            reporter.Mismatch("proc", $"Proc audit: {issue} (played {card})", fingerprint,
                 $"Played {otherWindow.CardName} ({card}).\nIssue: {issue}\nAll issues this play: {string.Join("; ", issues)}\nTabs before the play: {tabs}" +
                 $"\nFrom the card's last frame in hand to its play starting: {lag}" +
                 $"\nExpected from the card itself: {(otherWindow.Prediction != null ? Snapshot.PredictionLine(otherWindow.Prediction, otherWindow.Target) : "no prediction")}" +

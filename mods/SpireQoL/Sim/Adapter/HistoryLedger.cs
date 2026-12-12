@@ -156,10 +156,10 @@ internal static class HistoryLedger
             case QueryValue { Type: "Enumerable", Name: "Sum" } sum when ProgramReader.ReadsHistory(sum):
                 questions.Add((sum, false));
                 return true;
-            case CompareValue { Op: Comparison.Greater, Left: QueryValue { Type: "Enumerable", Name: "Any" } any, Right: ConstantValue { Value: 0 } } when ProgramReader.ReadsHistory(any):
+            case CompareValue { Operator: Comparison.Greater, Left: QueryValue { Type: "Enumerable", Name: "Any" } any, Right: ConstantValue { Value: 0 } } when ProgramReader.ReadsHistory(any):
                 questions.Add((any, true));
                 return true;
-            case ArithmeticValue { Op: "add", Left: var left, Right: var right }:
+            case ArithmeticValue { Operator: "add", Left: var left, Right: var right }:
                 return Terms(left, questions, ref less, enumName) && Terms(right, questions, ref less, enumName);
             default:
                 return false;
@@ -182,13 +182,13 @@ internal static class HistoryLedger
     /// </summary>
     internal static (ProgramValue Whole, OwnPlayEnergy Less)? OwnPlayLowered(WaysValue ways, Func<string, long, string?> enumName)
     {
-        if (ways.Ways is not [var plain, (var when, ArithmeticValue { Op: "sub", Left: var whole, Right: var taken })] || whole.ToString() != plain.Value.ToString()) return null;
+        if (ways.Ways is not [var plain, (var when, ArithmeticValue { Operator: "sub", Left: var whole, Right: var taken })] || whole.ToString() != plain.Value.ToString()) return null;
         var literals = when.Terms is [var term] ? term : null;
         if (literals == null) return null;
         // Beta: the play's own energy spent, its play found among its card's plays started this turn, tested as not finished.
         if (Unstored(taken) is QueryValue { Name: "EnergySpent", Of: { } resources } && Unstored(resources) is QueryValue { Name: "Resources", Of: { } play }
             && Unstored(play).Parts().Any(part => part is QueryValue { Name: "LastOrDefault", Arguments: [var started, LambdaValue ofCard] } && ReadsKind(started, "CardPlayStartedEntry")
-                && ofCard.Body.Literals.Any(literal => literal is { Holds: true, Test: CompareValue { Op: Comparison.Equal, Left: QueryValue { Name: "Card", Of: QueryValue { Name: "CardPlay" } }, Right: var playsCard } } && IsCard(playsCard)))
+                && ofCard.Body.Literals.Any(literal => literal is { Holds: true, Test: CompareValue { Operator: Comparison.Equal, Left: QueryValue { Name: "Card", Of: QueryValue { Name: "CardPlay" } }, Right: var playsCard } } && IsCard(playsCard)))
             && literals.Any(NotFinished))
             return (whole, OwnPlayEnergy.Spent);
         // Main: the card's cost, while it's in the play pile.
@@ -200,8 +200,8 @@ internal static class HistoryLedger
     }
 
     /// <summary>A literal's comparison as it holds (a comparison that doesn't hold, the opposite one), the locals it was kept in left out; null for any other.</summary>
-    private static (Comparison Op, ProgramValue Left, ProgramValue Right)? Compared(ConditionLiteral literal) => Unstored(literal.Test) is CompareValue compare
-        ? (literal.Holds ? compare.Op : CompareValue.Negated(compare.Op), Unstored(compare.Left), Unstored(compare.Right))
+    private static (Comparison Operator, ProgramValue Left, ProgramValue Right)? Compared(ConditionLiteral literal) => Unstored(literal.Test) is CompareValue compare
+        ? (literal.Holds ? compare.Operator : CompareValue.Negated(compare.Operator), Unstored(compare.Left), Unstored(compare.Right))
         : null;
 
     /// <summary>A test that no finished entry of a card play is logged (Any(OfType&lt;CardPlayFinishedEntry&gt;(...), ...) == 0, or not Any).</summary>

@@ -24,7 +24,7 @@ public static class DevDashboard
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static readonly FrameWindow Window = new();
     private static double _lastRollup, _lastState;
-    private static (int G0, int G1, int G2, long Alloc, TimeSpan Pause) _gc;
+    private static (int Gen0, int Gen1, int Gen2, long Alloc, TimeSpan Pause) _gc;
     private static long _simAllocated;
     private static double _lastSample;
     /// <summary>The performance trace (decision #258): dotnet-trace attached to the game, at the setting's level.</summary>
@@ -260,9 +260,9 @@ public static class DevDashboard
         {
             var seconds = _lastRollup == 0 ? RollupSeconds : now - _lastRollup;
             _lastRollup = now;
-            var collections = (G0: GC.CollectionCount(0), G1: GC.CollectionCount(1), G2: GC.CollectionCount(2), Alloc: GC.GetTotalAllocatedBytes(), Pause: GC.GetTotalPauseDuration());
-            sink.Post(Window.Take(seconds, (GC.GetTotalMemory(false) / 1048576.0, (collections.Alloc - _gc.Alloc) / 1048576.0, collections.G0 - _gc.G0, collections.G1 - _gc.G1,
-                collections.G2 - _gc.G2, (collections.Pause - _gc.Pause).TotalMilliseconds, SimWork.HeldEverywhere, SimJob.Progress().Count),
+            var collections = (Gen0: GC.CollectionCount(0), Gen1: GC.CollectionCount(1), Gen2: GC.CollectionCount(2), Alloc: GC.GetTotalAllocatedBytes(), Pause: GC.GetTotalPauseDuration());
+            sink.Post(Window.Take(seconds, (GC.GetTotalMemory(false) / 1048576.0, (collections.Alloc - _gc.Alloc) / 1048576.0, collections.Gen0 - _gc.Gen0, collections.Gen1 - _gc.Gen1,
+                collections.Gen2 - _gc.Gen2, (collections.Pause - _gc.Pause).TotalMilliseconds, SimWork.HeldEverywhere, SimJob.Progress().Count),
                 ((SimJob.AllocatedBytes - _simAllocated) / 1048576.0, _compilesInWindow, (int)Godot.Performance.GetMonitor(Godot.Performance.Monitor.ObjectNodeCount),
                     (int)Godot.Performance.GetMonitor(Godot.Performance.Monitor.ObjectOrphanNodeCount), _quietAllWindow, ReuseCheck.ChecksRun - _checksAtRollup)));
             _quietAllWindow = true;

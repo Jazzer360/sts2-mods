@@ -12,7 +12,7 @@ public class StatModelTests
     private static SimState WithPowers(params (PowerId Name, int Amount)[] mine)
     {
         var state = new SimState { Enemies = { Enemy(id: 0, hp: 100) } };
-        foreach (var (power, a) in mine) state.You.Powers = state.You.Powers.With(power, a);
+        foreach (var (power, amount) in mine) state.You.Powers = state.You.Powers.With(power, amount);
         return state;
     }
 

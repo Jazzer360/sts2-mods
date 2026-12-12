@@ -9,7 +9,7 @@ namespace SpireQoL.Sim.Tests;
 public class SimStepBudgetTests
 {
     private static SimOrb Lightning() => new() { Kind = OrbKind.Lightning, Passive = 3, Evoke = 8 };
-    private static SimPlay Shatter() => new() { OrbOps = { new OrbOp { Op = OrbOp.Kind.EvokeAllTwice } } };
+    private static SimPlay Shatter() => new() { OrbOps = { new OrbOp { Operation = OrbOp.Kind.EvokeAllTwice } } };
 
     [Fact]
     public void ShatterEvokesEveryLightningTwiceAtRandom()

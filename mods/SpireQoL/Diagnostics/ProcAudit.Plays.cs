@@ -610,27 +610,27 @@ public sealed partial class ProcAudit
 
     internal static string Describe(CombatHistoryEntry entry)
     {
-        static string N(object? o) => o switch { null => "?", Creature creature => creature.Monster?.GetType().Name ?? creature.Player?.Character?.GetType().Name ?? "creature", _ => o.GetType().Name };
+        static string NameOf(object? described) => described switch { null => "?", Creature creature => creature.Monster?.GetType().Name ?? creature.Player?.Character?.GetType().Name ?? "creature", _ => described.GetType().Name };
         try
         {
             return entry switch
             {
-                CardPlayStartedEntry cardPlayStartedEntry => $"play started: {N(cardPlayStartedEntry.CardPlay.Card)} (play {cardPlayStartedEntry.CardPlay.PlayIndex + 1}/{cardPlayStartedEntry.CardPlay.PlayCount}{(cardPlayStartedEntry.CardPlay.IsAutoPlay ? ", auto-play" : "")}, energy {cardPlayStartedEntry.CardPlay.Resources.EnergyValue})",
-                CardPlayFinishedEntry cardPlayFinishedEntry => $"play finished: {N(cardPlayFinishedEntry.CardPlay.Card)}",
-                CardDrawnEntry cardDrawnEntry => $"drew {N(cardDrawnEntry.Card)}{(cardDrawnEntry.FromHandDraw ? " (turn draw)" : "")}",
-                CardDiscardedEntry cardDiscardedEntry => $"discarded {N(cardDiscardedEntry.Card)}",
-                CardExhaustedEntry cardExhaustedEntry => $"exhausted {N(cardExhaustedEntry.Card)}",
-                CardGeneratedEntry cardGeneratedEntry => $"created {N(cardGeneratedEntry.Card)}",
-                CardAfflictedEntry cardAfflictedEntry => $"afflicted {N(cardAfflictedEntry.Card)} with {N(cardAfflictedEntry.Affliction)}",
+                CardPlayStartedEntry cardPlayStartedEntry => $"play started: {NameOf(cardPlayStartedEntry.CardPlay.Card)} (play {cardPlayStartedEntry.CardPlay.PlayIndex + 1}/{cardPlayStartedEntry.CardPlay.PlayCount}{(cardPlayStartedEntry.CardPlay.IsAutoPlay ? ", auto-play" : "")}, energy {cardPlayStartedEntry.CardPlay.Resources.EnergyValue})",
+                CardPlayFinishedEntry cardPlayFinishedEntry => $"play finished: {NameOf(cardPlayFinishedEntry.CardPlay.Card)}",
+                CardDrawnEntry cardDrawnEntry => $"drew {NameOf(cardDrawnEntry.Card)}{(cardDrawnEntry.FromHandDraw ? " (turn draw)" : "")}",
+                CardDiscardedEntry cardDiscardedEntry => $"discarded {NameOf(cardDiscardedEntry.Card)}",
+                CardExhaustedEntry cardExhaustedEntry => $"exhausted {NameOf(cardExhaustedEntry.Card)}",
+                CardGeneratedEntry cardGeneratedEntry => $"created {NameOf(cardGeneratedEntry.Card)}",
+                CardAfflictedEntry cardAfflictedEntry => $"afflicted {NameOf(cardAfflictedEntry.Card)} with {NameOf(cardAfflictedEntry.Affliction)}",
                 EnergySpentEntry energySpentEntry => $"spent {energySpentEntry.Amount} energy",
                 StarsModifiedEntry starsModifiedEntry => $"stars {(starsModifiedEntry.Amount >= 0 ? "+" : "")}{starsModifiedEntry.Amount}",
-                BlockGainedEntry blockGainedEntry => $"{N(blockGainedEntry.Actor)} gained {blockGainedEntry.Amount} block{(blockGainedEntry.CardPlay != null ? $" (from {N(blockGainedEntry.CardPlay.Card)})" : "")}",
-                DamageReceivedEntry damage => $"{N(damage.Dealer)} → {N(damage.Result.Receiver)}: {damage.Result.TotalDamage} ({damage.Result.BlockedDamage} blocked, {damage.Result.UnblockedDamage} through){(damage.Result.WasTargetKilled ? ", killed" : "")}{(damage.CardSource != null ? $" [card {N(damage.CardSource)}]" : " [no card]")}",
-                PowerReceivedEntry powerReceivedEntry => $"{N(powerReceivedEntry.Applier)} → {N(powerReceivedEntry.Actor)}: {N(powerReceivedEntry.Power)} {(powerReceivedEntry.Amount >= 0 ? "+" : "")}{powerReceivedEntry.Amount}",
-                OrbChanneledEntry orbChanneledEntry => $"channeled {N(orbChanneledEntry.Orb)}",
+                BlockGainedEntry blockGainedEntry => $"{NameOf(blockGainedEntry.Actor)} gained {blockGainedEntry.Amount} block{(blockGainedEntry.CardPlay != null ? $" (from {NameOf(blockGainedEntry.CardPlay.Card)})" : "")}",
+                DamageReceivedEntry damage => $"{NameOf(damage.Dealer)} → {NameOf(damage.Result.Receiver)}: {damage.Result.TotalDamage} ({damage.Result.BlockedDamage} blocked, {damage.Result.UnblockedDamage} through){(damage.Result.WasTargetKilled ? ", killed" : "")}{(damage.CardSource != null ? $" [card {NameOf(damage.CardSource)}]" : " [no card]")}",
+                PowerReceivedEntry powerReceivedEntry => $"{NameOf(powerReceivedEntry.Applier)} → {NameOf(powerReceivedEntry.Actor)}: {NameOf(powerReceivedEntry.Power)} {(powerReceivedEntry.Amount >= 0 ? "+" : "")}{powerReceivedEntry.Amount}",
+                OrbChanneledEntry orbChanneledEntry => $"channeled {NameOf(orbChanneledEntry.Orb)}",
                 SummonedEntry summonedEntry => $"summoned {summonedEntry.Amount}",
-                PotionUsedEntry potionUsedEntry => $"potion {N(potionUsedEntry.Potion)}",
-                MonsterPerformedMoveEntry monsterPerformedMoveEntry => $"{N(monsterPerformedMoveEntry.Monster)} move {monsterPerformedMoveEntry.Move.Id}",
+                PotionUsedEntry potionUsedEntry => $"potion {NameOf(potionUsedEntry.Potion)}",
+                MonsterPerformedMoveEntry monsterPerformedMoveEntry => $"{NameOf(monsterPerformedMoveEntry.Monster)} move {monsterPerformedMoveEntry.Move.Id}",
                 _ => entry.Description,
             };
         }

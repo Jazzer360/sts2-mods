@@ -86,7 +86,7 @@ public class ConsumingShadowTabParityTests
         switch (random.Next(3))
         {
             case 0:
-                play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Channel, Orb = Orb(random) });
+                play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Channel, Orb = Orb(random) });
                 break;
             case 1:
                 play.IsAttack = true;

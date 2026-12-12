@@ -241,7 +241,7 @@ public class SimTeammateTests
         state.Teammates.Add(mate);
         state.You.OrbCapacity = 3;
         var play = new SimPlay { ChannelToAlly = true, AllyTarget = 0 };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Channel, Orb = new SimOrb { Kind = OrbKind.Plasma, Passive = 1, Evoke = 2 } });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Channel, Orb = new SimOrb { Kind = OrbKind.Plasma, Passive = 1, Evoke = 2 } });
         SimEngine.ApplyPlayTo(state, play, out var branches, out _);
         var after = Assert.Single(branches);
         Assert.Equal(5, after.Teammates[0].Block);
@@ -260,7 +260,7 @@ public class SimTeammateTests
         mate.Orbs.Add(Lightning());
         state.Teammates.Add(mate);
         var play = new SimPlay { ChannelToAlly = true, AllyTarget = 0 };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Channel, Orb = new SimOrb { Kind = OrbKind.Plasma, Passive = 1, Evoke = 2 } });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Channel, Orb = new SimOrb { Kind = OrbKind.Plasma, Passive = 1, Evoke = 2 } });
         var outcome = SimEngine.Run(state, play);
         Assert.True(outcome.DeadInAll(enemyId: 1));
         Assert.Equal(0, outcome.TakenMax);

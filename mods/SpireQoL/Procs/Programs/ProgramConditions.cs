@@ -139,7 +139,7 @@ public sealed record OutValue(ProgramValue Call, int Parameter) : ProgramValue
 public enum Comparison { Equal, NotEqual, Less, LessOrEqual, Greater, GreaterOrEqual }
 
 /// <summary>A comparison (x == 1, i &lt; Cards, x != null): true or false.</summary>
-public sealed record CompareValue(Comparison Op, ProgramValue Left, ProgramValue Right) : ProgramValue
+public sealed record CompareValue(Comparison Operator, ProgramValue Left, ProgramValue Right) : ProgramValue
 {
     /// <summary>Compared as unsigned numbers (a negative one is above every positive one: (uint)(x - 3) &lt;= 3).</summary>
     public bool Unsigned { get; init; }
@@ -153,7 +153,7 @@ public sealed record CompareValue(Comparison Op, ProgramValue Left, ProgramValue
         foreach (var part in Right.Parts()) yield return part;
     }
 
-    public override string ToString() => $"{Left} {Symbol(Op)} {ProgramText.Constant(Left, Right)}";
+    public override string ToString() => $"{Left} {Symbol(Operator)} {ProgramText.Constant(Left, Right)}";
 
     /// <summary>The comparison that holds when this one doesn't.</summary>
     public static Comparison Negated(Comparison comparison) => comparison switch
@@ -178,7 +178,7 @@ public sealed record CompareValue(Comparison Op, ProgramValue Left, ProgramValue
 }
 
 /// <summary>Arithmetic on two values (add, sub, mul, div, rem).</summary>
-public sealed record ArithmeticValue(string Op, ProgramValue Left, ProgramValue Right) : ProgramValue
+public sealed record ArithmeticValue(string Operator, ProgramValue Left, ProgramValue Right) : ProgramValue
 {
     public override IEnumerable<ProgramValue> Parts()
     {
@@ -189,7 +189,7 @@ public sealed record ArithmeticValue(string Op, ProgramValue Left, ProgramValue 
 
     public override ProgramValue Map(Func<ProgramValue, ProgramValue?> replace) => replace(this) ?? this with { Left = Left.Map(replace), Right = Right.Map(replace) };
 
-    public override string ToString() => $"({Left} {Op} {Right})";
+    public override string ToString() => $"({Left} {Operator} {Right})";
 }
 
 /// <summary>A lambda (a predicate given to Any, All, Where, Count...): its parameter and what it returns, as a condition.</summary>
@@ -387,7 +387,7 @@ public readonly record struct ConditionLiteral(string At, ProgramValue Test, boo
     public override int GetHashCode() => HashCode.Combine(At, Holds);
 
     public override string ToString() => Holds ? Test.ToString() : Test is CompareValue compare
-        ? (compare with { Op = CompareValue.Negated(compare.Op) }).ToString()
+        ? (compare with { Operator = CompareValue.Negated(compare.Operator) }).ToString()
         : "not " + Test;
 }
 

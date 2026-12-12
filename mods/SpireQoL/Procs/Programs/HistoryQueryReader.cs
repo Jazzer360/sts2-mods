@@ -160,7 +160,7 @@ public static class HistoryQueryReader
     /// </summary>
     private static (List<SimCardType> Types, string? Gap)? TypeRange(ConditionLiteral literal, string entry, Func<string, long, string?> enumName)
     {
-        if (literal.Test is not CompareValue { Unsigned: true, Op: var comparison, Left: ArithmeticValue { Op: "sub", Left: var typeValue, Right: ConstantValue low }, Right: ConstantValue span }
+        if (literal.Test is not CompareValue { Unsigned: true, Operator: var comparison, Left: ArithmeticValue { Operator: "sub", Left: var typeValue, Right: ConstantValue low }, Right: ConstantValue span }
             || Unstored(typeValue) is not QueryValue typeOf
             || PathOf(typeOf, entry) is not (["CardPlay", "Card", "Type"] or ["Card", "Type"]))
             return null;
@@ -195,12 +195,12 @@ public static class HistoryQueryReader
         // more than one way, a kind no question asks today (GapKinds: the scan fails a new one, to review).
         if (test is ConditionValue) return (query, "more than one way", literal.ToString());
         // A true-or-false compared with 0 (e.CardPlay.IsAutoPlay == 0): the test, the other way.
-        if (test is CompareValue { Op: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue { Value: 0 }, Left: QueryValue { ValueType: "Boolean" } flag })
-            return Test(query, literal with { Test = flag, Holds = literal.Holds != (((CompareValue)test).Op == Comparison.Equal) }, entry, enumName);
+        if (test is CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue { Value: 0 }, Left: QueryValue { ValueType: "Boolean" } flag })
+            return Test(query, literal with { Test = flag, Holds = literal.Holds != (((CompareValue)test).Operator == Comparison.Equal) }, entry, enumName);
         // A class test as a true-or-false (e.Power is DoomPower): the same as is T != null.
         if (test is QueryValue { Name: "is" } isTest && literal.Holds) test = new CompareValue(Comparison.NotEqual, isTest, NullValue.Instance);
         // A comparison that doesn't hold is the opposite one that does (the compiler's !(a == b)).
-        if (!literal.Holds && test is CompareValue negated) return Test(query, literal with { Test = negated with { Op = CompareValue.Negated(negated.Op) }, Holds = true }, entry, enumName);
+        if (!literal.Holds && test is CompareValue negated) return Test(query, literal with { Test = negated with { Operator = CompareValue.Negated(negated.Operator) }, Holds = true }, entry, enumName);
         var path = test is QueryValue tested ? PathOf(tested, entry) : null;
         // When it happened.
         if (path is ["HappenedThisTurn"] && literal.Holds) return With(query with { Scope = HistoryScope.ThisTurn });
@@ -227,7 +227,7 @@ public static class HistoryQueryReader
         if (test is not CompareValue compare || !literal.Holds) return Unknown();
         var left = compare.Left is QueryValue leftQuery ? PathOf(leftQuery, entry) : null;
         // x is T != null: the class of the entry's power, card or orb.
-        if (compare is { Op: Comparison.NotEqual, Right: NullValue, Left: QueryValue { Name: "is", Of: QueryValue isOf } classTest } && PathOf(isOf, entry) is { } classOf)
+        if (compare is { Operator: Comparison.NotEqual, Right: NullValue, Left: QueryValue { Name: "is", Of: QueryValue isOf } classTest } && PathOf(isOf, entry) is { } classOf)
         {
             switch (classOf)
             {
@@ -239,9 +239,9 @@ public static class HistoryQueryReader
             return Unknown();
         }
         // A null test of part of the entry that a later test reads (e.CardPlay != null before e.CardPlay.Player): it holds when that does.
-        if (compare is { Op: Comparison.NotEqual, Right: NullValue } && left != null && left.Count > 0) return With(query);
+        if (compare is { Operator: Comparison.NotEqual, Right: NullValue } && left != null && left.Count > 0) return With(query);
         if (left is null) return Unknown();
-        switch (compare.Op, left)
+        switch (compare.Operator, left)
         {
             case (Comparison.Equal, ["CardPlay", "Card", "Type"] or ["Card", "Type"]):
                 return compare.Right is ConstantValue type && enumName("CardType", type.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType)
@@ -312,7 +312,7 @@ public static class HistoryQueryReader
     {
         if (value is QueryValue { Name: "Osty", Of: { } ostyOwner } && IsOwner(ostyOwner)) return HistoryWhose.OwnersOsty;
         if (IsOwner(value)) return HistoryWhose.Owner;
-        if (value is QueryValue { Name: "Creature" or "Player", Of: { } of } && IsOwner(of)) return HistoryWhose.Owner;
+        if (value is QueryValue { Name: "Creature" or "Player", Of: { } receiver } && IsOwner(receiver)) return HistoryWhose.Owner;
         return null;
     }
 

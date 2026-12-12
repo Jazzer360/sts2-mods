@@ -33,7 +33,7 @@ internal static class MovePowers
     /// The amount is its first number combined with another the monster keeps (Axebot's Boot Up: BootUpStrGain * RespawnCount): the
     /// operation and the getter of the second.
     /// </summary>
-    internal sealed record Arithmetic(OpCode Op, MethodInfo Right);
+    internal sealed record Arithmetic(OpCode Operator, MethodInfo Right);
 
     /// <summary>A read amount: the first number (constant or getter), combined with another when combined is set.</summary>
     private static decimal? Evaluate(MonsterModel monster, decimal? constant, MethodInfo? getter, Arithmetic? combined)
@@ -46,10 +46,10 @@ internal static class MovePowers
         var amount = getter != null ? Get(getter) : constant;
         if (combined == null || amount is not { } left) return amount;
         if (Get(combined.Right) is not { } right) return null;
-        if (combined.Op == OpCodes.Mul) return left * right;
-        if (combined.Op == OpCodes.Add) return left + right;
-        if (combined.Op == OpCodes.Sub) return left - right;
-        return right != 0 && combined.Op == OpCodes.Div ? Math.Truncate(left / right) : null;
+        if (combined.Operator == OpCodes.Mul) return left * right;
+        if (combined.Operator == OpCodes.Add) return left + right;
+        if (combined.Operator == OpCodes.Sub) return left - right;
+        return right != 0 && combined.Operator == OpCodes.Div ? Math.Truncate(left / right) : null;
     }
 
     private static bool IsArithmetic(CodeInstruction ins) => ins.opcode == OpCodes.Mul || ins.opcode == OpCodes.Add || ins.opcode == OpCodes.Sub || ins.opcode == OpCodes.Div;

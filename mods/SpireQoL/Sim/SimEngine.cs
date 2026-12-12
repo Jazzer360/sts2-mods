@@ -914,7 +914,7 @@ public static partial class SimEngine
     /// Chains a branching effect inside one step (several random hits of one proc, a model's hook after another's,
     /// Forgotten Soul after Feel No Pain): identical results merge, as between steps.
     /// </summary>
-    internal static List<SimState> Then(IEnumerable<SimState> states, Func<SimState, IEnumerable<SimState>> f)
+    internal static List<SimState> Then(IEnumerable<SimState> states, Func<SimState, IEnumerable<SimState>> step)
     {
         // Lists are walked by index and the merge table is made at the second branch: most chains run on one branch and leave one, and this is
         // run for every listener of every hook, so neither an enumerator nor a table is made for them.
@@ -923,13 +923,13 @@ public static partial class SimEngine
         if (states is IReadOnlyList<SimState> list)
             for (var i = 0; i < list.Count; i++)
             {
-                MergeAll(next, ref seen, f(list[i]));
+                MergeAll(next, ref seen, step(list[i]));
                 AskRoom(next, list.Count - i - 1);
             }
         else
             foreach (var state in states)
             {
-                MergeAll(next, ref seen, f(state));
+                MergeAll(next, ref seen, step(state));
                 AskRoom(next, left: 0);
             }
         return next;
@@ -1228,10 +1228,10 @@ public static partial class SimEngine
         // The smallest cap (Hook.ModifyDamage's last term); the one that set it flashes when it lowers the amount (AfterModifyingDamageAmount).
         var cap = decimal.MaxValue;
         (SimModel Model, int Owner)? capper = null;
-        foreach (var (model, o) in listeners)
+        foreach (var (model, listenerOwner) in listeners)
         {
-            var term = model.ModifyDamageCap(state, o, ctx);
-            if (term < cap) (cap, capper) = (term, (model, o));
+            var term = model.ModifyDamageCap(state, listenerOwner, ctx);
+            if (term < cap) (cap, capper) = (term, (model, listenerOwner));
         }
         if (amount > cap)
         {
@@ -1242,7 +1242,7 @@ public static partial class SimEngine
         // HP the pipeline leaves. Beta (v0.115.0) works the results out again after the hook (CreatureCmd.GetDamageResults, a dry run: the one before
         // it only picks the hit's effects) and applies them, the HP-loss changes told as they're applied (ApplyDamageResults); main works them out as
         // it applies them, each HP-loss change told as it's made (MainRule.HpLossToldAsMade).
-        foreach (var (simModel, o) in listeners) simModel.BeforeDamageReceived(state, o, ctx, amount);
+        foreach (var (simModel, listenerOwner) in listeners) simModel.BeforeDamageReceived(state, listenerOwner, ctx, amount);
         enemy = state.Enemy(id)!;
         if (!enemy.Alive) return 0;
         var hadBlock = enemy.Block > 0;
@@ -1295,13 +1295,13 @@ public static partial class SimEngine
     private static void AfterTheHit(SimState state, DeferredHit result)
     {
         var id = result.EnemyId;
-        if (result.BlockBroken) foreach (var (model, o) in ListenersWith(state, id)) model.AfterBlockBroken(state, o, id, result.Dealer);
+        if (result.BlockBroken) foreach (var (model, listenerOwner) in ListenersWith(state, id)) model.AfterBlockBroken(state, listenerOwner, id, result.Dealer);
         // Its HP lost (the result's UnblockedDamage: no more than it had), told before the damage hooks (decision #424).
         TellHpChanged(state, id, -(result.Hit.Total - result.Hit.Blocked));
-        foreach (var (m, o) in ListenersWith(state, id)) m.AfterDamageGiven(state, o, result.Hit);
+        foreach (var (listener, listenerOwner) in ListenersWith(state, id)) listener.AfterDamageGiven(state, listenerOwner, result.Hit);
         // A target the hit killed isn't told it (CreatureCmd.Damage: `!WasTargetKilled || !IsDead`, else it's among the killed), on both branches.
         if (result.Hit.Killed && !state.Enemy(id)!.Alive) return;
-        foreach (var (m, o) in ListenersWith(state, id)) m.AfterDamageReceived(state, o, result.Hit);
+        foreach (var (listener, listenerOwner) in ListenersWith(state, id)) listener.AfterDamageReceived(state, listenerOwner, result.Hit);
     }
 
     /// <summary>The results of one damage with several targets, each in turn, once every target's damage is dealt (decision #402).</summary>
@@ -1399,17 +1399,17 @@ public static partial class SimEngine
     private static decimal HpLossPhase(SimState state, DamageCtx ctx, decimal amount, List<(SimModel Model, int Owner)> listeners, bool afterOsty, ref List<(SimModel Model, int Owner)>? changed)
     {
         for (var late = 0; late < 2; late++)
-            foreach (var (model, o) in listeners)
+            foreach (var (model, listenerOwner) in listeners)
             {
                 var before = amount;
                 amount = (afterOsty, late) switch
                 {
-                    (false, 0) => model.ModifyHpLostBeforeOsty(state, o, ctx, amount),
-                    (false, _) => model.ModifyHpLostBeforeOstyLate(state, o, ctx, amount),
-                    (true, 0) => model.ModifyHpLostAfterOsty(state, o, ctx, amount),
-                    _ => model.ModifyHpLostAfterOstyLate(state, o, ctx, amount),
+                    (false, 0) => model.ModifyHpLostBeforeOsty(state, listenerOwner, ctx, amount),
+                    (false, _) => model.ModifyHpLostBeforeOstyLate(state, listenerOwner, ctx, amount),
+                    (true, 0) => model.ModifyHpLostAfterOsty(state, listenerOwner, ctx, amount),
+                    _ => model.ModifyHpLostAfterOstyLate(state, listenerOwner, ctx, amount),
                 };
-                if (decimal.Truncate(before) != decimal.Truncate(amount)) (changed ??= new()).Add((model, o));
+                if (decimal.Truncate(before) != decimal.Truncate(amount)) (changed ??= new()).Add((model, listenerOwner));
             }
         return amount;
     }
@@ -1442,8 +1442,8 @@ public static partial class SimEngine
     /// <summary>The models that changed a damage's HP loss told, as its results are applied (Hook.AfterModifyingHpLostBeforeOsty, then AfterOsty).</summary>
     internal static void TellHpLoss(SimState state, HpLossNotes notes)
     {
-        if (notes.BeforeOsty != null) foreach (var (simModel, o) in notes.BeforeOsty) simModel.AfterModifyingHpLost(state, o, afterOsty: false);
-        if (notes.AfterOsty != null) foreach (var (simModel, o) in notes.AfterOsty) simModel.AfterModifyingHpLost(state, o, afterOsty: true);
+        if (notes.BeforeOsty != null) foreach (var (simModel, listenerOwner) in notes.BeforeOsty) simModel.AfterModifyingHpLost(state, listenerOwner, afterOsty: false);
+        if (notes.AfterOsty != null) foreach (var (simModel, listenerOwner) in notes.AfterOsty) simModel.AfterModifyingHpLost(state, listenerOwner, afterOsty: true);
     }
 
     internal static void Stun(SimEnemy enemy)
@@ -1685,9 +1685,9 @@ public static partial class SimEngine
         if (listeners.Count == 0) return;
         TellHpChanged(state, player, -hpLost);
         var hit = new DamageEvent(dealer, player, props, card, blocked + lost, blocked, lost, Killed: killed, fullyBlocked);
-        foreach (var (model, o) in listeners) model.AfterDamageGiven(state, o, hit);
+        foreach (var (model, listenerOwner) in listeners) model.AfterDamageGiven(state, listenerOwner, hit);
         if (killed) return;
-        foreach (var (simModel, o) in Listeners(state)) simModel.AfterDamageReceived(state, o, hit);
+        foreach (var (simModel, listenerOwner) in Listeners(state)) simModel.AfterDamageReceived(state, listenerOwner, hit);
     }
 
     /// <summary>Counts HP loss of yours for the play's HP-loss tabs (SimState.PlayHpReached...): <paramref name="reaching"/> got
@@ -2402,7 +2402,7 @@ public static partial class SimEngine
     /// <summary>One player's auto-plays.</summary>
     private static void AutoPostPlayOf(BranchSet branches, int player)
     {
-        SimPlayer P(SimState state) => state.Player(player)!;
+        SimPlayer PlayerIn(SimState state) => state.Player(player)!;
         bool Alive(SimState state) => state.TakesPart(player);
         // Hook.AfterAutoPostPlayPhaseEntered tells every listener of CombatState.IterateHookListeners in turn, the list built before it tells any (one gained
         // during the phase doesn't act): each creature's powers in the order applied, its relics, then the cards in its piles. Every listener's hook is read
@@ -2417,8 +2417,8 @@ public static partial class SimEngine
         branches.Each(branch =>
         {
             if (FightOver(branch)) return new[] { branch };
-            if (P(branch).Draw is { } pile && Alive(branch)) return InvincibleFromPile(branch, player, pile);
-            if (P(branch).InvincibleTop is not { } top || !Alive(branch)) return new[] { branch };
+            if (PlayerIn(branch).Draw is { } pile && Alive(branch)) return InvincibleFromPile(branch, player, pile);
+            if (PlayerIn(branch).InvincibleTop is not { } top || !Alive(branch)) return new[] { branch };
             return PlayFromPile(branch, player, top, forceExhaust: false, upgrade: false);
         });
         // Then every card listener's AfterAutoPostPlayPhaseEntered for this player (decision #553: Howl from Beyond playing itself from its owner's exhaust
@@ -2451,11 +2451,11 @@ public static partial class SimEngine
         var weight = state.Weight;
         var options = copies.Count + (other > 0 ? 1 : 0);
         var made = 0;
-        foreach (var (copy, i) in copies)
+        foreach (var (copy, index) in copies)
         {
             var branch = state.Branch(last: ++made == options);
             branch.Weight = weight * copy.Count / total;
-            result.AddRange(Play(branch, copy.Card, pile.WithoutOneOf(i)));
+            result.AddRange(Play(branch, copy.Card, pile.WithoutOneOf(index)));
         }
         if (other > 0)
         {
@@ -2761,7 +2761,7 @@ public static partial class SimEngine
             var stripped = state.MutableEnemy(enemy.Id)!;
             stripped.Block = 0;
             stripped.BlockBroken = true;
-            foreach (var (model, o) in Listeners(state)) model.AfterBlockBroken(state, o, enemy.Id, state.CurrentPlay?.Owner);
+            foreach (var (model, listenerOwner) in Listeners(state)) model.AfterBlockBroken(state, listenerOwner, enemy.Id, state.CurrentPlay?.Owner);
         }
     }
 
@@ -3038,12 +3038,12 @@ public static partial class SimEngine
                 // power that only stays on it (Minion's ShouldPowerBeRemovedAfterOwnerDeath) goes out of the fight with it (CombatState.RemoveCreature): it
                 // keeps nothing there (decision #431).
                 string? keeper = null;
-                foreach (var (model, o) in ListenersWith(state, dead.Id))
-                    if (model.Overrides(nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath)) && !model.ShouldCreatureBeRemovedFromCombatAfterDeath(state, o, dead.Id))
+                foreach (var (model, listenerOwner) in ListenersWith(state, dead.Id))
+                    if (model.Overrides(nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath)) && !model.ShouldCreatureBeRemovedFromCombatAfterDeath(state, listenerOwner, dead.Id))
                         keeper ??= model.Name;
                 // Its own powers hear its death (CreatureCmd.Kill runs AfterDeath before RemoveAllPowersAfterDeath); no other dead one's do.
                 var (moveBefore, moveIdBefore) = (dead.Move, dead.NextMoveId);
-                foreach (var (model, o) in ListenersWith(state, dead.Id)) model.AfterDeath(state, o, dead.Id, removalPrevented: false);
+                foreach (var (model, listenerOwner) in ListenersWith(state, dead.Id)) model.AfterDeath(state, listenerOwner, dead.Id, removalPrevented: false);
                 dead = state.Enemies[i];
                 // Brought back by its own death's code (Steam Eruption's TriggerAboutToBlowState: SetHpStep), it's in the fight again with the powers
                 // that stay on their dead owner (CreatureCmd.Kill's RemoveAllPowersAfterDeath runs after AfterDeath, whatever its HP: their

@@ -65,12 +65,12 @@ public class SimDrawTests
         state.You.FeelNoPain = 3;
         state.You.Draw = Pile((EtherealBurn, 1), (Burn, 1), (Plain, 8));
         var outcome = SimEngine.Run(state, Draws(cards: 2));
-        double P(Func<SimState, bool> holds) => outcome.Branches.Where(holds).Sum(branch => branch.Weight);
+        double ChanceOf(Func<SimState, bool> holds) => outcome.Branches.Where(holds).Sum(branch => branch.Weight);
         Assert.Equal(4, outcome.Branches.Count);
-        Assert.Equal(28 / 45.0, P(branch => branch.You.Drawn == 2 && branch.You.TurnEndCards.Count == 0), 9);
-        Assert.Equal(8 / 45.0, P(branch => branch.You.TurnEndCards.Count == 1 && branch.You.Fading == 1), 9);
-        Assert.Equal(8 / 45.0, P(branch => branch.You.TurnEndCards.Count == 1 && branch.You.Fading == 0), 9);
-        Assert.Equal(1 / 45.0, P(branch => branch.You.TurnEndCards.Count == 2), 9);
+        Assert.Equal(28 / 45.0, ChanceOf(branch => branch.You.Drawn == 2 && branch.You.TurnEndCards.Count == 0), 9);
+        Assert.Equal(8 / 45.0, ChanceOf(branch => branch.You.TurnEndCards.Count == 1 && branch.You.Fading == 1), 9);
+        Assert.Equal(8 / 45.0, ChanceOf(branch => branch.You.TurnEndCards.Count == 1 && branch.You.Fading == 0), 9);
+        Assert.Equal(1 / 45.0, ChanceOf(branch => branch.You.TurnEndCards.Count == 2), 9);
         Assert.Equal(0, outcome.Branches.Single(branch => branch.You.TurnEndCards.Count == 1 && branch.You.Fading == 1).Taken); // 3 block takes the 2
         Assert.Equal(2, outcome.Branches.Single(branch => branch.You.TurnEndCards.Count == 1 && branch.You.Fading == 0).Taken);
     }

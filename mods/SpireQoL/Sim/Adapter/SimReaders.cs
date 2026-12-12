@@ -310,7 +310,7 @@ public static class SimReaders
     public static SimCard Card(CardModel card, int energy)
     {
         var vars = new Dictionary<string, decimal>();
-        try { foreach (var (k, dynamicVar) in card.DynamicVars) vars[k] = dynamicVar.BaseValue; } catch { /* none */ }
+        try { foreach (var (key, dynamicVar) in card.DynamicVars) vars[key] = dynamicVar.BaseValue; } catch { /* none */ }
         var tags = TagsOf(card).ToHashSet();
         var affliction = card.Affliction == null ? SimAffliction.None
             : Enum.TryParse<SimAffliction>(card.Affliction.GetType().Name, out var simAffliction) ? simAffliction : SimAffliction.Other;

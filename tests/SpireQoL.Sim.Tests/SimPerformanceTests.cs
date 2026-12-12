@@ -29,7 +29,7 @@ public class SimPerformanceTests
 
     private static SimOrb Lightning() => new() { Kind = OrbKind.Lightning, Passive = 3, Evoke = 8 };
     private static SimOrb Frost() => new() { Kind = OrbKind.Frost, Passive = 2, Evoke = 5 };
-    private static SimPlay Shatter() => new() { OrbOps = { new OrbOp { Op = OrbOp.Kind.EvokeAllTwice } } };
+    private static SimPlay Shatter() => new() { OrbOps = { new OrbOp { Operation = OrbOp.Kind.EvokeAllTwice } } };
 
     /// <summary>The most work any one of these simulations did, the bytes all of them allocated, and their time a simulation (logged, never a limit).</summary>
     private sealed record Cost(int Copies, int Stepped, int Steps, int MaxStepCopies, int PeakHeld, long Bytes, double Ms);
@@ -76,7 +76,7 @@ public class SimPerformanceTests
                 {
                     HitTarget = SimPlay.Target.Single, TargetId = target, Hits = 1, HitDamage = { [0] = 9, [1] = 9, [2] = 9 },
                     BlockAmount = 5, BlockGains = copy % 2,
-                    OrbOps = { new OrbOp { Op = OrbOp.Kind.Channel, Orb = Lightning() } },
+                    OrbOps = { new OrbOp { Operation = OrbOp.Kind.Channel, Orb = Lightning() } },
                 });
         return (state, plays);
     }
@@ -448,7 +448,7 @@ public class SimPerformanceTests
                 null,
                 Shatter(),
                 new() { HitTarget = SimPlay.Target.Random, Hits = 5, HitDamage = Enumerable.Range(0, enemies).ToDictionary(enemyId => enemyId, _ => 4) },
-                new() { BlockAmount = 6, BlockGains = 2, OrbOps = { new OrbOp { Op = OrbOp.Kind.Channel, Orb = Lightning() } } },
+                new() { BlockAmount = 6, BlockGains = 2, OrbOps = { new OrbOp { Operation = OrbOp.Kind.Channel, Orb = Lightning() } } },
             };
             foreach (var play in plays)
             {

@@ -247,7 +247,7 @@ public static partial class SimAdapter
     /// </summary>
     private static AddReplaysAction? ReplaysFrom(OtherStoreStep store, StepPlay play)
     {
-        if (store.Value is not ArithmeticValue { Op: "add", Left: QueryValue { Name: "BaseReplayCount" }, Right: var added }
+        if (store.Value is not ArithmeticValue { Operator: "add", Left: QueryValue { Name: "BaseReplayCount" }, Right: var added }
             || ProgramEvaluator.Number(added, play.Aiming, play.Program) is not { } count) return null;
         var on = Unstored(store.On);
         if (on is QueryValue { Name: "NextItem" } pick && pick.Parts().Any(part => part is QueryValue { Name: "GetPile", Arguments: [ConstantValue { Value: (long)PileType.Draw }, var whose, ..] } && IsOwnerPlayer(Unstored(whose))))
@@ -418,7 +418,7 @@ public static partial class SimAdapter
     /// is: the count; any other count as it is.
     /// </summary>
     private static ProgramValue Unscaled(AbstractModel model, ProgramValue count) =>
-        Unstored(count) is ArithmeticValue { Op: "mul", Left: var left, Right: var right } && model is CardModel card
+        Unstored(count) is ArithmeticValue { Operator: "mul", Left: var left, Right: var right } && model is CardModel card
             ? Unstored(right) is CardValue rightValue && Positive(card, rightValue) ? left
             : Unstored(left) is CardValue leftValue && Positive(card, leftValue) ? right : count
             : count;
@@ -436,8 +436,8 @@ public static partial class SimAdapter
         if (counts.Count == 0) return false;
         var (tested, above) = literal.Test switch
         {
-            CompareValue { Op: Comparison.NotEqual or Comparison.Greater, Right: ConstantValue { Value: 0 } } some => (some.Left, literal.Holds),
-            CompareValue { Op: Comparison.Equal or Comparison.LessOrEqual, Right: ConstantValue { Value: 0 } } none => (none.Left, !literal.Holds),
+            CompareValue { Operator: Comparison.NotEqual or Comparison.Greater, Right: ConstantValue { Value: 0 } } some => (some.Left, literal.Holds),
+            CompareValue { Operator: Comparison.Equal or Comparison.LessOrEqual, Right: ConstantValue { Value: 0 } } none => (none.Left, !literal.Holds),
             var truthy => (truthy, literal.Holds),
         };
         if (!above) return false;
@@ -454,13 +454,13 @@ public static partial class SimAdapter
         if (command.Command.FullName != "DamageCmd.Attack" || ModeOf(command, targeting) is not (SimPlay.Target.Random or SimPlay.Target.All or SimPlay.Target.LeastHp)) return false;
         var (counted, any) = literal.Test switch
         {
-            CompareValue { Op: Comparison.NotEqual or Comparison.Greater, Right: ConstantValue { Value: 0 } } some => (some.Left, literal.Holds),
-            CompareValue { Op: Comparison.Equal or Comparison.LessOrEqual, Right: ConstantValue { Value: 0 } } none => (none.Left, !literal.Holds),
+            CompareValue { Operator: Comparison.NotEqual or Comparison.Greater, Right: ConstantValue { Value: 0 } } some => (some.Left, literal.Holds),
+            CompareValue { Operator: Comparison.Equal or Comparison.LessOrEqual, Right: ConstantValue { Value: 0 } } none => (none.Left, !literal.Holds),
             var truthy => (truthy, literal.Holds),
         };
         var collection = Unstored(counted) switch
         {
-            QueryValue { Name: "Count", IsProperty: true, Of: { } of } => of,
+            QueryValue { Name: "Count", IsProperty: true, Of: { } receiver } => receiver,
             QueryValue { Type: "Enumerable", Name: "Count" or "Any", Arguments: [var source] } => source,
             _ => null,
         };
@@ -1630,7 +1630,7 @@ public static partial class SimAdapter
     private static int ThresholdOf(CardEffects.Found found, StepPlay play)
     {
         foreach (var literal in found.Condition.Literals)
-            if (literal is { Holds: true, Test: CompareValue { Op: Comparison.LessOrEqual, Left: QueryValue { Name: "CurrentHp" }, Right: var threshold } })
+            if (literal is { Holds: true, Test: CompareValue { Operator: Comparison.LessOrEqual, Left: QueryValue { Name: "CurrentHp" }, Right: var threshold } })
                 return Number(play, threshold, Sts2State.Var(play.Model, ValueKeys.Threshold));
         return int.MaxValue;
     }
@@ -2001,7 +2001,7 @@ public static partial class SimAdapter
     /// <summary>The collection is taken from the target's powers, those whose amount is a debuff (Where(cardPlay.Target.Powers, p => p.TypeForCurrentAmount == Debuff)).</summary>
     private static bool TakesTargetDebuffs(ProgramValue items) =>
         items.Parts().Any(part => part is QueryValue { Name: "Powers" } powers && IsTarget(powers.Of))
-        && items.Parts().Any(part => part is CompareValue { Op: Comparison.Equal, Left: QueryValue { Name: "TypeForCurrentAmount" }, Right: ConstantValue { Value: var type } }
+        && items.Parts().Any(part => part is CompareValue { Operator: Comparison.Equal, Left: QueryValue { Name: "TypeForCurrentAmount" }, Right: ConstantValue { Value: var type } }
                                      && type == (long)MegaCrit.Sts2.Core.Entities.Powers.PowerType.Debuff);
 
     /// <summary>PowerCmd.Apply, not generic, of a clone of the loop's item (each.Key.ClonePreservingMutability()), its amount the item's.</summary>
@@ -2089,7 +2089,7 @@ public static partial class SimAdapter
     private static bool IsBlockGainedResult(ProgramValue? amount) => amount != null && Unstored(amount) is ResultValue { Command: "CreatureCmd.GainBlock" };
 
     /// <summary>Your creature's block, as the amount reads it when it runs (Prolong's BlockNextTurnPower: its creature's Block).</summary>
-    private static bool IsOwnBlock(ProgramValue? amount) => amount != null && Unstored(amount) is QueryValue { Name: "Block", IsProperty: true, Of: { } of } && IsYou(Unstored(of));
+    private static bool IsOwnBlock(ProgramValue? amount) => amount != null && Unstored(amount) is QueryValue { Name: "Block", IsProperty: true, Of: { } receiver } && IsYou(Unstored(receiver));
 
     /// <summary>
     /// Hook.ModifyBlock of one of the card's own values, on you, with the card as its source (Glitterstream's next turn's block: its

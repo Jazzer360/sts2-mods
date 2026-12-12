@@ -9,7 +9,7 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimLethalChainTests
 {
-    private static SimEnemy E(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
+    private static SimEnemy Enemy(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
     private static SimOrb Lightning() => new() { Kind = OrbKind.Lightning, Passive = 3, Evoke = 8 };
 
     private static SimPlay Strike(int target, int damage) => new()
@@ -38,7 +38,7 @@ public class SimLethalChainTests
     public void AStrikeThatLeavesOneForTheLightningOrb()
     {
         // 9 HP: the Strike's 6 leaves 3, and the end-of-turn Lightning orb (3) finishes it.
-        var state = new SimState { Enemies = { E(id: 1, hp: 9, hits: 10) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 9, hits: 10) } };
         state.You.OrbCapacity = 3;
         state.You.Orbs.Add(Lightning());
         Agrees(state, Strike(target: 1, damage: 6));
@@ -49,7 +49,7 @@ public class SimLethalChainTests
     public void ARandomOrbWithTwoEnemies()
     {
         // Two enemies at 3 after the Strike: the orb picks one, so neither is certain; each board agrees with the card.
-        var state = new SimState { Enemies = { E(id: 1, hp: 9, hits: 10), E(id: 2, hp: 3, hits: 10) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 9, hits: 10), Enemy(id: 2, hp: 3, hits: 10) } };
         state.You.OrbCapacity = 3;
         state.You.Orbs.Add(Lightning());
         Agrees(state, Strike(target: 1, damage: 6));
@@ -58,7 +58,7 @@ public class SimLethalChainTests
     [Fact]
     public void PoisonThatKillsAtTheEnemyTurn()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 10, hits: 10) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 10, hits: 10) } };
         state.Enemies[0].AddPoison(5);
         Agrees(state, Strike(target: 1, damage: 6));
         Assert.True(SimEngine.Run(state, Strike(target: 1, damage: 6)).DeadChanceRange(enemyId: 1).Certain);

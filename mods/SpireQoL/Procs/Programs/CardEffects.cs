@@ -502,7 +502,7 @@ public static class CardEffects
     /// <summary>GetPile(Draw, Owner).Cards.FirstOrDefault() == this, either way round.</summary>
     private static bool IsFirstOfOwnersDrawPile(ProgramValue test)
     {
-        if (test is not CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }) return false;
+        if (test is not CompareValue { Operator: Comparison.Equal, Left: var left, Right: var right }) return false;
         static bool First(ProgramValue? value) =>
             Unstored(value) is QueryValue { Name: "FirstOrDefault", Arguments: [var cards] }
             && Unwrapped(cards) is QueryValue { Name: "Cards", Of: var pile }
@@ -514,7 +514,7 @@ public static class CardEffects
 
     /// <summary>The hook's player is the card's owner (player == Owner): its owner's turn ending.</summary>
     private static bool IsOwnersTurn(ProgramValue test) =>
-        test is CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }
+        test is CompareValue { Operator: Comparison.Equal, Left: var left, Right: var right }
         && (Unstored(left) is NamedValue { Name: "player" } or ParameterValue && StepValues.IsOwner(right)
             || Unstored(right) is NamedValue { Name: "player" } or ParameterValue && StepValues.IsOwner(left));
 
@@ -645,7 +645,7 @@ public static class CardEffects
         if (amount is QueryValue { Name: "Block", Of: { } whose } && Unstored(gain.Values[0])?.ToString() == Unstored(whose)?.ToString()) return SpireQoL.Sim.SimBlockBase.OwnBlock;
         if (amount is CardValue { Key: var key } && ProgramReader.CalculatedMultipliers(cardType, RuntimeCode.Read).TryGetValue(key, out var multiplier))
         {
-            if (multiplier.Parts().Any(part => part is QueryValue { Name: "Block", Of: { } of } && of.Parts().Any(inner => inner is ParameterValue { Name: "target" } or NamedValue { Name: "target" })))
+            if (multiplier.Parts().Any(part => part is QueryValue { Name: "Block", Of: { } receiver } && receiver.Parts().Any(inner => inner is ParameterValue { Name: "target" } or NamedValue { Name: "target" })))
                 return SpireQoL.Sim.SimBlockBase.TargetBlock;
             // Demonic Shield: its owner's block (card.Owner.Creature.Block), whoever gains it (decision #655).
             if (multiplier is QueryValue { Name: "Block", Of: QueryValue { Name: "Creature", Of: QueryValue { Name: "Owner", Of: ParameterValue or NamedValue } } })
@@ -727,7 +727,7 @@ public static class CardEffects
             // A value on whether the card itself is in your hand (Precise Cut: card.Pile?.Type == Hand ? hand's cards - 1 : hand's cards): as it plays
             // it's in the play pile, never your hand, so the way where it isn't.
             // The test itself, or a flag the code worked out from it (a local: ConditionValue).
-            static bool InHand(ConditionLiteral test) => test.Holds && (Unstored(test.Test) is CompareValue { Op: Comparison.Equal, Left: var left, Right: var right }
+            static bool InHand(ConditionLiteral test) => test.Holds && (Unstored(test.Test) is CompareValue { Operator: Comparison.Equal, Left: var left, Right: var right }
                 && Unstored(left) is QueryValue { Name: "Type", Of: var pileOf } && Unstored(pileOf) is QueryValue { Name: "Pile", Of: var cardOf } && IsCard(cardOf)
                 && Unstored(right) is ConstantValue { Value: var pileType } && HistoryQueryReader.LoadedEnumName("PileType", pileType) == "Hand"
                 || Unstored(test.Test) is ConditionValue { Condition.Terms: [var flagTerm] } && flagTerm.Any(InHand));
@@ -747,7 +747,7 @@ public static class CardEffects
                 && Unstored(powers) is QueryValue { Name: "Powers", Of: var powersOf } && IsTarget(powersOf) && CountsLastingDebuffs(counts))
                 return Counting(SpireQoL.Sim.SimCounted.TargetDebuffs);
             if (presentTests is [{ Test: var aliveTest }] && Unstored(aliveTest) is QueryValue { Name: "IsOstyAlive", Of: var alive } && IsCardsOwner(alive)
-                && Unstored(read) is ArithmeticValue { Op: "mul", Left: var maxHp, Right: var times }
+                && Unstored(read) is ArithmeticValue { Operator: "mul", Left: var maxHp, Right: var times }
                 && Unstored(maxHp) is QueryValue { Name: "MaxHp", Of: var ostyOf } && IsOsty(ostyOf)
                 && Unstored(times) is ConstantValue { Value: var factor })
                 return Counting(SpireQoL.Sim.SimCounted.OstyMaxHp, factor);
@@ -791,9 +791,9 @@ public static class CardEffects
         static bool Equal(ConditionLiteral test, out ProgramValue left, out ProgramValue right)
         {
             (left, right) = (NullValue.Instance, NullValue.Instance);
-            if (Unstored(test.Test) is not CompareValue { Op: Comparison.Equal or Comparison.NotEqual } compare) return false;
+            if (Unstored(test.Test) is not CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } compare) return false;
             (left, right) = (Unstored(compare.Left)!, Unstored(compare.Right)!);
-            return compare.Op == Comparison.Equal == test.Holds;
+            return compare.Operator == Comparison.Equal == test.Holds;
         }
         if (filter.Body.Terms is not [{ Count: 2 } tests]) return false;
         var debuff = tests.Any(test => Equal(test, out var left, out var right)
@@ -837,7 +837,7 @@ public static class CardEffects
     public static bool RepeatsPerKill(Type cardType) =>
         CardCode.Calls(cardType, "DamageResult", "get_WasTargetKilled")
         && CardPrograms.Of(cardType).All().OfType<LoopStep>().Any(loop =>
-            loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Greater, Right: ConstantValue { Value: 0 } } }]] }
+            loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Operator: Comparison.Greater, Right: ConstantValue { Value: 0 } } }]] }
             && new ModelProgram("", loop.Body).Commands.Any(command => Is(command, "CreatureCmd", "Damage") && command.Values.Count > 1
                                                                       && command.Values[1].Parts().Any(part => part is QueryValue { Name: "HittableEnemies" })));
 
@@ -860,7 +860,7 @@ public static class CardEffects
     /// </summary>
     public static bool RoundsReadable(LoopStep loop) =>
         loop.Items != null && !loop.Items.Parts().Any(part => part is UnknownValue)
-        || loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] } && !bound.Right.Parts().Any(part => part is UnknownValue);
+        || loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } bound }]] } && !bound.Right.Parts().Any(part => part is UnknownValue);
 
     // ---- orbs
 

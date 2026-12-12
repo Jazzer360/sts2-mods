@@ -1814,7 +1814,7 @@ public static partial class SimEngine
         var amount = gainBlockAction.Fixed ? Math.Max(0, (int)baseBlock)
             : CalcBlock(state, baseBlock, new BlockCtx(gainBlockAction.To, gainBlockAction.Props, state.CurrentPlay?.Card, state.CurrentPlay), blockTerms, mods);
         // Before the gain (CreatureCmd.GainBlock): what changed the amount hears it first, then the block lands.
-        if (mods != null && amount > 0) foreach (var (model, o) in mods) model.AfterModifyingBlockAmount(state, o, amount, state.CurrentPlay);
+        if (mods != null && amount > 0) foreach (var (model, listenerOwner) in mods) model.AfterModifyingBlockAmount(state, listenerOwner, amount, state.CurrentPlay);
         if (gainBlockAction.KeepsAmount && !FightOver(state)) state.PlayTests = state.PlayTests.With(BlockGainedKey, amount);
         // The gain in the fight's log (CombatHistory.BlockGained, after Creature.GainBlockInternal, before Hook.AfterBlockGained): who gained it, its props,
         // its card play (Unmovable's question, decision #457). A card play's block step is the one block gain the ledger's questions count

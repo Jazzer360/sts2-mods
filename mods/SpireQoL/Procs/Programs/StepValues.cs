@@ -89,7 +89,7 @@ public static class StepValues
     {
         bool IsPetOf(ProgramValue value) => value is QueryValue { Name: "IsPet", Of: ParameterValue { Name: var given } } && given == lambda.Parameter;
         return lambda.Body.Terms is [[var only]] && (only is { Holds: false } && IsPetOf(only.Test)
-            || only.Test is CompareValue { Left: var left, Right: ConstantValue { Value: 0 } } compare && IsPetOf(left) && (compare.Op == Comparison.Equal) == only.Holds);
+            || only.Test is CompareValue { Left: var left, Right: ConstantValue { Value: 0 } } compare && IsPetOf(left) && (compare.Operator == Comparison.Equal) == only.Holds);
     }
 
     /// <summary>A lambda that gives its parameter's property by this name (e => e.IsHittable).</summary>
@@ -115,7 +115,7 @@ public static class StepValues
     /// other loop (decision #539: one counting otherwise goes round some other number of times).
     /// </summary>
     public static string? LoopBoundKey(LoopStep loop) =>
-        loop.Counter is null or { CountsFromZeroByOne: true } && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] } && Unstored(bound.Right) is CardValue { Key: var key }
+        loop.Counter is null or { CountsFromZeroByOne: true } && loop.While is { Terms: [[{ Holds: true, Test: CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } bound }]] } && Unstored(bound.Right) is CardValue { Key: var key }
             ? key : null;
 
     /// <summary>The condition without its tests of your orbs (an evoke with none evokes nothing).</summary>
@@ -151,8 +151,8 @@ public static class StepValues
     {
         var (tested, found) = literal.Test switch
         {
-            CompareValue { Op: Comparison.NotEqual, Right: NullValue } notNull => (notNull.Left, literal.Holds),
-            CompareValue { Op: Comparison.Equal, Right: NullValue } isNull => (isNull.Left, !literal.Holds),
+            CompareValue { Operator: Comparison.NotEqual, Right: NullValue } notNull => (notNull.Left, literal.Holds),
+            CompareValue { Operator: Comparison.Equal, Right: NullValue } isNull => (isNull.Left, !literal.Holds),
             var truthy => (truthy, literal.Holds),
         };
         var rolled = Unstored(tested)!;
@@ -171,13 +171,13 @@ public static class StepValues
         if (!take) return false;
         var (counted, any) = literal.Test switch
         {
-            CompareValue { Op: Comparison.NotEqual or Comparison.Greater, Right: ConstantValue { Value: 0 } } above => (above.Left, literal.Holds),
-            CompareValue { Op: Comparison.Equal or Comparison.LessOrEqual, Right: ConstantValue { Value: 0 } } none => (none.Left, !literal.Holds),
+            CompareValue { Operator: Comparison.NotEqual or Comparison.Greater, Right: ConstantValue { Value: 0 } } above => (above.Left, literal.Holds),
+            CompareValue { Operator: Comparison.Equal or Comparison.LessOrEqual, Right: ConstantValue { Value: 0 } } none => (none.Left, !literal.Holds),
             var truthy => (truthy, literal.Holds),
         };
         var collection = Unstored(counted) switch
         {
-            QueryValue { Name: "Count", IsProperty: true, Of: { } of } => of,
+            QueryValue { Name: "Count", IsProperty: true, Of: { } receiver } => receiver,
             QueryValue { Type: "Enumerable", Name: "Count" or "Any", Arguments: [var source] } => source,
             _ => null,
         };

@@ -153,10 +153,10 @@ public class SimTeammateHandFieldsTests
         else Assert.Fail($"SimPlayer.{field.Name}: type {type.Name} isn't handled by this test's Fill: add it");
     }
 
-    private static string Describe(object? v) => v switch
+    private static string Describe(object? value) => value switch
     {
         null => "null",
-        IEnumerable e and not string => $"[{e.Cast<object>().Count()}]",
-        _ => v.ToString() ?? "",
+        IEnumerable items and not string => $"[{items.Cast<object>().Count()}]",
+        _ => value.ToString() ?? "",
     };
 }

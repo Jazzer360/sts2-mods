@@ -13,7 +13,7 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimPlayHpLossTests
 {
-    private static SimEnemy E(int id, int hp, int thorns = 0) => new() { Id = id, Name = $"E{id}", Hp = hp, Thorns = thorns, Hits = new() { 5 } };
+    private static SimEnemy Enemy(int id, int hp, int thorns = 0) => new() { Id = id, Name = $"E{id}", Hp = hp, Thorns = thorns, Hits = new() { 5 } };
 
     private static SimPlay Attack(int target, int damage, int hits = 1)
         => new() { Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = target, HitDamage = { [target] = damage }, Hits = hits };
@@ -23,7 +23,7 @@ public class SimPlayHpLossTests
     [Fact]
     public void ThornsYourBlockStopsIsNoHpLoss()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, thorns: 3) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, thorns: 3) } };
         state.You.Block = 5;
         var outcome = SimEngine.Run(state, Attack(target: 1, damage: 6));
         Assert.Equal(0, outcome.PlayHpReachedMin);
@@ -33,7 +33,7 @@ public class SimPlayHpLossTests
     [Fact]
     public void ThornsPastYourBlockIsHpLoss()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, thorns: 3) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, thorns: 3) } };
         var outcome = SimEngine.Run(state, Attack(target: 1, damage: 6));
         Assert.Equal(1, outcome.PlayHpReachedMin);
         Assert.Equal(1, outcome.PlayHpLossesMin);
@@ -44,7 +44,7 @@ public class SimPlayHpLossTests
     public void EachHitSetsThornsOffBlockRunsOutPartWay()
     {
         // Thorns 3 before each of 2 hits, 4 block: the first is blocked, the second loses 2 HP.
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, thorns: 3) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, thorns: 3) } };
         state.You.Block = 4;
         var outcome = SimEngine.Run(state, Attack(target: 1, damage: 2, hits: 2));
         Assert.Equal(1, outcome.PlayHpReachedMin);
@@ -56,7 +56,7 @@ public class SimPlayHpLossTests
     public void TungstenRodTakesOneThornsToNothing()
     {
         // 1 Thorns past your block: Tungsten Rod takes it to 0, so it flashes but you lose no HP (no Self-Forming Clay).
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, thorns: 1) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, thorns: 1) } };
         state.You.TungstenRod = 1;
         var outcome = SimEngine.Run(state, Attack(target: 1, damage: 6));
         Assert.Equal(1, outcome.PlayHpReachedMin);
@@ -66,7 +66,7 @@ public class SimPlayHpLossTests
     [Fact]
     public void CardHpCostThroughTungstenRod()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50) } };
         state.You.TungstenRod = 1;
         var one = SimEngine.Run(state, Cost(hp: 1));
         Assert.Equal(1, one.PlayHpReachedMin);
@@ -79,7 +79,7 @@ public class SimPlayHpLossTests
     [Fact]
     public void CardHpCostIgnoresBlock()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50) } };
         state.You.Block = 10;
         var outcome = SimEngine.Run(state, Cost(hp: 3, times: 2));
         Assert.Equal(2, outcome.PlayHpLossesMin);
@@ -91,7 +91,7 @@ public class SimPlayHpLossTests
     public void BufferStopsTheCostAndIsGoneForTheEnemyTurn()
     {
         // Buffer takes the card's HP cost, so nothing reacts to HP loss and the enemy's 5 then gets through.
-        var state = new SimState { Enemies = { E(id: 1, hp: 50) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50) } };
         state.You.Buffer = 1;
         var outcome = SimEngine.Run(state, Cost(hp: 3));
         Assert.Equal(1, outcome.PlayHpReachedMin);
@@ -102,7 +102,7 @@ public class SimPlayHpLossTests
     [Fact]
     public void HpCostSetsOffInfernoOnce()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 50) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50) } };
         state.You.Inferno = 5;
         var outcome = SimEngine.Run(state, Cost(hp: 2));
         Assert.Equal(45, outcome.Worst.Enemy(id: 1)!.HpAtTurnEnd);
@@ -112,7 +112,7 @@ public class SimPlayHpLossTests
     public void RandomHitNeedsThornsInEveryBranch()
     {
         // A random hit: only E1 has Thorns, so in E2's branch you lose nothing.
-        var state = new SimState { Enemies = { E(id: 1, hp: 50, thorns: 3), E(id: 2, hp: 50) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 50, thorns: 3), Enemy(id: 2, hp: 50) } };
         var play = new SimPlay { Name = "Sword Boomerang", IsAttack = true, HitTarget = SimPlay.Target.Random, Hits = 1, HitDamage = { [1] = 3, [2] = 3 } };
         var outcome = SimEngine.Run(state, play);
         Assert.Equal(0, outcome.PlayHpLossesMin);

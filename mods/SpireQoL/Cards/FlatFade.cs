@@ -313,11 +313,11 @@ internal sealed class FlatFade
     {
         _glowMask?.Dispose();
         _glowMask = null;
-        foreach (var (node, a) in _hidden)
+        foreach (var (node, alpha) in _hidden)
         {
             if (!GodotObject.IsInstanceValid(node)) continue;
             var color = node.Modulate;
-            color.A = a;
+            color.A = alpha;
             node.Modulate = color;
         }
         _hidden.Clear();

@@ -8,13 +8,13 @@ namespace SpireQoL.Sim.Tests;
 /// </summary>
 public class SimUnblockableTakenTests
 {
-    private static SimEnemy E(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
+    private static SimEnemy Enemy(int id, int hp, params int[] hits) => new() { Id = id, Name = $"E{id}", Hp = hp, Hits = hits.ToList() };
 
     [Fact]
     public void RegretIsCountedApartFromTheHitsThroughYourBlock()
     {
         // Regret with 3 cards in hand (3, unblockable) and a hit of 10 against 6 block: 4 through, 7 in all.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30, hits: 10) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30, hits: 10) } };
         state.You.Block = 6;
         state.You.HandCount = 3;
         state.You.TurnEndCards.Add(new TurnEndCard("Regret", "Regret", Amount: 0));
@@ -28,7 +28,7 @@ public class SimUnblockableTakenTests
     public void BlockDoesntTouchIt()
     {
         // Beckon's 6 with 20 block and nothing else coming: all 6 lost, all of it unblockable.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.Block = 20;
         state.You.TurnEndCards.Add(new TurnEndCard("Beckon", "Beckon", Amount: 6));
         var branch = SimEngine.Run(state).Worst;
@@ -43,7 +43,7 @@ public class SimUnblockableTakenTests
     [Fact]
     public void ABeckonYouPlayIsntInYourHandAsTheTurnEnds()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30, hits: 7) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30, hits: 7) } };
         state.You.HandCount = 2;
         state.You.TurnEndCards.Add(new TurnEndCard("Beckon", "Beckon", Amount: 6));
         state.You.TurnEndCards.Add(new TurnEndCard("Beckon", "Beckon", Amount: 6));
@@ -59,7 +59,7 @@ public class SimUnblockableTakenTests
     public void ItsWhatYouLoseAfterTungstenRod()
     {
         // Bad Luck's 13 through Tungsten Rod: 12 lost.
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.TungstenRod = 1;
         state.You.TurnEndCards.Add(new TurnEndCard("BadLuck", "Bad Luck", Amount: 13));
         var branch = SimEngine.Run(state).Worst;
@@ -70,7 +70,7 @@ public class SimUnblockableTakenTests
     [Fact]
     public void BurnIsBlockable()
     {
-        var state = new SimState { Enemies = { E(id: 1, hp: 30) } };
+        var state = new SimState { Enemies = { Enemy(id: 1, hp: 30) } };
         state.You.TurnEndCards.Add(new TurnEndCard("Burn", "Burn", Amount: 2));
         var branch = SimEngine.Run(state).Worst;
         Assert.Equal(2, branch.Taken);

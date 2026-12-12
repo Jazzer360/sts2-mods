@@ -86,8 +86,8 @@ public static partial class SimAdapter
     {
         switch (test)
         {
-            case CompareValue { Left: QueryValue { Name: "pileType" } of, Right: ConstantValue { Value: var number } } compare when IsBaseLocation(of.Of ?? NullValue.Instance):
-                return compare.Op switch
+            case CompareValue { Left: QueryValue { Name: "pileType" } receiver, Right: ConstantValue { Value: var number } } compare when IsBaseLocation(receiver.Of ?? NullValue.Instance):
+                return compare.Operator switch
                 {
                     Comparison.Equal => (long)pile == number,
                     Comparison.NotEqual => (long)pile != number,

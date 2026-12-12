@@ -188,8 +188,8 @@ public sealed class MovableWidget
             if (fallback != null) return fallback;
             // Element not on screen: fall through to screen mode with the same pin.
         }
-        var (fx, fy) = WidgetLayout.Fraction(_layout.Anchor);
-        return (new Vector2(position.X * fx, position.Y * fy), _layout.Anchor);
+        var (fractionX, fractionY) = WidgetLayout.Fraction(_layout.Anchor);
+        return (new Vector2(position.X * fractionX, position.Y * fractionY), _layout.Anchor);
     }
 
     /// <summary>Reference point beside the target, and the pin that suits it.</summary>
@@ -203,14 +203,14 @@ public sealed class MovableWidget
 
     private static Vector2 TopLeft(Vector2 pinPoint, ScreenAnchor pin, Vector2 size)
     {
-        var (fx, fy) = WidgetLayout.Fraction(pin);
-        return pinPoint - new Vector2(size.X * fx, size.Y * fy);
+        var (fractionX, fractionY) = WidgetLayout.Fraction(pin);
+        return pinPoint - new Vector2(size.X * fractionX, size.Y * fractionY);
     }
 
     private static Vector2 PinPoint(Vector2 topLeft, ScreenAnchor pin, Vector2 size)
     {
-        var (fx, fy) = WidgetLayout.Fraction(pin);
-        return topLeft + new Vector2(size.X * fx, size.Y * fy);
+        var (fractionX, fractionY) = WidgetLayout.Fraction(pin);
+        return topLeft + new Vector2(size.X * fractionX, size.Y * fractionY);
     }
 
     /// <summary>The panel style last set (UpdateLayout sets it only when it changes).</summary>

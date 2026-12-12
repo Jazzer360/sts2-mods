@@ -37,7 +37,7 @@ public class ProcModelTests
     private static SimState Relic(SimState state, RelicId name, int amount = 0, int data = 1, params (string Var, int Value)[] vars)
     {
         state.You.Relics = state.You.Relics.With(name, amount, data);
-        foreach (var (v, value) in vars) state.Vars[$"{Who.You}:{name}:{v}"] = value;
+        foreach (var (key, value) in vars) state.Vars[$"{Who.You}:{name}:{key}"] = value;
         return state;
     }
 

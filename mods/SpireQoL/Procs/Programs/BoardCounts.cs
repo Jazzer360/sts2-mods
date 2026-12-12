@@ -376,10 +376,10 @@ public static class BoardCounts
     /// <summary>A filter that's one test of a card's type (c.Type == Attack, each.Type != Curse): the type, and whether it's kept or left.</summary>
     internal static (SimCardType Type, bool Kept)? TypeTest(Programs.ProgramCondition filter)
     {
-        if (filter.Terms is not [[{ Test: Programs.CompareValue { Op: Programs.Comparison.Equal or Programs.Comparison.NotEqual, Left: Programs.QueryValue { Name: "Type" }, Right: Programs.ConstantValue constant } compare } literal]])
+        if (filter.Terms is not [[{ Test: Programs.CompareValue { Operator: Programs.Comparison.Equal or Programs.Comparison.NotEqual, Left: Programs.QueryValue { Name: "Type" }, Right: Programs.ConstantValue constant } compare } literal]])
             return null;
         if (!Enum.TryParse<SimCardType>(((CardType)constant.Value).ToString(), out var type) || type == SimCardType.None) return null;
-        return (type, (compare.Op == Programs.Comparison.Equal) == literal.Holds);
+        return (type, (compare.Operator == Programs.Comparison.Equal) == literal.Holds);
     }
 
     /// <summary>
@@ -391,8 +391,8 @@ public static class BoardCounts
     {
         if (filter.Terms is not [var only]) return SimCardType.None;
         foreach (var literal in only)
-            if (literal.Test is Programs.CompareValue { Op: Programs.Comparison.Equal or Programs.Comparison.NotEqual, Left: Programs.QueryValue { Name: "Type", Of: Programs.ParameterValue }, Right: Programs.ConstantValue constant } compare
-                && (compare.Op == Programs.Comparison.Equal) == literal.Holds
+            if (literal.Test is Programs.CompareValue { Operator: Programs.Comparison.Equal or Programs.Comparison.NotEqual, Left: Programs.QueryValue { Name: "Type", Of: Programs.ParameterValue }, Right: Programs.ConstantValue constant } compare
+                && (compare.Operator == Programs.Comparison.Equal) == literal.Holds
                 && Enum.TryParse<SimCardType>(((CardType)constant.Value).ToString(), out var type) && type != SimCardType.None)
                 return type;
         return SimCardType.None;

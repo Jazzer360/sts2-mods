@@ -25,7 +25,7 @@ public class SimOrbSlotTests
     {
         // Auto-report: Bulk Up with [Glass, Lightning] in 2 slots left [Glass]; the enemy took nothing.
         var play = new SimPlay { Name = "BulkUp" };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Slots, Slots = -1 });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Slots, Slots = -1 });
         SimEngine.ApplyPlayTo(TwoSlots(), play, out var states, out _);
         Assert.Equal(1, states[0].You.OrbCapacity);
         Assert.Equal(new[] { OrbKind.Glass }, states[0].You.Orbs.Select(orb => orb.Kind));
@@ -37,8 +37,8 @@ public class SimOrbSlotTests
     {
         // Capacity can't go below 0; with no slots, channelling does nothing (OrbQueue.TryEnqueue).
         var play = new SimPlay { Name = "BulkUp" };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Slots, Slots = -3 });
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Channel, Orb = Orb(OrbKind.Frost, passive: 2, evoke: 5) });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Slots, Slots = -3 });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Channel, Orb = Orb(OrbKind.Frost, passive: 2, evoke: 5) });
         SimEngine.ApplyPlayTo(TwoSlots(), play, out var states, out _);
         Assert.Equal(0, states[0].You.OrbCapacity);
         Assert.Empty(states[0].You.Orbs);
@@ -50,8 +50,8 @@ public class SimOrbSlotTests
     {
         // Capacitor: +2 slots, so a channel into the (formerly full) slots doesn't evoke the front orb.
         var play = new SimPlay { Name = "Capacitor" };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Slots, Slots = 2 });
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Channel, Orb = Orb(OrbKind.Frost, passive: 2, evoke: 5) });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Slots, Slots = 2 });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Channel, Orb = Orb(OrbKind.Frost, passive: 2, evoke: 5) });
         SimEngine.ApplyPlayTo(TwoSlots(), play, out var states, out _);
         Assert.Equal(4, states[0].You.OrbCapacity);
         Assert.Equal(3, states[0].You.Orbs.Count);
@@ -61,7 +61,7 @@ public class SimOrbSlotTests
         var state = TwoSlots();
         state.You.OrbCapacity = 9;
         var big = new SimPlay { Name = "Capacitor" };
-        big.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Slots, Slots = 2 });
+        big.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Slots, Slots = 2 });
         SimEngine.ApplyPlayTo(state, big, out states, out _);
         Assert.Equal(10, states[0].You.OrbCapacity);
     }
@@ -74,7 +74,7 @@ public class SimOrbSlotTests
         var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "E1", Hp = 20, Hits = { 5 } } } };
         state.You.SlotOnFirstChannel = true;
         var play = new SimPlay { Name = "Zap" };
-        play.OrbOps.Add(new OrbOp { Op = OrbOp.Kind.Channel, Orb = Orb(OrbKind.Lightning, passive: 3, evoke: 8) });
+        play.OrbOps.Add(new OrbOp { Operation = OrbOp.Kind.Channel, Orb = Orb(OrbKind.Lightning, passive: 3, evoke: 8) });
         SimEngine.ApplyPlayTo(state, play, out var states, out _);
         Assert.Equal(1, states[0].You.OrbCapacity);
         Assert.Single(states[0].You.Orbs);

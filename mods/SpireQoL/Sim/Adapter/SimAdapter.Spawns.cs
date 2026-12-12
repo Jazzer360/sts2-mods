@@ -458,9 +458,9 @@ public static partial class SimAdapter
     /// <summary>A counter loop's rounds (for i &lt; n, n worked out on the power's board), or null for any other loop or a bound it can't work out.</summary>
     private static int? CounterRounds(LoopStep loop, ProgramBoard board, ModelProgram program, IReadOnlyDictionary<string, object?> parameters)
     {
-        if (loop.Items != null || loop.While is not { Terms: [[{ Holds: true, Test: CompareValue { Op: Comparison.Less or Comparison.LessOrEqual } bound }]] }) return null;
+        if (loop.Items != null || loop.While is not { Terms: [[{ Holds: true, Test: CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } bound }]] }) return null;
         // Its counter's start and step as its code has them (decision #539): one that isn't a constant going up can't be told.
-        return Number(ProgramEvaluator.Value(bound.Right, board, program, parameters)) is { } most ? ProgramEvaluator.CounterRounds(loop.Counter, (int)most, bound.Op == Comparison.LessOrEqual) : null;
+        return Number(ProgramEvaluator.Value(bound.Right, board, program, parameters)) is { } most ? ProgramEvaluator.CounterRounds(loop.Counter, (int)most, bound.Operator == Comparison.LessOrEqual) : null;
     }
 
     /// <summary>

@@ -313,9 +313,10 @@ public class SessionStatsTests
         var sessionStats = Fight(new TurnStarted(Turn: 1), new CheckSkipped("forecast", Turn: 1, SkipReason.ForecastBranchNotModelled, Detail: null));
         var json = sessionStats.Summary("unseen", Info).ToJson();
         Assert.Contains("\"v\":1", json);
+        Assert.Contains("\"gc\":{\"gen0\":", json); // the Sentry sync reads gc.gen0 (session-metrics.mjs)
         Assert.Contains("\"skipReasons\":{\"a branch the forecast didn't model\":1}", json);
         var back = SessionSummary.FromJson(json)!;
-        Assert.Equal(SessionSummary.Format, back.V);
+        Assert.Equal(SessionSummary.Format, back.FormatVersion);
         Assert.Equal("1.2.3", back.Mod);
         Assert.Equal(1, back.Unchecked);
         Assert.Null(SessionSummary.FromJson("{not json"));

@@ -560,9 +560,9 @@ public sealed partial class SettingsMenu
             // Room for the outer corners as they turn out.
             var hand = new Control { CustomMinimumSize = new Vector2(GuideCellWidth, height + 12), MouseFilter = Control.MouseFilterEnum.Ignore };
             var spread = cardWidth * 0.42f;
-            foreach (var (card, dx, degrees) in new[] { (behind, -spread / 2, -9f), (over, spread / 2, 7f) })
+            foreach (var (card, offset, degrees) in new[] { (behind, -spread / 2, -9f), (over, spread / 2, 7f) })
             {
-                card.Root.Position = new Vector2((GuideCellWidth - cardWidth) / 2 + dx, 6);
+                card.Root.Position = new Vector2((GuideCellWidth - cardWidth) / 2 + offset, 6);
                 card.Root.PivotOffset = new Vector2(cardWidth / 2, height);
                 card.Root.RotationDegrees = degrees;
                 hand.AddChild(card.Root);
