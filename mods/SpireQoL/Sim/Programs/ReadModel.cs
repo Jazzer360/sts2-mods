@@ -1566,7 +1566,7 @@ public sealed class ReadModel : SimModel
     /// Its own fields its programs read or store (ModelSpec.Fields), and each one's key among its owner's (FieldKey), worked out once: the
     /// adapter seeds them every time it reads the board or a card, and walking the spec each time made garbage on the game's thread.
     /// </summary>
-    public IReadOnlyList<(string Field, string Key)> OwnFields => _ownFields ??= Spec.Fields().Select(field => (field, FieldKey(field))).ToArray();
+    public IReadOnlyList<(string Field, string Key)> OwnFields => _ownFields ??= Spec.Fields().Select(fieldName => (fieldName, FieldKey(fieldName))).ToArray();
     private (string Field, string Key)[]? _ownFields;
 
     /// <summary>

@@ -85,6 +85,26 @@ public class PossessTests
     }
 
     [Fact]
+    public void ItsDeathKeptFromRemovalGivesNothingBack()
+    {
+        // if (wasRemovalPrevented || creature != base.Owner) return: a death the game keeps from removing its owner gives nothing back.
+        var state = Fight(stolenStrength: -2);
+        SimModels.Get(PowerId.PossessStrength.Name)!.AfterDeath(state, owner: 0, dead: 0, removalPrevented: true);
+        Assert.Equal(-2, state.You.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
+    public void WhatItGivesBackIsABuffArtifactLetsThrough()
+    {
+        // PowerCmd.Apply of -stolen: a positive amount of Strength, a buff (its type for that amount), so your Artifact neither stops it nor is spent.
+        var state = Fight(stolenStrength: -2);
+        state.You.Powers = state.You.Powers.With(PowerId.Artifact, amount: 1);
+        var after = Assert.Single(After(state, Play(Card("Two hits"), target: 0, plays: 1, Hit(target: 0), Hit(target: 1))));
+        Assert.Equal(0, after.You.Powers[PowerId.Strength]);
+        Assert.Equal(1, after.You.Powers[PowerId.Artifact]);
+    }
+
+    [Fact]
     public void AnotherEnemysDeathGivesNothingBack()
     {
         var after = Assert.Single(After(Fight(stolenStrength: -2), Play(Card("Hit"), target: 1, plays: 1, Hit(target: 1))));

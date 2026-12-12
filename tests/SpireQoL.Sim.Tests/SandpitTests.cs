@@ -103,6 +103,13 @@ public class SandpitTests
         players.Select(player => (SimAction)new MovePowerAction(PowerId.Sandpit, amount, To: new[] { 1 }, Debuff: false) { AimedAt = player }).ToArray();
 
     [Fact]
+    public void ItIsKeptACopyForEachApplication()
+    {
+        // PowerInstanceType.Instanced: the adapter reads Liquify's copies, each aimed at a player, only for a power the simulator keeps so.
+        Assert.True(SimModels.Get(PowerId.Sandpit.Name)!.Instanced);
+    }
+
+    [Fact]
     public void LiquifyAimsACopyAtEachPlayer()
     {
         // A copy of 4 at you and at your teammate: neither counts down in the enemy turn that gives it (its AfterSideTurnStartLate has passed).
