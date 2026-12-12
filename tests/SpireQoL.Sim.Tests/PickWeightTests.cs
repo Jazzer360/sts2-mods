@@ -124,4 +124,16 @@ public class PickWeightTests
         Assert.False(DrawnChance.PickDecides(outcome));
         Assert.False(DrawnChance.PickDecides(Of(new SimState { DrawnTally = 1 })));
     }
+
+    [Fact]
+    public void APickAfterADrawWhoseTalliesAreUnevenLeavesItsChance()
+    {
+        // The draw rolled 1 three times in four, then a pick split each branch: each tally's share is the same whichever way you pick, though the
+        // tallies' shares differ from each other (a share is never weighed against another tally's).
+        var outcome = Of(Way(option: 0, options: 2, taken: 0, weight: 0.375, drawnTally: 1), Way(option: 1, options: 2, taken: 0, weight: 0.375, drawnTally: 1),
+            Way(option: 0, options: 2, taken: 0, weight: 0.125, drawnTally: 0), Way(option: 1, options: 2, taken: 0, weight: 0.125, drawnTally: 0));
+        outcome.Branches[2].Choices = new[] { new SimChoice(Point: 2, Option: 0, Options: 2) };
+        outcome.Branches[3].Choices = new[] { new SimChoice(Point: 2, Option: 1, Options: 2) };
+        Assert.False(DrawnChance.PickDecides(outcome));
+    }
 }

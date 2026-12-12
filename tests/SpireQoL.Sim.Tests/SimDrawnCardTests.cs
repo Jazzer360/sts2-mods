@@ -500,6 +500,18 @@ public class SimDrawnCardTests
     }
 
     [Fact]
+    public void TheTabsChanceIsOfTheOutcomesThatDrew()
+    {
+        // The draw happened in half the rolls (an eighth drew none that counts, three eighths drew one): the chance is of the draws, not of
+        // every outcome.
+        var distribution = new SortedDictionary<int, double> { [0] = 0.125, [1] = 0.375 };
+        Assert.Equal(0.75, DrawnChance.ChanceOfAny(distribution), 9);
+        var (tally, chance) = DrawnChance.MostLikely(distribution);
+        Assert.Equal(1, tally);
+        Assert.Equal(0.75, chance, 9);
+    }
+
+    [Fact]
     public void APlayWithoutSuchADrawHasNoTab()
     {
         var outcome = SimEngine.Run(You(Pile((Skill, 2))), new SimPlay { Name = "Strike", HandCard = 7, HandDelta = -1 });
