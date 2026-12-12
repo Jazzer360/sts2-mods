@@ -967,7 +967,8 @@ public static class SimModels
     /// <summary>Waits up to <paramref name="milliseconds"/> for the models: true once they're read.</summary>
     public static bool WaitLoaded(int milliseconds)
     {
-        if (_reading is not { } reading || reading.IsCompleted) return true;
+        var reading = _reading;
+        if (reading == null || reading.IsCompleted) return true;
         if (milliseconds <= 0) return false;
         return SimJob.WaitAll(new[] { reading }, milliseconds); // a failed read is rethrown by the first ask; held by a Stopwatch (decision #582)
     }
@@ -1092,7 +1093,8 @@ public static class SimModels
     /// </summary>
     public static bool IsDebuffAt(PowerId power, int amount)
     {
-        if (Models.Value.Rules.GetValueOrDefault(power.Name) is not { } rule) return false;
+        var rule = Models.Value.Rules.GetValueOrDefault(power.Name);
+        if (rule == null) return false;
         if (rule.Counter && rule.AllowNegative && amount < 0) return true;
         if (!rule.AllowNegative && rule.Debuff && amount < 0) return false;
         return rule.Debuff;
@@ -1125,7 +1127,8 @@ public static class SimModels
     /// </summary>
     public static int ScaledForPlayers(SimState state, PowerId power, int amount)
     {
-        if (Models.Value.Rules.GetValueOrDefault(power.Name) is not { } rule) return amount;
+        var rule = Models.Value.Rules.GetValueOrDefault(power.Name);
+        if (rule == null) return amount;
         if (rule.Unread is { } why) { state.Unmodelled ??= why; return amount; }
         return rule.Scaled is { } scaled ? (int)scaled(state, amount) : amount;
     }

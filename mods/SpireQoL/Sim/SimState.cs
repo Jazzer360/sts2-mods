@@ -1038,7 +1038,8 @@ public sealed class SimPlayer : IJsonOnDeserialized
     /// <summary><paramref name="count"/> Ethereal cards of <paramref name="type"/> (None: not known) joined the hand: FadingTypes, where it's kept.</summary>
     internal void FadingJoins(SimCardType type, int count = 1)
     {
-        if (FadingTypes is not { } types || count <= 0) return;
+        var types = FadingTypes;
+        if (types == null || count <= 0) return;
         var joined = new List<SimCardType>(types.Count + count);
         joined.AddRange(types);
         for (var i = 0; i < count; i++) joined.Add(type);
@@ -1051,7 +1052,8 @@ public sealed class SimPlayer : IJsonOnDeserialized
     /// </summary>
     internal void FadingLeaves(SimCardType type)
     {
-        if (FadingTypes is not { Count: > 0 } types) return;
+        var types = FadingTypes;
+        if (types is not { Count: > 0 }) return;
         var at = IndexOf(types, type);
         if (at < 0) at = IndexOf(types, SimCardType.None);
         var alike = true;
@@ -2487,7 +2489,8 @@ public sealed class SimState
     /// </summary>
     internal void EndCardPlay(bool fromPile)
     {
-        if (_play is not { } play) return;
+        var play = _play;
+        if (play == null) return;
         var location = fromPile ? play.Location : SimResultLocation.Default;
         var keptByAnother = play.HandChanges != null && play.Play?.Serial != play.HandChangesBy;
         _play = null;

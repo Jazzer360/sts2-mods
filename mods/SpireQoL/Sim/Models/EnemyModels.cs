@@ -127,7 +127,9 @@ public sealed class SandpitPower : SimModel
     public override void AfterAimedCopyRemoved(SimState state, int owner, int aimedAt, int amount)
     {
         // if (oldOwner.IsDead || base.Target.IsDead) return; then each of its target's creatures that's a player or an Osty, killed with force.
-        if (state.Enemy(owner) is not { Alive: true } || state.Player(aimedAt) is not { Hp: > 0, Died: false } player) return;
+        if (state.Enemy(owner) is not { Alive: true }) return;
+        var player = state.Player(aimedAt);
+        if (player is not { Hp: > 0, Died: false }) return;
         SimEngine.KillPlayer(state, aimedAt, forced: true);
         if (player.OstyHp > 0) SimEngine.OstyLoses(state, aimedAt, player.OstyHp);
     }

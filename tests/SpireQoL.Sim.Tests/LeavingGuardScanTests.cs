@@ -1,0 +1,181 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Xunit;
+
+namespace SpireQoL.Sim.Tests;
+
+/// <summary>
+/// No guard in the simulator declares its variable as it leaves (decisions #810, #811): an <c>if</c> whose condition declares a variable that is assigned
+/// only when the condition goes one way (a pattern's variable, <c>x is not { } enemy</c>; an <c>out var</c> after <c>||</c>, <c>&amp;&amp;</c>,
+/// <c>??</c>, <c>?:</c> or <c>?.</c>), used after the <c>if</c>, where the exit is what assigns it. Mutation testing (Stryker) can't change such a method:
+/// a mutant that removes the exit, flips the <c>is not</c> or turns <c>||</c> into <c>&amp;&amp;</c> leaves the variable unassigned, Stryker traces that
+/// build error to no mutant of its own, and rolls back every mutant of the method, which then goes untested while the run reports the tool's error.
+/// Declare the variable first (<c>var enemy = x; if (enemy is not { Alive: true }) continue;</c>, an <c>as</c> for a type test, an <c>out var</c> in an
+/// <c>if</c> of its own), the same code evaluated in the same order. The scan reads every file mutation testing changes (the simulator's assembly's
+/// files under Sim/: the game-facing adapter is left out of it).
+/// </summary>
+public class LeavingGuardScanTests
+{
+    /// <summary>
+    /// The guards left declaring their variable as they leave (the file's path, the member and the variable), with why: a lookup that can't move ahead of
+    /// the short-circuit before it (it reads through what the short-circuit tests, or costs what the short-circuit saves).
+    /// </summary>
+    private static readonly Dictionary<string, string> Left = new(StringComparer.Ordinal)
+    {
+    };
+
+    [Fact]
+    public void NoGuardInTheSimulatorDeclaresItsVariableAsItLeaves()
+    {
+        var found = new List<string>();
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (path, lines) in RepoFiles.Sources("mods/SpireQoL/Sim"))
+        {
+            if (path.StartsWith("mods/SpireQoL/Sim/Adapter/", StringComparison.Ordinal)) continue;
+            var root = CSharpSyntaxTree.ParseText(string.Join('\n', lines), path: path).GetRoot();
+            foreach (var (key, line) in Guards(root))
+            {
+                if (Left.ContainsKey(key))
+                {
+                    used.Add(key);
+                    continue;
+                }
+                found.Add($"{path}:{line}: {key[(path.Length + 1)..]}");
+            }
+        }
+        Assert.True(found.Count == 0, $"guards that declare their variable as they leave ({found.Count}): mutation testing rolls back every mutant of their method as a build "
+            + "error (decisions #810, #811). Declare the variable first, then test it (var enemy = x; if (enemy is not { Alive: true }) continue;), or put the out var "
+            + "in an if of its own; where the lookup can't move ahead of the test before it, add it to Left with why. " + string.Join("; ", found));
+        var stale = Left.Keys.Where(key => !used.Contains(key)).ToList();
+        Assert.True(stale.Count == 0, "guards left on purpose the scan no longer finds (take them off): " + string.Join("; ", stale));
+    }
+
+    [Fact]
+    public void AGuardDeclaringItsVariableAsItLeavesIsFound()
+    {
+        const string Source = """
+            class Sample
+            {
+                int Pattern(State state)
+                {
+                    if (state.Enemy(1) is not { Alive: true } enemy) return 0;
+                    return enemy.Hp;
+                }
+                void AfterOr(State state, Dictionary<int, int> rules)
+                {
+                    foreach (var id in state.Ids)
+                    {
+                        if (!state.Alive || !rules.TryGetValue(id, out var rule)) continue;
+                        Use(rule);
+                    }
+                }
+                int Typed(object model)
+                {
+                    if (!Ready || model is not ReadModel read) return 0;
+                    return read.Count;
+                }
+                int Switched(State state)
+                {
+                    switch (state.Kind)
+                    {
+                        case 1:
+                            if (state.Last is not { } last) break;
+                            return last.Hp;
+                    }
+                    return 0;
+                }
+                int Declared(State state)
+                {
+                    var enemy = state.Enemy(1);
+                    if (enemy is not { Alive: true }) return 0;
+                    return enemy.Hp;
+                }
+                void OwnIf(State state, Dictionary<int, int> rules)
+                {
+                    if (!state.Alive) return;
+                    if (!rules.TryGetValue(1, out var rule)) return;
+                    Use(rule);
+                }
+                int Inside(State state)
+                {
+                    if (state.Enemy(1) is { Alive: true } enemy) return enemy.Hp;
+                    return 0;
+                }
+            }
+            """;
+        var found = Guards(CSharpSyntaxTree.ParseText(Source, path: "sample.cs").GetRoot()).Select(guard => guard.Key).ToList();
+        Assert.Equal(new[] { "sample.cs:Pattern:enemy", "sample.cs:AfterOr:rule", "sample.cs:Typed:read", "sample.cs:Switched:last" }, found);
+    }
+
+    /// <summary>
+    /// Every guard in a file that declares its variable as it leaves: an <c>if</c> in a list of statements whose condition declares a variable assigned only
+    /// one way through the condition, named in a statement after it. Keyed by the file's path, the member and the variable, with the guard's line.
+    /// </summary>
+    internal static IEnumerable<(string Key, int Line)> Guards(SyntaxNode root)
+    {
+        foreach (var guard in root.DescendantNodes().OfType<IfStatementSyntax>())
+        {
+            var after = guard.Parent switch
+            {
+                BlockSyntax block => block.Statements.SkipWhile(statement => statement != guard).Skip(1).ToList(),
+                SwitchSectionSyntax section => section.Statements.SkipWhile(statement => statement != guard).Skip(1).ToList(),
+                _ => new List<StatementSyntax>(),
+            };
+            if (after.Count == 0) continue;
+            foreach (var designation in guard.Condition.DescendantNodes(node => node is not AnonymousFunctionExpressionSyntax).OfType<SingleVariableDesignationSyntax>())
+            {
+                if (!AssignedOneWay(designation, guard.Condition)) continue;
+                var name = designation.Identifier.Text;
+                if (!after.Any(statement => Names(statement, name))) continue;
+                yield return ($"{root.SyntaxTree.FilePath}:{MemberOf(guard)}:{name}", guard.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A variable the condition assigns only when it goes one way: a pattern's (other than a bare <c>var</c> pattern), or one evaluated only on one side of
+    /// a short-circuit (the right of <c>&amp;&amp;</c>, <c>||</c> or <c>??</c>, a branch of <c>?:</c>, what follows a <c>?.</c>).
+    /// </summary>
+    private static bool AssignedOneWay(SingleVariableDesignationSyntax designation, ExpressionSyntax condition)
+    {
+        if (designation.Parent is DeclarationPatternSyntax or RecursivePatternSyntax) return true;
+        if (designation.Parent is VarPatternSyntax { Parent: not IsPatternExpressionSyntax }) return true;
+        SyntaxNode node = designation;
+        while (node != condition && node.Parent is { } parent)
+        {
+            switch (parent)
+            {
+                case BinaryExpressionSyntax binary when binary.Right == node
+                    && binary.Kind() is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression:
+                case ConditionalExpressionSyntax conditional when conditional.Condition != node:
+                case ConditionalAccessExpressionSyntax access when access.WhenNotNull == node:
+                    return true;
+            }
+            node = parent;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a statement names a variable (a simple name, never a member's name after a dot).</summary>
+    private static bool Names(StatementSyntax statement, string name) =>
+        statement.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(identifier => identifier.Identifier.Text == name
+            && !(identifier.Parent is MemberAccessExpressionSyntax access && access.Name == identifier)
+            && identifier.Parent is not NameColonSyntax and not NameEqualsSyntax);
+
+    /// <summary>The member a node is in, by name (a local function's own, else its method's, property's or constructor's).</summary>
+    private static string MemberOf(SyntaxNode node)
+    {
+        if (node.Ancestors().OfType<LocalFunctionStatementSyntax>().FirstOrDefault() is { } local)
+            return $"{MemberOf(local)}.{local.Identifier.Text}";
+        return node.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault() switch
+        {
+            MethodDeclarationSyntax method => method.Identifier.Text,
+            PropertyDeclarationSyntax property => property.Identifier.Text,
+            ConstructorDeclarationSyntax constructor => constructor.Identifier.Text,
+            OperatorDeclarationSyntax operation => operation.OperatorToken.Text,
+            IndexerDeclarationSyntax => "this[]",
+            _ => "",
+        };
+    }
+}

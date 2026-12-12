@@ -84,13 +84,18 @@ internal static class PlayFootprint
             var steps = plays[at].Steps;
             for (var index = 0; index < steps.Count; index++)
             {
-                if (steps[index] is not StoreFieldStep store || CounterOf(store, reader) is not var (add, modulo) || ReadsField(store.When)) continue;
+                var store = steps[index] as StoreFieldStep;
+                if (store == null) continue;
+                var counter = CounterOf(store, reader);
+                if (counter == null || ReadsField(store.When)) continue;
+                var (add, modulo) = counter.Value;
                 var moves = new bool[candidates.Count];
                 for (var i = 0; i < candidates.Count; i++)
                 {
                     reader.Begin(plays[at].Hook, candidates[i].Play);
-                    if (reader.Residual(store.When ?? One) is not HookConstant { Value: var moved }) return false;
-                    moves[i] = moved != 0m;
+                    var residual = reader.Residual(store.When ?? One) as HookConstant;
+                    if (residual == null) return false;
+                    moves[i] = residual.Value != 0m;
                 }
                 if (!counters.TryAdd(store.Field, new Counter(at, index, add, modulo, moves))) return false;
             }

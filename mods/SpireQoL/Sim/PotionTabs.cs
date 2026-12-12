@@ -63,7 +63,8 @@ public static class PotionTabs
         var tabs = new List<(string, bool)>();
         foreach (var name in models)
         {
-            if (SimModels.Get(name) is not { } model) continue;
+            var model = SimModels.Get(name);
+            if (model == null) continue;
             if (JudgedOnTheUse(model))
             {
                 if (((ReadModel)model).HealedPast(start, Who.You) is { } rule && rule.SetOff(use)) tabs.Add((name, true));

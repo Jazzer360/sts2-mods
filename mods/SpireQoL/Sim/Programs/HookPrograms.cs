@@ -2087,10 +2087,12 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             .Values().OfType<HookField>().Select(field => field.Field));
         foreach (var program in programs)
         {
-            if (program.Returns is not { } read || program.Hook is not (HookName.ModifyDamageAdditive or HookName.ModifyDamageMultiplicative or HookName.ModifyDamageMultiplicativeLate or HookName.ModifyDamageCap)) continue;
+            var read = program.Returns;
+            if (read == null || program.Hook is not (HookName.ModifyDamageAdditive or HookName.ModifyDamageMultiplicative or HookName.ModifyDamageMultiplicativeLate or HookName.ModifyDamageCap)) continue;
             // A bound value (decision #777): its binding's ways.
             var returns = HookBound.Through(read);
-            if (returns is not HookWays ways)
+            var ways = returns as HookWays;
+            if (ways == null)
             {
                 Read(returns);
                 continue;

@@ -73,7 +73,8 @@ public static class IntentForecast
             if (moves.Count == 0) break;
             turns.Add(new ForecastTurn(moves));
             if (moves.Count > 1) break; // the first random pick ends it
-            if (graph.Nodes.GetValueOrDefault(moves[0].Key) is not MoveNodeMove next) break;
+            var next = graph.Nodes.GetValueOrDefault(moves[0].Key) as MoveNodeMove;
+            if (next == null) break;
             history.Add(next.Id);
             move = next;
         }
@@ -93,7 +94,8 @@ public static class IntentForecast
     /// </summary>
     private static Func<RandomBranch, double> WeightOf(SimState state, int enemyId, Func<SimCondition, bool>? doubted = null) => branch =>
     {
-        if (branch.Ways is not { } ways) return branch.Weight;
+        var ways = branch.Ways;
+        if (ways == null) return branch.Weight;
         foreach (var (when, weight) in ways)
             switch (doubted?.Invoke(when) == true ? null : SimEngine.Holds(state, when, enemyId))
             {
@@ -188,7 +190,10 @@ public static class IntentForecast
     /// </summary>
     private static Func<MoveNodeConditional, int, bool?> AskedOf(SimState state, int enemyId, bool readNowWhereNot, Func<SimCondition, bool>? doubted = null) => (node, branch) =>
     {
-        if (node.Conditions is not { } conditions || branch >= conditions.Count || conditions[branch] is not { } condition) return readNowWhereNot ? AsReadNow(node, branch) : null;
+        var conditions = node.Conditions;
+        if (conditions == null || branch >= conditions.Count) return readNowWhereNot ? AsReadNow(node, branch) : null;
+        var condition = conditions[branch];
+        if (condition == null) return readNowWhereNot ? AsReadNow(node, branch) : null;
         if (doubted?.Invoke(condition) == true) return null; // decision #643: what a roll left apart is known neither way
         return SimEngine.Holds(state, condition, enemyId) ?? (readNowWhereNot ? AsReadNow(node, branch) : null);
     };
@@ -197,7 +202,8 @@ public static class IntentForecast
     private static bool Walk(MoveGraph graph, string id, double chance, List<string> log, Dictionary<string, double> into, int depth,
         Func<MoveNodeConditional, int, bool?> holdsOf, Func<RandomBranch, double> weightOf)
     {
-        if (depth > MaxDepth || !graph.Nodes.TryGetValue(id, out var node)) return false;
+        if (depth > MaxDepth) return false;
+        if (!graph.Nodes.TryGetValue(id, out var node)) return false;
         switch (node)
         {
             case MoveNodeMove moveNodeMove:

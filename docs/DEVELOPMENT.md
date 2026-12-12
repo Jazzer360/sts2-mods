@@ -114,8 +114,8 @@ tools can measure how well the tests hold it:
   'b'`; a part of a file is a span of characters after it, `'**/Sim/SimEngine.cs{3783..5663}'`), or run the whole simulator overnight.
   Report: `dist/stryker/reports/mutation-report.html`. Stryker can't change a guard that declares its variable as it leaves
   (`if (x is not { Alive: true } enemy) continue;` then `enemy`): a mutant there breaks the build in a way it can't trace, so it drops
-  every mutant of the method as a compile error. Declare it first (`var enemy = x; if (enemy is not { Alive: true }) continue;`) where a
-  method's mutants matter.
+  every mutant of the method as a compile error. Declare it first (`var enemy = x; if (enemy is not { Alive: true }) continue;`): every
+  guard in the simulator is written so, and `LeavingGuardScanTests` fails a new one (decision #811).
 
 ## Wider reviews and dependencies
 

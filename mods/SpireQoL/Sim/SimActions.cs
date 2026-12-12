@@ -165,11 +165,13 @@ public sealed record LoggedAmount(HistoryQuery Query, decimal Per, int AtStart)
     /// <summary>The multiplier now, for the play's owner: each question's count (or, asked with Any, 1 when it has any), summed; null where one has no count.</summary>
     private int? Value(SimState state, int owner)
     {
-        if (LoggedTerm.Of(state, owner, Query, Any) is not { } value) return null;
+        var value = LoggedTerm.Of(state, owner, Query, Any);
+        if (value == null) return null;
         if (Also == null) return value;
         foreach (var term in Also)
         {
-            if (LoggedTerm.Of(state, owner, term.Query, term.Any) is not { } part) return null;
+            var part = LoggedTerm.Of(state, owner, term.Query, term.Any);
+            if (part == null) return null;
             value += part;
         }
         return value;

@@ -145,8 +145,10 @@ public sealed class CardTabs
             FromLog(source, outcomes);
         foreach (var source in sources.OrderBy(source => source.OutcomePass))
         {
-            if (SimModels.Get(source.Model) is not { JudgedOnOutcome: true } model) continue;
-            if (model.OutcomeTab(start, baseline, source.Owner ?? Who.You) is not { } rule) continue;
+            var model = SimModels.Get(source.Model);
+            if (model is not { JudgedOnOutcome: true }) continue;
+            var rule = model.OutcomeTab(start, baseline, source.Owner ?? Who.You);
+            if (rule == null) continue;
             // A bonus whose ending now isn't certain: where some aim lowers the chance of keeping it, its warning in place of its bonus (decision #522).
             if (rule.Warning is not { } warning || !FromRule(source.Class, warning, outcomes, source.Shows)) FromRule(source.Class, rule, outcomes, source.Shows);
         }
@@ -164,7 +166,9 @@ public sealed class CardTabs
         var key = SimKeys.Logged(source.Model, source.Owner);
         // A read model's flash on a condition the reader doesn't read (an unknown flash), tab or not: the play check counts why it can't tell.
         if (model is ReadModel && outcomes.Any(outcome => outcome.PlayFlashedAny.Has(SimKeys.UnknownFlash(key)))) FlashUnknown.Add(source.Class);
-        if (model?.Tab is not { } read) return;
+        var tab = model?.Tab;
+        if (tab == null) return;
+        var read = tab.Value;
         // A row that shows its tab without an amount (TabShows.Unnumbered) has a trigger's tab.
         var kind = (source.Shows & TabShows.Unnumbered) != TabShows.None && read != TabKind.Trigger ? TabKind.Trigger : read;
         var harmful = model?.HarmfulFor(source.Owner ?? Who.You) ?? false; // by whose side it helps (decision #198)

@@ -51,7 +51,8 @@ public sealed record SimDrawCard(string Key)
     /// <summary>It has <paramref name="tag"/> among <see cref="Tags"/>.</summary>
     public bool HasTag(SimCardTag tag)
     {
-        if (Tags is not { } tags) return false;
+        var tags = Tags;
+        if (tags == null) return false;
         for (var i = 0; i < tags.Count; i++) if (tags[i] == tag) return true;
         return false;
     }
@@ -140,7 +141,8 @@ public sealed record SimDrawCard(string Key)
     /// </summary>
     public bool? TakenByFilter(string filter)
     {
-        if (TakenBy is not { } keys) return false;
+        var keys = TakenBy;
+        if (keys == null) return false;
         var taken = false;
         for (var i = 0; i < keys.Count; i++)
         {
@@ -393,7 +395,8 @@ public sealed class SimDrawPile
     private IReadOnlyList<SimDrawCard>? OrderWithoutOne(SimDrawCard card)
     {
         if (card.Listens == null || !SimEngine.FollowsCopies(card.Listens)) return DiscardOrder;
-        if (KnownDiscardOrder() is not { } order) return null;
+        var order = KnownDiscardOrder();
+        if (order == null) return null;
         var first = -1;
         var last = -1;
         for (var i = 0; i < order.Count; i++)
@@ -486,7 +489,8 @@ public sealed class SimDrawPile
             var upgraded = new List<SimDrawGroup>(groups.Count);
             foreach (var group in groups)
             {
-                if (Upgrade(group.Card) is not { } card) return null;
+                var card = Upgrade(group.Card);
+                if (card == null) return null;
                 upgraded.Add(group with { Card = card });
             }
             return upgraded.GroupBy(group => group.Card.Key).Select(same => new SimDrawGroup(same.First().Card, same.Sum(group => group.Count)))

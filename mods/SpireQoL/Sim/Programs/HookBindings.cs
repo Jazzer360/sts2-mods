@@ -389,7 +389,8 @@ public static class HookBindings
 
     private static HookProgram Resolved(HookProgram program)
     {
-        if (program.Bound is not { } table) return program;
+        var table = program.Bound;
+        if (table == null) return program;
         var bindings = new Dictionary<string, HookBinding>(StringComparer.Ordinal);
         HookValue Resolve(HookValue value) => value is HookBound bound
             ? new HookBound(bound.Name) { Binding = bindings.TryGetValue(bound.Name, out var binding) ? binding : throw new InvalidOperationException($"{program.Hook} reads the binding {bound.Name} before its table holds it") }
