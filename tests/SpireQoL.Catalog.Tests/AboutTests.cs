@@ -38,7 +38,7 @@ public class AboutTests
     [Fact]
     public void ParsesGroupsTitlesNestingAndDates()
     {
-        const string md = """
+        const string changelog = """
             ## [Unreleased]
 
             ### Spire QoL 1.2.0
@@ -55,7 +55,7 @@ public class AboutTests
             ### Spire QoL 0.2.0 (first test build)
             - Plain item.
             """;
-        var releases = ReleaseNotes.Parse(md, "Spire QoL", ReleaseNotes.Dates("spireqol-v1.2.0 2026-11-16\n"));
+        var releases = ReleaseNotes.Parse(changelog, "Spire QoL", ReleaseNotes.Dates("spireqol-v1.2.0 2026-11-16\n"));
         Assert.Equal(2, releases.Count);
         Assert.Equal("2026-11-16", releases[0].Date);
         Assert.Equal(new[] { "Added", "Fixed" }, releases[0].Sections.Select(releaseSection => releaseSection.Kind));

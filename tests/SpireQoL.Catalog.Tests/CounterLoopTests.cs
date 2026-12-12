@@ -11,10 +11,10 @@ namespace SpireQoL.Catalog.Tests;
 /// </summary>
 public class CounterLoopTests
 {
-    private static LoopStep Loop(LoopCounter? counter, Comparison op = Comparison.Less, ProgramValue? bound = null) =>
+    private static LoopStep Loop(LoopCounter? counter, Comparison comparison = Comparison.Less, ProgramValue? bound = null) =>
         new(Offset: 0, Over: "?", Body: Array.Empty<ProgramStep>())
         {
-            While = ProgramCondition.Of(new ConditionLiteral("Test:0001", new CompareValue(op, new NamedValue("i"), bound ?? new CardValue("Repeat")), Holds: true)),
+            While = ProgramCondition.Of(new ConditionLiteral("Test:0001", new CompareValue(comparison, new NamedValue("i"), bound ?? new CardValue("Repeat")), Holds: true)),
             Counter = counter,
         };
 
@@ -48,7 +48,7 @@ public class CounterLoopTests
         Assert.False(ProgramEvaluator.CounterNotFollowed(Loop(Counter(start: 1, step: 1))));
         Assert.False(ProgramEvaluator.CounterNotFollowed(Loop(counter: null)));
         // A loop with no bound of a counter (a foreach, a while over something else) isn't a counter loop to tell.
-        Assert.False(ProgramEvaluator.CounterNotFollowed(Loop(new LoopCounter(new UnknownValue("start"), new ConstantValue(1)), op: Comparison.Greater)));
+        Assert.False(ProgramEvaluator.CounterNotFollowed(Loop(new LoopCounter(new UnknownValue("start"), new ConstantValue(1)), comparison: Comparison.Greater)));
     }
 
     [Fact]

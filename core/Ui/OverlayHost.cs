@@ -180,9 +180,9 @@ public sealed class OverlayHost
     /// in the frame's feature times (the slow-frame log, the dev dashboard) and taken out of the feature's own. Parts with the same
     /// id add up.
     /// </summary>
-    public void AddPartTime(string id, double milliseconds, double kb = 0)
+    public void AddPartTime(string id, double milliseconds, double kilobytes = 0)
     {
-        if (InFrameRun) _parts.Add((id, milliseconds, kb)); // outside the frame's run (a game callback) there's no feature to take it from
+        if (InFrameRun) _parts.Add((id, milliseconds, kilobytes)); // outside the frame's run (a game callback) there's no feature to take it from
     }
 
     /// <summary>

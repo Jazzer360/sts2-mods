@@ -48,7 +48,7 @@ public static class RestMath
         IReadOnlyList<(RestStep Step, int Amount)> boss, bool rest)
     {
         var lines = new List<RestLine>();
-        int h = currentHp, m = max;
+        int hp = currentHp, maxHp = max;
         var nominal = 0;
         if (rest)
         {
@@ -60,23 +60,23 @@ public static class RestMath
             if (pillowPart > 0) lines.Add(new RestLine(RestStep.RegalPillow, gained - restGain));
             // Night Terrors heals to full: nothing of it is "wasted", the heal is whatever reaches max.
             nominal = nightTerrors ? gained : (int)Math.Floor(heal);
-            h += gained;
+            hp += gained;
             foreach (var humidifier in humidifiers)
             {
-                m += humidifier;
-                var before = h;
-                h = Math.Min(h + humidifier, m);
-                lines.Add(new RestLine(RestStep.StoneHumidifier, h - before));
+                maxHp += humidifier;
+                var before = hp;
+                hp = Math.Min(hp + humidifier, maxHp);
+                lines.Add(new RestLine(RestStep.StoneHumidifier, hp - before));
             }
             if (nightTerrors)
             {
-                m -= Math.Min(5, m - 1);
-                var before = h;
-                h = Math.Min(h, m);
-                lines.Add(new RestLine(RestStep.NightTerrors, h - before));
+                maxHp -= Math.Min(5, maxHp - 1);
+                var before = hp;
+                hp = Math.Min(hp, maxHp);
+                lines.Add(new RestLine(RestStep.NightTerrors, hp - before));
             }
         }
-        int restedHp = h, restedMax = m;
+        int restedHp = hp, restedMax = maxHp;
 
         int Boss(ref int at, int top, List<RestLine>? into)
         {
@@ -88,7 +88,7 @@ public static class RestMath
             }
             return at;
         }
-        var result = Boss(ref h, m, lines);
+        var result = Boss(ref hp, maxHp, lines);
         var over = 0;
         if (rest)
         {
@@ -99,6 +99,6 @@ public static class RestMath
             var after = lines.Where(restLine => restLine.Step is RestStep.StoneHumidifier or RestStep.NightTerrors).Sum(restLine => restLine.Hp);
             over = Math.Max(0, nominal - (result - skip - after));
         }
-        return new RestOutcome(currentHp, max, lines, result, m, over, restedHp, restedMax);
+        return new RestOutcome(currentHp, max, lines, result, maxHp, over, restedHp, restedMax);
     }
 }

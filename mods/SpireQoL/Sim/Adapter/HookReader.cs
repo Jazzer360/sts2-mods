@@ -4021,7 +4021,7 @@ public static partial class HookReader
                     var amountAt = IndexOf(types, "Decimal");
                     var applierAt = IndexOf(types, from: amountAt + 1, "Creature");
                     // Its applier: its owner, the applier the power keeps (base.Applier), or no one (null).
-                    HookCreature? by = applierAt < 0 ? throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: {power} applied by someone else")
+                    HookCreature? applier = applierAt < 0 ? throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: {power} applied by someone else")
                         : IsOwner(values[applierAt]) ? null
                         : IsApplier(values[applierAt]) ? new HookCreature(HookWho.Applier)
                         : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
@@ -4038,12 +4038,12 @@ public static partial class HookReader
                         // The power itself kept by the stat that landed, so its own AfterSideTurnEnd gives it back (decision #496).
                         return new ApplyPowerStep(underlying, Targets(values[targetAt]), negative ? new HookMath(HookOperation.Multiply, amount, new HookConstant(-1m)) : amount)
                         {
-                            Debuff = negative, By = by, Temporary = power,
+                            Debuff = negative, By = applier, Temporary = power,
                         };
                     }
                     return new ApplyPowerStep(power, Targets(values[targetAt]), amount)
                     {
-                        Debuff = LandsAsDebuff(power, amount), By = by,
+                        Debuff = LandsAsDebuff(power, amount), By = applier,
                     };
                 }
                 case "OrbCmd.Channel":
@@ -4102,12 +4102,12 @@ public static partial class HookReader
                     var offsetAt = IndexOf(types, "Decimal");
                     var applierAt = IndexOf(types, from: offsetAt + 1, "Creature");
                     if (offsetAt < 0 || applierAt < 0) throw new Gap(ReaderCapability.PowerAmountChanged, "gap: PowerCmd.ModifyAmount with no offset or applier");
-                    HookCreature? by = IsOwner(values[applierAt]) ? null : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
+                    HookCreature? applier = IsOwner(values[applierAt]) ? null : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
                         : IsApplier(values[applierAt]) ? new HookCreature(HookWho.Applier) : throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: its amount changed by someone else");
                     var offset = Value(values[offsetAt]);
                     return new ApplyPowerStep(heldClass, HookTarget.Owner, offset)
                     {
-                        Debuff = LandsAsDebuff(heldClass, offset), By = by, GoesAtZero = !AllowsNegative(heldClass),
+                        Debuff = LandsAsDebuff(heldClass, offset), By = applier, GoesAtZero = !AllowsNegative(heldClass),
                     };
                 }
                 case "PowerCmd.ModifyAmount":
@@ -4118,12 +4118,12 @@ public static partial class HookReader
                     var offsetAt = IndexOf(types, "Decimal");
                     var applierAt = IndexOf(types, from: offsetAt + 1, "Creature");
                     if (offsetAt < 0 || applierAt < 0) throw new Gap(ReaderCapability.PowerAmountChanged, "gap: PowerCmd.ModifyAmount with no offset or applier");
-                    HookCreature? by = IsOwner(values[applierAt]) ? null : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
+                    HookCreature? applier = IsOwner(values[applierAt]) ? null : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
                         : IsApplier(values[applierAt]) ? new HookCreature(HookWho.Applier) : throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: its amount changed by someone else");
                     var offset = Value(values[offsetAt]);
                     return new ApplyPowerStep(_type.Name, HookTarget.Owner, offset)
                     {
-                        Debuff = LandsAsDebuff(_type.Name, offset), By = by, GoesAtZero = !AllowsNegative(_type.Name),
+                        Debuff = LandsAsDebuff(_type.Name, offset), By = applier, GoesAtZero = !AllowsNegative(_type.Name),
                     };
                 }
                 // Another power of its owner's removed by its class (PowerCmd.Remove<StrengthPower>(base.Owner): Plow's): that power off its owner, when

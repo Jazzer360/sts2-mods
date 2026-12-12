@@ -22,7 +22,7 @@ public class NamingTests
         new(@"\b(?:var|out var|foreach \(var|is \{[^}]*\}|is not \{[^}]*\}) (?<name>[a-z_]\w?)\b(?! *\()"),
         new(@"(?:\(|, )(?<name>[a-z_]\w?)(?:, \w+)* *\) *=>"),
         new(@"(?<![\w.])(?<name>[a-z_]\w?) *=>"),
-        new(@"\b(?:[A-Z]\w*(?:<[^>()]*>)?\??|int|string|bool|decimal|double|long|float|object) (?<name>[a-z_]\w?)(?=[,)=;])"),
+        new(@"\b(?:[A-Z]\w*(?:<[^>()]*>)?\??|int|string|bool|decimal|double|long|float|object) (?<name>[a-z_]\w?)(?= *(?:[,)\];]|=(?![=>])))"),
     };
 
     [Fact]
@@ -45,7 +45,7 @@ public class NamingTests
                         {
                             var name = match.Groups["name"].Value;
                             if (Words.Contains(name)) continue;
-                            if (name is "i" or "j" && line.Contains("for (var " + name + " = ")) continue;
+                            if (name is "i" or "j" && (line.Contains("for (var " + name + " = ") || line.Contains("for (int " + name + " = "))) continue;
                             found.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: {name}");
                         }
                 }

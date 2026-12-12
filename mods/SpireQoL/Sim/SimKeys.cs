@@ -328,12 +328,12 @@ public sealed class CardEventCounts
 
     private CardEventCounts(int[] counts) => _counts = counts;
 
-    public int this[CardEvent ev] => _counts[(int)ev];
+    public int this[CardEvent cardEvent] => _counts[(int)cardEvent];
 
-    public CardEventCounts Add(CardEvent cardEvent, int n = 1)
+    public CardEventCounts Add(CardEvent cardEvent, int count = 1)
     {
         var counts = (int[])_counts.Clone();
-        counts[(int)cardEvent] += n;
+        counts[(int)cardEvent] += count;
         return new CardEventCounts(counts);
     }
 }

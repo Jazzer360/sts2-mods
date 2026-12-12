@@ -3229,7 +3229,7 @@ public static class ProgramReader
                 arguments[parameter] = argument.Value;
                 cursor = argument.Start;
             }
-            ProgramValue? of = null;
+            ProgramValue? receiverValue = null;
             if (member.HasThis && instruction.OpCode != OpCodes.Newobj)
             {
                 // A collection filled as it's made (new List<T> { a, b }: newobj; dup; a; callvirt Add; dup; b; callvirt Add, decision #784), or an object
@@ -3255,8 +3255,8 @@ public static class ProgramReader
                 }
                 var receiver = ReadBack(cursor, depth + 1);
                 if (receiver.Start < 0) return (new UnknownValue(member.Name), -1);
-                of = receiver.Value;
-                for (var i = fills.Count - 1; i >= 0; i--) of = _helperOf?.Invoke(fills[i].Fill, fills[i].Arguments) ?? CallValue(fills[i].Fill, of, fills[i].Arguments);
+                receiverValue = receiver.Value;
+                for (var i = fills.Count - 1; i >= 0; i--) receiverValue = _helperOf?.Invoke(fills[i].Fill, fills[i].Arguments) ?? CallValue(fills[i].Fill, receiverValue, fills[i].Arguments);
                 cursor = receiver.Start;
             }
             // DynamicVars.Cards.BaseValue, DynamicVars["PlayMax"].IntValue: the card's value.
@@ -3268,14 +3268,14 @@ public static class ProgramReader
                 // A foreach's item's or a parameter's values are another model's; any other receiver (this, a local it kept) its own, as before.
                 static bool OwnVars(ProgramValue? vars) => vars is QueryValue { Name: "DynamicVars" } dynamicVars
                     && (dynamicVars.Of is StoredValue stored ? stored.Value : dynamicVars.Of) is not (NamedValue { Name: "each" } or ParameterValue);
-                if (of is QueryValue { Name: "Item", Arguments: [NamedValue key] } item && OwnVars(item.Of)) return (new CardValue(key.Name.Trim('"')), cursor);
-                if (of is QueryValue { Of: QueryValue { Name: "DynamicVars" } dynamicVars } value && OwnVars(dynamicVars)) return (new CardValue(_varKeyOf?.Invoke(value.Name) ?? value.Name), cursor);
+                if (receiverValue is QueryValue { Name: "Item", Arguments: [NamedValue key] } item && OwnVars(item.Of)) return (new CardValue(key.Name.Trim('"')), cursor);
+                if (receiverValue is QueryValue { Of: QueryValue { Name: "DynamicVars" } dynamicVars } value && OwnVars(dynamicVars)) return (new CardValue(_varKeyOf?.Invoke(value.Name) ?? value.Name), cursor);
             }
             // A foreach's item (enumerator.Current): each item it goes over.
             if (member.IsEnumeratorCurrent) return (new NamedValue("each"), cursor);
             // A helper of the card's own that works out a value: what it returns.
             if (_helperOf?.Invoke(member, arguments) is { } helped) return (helped, cursor);
-            return (CallValue(member, of, arguments), cursor);
+            return (CallValue(member, receiverValue, arguments), cursor);
         }
 
         /// <summary>A call's value: what it's asked of, the member and its arguments (a getter as its property).</summary>
