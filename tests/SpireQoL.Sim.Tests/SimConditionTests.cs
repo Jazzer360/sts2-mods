@@ -263,4 +263,46 @@ public class SimConditionTests
         Assert.False(SimEngine.IsImpaled(branch, enemy: 0));
         Assert.Equal(1, branch.You.HandCount);
     }
+
+    [Fact]
+    public void ImpaledByTheOwnerIsThePlayOwnersArrows()
+    {
+        // A teammate's arrow in the target: impaled, but not by you; by them when the play is theirs.
+        var state = Board();
+        state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60 });
+        var teammate = Who.Teammate(teammateIndex: 0);
+        ScriptBuilder.Impale(state, enemyId: 0, applier: teammate, arrows: 1, hitCounter: 3);
+        var played = new SimCard("Played", SimCardType.Attack);
+        state.CurrentPlay = new SimCardPlay(played, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        Assert.False(SimEngine.Holds(state, new TargetImpaledCondition(ByOwner: true)));
+        Assert.True(SimEngine.Holds(state, new TargetImpaledCondition(ByOwner: false)));
+        state.CurrentPlay = new SimCardPlay(played, teammate, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        Assert.True(SimEngine.Holds(state, new TargetImpaledCondition(ByOwner: true)));
+    }
+
+    [Fact]
+    public void ADeadTargetHoldsNoPower()
+    {
+        // A test after the hit that killed its target (the power it counts on the target the play aims at) counts none on it.
+        var vulnerable = new CountCondition(SimCounted.TargetPower, SimCompare.Greater, Than: 0) { Power = PowerId.Vulnerable };
+        foreach (var (hp, holds) in new[] { (10, true), (0, false) })
+        {
+            var state = Board(enemyHp: hp);
+            state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Vulnerable, amount: 2);
+            state.CurrentPlay = new SimCardPlay(new SimCard("Played", SimCardType.Attack), Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+            Assert.Equal(holds, SimEngine.Holds(state, vulnerable));
+        }
+    }
+
+    [Fact]
+    public void TheHandFiltersAreEveryCountedConditionsInsideOthers()
+    {
+        // A hand count inside an Any, and one inside a Not of an All in a WhenAction inside another: both are the play's filters.
+        static CountCondition Matching(string filter) =>
+            new(SimCounted.HandMatching, SimCompare.Greater, Than: 0) { Filter = SimEngine.ConditionFilterPrefix + filter };
+        var inner = new WhenAction(new NotCondition(new AllCondition(new SimCondition[] { Matching("inner") })), Array.Empty<SimAction>());
+        var outer = new WhenAction(new AnyCondition(new SimCondition[] { new KnownCondition(Holds: false), Matching("outer") }), new SimAction[] { inner });
+        var filters = SimEngine.HandFilters(new SimAction[] { outer }).Select(counted => counted.Filter).ToList();
+        Assert.Equal(new[] { "if:outer", "if:inner" }, filters);
+    }
 }

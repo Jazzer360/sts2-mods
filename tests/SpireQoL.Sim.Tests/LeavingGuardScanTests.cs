@@ -109,6 +109,77 @@ public class LeavingGuardScanTests
     }
 
     /// <summary>
+    /// The same leave in another shape (decision #811): a local declared without a value and assigned inside a <c>try</c>, whose <c>catch</c> leaves
+    /// (<c>JsonTypeInfo info; try { info = ...; } catch (...) { continue; }</c>, BranchSet.Each's children). A mutant that empties a block or removes the exit
+    /// leaves it unassigned, and Stryker rolls back the whole method (the branch step every search runs went untested). Declare it with a value.
+    /// </summary>
+    [Fact]
+    public void NoLocalInTheSimulatorIsAssignedOnlyInsideATry()
+    {
+        var found = new List<string>();
+        foreach (var (path, lines) in RepoFiles.Sources("mods/SpireQoL/Sim"))
+        {
+            if (path.StartsWith("mods/SpireQoL/Sim/Adapter/", StringComparison.Ordinal)) continue;
+            found.AddRange(TryAssigned(CSharpSyntaxTree.ParseText(string.Join('\n', lines), path: path).GetRoot()).Select(local => $"{path}:{local.Line}: {local.Key}"));
+        }
+        Assert.True(found.Count == 0, $"locals declared without a value and assigned inside a try ({found.Count}): mutation testing rolls back every mutant of their "
+            + "method as a build error (decision #811). Declare each with a value. " + string.Join("; ", found));
+    }
+
+    [Fact]
+    public void ALocalAssignedOnlyInsideATryIsFound()
+    {
+        const string Source = """
+            class Sample
+            {
+                void Caught(List<Type> types)
+                {
+                    foreach (var type in types)
+                    {
+                        Info info;
+                        try { info = Read(type); }
+                        catch (ArgumentException) { continue; }
+                        Use(info);
+                    }
+                }
+                void Valued(Type type)
+                {
+                    Info? info = null;
+                    try { info = Read(type); }
+                    catch (ArgumentException) { return; }
+                    Use(info);
+                }
+                void Branches(bool flag)
+                {
+                    int count;
+                    if (flag) count = 1;
+                    else count = 2;
+                    Use(count);
+                }
+            }
+            """;
+        Assert.Equal(new[] { "Caught:info" }, TryAssigned(CSharpSyntaxTree.ParseText(Source, path: "sample.cs").GetRoot()).Select(local => local.Key));
+    }
+
+    /// <summary>Every local a file declares without a value and assigns inside a <c>try</c> after it: keyed by the member and the variable, with its line.</summary>
+    internal static IEnumerable<(string Key, int Line)> TryAssigned(SyntaxNode root)
+    {
+        foreach (var declaration in root.DescendantNodes().OfType<LocalDeclarationStatementSyntax>())
+        {
+            if (declaration.Parent is not BlockSyntax block) continue;
+            var after = block.Statements.SkipWhile(statement => statement != declaration).Skip(1).ToList();
+            foreach (var variable in declaration.Declaration.Variables.Where(variable => variable.Initializer == null))
+            {
+                var name = variable.Identifier.Text;
+                var inTry = after.SelectMany(statement => statement.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>())
+                    .Any(assignment => assignment.Left is IdentifierNameSyntax assigned && assigned.Identifier.Text == name
+                        && assignment.Ancestors().Any(ancestor => ancestor is BlockSyntax { Parent: TryStatementSyntax }));
+                if (inTry) yield return ($"{MemberOf(declaration)}:{name}", declaration.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
+            }
+        }
+    }
+
+    /// <summary>
     /// Every guard in a file that declares its variable as it leaves: an <c>if</c> in a list of statements whose condition declares a variable assigned only
     /// one way through the condition, named in a statement after it. Keyed by the file's path, the member and the variable, with the guard's line.
     /// </summary>

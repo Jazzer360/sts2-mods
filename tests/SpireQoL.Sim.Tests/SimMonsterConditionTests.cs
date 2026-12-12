@@ -72,4 +72,25 @@ public class SimMonsterConditionTests
         var unread = graph with { Nodes = new Dictionary<string, MoveNode>(graph.Nodes) { ["BRANCH"] = new MoveNodeConditional("BRANCH", new[] { ("LASH", (bool?)true) }) } };
         Assert.Null(IntentForecast.NextOn(unread, moveId: "STRIKE", new[] { "STRIKE" }, Fight(), enemyId: 0));
     }
+
+    [Fact]
+    public void AnAliveTestIsOfTheMonsterAsking()
+    {
+        var dead = new CountCondition(SimCounted.MonsterAlive, SimCompare.Equal, Than: 0);
+        Assert.True(SimEngine.Holds(Fight(allyAlive: false), dead, monster: 1));
+        Assert.False(SimEngine.Holds(Fight(allyAlive: false), dead, monster: 0));
+    }
+
+    [Fact]
+    public void ADeadTeammatesNextMoveIsntCounted()
+    {
+        // Its side's next moves are its living teammates' (decision #411): a dead one's last move, or a dead one with none, asks nothing.
+        var teammateCalls = new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "CALL", ExcludingItself = true };
+        var state = Fight(allyAlive: false);
+        state.Enemies[0].NextMoveId = "STRIKE";
+        state.Enemies[1].NextMoveId = "CALL";
+        Assert.False(SimEngine.Holds(state, teammateCalls, monster: 0));
+        state.Enemies[1].NextMoveId = null;
+        Assert.False(SimEngine.Holds(state, teammateCalls, monster: 0));
+    }
 }

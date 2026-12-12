@@ -7,7 +7,8 @@ namespace SpireQoL.Sim.Tests;
 /// decision #508), as its listeners read it (Hook.AfterCardExhausted): the card the event is about is the card itself, and the exhaust is the Ethereal one.
 /// DarkEmbracePower.AfterCardExhausted only counts an exhaust caused by Ethereal (its etherealCount) and draws for it at AfterSideTurnEnd, after your hand
 /// is flushed; any other exhaust draws at once (CardPileCmd.Draw). BurningSticks.AfterCardExhausted copies the card exhausted where it's a Skill (no card
-/// that acts in hand is one on either branch, but the game's own test card that acts in hand, MockTurnEndInHandRecorderCard, is).
+/// that acts in hand is one on either branch, but the game's own test card that acts in hand, MockTurnEndInHandRecorderCard, is). Pael's Eye's exhaust of
+/// your whole hand as your turn ends (SimEngine.ExhaustWholeHand) takes each card out of it as its exhaust is told.
 /// </summary>
 public class EtherealActingExhaustTests
 {
@@ -57,5 +58,17 @@ public class EtherealActingExhaustTests
         Assert.Equal(0, SimEngine.LeavesHand(state, Who.You).You.HandCount);
         state.You.HandCount = 2;
         Assert.Equal(1, SimEngine.LeavesHand(state, Who.You).You.HandCount);
+    }
+
+    [Fact]
+    public void ExhaustingTheWholeHandEmptiesIt()
+    {
+        // Pael's Eye's loop (decision #486): each card leaves your hand before its exhaust is told, and Feel No Pain hears each.
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 50 } } };
+        state.You.HandCount = 3;
+        state.You.Powers = state.You.Powers.With(PowerId.FeelNoPain, amount: 3);
+        var branch = Assert.Single(SimEngine.ExhaustWholeHand(state, Who.You));
+        Assert.Equal(0, branch.You.HandCount);
+        Assert.Equal(9, branch.You.Block);
     }
 }

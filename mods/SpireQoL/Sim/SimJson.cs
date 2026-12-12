@@ -58,7 +58,7 @@ public static class SimJson
             {
                 var type = pending.Pop();
                 if (!seen.Add(type)) continue;
-                JsonTypeInfo info;
+                JsonTypeInfo? info = null;
                 try { info = options.GetTypeInfo(type); }
                 catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException) { continue; } // a type it can't write: met only as null
                 types.Add(type);

@@ -1136,7 +1136,7 @@ public static partial class SimEngine
                 {
                     var parent = States[i];
                     var weight = parent.Weight;
-                    IReadOnlyList<SimState> children;
+                    IReadOnlyList<SimState> children = Array.Empty<SimState>();
                     try
                     {
                         // A list is whole once the step returns (merged as it stands, with no copy); anything else is walked into a list first, so a
