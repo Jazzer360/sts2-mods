@@ -174,4 +174,163 @@ public class HookClassifierTests
         Assert.Equal(new[] { "when" }, TermFields(new HookField("when"), HookName.ModifyDamageAdditive, new HookConstant(1m)));
         Assert.Equal(new[] { "when" }, TermFields(new HookField("when"), HookName.ModifyDamageCap, new HookConstant(1m)));
     }
+
+    /// <summary><paramref name="inner"/> with <paramref name="times"/> Ors around it, each with another field (<paramref name="onTheLeft"/>: the chain on the Or's left).</summary>
+    private static HookValue InOrs(HookValue inner, int times, bool onTheLeft)
+    {
+        for (var i = 0; i < times; i++) inner = onTheLeft ? Or(inner, new HookField("or" + i)) : Or(new HookField("or" + i), inner);
+        return inner;
+    }
+
+    /// <summary><paramref name="inner"/> with <paramref name="times"/> Ands around it, each with another field (<paramref name="onTheLeft"/>: the chain on the And's left).</summary>
+    private static HookValue InAnds(HookValue inner, int times, bool onTheLeft)
+    {
+        for (var i = 0; i < times; i++) inner = onTheLeft ? And(inner, new HookField("and" + i)) : And(new HookField("and" + i), inner);
+        return inner;
+    }
+
+    /// <summary><paramref name="inner"/> read through <paramref name="times"/> bindings, each the next's.</summary>
+    private static HookValue Bound(HookValue inner, int times)
+    {
+        for (var i = 0; i < times; i++) inner = new HookBound("bound" + i) { Binding = new HookBinding("bound" + i, inner) };
+        return inner;
+    }
+
+    private static HookValue OutsideThePlayAndOut => And(OutsideThePlay, new HookField("out"));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EachOrIsALevelDownInTheAlternatives(bool onTheLeft)
+    {
+        // 12 Ors down, the And is still split (the outside-the-play way left out); 13 down, it's one condition read whole.
+        Assert.DoesNotContain("out", TermFields(InOrs(OutsideThePlayAndOut, times: 12, onTheLeft)));
+        Assert.Contains("out", TermFields(InOrs(OutsideThePlayAndOut, times: 13, onTheLeft)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EachAndIsALevelDownInTheAlternatives(bool onTheLeft)
+    {
+        // The innermost And split at depth 12 holds the outside-the-play condition among the rest: none read; past it, one condition of them all.
+        Assert.Empty(TermFields(InAnds(OutsideThePlayAndOut, times: 12, onTheLeft)));
+        Assert.Contains("out", TermFields(InAnds(OutsideThePlayAndOut, times: 13, onTheLeft)));
+    }
+
+    [Fact]
+    public void EachBindingIsALevelDownInTheAlternatives()
+    {
+        Assert.Empty(TermFields(Bound(OutsideThePlayAndOut, times: 12)));
+        Assert.Equal(new[] { "out" }, TermFields(Bound(OutsideThePlayAndOut, times: 13)));
+    }
+
+    [Fact]
+    public void ANegatedBindingOrTestIsALevelDownInTheAlternatives()
+    {
+        // Not(binding... (test (test (in the play)))): unwrapped, it's outside the play, so the way's field isn't read; past depth 12, a negated test of a
+        // test is left, which isn't, so the field is read.
+        HookValue OutsideThroughBindings(int times) => new HookNot(Bound(new HookTest("test", new HookTest("test", Fact(HookFact.SourceInPlay))), times));
+        Assert.Empty(TermFields(And(OutsideThroughBindings(times: 11), new HookField("way"))));
+        Assert.Equal(new[] { "way" }, TermFields(And(OutsideThroughBindings(times: 12), new HookField("way"))));
+        HookValue OutsideThroughTests(int times) => new HookNot(Wrapped(Fact(HookFact.SourceInPlay), times));
+        Assert.Empty(TermFields(And(OutsideThroughTests(times: 13), new HookField("way"))));
+        Assert.Equal(new[] { "way" }, TermFields(And(OutsideThroughTests(times: 14), new HookField("way"))));
+    }
+
+    [Fact]
+    public void PastTheCapTheOneAlternativeHoldsBothSidesConditions()
+    {
+        // The outside-the-play condition on the right of an And past the cap (9 by 8) is still in its one alternative: none read.
+        var left = AnyOf(Enumerable.Range(1, 9).Select(number => (HookValue)new HookField("left" + number)));
+        var right = AnyOf(new[] { OutsideThePlay }.Concat(Enumerable.Range(1, 7).Select(number => (HookValue)new HookField("right" + number))));
+        Assert.Empty(TermFields(And(left, right)));
+    }
+
+    [Fact]
+    public void ATermsOwnValueIsRead()
+    {
+        // A term that returns a field (no ways), and a way whose value is one: each is a field its damage reads.
+        var direct = new HookProgram(HookName.ModifyDamageAdditive, Array.Empty<HookStep>()) { Returns = new HookField("direct") };
+        Assert.Equal(new[] { "direct" }, ModelSpec.TermFieldsOfAPlay(new[] { direct }));
+        Assert.Equal(new[] { "value", "when" }, TermFields(new HookField("when"), value: new HookField("value")));
+    }
+
+    [Fact]
+    public void AHookThatIsntADamageTermReadsNoField()
+    {
+        var other = new HookProgram(HookName.ModifyBlockAdditive, Array.Empty<HookStep>()) { Returns = new HookField("block") };
+        var none = new HookProgram(HookName.ModifyDamageAdditive, Array.Empty<HookStep>());
+        Assert.Empty(ModelSpec.TermFieldsOfAPlay(new[] { other, none }));
+    }
+
+    // ---- Which copies a card's hook is run for (decisions #503, #549), and the damage of its own it deals in your hand (decision #505)
+
+    private static HookProgram CardHook(HookStep step) => new(HookName.AfterCardPlayed, new[] { step });
+
+    private static GainBlockStep Block(HookValue? when = null) => new(new HookConstant(3m), new HookConstant(0m)) { When = when };
+
+    [Fact]
+    public void AHookReadsTheCopyWhereItAsksItsPileOrFieldsOrMovesIt()
+    {
+        foreach (var fact in new[] { HookFact.CopyInHand, HookFact.CopyPile, HookFact.OwnPileCount })
+            Assert.True(ModelSpec.ReadsTheCopy(CardHook(Block(when: Fact(fact)))), fact.ToString());
+        Assert.True(ModelSpec.ReadsTheCopy(CardHook(Block(when: new HookField("own")))));
+        Assert.True(ModelSpec.ReadsTheCopy(CardHook(new StoreFieldStep("own", new HookConstant(1m)))));
+        Assert.True(ModelSpec.ReadsTheCopy(CardHook(new ReturnToHandStep())));
+        Assert.True(ModelSpec.ReadsTheCopy(CardHook(new AutoPlayItselfStep())));
+        Assert.False(ModelSpec.ReadsTheCopy(CardHook(Block(when: Fact(HookFact.TargetIsOwner)))));
+        // One of two steps is enough.
+        Assert.True(ModelSpec.ReadsTheCopy(new HookProgram(HookName.AfterCardPlayed, new HookStep[] { Block(), new ReturnToHandStep() })));
+    }
+
+    [Fact]
+    public void AHookIsFollowedByPileWhereItAsksOnlyItsPileOrMovesIt()
+    {
+        Assert.True(ModelSpec.FollowedByPile(CardHook(Block(when: Fact(HookFact.CopyPile)))));
+        Assert.True(ModelSpec.FollowedByPile(CardHook(new ReturnToHandStep())));
+        Assert.True(ModelSpec.FollowedByPile(CardHook(new AutoPlayItselfStep())));
+        Assert.True(ModelSpec.FollowedByPile(new HookProgram(HookName.AfterCardPlayed, new HookStep[] { Block(), new ReturnToHandStep() })));
+        Assert.False(ModelSpec.FollowedByPile(CardHook(Block())));
+        Assert.False(ModelSpec.FollowedByPile(CardHook(Block(when: And(Fact(HookFact.CopyPile), Fact(HookFact.OwnPileCount))))));
+        Assert.False(ModelSpec.FollowedByPile(CardHook(Block(when: And(Fact(HookFact.CopyPile), new HookField("own"))))));
+        Assert.False(ModelSpec.FollowedByPile(new HookProgram(HookName.AfterCardPlayed, new HookStep[] { new ReturnToHandStep(), new StoreFieldStep("own", new HookConstant(1m)) })));
+    }
+
+    private static ModelSpec InHand(ModelKind kind, string method, params HookStep[] steps) =>
+        new("Card", kind, Array.Empty<HookProgram>()) { Commands = new[] { new CommandProgram(method, steps) } };
+
+    private static DamageStep ItsDamage(HookValue amount, bool fromThisCard = true) =>
+        new(HookTarget.Owner, amount, new HookConstant(0m)) { FromThisCard = fromThisCard };
+
+    [Fact]
+    public void ACardsDamageOfItsOwnInYourHandIsItsValue()
+    {
+        Assert.Equal("HpLoss", ModelSpec.InHandValueOf(InHand(ModelKind.Card, "OnTurnEndInHand", ItsDamage(new HookVar("HpLoss")))));
+        // The first damage from the card itself, after one that isn't.
+        Assert.Equal("Damage", ModelSpec.InHandValueOf(InHand(ModelKind.Card, "OnTurnEndInHand", ItsDamage(new HookVar("Other"), fromThisCard: false), ItsDamage(new HookVar("Damage")))));
+        Assert.Null(ModelSpec.InHandValueOf(InHand(ModelKind.Card, "OnTurnEndInHand", ItsDamage(new HookField("_damage")))));
+        Assert.Null(ModelSpec.InHandValueOf(InHand(ModelKind.Card, "OnTurnEndInHand", ItsDamage(new HookVar("Other"), fromThisCard: false))));
+        Assert.Null(ModelSpec.InHandValueOf(InHand(ModelKind.Card, "OnPlay", ItsDamage(new HookVar("Damage")))));
+        Assert.Null(ModelSpec.InHandValueOf(InHand(ModelKind.Power, "OnTurnEndInHand", ItsDamage(new HookVar("Damage")))));
+        Assert.Null(ModelSpec.InHandValueOf(new ModelSpec("Card", ModelKind.Card, Array.Empty<HookProgram>())));
+    }
+
+    // ---- The HP its AfterCurrentHpChanged gives a power at or below (HookOutcomes.LowHpBound: Red Skull)
+
+    private static HookValue OwnersHp => Fact(HookFact.CreatureHp) with { Creature = new HookCreature(HookWho.Owner) };
+
+    private static HookProgram GivesStrength(HookName hook, HookValue when) =>
+        new(hook, new HookStep[] { new ApplyPowerStep("StrengthPower", HookTarget.Owner, new HookConstant(3m)) { When = when } });
+
+    [Fact]
+    public void ALowHpBoundIsReadOnlyFromItsAfterCurrentHpChanged()
+    {
+        var atMost = new HookMath(HookOperation.LessOrEqual, OwnersHp, new HookField("Bound"));
+        Assert.Equal(new HookField("Bound"), HookOutcomes.LowHpBound(new[] { GivesStrength(HookName.AfterCurrentHpChanged, atMost) }));
+        Assert.Null(HookOutcomes.LowHpBound(new[] { GivesStrength(HookName.AfterCardPlayed, atMost) }));
+        // An And's first bound, its left's.
+        var both = And(atMost, new HookMath(HookOperation.LessOrEqual, OwnersHp, new HookField("Other")));
+        Assert.Equal(new HookField("Bound"), HookOutcomes.LowHpBound(new[] { GivesStrength(HookName.AfterCurrentHpChanged, both) }));
+    }
 }
