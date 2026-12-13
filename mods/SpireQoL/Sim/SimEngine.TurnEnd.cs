@@ -84,6 +84,8 @@ public static partial class SimEngine
         foreach (var player in state.PlayerIds)
         {
             var simPlayer = state.Player(player);
+            // Its cards' single-turn flags cleared after the flush (EndOfTurnCleanup), whatever it flushed: Havoc's on your exhaust pile's cards (decision #825).
+            if (state.TakesPart(player) && simPlayer is { Died: false }) ExhaustFlagsCleared(state, player);
             if (!state.TakesPart(player) || simPlayer is not { Died: false, HandCount: > 0 } || !ShouldFlush(state, player)) continue;
             var most = simPlayer.HandCount - simPlayer.PlayingFromHand;
             if (most <= 0) continue;

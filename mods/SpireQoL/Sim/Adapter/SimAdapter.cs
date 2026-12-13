@@ -926,6 +926,9 @@ public static partial class SimAdapter
                 try { retains = card.ShouldRetainThisTurn; }
                 catch { retains = true; }
                 var retainsUpgraded = !retains && RetainsOnceUpgraded(card);
+                // A card Havoc exhausted unplayed still carries its ExhaustOnNextPlay there (decision #825): played from your exhaust pile, or not played, it's
+                // exhausted again (its play's card ExhaustsSelf, SimReaders.Card), so it isn't one profile with a copy that doesn't.
+                if (exhausted && playsFromPile && Safe(() => card.ExhaustOnNextPlay)) who += "/exhausts on its next play";
                 var key =$"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{(tags == null ? "" : string.Join(",", tags))}{autoPlayedWhenDrawn}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(enchantmentListens != null ? "|enchantment " + enchantmentListens : "")}{(retains ? "|retains" : "")}{(retainsUpgraded ? "|retains upgraded" : "")}";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || autoPlayedWhenDrawn) && !autoByKey.TryGetValue(key, out auto))

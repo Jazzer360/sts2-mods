@@ -88,6 +88,19 @@ public class ExhaustPileRecordTests
     }
 
     [Fact]
+    public void ACopyHavocExhaustedUnplayedBackInYourHandIsUnknown()
+    {
+        // Havoc's ExhaustOnNextPlay is still on it (decision #825): played from your hand it would exhaust, which your hand doesn't follow.
+        var listed = PileProfile(MakeItSo, listed: true);
+        var state = MakeItSoBoard(listed, InList(listed), ExhaustedShiv);
+        var list = state.You.ExhaustCards!;
+        state.You.ExhaustCards = list.With(list.Cards.Select((card, at) => at == 0 ? card with { ExhaustOnNextPlay = true } : card).ToList());
+        var after = AfterThirdSkill(state);
+        Assert.True(after.Fired.Has(SimKeys.Returned(CardId.MakeItSo.Name)));
+        Assert.Equal(SimEngine.ExhaustFlagLeavesThePile, after.Unmodelled);
+    }
+
+    [Fact]
     public void ACopyNoAutoPlayOfTheExhaustPileListsLeavesItsListToo()
     {
         // Knife Trap's Shivs: Make It So isn't listed there, so it's the one unlisted profile in the list; it leaves it all the same.
@@ -129,6 +142,21 @@ public class ExhaustPileRecordTests
         Assert.Equal(40, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(1, branch.You.ExhaustPile);
         Assert.Equal(new[] { "shiv" }, ListKeys(branch));
+    }
+
+    [Fact]
+    public void ACopyHavocExhaustedUnplayedPlaysItselfAndIsExhaustedAgain()
+    {
+        // Havoc's ExhaustOnNextPlay is still on it as your turn ends (decision #825: Howl from Beyond plays before the flush, which clears it): its play's
+        // result location reads it, exhausting it again, and clears it. Without it, it goes to your discard pile (ACopyThatPlaysItselfFromYourExhaustPileLeavesItsList).
+        var state = HowlBoard(listed: true);
+        var list = state.You.ExhaustCards!;
+        state.You.ExhaustCards = list.With(list.Cards.Select((card, at) => at == 0 ? card with { ExhaustOnNextPlay = true } : card).ToList());
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Equal(40, branch.Enemy(id: 1)!.Hp);
+        Assert.Equal(2, branch.You.ExhaustPile);
+        Assert.Equal(new[] { "shiv", InList(state.You.ExhaustCards.Cards[0].Pile!).Key }, ListKeys(branch));
+        Assert.All(branch.You.ExhaustCards!.Cards, card => Assert.False(card.ExhaustOnNextPlay));
     }
 
     [Fact]

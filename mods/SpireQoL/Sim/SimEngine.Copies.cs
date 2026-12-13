@@ -204,7 +204,8 @@ public static partial class SimEngine
                 break;
             case SimCopyPile.Exhaust:
                 player.ExhaustPile = Math.Max(0, player.ExhaustPile - 1);
-                LeavesExhaustList(player, copy.Card);
+                // Havoc's ExhaustOnNextPlay goes with it (decision #825), and a later play of it from your hand or another pile isn't followed with it.
+                if (LeavesExhaustList(player, copy.Card) is { ExhaustOnNextPlay: true }) state.Unmodelled ??= ExhaustFlagLeavesThePile;
                 if (!room) pile = pile.WithDiscarded(copy.Card);
                 break;
         }
@@ -268,10 +269,10 @@ public static partial class SimEngine
         // It leaves the pile's list (decision #746: the copies there are cards of it), and where its play exhausts it again it's back at the list's end as the
         // card it was there.
         var listedThere = LeavesExhaustList(player, copy.Card);
-        return PlayFromPile(state, owner, copy.Card, forceExhaust: false, upgrade: false, playsAs: built,
-            exhaustedBack: branch =>
+        return PlayFromPile(state, owner, copy.Card, forceExhaust: listedThere?.ExhaustOnNextPlay == true, upgrade: false, playsAs: built,
+            exhaustedBack: (branch, flagged) =>
             {
-                if (listedThere != null) ExhaustedBack(branch, owner, listedThere with { AfterUnordered = false });
+                if (listedThere != null) ExhaustedBack(branch, owner, listedThere with { AfterUnordered = false, ExhaustOnNextPlay = flagged });
             });
     }
 
@@ -297,6 +298,20 @@ public static partial class SimEngine
     {
         var player = state.MutablePlayer(owner);
         if (player.ExhaustCards is { } now) player.ExhaustCards = now.Appended(card);
+    }
+
+    /// <summary>Why a copy's move out of its owner's exhaust pile is unknown: it still carries Havoc's ExhaustOnNextPlay there, which no other pile follows.</summary>
+    internal const string ExhaustFlagLeavesThePile = "a card Havoc exhausted unplayed left your exhaust pile still marked to exhaust on its next play";
+
+    /// <summary>
+    /// PlayerCombatState.EndOfTurnCleanup (both branches: CardModel.EndOfTurnCleanup of every card in every pile, after the hand's flush as the player's turn
+    /// ends): Havoc's ExhaustOnNextPlay off every card of <paramref name="owner"/>'s exhaust pile's list (decision #825).
+    /// </summary>
+    internal static void ExhaustFlagsCleared(SimState state, int owner)
+    {
+        var list = state.Player(owner)?.ExhaustCards;
+        if (list == null || !list.Cards.Any(card => card.ExhaustOnNextPlay)) return;
+        state.MutablePlayer(owner).ExhaustCards = list.With(list.Cards.Select(card => card.ExhaustOnNextPlay ? card with { ExhaustOnNextPlay = false } : card).ToList());
     }
 
     /// <summary>

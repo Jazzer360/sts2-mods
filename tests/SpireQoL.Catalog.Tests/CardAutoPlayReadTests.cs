@@ -124,6 +124,35 @@ public class CardAutoPlayReadTests
     }
 
     [Fact]
+    public void ACardHavocExhaustedUnplayedIsExhaustedAgainWhenEidolonPlaysIt()
+    {
+        // The board: Eidolon in hand, two Defys (Ethereal) in your exhaust pile, the second one Havoc exhausted unplayed: its ExhaustOnNextPlay is still set
+        // (CardModel.MoveToResultPileWithoutPlaying doesn't clear it, both branches). Eidolon plays both: the first goes to your discard pile, the second is
+        // exhausted again (GetResultLocationForCardPlay reads the flag), then Eidolon exhausts itself. Before: the two were one profile, played alike.
+        GameModels.EnsureLoaded();
+        var gameFight = new GameFight();
+        gameFight.Me.PlayerCombatState!.Energy = 3;
+        var enemy = gameFight.Combat.CreateCreature(MegaCrit.Sts2.Core.Models.ModelDb.Monster<MegaCrit.Sts2.Core.Models.Monsters.Axebot>().ToMutable(), MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(enemy);
+        enemy.SetMaxHpInternal(100);
+        enemy.SetCurrentHpInternal(100);
+        var eidolon = gameFight.Add<Eidolon>();
+        gameFight.Add<Defy>(PileType.Exhaust);
+        gameFight.Add<Defy>(PileType.Exhaust).ExhaustOnNextPlay = true;
+        var start = SimAdapter.Build(gameFight.Me, gameFight.Combat, out var ids);
+        var listed = start.You.ExhaustCards!.Cards;
+        Assert.Equal(2, listed.Count);
+        Assert.NotEqual(listed[0].Listed.Key, listed[1].Listed.Key);
+        var play = SimAdapter.Play(eidolon, gameFight.Me, gameFight.Combat, ids, Who.None);
+        SimEngine.ApplyPlayTo(start, play, out var branches, out _);
+        var branch = Assert.Single(branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(2, branch.You.ExhaustPile);
+        Assert.Equal(1, branch.You.Draw!.DiscardCount);
+        Assert.Equal(12, branch.You.Block);
+    }
+
+    [Fact]
     public void AMakeItSoYourWholeHandTakesJoinsEidolonsListAsWhatItIsThere()
     {
         // The board: Eidolon, Make It So and Fiend Fire in hand, an enemy. Eidolon reads your exhaust pile whole, so the adapter gives the followed Make It

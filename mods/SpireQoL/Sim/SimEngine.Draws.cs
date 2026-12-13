@@ -946,10 +946,12 @@ public static partial class SimEngine
     /// (AutoPlayCardsAction: decision #360), at the play's target when <paramref name="atPlayTarget"/> (CardCmd.AutoPlay given it: Knife Trap's), and
     /// back to its exhaust pile with <paramref name="exhaustedBack"/> when its play exhausts it (one taken from there); or a copy its own hook plays
     /// (decision #553: SimEngine.CopyPlaysItself), as <paramref name="playsAs"/>. It lands in another pile as <paramref name="landsAs"/> where that's given
-    /// (a card of your exhaust pile's list: its profile in your other piles, decision #746), else as <paramref name="card"/>.
+    /// (a card of your exhaust pile's list: its profile in your other piles, decision #746), else as <paramref name="card"/>. <paramref name="forceExhaust"/>
+    /// is its ExhaustOnNextPlay as it plays (Havoc's, or one Havoc exhausted unplayed still carries: decision #825); exhausted unplayed, it still carries it
+    /// (CardModel.MoveToResultPileWithoutPlaying doesn't clear it), and <paramref name="exhaustedBack"/> is told so; played, its result location cleared it.
     /// </summary>
     private static IEnumerable<SimState> PlayFromPile(SimState state, int player, SimDrawCard card, bool forceExhaust, bool upgrade, bool atPlayTarget = false,
-        Action<SimState>? exhaustedBack = null, SimHandCard? playsAs = null, SimDrawCard? landsAs = null)
+        Action<SimState, bool>? exhaustedBack = null, SimHandCard? playsAs = null, SimDrawCard? landsAs = null)
     {
         var lands = landsAs ?? card;
         if (playsAs == null && card.Upgradable && state.Player(player) is { PilesUpgraded: true }) state.Unmodelled ??= "a card that could have been upgraded in your draw pile played itself from there";
@@ -1002,7 +1004,7 @@ public static partial class SimEngine
                 {
                     // One taken from your exhaust pile goes back its own way; one from your draw or discard pile joins that pile's listed cards as it is there
                     // (decision #735), not upgraded first (its upgraded profile there isn't carried: the list falls behind its count, unknown as before).
-                    case SimResultLocation.Exhaust when exhaustedBack != null: exhaustedBack(copy); break;
+                    case SimResultLocation.Exhaust when exhaustedBack != null: exhaustedBack(copy, false); break;
                     case SimResultLocation.Exhaust when playsAs == null && !upgrade: ExhaustedIntoPile(copy, player, new[] { card }, inOrder: true); break;
                     // Upgraded first, or played as its own hook builds it: only a followed copy joins the list (decision #746), the rest its count.
                     case SimResultLocation.Exhaust: ExhaustedIntoPile(copy, player, new[] { lands }, inOrder: true, every: false); break;
@@ -1020,9 +1022,9 @@ public static partial class SimEngine
         IEnumerable<SimState> Unplayed(SimHandCard playing) => UnplayedToResultPile(state, player, playing.Plays.Count > 0 ? playing.Plays[0].Card?.Card : null, forceExhaust,
             intoExhaustPile: branch =>
             {
-                if (exhaustedBack != null) exhaustedBack(branch);
-                else if (playsAs == null && !upgrade) ExhaustedIntoPile(branch, player, new[] { card }, inOrder: true);
-                else ExhaustedIntoPile(branch, player, new[] { lands }, inOrder: true, every: false);
+                if (exhaustedBack != null) exhaustedBack(branch, forceExhaust);
+                else if (playsAs == null && !upgrade) ExhaustedIntoPile(branch, player, new[] { card }, inOrder: true, exhaustOnNextPlay: forceExhaust);
+                else ExhaustedIntoPile(branch, player, new[] { lands }, inOrder: true, every: false, exhaustOnNextPlay: forceExhaust);
             },
             intoDiscardPile: branch =>
             {

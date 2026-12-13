@@ -239,4 +239,93 @@ public class UnplayedResultPileTests
         Assert.Null(branch.Unmodelled);
         Assert.Equal(0, branch.AutoPlayed);
     }
+
+    // ---- Havoc's ExhaustOnNextPlay outlives a card it exhausts unplayed: CardModel.MoveToResultPileWithoutPlaying reads it without clearing it (only a played
+    // card's GetResultLocationForCardPlay clears it; PlayerCombatState.EndOfTurnCleanup clears every card's as the turn ends), both branches. A card of your
+    // exhaust pile's that Eidolon or Knife Trap plays later in the turn is exhausted again (decision #825).
+
+    private const string ExhaustPileKey = "Card#0";
+    private static readonly IReadOnlyList<string> ListedFromExhaust = new[] { ExhaustPileKey };
+
+    /// <summary>
+    /// <paramref name="card"/> on your draw pile, its exhausted profile one your exhaust pile's auto-play lists (Eidolon's, Knife Trap's), its play
+    /// <paramref name="play"/>; your exhaust pile followed whole, empty.
+    /// </summary>
+    private static void OnTopListedOnceExhausted(SimState state, string card, SimPlay play)
+    {
+        var fromPile = new SimHandCard { Name = play.Name, IsAttack = play.IsAttack, Plays = { play } };
+        var exhausted = new SimDrawCard(card + "/exhausted") { AutoPlayedBy = ListedFromExhaust, FromPile = fromPile };
+        state.You.Draw = new SimDrawPile { Rest = new() { new SimDrawGroup(new SimDrawCard(card) { FromPile = fromPile, Exhausted = exhausted }, 1) } };
+        state.You.PileAutoPlays = new SimPileAutoPlays(ListedFromExhaust);
+        state.You.ExhaustCards = new SimExhaustList(Array.Empty<SimExhaustedCard>()) { Whole = true };
+        state.You.ExhaustPile = 0;
+    }
+
+    /// <summary>Havoc's auto-play of your draw pile's top card, then your exhaust pile's auto-play (at the play's target, Knife Trap's, where <paramref name="atTarget"/>).</summary>
+    private static SimPlay HavocThenTheExhaustPile(bool atTarget, int target = Who.None) => new()
+    {
+        Name = "Card", HandCard = 7, HandDelta = -1, TargetId = target,
+        Card = new SimCardPlay(new SimCard("Card", SimCardType.Skill) { HandId = 7 }, Who.You, target, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+        Body =
+        {
+            new AutoPlayFromDrawAction(1) { ForceExhaust = true },
+            new AutoPlayCardsAction(ExhaustPileKey, SimPile.Exhaust, AutoPlayWay.Each, Count: 0) { AtTarget = atTarget },
+        },
+    };
+
+    [Fact]
+    public void HavocsCardExhaustedUnplayedIsExhaustedAgainWhenTheExhaustPileCantPlayItEither()
+    {
+        // Sloth refuses both: Havoc's exhausts it with its flag set, and the flag, still set, exhausts it again (Feel No Pain heard twice), not to the discard pile.
+        var state = Board();
+        OnTopListedOnceExhausted(state, "defend", new SimPlay
+        {
+            Name = "DefendIronclad", AutoPlay = true, HandDelta = 0, TargetId = Who.None,
+            Card = new SimCardPlay(new SimCard("DefendIronclad", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+            Body = { new GainBlockAction(Times: 1, Base: 5, SimProps.Move) },
+        });
+        var branch = Assert.Single(ThePlay.Leaves(state, HavocThenTheExhaustPile(atTarget: false)));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(1, branch.You.ExhaustPile);
+        Assert.Equal(6, branch.You.Block);
+        Assert.DoesNotContain(branch.You.Draw!.Discard, group => group.Card.Key == "defend");
+        // Still flagged: refused again, MoveToResultPileWithoutPlaying left it set.
+        Assert.True(Assert.Single(branch.You.ExhaustCards!.Cards).ExhaustOnNextPlay);
+    }
+
+    [Fact]
+    public void HavocsCardExhaustedUnplayedThenPlayedFromTheExhaustPileIsExhaustedAgainAndItsFlagCleared()
+    {
+        // No enemy hittable as Havoc plays a Strike: exhausted unplayed, flagged. Knife Trap then plays it at its target, alive: its play's result location reads
+        // the flag (GetResultLocationForCardPlay), clearing it, and exhausts it, where without it a Strike goes to the discard pile.
+        var state = NothingToAimAt();
+        OnTopListedOnceExhausted(state, "strike", StrikeAt(Strike, handCard: 0));
+        var branch = Assert.Single(ThePlay.Leaves(state, HavocThenTheExhaustPile(atTarget: true, target: 1)));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(44, branch.Enemy(id: 1)!.Hp);
+        Assert.Equal(1, branch.You.ExhaustPile);
+        Assert.DoesNotContain(branch.You.Draw!.Discard, group => group.Card.Key == "strike");
+        Assert.False(Assert.Single(branch.You.ExhaustCards!.Cards).ExhaustOnNextPlay);
+    }
+
+    [Fact]
+    public void HavocsFlagOnACardInYourExhaustPileIsClearedAsYourTurnEnds()
+    {
+        // PlayerCombatState.EndOfTurnCleanup, after the hand's flush: every card's ExhaustOnNextPlay cleared, the exhaust pile's too.
+        var state = Board();
+        OnTopListedOnceExhausted(state, "defend", new SimPlay
+        {
+            Name = "DefendIronclad", AutoPlay = true, HandDelta = 0, TargetId = Who.None,
+            Card = new SimCardPlay(new SimCard("DefendIronclad", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+        });
+        var havoc = new SimPlay
+        {
+            Name = "Havoc", HandCard = 7, HandDelta = -1,
+            Card = new SimCardPlay(new SimCard("Havoc", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { new AutoPlayFromDrawAction(1) { ForceExhaust = true } },
+        };
+        Assert.True(Assert.Single(Assert.Single(ThePlay.Leaves(state, havoc)).You.ExhaustCards!.Cards).ExhaustOnNextPlay);
+        var branch = Assert.Single(SimEngine.Run(state, havoc).Branches);
+        Assert.False(Assert.Single(branch.You.ExhaustCards!.Cards).ExhaustOnNextPlay);
+    }
 }

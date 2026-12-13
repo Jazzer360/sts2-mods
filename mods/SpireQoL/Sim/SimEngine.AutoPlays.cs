@@ -481,8 +481,9 @@ public static partial class SimEngine
         var back = upgraded ? card with { Key = card.Key + "|upgraded", FromPile = card.FromPileUpgraded } : card;
         var pile = upgraded && taken.Pile is { Upgradable: true } own ? own.UpgradedTo ?? (taken.IsCopy ? own : null) : taken.Pile;
         // It lands in another pile as its profile there (decision #746), where the list holds it.
-        return PlayFromPile(state, owner, card, forceExhaust: false, action.Upgraded, action.AtTarget,
-            exhaustedBack: branch => ExhaustedBack(branch, owner, new SimExhaustedCard(back) { Pile = pile }), landsAs: upgraded ? pile : taken.Pile);
+        // Havoc's ExhaustOnNextPlay, where it exhausted the card unplayed, is still on it (decision #825): its play exhausts it again.
+        return PlayFromPile(state, owner, card, forceExhaust: taken.ExhaustOnNextPlay, action.Upgraded, action.AtTarget,
+            exhaustedBack: (branch, flagged) => ExhaustedBack(branch, owner, new SimExhaustedCard(back) { Pile = pile, ExhaustOnNextPlay = flagged }), landsAs: upgraded ? pile : taken.Pile);
     }
 
     /// <summary>The owner's auto-play under way listing <paramref name="listed"/> (SimPileAutoPlays.Listed).</summary>

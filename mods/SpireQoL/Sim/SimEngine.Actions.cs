@@ -229,7 +229,9 @@ public static partial class SimEngine
     /// </summary>
     /// <param name="every"><paramref name="cards"/> are every card exhausted (else only the followed copies among them join: decision #746).</param>
     /// <param name="copiesIn">The followed copies among them joined already (HandCopiesGo: a whole hand), the others go with them.</param>
-    internal static void ExhaustedIntoPile(SimState state, int owner, IReadOnlyList<SimDrawCard> cards, bool inOrder, bool every = true, bool copiesIn = false)
+    /// <param name="exhaustOnNextPlay">They go there still carrying Havoc's ExhaustOnNextPlay (decision #825: exhausted unplayed by its auto-play).</param>
+    internal static void ExhaustedIntoPile(SimState state, int owner, IReadOnlyList<SimDrawCard> cards, bool inOrder, bool every = true, bool copiesIn = false,
+        bool exhaustOnNextPlay = false)
     {
         if (cards.Count == 0) return;
         var player = state.Player(owner);
@@ -257,7 +259,7 @@ public static partial class SimEngine
             var copy = FollowsCopies(card.Listens);
             if (copy ? copiesIn : !all) continue;
             var joins = copy ? ExhaustedCopy(appended, card) : new SimExhaustedCard(card.Exhausted!) { Pile = card.ListedOnceExhausted ? card : null };
-            appended = appended.Appended(joins with { AfterUnordered = !inOrder && after });
+            appended = appended.Appended(joins with { AfterUnordered = !inOrder && after, ExhaustOnNextPlay = exhaustOnNextPlay });
             after = true;
             changed = true;
         }

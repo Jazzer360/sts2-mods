@@ -307,6 +307,13 @@ public sealed record SimExhaustedCard(SimDrawCard Listed)
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AfterUnordered { get; init; }
+    /// <summary>
+    /// It still carries Havoc's ExhaustOnNextPlay (decision #825): CardPileCmd.AutoPlayFromDrawPile set it, and CardCmd.AutoPlay didn't play it, so
+    /// CardModel.MoveToResultPileWithoutPlaying exhausted it without clearing it (both branches). A play of it from here exhausts it again (its result
+    /// location clears it), and so does an auto-play that doesn't play it; PlayerCombatState.EndOfTurnCleanup clears it as its owner's turn ends.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExhaustOnNextPlay { get; init; }
 
     /// <summary>What a card exhausted is there where the pile's auto-plays are on the board and its exhausted profile isn't read: a play from there is unknown.</summary>
     public static readonly SimDrawCard UnreadListed = new("exhausted, not read") { Unread = "a card exhausted whose profile there isn't read" };
@@ -318,6 +325,7 @@ public sealed record SimExhaustedCard(SimDrawCard Listed)
     {
         key.Add(Listed.Key.GetHashCode());
         key.Add((Pile?.Key.GetHashCode() ?? 0) * 2 + (AfterUnordered ? 1 : 0));
+        if (ExhaustOnNextPlay) key.Add(-825);
     }
 }
 
